@@ -16,6 +16,10 @@
 #    exist once per object that uses it. mwld keeps only the first definition of
 #    these weak symbols, so they are made local. Other weak symbols are left alone.
 #
+# 3. ProDG 3.5 objects (Bink) contain every standard section even when empty,
+#    including .sbss2, which mwld rejects without an output section for it.
+#    Empty .sbss2 sections are turned into unnamed SHT_NULL sections, which mwld ignores.
+#
 # Usage:
 #   python3 tools/mw_object_fixup.py build/GAMEID/src/file.o
 ###
@@ -25,6 +29,7 @@ import struct
 import sys
 from typing import List, Tuple
 
+SHT_NULL = 0
 SHT_SYMTAB = 2
 SHT_RELA = 4
 STB_LOCAL = 0
@@ -116,6 +121,13 @@ def force_active(data: bytearray, comment) -> None:
         data[entry + 5] |= FLAG_FORCE_ACTIVE
 
 
+def drop_empty_sbss2(data: bytearray, sections) -> None:
+    for name, _, _, size, header, _ in sections:
+        if name == ".sbss2" and size == 0:
+            # mwld goes by name, so the name is cleared too
+            struct.pack_into(">III", data, header, 0, SHT_NULL, 0)  # sh_name, sh_type, sh_flags
+
+
 def fixup(path: str) -> None:
     with open(path, "rb") as f:
         data = bytearray(f.read())
@@ -129,6 +141,7 @@ def fixup(path: str) -> None:
         sys.exit(f"{path}: unrecognized .comment section")
 
     localize_weak_data(data, sections, comment)
+    drop_empty_sbss2(data, sections)
     # Without a .comment section, mwld does not dead-strip inside the object anyway
     if comment is not None:
         force_active(data, comment)

@@ -301,6 +301,78 @@ def DolphinLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     }
 
 
+# Third-party code compiled with SN Systems ProDG (GCC 2.95), like the game itself
+PRODG_VERSION = "ProDG/3.9.3"
+
+# Lua 5.0 (lua.org), configured by src/lua/luauser.h (float numbers, "%.8g").
+# include/prodg holds the ProDG 3.9.3 system headers (newlib 1.8.2 / GCC 2.95).
+cflags_lua = [
+    "-O3",
+    "-mcpu=750",
+    "-G8",
+    "-mps-float",
+    "-nostdinc",
+    "-I include/prodg",
+    "-I src/lua",
+    "-include src/lua/luauser.h",
+]
+
+# ProDG runtime: SN libsn, libgcc2 (GCC 2.95.3) and newlib libm (fdlibm).
+# Sources and per-group flags from the Resident Evil 4 decomp (adonis-singh/re4).
+cflags_sn = [
+    "-O2",
+    "-mfast-cast",
+    "-nostdinc",
+    "-I include/prodg",
+    "-I src/sn",
+    "-DNDEBUG=1",
+]
+cflags_sn_libm = ["-msafe-sda", "-G 1024", "-fno-builtin", "-mstrict-align"]
+cflags_sn_libsn = ["-G 0", "-fno-common"]
+cflags_sn_libgcc = ["-I src/sn/libgcc2", "-G 1024"]
+
+
+# newlib 1.8.2 libc (sourceware.org), SN's build: newlib's flags for powerpc-eabi and
+# ProDG's own (SN-modified) newlib headers. Only the files SN left unchanged are here.
+cflags_newlib = [
+    "-O2",
+    "-mstrict-align",
+    "-DMISSING_SYSCALL_NAMES",
+    "-nostdinc",
+    "-I include/prodg",
+]
+
+# Bink (RAD Game Tools), built with ProDG 3.5. Function names from the BFBB decomp's map.
+cflags_bink = [
+    "-O2",
+    "-mcpu=750",
+    "-fno-exceptions",
+    "-Wno-inline",
+    "-nostdinc",
+    "-I src/bink",
+    "-G4",
+]
+
+# Doug Lea's malloc 2.7.2, compiled into the game (same options as Lua).
+cflags_dlmalloc = [
+    "-O3",
+    "-mcpu=750",
+    "-G8",
+    "-nostdinc",
+    "-I include/prodg",
+]
+
+
+# libm: newlib 1.8.2 fdlibm compiled as C. SN's copy sizes the static arrays (keeping them in
+# .sdata2), and its linker keeps the unused static scalar constants, so each file owns all its data.
+def SnLibm(name: str) -> Object:
+    return Object(Matching, f"sn/fdlibm/{name}.c", extra_cflags=cflags_sn_libm)
+
+
+def SnLibgcc(name: str) -> Object:
+    return Object(Matching, f"sn/{name}.c", extra_cflags=cflags_sn_libgcc)
+
+
 # Helper function for REL script objects
 def Rel(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     return {
@@ -326,6 +398,163 @@ config.warn_missing_config = True
 config.warn_missing_source = False
 config.libs = [
     {
+        "lib": "lua",
+        "mw_version": PRODG_VERSION,
+        "cflags": cflags_lua,
+        "progress_category": "lib",
+        "objects": [
+            Object(Matching, "lua/lauxlib.c"),
+            Object(NonMatching, "lua/lbaselib.c"),
+            Object(Matching, "lua/ldblib.c"),
+            Object(Matching, "lua/lmathlib.c"),
+            Object(Matching, "lua/lstrlib.c"),
+            Object(Matching, "lua/ltablib.c"),
+            Object(Matching, "lua/lapi.c"),
+            Object(Matching, "lua/ldebug.c"),
+            Object(Matching, "lua/ldo.c"),
+            Object(Matching, "lua/ldump.c"),
+            Object(Matching, "lua/lfunc.c"),
+            Object(Matching, "lua/lgc.c"),
+            Object(NonMatching, "lua/lmem.c"),
+            Object(Matching, "lua/lobject.c"),
+            Object(Matching, "lua/lparser.c"),
+            Object(Matching, "lua/lstate.c"),
+            Object(Matching, "lua/lstring.c"),
+            Object(Matching, "lua/ltable.c"),
+            Object(Matching, "lua/ltm.c"),
+            Object(Matching, "lua/lundump.c"),
+            Object(Matching, "lua/lvm.c"),
+            Object(Matching, "lua/lzio.c"),
+            Object(Matching, "lua/lcode.c"),
+            Object(Matching, "lua/llex.c"),
+        ],
+    },
+    {
+        "lib": "sn",
+        "mw_version": PRODG_VERSION,
+        "cflags": cflags_sn,
+        "progress_category": "lib",
+        "objects": [
+            Object(Matching, "sn/__start.c"),
+            Object(Matching, "sn/crt0.c", extra_cflags=cflags_sn_libsn),
+            Object(Matching, "sn/ppcdown.c"),
+            Object(Matching, "sn/fileserver.c"),
+            Object(Matching, "sn/proview.c"),
+            Object(Matching, "sn/tealeaf.c"),
+            Object(Matching, "sn/FSasync.c", extra_cflags=cflags_sn_libsn),
+            Object(Matching, "sn/sndvd.c", extra_cflags=cflags_sn_libsn),
+            Object(Matching, "sn/__main.c", extra_cflags=["-I src/sn/libgcc2", "-G 0"]),
+            SnLibgcc("_ashldi3"),
+            SnLibgcc("_ashrdi3"),
+            SnLibgcc("_cmpdi2"),
+            SnLibgcc("_divdi3"),
+            SnLibgcc("_exit"),
+            SnLibgcc("_floatdisf"),
+            SnLibgcc("_lshrdi3"),
+            SnLibgcc("_moddi3"),
+            SnLibgcc("_pure"),
+            SnLibgcc("_udivdi3"),
+            SnLibgcc("_umoddi3"),
+            Object(Matching, "sn/_eh.c", extra_cflags=["-I src/sn/libgcc2", "-G 0"]),
+            SnLibm("s_floor"),
+            SnLibm("ef_acos"),
+            SnLibm("ef_asin"),
+            SnLibm("ef_atan2"),
+            SnLibm("ef_exp"),
+            SnLibm("ef_fmod"),
+            SnLibm("ef_log"),
+            SnLibm("ef_log10"),
+            SnLibm("ef_pow"),
+            SnLibm("ef_sqrt"),
+            SnLibm("sf_atan"),
+            SnLibm("sf_ceil"),
+            SnLibm("sf_cos"),
+            SnLibm("sf_fabs"),
+            SnLibm("sf_floor"),
+            SnLibm("sf_frexp"),
+            SnLibm("sf_ldexp"),
+            SnLibm("sf_sin"),
+            SnLibm("sf_tan"),
+            SnLibm("sf_finite"),
+            SnLibm("sf_copysign"),
+            SnLibm("sf_scalbn"),
+            SnLibm("kf_cos"),
+            SnLibm("kf_sin"),
+            SnLibm("kf_tan"),
+            SnLibm("ef_rem_pio2"),
+            SnLibm("kf_rem_pio2"),
+            Object(Matching, "sn/dummy.c", extra_cflags=cflags_sn_libsn),
+        ],
+    },
+    {
+        "lib": "newlib",
+        "mw_version": PRODG_VERSION,
+        "cflags": cflags_newlib,
+        "progress_category": "lib",
+        "objects": [
+            Object(Matching, "newlib/libc/ctype/isalpha.c"),
+            Object(Matching, "newlib/libc/ctype/_tolower.c"),
+            Object(Matching, "newlib/libc/ctype/_toupper.c"),
+            Object(Matching, "newlib/libc/stdio/fgets.c"),
+            Object(Matching, "newlib/libc/stdio/fvwrite.c"),
+            Object(Matching, "newlib/libc/stdio/fwalk.c"),
+            Object(Matching, "newlib/libc/stdio/printf.c"),
+            Object(Matching, "newlib/libc/stdio/rget.c"),
+            Object(Matching, "newlib/libc/stdio/sprintf.c"),
+            Object(Matching, "newlib/libc/stdio/stdio.c"),
+            Object(Matching, "newlib/libc/stdlib/atexit.c"),
+            Object(Matching, "newlib/libc/stdlib/atoi.c"),
+            Object(Matching, "newlib/libc/stdlib/exit.c"),
+            Object(Matching, "newlib/libc/stdlib/getenv_r.c"),
+            Object(Matching, "newlib/libc/stdlib/rand.c"),
+            Object(Matching, "newlib/libc/string/memchr.c"),
+            Object(Matching, "newlib/libc/string/memcmp.c"),
+            Object(Matching, "newlib/libc/string/memcpy.c"),
+            Object(Matching, "newlib/libc/string/memmove.c"),
+            Object(Matching, "newlib/libc/string/memset.c"),
+            Object(Matching, "newlib/libc/string/strcasecmp.c"),
+            Object(Matching, "newlib/libc/string/strcat.c"),
+            Object(Matching, "newlib/libc/string/strchr.c"),
+            Object(Matching, "newlib/libc/string/strcmp.c"),
+            Object(Matching, "newlib/libc/string/strcpy.c"),
+            Object(Matching, "newlib/libc/string/strcspn.c"),
+            Object(Matching, "newlib/libc/string/strlen.c"),
+            Object(Matching, "newlib/libc/string/strncasecmp.c"),
+            Object(Matching, "newlib/libc/string/strncat.c"),
+            Object(Matching, "newlib/libc/string/strncmp.c"),
+            Object(Matching, "newlib/libc/string/strncpy.c"),
+            Object(Matching, "newlib/libc/string/strpbrk.c"),
+            Object(Matching, "newlib/libc/string/strstr.c"),
+            Object(Matching, "newlib/libc/string/strtok.c"),
+            Object(Matching, "newlib/libc/string/strtok_r.c"),
+            Object(Matching, "newlib/libc/ctype/isdigit.c"),
+            Object(Matching, "newlib/libc/ctype/isspace.c"),
+            Object(Matching, "newlib/libc/reent/closer.c"),
+            Object(Matching, "newlib/libc/reent/fstatr.c"),
+            Object(Matching, "newlib/libc/reent/openr.c"),
+            Object(Matching, "newlib/libc/stdio/flags.c"),
+            Object(Matching, "newlib/libc/stdio/vprintf.c"),
+        ],
+    },
+    {
+        "lib": "bink",
+        "mw_version": "ProDG/3.5",
+        "cflags": cflags_bink,
+        "progress_category": "lib",
+        "objects": [
+            Object(Matching, "bink/radcb.c"),
+        ],
+    },
+    {
+        "lib": "dlmalloc",
+        "mw_version": PRODG_VERSION,
+        "cflags": cflags_dlmalloc,
+        "progress_category": "lib",
+        "objects": [
+            Object(Matching, "dlmalloc/malloc.c"),
+        ],
+    },
+    {
         "lib": "Runtime.PPCEABI.H",
         "mw_version": config.linker_version,
         "cflags": cflags_runtime,
@@ -335,6 +564,18 @@ config.libs = [
             Object(NonMatching, "Runtime.PPCEABI.H/__init_cpp_exceptions.cpp"),
         ],
     },
+    DolphinLib(
+        "amcstubs",
+        [
+            Object(Matching, "dolphin/amcstubs/AmcExi2Stubs.c"),
+        ],
+    ),
+    DolphinLib(
+        "OdemuExi2",
+        [
+            Object(NonMatching, "dolphin/OdemuExi2/DebuggerDriver.c"),
+        ],
+    ),
     DolphinLib(
         "ar",
         [
@@ -456,6 +697,7 @@ config.libs = [
             Object(Matching, "dolphin/os/OSSync.c"),
             Object(Matching, "dolphin/os/OSThread.c"),
             Object(Matching, "dolphin/os/OSTime.c"),
+            Object(Matching, "dolphin/os/__ppc_eabi_init.c"),
             Object(Matching, "dolphin/os/OSReboot.c"),
         ],
     ),
@@ -543,6 +785,7 @@ def link_order_callback(module_id: int, objects: List[str]) -> List[str]:
 config.progress_categories = [
     ProgressCategory("game", "Game Code"),
     ProgressCategory("sdk", "SDK Code"),
+    ProgressCategory("lib", "Third-Party Libraries"),
 ]
 config.progress_each_module = args.verbose
 # Optional extra arguments to `objdiff-cli report generate`

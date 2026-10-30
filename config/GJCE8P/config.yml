@@ -20,7 +20,7 @@ quick_analysis: true
 # matching (it conflicts with block_relocations below).
 symbols_known: true
 
-# Keep the startup code's register setup (end-of-sbss address, _SDA_BASE_ and
+# Keep the startup code's register setup (.bss/.sbss bounds, _SDA_BASE_ and
 # _SDA2_BASE_) as literals, exactly as in the original DOL. Stock dtk 1.8.4 crashes
 # (96 GiB allocation) on 8000315C and mislabels 80003160; mwld would compute
 # different SDA base values than this DOL contains.
@@ -29,6 +29,10 @@ symbols_known: true
 # data through r13, and mwld's r2 references are rewritten after linking by
 # tools/sda_fixup.py (config.link_postprocess in configure.py).
 block_relocations:
+- source: .init:0x80003134
+- source: .init:0x80003138
+- source: .init:0x80003150
+- source: .init:0x80003154
 - source: .init:0x80003108
 - source: .init:0x8000310C
 - source: .init:0x80003110

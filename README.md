@@ -1,66 +1,128 @@
-decomp-toolkit Project Template
-===============================
+Samurai Jack: The Shadow of Aku
+=============
+<!--
+Badges, once the repository is published (replace OWNER/REPO):
+[![Build Status]][actions] [![Code Progress]][progress] [![Data Progress]][progress]
 
-If starting a new GameCube / Wii decompilation project, this repository can be used as a scaffold.
+[Build Status]: https://github.com/OWNER/REPO/actions/workflows/build.yml/badge.svg
+[actions]: https://github.com/OWNER/REPO/actions/workflows/build.yml
+[Code Progress]: https://decomp.dev/OWNER/REPO.svg?mode=shield&measure=code&label=Code
+[Data Progress]: https://decomp.dev/OWNER/REPO.svg?mode=shield&measure=data&label=Data
+[progress]: https://decomp.dev/OWNER/REPO
+-->
 
-See [decomp-toolkit](https://github.com/encounter/decomp-toolkit) for background on the concept and more information on the tooling used.
+A work-in-progress decompilation of *Samurai Jack: The Shadow of Aku* (GameCube, 2004).
 
-Documentation
--------------
+This repository does **not** contain any game assets or assembly whatsoever. An existing copy of the game is required.
 
-- [Dependencies](docs/dependencies.md)
-- [Getting Started](docs/getting_started.md)
-- [`symbols.txt`](docs/symbols.md)
-- [`splits.txt`](docs/splits.md)
-- [GitHub Actions](docs/github_actions.md)
+Supported versions:
 
-General:
+- `GJCE8P`: USA
 
-- [Common BSS](docs/common_bss.md)
-- [`.comment` section](docs/comment_section.md)
+Status
+======
+
+The game itself was compiled with SN Systems ProDG (GCC 2.95); Nintendo's Dolphin SDK (April 2003) was
+compiled with Metrowerks CodeWarrior. The build produces a byte-identical `main.dol`.
+
+Decompiled so far:
+
+| Library | Source | Status |
+|---|---|---|
+| Dolphin SDK | Nintendo, built with MWCC | most files matching; a few `NonMatching` |
+| Lua 5.0 | [lua.org](https://www.lua.org) | 22 of 24 files matching |
+| SN ProDG runtime (libsn, libgcc2, libm) | via the [Resident Evil 4 decomp](https://github.com/adonis-singh/re4) | matching |
+| newlib 1.8.2 libc | [sourceware.org](https://sourceware.org/newlib/) | the files SN left unmodified |
+| Doug Lea's malloc 2.7.2 | [gee.cs.oswego.edu](https://gee.cs.oswego.edu/dl/html/malloc.html) | matching, with the game's changes |
+| Bink (RAD Game Tools) | names via the [BFBB decomp](https://github.com/bfbbdecomp/bfbb) (https://github.com/joeyballentine/bfbb/tree/duplotron) | `radcb.c` matching; the rest is named only |
+
+The game code itself (`c:/ad/jack/src/...` in the original build) has not been started.
+
+Dependencies
+============
+
+Windows
+--------
+
+On Windows, it's **highly recommended** to use native tooling. WSL or msys2 are **not** required.  
+When running under WSL, [objdiff](#diffing) is unable to get filesystem notifications for automatic rebuilds.
+
+- Install [Python](https://www.python.org/downloads/) and add it to `%PATH%`.
+  - Also available from the [Windows Store](https://apps.microsoft.com/store/detail/python-311/9NRWMJP3717K).
+- Download [ninja](https://github.com/ninja-build/ninja/releases) and add it to `%PATH%`.
+  - Quick install via pip: `pip install ninja`
+
+macOS
+------
+
+- Install [ninja](https://github.com/ninja-build/ninja/wiki/Pre-built-Ninja-packages):
+
+  ```sh
+  brew install ninja
+  ```
+
+[wibo](https://github.com/decompals/wibo), a minimal 32-bit Windows binary wrapper, will be automatically downloaded and used.
+
+Linux
+------
+
+- Install [ninja](https://github.com/ninja-build/ninja/wiki/Pre-built-Ninja-packages).
+
+[wibo](https://github.com/decompals/wibo), a minimal 32-bit Windows binary wrapper, will be automatically downloaded and used.
+
+The compilers (Metrowerks CodeWarrior and SN Systems ProDG), [decomp-toolkit](https://github.com/encounter/decomp-toolkit)
+and [objdiff](https://github.com/encounter/objdiff) are downloaded automatically by the build.
+
+Building
+========
+
+- Clone the repository.
+
+- Copy your game's disc image to `orig/GJCE8P`.
+  - Supported formats: ISO (GCM), RVZ, WIA, WBFS, CISO, NFS, GCZ, TGC
+  - After the initial build, the disc image can be deleted to save space.
+
+- Configure:
+
+  ```sh
+  python configure.py
+  ```
+
+- Build:
+
+  ```sh
+  ninja
+  ```
+
+  A successful build ends with `build/GJCE8P/main.dol: OK`.
+
+Diffing
+=======
+
+Once the initial build succeeds, an `objdiff.json` should exist in the project root.
+
+Download the latest release from [encounter/objdiff](https://github.com/encounter/objdiff). Under project settings, set `Project directory`. The configuration should be loaded automatically.
+
+Select an object from the left sidebar to begin diffing. Changes to the project will rebuild automatically: changes to source files, headers, `configure.py`, `splits.txt` or `symbols.txt`.
+
+![](assets/objdiff.png)
+
+Notes for contributors
+======================
+
+The original was linked with SN Systems' linker, while this project links with Metrowerks' `mwld`.
+The differences (no dead-stripping, small-data addressing, linker-defined symbols) are handled by
+post-processing scripts in `tools/` and are documented, along with the per-library compiler flags, in
+[`CLAUDE.md`](CLAUDE.md).
+
+The initial `symbols.txt` was generated with a decomp-toolkit build patched for ProDG code
+(`dtk-prodg.exe`, built from [`dtk-prodg.patch`](dtk-prodg.patch)); the regular build uses stock
+decomp-toolkit.
 
 References
---------
+==========
 
-- [Discord: GC/Wii Decompilation](https://discord.gg/hKx3FJJgrV) (Come to `#dtk` for help!)
-- [objdiff](https://github.com/encounter/objdiff) (Local diffing tool)
-- [decomp.me](https://decomp.me) (Collaborate on matches)
-- [decomp.dev](https://decomp.dev) (Decompilation progress hub and API)
-- [wibo](https://github.com/decompals/wibo) (Minimal Win32 wrapper for Linux)
-- [sjiswrap](https://github.com/encounter/sjiswrap) (UTF-8 to Shift JIS wrapper)
-
-Nearly all active GC/Wii decompilation projects use this structure, and will be useful
-for reference. A list of active GC/Wii projects can be found on [decomp.dev](https://decomp.dev).
-
-Features
---------
-
-- Few external dependencies: Just `python` for the generator and `ninja` for the build system. See [Dependencies](docs/dependencies.md).
-- Simple configuration: Everything lives in `config.yml`, `symbols.txt`, and `splits.txt`.
-- Multi-version support: Separate configurations for each game version, and a `configure.py --version` flag to switch between them.
-- Feature-rich analyzer: Many time-consuming tasks are automated, allowing you to focus on the decompilation itself. See [Analyzer features](https://github.com/encounter/decomp-toolkit#analyzer-features).
-- REL support: RELs each have their own `symbols.txt` and `splits.txt`, and will automatically be built and linked against the main binary.
-- No manual assembly: decomp-toolkit handles splitting the DOL into relocatable objects based on the configuration. No game assets are committed to the repository.
-- Progress calculation and integration with [decomp.dev](https://decomp.dev).
-- Integration with [objdiff](https://github.com/encounter/objdiff) for a diffing workflow.
-- CI workflow template for GitHub Actions.
-
-Project structure
------------------
-
-- `configure.py` - Project configuration and generator script.
-- `config/[GAMEID]` - Configuration files for each game version.
-- `config/[GAMEID]/build.sha1` - SHA-1 hashes for each built artifact, for final verification.
-- `build/` - Build artifacts generated by the the build process. Ignored by `.gitignore`.
-- `orig/[GAMEID]` - Original game files, extracted from the disc. Ignored by `.gitignore`.
-- `orig/[GAMEID]/.gitkeep` - Empty checked-in file to ensure the directory is created on clone.
-- `src/` - C/C++ source files.
-- `include/` - C/C++ header files.
-- `tools/` - Scripts shared between projects.
-
-Temporary, delete when done:
-
-- `config/GAMEID/config.example.yml` - Example configuration file and documentation.
-- `docs/` - Documentation for decomp-toolkit configuration.
-- `README.md` - This file, replace with your own. For a template, see [`README.example.md`](README.example.md).
-- `LICENSE` - This repository is licensed under the CC0 license. Replace with your own if desired.
+- [decomp-toolkit](https://github.com/encounter/decomp-toolkit) and the [dtk-template](https://github.com/encounter/dtk-template) this project is based on
+- [objdiff](https://github.com/encounter/objdiff) (local diffing tool)
+- [decomp.dev](https://decomp.dev) (decompilation progress hub)
+- [Discord: GC/Wii Decompilation](https://discord.gg/hKx3FJJgrV)

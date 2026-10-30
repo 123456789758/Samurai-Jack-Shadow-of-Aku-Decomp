@@ -762,6 +762,29 @@ def generate_build_ninja(
     )
     n.newline()
 
+    # SN Systems ProDG (ngccc, GCC 2.95) for objects whose mw_version is "ProDG/<version>".
+    # ngccc locates its tools through SN_NGC_PATH.
+    ngccc = compiler_path / "ngccc.exe"
+    prodg_compile = f"{wrapper_cmd}{ngccc} $cflags -c $in -o $out"
+    if is_windows():
+        prodg_cmd = f'cmd /c "set SN_NGC_PATH={compilers.resolve() / "$mw_version"}&& {prodg_compile}'
+    else:
+        prodg_cmd = f"env SN_NGC_PATH={compilers.resolve() / '$mw_version'} {prodg_compile}"
+    prodg_implicit: List[Optional[Path]] = [compilers_implicit or ngccc, wrapper_implicit]
+    if config.compile_postprocess is not None:
+        prodg_cmd += f" && $python {config.compile_postprocess} $out"
+        prodg_implicit.append(config.compile_postprocess)
+    if is_windows():
+        prodg_cmd += '"'
+
+    n.comment("ProDG build")
+    n.rule(
+        name="prodg",
+        command=prodg_cmd,
+        description="ProDG $out",
+    )
+    n.newline()
+
     n.comment("MWCC build")
     n.rule(
         name="mwcc",
@@ -1032,10 +1055,12 @@ def generate_build_ninja(
 
             cflags = obj.options["cflags"]
             extra_cflags = obj.options["extra_cflags"]
+            is_prodg = str(obj.options["mw_version"]).startswith("ProDG/")
 
             # Add appropriate language flag if it doesn't exist already
             # Added directly to the source so it flows to other generation tasks
-            if not any(flag.startswith("-lang") for flag in cflags) and not any(
+            # (MWCC only: ngccc picks the language from the file extension)
+            if not is_prodg and not any(flag.startswith("-lang") for flag in cflags) and not any(
                 flag.startswith("-lang") for flag in extra_cflags
             ):
                 # Ensure extra_cflags is a unique instance,
@@ -1061,7 +1086,10 @@ def generate_build_ninja(
                 "basefile": obj.src_obj_path.with_suffix(""),
             }
 
-            if obj.options["shift_jis"] and obj.options["extab_padding"] is not None:
+            if is_prodg:
+                build_rule = "prodg"
+                build_implcit = prodg_implicit
+            elif obj.options["shift_jis"] and obj.options["extab_padding"] is not None:
                 build_rule = "mwcc_sjis_extab"
                 build_implcit = mwcc_sjis_extab_implicit
                 variables["extab_padding"] = "".join(
@@ -1224,7 +1252,8 @@ def generate_build_ninja(
 
         # Check if all compiler versions exist
         for mw_version in used_compiler_versions:
-            mw_path = compilers / mw_version / "mwcceppc.exe"
+            compiler_exe = "ngccc.exe" if mw_version.startswith("ProDG/") else "mwcceppc.exe"
+            mw_path = compilers / mw_version / compiler_exe
             if config.compilers_path and not os.path.exists(mw_path):
                 sys.exit(f"Compiler {mw_path} does not exist")
 
@@ -1759,7 +1788,9 @@ def generate_objdiff_config(
 
         compiler_version = COMPILER_MAP.get(obj.options["mw_version"])
         if compiler_version is None:
-            print(f"Missing scratch compiler mapping for {obj.options['mw_version']}")
+            # decomp.me has no ProDG GameCube compiler
+            if not str(obj.options["mw_version"]).startswith("ProDG/"):
+                print(f"Missing scratch compiler mapping for {obj.options['mw_version']}")
         else:
             cflags_str = make_flags_str(all_cflags)
             unit_config["scratch"] = {

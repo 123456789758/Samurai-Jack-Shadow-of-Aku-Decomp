@@ -33,3 +33,5 @@ compile_commands.json
 # Miscellaneous
 /*.txt
 *.exe
+# decomp-toolkit patched for ProDG code (see dtk-prodg.patch), used to generate symbols.txt
+!/dtk-prodg.exe

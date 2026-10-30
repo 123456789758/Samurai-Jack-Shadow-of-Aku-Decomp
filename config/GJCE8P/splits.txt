@@ -9,6 +9,435 @@ Sections:
 	.sbss       type:bss align:4
 	.sdata2     type:rodata align:32
 
+sn/crt0.c:
+	.data       start:0x802B16C0 end:0x802B1710
+
+lua/lauxlib.c:
+	.text       start:0x80175198 end:0x801770E8
+	.rodata     start:0x80242058 end:0x80242148
+
+lua/lbaselib.c:
+	.text       start:0x801770E8 end:0x80178C60
+	.rodata     start:0x80242148 end:0x80242718
+
+lua/ldblib.c:
+	.text       start:0x80178C60 end:0x801798C8
+	.rodata     start:0x80242718 end:0x80242968
+	.sdata2     start:0x803C2CE0 end:0x803C2CE4
+
+lua/lmathlib.c:
+	.text       start:0x801798C8 end:0x8017A28C
+	.rodata     start:0x80242968 end:0x80242B28
+
+lua/lstrlib.c:
+	.text       start:0x8017A28C end:0x8017C348
+	.rodata     start:0x80242B28 end:0x80242E28
+
+lua/ltablib.c:
+	.text       start:0x8017C348 end:0x8017CF2C
+	.rodata     start:0x80242E28 end:0x80242F20
+
+dlmalloc/malloc.c:
+	.text       start:0x8019789C end:0x80198E48
+	.rodata     start:0x80244840 end:0x80244894
+	.bss        start:0x8038B3D4 end:0x8038B74C
+
+lua/lapi.c:
+	.text       start:0x8019949C end:0x8019BF28
+	.rodata     start:0x80244CAC end:0x80244D58
+
+lua/ldebug.c:
+	.text       start:0x8019BF28 end:0x8019D428
+	.rodata     start:0x80244D58 end:0x80244E90
+
+lua/ldo.c:
+	.text       start:0x8019D428 end:0x8019EBD0
+	.rodata     start:0x80244E90 end:0x80244F90
+
+lua/ldump.c:
+	.text       start:0x8019EBD0 end:0x8019F3B8
+	.rodata     start:0x80244F90 end:0x80244F9C
+
+lua/lfunc.c:
+	.text       start:0x8019F3B8 end:0x8019F7D0
+
+lua/lgc.c:
+	.text       start:0x8019F7D0 end:0x801A1360
+
+lua/lmem.c:
+	.text       start:0x801A1360 end:0x801A14F0
+
+lua/lobject.c:
+	.text       start:0x801A14F0 end:0x801A1CA0
+	.rodata     start:0x80244FC8 end:0x802450F0
+	.sdata2     start:0x803C2F00 end:0x803C2F08
+
+lua/lparser.c:
+	.text       start:0x801A1CA0 end:0x801A70C8
+	.rodata     start:0x802452BC end:0x802454C8
+
+lua/lstate.c:
+	.text       start:0x801A70C8 end:0x801A7768
+	.rodata     start:0x802454C8 end:0x802454DC
+
+lua/lstring.c:
+	.text       start:0x801A7768 end:0x801A7B68
+
+lua/ltable.c:
+	.text       start:0x801A7B68 end:0x801A8C04
+	.rodata     start:0x802454E0 end:0x80245578
+
+lua/ltm.c:
+	.text       start:0x801A8C04 end:0x801A8D38
+	.rodata     start:0x80245578 end:0x8024569C
+
+lua/lundump.c:
+	.text       start:0x801A8D38 end:0x801A9FFC
+	.rodata     start:0x8024569C end:0x80245858
+
+lua/lvm.c:
+	.text       start:0x801A9FFC end:0x801AC744
+	.rodata     start:0x80245858 end:0x80245944
+
+lua/lzio.c:
+	.text       start:0x801AC744 end:0x801AC9E4
+
+lua/lcode.c:
+	.text       start:0x801ACA7C end:0x801AF7E4
+	.rodata     start:0x80245948 end:0x802459F0
+
+lua/llex.c:
+	.text       start:0x801AF7E4 end:0x801B12AC
+	.rodata     start:0x802459F0 end:0x80245C40
+
+sn/ppcdown.c:
+	.text       start:0x801B12B0 end:0x801B3320
+	.data       start:0x802B1710 end:0x802B18A0
+	.bss        start:0x8038BB40 end:0x803953A0
+
+sn/fileserver.c:
+	.text       start:0x801B3320 end:0x801B3670
+	.data       start:0x802B18A0 end:0x802B19C0
+
+sn/proview.c:
+	.text       start:0x801B3670 end:0x801B4094
+	.data       start:0x802B19C0 end:0x802B19D0
+	.bss        start:0x803953A0 end:0x803953C0
+
+sn/tealeaf.c:
+	.text       start:0x801B4098 end:0x801B41F0
+	.rodata     start:0x80245C40 end:0x80245C48
+
+sn/FSasync.c:
+	.text       start:0x801B41F0 end:0x801B4A3C
+	.data       start:0x802B19D0 end:0x802B19E0
+	.bss        start:0x803953C0 end:0x80395400
+
+sn/sndvd.c:
+	.text       start:0x801B4A3C end:0x801B506C
+	.rodata     start:0x80245C48 end:0x80245C60
+	.data       start:0x802B19E0 end:0x802B19E8
+	.bss        start:0x80395400 end:0x80395460
+
+sn/__main.c:
+	.text       start:0x801B506C end:0x801B5198
+	.data       start:0x802B19E8 end:0x802B19EC
+	.bss        start:0x80395460 end:0x80395464
+
+sn/_ashldi3.c:
+	.text       start:0x801B5198 end:0x801B51D8
+
+sn/_ashrdi3.c:
+	.text       start:0x801B51D8 end:0x801B5218
+
+sn/_cmpdi2.c:
+	.text       start:0x801B5218 end:0x801B5254
+
+sn/_divdi3.c:
+	.text       start:0x801B5254 end:0x801B57D0
+	.sdata2     start:0x803C2F08 end:0x803C3008
+
+sn/_exit.c:
+	.text       start:0x801B57D0 end:0x801B57D8
+
+sn/_floatdisf.c:
+	.text       start:0x801B57D8 end:0x801B5888
+	.rodata     start:0x80245C60 end:0x80245C78
+
+sn/_lshrdi3.c:
+	.text       start:0x801B5888 end:0x801B58C8
+
+sn/_moddi3.c:
+	.text       start:0x801B58C8 end:0x801B5DFC
+	.sdata2     start:0x803C3008 end:0x803C3108
+
+sn/_pure.c:
+	.text       start:0x801B5DFC end:0x801B5E1C
+
+sn/_udivdi3.c:
+	.text       start:0x801B5E1C end:0x801B6300
+	.sdata2     start:0x803C3108 end:0x803C3208
+
+sn/_umoddi3.c:
+	.text       start:0x801B6300 end:0x801B6798
+	.sdata2     start:0x803C3208 end:0x803C3308
+
+sn/_eh.c:
+	.text       start:0x801B6798 end:0x801B6D48
+	.rodata     start:0x80245C78 end:0x80245D04
+	.data       start:0x802B19F4 end:0x802B19FC
+	.bss        start:0x80395464 end:0x80395480
+
+newlib/libc/ctype/isalpha.c:
+	.text       start:0x801B6D48 end:0x801B6D5C
+
+newlib/libc/ctype/_tolower.c:
+	.text       start:0x801B6D5C end:0x801B6D78
+
+newlib/libc/ctype/_toupper.c:
+	.text       start:0x801B6D78 end:0x801B6D94
+
+newlib/libc/stdio/fgets.c:
+	.text       start:0x801B6F48 end:0x801B706C
+
+newlib/libc/stdio/fvwrite.c:
+	.text       start:0x801B7A00 end:0x801B7D7C
+
+newlib/libc/stdio/fwalk.c:
+	.text       start:0x801B7D7C end:0x801B7DFC
+
+newlib/libc/stdio/printf.c:
+	.text       start:0x801B7F48 end:0x801B8090
+
+newlib/libc/stdio/rget.c:
+	.text       start:0x801B82D4 end:0x801B832C
+
+newlib/libc/stdio/sprintf.c:
+	.text       start:0x801B832C end:0x801B84D8
+
+newlib/libc/stdio/stdio.c:
+	.text       start:0x801B84D8 end:0x801B8638
+
+newlib/libc/stdlib/atexit.c:
+	.text       start:0x801B898C end:0x801B8A24
+
+newlib/libc/stdlib/atoi.c:
+	.text       start:0x801B8A48 end:0x801B8A70
+
+newlib/libc/stdlib/exit.c:
+	.text       start:0x801B8A70 end:0x801B8AF0
+
+newlib/libc/stdlib/getenv_r.c:
+	.text       start:0x801B8B50 end:0x801B8C6C
+
+newlib/libc/stdlib/rand.c:
+	.text       start:0x801B8C6C end:0x801B8C9C
+
+newlib/libc/string/memchr.c:
+	.text       start:0x801B935C end:0x801B941C
+
+newlib/libc/string/memcmp.c:
+	.text       start:0x801B941C end:0x801B94AC
+
+newlib/libc/string/memcpy.c:
+	.text       start:0x801B94AC end:0x801B9550
+
+newlib/libc/string/memmove.c:
+	.text       start:0x801B9550 end:0x801B963C
+
+newlib/libc/string/memset.c:
+	.text       start:0x801B963C end:0x801B96D0
+
+newlib/libc/string/strcasecmp.c:
+	.text       start:0x801B96D0 end:0x801B9764
+
+newlib/libc/string/strcat.c:
+	.text       start:0x801B9764 end:0x801B97F4
+
+newlib/libc/string/strchr.c:
+	.text       start:0x801B97F4 end:0x801B9890
+
+newlib/libc/string/strcmp.c:
+	.text       start:0x801B9890 end:0x801B9938
+
+newlib/libc/string/strcpy.c:
+	.text       start:0x801B9958 end:0x801B99DC
+
+newlib/libc/string/strcspn.c:
+	.text       start:0x801B99DC end:0x801B9A4C
+
+newlib/libc/string/strlen.c:
+	.text       start:0x801BA01C end:0x801BA088
+
+newlib/libc/string/strncasecmp.c:
+	.text       start:0x801BA088 end:0x801BA144
+
+newlib/libc/string/strncat.c:
+	.text       start:0x801BA144 end:0x801BA1F0
+
+newlib/libc/string/strncmp.c:
+	.text       start:0x801BA1F0 end:0x801BA2D0
+
+newlib/libc/string/strncpy.c:
+	.text       start:0x801BA2D0 end:0x801BA39C
+
+newlib/libc/string/strpbrk.c:
+	.text       start:0x801BA39C end:0x801BA41C
+
+newlib/libc/string/strstr.c:
+	.text       start:0x801BA41C end:0x801BA484
+
+newlib/libc/string/strtok.c:
+	.text       start:0x801BA484 end:0x801BA4AC
+
+newlib/libc/string/strtok_r.c:
+	.text       start:0x801BA4AC end:0x801BA574
+
+newlib/libc/ctype/isdigit.c:
+	.text       start:0x801BD914 end:0x801BD928
+
+newlib/libc/ctype/isspace.c:
+	.text       start:0x801BD928 end:0x801BD93C
+
+newlib/libc/reent/closer.c:
+	.text       start:0x801BE464 end:0x801BE4B4
+
+newlib/libc/reent/fstatr.c:
+	.text       start:0x801BE4B4 end:0x801BE50C
+
+newlib/libc/reent/openr.c:
+	.text       start:0x801BE564 end:0x801BE5C0
+
+newlib/libc/stdio/flags.c:
+	.text       start:0x801BE670 end:0x801BE70C
+
+sn/fdlibm/s_floor.c:
+	.text       start:0x801BEEE0 end:0x801BF03C
+	.sdata      start:0x803BF418 end:0x803BF428
+	.sdata2     start:0x803C33B0 end:0x803C33B8
+
+sn/fdlibm/ef_acos.c:
+	.text       start:0x801BF03C end:0x801BF288
+	.sdata      start:0x803BF428 end:0x803BF470
+	.sdata2     start:0x803C33B8 end:0x803C33F0
+
+sn/fdlibm/ef_asin.c:
+	.text       start:0x801BF288 end:0x801BF4B4
+	.sdata      start:0x803BF470 end:0x803BF4B0
+	.sdata2     start:0x803C33F0 end:0x803C342C
+
+sn/fdlibm/ef_atan2.c:
+	.text       start:0x801BF4B4 end:0x801BF6D4
+	.sdata      start:0x803BF4B0 end:0x803BF4E0
+	.sdata2     start:0x803C342C end:0x803C3444
+
+sn/fdlibm/ef_exp.c:
+	.text       start:0x801BF6D4 end:0x801BF900
+	.sdata      start:0x803BF4E0 end:0x803BF528
+	.sdata2     start:0x803C3444 end:0x803C3488
+
+sn/fdlibm/ef_fmod.c:
+	.text       start:0x801BF900 end:0x801BFAC8
+	.sdata2     start:0x803C3488 end:0x803C3494
+
+sn/fdlibm/ef_log.c:
+	.text       start:0x801BFAC8 end:0x801BFD48
+	.sdata      start:0x803BF528 end:0x803BF570
+	.sdata2     start:0x803C3494 end:0x803C34C0
+
+sn/fdlibm/ef_log10.c:
+	.text       start:0x801BFD48 end:0x801BFE54
+	.sdata      start:0x803BF570 end:0x803BF598
+	.sdata2     start:0x803C34C0 end:0x803C34D4
+
+sn/fdlibm/ef_pow.c:
+	.text       start:0x801BFE54 end:0x801C0548
+	.sdata      start:0x803BF598 end:0x803BF628
+	.sdata2     start:0x803C34D4 end:0x803C3558
+
+sn/fdlibm/ef_sqrt.c:
+	.text       start:0x801C0548 end:0x801C0640
+	.sdata2     start:0x803C3558 end:0x803C3560
+
+sn/fdlibm/sf_atan.c:
+	.text       start:0x801C0640 end:0x801C0850
+	.sdata      start:0x803BF628 end:0x803BF63C
+	.sdata2     start:0x803C3560 end:0x803C35B4
+
+sn/fdlibm/sf_ceil.c:
+	.text       start:0x801C0850 end:0x801C0914
+	.sdata      start:0x803BF63C end:0x803BF644
+	.sdata2     start:0x803C35B4 end:0x803C35B8
+
+sn/fdlibm/sf_cos.c:
+	.text       start:0x801C0914 end:0x801C09F0
+	.sdata      start:0x803BF644 end:0x803BF648
+	.sdata2     start:0x803C35B8 end:0x803C35BC
+
+sn/fdlibm/sf_fabs.c:
+	.text       start:0x801C09F0 end:0x801C0A14
+
+sn/fdlibm/sf_floor.c:
+	.text       start:0x801C0A14 end:0x801C0ADC
+	.sdata      start:0x803BF648 end:0x803BF650
+	.sdata2     start:0x803C35BC end:0x803C35C0
+
+sn/fdlibm/sf_frexp.c:
+	.text       start:0x801C0ADC end:0x801C0B70
+	.sdata      start:0x803BF650 end:0x803BF654
+	.sdata2     start:0x803C35C0 end:0x803C35C4
+
+sn/fdlibm/sf_ldexp.c:
+	.text       start:0x801C0B70 end:0x801C0BF8
+	.sdata      start:0x803BF654 end:0x803BF658
+
+sn/fdlibm/sf_sin.c:
+	.text       start:0x801C0BF8 end:0x801C0CD4
+	.sdata      start:0x803BF658 end:0x803BF65C
+
+sn/fdlibm/sf_tan.c:
+	.text       start:0x801C0CD4 end:0x801C0D54
+	.sdata      start:0x803BF65C end:0x803BF660
+
+sn/fdlibm/sf_finite.c:
+	.text       start:0x801C0D54 end:0x801C0D74
+
+sn/fdlibm/sf_copysign.c:
+	.text       start:0x801C0D74 end:0x801C0DA8
+
+sn/fdlibm/sf_scalbn.c:
+	.text       start:0x801C0DA8 end:0x801C0EC4
+	.sdata      start:0x803BF660 end:0x803BF670
+	.sdata2     start:0x803C35C4 end:0x803C35D4
+
+sn/fdlibm/kf_cos.c:
+	.text       start:0x801C0EC4 end:0x801C0FB0
+	.sdata      start:0x803BF670 end:0x803BF694
+	.sdata2     start:0x803C35D4 end:0x803C35F0
+
+sn/fdlibm/kf_sin.c:
+	.text       start:0x801C0FB0 end:0x801C105C
+	.sdata      start:0x803BF694 end:0x803BF6B0
+	.sdata2     start:0x803C35F0 end:0x803C360C
+
+sn/fdlibm/kf_tan.c:
+	.text       start:0x801C105C end:0x801C1270
+	.sdata      start:0x803BF6B0 end:0x803BF6D0
+	.sdata2     start:0x803C360C end:0x803C364C
+
+sn/fdlibm/ef_rem_pio2.c:
+	.text       start:0x801C1270 end:0x801C15C0
+	.sdata      start:0x803BF6D0 end:0x803BF708
+	.sdata2     start:0x803C364C end:0x803C3A0C
+
+sn/fdlibm/kf_rem_pio2.c:
+	.text       start:0x801C15C0 end:0x801C1E44
+	.sdata      start:0x803BF708 end:0x803BF730
+	.sdata2     start:0x803C3A0C end:0x803C3A54
+
+bink/radcb.c:
+	.text       start:0x801CFC94 end:0x801D0440
+
 dolphin/ar/ar.c:
 	.text       start:0x801E0620 end:0x801E2558
 	.data       start:0x802C05E0 end:0x802C0624
@@ -336,6 +765,13 @@ dolphin/os/OSTime.c:
 	.text       start:0x8020943C end:0x80209DB8
 	.data       start:0x802C9238 end:0x802C9298
 
+sn/__start.c:
+	.init       start:0x80003100 end:0x80003468
+
+dolphin/os/__ppc_eabi_init.c:
+	.init       start:0x80003468 end:0x800034C0
+	.text       start:0x80209DB8 end:0x80209F14
+
 dolphin/os/OSReboot.c:
 	.text       start:0x80209F14 end:0x8020A3A0
 	.bss        start:0x803B3D20 end:0x803B3D40
@@ -457,3 +893,18 @@ dolphin/vi/vi.c:
 	.bss        start:0x803B4C88 end:0x803B4DD0
 	.sdata      start:0x803BF918 end:0x803BF924
 	.sbss       start:0x803C0868 end:0x803C08C8
+
+dolphin/amcstubs/AmcExi2Stubs.c:
+	.text       start:0x8021F988 end:0x8021F9B8
+
+dolphin/OdemuExi2/DebuggerDriver.c:
+	.text       start:0x8021F9B8 end:0x8022076C
+	.sdata      start:0x803BF928 end:0x803BF92C
+	.sbss       start:0x803C08C8 end:0x803C08E0
+
+sn/dummy.c:
+	.text       start:0x8022076C end:0x80220964
+	.data       start:0x802CAB70 end:0x802CAB78
+
+newlib/libc/stdio/vprintf.c:
+	.text       start:0x80220964 end:0x80220998
