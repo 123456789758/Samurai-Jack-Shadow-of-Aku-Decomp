@@ -119,6 +119,17 @@ The initial `symbols.txt` was generated with a decomp-toolkit build patched for 
 (`dtk-prodg.exe`, built from [`dtk-prodg.patch`](dtk-prodg.patch)); the regular build uses stock
 decomp-toolkit.
 
+To analyze the game code in [Ghidra](https://github.com/NationalSecurityAgency/ghidra), import
+`main.dol` into a project (e.g. with the GameCubeLoader extension), close the project, then copy the
+decomp's function bounds, names, data types, source files and SDK/Lua prototypes into it:
+
+```sh
+python tools/ghidra/sync.py --ghidra <ghidra install dir> path/to/Project.gpr
+```
+
+Add `--analyze` on a freshly imported program. Re-run it whenever `symbols.txt` gains names; edits made
+in Ghidra are kept.
+
 References
 ==========
 

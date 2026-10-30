@@ -80,6 +80,20 @@ helpers sit elsewhere).
 - At `-O3`, small inlinable functions are emitted at the end of the file; functions that can't be
   inlined (e.g. varargs) stay where they are defined. Use this to tell unit boundaries.
 
+## Ghidra
+
+`tools/ghidra/sync.py` pushes symbols.txt/splits.txt and the SDK/Lua/libc prototypes into a Ghidra
+project through headless Jython scripts (the project must be closed). Ghidra quirks it handles:
+
+- Functions that start with `b` into their own body (strcasecmp, DLLookup, DLOverlap, OSReset's
+  `Reset`) are made thunks with a split-off `FUN_`; auto-analysis does this again, so the post pass
+  always runs once more with `-noanalysis`.
+- Jython's `except Exception` doesn't catch Java exceptions (also catch `java.lang.Throwable`).
+- Ghidra's C parser needs preprocessed input (ngccc `-E`) without `__declspec`/`__attribute__`, inline
+  bodies or `__builtin_va_list`, and leaves the calling convention unknown (set to default).
+- The demangler turns `$localstatic` constants such as `_half$localstatic0$sqrtf__Ff` into functions;
+  the post pass removes them.
+
 ## Working conventions
 
 - Functions that can't be matched keep their real body (or a stub when nothing better exists) with a
