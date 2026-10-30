@@ -1,0 +1,41 @@
+object_base: orig/GJCE8P
+object: sys/main.dol
+hash: 326E987F70F0F19767244D0768CF447F41BAFFAD
+symbols: config/GJCE8P/symbols.txt
+splits: config/GJCE8P/splits.txt
+
+# Required even though the game was built with ProDG: this makes dtk write the
+# .comment section whose per-symbol flags mark everything as exported/force-active.
+# Without it mwld dead-strips unreferenced sections (e.g. .sdata2).
+mw_comment_version: 11
+
+# Custom linker script: SN's linker aligned the stack differently (see the template).
+ldscript_template: config/GJCE8P/ldscript.tpl
+
+# Function boundaries come from symbols.txt. Re-running dtk control-flow analysis
+# on this DOL fails (see dtk-prodg.patch), so skip it.
+quick_analysis: true
+
+# symbols.txt is complete, so do not let dtk re-run its MWCC-oriented signature
+# matching (it conflicts with block_relocations below).
+symbols_known: true
+
+# Keep the startup code's register setup (end-of-sbss address, _SDA_BASE_ and
+# _SDA2_BASE_) as literals, exactly as in the original DOL. Stock dtk 1.8.4 crashes
+# (96 GiB allocation) on 8000315C and mislabels 80003160; mwld would compute
+# different SDA base values than this DOL contains.
+#
+# SDA21 references to .sdata2 are NOT blocked: the original code reaches all small
+# data through r13, and mwld's r2 references are rewritten after linking by
+# tools/sda_fixup.py (config.link_postprocess in configure.py).
+block_relocations:
+- source: .init:0x80003108
+- source: .init:0x8000310C
+- source: .init:0x80003110
+- source: .init:0x80003114
+- source: .init:0x8000315C
+- source: .init:0x80003160
+- source: .text:0x801B280C
+- source: .text:0x801B2810
+- source: .text:0x801B2814
+- source: .text:0x801B2818

@@ -1,0 +1,97 @@
+--- a/src/analysis/slices.rs	2026-10-25 22:59:17.161400809 +0000
++++ b/src/analysis/slices.rs	2026-10-25 22:59:17.250424479 +0000
+@@ -318,6 +318,19 @@
+         match result {
+             StepResult::Continue | StepResult::LoadStore { .. } => {
+                 let next_address = ins_addr + 4;
++                // Straight-line flow into the start of another known function: this function
++                // ends here (e.g. the compiler emitted nothing after a noreturn call).
++                if let Some(fn_addr) = self.is_known_function(known_functions, next_address) {
++                    if fn_addr != function_start && fn_addr == next_address {
++                        log::debug!(
++                            "Function {} falls through into known function {}",
++                            function_start,
++                            fn_addr
++                        );
++                        self.blocks.insert(block_start, Some(next_address));
++                        return Ok(ExecCbResult::EndBlock);
++                    }
++                }
+                 // If we already visited the next address, connect the blocks and end
+                 if executor.visited(section.address as u32, next_address)
+                     || self.blocks.contains_key(&next_address)
+@@ -348,7 +361,20 @@
+                     // If this function has a prologue but no epilogue, and this
+                     // instruction is a bctr, we can assume it's an unrecovered
+                     // jump table and continue analysis.
+-                    if self.prologue.is_some() && self.epilogue.is_none() {
++                    if self.prologue.is_some()
++                        && self.epilogue.is_none()
++                        && self
++                            .is_known_function(known_functions, next_addr)
++                            .is_none_or(|fn_addr| fn_addr == function_start)
++                        // A jump table can't be followed by another function's prologue
++                        // (e.g. a noreturn function that ends in `bctr`)
++                        && !check_prologue_sequence(
++                            section,
++                            next_addr,
++                            crate::analysis::disassemble(section, next_addr.address),
++                        )
++                        .unwrap_or(false)
++                    {
+                         log::debug!("Assuming unrecovered jump table {:#010X}", next_addr);
+                         self.branches.insert(ins_addr, vec![next_addr]);
+                         if self.add_block_start(next_addr) {
+@@ -450,6 +476,32 @@
+                                     continue;
+                                 }
+                             }
++                            // `bl` is the last instruction of this function if the call never
++                            // returns and the next function starts right after it. If this
++                            // function already has a frame and the return address begins
++                            // another prologue, treat it as a new function instead of code
++                            // that continues here.
++                            if !branch.link
++                                && ins.field_lk()
++                                && addr == ins_addr + 4
++                                && self.prologue.is_some()
++                                && !self.blocks.contains_key(&addr)
++                                && !executor.visited(section.address as u32, addr)
++                                && check_prologue_sequence(
++                                    section,
++                                    addr,
++                                    crate::analysis::disassemble(section, addr.address),
++                                )
++                                .unwrap_or(false)
++                            {
++                                log::debug!(
++                                    "Function {} ends with a noreturn call; next function at {}",
++                                    function_start,
++                                    addr
++                                );
++                                self.function_references.insert(addr);
++                                continue;
++                            }
+                             if branch.link {
+                                 // See if any existing functions contain this address,
+                                 // since this could be a label inside a larger function.
+--- a/src/analysis/tracker.rs	2026-10-25 22:59:17.249056931 +0000
++++ b/src/analysis/tracker.rs	2026-10-25 22:59:17.250532846 +0000
+@@ -778,6 +778,17 @@
+                     }
+                     (symbol_idx, target.address as i64 - symbol_address as i64)
+                 } else {
++                    // Targets outside of every section (SectionIndex::MAX) can't be given a label;
++                    // creating one would try to allocate a table of 2^32 sections.
++                    if target.section == SectionIndex::MAX {
++                        log::warn!(
++                            "Skipping relocation @ {} -> {:#010X} ({:?}): target is outside all sections",
++                            addr,
++                            target.address,
++                            reloc_kind
++                        );
++                        continue;
++                    }
+                     // Create a new label
+                     let name = if obj.module_id == 0 {
+                         format!("lbl_{:08X}", target.address)
