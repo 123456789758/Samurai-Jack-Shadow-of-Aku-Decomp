@@ -36,7 +36,8 @@ Decompiled so far:
 | Doug Lea's malloc 2.7.2 | [gee.cs.oswego.edu](https://gee.cs.oswego.edu/dl/html/malloc.html) | matching, with the game's changes |
 | Bink (RAD Game Tools) | names via the [BFBB decomp](https://github.com/bfbbdecomp/bfbb) (https://github.com/joeyballentine/bfbb/tree/duplotron) | `radcb.c` matching; the rest is named only |
 
-The game code itself (`c:/ad/jack/src/...` in the original build) has not been started.
+The game code itself (`c:/ad/jack/src/...` in the original build, C++ with STLport 4.5) is split into
+189 detected files; `elem/bent/timer.cpp` is the first one matched.
 
 Dependencies
 ============

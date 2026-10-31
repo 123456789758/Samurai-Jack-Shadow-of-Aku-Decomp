@@ -20,6 +20,11 @@
 #    including .sbss2, which mwld rejects without an output section for it.
 #    Empty .sbss2 sections are turned into unnamed SHT_NULL sections, which mwld ignores.
 #
+# 4. SN's linker merged .ctors and .dtors into one DOL section, which this project calls
+#    .ctorsdtors. A GCC object's .ctors is renamed to it so that its entries land at the
+#    unit's slot. (.dtors entries can't be placed this way yet: one unit can only own one
+#    range of the section.)
+#
 # Usage:
 #   python3 tools/mw_object_fixup.py build/GAMEID/src/file.o
 ###
@@ -128,6 +133,28 @@ def drop_empty_sbss2(data: bytearray, sections) -> None:
             struct.pack_into(">III", data, header, 0, SHT_NULL, 0)  # sh_name, sh_type, sh_flags
 
 
+def rename_ctors(path: str, data: bytearray, sections) -> bytearray:
+    names = {s[0]: s for s in sections}
+    if ".ctors" not in names:
+        return data
+    if ".dtors" in names and names[".dtors"][3] > 0:
+        sys.exit(f"{path}: .dtors entries are not supported yet (see rename_ctors)")
+    e_shstrndx = struct.unpack_from(">H", data, 0x32)[0]
+    strtab = sections[e_shstrndx]
+    # New name table at the end of the file: the old one plus ".rela.ctorsdtors"
+    new_offset = len(data)
+    table = bytes(data[strtab[2] : strtab[2] + strtab[3]]) + b".rela.ctorsdtors\0"
+    rela_name = strtab[3]
+    data += table
+    struct.pack_into(">II", data, strtab[4] + 0x10, new_offset, len(table))
+    for name, sh_type, _, _, header, _ in sections:
+        if name == ".ctors":
+            struct.pack_into(">I", data, header, rela_name + len(".rela"))
+        elif name == ".rela.ctors":
+            struct.pack_into(">I", data, header, rela_name)
+    return data
+
+
 def fixup(path: str) -> None:
     with open(path, "rb") as f:
         data = bytearray(f.read())
@@ -145,6 +172,7 @@ def fixup(path: str) -> None:
     # Without a .comment section, mwld does not dead-strip inside the object anyway
     if comment is not None:
         force_active(data, comment)
+    data = rename_ctors(path, data, sections)
 
     with open(path, "wb") as f:
         f.write(data)

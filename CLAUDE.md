@@ -40,9 +40,45 @@ Built on dtk-template. `python configure.py && ninja`; success means `build/GJCE
 | newlib | newlib 1.8.2 libc | ProDG 3.9.3 `-O2 -mstrict-align` against `include/prodg` | only files SN left unmodified match (not stdio's fopen/vfprintf, strtod, strerror) |
 | bink | RAD Bink | ProDG 3.5 | only `radcb.c` decompiled; ~275 names come from BFBB's symbol map |
 | dlmalloc | Doug Lea's malloc 2.7.2 | ProDG 3.9.3 `-O3 -G8` | game-modified; changes marked "Samurai Jack" in the source |
+| STLport | STLport 4.5.3 headers (`include/stlport`) | with the game code | header-only; template copies live in each game file |
 
 The game's own engine (`c:/ad/jack/src/{jackmain,elem/mud,rancid,twig,bent}`) is in-house code, not a
 library. No other middleware is linked.
+
+## Game code (C++)
+
+- Built with ProDG (3.9.3 assumed; 3.5–3.9.3 give identical code so far) and `cflags_game`:
+  `-O3 -mcpu=750 -G8 -mps-float -fno-exceptions`, plus **STLport 4.5.3** in header-only mode
+  (`-D_STLP_NO_OWN_IOSTREAMS -D_STLP_NO_THREADS`). STLport is vendored in `include/stlport`; its
+  `config/stl_gcc.h` is patched to find ProDG's headers in `include/prodg`. This was calibrated by
+  compiling STLport's `__node_alloc::_S_chunk_alloc`/`_M_allocate`, which match the ~110 copies in the
+  DOL (one per file that uses containers; SN's linker kept every copy).
+- `tools/prodg_cmp.py` compiles one file and compares its functions with the DOL's (quick loop while
+  matching; confirm with a full build).
+- `-mps-float` matters: without it, functions with float conversions get a smaller stack frame.
+- Layout of a file's `.text`: non-inlinable (large) functions in source order;
+  `__static_initialization_and_destruction_0`; the deferred small functions in source order (a
+  function defined *later* is never inlined into an earlier one); `_GLOBAL_.I.*`/`_GLOBAL_.D.*`
+  (0x2C each, listed in the ctor/dtor tables); then `.gnu.linkonce.t.*` template/inline copies.
+- A file's `.rodata` starts with `"bad_alloc"` (`std::bad_alloc::what()` from ProDG's `<new>`), so every
+  game file must include `<new>` (directly or through STLport). Float literals are in `.rodata`.
+- Variable order in `.sbss`/`.bss`: function-local statics first, then globals with dynamic
+  initializers, then the rest in declaration order (unused ones too). `= 0` initializers go to `.sdata`.
+- `__FILE__` must be the original path: start the file with `#line 2 "c:/ad/jack/src/<path>"`, and pin
+  assert line numbers with `#line N` where needed. Asserts are `ELEM_ASSERT` (`src/elem/bent/debug.h`).
+- Constant addresses like the OS bus clock (`0x800000F8`) must be read as a struct member through a
+  constant pointer to get `lis 0x8000` + `lwz 0xF8`.
+- A call to `strcpy`/`strlen` with a string literal is folded by the compiler; if the original calls
+  them, the literal went through an inline helper's parameter.
+- Debug prints are compiled out but their argument formatting code remains (e.g. timer reports).
+- `tools/mw_object_fixup.py` renames a C++ object's `.ctors` to `.ctorsdtors` and gives it the
+  unit's slot via splits.txt. Files that also have `.dtors` entries aren't supported yet: one unit can
+  only own one range of `.ctorsdtors`.
+- Game files were split automatically (189 units, `tools/tu_detect.py` + `tools/tu_splits.py`) using these markers: `bad_alloc` anchors and
+  private string/float references for text↔rodata, ctor/dtor stubs and duplicated linkonce bodies for
+  file ends, and a reference-maximizing monotone assignment for the data sections. Data boundaries
+  follow dtk's coarse symbols and need checking when a file is matched (e.g. timer.cpp's `.sbss`
+  really starts at `803C03F0`: an 8-aligned `s64` forces it).
 
 ## Matching the SDK
 
@@ -100,6 +136,11 @@ project through headless Jython scripts (the project must be closed). Ghidra qui
   `NON-MATCHING` comment in the function body; the file is then `NonMatching` in configure.py.
 - Names that aren't known stay as address names (`fn_XXXXXXXX`, `lbl_XXXXXXXX`); don't invent "real"
   names.
+- Game code (C++) uses placeholder names for everything until it matches; real names come later in a
+  separate documentation pass. Classes are `Class_XXXXXXXX` (address of the constructor, or of the
+  first method if there is none), methods keep `fn_XXXXXXXX` as their name, fields are `unkXX` (hex
+  offset) and globals/statics `lbl_XXXXXXXX`. symbols.txt then holds the mangled placeholder names.
+  Names that are established facts are fine (e.g. GCC's `__builtin_new`, which the STL calls).
 - When copying a transcribed asm unit from another decomp, convert every literal `b .+0xNNN` that leaves
   the unit into a symbol — those are only valid at that game's addresses.
 - dtk with `symbols_known: true` only analyzes code from declared function starts: hand-written asm
