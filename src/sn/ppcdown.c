@@ -2518,9 +2518,10 @@ asm("	.globl bConnected\n"
     "	.4byte 0x00000000\n"
     "	.size bConnected,.-bConnected\n");
 
-/* 0x8038BB40..0x803953A0 | size: 0x9860 */
+/* 0x8038BB40..0x803953A0 | size: 0x9860. 32-aligned (the DMA buffers): the previous unit's .bss
+   (elem/bent/gamecube/unk_801992F4.cpp) ends 8 bytes before it. */
 asm("	.section .bss, \"wa\", @nobits\n"
-    "	.balign 8\n");
+    "	.balign 32\n");
 
 /* The stub work: saved context, command / DMA buffers (0x9728 bytes, .bss). */
 /* .bss:0x0 | 0x8038BB40 | size: 0x9728 */

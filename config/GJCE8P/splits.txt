@@ -817,7 +817,7 @@ elem/unk_801708C0.cpp:
 elem/twig/Resource.cpp:
 	.text       start:0x80172418 end:0x8017404C
 	.rodata     start:0x80241E08 end:0x80241F38
-	.sbss       start:0x803C038C end:0x803C03A0
+	.sbss       start:0x803C038C end:0x803C039C
 
 elem/twig/table.cpp:
 	.text       start:0x8017404C end:0x80174594
@@ -878,12 +878,14 @@ elem/bent/unk_801821CC.cpp:
 
 elem/bent/unk_8018246C.cpp:
 	.text       start:0x8018246C end:0x80182A08
+	.ctorsdtors start:0x80220BEC end:0x80220BF0
 	.rodata     start:0x80243478 end:0x802434B8
 	.bss        start:0x80389154 end:0x80389204
-	.sbss       start:0x803C03A0 end:0x803C03C8
+	.sbss       start:0x803C039C end:0x803C03C8
 
 elem/bent/unk_80182A08.cpp:
 	.text       start:0x80182A08 end:0x801831B8
+	.ctorsdtors start:0x80220BF0 end:0x80220BF4
 	.rodata     start:0x802434B8 end:0x802434C8
 	.bss        start:0x80389204 end:0x80389268
 	.sbss       start:0x803C03C8 end:0x803C03CC
@@ -912,26 +914,47 @@ elem/bent/unk_80187B50.cpp:
 	.rodata     start:0x80243B08 end:0x80243B94
 
 elem/bent/unk_8018A2F4.cpp:
-	.text       start:0x8018A2F4 end:0x8018BA84
-	.rodata     start:0x80243B94 end:0x80243E94
+	.text       start:0x8018A2F4 end:0x8018A2F8
+	.rodata     start:0x80243B94 end:0x80243BA0
+
+elem/bent/unk_8018A2F8.cpp:
+	.text       start:0x8018A2F8 end:0x8018BA3C
+	.rodata     start:0x80243BA0 end:0x80243E94
+
+elem/bent/unk_8018BA3C.cpp:
+	.text       start:0x8018BA3C end:0x8018BB4C
+	.rodata     start:0x80243E94 end:0x80243EA0
 
 elem/bent/memdebug_common.cpp:
-	.text       start:0x8018BA84 end:0x8018BE6C
-	.rodata     start:0x80243E94 end:0x80243F80
+	.text       start:0x8018BB4C end:0x8018BE6C
+	.rodata     start:0x80243EA0 end:0x80243F80
 
 elem/bent/unk_8018BE6C.cpp:
-	.text       start:0x8018BE6C end:0x8018C708
+	.text       start:0x8018BE6C end:0x8018C6F0
+	.ctorsdtors start:0x80220BF4 end:0x80220BF8
 	.rodata     start:0x80243F80 end:0x80244020
 	.bss        start:0x803895A0 end:0x803895B8
 	.sbss       start:0x803C03D0 end:0x803C03E0
 
+elem/bent/unk_8018C6F0.cpp:
+	.text       start:0x8018C6F0 end:0x8018C784
+	.rodata     start:0x80244020 end:0x80244050
+
+elem/bent/unk_8018C784.cpp:
+	.text       start:0x8018C784 end:0x8018C888
+	.rodata     start:0x80244050 end:0x80244060
+
 elem/bent/packablepool.cpp:
-	.text       start:0x8018C708 end:0x8018D1C4
-	.rodata     start:0x80244020 end:0x80244168
+	.text       start:0x8018C888 end:0x8018D1C4
+	.rodata     start:0x80244060 end:0x80244168
 
 elem/bent/unk_8018D1C4.cpp:
-	.text       start:0x8018D1C4 end:0x8018D6C8
-	.rodata     start:0x80244168 end:0x80244190
+	.text       start:0x8018D1C4 end:0x8018D264
+	.rodata     start:0x80244168 end:0x80244174
+
+elem/bent/unk_8018D264.cpp:
+	.text       start:0x8018D264 end:0x8018D6C8
+	.rodata     start:0x80244174 end:0x80244190
 
 elem/bent/unk_8018D6C8.cpp:
 	.text       start:0x8018D6C8 end:0x8018F7D0
@@ -949,17 +972,27 @@ elem/bent/unk_8018F7D0.cpp:
 	.sbss       start:0x803C03E0 end:0x803C03E4
 
 elem/bent/unk_80190F58.cpp:
-	.text       start:0x80190F58 end:0x80191FEC
+	.text       start:0x80190F58 end:0x80191A1C
 	.rodata     start:0x80244288 end:0x80244318
-	.bss        start:0x803895E0 end:0x8038A640
-	.sdata      start:0x803BF350 end:0x803BF394
+	.sdata      start:0x803BF350 end:0x803BF354
 
-elem/bent/unk_80191FEC.cpp:
-	.text       start:0x80191FEC end:0x80192D88
-	.rodata     start:0x80244318 end:0x80244350
+elem/bent/unk_80191A1C.cpp:
+	.text       start:0x80191A1C end:0x80191CA8
+	.rodata     start:0x80244318 end:0x80244324
+	.bss        start:0x803895E0 end:0x80389600
 
-elem/bent/unk_80192D88.cpp:
-	.text       start:0x80192D88 end:0x80192F24
+elem/bent/unk_80191CA8.cpp:
+	.text       start:0x80191CA8 end:0x801920F4
+	.rodata     start:0x80244324 end:0x80244330
+	.bss        start:0x80389600 end:0x8038A640
+	.sdata      start:0x803BF354 end:0x803BF394
+
+elem/bent/unk_801920F4.cpp:
+	.text       start:0x801920F4 end:0x80192DE8
+	.rodata     start:0x80244330 end:0x80244350
+
+elem/bent/unk_80192DE8.cpp:
+	.text       start:0x80192DE8 end:0x80192F24
 	.rodata     start:0x80244350 end:0x80244390
 	.sbss       start:0x803C03E4 end:0x803C03F0
 
@@ -972,18 +1005,24 @@ elem/bent/timer.cpp:
 	.sbss       start:0x803C03F0 end:0x803C0408
 
 elem/bent/unk_80193B24.cpp:
-	.text       start:0x80193B24 end:0x80194534
-	.rodata     start:0x80244420 end:0x80244460
+	.text       start:0x80193B24 end:0x80194040
+	.rodata     start:0x80244420 end:0x80244430
+
+elem/bent/unk_80194040.cpp:
+	.text       start:0x80194040 end:0x80194534
+	.ctorsdtors start:0x80220BFC end:0x80220C00
+	.rodata     start:0x80244430 end:0x80244460
 	.bss        start:0x8038A690 end:0x8038AE7C
 	.sdata      start:0x803BF39C end:0x803BF3A4
 
 elem/bent/vallocator.cpp:
-	.text       start:0x80194534 end:0x801947B4
+	.text       start:0x80194534 end:0x80194800
 	.rodata     start:0x80244460 end:0x80244518
 	.sdata      start:0x803BF3A4 end:0x803BF3A8
 
-elem/bent/unk_801947B4.cpp:
-	.text       start:0x801947B4 end:0x801960B8
+elem/bent/unk_80194800.cpp:
+	.text       start:0x80194800 end:0x801960B8
+	.ctorsdtors start:0x80220C00 end:0x80220C04
 	.rodata     start:0x80244518 end:0x80244590
 	.bss        start:0x8038AE7C end:0x8038AFFC
 
@@ -1015,12 +1054,12 @@ dlmalloc/malloc.c:
 	.bss        start:0x8038B3D4 end:0x8038B74C
 
 elem/bent/gamecube/unk_80198E48.cpp:
-	.text       start:0x80198E48 end:0x80199280
+	.text       start:0x80198E48 end:0x801992F4
 	.rodata     start:0x80244894 end:0x802448B8
 	.sdata      start:0x803BF3B8 end:0x803BF3C0
 
-elem/bent/gamecube/unk_80199280.cpp:
-	.text       start:0x80199280 end:0x8019949C
+elem/bent/gamecube/unk_801992F4.cpp:
+	.text       start:0x801992F4 end:0x8019949C
 	.rodata     start:0x802448B8 end:0x80244CAC
 	.bss        start:0x8038B74C end:0x8038BB40
 	.sbss       start:0x803C0410 end:0x803C0418

@@ -22,24 +22,49 @@
 #
 # 4. SN's linker merged .ctors and .dtors into one DOL section, which this project calls
 #    .ctorsdtors. A GCC object's .ctors is renamed to it so that its entries land at the
-#    unit's slot. (.dtors entries can't be placed this way yet: one unit can only own one
-#    range of the section.)
+#    unit's slot. An object that also has .dtors entries can't own both slots (one unit owns one
+#    range per section), so its .dtors table is dropped and its _GLOBAL_.I/.D functions are made
+#    global: the entry stays in the generated assembly and references them by name (give the
+#    functions their names in symbols.txt). If its unit has no .ctorsdtors range in splits.txt,
+#    the .ctors table is dropped the same way (disk.cpp).
+#
+# 5. GCC puts vtables and template/inline copies in COMDAT sections (.gnu.linkonce.*). SN's
+#    linker kept every copy, right after the object's own section of the same kind, so these
+#    sections are renamed to that section (see LINKONCE_TARGETS); mwld then places them in
+#    section order after it. Template static data was merged instead, and isn't handled yet.
+#
+# 6. With -fno-weak, GCC makes its copies of template functions file-local, but in the original
+#    the calls go to the first copy in the link (SN's linker resolved them by name). A local
+#    function whose name symbols.txt gives to a global symbol outside the object's unit (that
+#    first copy) keeps its definition, renamed with a "$local" suffix (mwld crashes on a local
+#    and an undefined global of the same name), and the object's references to it are redirected
+#    to an undefined global of the original name.
+#
+# 4. and 6. read the unit's entries in splits.txt and symbols.txt, which aren't dependencies of
+# the compile: rebuild the object after changing them.
 #
 # Usage:
 #   python3 tools/mw_object_fixup.py build/GAMEID/src/file.o
 ###
 
 import argparse
+import os
+import re
 import struct
 import sys
-from typing import List, Tuple
+from functools import lru_cache
+from typing import Dict, List, Optional, Set, Tuple
 
 SHT_NULL = 0
 SHT_SYMTAB = 2
 SHT_RELA = 4
 STB_LOCAL = 0
+STB_GLOBAL = 1
 STB_WEAK = 2
 STT_OBJECT = 1
+STT_FUNC = 2
+STT_SECTION = 3
+SHN_UNDEF = 0
 
 COMMENT_MAGIC = b"CodeWarrior"
 COMMENT_HEADER_SIZE = 0x2C
@@ -117,6 +142,69 @@ def localize_weak_data(data: bytearray, sections, comment) -> None:
             )
 
 
+def has_dtors(sections) -> bool:
+    return any(s[0] == ".dtors" and s[3] > 0 for s in sections)
+
+
+def drop_ctors_dtors(path: str, data: bytearray, sections) -> bool:
+    """For a GCC object with both .ctors and .dtors entries: drops the .dtors table (and the .ctors
+    one if the unit has no .ctorsdtors range) and makes the _GLOBAL_.I.* / _GLOBAL_.D.* functions
+    they point to global. The table entries then stay in the generated assembly of .ctorsdtors,
+    which references them by name (symbols.txt)."""
+    if not has_dtors(sections):
+        return False
+    symtab = next(s for s in sections if s[1] == SHT_SYMTAB)
+    _, _, offset, size, header, _ = symtab
+    first_global = struct.unpack_from(">I", data, header + 0x1C)[0]  # sh_info
+    entries = [bytes(data[p : p + SYM_SIZE]) for p in range(offset, offset + size, SYM_SIZE)]
+    strtab_offset = sections[struct.unpack_from(">I", data, header + 0x18)[0]][2]
+
+    def name_of(entry: bytes) -> bytes:
+        start = strtab_offset + struct.unpack_from(">I", entry, 0)[0]
+        return bytes(data[start : data.index(b"\0", start)])
+
+    is_ctor = [
+        i for i in range(1, len(entries))
+        if entries[i][12] >> 4 == STB_LOCAL and name_of(entries[i]).startswith(b"_GLOBAL_.")
+    ]
+    # ProDG's assembler also puts local symbols after sh_info; those just change binding
+    for i in is_ctor:
+        if i >= first_global:
+            entry = bytearray(entries[i])
+            entry[12] = (STB_GLOBAL << 4) | (entry[12] & 0xF)
+            data[offset + i * SYM_SIZE : offset + (i + 1) * SYM_SIZE] = entry
+            entries[i] = bytes(entry)
+    to_global = [i for i in is_ctor if i < first_global]
+    order = (
+        [i for i in range(first_global) if i not in to_global]
+        + to_global
+        + list(range(first_global, len(entries)))
+    )
+    new_index = {old: new for new, old in enumerate(order)}
+    for new, old in enumerate(order):
+        entry = bytearray(entries[old])
+        if old in to_global:
+            entry[12] = (STB_GLOBAL << 4) | (entry[12] & 0xF)
+        data[offset + new * SYM_SIZE : offset + (new + 1) * SYM_SIZE] = entry
+    struct.pack_into(">I", data, header + 0x1C, first_global - len(to_global))
+
+    dropped = {".dtors", ".rela.dtors"}
+    if ".ctorsdtors" not in unit_ranges(path):
+        dropped |= {".ctors", ".rela.ctors"}
+    for name, sh_type, rel_offset, rel_size, sh_header, _ in sections:
+        if name in dropped:
+            continue
+        if sh_type == SHT_RELA:
+            for p in range(rel_offset + 4, rel_offset + rel_size, RELA_SIZE):
+                r_info = struct.unpack_from(">I", data, p)[0]
+                struct.pack_into(">I", data, p, (new_index[r_info >> 8] << 8) | (r_info & 0xFF))
+    for name, _, _, _, sh_header, _ in sections:
+        if name in dropped:
+            # mwld goes by name, so the name is cleared too
+            struct.pack_into(">III", data, sh_header, 0, SHT_NULL, 0)  # sh_name, sh_type, sh_flags
+    return True
+
+
 def force_active(data: bytearray, comment) -> None:
     _, _, offset, size, _, _ = comment
     # Entry 0 is the null symbol
@@ -133,25 +221,178 @@ def drop_empty_sbss2(data: bytearray, sections) -> None:
             struct.pack_into(">III", data, header, 0, SHT_NULL, 0)  # sh_name, sh_type, sh_flags
 
 
-def rename_ctors(path: str, data: bytearray, sections) -> bytearray:
+# Where SN's linker put each kind of COMDAT section (it kept every copy, right after the
+# object's own section). Vtables are .gnu.linkonce.d but ended up in .rodata. Other
+# .gnu.linkonce.d sections (template static data members such as STLport's __node_alloc free
+# lists) were merged into a single copy in .data, which renaming can't reproduce yet.
+LINKONCE_TARGETS = {
+    ".gnu.linkonce.t.": ".text",
+    ".gnu.linkonce.d._vt.": ".rodata",
+    ".gnu.linkonce.r.": ".rodata",
+}
+
+
+def section_target(path: str, name: str, names) -> str:
+    """The section a section is placed into (its own name if it isn't renamed)."""
+    if name == ".ctors":
+        if has_dtors(names.values()) and ".ctorsdtors" not in unit_ranges(path):
+            return name  # dropped by drop_ctors_dtors
+        return ".ctorsdtors"
+    if name.startswith(".gnu.linkonce."):
+        for prefix, target in LINKONCE_TARGETS.items():
+            if name.startswith(prefix):
+                return target
+        sys.exit(f"{path}: no placement known for {name} (see LINKONCE_TARGETS; SN's linker "
+                 "merged template static data into one copy in .data)")
+    return name
+
+
+def rename_sections(path: str, data: bytearray, sections) -> bytearray:
     names = {s[0]: s for s in sections}
-    if ".ctors" not in names:
+    renames = {}
+    for name, _, _, _, header, _ in sections:
+        base = name[len(".rela") :] if name.startswith(".rela.") else name
+        target = section_target(path, base, names)
+        if target != base:
+            renames[header] = (".rela" + target) if name.startswith(".rela.") else target
+    if not renames:
         return data
-    if ".dtors" in names and names[".dtors"][3] > 0:
-        sys.exit(f"{path}: .dtors entries are not supported yet (see rename_ctors)")
     e_shstrndx = struct.unpack_from(">H", data, 0x32)[0]
     strtab = sections[e_shstrndx]
-    # New name table at the end of the file: the old one plus ".rela.ctorsdtors"
+    # New name table at the end of the file: the old one plus the new names
+    table = bytearray(data[strtab[2] : strtab[2] + strtab[3]])
+    offsets = {}
+    for new_name in sorted(set(renames.values())):
+        offsets[new_name] = len(table)
+        table += new_name.encode() + b"\0"
     new_offset = len(data)
-    table = bytes(data[strtab[2] : strtab[2] + strtab[3]]) + b".rela.ctorsdtors\0"
-    rela_name = strtab[3]
     data += table
     struct.pack_into(">II", data, strtab[4] + 0x10, new_offset, len(table))
-    for name, sh_type, _, _, header, _ in sections:
-        if name == ".ctors":
-            struct.pack_into(">I", data, header, rela_name + len(".rela"))
-        elif name == ".rela.ctors":
-            struct.pack_into(">I", data, header, rela_name)
+    for header, new_name in renames.items():
+        struct.pack_into(">I", data, header, offsets[new_name])
+    return data
+
+
+LOCAL_COPY_SUFFIX = b"$local"
+
+
+def unit_config(path: str) -> Optional[Tuple[str, str]]:
+    """The config directory and unit name of an object built as build/<version>/src/<unit>.o."""
+    parts = os.path.normpath(os.path.abspath(path)).split(os.sep)
+    if "build" not in parts:
+        return None
+    i = len(parts) - 1 - parts[::-1].index("build")
+    if parts[i + 2 : i + 3] != ["src"]:
+        return None
+    config = os.path.join(os.sep.join(parts[:i]), "config", parts[i + 1])
+    if not os.path.exists(os.path.join(config, "splits.txt")):
+        return None
+    return config, os.path.splitext("/".join(parts[i + 3 :]))[0]
+
+
+@lru_cache(maxsize=None)
+def unit_ranges(path: str) -> Dict[str, List[Tuple[int, int]]]:
+    """The object's unit's ranges in splits.txt, by section."""
+    found = unit_config(path)
+    if found is None:
+        return {}
+    config, unit = found
+    ranges: Dict[str, List[Tuple[int, int]]] = {}
+    current = None
+    with open(os.path.join(config, "splits.txt")) as f:
+        for line in f:
+            m = re.match(r"(\S+):$", line)
+            if m:
+                current = os.path.splitext(m.group(1))[0]
+                continue
+            m = re.match(r"\s+(\.\w+)\s+start:0x([0-9A-Fa-f]+) end:0x([0-9A-Fa-f]+)", line)
+            if m and current == unit:
+                ranges.setdefault(m.group(1), []).append((int(m.group(2), 16), int(m.group(3), 16)))
+    return ranges
+
+
+def global_functions(path: str) -> Set[bytes]:
+    """Names of the global functions in symbols.txt that are outside the object's own unit."""
+    found = unit_config(path)
+    if found is None or not os.path.exists(os.path.join(found[0], "symbols.txt")):
+        return set()
+    own = unit_ranges(path).get(".text", [])
+    names = set()
+    with open(os.path.join(found[0], "symbols.txt")) as f:
+        for line in f:
+            m = re.match(r"(\S+) = \.\w+:0x([0-9A-Fa-f]+); // (.*)", line)
+            if m and "type:function" in m.group(3) and "scope:local" not in m.group(3):
+                addr = int(m.group(2), 16)
+                if not any(start <= addr < end for start, end in own):
+                    names.add(m.group(1).encode())
+    return names
+
+
+def redirect_shared_copies(path: str, data: bytearray) -> bytearray:
+    """Redirects the references to local functions that are global elsewhere (see 6. above)."""
+    sections = read_sections(data)
+    symtab = next(s for s in sections if s[1] == SHT_SYMTAB)
+    _, _, offset, size, header, _ = symtab
+    entries = [bytes(data[p : p + SYM_SIZE]) for p in range(offset, offset + size, SYM_SIZE)]
+    strtab_offset = sections[struct.unpack_from(">I", data, header + 0x18)[0]][2]
+
+    def name_of(entry: bytes) -> bytes:
+        start = strtab_offset + struct.unpack_from(">I", entry, 0)[0]
+        return bytes(data[start : data.index(b"\0", start)])
+
+    local_funcs = [
+        i for i in range(1, len(entries))
+        if entries[i][12] >> 4 == STB_LOCAL and entries[i][12] & 0xF == STT_FUNC
+        and struct.unpack_from(">H", entries[i], 14)[0] != SHN_UNDEF
+    ]
+    if not local_funcs:
+        return data
+    shared = global_functions(path)
+    strtab_index = struct.unpack_from(">I", data, header + 0x18)[0]
+    strtab = sections[strtab_index]
+    names = bytearray(data[strtab[2] : strtab[2] + strtab[3]])
+    redirect = {}
+    for i in local_funcs:
+        name = name_of(entries[i])
+        if name in shared:
+            redirect[i] = len(entries)
+            # The name goes to an undefined global; mwld crashes on a local of the same name, so
+            # the copy is renamed
+            entries.append(entries[i][:4] + struct.pack(">IIBBH", 0, 0, STB_GLOBAL << 4, 0, SHN_UNDEF))
+            entries[i] = struct.pack(">I", len(names)) + entries[i][4:]
+            names += name + LOCAL_COPY_SUFFIX + b"\0"
+    if not redirect:
+        return data
+    data += bytes(-len(data) % 4)
+    struct.pack_into(">II", data, strtab[4] + 0x10, len(data), len(names))
+    data += names
+    # ProDG's assembler makes most references to local symbols section-relative
+    section_symbol = {
+        struct.unpack_from(">H", entries[i], 14)[0]: i
+        for i in range(1, len(entries))
+        if entries[i][12] == (STB_LOCAL << 4) | STT_SECTION
+    }
+    by_offset = {}
+    for old, new in redirect.items():
+        value, _, _, _, shndx = struct.unpack_from(">IIBBH", entries[old], 4)
+        if shndx in section_symbol:
+            by_offset[(section_symbol[shndx], value)] = new
+    for _, sh_type, rel_offset, rel_size, _, _ in sections:
+        if sh_type != SHT_RELA:
+            continue
+        for p in range(rel_offset, rel_offset + rel_size, RELA_SIZE):
+            r_info, r_addend = struct.unpack_from(">Ii", data, p + 4)
+            if r_info >> 8 in redirect:
+                struct.pack_into(">I", data, p + 4, (redirect[r_info >> 8] << 8) | (r_info & 0xFF))
+            elif (r_info >> 8, r_addend) in by_offset:
+                new = by_offset[(r_info >> 8, r_addend)]
+                struct.pack_into(">Ii", data, p + 4, (new << 8) | (r_info & 0xFF), 0)
+    # The grown symbol table goes to the end of the file
+    table = b"".join(entries)
+    data += bytes(-len(data) % 4)
+    new_offset = len(data)
+    data += table
+    struct.pack_into(">II", data, header + 0x10, new_offset, len(table))
     return data
 
 
@@ -169,10 +410,14 @@ def fixup(path: str) -> None:
 
     localize_weak_data(data, sections, comment)
     drop_empty_sbss2(data, sections)
+    drop_ctors_dtors(path, data, sections)
     # Without a .comment section, mwld does not dead-strip inside the object anyway
     if comment is not None:
         force_active(data, comment)
-    data = rename_ctors(path, data, sections)
+    data = rename_sections(path, data, sections)
+    # ProDG objects only (an mwcc object's .comment would need an entry per new symbol)
+    if comment is None:
+        data = redirect_shared_copies(path, data)
 
     with open(path, "wb") as f:
         f.write(data)

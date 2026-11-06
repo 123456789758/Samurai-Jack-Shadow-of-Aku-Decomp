@@ -765,12 +765,16 @@ def generate_build_ninja(
     # SN Systems ProDG (ngccc, GCC 2.95) for objects whose mw_version is "ProDG/<version>".
     # ngccc locates its tools through SN_NGC_PATH.
     ngccc = compiler_path / "ngccc.exe"
-    prodg_compile = f"{wrapper_cmd}{ngccc} $cflags -c $in -o $out"
+    # The dependency file names its target after the source file; prodg_depfile.py fixes that.
+    # ($depflags is empty for ProDG 3.5, whose preprocessor can't write one.)
+    prodg_compile = f"{wrapper_cmd}{ngccc} $cflags $depflags -c $in -o $out"
+    prodg_depfile = Path("tools") / "prodg_depfile.py"
     if is_windows():
         prodg_cmd = f'cmd /c "set SN_NGC_PATH={compilers.resolve() / "$mw_version"}&& {prodg_compile}'
     else:
         prodg_cmd = f"env SN_NGC_PATH={compilers.resolve() / '$mw_version'} {prodg_compile}"
-    prodg_implicit: List[Optional[Path]] = [compilers_implicit or ngccc, wrapper_implicit]
+    prodg_cmd += f" && $python {prodg_depfile} $out.d $out"
+    prodg_implicit: List[Optional[Path]] = [compilers_implicit or ngccc, wrapper_implicit, prodg_depfile]
     if config.compile_postprocess is not None:
         prodg_cmd += f" && $python {config.compile_postprocess} $out"
         prodg_implicit.append(config.compile_postprocess)
@@ -782,6 +786,8 @@ def generate_build_ninja(
         name="prodg",
         command=prodg_cmd,
         description="ProDG $out",
+        depfile="$out.d",
+        deps="gcc",
     )
     n.newline()
 
@@ -1089,6 +1095,8 @@ def generate_build_ninja(
             if is_prodg:
                 build_rule = "prodg"
                 build_implcit = prodg_implicit
+                if not str(obj.options["mw_version"]).startswith("ProDG/3.5"):
+                    variables["depflags"] = f"-Wp,-MD,{obj.src_obj_path}.d"
             elif obj.options["shift_jis"] and obj.options["extab_padding"] is not None:
                 build_rule = "mwcc_sjis_extab"
                 build_implcit = mwcc_sjis_extab_implicit

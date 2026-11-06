@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HERE = os.path.join(ROOT, 'build', 'prodg_cmp')
+HERE = os.environ.get('PRODG_CMP_DIR') or os.path.join(ROOT, 'build', 'prodg_cmp')  # override for parallel runs
 LINE_RE = re.compile(r'^/\* ([0-9A-F]{8}) [0-9A-F]{8}  ([0-9A-F ]{11}) \*/\t(.*)$')
 
 

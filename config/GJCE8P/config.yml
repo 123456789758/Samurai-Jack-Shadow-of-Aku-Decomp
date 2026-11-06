@@ -9,6 +9,11 @@ splits: config/GJCE8P/splits.txt
 # Without it mwld dead-strips unreferenced sections (e.g. .sdata2).
 mw_comment_version: 11
 
+# mwld drops a whole ProDG object (it has no .comment) when nothing references it; SN's linker
+# kept everything. One symbol of each such object is listed here.
+force_active:
+- fn_80182020__14Class_80182020  # elem/bent/circular.cpp: its callers' asserts are compiled out
+
 # Custom linker script: SN's linker aligned the stack differently (see the template).
 ldscript_template: config/GJCE8P/ldscript.tpl
 

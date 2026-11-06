@@ -37,7 +37,22 @@ Decompiled so far:
 | Bink (RAD Game Tools) | names via the [BFBB decomp](https://github.com/bfbbdecomp/bfbb) (https://github.com/joeyballentine/bfbb/tree/duplotron) | `radcb.c` matching; the rest is named only |
 
 The game code itself (`c:/ad/jack/src/...` in the original build, C++ with STLport 4.5) is split into
-189 detected files; `elem/bent/timer.cpp` is the first one matched.
+196 detected files. Matched so far, in the engine's `elem/bent`: `timer.cpp`, `circular.cpp`,
+`vallocator.cpp`, the heap wrappers, the color constants/conversions, an R250 random number
+generator and the random number helpers, the timer/event manager and its singleton, a stack of
+scratch memory blocks with `strlcpy`/`strlcat`, the interleaved audio stream copier, the per-thread
+function scope stacks, platform startup, the
+DVD file layer (`gamecube/disk.cpp`), a linear allocator, 8.3 path normalization, plane geometry,
+the staged object/listener system, the packable memory pool (`packablepool.cpp`), 3D labels (an
+STLport `vector`), the named settings registry (STLport `sort`/`lower_bound`), the task scheduler,
+a lookup2 hash and printf-style `std::string` formatting; `memdebug_common.cpp`,
+`gamecube/debug.cpp`, the GameCube heap/controller helpers, the controller input, the
+list/frustum helpers, the path conversion helpers, the float expression interpreter, the
+matrix library (32 of 38 functions), the quaternion library (12 of 24), the point-source
+intensity set (20 of 22), the bounding box tree (13 of 15), the box library (22 of 37), the
+scheduler nodes and Euler angles (11 of 28), the intersection tests (7 of 19) and the vector
+operator nodes with MD5 (5 of 11) are written but not fully matching yet. Every `elem/bent` file
+now has a source.
 
 Dependencies
 ============
@@ -130,6 +145,15 @@ python tools/ghidra/sync.py --ghidra <ghidra install dir> path/to/Project.gpr
 
 Add `--analyze` on a freshly imported program. Re-run it whenever `symbols.txt` gains names; edits made
 in Ghidra are kept.
+
+To read Ghidra's decompilation of a unit next to its assembly, export it (the project is opened
+read-only and must not be open in Ghidra):
+
+```sh
+python tools/ghidra/decompile.py --ghidra <ghidra install dir> path/to/Project.gpr elem/bent/unk_80180B00.cpp
+```
+
+The C is written to `build/ghidra/decomp/<unit>.c`; address ranges (`80180B00-80182020`) work too.
 
 References
 ==========
