@@ -54,6 +54,12 @@ scheduler nodes and Euler angles (11 of 28), the intersection tests (7 of 19) an
 operator nodes with MD5 (5 of 11) are written but not fully matching yet. Every `elem/bent` file
 now has a source.
 
+In `elem/mud` (the framework: node graphs, effects, Lua, menus, rendering), all 59 files
+have first-draft sources now; the shared-variable handles (`unk_801053E8.cpp` and its setter in
+`unk_80105550.cpp`), a pointer remap table (`unk_80140190.cpp`) and the Lua config tables
+(`configtable.cpp`) match. Most of the drafted files can't link as matching yet
+because of the resource-type registrations every engine file makes (see `src/elem/twig/restype.h`).
+
 Dependencies
 ============
 

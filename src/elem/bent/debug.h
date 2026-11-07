@@ -14,6 +14,13 @@ extern "C" void OSPanic(const char* file, int line, const char* msg, ...);
             OSPanic(__FILE__, __LINE__, "");                                                 \
     } while (0)
 
+// With a message for the handler
+#define ELEM_ASSERT_MSG(cond, msg)                                                           \
+    do {                                                                                     \
+        if (!(cond) && fn_801967E8(#cond, msg, __FILE__, __LINE__) == 1)                     \
+            OSPanic(__FILE__, __LINE__, "");                                                 \
+    } while (0)
+
 typedef int (*Func_803BF3AC)(const char* expr, const char* msg, const char* file, int line);
 typedef void (*Func_803BF3B0)(const char* msg);
 

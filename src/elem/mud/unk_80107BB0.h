@@ -1,0 +1,64 @@
+#ifndef ELEM_MUD_UNK_80107BB0_H
+#define ELEM_MUD_UNK_80107BB0_H
+// A vector with room for N elements in place (used for lists of up to four node indices). All
+// names are placeholders (see CLAUDE.md).
+#include <new>
+#include <string.h>
+
+template <class T, int N>
+class Class_80107BB0_Vec {
+public:
+    Class_80107BB0_Vec() : unk8(unk0) {}
+    Class_80107BB0_Vec(const Class_80107BB0_Vec& o) : unk8(unk0)
+    {
+        for (const T* p = o.unk0; p != o.unk8; p++) {
+            new (unk8++) T(*p);
+        }
+    }
+    ~Class_80107BB0_Vec() { fn_80107BB0_inline3(unk0, unk8); }
+    Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
+    {
+        fn_80107BB0_inline(o.unk0, o.unk8);
+        return *this;
+    }
+    void fn_80107BB0_inline(const T* b, const T* e)
+    {
+        T* p = unk0;
+        for (; p != unk8; p++, b++) {
+            if (b == e) {
+                T* q = p;
+                for (; q != unk8; q++) {
+                }
+                unk8 = p;
+                return;
+            }
+            *p = *b;
+        }
+        for (; b != e; b++) {
+            new (unk8++) T(*b);
+        }
+    }
+    void fn_80107BB0_inline2(const T& x)  // push_back
+    {
+        new (unk8) T(x);
+        unk8++;
+    }
+    T* fn_80107BB0_inline3(T* first, T* last)  // erase
+    {
+        for (T* p = first; p != last; p++) {
+        }
+        if (unk8 != last) {
+            memmove(first, last, (char*)unk8 - (char*)last);
+        }
+        unk8 -= last - first;
+        return first;
+    }
+    unsigned long fn_80107BB0_inline4() const { return unk8 - unk0; }  // size
+
+    T unk0[N];
+    T* unk8;  // end
+};
+
+typedef Class_80107BB0_Vec<unsigned short, 4> Class_80107BB0_Vec4;
+
+#endif

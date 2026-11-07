@@ -70,8 +70,10 @@ library. No other middleware is linked.
   inlinability check, which counts RTL instructions *before* optimization (including inlined
   callees and loads that CSE later merges): disk.cpp's read function only stays out of line with an
   extra accessor inline in the scheduling helper.
-- A file's `.rodata` starts with `"bad_alloc"` (`std::bad_alloc::what()` from ProDG's `<new>`), so every
-  game file must include `<new>` (directly or through STLport). Float literals are in `.rodata`.
+- A file's `.rodata` starts with `"bad_alloc"` (`std::bad_alloc::what()` from ProDG's `<new>`), so
+  game files include `<new>` (directly or through STLport). A few don't: elem/mud/configtable.cpp
+  only uses Lua and has no `bad_alloc`, so its start shows only as the code after the previous
+  file's `_GLOBAL_.I.*` stub. Float literals are in `.rodata`.
 - Variable order in `.sbss`/`.bss`: function-local statics first, then globals with dynamic
   initializers, then the rest in declaration order (unused ones too). `= 0` initializers go to `.sdata`.
 - `__FILE__` must be the original path: start the file with `#line 2 "c:/ad/jack/src/<path>"`, and pin
@@ -100,12 +102,38 @@ library. No other middleware is linked.
   search the DOL bytes. A vtable entry pointing into the next unit means the boundary is too early
   (vallocator.cpp). A `.bss` gap before a unit's 32-aligned buffer needs `align:32` on the buffer's
   symbol, or the NonMatching unit's assembly places it 8-aligned (unk_80191CA8.cpp).
+  A `_GLOBAL_.I.*` stub that calls the previous unit's `__static_initialization_and_destruction_0`
+  means the file boundary is earlier: the static initializer and the deferred functions after it
+  belong to the next file (unk_800FD99C.cpp, unk_801097B0.cpp were split off the end of the
+  detected units before them). Likewise a vtable entry pointing to the next unit's first function
+  (unk_801099C4.cpp's `delete this` override).
+- Most engine files call `fn_8017260C` (twig/Resource.cpp, registers a resource type) from their
+  static initializer, once per type header they include (`src/elem/twig/restype.h`, list there).
+  The original has no `.sbss` storage for these; the draft's static registrar objects add a byte
+  each, so such files can't link as Matching yet.
+- Files that include the node graph header have an unreferenced `"NULL"` right after
+  `bad_alloc`: an unused inline function returning a string literal emits it
+  (`fn_nodegraph_inline` in `src/elem/mud/nodegraph.h`). Copies of `__node_alloc`'s
+  `_S_chunk_alloc`/`_M_allocate` (without `_M_deallocate`) in files without containers come from
+  an unused inline calling `__node_alloc::allocate` (`src/elem/unk_nodealloc.h`); it often goes
+  with the 48 zero bytes of `unk_static48.h`, but adding it there breaks matched bent files.
+- GCC 2.95 vtable deltas are relative to the class that introduced the function: in a class whose
+  vtable pointer is shared with a base at a non-zero offset, the base's entries carry `-offset`
+  and the class's own virtuals 0 (the sim object of `src/elem/unk_80149CAC.h`, task at 0x58).
+- A vtable that points to another file's functions of a base class means those are ordinary
+  (non-inline) members: inline ones would have file-local copies (unk_800FD99C.cpp's class, used by
+  unk_80107F98.cpp). A virtual function that is a bare `blr` and returns a pointer returns `this`.
+- Matched files may call other units' functions by their unmangled names (`extern "C"` in the
+  caller, e.g. disk.cpp's `fn_80153668`): renaming such a symbol in symbols.txt breaks the link, so
+  the callee's draft needs `extern "C"` too.
 - Some files were built at `-O2` (`cflags_game_O2`), e.g. the `gamecube/` ones: there all functions
   stay in source order (at `-O3` small ones are deferred to the end). Varargs functions are never
   deferred.
 - The engine uses `#pragma interface`/`#pragma implementation`: a header's inline functions (e.g. a
   constructor) and its classes' vtables are emitted, non-weak and in header order, by the one `.cpp`
-  that implements it. `#pragma implementation` must come before the `#line`, or it isn't accepted.
+  that implements it. `#pragma implementation` must come before the `#line`, or it isn't accepted. It names the header
+  by its basename (`#pragma implementation "unk_80116DBC.h"`); with the include path
+  (`"elem/mud/..."`) it silently does nothing, and the header's vtables and inlines go missing.
 - Vtables are `_vt.<class>` in `.rodata` (GCC 2.95 layout: `{0,0}` entries + a `{0,0}` terminator).
   Without `-fno-weak` they'd be `.gnu.linkonce.d.*`; `tools/mw_object_fixup.py` still renames any
   linkonce section to its base section (`LINKONCE_TARGETS`).
@@ -263,6 +291,60 @@ library. No other middleware is linked.
 - An inline's by-value parameter whose address is taken keeps its own stack slot until the end of
   the block; a `const T&` parameter bound to an rvalue (a cast) uses a temporary that the next
   statement reuses (two `push_back`s sharing `0x8(r1)`).
+- An STLport `vector` is 16 bytes with GCC 2.95: start, finish, the (empty) allocator, end of
+  storage. A "capacity" test against `+0xC` is a vector, not a three-pointer struct.
+- `Class_80107BB0_Vec` (the in-place vector) erases itself in its destructor: as a member, the
+  erase's `memmove` guard and end-pointer store stay in the owner's destructor; for a dying local
+  it folds down to the empty destroy loop (the renderable's destructor in unk_80132524.cpp).
+- The renderables' list of "cells" is the shadows that fall on them (unk_8013864C.cpp's shadow has
+  the flag, bounds, caster and receiver vector the renderable code uses); look for a later unit's
+  class before inventing a placeholder struct for a pointed-to layout.
+- A base virtual that is a bare `blr` can still take arguments: give it the signature the
+  overrides use (the renderable's slots 3, 4, 14, 17), then rename its symbol to the new mangling.
+- A header is `#pragma interface` when its small functions sit in one unit's deferred block, no
+  other file calls them out of line, and every derived vtable elsewhere points at that unit's copy
+  of the base virtuals (`elem/mud/nodegraph.h`: the node accessors and default virtuals). An
+  implicit destructor of a class whose vtable is in another file is an external call; declare it
+  as an explicit inline (`virtual ~Class_8010DED8() {}`) for it to be inlined into the derived
+  destructors. A derived class with no members gets a destructor whose own vptr store is dead,
+  so its vtable entry looks like the base's destructor (nodemenu.cpp's `Class_801148FC`).
+  Written as `{}`, such a destructor keeps the vptr store; the implicit one passes its arguments
+  straight to the base destructor.
+- A polymorphic class whose virtual functions are all inline (no key method) gets a vtable and
+  virtual copies in every file that constructs it; with SN's linker the vtable reference goes to
+  the first copy, so the file's own copies sit unreferenced (the locator node: first copies in
+  jackmain/pignodes.cpp, unused ones and a vtable after the 48 zero bytes in
+  elem/mud/unk_801055C0.cpp). Name them like template copies (`$local`).
+- Count a base class's vtable entries before giving it virtuals: the particle components' root
+  `Class_8011FDF4` has only its inline destructor (a 0x18 vtable), and the eight component
+  virtuals start in `Class_801201F0`. A polymorphic base whose destructor is its only virtual
+  gets a vtable and destructor copy in every file with a derived inline destructor (first copies
+  in elem/mud/unk_80116DBC.cpp); the derived destructors store that root vtable, because the
+  stores of their own are dead.
+- Secondary vtables are `_vt.<Derived>.<Base>`; a derived class that overrides none of a
+  secondary base's virtuals reuses its parent's (the joint node stores the transform's
+  `_vt.14Class_8011BA24.14Class_800FD1E0`). Thunk entries with a delta of minus the base's offset
+  mean the class overrides those functions.
+- A file without a static initializer emits its STLport template copies (`__node_alloc`, `find`)
+  *before* its own functions, so such copies right after another file's `_GLOBAL_.I.*` stub start
+  the next file (`unk_801053E8.cpp` begins with the pair at `801051D4`). Templates are
+  instantiated when an inline function's body is parsed, even if that inline is never emitted:
+  that is where the unreferenced `__node_alloc` and `find` copies come from.
+- A test whose branches were merged leaves a bare `andi.` without a branch: `else if (f & 0x80)`
+  with the same store as the `else` (gameshader.cpp's `fn_80103724`).
+- Template functions instantiated at the end of the file are inlined into each other; a plain
+  function calling a template keeps the call (the node registry's create functions call their
+  allocation template, emitted after all of them). Its `if (p) return new (p) T; return 0;` gives
+  the explicit `li r3, 0` that a bare `new (p) T` merges away.
+- At `-O3` small ordinary (non-`inline`) functions are deferred too, and stay global, so a
+  deferred function other files call can live in the `.cpp` (its assert has the `.cpp`'s
+  `__FILE__`, cellportalgraph.cpp's `fn_800FB7C0`). Its string literals are emitted when it is
+  compiled, so they sit in `.rodata` at its place in the source, before later functions' floats;
+  its float constants come at the end with its code.
+- An assert text with a macro already expanded (`"(lua_type(L, stkid) == 5)"` for
+  `lua_istable(L, stkid)`) went through one more macro layer before `ELEM_ASSERT` stringized it
+  (configtable.cpp). That file also uses Lua 4's compatibility macros: `lua_ref(L, lock)` is
+  the `luaL_ref`/"unlocked references are obsolete" pair.
 - `const` on a local changes its register allocation (the distances in the tree's insertion), and
   `const T& r = f()` keeps the returned temporary's address in a register.
 

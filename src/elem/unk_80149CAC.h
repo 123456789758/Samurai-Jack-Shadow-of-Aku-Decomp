@@ -1,0 +1,49 @@
+#ifndef ELEM_UNK_80149CAC_H
+#define ELEM_UNK_80149CAC_H
+// A simulated object (elem/unk_8014928C.cpp): a 0x58-byte base (probably a bounding box tree
+// node), a timer task at 0x58, whose vtable pointer (0x6C) it shares, and the list of what refers
+// to it at 0x70 (platformnode.cpp's references downcast from it). Only what other files use is
+// declared so far. All names are placeholders (see CLAUDE.md).
+#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/unk_801960B8.h"
+#include "elem/bent/unk_80194800.h"
+#include "elem/bent/unk_8018D6C8.h"
+
+struct Struct_80149CAC {
+    char unk0[0x58];
+};
+
+class Class_80149CAC : public Struct_80149CAC, public Class_80191558, public Class_801960B8 {
+public:
+    Class_80149CAC();
+    virtual ~Class_80149CAC();  // fn_8014A4B4
+    virtual void fn_801916B8();  // fn_8014A3D0
+    virtual int fn_8014A2CC();
+    virtual int fn_8014A2D8();
+    virtual Vec fn_8014A8BC(const Vec& p) const;  // a world point in its own space
+    virtual Vec fn_8014A8DC(const Vec& p) const;  // one of its points in the world
+    virtual Vec fn_8014A2F0() const;
+    virtual Quat fn_8014A354() const;
+    virtual Vec fn_8014A37C() const;              // velocity
+    virtual Vec fn_8014A398(const Vec& p) const;  // the velocity of a world point
+    virtual int fn_8014A3B4();
+    virtual float fn_8014A3BC();  // radius (elem/mud/cellportalgraph.cpp)
+    virtual int fn_8014A3C8();
+    virtual int fn_8014A8A4(const void* seg, void* hit);  // raycast
+    virtual int fn_8014A8B4(int a, void* b, int c, void* d);
+    virtual int fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out);  // swept test
+    virtual int fn_8014A3D4();
+    virtual int fn_8014A904();
+    virtual void fn_8014A464(const void* e);  // tells it about a contact
+    virtual int fn_80149D58();
+
+    void fn_8014A8FC(unsigned long flags);  // sets the flags
+    void fn_80149CAC_inline(unsigned long flags) { unk8C |= flags; }
+
+    char unk74[0x14];
+    unsigned long unk88;  // flags
+    unsigned short unk8C;  // flags
+    char unk8E[0x2];
+};
+
+#endif

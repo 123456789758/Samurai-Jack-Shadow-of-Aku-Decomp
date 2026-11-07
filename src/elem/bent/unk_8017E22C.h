@@ -8,6 +8,7 @@
 class Class_80039DD0 {
 public:
     Class_80039DD0() { fn_80039DD0(); }
+    Class_80039DD0(const Vec& lo, const Vec& hi) : unk0(lo), unkC(hi) {}
     void fn_80039DD0();  // makes it empty
     bool fn_80039DD0_inline() const { return unk0.unk0 > unkC.unk0; }  // empty
     const Vec& fn_80039DD0_inline2() const { return unk0; }  // min

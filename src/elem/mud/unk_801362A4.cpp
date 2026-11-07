@@ -1,0 +1,400 @@
+#pragma implementation
+#line 2 "c:/ad/jack/src/elem/mud/unk_801362A4.cpp"
+// The level's sectors and their shared shaders. All names are placeholders (see CLAUDE.md).
+#include <new>
+#include <string.h>
+#include "elem/mud/unk_801362A4.h"
+#include "elem/unk_80183234.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/twig/restype.h"
+#include "elem/unk_nodealloc.h"
+
+ELEM_RESTYPE('surf', 0x21, 0x80);
+ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE('rdms', 0x22, 0x20);
+ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE('wave', 5, 0x20);
+ELEM_RESTYPE('sdta', 1, 0x20);
+ELEM_RESTYPE('ndbg', 4, 0x20);
+ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE('levl', 0x23, 0x20);
+
+extern "C" void PSMTX44Identity(float m[4][4]);
+void fn_8016A9DC(const Mat& m, int a);
+void* fn_800FB8C4(void* scene, unsigned short i);  // a zone
+void fn_800F9224(Struct_80132914_Zone* z, Class_80133938* r);  // adds the renderable
+void fn_800F945C(Struct_80132914_Zone* z, Class_80133938* r);  // removes it
+void* fn_80140264(const std::map<const void*, void*>& remap, const void* p);
+
+class Class_801049C8 {  // a shader
+public:
+    Class_801049C8();
+    ~Class_801049C8() {}
+
+    char unk0[0x100];
+    int* unk100;
+    char unk104[0x8];
+    int unk10C;
+    char unk110[0x8];
+    Class_80107BB0_Vec<void*, 10> unk118;
+    char unk144[0x470 - 0x144];
+};
+
+void fn_801041B8(Class_801049C8* s, unsigned long mesh, Class_80133938* r);
+void fn_80104A64(Class_801049C8* s, float a);
+void fn_80104A80(Class_801049C8* s, float a);
+int fn_80104F20(Class_801049C8* s);
+void fn_80103608(Class_801049C8* s, const Vec4& c);
+void fn_80103ECC(Class_801049C8* s, const Struct_80137210* p, int a);
+void fn_8010406C(Class_801049C8* s, const Struct_80137210* p, int a);
+
+extern unsigned long lbl_803C0038;  // the frame
+extern int lbl_803C0190;  // the item has the previous one's material
+Class_801362A4 lbl_8035AE94;
+Class_80183234 lbl_803C01A0("renderer/reuse shaders", 1, 0, 2, 0);
+
+inline Struct_801362A4::Struct_801362A4()
+{
+    memset(this, 0, sizeof(*this));
+}
+
+inline Struct_801362A4::Struct_801362A4(const Struct_801362A4& o)
+{
+    memset(this, 0, sizeof(*this));
+    *this = o;
+}
+
+// A relative pointer (1 is none)
+static inline const void* fn_801362A4_inline(const int* p)
+{
+    if (*p == 1) {
+        return 0;
+    }
+    return (const char*)p + *p;
+}
+
+bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
+{
+    // NON-MATCHING: first draft
+    if (unk54 != o.unk54 || unk30 != o.unk30) {
+        return false;
+    }
+    for (int i = 0; i < unk30; i++) {
+        if (unk34[i] != o.unk34[i]) {
+            return false;
+        }
+    }
+    bool same;
+    if (unk0.fn_80107BB0_inline4() == o.unk0.fn_80107BB0_inline4()) {
+        same = std::equal((Class_80139D7C* const*)unk0.unk0, (Class_80139D7C* const*)unk0.unk8, (Class_80139D7C* const*)o.unk0.unk0);
+    } else {
+        same = false;
+    }
+    if (same && unk4C == o.unk4C) {
+        if (unk48 != o.unk48) {
+            return false;
+        }
+        return unk50 == o.unk50;
+    }
+    return false;
+}
+
+Struct_801362A4* Class_801362A4::fn_801363AC(const Struct_801362A4& k)
+{
+    // NON-MATCHING: first draft
+    unk10 = unk0.lower_bound(k.unk54);
+    while (unk10 != unk0.end() && (*unk10).first == k.unk54) {
+        if ((*unk10).second->fn_801362A4(k)) {
+            return (*unk10).second;
+        }
+        ++unk10;
+    }
+    return 0;
+}
+
+Struct_801362A4* Class_801362A4::fn_801364D4(const Struct_801362A4& k)
+{
+    // NON-MATCHING: first draft
+    Struct_801362A4* n = new Struct_801362A4(k);
+    n->unk64 = new Class_801049C8;
+    n->unk58 = 0;
+    n->unk60 = 1;
+    n->unk5C = 0;
+    unk0.insert(Map_801362A4::value_type(k.unk54, n));
+    return n;
+}
+
+Struct_801362A4::~Struct_801362A4()
+{
+    if (unk64) {
+        delete unk64;
+        unk64 = 0;
+    }
+}
+
+// Lets go of a shader
+static inline void fn_801368F4_inline(Struct_801362A4* k)
+{
+    if (k && --k->unk60 == 0) {
+        Struct_801362A4* f = lbl_8035AE94.fn_801363AC(*k);
+        if (f) {
+            delete k;
+            lbl_8035AE94.unk0.erase(lbl_8035AE94.unk10);
+        }
+    }
+}
+
+void Class_8013830C::fn_801366E4(const void* data, Class_80133C4C* r, int zones)
+{
+    // NON-MATCHING: first draft
+    const int* d = (const int*)data;
+    unk104 = 0;
+    unk74 = 1.0f;
+    PSMTX44Identity(unk98.unk0);
+    unkF4 = unkF0 = 1.0f;
+    unkD8.unk0.unk0 = ((const float*)d)[1];
+    unkD8.unk0.unk4 = ((const float*)d)[2];
+    unkD8.unk0.unk8 = ((const float*)d)[3];
+    unkD8.unkC.unk0 = ((const float*)d)[4];
+    unkD8.unkC.unk4 = ((const float*)d)[5];
+    unkD8.unkC.unk8 = ((const float*)d)[6];
+    unk100 = 0;
+    unk78 = 2;
+    unkFC = d[0];
+    unkF8 = 0.0f;
+    unk38 = 0;
+    unk108 = 0;
+    if (zones) {
+        for (int i = 0; i < d[7]; i++) {
+            const unsigned short* idx = (const unsigned short*)((const char*)&d[8] + d[8]);
+            Struct_80132914_Zone* z = (Struct_80132914_Zone*)fn_800FB8C4(*(void**)((char*)r + 0x60), idx[i])  /* the renderer's scene */;
+            fn_800F9224(z, this);
+            unk110.fn_80107BB0_inline2(z);
+        }
+    }
+    int n = d[0xF];
+    if (n > 4) {
+        n = 4;
+    }
+    const int* recs = (const int*)((const char*)&d[0x10] + d[0x10]);
+    for (int i = 0; i < n; i++) {
+        const int* rec = (const int*)((const char*)&recs[i * 2] + recs[i * 2]);
+        Struct_80136D00_Level l;
+        l.unk0 = rec;
+        l.unk4 = fn_801362A4_inline(rec + 1);
+        l.unk8 = *(const float*)&recs[i * 2 + 1];
+        unk138.fn_80107BB0_inline2(l);
+    }
+}
+
+Class_8013830C::~Class_8013830C()
+{
+    // NON-MATCHING: first draft
+    fn_80136B88(0, 0);
+    fn_801368F4_inline(unk108);
+}
+
+void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
+{
+    // NON-MATCHING: first draft
+    if (n > 7) {
+        n = 7;
+    }
+    if ((int)unk110.fn_80107BB0_inline4() == n) {
+        int i = 0;
+        if (n == 0) {
+            return;
+        }
+        while (unk110.unk0[i] == zones[i]) {
+            i++;
+            if (i == n) {
+                return;
+            }
+        }
+    }
+    while (unk110.unk0 != unk110.unk8) {
+        fn_800F945C(unk110.unk8[-1], this);
+        if (unk110.unk0 != unk110.unk8) {
+            unk110.fn_80107BB0_inline3(unk110.unk8 - 1, unk110.unk8);
+        }
+    }
+    for (; n > 0; n--) {
+        Struct_80132914_Zone* z = *zones++;
+        if (z) {
+            fn_800F9224(z, this);
+            unk110.fn_80107BB0_inline2(z);
+        }
+    }
+}
+
+void Class_8013830C::fn_801338E8(const float* view)
+{
+    // NON-MATCHING: first draft
+    unk78 &= ~0x200D;
+    if (unkF0 * unkF4 <= 0.0f) {
+        unk174 = 0;
+        return;
+    }
+    unk174 = 0;
+    int i = 0;
+    int last;
+    float d;
+    for (;;) {
+        last = unk138.fn_80107BB0_inline4() - 1;
+        d = unk138.unk0[i].unk8;
+        if (view[2] <= d || i >= last) {
+            break;
+        }
+        i++;
+    }
+    if (i == last && d + 15.0f < view[2]) {
+        return;
+    }
+    Struct_80136D00_Level* l = &unk138.unk0[i];
+    unk174 = (const char*)l->unk0;
+    if (unk174 && ((const int*)unk174)[4] == 0) {
+        unk174 = 0;
+        return;
+    }
+    Struct_801362A4 k;
+    k.unk0 = unk8;
+    k.unk30 = fn_801338A8();
+    for (int j = 0; j < k.unk30; j++) {
+        k.unk34[j] = fn_801338A0()[j];
+    }
+    k.unk48 = unk74;
+    k.unk4C = unkF0;
+    k.unk50 = unkF4;
+    k.unk54 = (unsigned long)l->unk4;
+    if (!unk108 || !unk108->fn_801362A4(k)) {
+        Struct_801362A4* f = lbl_8035AE94.fn_801363AC(k);
+        if (unk108 != f) {
+            fn_801368F4_inline(unk108);
+            if (f) {
+                f->unk60++;
+            }
+        }
+        if (!f) {
+            f = lbl_8035AE94.fn_801364D4(k);
+        }
+        unk108 = f;
+    }
+    if (unk108->unk58 != lbl_803C0038) {
+        unk108->unk58 = lbl_803C0038;
+        fn_801041B8(unk108->unk64, k.unk54, this);
+        fn_80104A64(unk108->unk64, unkF0);
+        fn_80104A80(unk108->unk64, unkF4 * unk74);
+    }
+    if (unkF4 < 1.0f || fn_80104F20(unk108->unk64)) {
+        unk78 |= 0x2006;
+    } else {
+        unk78 |= 0xB;
+    }
+    const int* r = (const int*)unk174;
+    unk178.unk0 = 2;
+    unk178.unk4 = r[2];
+    unk178.unk8 = r[4];
+    unk178.unk2 = 5;
+    unk178.unkC = r[5];
+    unk178.unk10 = (const char*)&r[3] + r[3];
+    unk178.unk14 = fn_801362A4_inline(r + 6);
+    unk178.unk1C = unk174 + 0x24;
+    bool b = false;
+    int* p = unk108->unk64->unk100;
+    if (p && *p) {
+        b = true;
+    }
+    if (!b) {
+        unk78 &= ~2;
+    }
+}
+
+void Class_8013830C::fn_801338EC(int what, const void* arg)
+{
+    // NON-MATCHING: first draft
+    if (unk174) {
+        fn_8016A9DC(unk98, 0);
+        unk178.unk18 = &unk98;
+        unk178.unk1C = unk174 + 0x24;
+        if (what == 0x800) {
+            fn_80103608(unk108->unk64, Vec4(0.6f, 0.6f, 0.6f, 0.6f));
+            const int* r = (const int*)unk174;
+            Struct_80137210 p;
+            p.unk0 = 2;
+            p.unk4 = r[2];
+            p.unk8 = r[4];
+            p.unkC = r[5];
+            p.unk2 = 5;
+            p.unk10 = (const char*)&r[3] + r[3];
+            p.unk14 = fn_801362A4_inline(r + 6);
+            p.unk1C = unk174 + 0x24;
+            fn_80103ECC(unk108->unk64, &p, 0);
+            unk108->unk64->unk10C = 0;
+        } else {
+            Struct_801362A4* k = unk108;
+            if (!lbl_803C01A0.fn_80183234_inline() || k->unk5C != lbl_803C0038 || !lbl_803C0190) {
+                fn_80103ECC(k->unk64, &unk178, 1);
+                unk108->unk5C = lbl_803C0038;
+            } else {
+                fn_8010406C(k->unk64, &unk178, 1);
+            }
+        }
+    }
+}
+
+void Class_8013830C::fn_80138284(const std::map<const void*, void*>& remap)
+{
+    // NON-MATCHING: first draft
+    int n = unk138.fn_80107BB0_inline4();
+    for (Struct_80136D00_Level* l = unk138.unk0; n > 0; n--, l++) {
+        l->unk4 = fn_80140264(remap, fn_801362A4_inline((const int*)l->unk0 + 1));
+    }
+}
+
+Class_8013830C::Class_8013830C()
+{
+    // NON-MATCHING: first draft
+    unk170 = 0.0f;
+    unk174 = 0;
+    unkF8 = unkF4 = unkF0 = 0.0f;
+    unkFC = 0;
+    unk100 = 0;
+    unk104 = 0;
+    unk108 = 0;
+    memset(&unk178, 0, sizeof(unk178));
+}
+
+void Class_8013830C::fn_80133924(int what, void* arg)
+{
+    if (what != 0x800) {
+        fn_8016A9DC(unk98, 0);
+        fn_80103ECC((Class_801049C8*)arg, &unk178, (unk78 & 0x1000000) != 0);
+    }
+}
+
+int Class_8013830C::fn_80133858(Struct_80132914_Zone**& zones)
+{
+    if (unk110.fn_80107BB0_inline4() < 2) {
+        return 1;
+    }
+    zones = unk110.unk0;
+    return unk110.fn_80107BB0_inline4();
+}
+
+void Class_8013830C::fn_80133860(float f)
+{
+    if (unkF0 != f) {
+        unkF0 = f;
+        unk78 |= 2;
+    }
+}
+
+void Class_8013830C::fn_80133864(float f)
+{
+    if (unkF4 != f) {
+        unkF4 = f;
+        unk78 |= 2;
+    }
+}
+
+#include "elem/unk_static48.h"

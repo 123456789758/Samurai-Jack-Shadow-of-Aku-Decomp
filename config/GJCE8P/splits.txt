@@ -376,13 +376,17 @@ elem/mud/camerastack.cpp:
 	.rodata     start:0x80236048 end:0x80236110
 
 elem/mud/cellportalgraph.cpp:
-	.text       start:0x800F68DC end:0x800FC214
-	.rodata     start:0x80236110 end:0x802363E0
+	.text       start:0x800F68DC end:0x800FBD6C
+	.rodata     start:0x80236110 end:0x80236370
 	.sdata      start:0x803BEF78 end:0x803BEF94
 	.sbss       start:0x803C0020 end:0x803C0044
 
-elem/mud/unk_800FC214.cpp:
-	.text       start:0x800FC214 end:0x800FCC7C
+elem/mud/configtable.cpp:
+	.text       start:0x800FBD6C end:0x800FC630
+	.rodata     start:0x80236370 end:0x802363E0
+
+elem/mud/unk_800FC630.cpp:
+	.text       start:0x800FC630 end:0x800FCC7C
 	.rodata     start:0x802363E0 end:0x80236400
 
 elem/mud/unk_800FCC7C.cpp:
@@ -394,13 +398,13 @@ elem/mud/unk_800FCEF8.cpp:
 	.rodata     start:0x80236458 end:0x80236588
 
 elem/mud/unk_800FD5E0.cpp:
-	.text       start:0x800FD5E0 end:0x800FDA70
+	.text       start:0x800FD5E0 end:0x800FD99C
 	.rodata     start:0x80236588 end:0x802365A0
 	.sdata      start:0x803BEF94 end:0x803BEFB0
 	.sbss       start:0x803C0044 end:0x803C006C
 
-elem/mud/unk_800FDA70.cpp:
-	.text       start:0x800FDA70 end:0x800FDB24
+elem/mud/unk_800FD99C.cpp:
+	.text       start:0x800FD99C end:0x800FDB24
 	.rodata     start:0x802365A0 end:0x80236618
 
 elem/mud/unk_800FDB24.cpp:
@@ -422,7 +426,7 @@ elem/mud/unk_800FFE88.cpp:
 	.data       start:0x802B0100 end:0x802B0120
 
 elem/mud/gameshader.cpp:
-	.text       start:0x80100558 end:0x801053E8
+	.text       start:0x80100558 end:0x801051D4
 	.rodata     start:0x80236880 end:0x80236A58
 	.data       start:0x802B0120 end:0x802B0834
 	.bss        start:0x8035A438 end:0x8035A738
@@ -430,12 +434,16 @@ elem/mud/gameshader.cpp:
 	.sbss       start:0x803C006C end:0x803C0080
 
 elem/mud/unk_801053E8.cpp:
-	.text       start:0x801053E8 end:0x80105550
+	.text       start:0x801051D4 end:0x80105550
 	.rodata     start:0x80236A58 end:0x80236A68
 
 elem/mud/unk_80105550.cpp:
-	.text       start:0x80105550 end:0x80107440
-	.rodata     start:0x80236A68 end:0x80236DB0
+	.text       start:0x80105550 end:0x801055C0
+	.rodata     start:0x80236A68 end:0x80236A78
+
+elem/mud/unk_801055C0.cpp:
+	.text       start:0x801055C0 end:0x80107440
+	.rodata     start:0x80236A78 end:0x80236DB0
 
 elem/mud/unk_80107440.cpp:
 	.text       start:0x80107440 end:0x80107BB0
@@ -456,21 +464,21 @@ elem/mud/unk_80108BA0.cpp:
 	.rodata     start:0x80236F90 end:0x80237040
 
 elem/mud/unk_80108FD0.cpp:
-	.text       start:0x80108FD0 end:0x8010980C
+	.text       start:0x80108FD0 end:0x801097B0
 	.rodata     start:0x80237040 end:0x802371B8
 	.sdata      start:0x803BF008 end:0x803BF018
 	.sbss       start:0x803C00A4 end:0x803C00C8
 
-elem/mud/unk_8010980C.cpp:
-	.text       start:0x8010980C end:0x801099C4
+elem/mud/unk_801097B0.cpp:
+	.text       start:0x801097B0 end:0x801099C4
 	.rodata     start:0x802371B8 end:0x802371F0
 
 elem/mud/unk_801099C4.cpp:
-	.text       start:0x801099C4 end:0x80109E2C
+	.text       start:0x801099C4 end:0x80109E6C
 	.rodata     start:0x802371F0 end:0x80237258
 
-elem/mud/unk_80109E2C.cpp:
-	.text       start:0x80109E2C end:0x8010A5D0
+elem/mud/unk_80109E6C.cpp:
+	.text       start:0x80109E6C end:0x8010A5D0
 	.rodata     start:0x80237258 end:0x80237370
 	.bss        start:0x8035AA44 end:0x8035AA5C
 
@@ -592,15 +600,19 @@ elem/mud/unk_8013F730.cpp:
 	.text       start:0x8013F730 end:0x80140190
 	.rodata     start:0x8023BFB8 end:0x8023C0D0
 
+elem/mud/unk_80140190.cpp:
+	.text       start:0x80140190 end:0x80140D9C
+	.rodata     start:0x8023C0D0 end:0x8023C0DC
+
 elem/mud/shared.cpp:
-	.text       start:0x80140190 end:0x80142154
-	.rodata     start:0x8023C0D0 end:0x8023C1B0
+	.text       start:0x80140D9C end:0x80142760
+	.rodata     start:0x8023C0DC end:0x8023C1B0
 	.bss        start:0x8035C6E8 end:0x8035C708
 	.sbss       start:0x803C01F4 end:0x803C0204
 	.sdata2     start:0x803C26E0 end:0x803C2BB8
 
 elem/mud/sim.cpp:
-	.text       start:0x80142154 end:0x801435C8
+	.text       start:0x80142760 end:0x801435C8
 	.rodata     start:0x8023C1B0 end:0x8023C2F0
 	.sdata      start:0x803BF154 end:0x803BF16C
 	.sbss       start:0x803C0204 end:0x803C020C
@@ -691,11 +703,11 @@ elem/mud/effectGraph.cpp:
 	.rodata     start:0x8023DBA8 end:0x8023DC90
 
 elem/mud/effectnode.cpp:
-	.text       start:0x80157DC8 end:0x80159080
+	.text       start:0x80157DC8 end:0x80158FAC
 	.rodata     start:0x8023DC90 end:0x8023DF08
 
-elem/unk_80159080.cpp:
-	.text       start:0x80159080 end:0x801592AC
+elem/unk_80158FAC.cpp:
+	.text       start:0x80158FAC end:0x801592AC
 	.rodata     start:0x8023DF08 end:0x8023E018
 
 elem/unk_801592AC.cpp:

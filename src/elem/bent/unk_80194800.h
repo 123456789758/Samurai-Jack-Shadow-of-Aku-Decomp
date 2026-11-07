@@ -17,6 +17,18 @@ static inline float fn_80194800_inline(float x)
     return -(e * e * x - lbl_803BF300) * h;
 }
 
+// Square root: x times the reciprocal square root, 0 for 0
+static inline float fn_80194800_inline6(float x)
+{
+    float e;
+    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
+    e = -(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4);
+    float r = x * e;
+    float s;
+    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
+    return s;
+}
+
 // Stores a float constant's bits with an integer store
 static inline void fn_801956C8_inline(float& f, unsigned int bits)
 {
