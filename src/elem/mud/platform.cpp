@@ -39,7 +39,6 @@ int fn_8016D994(const void* mesh, void* a, const Struct_80126214_Pair* m, void* 
 int fn_8016E138(const void* mesh, const Vec* p, Struct_80126684_Hit* hit, unsigned long flags);
 void fn_8016EA34(const void* mesh, Class_80039DD0& box);  // its bounds
 Class_8012653C_Zone* fn_80143410(Class_80142760* sim, const unsigned short* id);
-void fn_8014A67C(Class_80149CAC* o, Class_8012653C_Zone* z);
 
 // The name of a kind of platform
 struct Struct_80126064_Name {
@@ -417,9 +416,8 @@ void Class_80126214::fn_801283A0(const std::map<const void*, void*>& remap, int 
     }
 }
 
-int Class_80126214::fn_8014A2CC()
+void Class_80126214::fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell)
 {
-    // a bare blr: returns nothing
 }
 
 void Class_80126214::fn_80128408(float f)
@@ -486,9 +484,9 @@ void Class_80126214::fn_80128690(const void* z)
         unk1C0[i].fn_80136B88((Struct_80132914_Zone**)zones, n);
     }
     if (!n) {
-        fn_8014A67C(this, 0);
+        fn_8014A67C(0);
     } else {
-        fn_8014A67C(this, zones[0]);
+        fn_8014A67C((Struct_80132914_Zone*)zones[0]);
     }
 }
 

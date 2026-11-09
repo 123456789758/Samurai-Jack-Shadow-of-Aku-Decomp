@@ -9,6 +9,8 @@
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
 
+struct Struct_80132914_Zone;
+
 struct Struct_80149CAC {
     char unk0[0x58];
 };
@@ -18,7 +20,7 @@ public:
     Class_80149CAC();
     virtual ~Class_80149CAC();  // fn_8014A4B4
     virtual void fn_801916B8();  // fn_8014A3D0
-    virtual int fn_8014A2CC();
+    virtual void fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell);  // its cell changed
     virtual int fn_8014A2D8();
     virtual Vec fn_8014A8BC(const Vec& p) const;  // a world point in its own space
     virtual Vec fn_8014A8DC(const Vec& p) const;  // one of its points in the world
@@ -33,17 +35,25 @@ public:
     virtual int fn_8014A8B4(int a, void* b, int c, void* d);
     virtual int fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out);  // swept test
     virtual int fn_8014A3D4();
-    virtual int fn_8014A904();
+    virtual void fn_8014A904(struct Struct_8014A904* out);  // its state
     virtual void fn_8014A464(const void* e);  // tells it about a contact
-    virtual int fn_80149D58();
+    virtual void fn_80149D58();  // asks for an update
 
     void fn_8014A8FC(unsigned long flags);  // sets the flags
-    void fn_80149CAC_inline(unsigned long flags) { unk8C |= flags; }
+    void fn_8014A67C(Struct_80132914_Zone* cell);  // moves it to a cell
 
-    char unk74[0x14];
+    int unk74;
+    Struct_80132914_Zone* unk78;  // its cell
+    Vec unk7C;  // position
     unsigned long unk88;  // flags
     unsigned short unk8C;  // flags
     char unk8E[0x2];
 };
+
+// Sets some of the flags at 0x8C. Not a member: this file's vtable would emit it.
+inline void fn_80149CAC_inline(Class_80149CAC* o, unsigned long flags)
+{
+    o->unk8C |= flags;
+}
 
 #endif

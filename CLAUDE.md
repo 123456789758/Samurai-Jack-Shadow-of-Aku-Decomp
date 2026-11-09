@@ -347,6 +347,29 @@ library. No other middleware is linked.
   the `luaL_ref`/"unlocked references are obsolete" pair.
 - `const` on a local changes its register allocation (the distances in the tree's insertion), and
   `const T& r = f()` keeps the returned temporary's address in a register.
+- Files differ in how they write list loops: `It it; for (it = begin(); ...)` and
+  `for (It it = begin(); ...)` give different stack stores, so try both. A test written as an
+  early return (`if (!c) return 0; ...; return 1;`) is what gives the original's block layout
+  in the sim object code.
+- More split corrections: `unk_8015A22C`/`unk_8015A394` (two Lua binding files),
+  `unk_8015D6A8`/`unk_8015DA50` (video modes, then the 2D batch), and `unk_801708C0`/`unk_80171F9C`.
+  The curve sampler after the node registry's `_GLOBAL_.D.*` starts a file without `<new>`
+  (no `bad_alloc`), which also holds the key search at `80172418` before `twig/Resource.cpp`.
+- Hand-written asm in game files (the paired-single skinning and reflection routines) is
+  reproduced as top-level `asm()` blocks (`asm_regs.h` spelling, as in `sn/ppcdown.c`). GCC emits
+  them in whatever section is current: after `bad_alloc` that is `.rodata`, so start with
+  `asm("\t.text\n")`. NgcAs crashes silently (0xC00000FD, no object, exit code 0) on branches
+  outside `.text` and on duplicate labels; `prodg_cmp.py` then compares a stale `out.s`.
+- A function whose `asm()` ends in its own `blr` (the GQR setters, a `dcbz` loop in
+  `unk_8016AD5C.cpp`) leaves the compiler's `blr` as a separate 4-byte dtk function; put a label
+  for it at the end of the asm. At `-O3` such setters get inlined, which duplicates the labels.
+  The original calls them out of line, and `unk_8016AD5C.cpp` is an `-O2` file.
+- A static array of objects whose element type has a destructor (even `{}`) gets a destroy loop and a
+  `_GLOBAL_.D.*` (the clip planes in `unk_801697F4.cpp`); `Class_80191A44_Vec` has an element-destroy
+  destructor (an empty loop before `~Class_80191A44`).
+- File-scope `static const` tables are emitted at the end of the file, after the string literals
+  of the static initializer: the node type registry's names come before its 52 attribute tables,
+  and each table's strings come right before it.
 
 ## Matching the SDK
 

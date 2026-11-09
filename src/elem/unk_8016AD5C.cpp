@@ -1,0 +1,1051 @@
+#line 2 "c:/ad/jack/src/elem/unk_8016AD5C.cpp"
+// Skinning through the locked cache: the matrix palette is applied to a skin's vertex groups
+// (one, two or three matrices per vertex) by paired-single routines, with the next group's input
+// loaded into one half of the locked cache while the other half is transformed and written back;
+// the GQR setters; and the reset of the GX state cache. All names are placeholders (see
+// CLAUDE.md).
+#include <new>
+#include "sn/asm_regs.h"
+
+extern "C" {
+unsigned long PPCMfhid2();
+void DCInvalidateRange(void* p, unsigned long n);
+void DCZeroRange(void* p, unsigned long n);
+void DCStoreRange(void* p, unsigned long n);
+void LCEnable();
+void LCLoadData(void* dst, void* src, unsigned long n);
+void LCStoreData(void* dst, void* src, unsigned long n);
+void LCLoadBlocks(void* dst, void* src, unsigned long n);
+void LCStoreBlocks(void* dst, void* src, unsigned long n);
+unsigned long LCQueueWait(unsigned long n);
+
+// the paired-single transforms (hand-written assembly at the end of the file)
+void fn_8016BB08(void* g, void* m2, void* w, void* src, void* dst, int n);
+void fn_8016BD30(void* g, void* m2, void* w, void* src, void* dst, int n, const float* k);
+void fn_8016BF74(void* g, void* src, void* dst, int n);
+void fn_8016C080(void* g, void* src, void* dst, int n, const float* k);
+void fn_8016C1A8(void* g, int n, void* src, void* idx, void* w, void* w2);
+void fn_8016C300(void* g, int n, void* src, void* idx, void* w, void* w2, const float* k);
+}
+
+// The GX state cache (elem/unk_8015DA50.cpp and others)
+struct Struct_803B9190 {
+    unsigned long unk0;
+    char unk4[0x10];
+    unsigned long unk14;
+    char unk18[0xC];
+    unsigned long unk24;
+    char unk28[0x10];
+    unsigned long unk38;
+    char unk3C[0xC];
+    unsigned long unk48;
+    char unk4C[0x8];
+};
+struct Struct_803B96D0 {
+    char unk0[0x8];
+    unsigned long unk8;
+    char unkC[0x8];
+};
+struct Struct_803B9890 {
+    unsigned short unk0;
+    char unk2[0x6];
+};
+struct Struct_803B9770 {
+    char unk0[0x4];
+    unsigned char unk4;
+    unsigned char unk5;
+    char unk6[0x4];
+    unsigned char unkA;
+    char unkB[0x15];
+};
+struct Struct_803B8DD0 {
+    unsigned long unk0;
+    char unk4[0xC];
+};
+struct Struct_803BD8B0 {
+    char unk0[0x8];
+    unsigned char unk8;
+    char unk9[0x3];
+};
+
+extern unsigned long lbl_803C0920;
+extern unsigned long lbl_803C08E4;
+extern unsigned char lbl_803C0919;
+extern unsigned long lbl_803C0914;
+extern unsigned long lbl_803C091C;
+extern unsigned long lbl_803C0910;
+extern unsigned char lbl_803C0905;
+extern unsigned char lbl_803C0906;
+extern unsigned char lbl_803C0918;
+extern unsigned char lbl_803C0924;
+extern Struct_803B9190 lbl_803B9190[16];
+extern Struct_803B96D0 lbl_803B96D0[8];
+extern Struct_803B9890 lbl_803B9890[4];
+extern Struct_803B9770 lbl_803B9770[9];
+extern unsigned long lbl_803B98B0[256][16];
+extern Struct_803B8DD0 lbl_803B8DD0[30];
+extern Struct_803B8DD0 lbl_803B8FB0[30];
+extern Struct_803BD8B0 lbl_803BD8B0[8][26];
+
+void fn_8016AD5C()
+{
+    // NON-MATCHING: first draft
+    int i;
+    int j;
+    lbl_803C0920 = 0;
+    lbl_803C08E4 = 0xFFFFFFFF;
+    lbl_803C0919 = 0xFF;
+    lbl_803C0914 = 0xFFFFFFFF;
+    lbl_803C091C = 0xFFFFFFFF;
+    lbl_803C0910 = 0xFFFFFFFF;
+    lbl_803C0905 = 0xFF;
+    lbl_803C0906 = 0xFF;
+    for (i = 0; i < 16; i++) {
+        lbl_803B9190[i].unk0 = 0xFFFFFFFF;
+        lbl_803B9190[i].unk14 = 0xFFFFFFFF;
+        lbl_803B9190[i].unk24 = 0xFFFFFFFF;
+        lbl_803B9190[i].unk38 = 0xFFFFFFFF;
+        lbl_803B9190[i].unk48 = 0xFFFFFFFF;
+    }
+    lbl_803C0918 = 0xFF;
+    for (i = 0; i < 8; i++) {
+        lbl_803B96D0[i].unk8 = 0xFFFFFFFF;
+    }
+    for (i = 0; i < 4; i++) {
+        lbl_803B9890[i].unk0 = 0xFFFF;
+    }
+    lbl_803C0924 = 0xFF;
+    for (i = 0; i < 9; i++) {
+        lbl_803B9770[i].unk4 = 1;
+        lbl_803B9770[i].unk5 = 1;
+        lbl_803B9770[i].unkA = 0xFF;
+    }
+    for (i = 0; i < 256; i++) {
+        for (j = 0; j < 16; j++) {
+            lbl_803B98B0[i][j] = 0xFFFFFFFF;
+        }
+    }
+    for (i = 0; i < 30; i++) {
+        lbl_803B8DD0[i].unk0 = 0xFFFFFFFF;
+    }
+    for (i = 0; i < 30; i++) {
+        lbl_803B8FB0[i].unk0 = 0xFFFFFFFF;
+    }
+    for (i = 0; i < 8; i++) {
+        for (j = 0; j < 26; j++) {
+            lbl_803BD8B0[i][j].unk8 = 0xFF;
+        }
+    }
+}
+
+// The GQR setters: the load and store halves, each (scale, type), packed as the register wants.
+// The asm returns by itself; the compiler's own blr after it has a symbol of its own.
+void fn_8016AF00(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\nfn_8016AF20:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AF24(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\nfn_8016AF44:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AF48(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\nfn_8016AF68:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AF6C(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\nfn_8016AF8C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AF90(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\nfn_8016AFB0:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AFB4(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\nfn_8016AFD4:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AFD8(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\nfn_8016AFF8:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+void fn_8016AFFC(int ls, int lt, int ss, int st)
+{
+    asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\nfn_8016B01C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+}
+
+struct Mtx34 {
+    float m[3][4];
+};
+
+// A group of vertices on one matrix
+struct Struct_8016B020_G1 {
+    Mtx34 unk0;
+    void* unk30;  // positions and normals in
+    void* unk34;  // out
+    unsigned short unk38;  // matrix
+    unsigned short unk3A;  // number of vertices
+    unsigned char unk3C;  // offset in the buffer
+};
+
+// on two matrices with weights
+struct Struct_8016B020_G2 {
+    Mtx34 unk0;
+    Mtx34 unk30;
+    void* unk60;  // in
+    void* unk64;  // weights
+    void* unk68;  // out
+    unsigned short unk6C;
+    unsigned short unk6E;
+    unsigned short unk70;
+    unsigned char unk72;
+};
+
+// on several matrices, summed into the output by index
+struct Struct_8016B020_G3 {
+    Mtx34 unk0;
+    void* unk30;
+    void* unk34;
+    void* unk38;
+    void* unk3C;
+    unsigned short unk40;
+    unsigned short unk42;
+};
+
+struct Struct_8016B020 {
+    unsigned short unk0;  // number of single-matrix groups
+    unsigned short unk2;
+    unsigned short unk4;
+    unsigned char unk6;  // the fixed-point scale of the positions
+    Struct_8016B020_G1* unk8;
+    Struct_8016B020_G2* unkC;
+    Struct_8016B020_G3* unk10;
+    void* unk14;  // the summed output
+    unsigned long unk18;
+    char unk1C[0x8];
+    float unk24;  // blends with the previous positions when positive
+};
+
+extern char* lbl_803BE270[4];  // locked cache buffers
+extern char* lbl_803BE280[2][3];
+
+void fn_8016BA64(void* p, unsigned long n);
+
+void fn_8016B020(void* palette, void* skin)
+{
+    // NON-MATCHING: first draft
+    Mtx34* m = (Mtx34*)palette;
+    Struct_8016B020* s = (Struct_8016B020*)skin;
+    int blend = s->unk24 > 0.0f;
+    unsigned short sizes[4];
+    fn_8016AFFC(s->unk6, 7, s->unk6, 7);
+    if (s->unk0) {
+        unsigned int i = 0;
+        Struct_8016B020_G1* g = s->unk8;
+        unsigned long n = g->unk3C + g->unk3A * 0xC;
+        LCLoadData(lbl_803BE270[0], g->unk30, n);
+        sizes[0] = n;
+        for (; i < (unsigned int)(s->unk0 - 1); i++) {
+            Struct_8016B020_G1* next = &s->unk8[i + 1];
+            int b = (i + 1) & 1;
+            n = next->unk3C + next->unk3A * 0xC;
+            LCLoadData(lbl_803BE270[b * 2], next->unk30, n);
+            sizes[b] = n;
+            g = &s->unk8[i];
+            g->unk0 = m[g->unk38];
+            LCQueueWait(1);
+            int c = i & 1;
+            if (blend) {
+                fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
+            } else {
+                fn_8016BF74(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A);
+            }
+            LCStoreData(g->unk34, lbl_803BE270[c * 2], sizes[c]);
+        }
+        g = &s->unk8[i];
+        g->unk0 = m[g->unk38];
+        int c = i & 1;
+        if (blend) {
+            fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
+        } else {
+            fn_8016BF74(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A);
+        }
+        LCStoreData(g->unk34, lbl_803BE270[c * 2], sizes[c]);
+    }
+    if (s->unk2) {
+        unsigned int i = 0;
+        Struct_8016B020_G2* g = s->unkC;
+        unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1F) >> 5;
+        LCLoadBlocks(lbl_803BE270[0], g->unk60, n);
+        sizes[0] = n;
+        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1F) >> 5);
+        for (; i < (unsigned int)(s->unk2 - 1); i++) {
+            int b = (i + 1) & 1;
+            g = &s->unkC[i];
+            n = (g[1].unk72 + g[1].unk70 * 0xC + 0x1F) >> 5;
+            LCLoadBlocks(lbl_803BE270[b * 2], g[1].unk60, n);
+            sizes[b] = n;
+            Struct_8016B020_G2* next = &s->unkC[i + 1];
+            LCLoadBlocks(lbl_803BE270[b * 2 + 1], next->unk64, (next->unk70 * 2 + 0x1F) >> 5);
+            g->unk0 = m[g->unk6C];
+            g->unk30 = m[g->unk6E];
+            LCQueueWait(2);
+            int c = i & 1;
+            char* p = lbl_803BE270[c * 2] + g->unk72;
+            if (blend) {
+                fn_8016BD30(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70, &s->unk24);
+            } else {
+                fn_8016BB08(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70);
+            }
+            LCStoreBlocks(g->unk68, lbl_803BE270[c * 2], sizes[c]);
+        }
+        g = &s->unkC[i];
+        g->unk0 = m[g->unk6C];
+        g->unk30 = m[g->unk6E];
+        LCQueueWait(0);
+        int c = i & 1;
+        char* p = lbl_803BE270[c * 2] + g->unk72;
+        if (blend) {
+            fn_8016BD30(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70, &s->unk24);
+        } else {
+            fn_8016BB08(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70);
+        }
+        LCStoreBlocks(g->unk68, lbl_803BE270[c * 2], sizes[c]);
+    }
+    if (s->unk4) {
+        if (s->unk18) {
+            fn_8016BA64(s->unk14, s->unk18 + 0x1F);
+        }
+        unsigned int i = 0;
+        Struct_8016B020_G3* g = s->unk10;
+        unsigned long n = g->unk42;
+        LCLoadBlocks(lbl_803BE280[0][0], g->unk30, (n * 0xC + 0x1F) >> 5);
+        LCLoadBlocks(lbl_803BE280[0][1], g->unk34, (n + 0xF) >> 4);
+        LCLoadBlocks(lbl_803BE280[0][2], g->unk3C, (n + 0x1F) >> 5);
+        LCQueueWait(0);
+        for (; i < (unsigned int)(s->unk4 - 1); i++) {
+            int b = (i + 1) & 1;
+            Struct_8016B020_G3* next = &s->unk10[i + 1];
+            n = next->unk42;
+            LCLoadBlocks(lbl_803BE280[b][0], next->unk30, (n * 0xC + 0x1F) >> 5);
+            LCLoadBlocks(lbl_803BE280[b][1], next->unk34, (n + 0xF) >> 4);
+            LCLoadBlocks(lbl_803BE280[b][2], next->unk3C, (n + 0x1F) >> 5);
+            g = &s->unk10[i];
+            g->unk0 = m[g->unk40];
+            LCQueueWait(1);
+            int c = i & 1;
+            if (blend) {
+                fn_8016C300(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2],
+                            &s->unk24);
+            } else {
+                fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
+            }
+        }
+        g = &s->unk10[i];
+        g->unk0 = m[g->unk40];
+        int c = i & 1;
+        if (blend) {
+            fn_8016C300(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2],
+                        &s->unk24);
+        } else {
+            fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
+        }
+        DCStoreRange(s->unk14, s->unk18 + 0x1F);
+    }
+}
+
+void fn_8016B9C0()
+{
+    // NON-MATCHING: first draft
+    if (!(PPCMfhid2() & 0x10000000)) {
+        DCInvalidateRange((void*)0xE0000000, 0x4000);
+        LCEnable();
+    }
+    char* p = (char*)0xE0000000;
+    int i;
+    for (i = 0; i < 4; i++) {
+        lbl_803BE270[i] = p;
+        p += 0x1000;
+    }
+    p = (char*)0xE0000000;
+    for (i = 0; i < 2; i++) {
+        lbl_803BE280[i][0] = p;
+        lbl_803BE280[i][1] = p + 0x1000;
+        lbl_803BE280[i][2] = p + 0x1800;
+        p += 0x2000;
+    }
+    fn_8016AFD8(8, 4, 8, 4);
+}
+
+// clears n bytes (whole cache blocks); like the GQR setters, the asm returns by itself
+void fn_8016BA64(void* p, unsigned long n)
+{
+    asm volatile("li r0, 0\n\tsrwi %1, %1, 5\n\tmtctr %1\n.L_8016BA70:\tdcbz r0, %0\n\taddi %0, %0, 0x20\n\tbdnz+ .L_8016BA70\n\tblr\n"
+                 "\t.globl fn_8016BA80\nfn_8016BA80:"
+                 :
+                 : "b"(p), "r"(n)
+                 : "r0", "ctr");
+}
+
+// writes zeros to main memory from the locked cache
+void fn_8016BA84(void* dst, unsigned long size)
+{
+    unsigned long n = (size + 0x1F) >> 5;
+    DCZeroRange(lbl_803BE270[0], 0x1000);
+    while (n != 0) {
+        if (n < 0x80) {
+            LCStoreBlocks(dst, lbl_803BE270[0], n);
+            return;
+        }
+        LCStoreBlocks(dst, lbl_803BE270[0], 0);
+        dst = (char*)dst + 0x1000;
+        n -= 0x80;
+    }
+}
+
+// The transforms, hand-written (no compiler idiom in the bytes): positions and normals by one
+// matrix, blended between two matrices by weight, or summed into the output by index; the second
+// version of each also lerps with the previous result by k.
+asm("	.globl fn_8016BB08\n"
+    "	.type fn_8016BB08,@function\n"
+    "fn_8016BB08:\n"
+    "	stwu r1, -0xa0(r1)\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	stfd f19, 0x30(r1)\n"
+    "	stfd f20, 0x38(r1)\n"
+    "	stfd f21, 0x40(r1)\n"
+    "	stfd f22, 0x48(r1)\n"
+    "	stfd f23, 0x50(r1)\n"
+    "	stfd f24, 0x58(r1)\n"
+    "	stfd f25, 0x60(r1)\n"
+    "	stfd f26, 0x68(r1)\n"
+    "	stfd f27, 0x70(r1)\n"
+    "	stw r25, 0x78(r1)\n"
+    "	subi r25, r8, 0x1\n"
+    "	mtctr r25\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r6, r6, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	subi r7, r7, 0x2\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	subi r5, r5, 0x2\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	psq_lu f27, 0x2(r5), 0, qr6\n"
+    "	ps_madds0 f15, f0, f8, f6\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	ps_madds0 f16, f1, f8, f7\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	ps_muls1 f17, f0, f9\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_muls1 f18, f1, f9\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	ps_madds1 f15, f2, f8, f15\n"
+    "	psq_l f19, 0x0(r4), 0, qr0\n"
+    "	ps_madds1 f16, f3, f8, f16\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    "	ps_madds0 f17, f2, f10, f17\n"
+    "	psq_l f20, 0x8(r4), 1, qr0\n"
+    "	ps_madds0 f18, f3, f10, f18\n"
+    "	psq_l f21, 0xc(r4), 0, qr0\n"
+    "	ps_madds0 f15, f4, f9, f15\n"
+    "	psq_l f22, 0x14(r4), 1, qr0\n"
+    "	ps_madds0 f16, f5, f9, f16\n"
+    "	psq_l f23, 0x18(r4), 0, qr0\n"
+    "	ps_madds1 f17, f4, f10, f17\n"
+    "	psq_l f24, 0x20(r4), 1, qr0\n"
+    "	ps_madds1 f18, f5, f10, f18\n"
+    "	psq_l f25, 0x24(r4), 0, qr0\n"
+    "	ps_muls0 f15, f15, f27\n"
+    "	psq_l f26, 0x2c(r4), 1, qr0\n"
+    "	ps_muls0 f16, f16, f27\n"
+    "	ps_muls0 f17, f17, f27\n"
+    "	ps_muls0 f18, f18, f27\n"
+    "	ps_madds0 f11, f19, f8, f25\n"
+    "	ps_madds0 f12, f20, f8, f26\n"
+    "	ps_muls1 f13, f19, f9\n"
+    "	ps_muls1 f14, f20, f9\n"
+    "	ps_madds1 f11, f21, f8, f11\n"
+    "	ps_madds1 f12, f22, f8, f12\n"
+    "	ps_madds0 f13, f21, f10, f13\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	ps_madds0 f14, f22, f10, f14\n"
+    "	ps_madds0 f11, f23, f9, f11\n"
+    "	ps_madds0 f12, f24, f9, f12\n"
+    "	ps_madds1 f13, f23, f10, f13\n"
+    "	ps_madds1 f14, f24, f10, f14\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f11, f11, f27, f15\n"
+    "	ps_madds1 f12, f12, f27, f16\n"
+    "	ps_madds1 f13, f13, f27, f17\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f14, f14, f27, f18\n"
+    ".L_8016BC38:\n"
+    "	ps_madds0 f15, f0, f8, f6\n"
+    "	psq_stu f11, 0x2(r7), 0, qr7\n"
+    "	ps_madds0 f16, f1, f8, f7\n"
+    "	psq_stu f12, 0x4(r7), 1, qr7\n"
+    "	ps_muls1 f17, f0, f9\n"
+    "	psq_stu f13, 0x2(r7), 0, qr7\n"
+    "	ps_muls1 f18, f1, f9\n"
+    "	psq_stu f14, 0x4(r7), 1, qr7\n"
+    "	ps_madds1 f15, f2, f8, f15\n"
+    "	ps_madds1 f16, f3, f8, f16\n"
+    "	ps_madds0 f17, f2, f10, f17\n"
+    "	ps_madds0 f18, f3, f10, f18\n"
+    "	ps_madds0 f15, f4, f9, f15\n"
+    "	ps_madds0 f16, f5, f9, f16\n"
+    "	psq_lu f27, 0x2(r5), 0, qr6\n"
+    "	ps_madds1 f17, f4, f10, f17\n"
+    "	ps_madds1 f18, f5, f10, f18\n"
+    "	ps_muls0 f15, f15, f27\n"
+    "	ps_muls0 f16, f16, f27\n"
+    "	ps_muls0 f17, f17, f27\n"
+    "	ps_muls0 f18, f18, f27\n"
+    "	ps_madds0 f11, f19, f8, f25\n"
+    "	ps_madds0 f12, f20, f8, f26\n"
+    "	ps_muls1 f13, f19, f9\n"
+    "	ps_muls1 f14, f20, f9\n"
+    "	ps_madds1 f11, f21, f8, f11\n"
+    "	ps_madds1 f12, f22, f8, f12\n"
+    "	ps_madds0 f13, f21, f10, f13\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	ps_madds0 f14, f22, f10, f14\n"
+    "	ps_madds0 f11, f23, f9, f11\n"
+    "	ps_madds0 f12, f24, f9, f12\n"
+    "	ps_madds1 f13, f23, f10, f13\n"
+    "	ps_madds1 f14, f24, f10, f14\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f11, f11, f27, f15\n"
+    "	ps_madds1 f12, f12, f27, f16\n"
+    "	ps_madds1 f13, f13, f27, f17\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f14, f14, f27, f18\n"
+    "	bdnz+ .L_8016BC38\n"
+    "	psq_stu f11, 0x2(r7), 0, qr7\n"
+    "	psq_stu f12, 0x4(r7), 1, qr7\n"
+    "	psq_stu f13, 0x2(r7), 0, qr7\n"
+    "	psq_stu f14, 0x4(r7), 1, qr7\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	lfd f19, 0x30(r1)\n"
+    "	lfd f20, 0x38(r1)\n"
+    "	lfd f21, 0x40(r1)\n"
+    "	lfd f22, 0x48(r1)\n"
+    "	lfd f23, 0x50(r1)\n"
+    "	lfd f24, 0x58(r1)\n"
+    "	lfd f25, 0x60(r1)\n"
+    "	lfd f26, 0x68(r1)\n"
+    "	lfd f27, 0x70(r1)\n"
+    "	lwz r25, 0x78(r1)\n"
+    "	addi r1, r1, 0xa0\n"
+    "	blr\n"
+    "	.size fn_8016BB08,.-fn_8016BB08\n");
+
+asm("	.globl fn_8016BD30\n"
+    "	.type fn_8016BD30,@function\n"
+    "fn_8016BD30:\n"
+    "	stwu r1, -0xa0(r1)\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	stfd f19, 0x30(r1)\n"
+    "	stfd f20, 0x38(r1)\n"
+    "	stfd f21, 0x40(r1)\n"
+    "	stfd f22, 0x48(r1)\n"
+    "	stfd f23, 0x50(r1)\n"
+    "	stfd f24, 0x58(r1)\n"
+    "	stfd f25, 0x60(r1)\n"
+    "	stfd f26, 0x68(r1)\n"
+    "	stfd f27, 0x70(r1)\n"
+    "	stw r25, 0x78(r1)\n"
+    "	subi r25, r8, 0x1\n"
+    "	stfd f28, 0x80(r1)\n"
+    "	psq_l f28, 0x0(r9), 1, qr0\n"
+    "	mtctr r25\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r6, r6, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	subi r7, r7, 0x2\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	subi r5, r5, 0x2\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	psq_lu f27, 0x2(r5), 0, qr6\n"
+    "	ps_madds0 f15, f0, f8, f6\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	ps_madds0 f16, f1, f8, f7\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	ps_muls1 f17, f0, f9\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_muls1 f18, f1, f9\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	ps_madds1 f15, f2, f8, f15\n"
+    "	psq_l f19, 0x0(r4), 0, qr0\n"
+    "	ps_madds1 f16, f3, f8, f16\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    "	ps_madds0 f17, f2, f10, f17\n"
+    "	psq_l f20, 0x8(r4), 1, qr0\n"
+    "	ps_madds0 f18, f3, f10, f18\n"
+    "	psq_l f21, 0xc(r4), 0, qr0\n"
+    "	ps_madds0 f15, f4, f9, f15\n"
+    "	psq_l f22, 0x14(r4), 1, qr0\n"
+    "	ps_madds0 f16, f5, f9, f16\n"
+    "	psq_l f23, 0x18(r4), 0, qr0\n"
+    "	ps_madds1 f17, f4, f10, f17\n"
+    "	psq_l f24, 0x20(r4), 1, qr0\n"
+    "	ps_madds1 f18, f5, f10, f18\n"
+    "	psq_l f25, 0x24(r4), 0, qr0\n"
+    "	ps_muls0 f15, f15, f27\n"
+    "	psq_l f26, 0x2c(r4), 1, qr0\n"
+    "	ps_muls0 f16, f16, f27\n"
+    "	ps_muls0 f17, f17, f27\n"
+    "	ps_muls0 f18, f18, f27\n"
+    "	ps_madds0 f11, f19, f8, f25\n"
+    "	ps_madds0 f12, f20, f8, f26\n"
+    "	ps_muls1 f13, f19, f9\n"
+    "	ps_muls1 f14, f20, f9\n"
+    "	ps_madds1 f11, f21, f8, f11\n"
+    "	ps_madds1 f12, f22, f8, f12\n"
+    "	ps_madds0 f13, f21, f10, f13\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	ps_madds0 f14, f22, f10, f14\n"
+    "	ps_madds0 f11, f23, f9, f11\n"
+    "	ps_madds0 f12, f24, f9, f12\n"
+    "	ps_madds1 f13, f23, f10, f13\n"
+    "	ps_madds1 f14, f24, f10, f14\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f11, f11, f27, f15\n"
+    "	ps_madds1 f12, f12, f27, f16\n"
+    "	ps_madds1 f13, f13, f27, f17\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f14, f14, f27, f18\n"
+    "	ps_madds0 f11, f13, f28, f11\n"
+    "	ps_madds0 f12, f14, f28, f12\n"
+    ".L_8016BE70:\n"
+    "	ps_madds0 f15, f0, f8, f6\n"
+    "	psq_stu f11, 0x2(r7), 0, qr7\n"
+    "	ps_madds0 f16, f1, f8, f7\n"
+    "	psq_stu f12, 0x4(r7), 1, qr7\n"
+    "	ps_muls1 f17, f0, f9\n"
+    "	psq_stu f13, 0x2(r7), 0, qr7\n"
+    "	ps_muls1 f18, f1, f9\n"
+    "	psq_stu f14, 0x4(r7), 1, qr7\n"
+    "	ps_madds1 f15, f2, f8, f15\n"
+    "	ps_madds1 f16, f3, f8, f16\n"
+    "	ps_madds0 f17, f2, f10, f17\n"
+    "	ps_madds0 f18, f3, f10, f18\n"
+    "	ps_madds0 f15, f4, f9, f15\n"
+    "	ps_madds0 f16, f5, f9, f16\n"
+    "	psq_lu f27, 0x2(r5), 0, qr6\n"
+    "	ps_madds1 f17, f4, f10, f17\n"
+    "	ps_madds1 f18, f5, f10, f18\n"
+    "	ps_muls0 f15, f15, f27\n"
+    "	ps_muls0 f16, f16, f27\n"
+    "	ps_muls0 f17, f17, f27\n"
+    "	ps_muls0 f18, f18, f27\n"
+    "	ps_madds0 f11, f19, f8, f25\n"
+    "	ps_madds0 f12, f20, f8, f26\n"
+    "	ps_muls1 f13, f19, f9\n"
+    "	ps_muls1 f14, f20, f9\n"
+    "	ps_madds1 f11, f21, f8, f11\n"
+    "	ps_madds1 f12, f22, f8, f12\n"
+    "	ps_madds0 f13, f21, f10, f13\n"
+    "	psq_lu f8, 0x4(r6), 0, qr7\n"
+    "	ps_madds0 f14, f22, f10, f14\n"
+    "	ps_madds0 f11, f23, f9, f11\n"
+    "	ps_madds0 f12, f24, f9, f12\n"
+    "	ps_madds1 f13, f23, f10, f13\n"
+    "	ps_madds1 f14, f24, f10, f14\n"
+    "	psq_lu f9, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f11, f11, f27, f15\n"
+    "	ps_madds1 f12, f12, f27, f16\n"
+    "	ps_madds1 f13, f13, f27, f17\n"
+    "	psq_lu f10, 0x4(r6), 0, qr7\n"
+    "	ps_madds1 f14, f14, f27, f18\n"
+    "	ps_madds0 f11, f13, f28, f11\n"
+    "	ps_madds0 f12, f14, f28, f12\n"
+    "	bdnz+ .L_8016BE70\n"
+    "	psq_stu f11, 0x2(r7), 0, qr7\n"
+    "	psq_stu f12, 0x4(r7), 1, qr7\n"
+    "	psq_stu f13, 0x2(r7), 0, qr7\n"
+    "	psq_stu f14, 0x4(r7), 1, qr7\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	lfd f19, 0x30(r1)\n"
+    "	lfd f20, 0x38(r1)\n"
+    "	lfd f21, 0x40(r1)\n"
+    "	lfd f22, 0x48(r1)\n"
+    "	lfd f23, 0x50(r1)\n"
+    "	lfd f24, 0x58(r1)\n"
+    "	lfd f25, 0x60(r1)\n"
+    "	lfd f26, 0x68(r1)\n"
+    "	lfd f27, 0x70(r1)\n"
+    "	lwz r25, 0x78(r1)\n"
+    "	lfd f28, 0x80(r1)\n"
+    "	addi r1, r1, 0xa0\n"
+    "	blr\n"
+    "	.size fn_8016BD30,.-fn_8016BD30\n");
+
+asm("	.globl fn_8016BF74\n"
+    "	.type fn_8016BF74,@function\n"
+    "fn_8016BF74:\n"
+    "	stwu r1, -0x40(r1)\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	subi r6, r6, 0x1\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	mtctr r6\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r4, r4, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	subi r5, r5, 0x2\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    ".L_8016C004:\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_stu f15, 0x2(r5), 0, qr7\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	psq_stu f16, 0x4(r5), 1, qr7\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_stu f17, 0x2(r5), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	psq_stu f18, 0x4(r5), 1, qr7\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    "	bdnz+ .L_8016C004\n"
+    "	psq_stu f15, 0x2(r5), 0, qr7\n"
+    "	psq_stu f16, 0x4(r5), 1, qr7\n"
+    "	psq_stu f17, 0x2(r5), 0, qr7\n"
+    "	psq_stu f18, 0x4(r5), 1, qr7\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	addi r1, r1, 0x40\n"
+    "	blr\n"
+    "	.size fn_8016BF74,.-fn_8016BF74\n");
+
+asm("	.globl fn_8016C080\n"
+    "	.type fn_8016C080,@function\n"
+    "fn_8016C080:\n"
+    "	stwu r1, -0x40(r1)\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	subi r6, r6, 0x1\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	stfd f19, 0x30(r1)\n"
+    "	mtctr r6\n"
+    "	psq_l f19, 0x0(r7), 1, qr0\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r4, r4, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	subi r5, r5, 0x2\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f15, f17, f19, f15\n"
+    "	ps_madds0 f16, f18, f19, f16\n"
+    ".L_8016C120:\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_stu f15, 0x2(r5), 0, qr7\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	psq_stu f16, 0x4(r5), 1, qr7\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_stu f17, 0x2(r5), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	psq_stu f18, 0x4(r5), 1, qr7\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_lu f8, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	psq_lu f9, 0x4(r4), 0, qr7\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_lu f10, 0x4(r4), 0, qr7\n"
+    "	ps_madds0 f15, f17, f19, f15\n"
+    "	ps_madds0 f16, f18, f19, f16\n"
+    "	bdnz+ .L_8016C120\n"
+    "	psq_stu f15, 0x2(r5), 0, qr7\n"
+    "	psq_stu f16, 0x4(r5), 1, qr7\n"
+    "	psq_stu f17, 0x2(r5), 0, qr7\n"
+    "	psq_stu f18, 0x4(r5), 1, qr7\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	lfd f19, 0x30(r1)\n"
+    "	addi r1, r1, 0x40\n"
+    "	blr\n"
+    "	.size fn_8016C080,.-fn_8016C080\n");
+
+asm("	.globl fn_8016C1A8\n"
+    "	.type fn_8016C1A8,@function\n"
+    "fn_8016C1A8:\n"
+    "	stwu r1, -0xa0(r1)\n"
+    "	stw r20, 0x58(r1)\n"
+    "	stw r21, 0x60(r1)\n"
+    "	stw r22, 0x68(r1)\n"
+    "	subi r7, r7, 0x2\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	lhzu r20, 0x2(r7)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	add r22, r20, r20\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	add r20, r20, r22\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	add r20, r20, r20\n"
+    "	stfd f19, 0x30(r1)\n"
+    "	add r20, r20, r20\n"
+    "	stfd f20, 0x38(r1)\n"
+    "	add r21, r20, r6\n"
+    "	stfd f21, 0x40(r1)\n"
+    "	subi r8, r8, 0x1\n"
+    "	stfd f22, 0x48(r1)\n"
+    "	stfd f23, 0x50(r1)\n"
+    "	mtctr r4\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r5, r5, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f8, 0x4(r5), 0, qr7\n"
+    "	psq_lu f9, 0x4(r5), 0, qr7\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	psq_lu f10, 0x4(r5), 0, qr7\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    ".L_8016C234:\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_lu f23, 0x1(r8), 1, qr6\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_l f19, 0x0(r21), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_l f20, 0x4(r21), 1, qr7\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	psq_l f21, 0x6(r21), 0, qr7\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	lhzu r20, 0x2(r7)\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_l f22, 0xa(r21), 1, qr7\n"
+    "	ps_madds0 f19, f15, f23, f19\n"
+    "	psq_lu f8, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f20, f16, f23, f20\n"
+    "	psq_lu f9, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f21, f17, f23, f21\n"
+    "	psq_lu f10, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f22, f18, f23, f22\n"
+    "	add r22, r20, r20\n"
+    "	psq_st f19, 0x0(r21), 0, qr7\n"
+    "	add r20, r20, r22\n"
+    "	psq_st f20, 0x4(r21), 1, qr7\n"
+    "	add r20, r20, r20\n"
+    "	psq_st f21, 0x6(r21), 0, qr7\n"
+    "	add r20, r20, r20\n"
+    "	psq_st f22, 0xa(r21), 1, qr7\n"
+    "	dcbst r0, r21\n"
+    "	add r21, r20, r6\n"
+    "	bdnz+ .L_8016C234\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	lfd f19, 0x30(r1)\n"
+    "	lfd f20, 0x38(r1)\n"
+    "	lfd f21, 0x40(r1)\n"
+    "	lfd f22, 0x48(r1)\n"
+    "	lfd f23, 0x50(r1)\n"
+    "	lwz r20, 0x58(r1)\n"
+    "	lwz r21, 0x60(r1)\n"
+    "	lwz r22, 0x68(r1)\n"
+    "	addi r1, r1, 0xa0\n"
+    "	blr\n"
+    "	.size fn_8016C1A8,.-fn_8016C1A8\n");
+
+asm("	.globl fn_8016C300\n"
+    "	.type fn_8016C300,@function\n"
+    "fn_8016C300:\n"
+    "	stwu r1, -0xa0(r1)\n"
+    "	stw r20, 0x58(r1)\n"
+    "	stw r21, 0x60(r1)\n"
+    "	stw r22, 0x68(r1)\n"
+    "	subi r7, r7, 0x2\n"
+    "	stfd f14, 0x8(r1)\n"
+    "	lhzu r20, 0x2(r7)\n"
+    "	stfd f15, 0x10(r1)\n"
+    "	stfd f16, 0x18(r1)\n"
+    "	add r22, r20, r20\n"
+    "	stfd f17, 0x20(r1)\n"
+    "	add r20, r20, r22\n"
+    "	stfd f18, 0x28(r1)\n"
+    "	add r20, r20, r20\n"
+    "	stfd f19, 0x30(r1)\n"
+    "	add r20, r20, r20\n"
+    "	stfd f20, 0x38(r1)\n"
+    "	add r21, r20, r6\n"
+    "	stfd f21, 0x40(r1)\n"
+    "	subi r8, r8, 0x1\n"
+    "	stfd f22, 0x48(r1)\n"
+    "	stfd f23, 0x50(r1)\n"
+    "	stfd f24, 0x70(r1)\n"
+    "	psq_l f24, 0x0(r9), 1, qr0\n"
+    "	mtctr r4\n"
+    "	psq_l f0, 0x0(r3), 0, qr0\n"
+    "	subi r5, r5, 0x4\n"
+    "	psq_l f1, 0x8(r3), 1, qr0\n"
+    "	psq_l f6, 0x24(r3), 0, qr0\n"
+    "	psq_l f7, 0x2c(r3), 1, qr0\n"
+    "	psq_lu f8, 0x4(r5), 0, qr7\n"
+    "	psq_lu f9, 0x4(r5), 0, qr7\n"
+    "	psq_l f2, 0xc(r3), 0, qr0\n"
+    "	psq_l f3, 0x14(r3), 1, qr0\n"
+    "	psq_lu f10, 0x4(r5), 0, qr7\n"
+    "	psq_l f5, 0x20(r3), 1, qr0\n"
+    "	psq_l f4, 0x18(r3), 0, qr0\n"
+    ".L_8016C394:\n"
+    "	ps_madds0 f11, f0, f8, f6\n"
+    "	psq_lu f23, 0x1(r8), 1, qr6\n"
+    "	ps_madds0 f12, f1, f8, f7\n"
+    "	ps_muls1 f13, f0, f9\n"
+    "	psq_l f19, 0x0(r21), 0, qr7\n"
+    "	ps_muls1 f14, f1, f9\n"
+    "	ps_madds1 f11, f2, f8, f11\n"
+    "	ps_madds1 f12, f3, f8, f12\n"
+    "	psq_l f20, 0x4(r21), 1, qr7\n"
+    "	ps_madds0 f13, f2, f10, f13\n"
+    "	ps_madds0 f14, f3, f10, f14\n"
+    "	psq_l f21, 0x6(r21), 0, qr7\n"
+    "	ps_madds0 f15, f4, f9, f11\n"
+    "	ps_madds0 f16, f5, f9, f12\n"
+    "	lhzu r20, 0x2(r7)\n"
+    "	ps_madds1 f17, f4, f10, f13\n"
+    "	ps_madds1 f18, f5, f10, f14\n"
+    "	psq_l f22, 0xa(r21), 1, qr7\n"
+    "	ps_madds0 f15, f17, f24, f15\n"
+    "	ps_madds0 f16, f18, f24, f16\n"
+    "	ps_madds0 f19, f15, f23, f19\n"
+    "	psq_lu f8, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f20, f16, f23, f20\n"
+    "	psq_lu f9, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f21, f17, f23, f21\n"
+    "	psq_lu f10, 0x4(r5), 0, qr7\n"
+    "	ps_madds0 f22, f18, f23, f22\n"
+    "	add r22, r20, r20\n"
+    "	psq_st f19, 0x0(r21), 0, qr7\n"
+    "	add r20, r20, r22\n"
+    "	psq_st f20, 0x4(r21), 1, qr7\n"
+    "	add r20, r20, r20\n"
+    "	psq_st f21, 0x6(r21), 0, qr7\n"
+    "	add r20, r20, r20\n"
+    "	psq_st f22, 0xa(r21), 1, qr7\n"
+    "	dcbst r0, r21\n"
+    "	add r21, r20, r6\n"
+    "	bdnz+ .L_8016C394\n"
+    "	lfd f14, 0x8(r1)\n"
+    "	lfd f15, 0x10(r1)\n"
+    "	lfd f16, 0x18(r1)\n"
+    "	lfd f17, 0x20(r1)\n"
+    "	lfd f18, 0x28(r1)\n"
+    "	lfd f19, 0x30(r1)\n"
+    "	lfd f20, 0x38(r1)\n"
+    "	lfd f21, 0x40(r1)\n"
+    "	lfd f22, 0x48(r1)\n"
+    "	lfd f23, 0x50(r1)\n"
+    "	lwz r20, 0x58(r1)\n"
+    "	lwz r21, 0x60(r1)\n"
+    "	lwz r22, 0x68(r1)\n"
+    "	lfd f24, 0x70(r1)\n"
+    "	addi r1, r1, 0xa0\n"
+    "	blr\n"
+    "	.size fn_8016C300,.-fn_8016C300\n");
+

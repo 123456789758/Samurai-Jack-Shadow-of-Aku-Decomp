@@ -1,0 +1,1474 @@
+#line 2 "c:/ad/jack/src/elem/rancid/gamecube/rancid.cpp"
+// The GameCube renderer's core: video and GX setup, the frame buffers and the end of a frame,
+// fog, the viewport, render targets (copies of the frame buffer into textures), vertex formats and
+// descriptions, indexed and display list drawing (with vertex lighting or environment mapping
+// computed on the CPU into two rotating scratch buffers), and the GX verify callback's report.
+// All names are placeholders (see CLAUDE.md).
+#include <new>
+#include <string.h>
+#include <stdio.h>
+#include <math.h>
+#include "elem/bent/unk_8018D6C8.h"
+#include "elem/twig/restype.h"
+
+ELEM_RESTYPE('surf', 0x21, 0x80);
+ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE('bmsh', 0x12, 0x20);
+ELEM_RESTYPE('body', 0x1B, 0x20);
+ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE('rdms', 0x22, 0x20);
+
+extern "C" {
+struct GXColor {
+    unsigned char r, g, b, a;
+};
+struct GXRenderModeObj {
+    int unk0;
+    unsigned short fbWidth;
+    unsigned short efbHeight;
+    unsigned short xfbHeight;
+    unsigned short viXOrigin;
+    unsigned short viYOrigin;
+    unsigned short viWidth;
+    unsigned short viHeight;
+    char unk12[0x2A];
+};
+struct GXFifoObj;
+extern GXRenderModeObj GXNtsc480Int;
+extern GXRenderModeObj GXNtsc480Prog;
+extern GXRenderModeObj GXMpal480Int;
+extern GXRenderModeObj GXPal528Int;
+extern GXRenderModeObj GXEurgb60Hz480Int;
+void OSReport(const char* fmt, ...);
+void OSPanic(const char* file, int line, const char* fmt, ...);
+void VIInit();
+void VIConfigure(const GXRenderModeObj* rm);
+void VIFlush();
+void VIWaitForRetrace();
+void VISetBlack(int black);
+void VISetNextFrameBuffer(void* fb);
+GXFifoObj* GXInit(void* base, unsigned long size);
+void GXSetFog(int type, float startz, float endz, float nearz, float farz, GXColor color);
+void GXSetZMode(unsigned char compare, int func, unsigned char update);
+void GXSetZCompLoc(unsigned char before);
+void GXSetDispCopyGamma(int gamma);
+void GXSetDrawDoneCallback(void (*cb)());
+unsigned short GXGetNumXfbLines(unsigned short efbHeight, float yScale);
+void GXSetViewport(float x, float y, float w, float h, float n, float f);
+void GXSetScissor(unsigned long x, unsigned long y, unsigned long w, unsigned long h);
+void GXSetScissorBoxOffset(int x, int y);
+void GXSetTexCopySrc(unsigned short x, unsigned short y, unsigned short w, unsigned short h);
+void GXSetTexCopyDst(unsigned short w, unsigned short h, int fmt, unsigned char mipmap);
+void GXCopyTex(void* dest, unsigned char clear);
+void GXInvalidateTexAll();
+void GXSetDispCopySrc(unsigned short x, unsigned short y, unsigned short w, unsigned short h);
+void GXSetDispCopyDst(unsigned short w, unsigned short h);
+void GXSetCopyClear(GXColor color, unsigned long z);
+void GXSetCopyClamp(int clamp);
+void GXCopyDisp(void* dest, unsigned char clear);
+void GXDrawDone();
+void GXWaitDrawDone();
+void GXFlush();
+void GXSetVtxAttrFmt(int fmt, int attr, int cnt, int type, unsigned char frac);
+void GXClearVtxDesc();
+void GXSetVtxDescv(const void* list);
+void GXSetArray(int attr, const void* base, unsigned char stride);
+void GXBegin(int type, int fmt, unsigned short n);
+void GXSetClipMode(int mode);
+void GXCallDisplayList(const void* list, unsigned long size);
+void GXSetDrawSync(unsigned short token);
+unsigned short GXReadDrawSync();
+unsigned long GXGetTexBufferSize(unsigned short w, unsigned short h, unsigned long fmt, unsigned char mipmap,
+                                 unsigned char maxLod);
+void PPCSync();
+void DCFlushRangeNoSync(void* p, unsigned long n);
+void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
+}
+
+union Union_CC008000 {
+    float f;
+    unsigned long u;
+    unsigned short h;
+};
+
+#define GX_FIFO (*(volatile Union_CC008000*)0xCC008000)
+
+int fn_801967E8(const char* expr, const char* msg, const char* file, int line);  // a failed assert
+void* fn_8018BA84(unsigned long align, unsigned long size, const char* file, int line);  // aligned alloc
+void fn_8018BAD8(void* p);  // aligned free
+extern "C" int fn_8013C274(int x, int align);  // rounds up
+int fn_80164840(int fmt);
+void fn_801605C4();
+void fn_80160FD0();
+void fn_801645E8();
+void fn_80164574(void* t);
+void fn_8016AD5C();
+void fn_8016ABFC(float a, const Vec& v);
+void fn_8016AFD8(int a, int b, int c, int d);
+void fn_8016AFFC(int a, int b, int c, int d);
+void fn_8016B020(void* palette, void* skin);
+void fn_8016B9C0();
+void fn_8016C46C(const Vec* eye, const void* src, void* dst, int n, const float m[4][4]);
+void fn_8016C600(const Vec* eye, const void* src, void* dst, int n, const float m[4][4]);
+void fn_8016C76C(const Vec* eye, const unsigned short* idx, const void* pos, const void* nrm, void* dst, int n,
+                 const float m[4][4], int kind);
+int fn_8015D6A8(void* v, int mode);
+void fn_8018F144(float m[4][4], const float a[4][4]);  // inverse
+void fn_80195C18(const float m[4][4], const Vec& p, Vec& out);
+void fn_80195D10(float m[4][4], const float a[4][4], void* out);
+
+// A texture resource made at run time
+struct Struct_80166F34 {
+    void* unk0;
+    int unk4;
+    unsigned char unk8;  // format
+    unsigned char unk9;
+    unsigned char unkA;
+    unsigned char unkB;
+    unsigned short unkC;  // width
+    unsigned short unkE;  // height
+    int unk10;
+    int unk14;  // its image (self-relative)
+};
+
+// The display (its mode is elem/unk_8015D6A8.cpp's)
+struct Struct_8037F3CC {
+    void* unk0;
+    int unk4;
+    int unk8;
+    int unkC;
+    int unk10;  // the mode
+    int unk14;  // width
+    int unk18;  // height
+    int unk1C;
+    int unk20;
+    int unk24;  // progressive
+    int unk28;
+    int unk2C;
+    int unk30;
+};
+
+Vec lbl_8037F094;  // the eye
+float lbl_8037F0A0[4][4];
+float lbl_8037F0B0[4][4];
+float lbl_8037F0F0[4][4];  // the model
+float lbl_8037F130[4][4];  // the view
+float lbl_8037F3B0[4][4];
+int lbl_8037F3BC[4];  // statistics: triangles, vertices, textures, texture size
+Struct_8037F3CC lbl_8037F3CC;
+int lbl_8037F400;  // render to texture
+int lbl_8037F404;  // a copy of the frame for refraction
+int lbl_8037F408;
+int lbl_8037F40C;
+GXRenderModeObj lbl_8037F410;
+float lbl_8037F44C[4];  // the viewport
+int lbl_8037F45C;  // the frame buffers' stride
+int lbl_8037F460;  // their lines
+unsigned long lbl_8037F464;  // their size
+void* lbl_8037F468[2];  // the frame buffers
+void* lbl_8037F470;  // the FIFO
+Vec4 lbl_8037F474;  // the clear color in use
+Vec4 lbl_8037F484;  // the clear color
+float lbl_8037F494[4];  // the viewport before a render target
+Vec4 lbl_8037F4A4;  // a render target's clear color
+extern Vec4 lbl_80389154;
+extern Vec4 lbl_80389164;  // the background color
+int lbl_803BF26C = 0;
+int lbl_803BF270 = 0;  // vertex lighting: 0 none, 1-2 lit, 3 environment mapped
+void* lbl_803BF278 = 0;
+void* lbl_803BF27C = 0;  // computed texture coordinates
+void* lbl_803BF280 = 0;  // computed colors
+Struct_80166F34* lbl_803BF288 = 0;  // the render target
+int lbl_803BF28C = 0;
+int lbl_803BF290 = 0;
+Struct_80166F34* lbl_803BF294 = 0;  // the copy of the frame
+Struct_80166F34* lbl_803BF298 = 0;
+int lbl_803BF29C = 0;
+float lbl_803BF2A0 = 0.0f;
+unsigned long lbl_803BF2A4 = 0;  // the last GX verify message
+unsigned long lbl_803BF2A8 = 0;  // its repeats
+int lbl_803BF2AC = 0;  // a draw is pending
+unsigned short lbl_803BF2B0 = 0;  // the scratch buffer in use
+unsigned short lbl_803BF2B2 = 0;  // draw sync token
+int lbl_803BF2B4 = 0;
+GXFifoObj* lbl_803C032C;
+float lbl_803C033C;  // the display's size
+float lbl_803C0340;
+int lbl_803C0344;  // the frame buffer drawn to
+void* lbl_803C034C[2];  // scratch buffers
+int lbl_803C0354;  // the scratch buffer's use
+int lbl_803C0358;  // its size
+extern unsigned char lbl_803C0906;
+extern int lbl_803C0908;
+extern unsigned char lbl_803C090C;
+extern unsigned char lbl_803C0905;
+extern int lbl_803C091C;  // clip mode
+extern int lbl_803C0348;
+extern const void* lbl_803C0920;  // the vertex description
+extern const unsigned char lbl_8023E748[];
+extern const unsigned char lbl_8023E778[];
+extern const unsigned char lbl_8023E7A8[];
+extern const unsigned char lbl_8023E7D8[];
+extern const unsigned char lbl_8023E800[];
+extern const unsigned char lbl_8023E828[];
+extern const int lbl_802B14A8[];  // primitives
+extern const int* const lbl_802B148C[7];  // vertex formats
+extern int lbl_8023E960;  // vertex format
+
+static inline unsigned char fn_80164910_inline(float c)  // a color component as a byte
+{
+    int i = (int)floor(c * 255.0f);
+    if (i < 1) {
+        return 0;
+    }
+    if (i < 0xFF) {
+        return i;
+    }
+    return 0xFF;
+}
+
+static inline GXColor fn_80164910_inline2(const Vec4& c)
+{
+    GXColor g;
+    g.r = fn_80164910_inline(c.unk0);
+    g.g = fn_80164910_inline(c.unk4);
+    g.b = fn_80164910_inline(c.unk8);
+    g.a = fn_80164910_inline(c.unkC);
+    return g;
+}
+
+static inline void* fn_80169464_inline(int size)  // takes scratch memory
+{
+    if (lbl_803C0358 < size && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
+        OSPanic(__FILE__, 0x5C8, "");
+    }
+    if (lbl_803C0358 - lbl_803C0354 < size) {
+        GXSetDrawSync(lbl_803BF2B2);
+        GXFlush();
+        while (1 < (int)(lbl_803BF2B2 - GXReadDrawSync())) {
+        }
+        lbl_803BF2B2++;
+        lbl_803C0354 = 0;
+        lbl_803BF2B0 = (lbl_803BF2B0 + 1) & 1;
+    }
+    void* p = (char*)lbl_803C034C[lbl_803BF2B0] + lbl_803C0354;
+    lbl_803C0354 += size;
+    return p;
+}
+
+void fn_80164910()
+{
+    // NON-MATCHING: first draft
+    GXSetFog(0, 0.0f, 1.0f, 0.0f, 1.0f, fn_80164910_inline2(lbl_80389164));
+}
+
+void fn_80164A84(float start, float end, const Vec4& color)
+{
+    // NON-MATCHING: first draft
+    extern int* lbl_803C0304;  // "render/fog"
+    if (end <= 0.0f || !lbl_803C0304[1]) {
+        GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(lbl_80389164));
+    } else {
+        GXSetFog(2, start, end, 0.1f, 1000.0f, fn_80164910_inline2(color));
+    }
+}
+
+void fn_80164D7C(int level, unsigned long id, const char* msg)
+{
+    // NON-MATCHING: first draft
+    if (id == lbl_803BF2A4) {
+        lbl_803BF2A8++;
+        if (lbl_803BF2A8 % 500 == 0) {
+            OSReport("   ... %d duplicate%s suppressed\n", lbl_803BF2A8, lbl_803BF2A8 < 2 ? "" : "s");
+        }
+        return;
+    }
+    if (lbl_803BF2A8) {
+        OSReport("   ... %d duplicate%s suppressed\n", lbl_803BF2A8, lbl_803BF2A8 < 2 ? "" : "s");
+    }
+    lbl_803BF2A8 = 0;
+    const char* l;
+    switch (level) {
+    case 0:
+        l = "NONE";
+        break;
+    case 1:
+        l = "SEVERE";
+        break;
+    case 2:
+        l = "MEDIUM";
+        break;
+    case 3:
+        l = "ALL";
+        break;
+    default:
+        l = "<unknown>";
+        break;
+    }
+    lbl_803BF2A4 = id;
+    char buf[260];
+    sprintf(buf, "GXvf/%d %s: ", id, l);
+    int n = strlen(buf);
+    int w = n;
+    if (w < 0x3C) {
+        w = 0x3C;
+    }
+    int left = strlen(msg);
+    int k = w + 0x14 - n;
+    if (left < k) {
+        k = left;
+    }
+    OSReport("%s%.*s\n", buf, k, msg);
+    for (left -= k; left; left -= k) {
+        msg += k;
+        k = w + 0x14 - n;
+        if (left < k) {
+            k = left;
+        }
+        OSReport("%*s%.*s\n", n, "", k, msg);
+    }
+}
+
+void fn_80165518(const float* v);
+void fn_801659E8();
+void fn_80169264();
+void fn_80169550();
+void fn_801696CC();
+unsigned short fn_80169784(short x, short a);
+Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt);
+
+void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
+{
+    // NON-MATCHING: first draft
+    fn_8016AD5C();
+    lbl_8037F3CC = *mode;
+    switch (lbl_8037F3CC.unk10) {
+    case 0:
+    case 1:
+    case 3:
+        lbl_8037F410 = GXNtsc480Int;
+        if (lbl_8037F3CC.unk14 < 0x280) {
+            lbl_8037F410.viXOrigin += (0x280 - lbl_8037F3CC.unk14) >> 1;
+        }
+        if (lbl_8037F3CC.unk18 < 0x1E0) {
+            lbl_8037F410.viYOrigin += (0x1E0 - lbl_8037F3CC.unk18) >> 1;
+        }
+        break;
+    case 2:
+        lbl_8037F410 = GXPal528Int;
+        if (lbl_8037F3CC.unk14 < 0x280) {
+            lbl_8037F410.viXOrigin += (0x280 - lbl_8037F3CC.unk14) >> 1;
+        }
+        if (lbl_8037F3CC.unk18 < 0x210) {
+            lbl_8037F410.viYOrigin += (0x210 - lbl_8037F3CC.unk18) >> 1;
+        }
+        break;
+    case 4:
+        lbl_8037F410 = GXMpal480Int;
+        break;
+    case 5:
+        lbl_8037F410 = GXEurgb60Hz480Int;
+        break;
+    case 6:
+        lbl_8037F410 = lbl_8037F3CC.unk24 ? GXNtsc480Int : GXNtsc480Prog;
+        break;
+    }
+    lbl_8037F44C[2] = lbl_8037F3CC.unk14;
+    lbl_8037F44C[0] = 0.0f;
+    lbl_8037F44C[1] = 0.0f;
+    lbl_8037F44C[3] = lbl_8037F3CC.unk18;
+    lbl_8037F410.fbWidth = lbl_8037F3CC.unk14;
+    lbl_8037F410.efbHeight = lbl_8037F3CC.unk18;
+    lbl_803C033C = lbl_8037F44C[2];
+    lbl_803C0340 = lbl_8037F44C[3];
+    lbl_8037F410.xfbHeight = GXGetNumXfbLines(lbl_8037F3CC.unk18, 1.0f);
+    lbl_8037F410.viWidth = lbl_8037F3CC.unk14;
+    lbl_8037F410.viHeight = lbl_8037F3CC.unk18;
+    if (lbl_8037F400) {
+        lbl_803BF294 = fn_80166F34(0x100, 0x100, 0x11);
+    }
+    fn_801696CC();
+    if (lbl_8037F464 < (unsigned long)(fn_80169784(lbl_8037F410.fbWidth, 0x10) * lbl_8037F410.xfbHeight * 2) &&
+        fn_801967E8("fbSize <= s_frameBuffers.m_sizeMax", "Display is too big for pre-allocated frame buffers",
+                    __FILE__, 0x1F1) == 1) {
+        OSPanic(__FILE__, 0x1F1, "");
+    }
+    lbl_803C0344 = 0;
+    VIInit();
+    VIConfigure(&lbl_8037F410);
+    VIFlush();
+    VIWaitForRetrace();
+    VISetBlack(0);
+    lbl_803C032C = GXInit(lbl_8037F470, 0x80000);
+    if (lbl_803C0906 != 1 || lbl_803C0908 != 3 || lbl_803C090C != 1) {
+        lbl_803C0906 = 1;
+        lbl_803C0908 = 3;
+        lbl_803C090C = 1;
+        GXSetZMode(1, 3, 1);
+    }
+    if (lbl_803C0905 != 1) {
+        lbl_803C0905 = 1;
+        GXSetZCompLoc(1);
+    }
+    fn_801659E8();
+    fn_80169550();
+    int g = 0;
+    if (gamma != 1.0f) {
+        if (gamma == 1.7f) {
+            g = 1;
+        } else if (gamma == 2.2f) {
+            g = 2;
+        }
+    }
+    GXSetDispCopyGamma(g);
+    GXSetDrawDoneCallback(fn_80169264);
+}
+
+void fn_80165518(const float* v)
+{
+    lbl_8037F44C[0] = v[0];
+    lbl_8037F44C[1] = v[1];
+    lbl_8037F44C[2] = v[2];
+    lbl_8037F44C[3] = v[3];
+    GXSetViewport((int)lbl_8037F44C[0], (int)lbl_8037F44C[1], (int)lbl_8037F44C[2], (int)lbl_8037F44C[3], 0.0f, 1.0f);
+    GXSetScissorBoxOffset(-(int)lbl_8037F44C[0], -(int)lbl_8037F44C[1]);
+    GXSetScissor(0, 0, (int)lbl_8037F44C[2], (int)lbl_8037F44C[3]);
+}
+
+int fn_8016569C(int clear)
+{
+    // NON-MATCHING: first draft
+    if (lbl_8037F400) {
+        int x = (int)lbl_8037F44C[2] - lbl_803BF294->unkC * 2;
+        GXSetTexCopySrc(x / 2, 0, lbl_803BF294->unkC * 2, lbl_803BF294->unkE * 2);
+        GXSetTexCopyDst(lbl_803BF294->unkC, lbl_803BF294->unkE, fn_80164840(lbl_803BF294->unk8), 1);
+        GXCopyTex(lbl_803BF294->unk14 == 1 ? 0 : (char*)&lbl_803BF294->unk14 + lbl_803BF294->unk14, 0);
+        GXInvalidateTexAll();
+    }
+    PPCSync();
+    lbl_803C0344 ^= 1;
+    if (lbl_803C0906 != 1 || lbl_803C0908 != 3 || lbl_803C090C != 1) {
+        lbl_803C0906 = 1;
+        lbl_803C0908 = 3;
+        lbl_803C090C = 1;
+        GXSetZMode(1, 3, 1);
+    }
+    GXSetDispCopySrc(0, 0, lbl_8037F410.fbWidth, lbl_8037F410.efbHeight);
+    GXSetDispCopyDst(lbl_8037F410.fbWidth, lbl_8037F410.xfbHeight);
+    GXSetCopyClear(fn_80164910_inline2(lbl_8037F484), 0xFFFFFF);
+    if (!clear || !lbl_803BF290) {
+        clear = 0;
+        lbl_803BF28C = 0;
+    } else {
+        lbl_8037F474 = lbl_8037F484;
+        lbl_803BF28C = 3;
+    }
+    GXCopyDisp(lbl_8037F468[lbl_803C0344], clear);
+    GXDrawDone();
+    GXFlush();
+    VISetNextFrameBuffer(lbl_8037F468[lbl_803C0344]);
+    VIFlush();
+    VIWaitForRetrace();
+    lbl_803BF2AC = 1;
+    lbl_803BF26C = 0;
+    extern int lbl_803BF268;
+    lbl_803BF268++;
+    return 0;
+}
+
+void fn_80165AD8(int n, int kind, const void* v, int direct);
+
+// the vertex formats' cached state (elem/rancid)
+struct Struct_803BD91C {
+    int unk0;  // count
+    int unk4;  // type
+    unsigned char unk8;  // fraction
+    char unk9[0x3];
+};
+
+extern Struct_803BD91C lbl_803BD91C[8][26];
+
+static inline void fn_801659E8_inline(int fmt, int attr, int cnt, int type, unsigned char frac)
+{
+    Struct_803BD91C* s = &lbl_803BD91C[fmt][attr - 9];
+    if (s->unk0 != cnt || s->unk4 != type || s->unk8 != frac) {
+        s->unk8 = frac;
+        s->unk0 = cnt;
+        s->unk4 = type;
+        GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
+    }
+}
+
+void fn_801659E8()
+{
+    // NON-MATCHING: first draft
+    for (int fmt = 0; fmt < 7; fmt++) {
+        const int* a = lbl_802B148C[fmt];
+        if (a) {
+            for (; a[0] != 0xFF; a += 4) {
+                fn_801659E8_inline(fmt, a[0], a[1], a[2], a[3]);
+            }
+        }
+    }
+    fn_80165AD8(0, 0, 0, 1);
+}
+
+static inline void fn_80165AD8_inline(const void* desc)  // sets the vertex description
+{
+    if (lbl_803C0920 != desc) {
+        lbl_803C0920 = desc;
+        GXClearVtxDesc();
+        GXSetVtxDescv(desc);
+    }
+}
+
+void fn_80168BD0(int n, const void* v, int kind);
+
+void fn_80165AD8(int n, int kind, const void* v, int direct)
+{
+    // NON-MATCHING: first draft
+    if (kind == 0) {
+        if (lbl_803BF270) {
+            lbl_803BF27C = fn_80169464_inline((((n + 1) * 8 & ~0xF) + 0x1F) & ~0x1F);
+            fn_80168BD0(n, v, 0);
+        }
+        if (!direct) {
+            fn_80165AD8_inline(lbl_8023E748);
+            GXSetArray(9, v, 0x2C);
+            GXSetArray(10, (const char*)v + 0xC, 0x2C);
+            GXSetArray(11, (const char*)v + 0x18, 0x2C);
+            GXSetArray(13, (const char*)v + 0x1C, 0x2C);
+            if (!lbl_803BF270) {
+                GXSetArray(14, (const char*)v + 0x24, 0x2C);
+            } else {
+                GXSetArray(14, lbl_803BF27C, 8);
+            }
+        } else {
+            fn_80165AD8_inline(lbl_8023E7A8);
+        }
+        fn_801659E8_inline(lbl_8023E960, 9, 1, 4, 0);
+        fn_801659E8_inline(lbl_8023E960, 10, 0, 4, 0);
+        fn_801659E8_inline(lbl_8023E960, 13, 1, 4, 0);
+        fn_801659E8_inline(lbl_8023E960, 14, 1, 4, 0);
+    } else if (kind != 1 && kind == 2) {
+        if (!direct) {
+            fn_80165AD8_inline(lbl_8023E7D8);
+            GXSetArray(9, v, 0x30);
+            GXSetArray(10, (const char*)v + 0x10, 0x30);
+            GXSetArray(13, (const char*)v + 0x20, 0x30);
+            if (!lbl_803BF270) {
+                GXSetArray(14, (const char*)v + 0x28, 0x30);
+            } else {
+                GXSetArray(14, lbl_803BF27C, 8);
+            }
+        } else {
+            fn_80165AD8_inline(lbl_8023E800);
+        }
+    }
+}
+
+// A display list mesh
+struct Struct_80165E7C {
+    int unk0;  // positions (self-relative offsets)
+    int unk4;  // normals
+    int unk8;  // colors
+    int unkC;  // texture coordinates
+    int unk10;
+    unsigned char unk14;  // the position format
+    unsigned char unk15;  // the texture coordinates' formats
+    unsigned char unk16;
+};
+
+extern const unsigned char lbl_8023E67C[][8];  // position formats: type, stride, fraction
+extern const unsigned char lbl_8023E694[][8];  // texture coordinate formats
+
+void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt);
+void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt);
+
+static inline const void* fn_80165E7C_inline(const int* off)  // a self-relative offset
+{
+    return *off == 1 ? 0 : (const char*)off + *off;
+}
+
+void fn_80165E7C(int a, int b, Struct_80165E7C* m, const void* list, const void* c)
+{
+    // NON-MATCHING: first draft
+    if (lbl_803BF270 < 3) {
+        if (lbl_803BF270 > 0) {
+            fn_80167674(m, list, c, m->unk14);
+        }
+    } else if (lbl_803BF270 == 3) {
+        fn_80167B30(m, list, c, m->unk14);
+    }
+    if (lbl_803BF270 == 3) {
+        fn_80165AD8_inline(lbl_8023E778);
+    } else {
+        fn_80165AD8_inline(lbl_8023E748);
+    }
+    const unsigned char* pf = lbl_8023E67C[m->unk14];
+    const unsigned char* t0 = lbl_8023E694[m->unk15];
+    const unsigned char* t1 = lbl_8023E694[m->unk16];
+    GXSetArray(9, fn_80165E7C_inline(&m->unk0), pf[4]);
+    fn_801659E8_inline(lbl_8023E960, 9, 1, *(const int*)pf, pf[5]);
+    if (lbl_803BF270 < 3) {
+        GXSetArray(10, fn_80165E7C_inline(&m->unk4), 3);
+        GXSetArray(11, fn_80165E7C_inline(&m->unk8), 4);
+        GXSetArray(13, fn_80165E7C_inline(&m->unkC), t0[4]);
+        if (lbl_803BF270 == 0) {
+            GXSetArray(14, fn_80165E7C_inline(&m->unk10), t1[4]);
+        } else {
+            GXSetArray(14, lbl_803BF27C, 8);
+        }
+        fn_801659E8_inline(lbl_8023E960, 10, 0, 1, 6);
+        fn_801659E8_inline(lbl_8023E960, 13, 1, *(const int*)t0, t0[5]);
+        if (lbl_803BF270 == 0) {
+            fn_801659E8_inline(lbl_8023E960, 14, 1, *(const int*)t1, t1[5]);
+        } else {
+            fn_801659E8_inline(lbl_8023E960, 14, 1, 4, 0);
+        }
+    } else if (lbl_803BF270 == 3) {
+        GXSetArray(11, lbl_803BF280, 4);
+        GXSetArray(12, fn_80165E7C_inline(&m->unk8), 4);
+        GXSetArray(13, lbl_803BF278, 8);
+        GXSetArray(14, lbl_803BF27C, 8);
+        fn_801659E8_inline(lbl_8023E960, 13, 1, 4, 0);
+        fn_801659E8_inline(lbl_8023E960, 14, 1, 4, 0);
+    }
+}
+
+void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* v, int kind, int type,
+                 int direct);
+struct Struct_80166870;
+void fn_80166870(const Struct_80166870* skin);
+
+// A draw call
+struct Struct_80166508 {
+    // NON-MATCHING: first draft
+    unsigned short unk0;  // 1 skinned, 2 a display list, 4 direct
+    short unk2;  // primitive
+    int unk4;
+    int unk8;
+    int unkC;
+    const void* unk10;
+    const void* unk14;
+    const float* unk18;
+    int unk1C;
+};
+
+void fn_80166508(const Struct_80166508* d)
+{
+    // NON-MATCHING: first draft
+    unsigned short f = d->unk0;
+    if (!(f & 1)) {
+        if (!(f & 2)) {
+            fn_80166620(d->unk4, (const unsigned short*)d->unk10, d->unk8, d->unk14, d->unkC, d->unk2, (f >> 2) & 1);
+        } else {
+            fn_8016ABFC(d->unk18[3], Vec(0.0f, 0.0f, 0.0f));
+            fn_80160FD0();
+            if (lbl_803C091C != lbl_803C0348) {
+                lbl_803C091C = lbl_803C0348;
+                GXSetClipMode(lbl_803C0348);
+            }
+            fn_80165E7C(d->unk8, d->unkC, (Struct_80165E7C*)d->unk14, d->unk10, (const void*)d->unk4);
+            GXCallDisplayList(d->unk10, d->unk4);
+            lbl_8037F3BC[0] += d->unk8;
+        }
+    } else {
+        fn_8016ABFC(d->unk18[0], Vec(0.0f, 0.0f, 0.0f));
+        fn_80160FD0();
+        if (lbl_803C091C != 1) {
+            lbl_803C091C = 1;
+            GXSetClipMode(1);
+        }
+        fn_80166870((const Struct_80166870*)d->unk14);
+    }
+}
+
+void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* v, int kind, int type,
+                 int direct)
+{
+    // NON-MATCHING: first draft
+    fn_8016ABFC(1.0f, Vec(0.0f, 0.0f, 0.0f));
+    fn_80160FD0();
+    if (lbl_803C091C != lbl_803C0348) {
+        lbl_803C091C = lbl_803C0348;
+        GXSetClipMode(lbl_803C0348);
+    }
+    lbl_8037F3BC[0] += nVertices;
+    fn_80165AD8(nVertices, kind, v, direct);
+    if (kind == 0) {
+        if (!direct) {
+            GXBegin(lbl_802B14A8[type], lbl_8023E960, nIndices);
+            for (int i = 0; i < nIndices; i++) {
+                GX_FIFO.h = indices[i];
+                GX_FIFO.h = indices[i];
+                GX_FIFO.h = indices[i];
+                GX_FIFO.h = indices[i];
+                GX_FIFO.h = indices[i];
+            }
+        } else {
+            GXBegin(lbl_802B14A8[type], lbl_8023E960, nIndices);
+            for (int i = 0; i < nIndices; i++) {
+                const unsigned long* p = (const unsigned long*)((const char*)v + indices[i] * 0x2C);
+                GX_FIFO.u = p[0];
+                GX_FIFO.u = p[1];
+                GX_FIFO.u = p[2];
+                GX_FIFO.u = p[3];
+                GX_FIFO.u = p[4];
+                GX_FIFO.u = p[5];
+                GX_FIFO.u = p[6];
+                GX_FIFO.u = p[7];
+                GX_FIFO.u = p[8];
+                unsigned long s, t;
+                if (!lbl_803BF270) {
+                    s = p[9];
+                    t = p[10];
+                } else {
+                    const unsigned long* q = (const unsigned long*)((const char*)lbl_803BF27C + indices[i] * 8);
+                    s = q[0];
+                    t = q[1];
+                }
+                GX_FIFO.u = s;
+                GX_FIFO.u = t;
+            }
+        }
+    }
+}
+
+// A skinned mesh ('bmsh'): vertex groups on one matrix, on two with weights, and on several summed
+// into the output, then the texture coordinates and the display list. Offsets are self-relative.
+struct Struct_80166870_G1 {  // 0x10
+    unsigned short unk0;
+    unsigned short unk2;  // matrix
+    unsigned short unk4;
+    unsigned short unk6;  // number of vertices
+    int unk8;             // positions and normals
+    char unkC[0x3];
+    unsigned char unkF;   // offset in the cache buffer
+};
+
+struct Struct_80166870_G2 {  // 0x18
+    unsigned short unk0;
+    unsigned short unk2;  // first matrix
+    unsigned short unk4;
+    unsigned short unk6;  // second matrix
+    unsigned short unk8;
+    unsigned short unkA;  // number of vertices
+    int unkC;             // weights
+    int unk10;            // positions and normals
+    char unk14[0x3];
+    unsigned char unk17;  // offset in the cache buffer
+};
+
+struct Struct_80166870_G3 {  // 0x14
+    unsigned short unk0;
+    unsigned short unk2;  // matrix
+    unsigned short unk4;
+    unsigned short unk6;  // number of vertices
+    int unk8;
+    int unkC;
+    int unk10;
+};
+
+struct Struct_80166870 {
+    int unk0;   // number of single-matrix groups
+    int unk4;   // the groups
+    int unk8;
+    int unkC;
+    int unk10;
+    int unk14;
+    int unk18;  // where the summed groups' output starts
+    int unk1C;  // the positions and normals
+    int unk20;  // the texture coordinates (two pairs per vertex)
+    int unk24;  // number of vertices
+    int unk28;  // the display list's size
+    int unk2C;  // the display list
+    char unk30[0x3];
+    unsigned char unk33;  // the fixed-point scale of the positions
+};
+
+static inline const char* fn_80166870_inline(const int* p)  // a self-relative pointer
+{
+    return (const char*)p + *p;
+}
+
+// The skinning tables (elem/unk_8016AD5C.cpp's layout)
+struct Struct_8037F554 {  // 0x40
+    float unk0[3][4];
+    const void* unk30;
+    void* unk34;
+    unsigned short unk38;
+    unsigned short unk3A;
+    unsigned char unk3C;
+    char unk3D[0x3];
+};
+
+struct Struct_80381AD4 {  // 0x74
+    float unk0[3][4];
+    float unk30[3][4];
+    const void* unk60;
+    const void* unk64;
+    void* unk68;
+    unsigned short unk6C;
+    unsigned short unk6E;
+    unsigned short unk70;
+    unsigned char unk72;
+    char unk73;
+};
+
+struct Struct_80385ECC {  // 0x44
+    float unk0[3][4];
+    const void* unk30;
+    const void* unk34;
+    void* unk38;
+    const void* unk3C;
+    unsigned short unk40;
+    unsigned short unk42;
+};
+
+struct Struct_803886A4 {
+    unsigned short unk0;
+    unsigned short unk2;
+    unsigned short unk4;
+    unsigned char unk6;
+    char unk7;
+    void* unk8;
+    void* unkC;
+    void* unk10;
+    void* unk14;  // the summed output
+    unsigned long unk18;
+    int unk1C;
+    int unk20;
+    float unk24;  // blends with the previous positions when positive
+};
+
+extern Struct_8037F554 lbl_8037F554[150];
+extern Struct_80381AD4 lbl_80381AD4[150];
+extern Struct_80385ECC lbl_80385ECC[150];
+extern Struct_803886A4 lbl_803886A4;
+extern float lbl_8037BAC8[256][4][3];  // the matrix palette
+extern int lbl_8023E964;  // the skinned vertex format
+
+void fn_80166870(const Struct_80166870* skin)
+{
+    // NON-MATCHING: first draft
+    int n = skin->unk0;
+    if (n > 150) {
+        n = 150;
+    }
+    lbl_803886A4.unk0 = n;
+    n = skin->unk8;
+    if (n > 150) {
+        n = 150;
+    }
+    lbl_803886A4.unk2 = n;
+    n = skin->unk10;
+    if (n > 150) {
+        n = 150;
+    }
+    lbl_803886A4.unk4 = n;
+    unsigned int nv = (skin->unk24 + 1) & ~1;
+    int size = (nv * 0xC + 0x1F) & ~0x1F;
+    char* buf;
+    if (!lbl_803BF270) {
+        buf = (char*)fn_80169464_inline(size);
+    } else {
+        int all = size + ((nv * 8 + 0x1F) & ~0x1F);
+        buf = (char*)fn_80169464_inline(all);
+        lbl_803BF27C = buf + size;
+    }
+    const char* pos = fn_80166870_inline(&skin->unk1C);
+    unsigned int i;
+    const Struct_80166870_G1* g1 = (const Struct_80166870_G1*)fn_80166870_inline(&skin->unk4);
+    for (i = 0; i < lbl_803886A4.unk0; i++) {
+        Struct_8037F554* d = &lbl_8037F554[i];
+        const char* p = fn_80166870_inline(&g1[i].unk8);
+        d->unk30 = p;
+        d->unk34 = buf + (p - pos);
+        d->unk38 = g1[i].unk2;
+        d->unk3A = g1[i].unk6;
+        d->unk3C = g1[i].unkF;
+    }
+    const Struct_80166870_G2* g2 = (const Struct_80166870_G2*)fn_80166870_inline(&skin->unkC);
+    for (i = 0; i < lbl_803886A4.unk2; i++) {
+        Struct_80381AD4* d = &lbl_80381AD4[i];
+        const char* p = fn_80166870_inline(&g2[i].unk10);
+        d->unk60 = p;
+        d->unk68 = buf + (p - pos);
+        d->unk64 = fn_80166870_inline(&g2[i].unkC);
+        d->unk6C = g2[i].unk2;
+        d->unk6E = g2[i].unk6;
+        d->unk70 = g2[i].unkA;
+        d->unk72 = g2[i].unk17;
+    }
+    const Struct_80166870_G3* g3 = (const Struct_80166870_G3*)fn_80166870_inline(&skin->unk14);
+    for (i = 0; i < lbl_803886A4.unk4; i++) {
+        Struct_80385ECC* d = &lbl_80385ECC[i];
+        d->unk30 = fn_80166870_inline(&g3[i].unk8);
+        d->unk38 = buf;
+        d->unk34 = fn_80166870_inline(&g3[i].unkC);
+        d->unk3C = fn_80166870_inline(&g3[i].unk10);
+        d->unk40 = g3[i].unk2;
+        d->unk42 = g3[i].unk6;
+    }
+    lbl_803886A4.unk6 = skin->unk33;
+    lbl_803886A4.unk14 = buf + skin->unk18;
+    lbl_803886A4.unk20 = 0;
+    lbl_803886A4.unk1C = 0;
+    lbl_803886A4.unk18 = skin->unk24 * 0xC - skin->unk18;
+    lbl_803886A4.unk24 = 0.0f;
+    if (lbl_803BF29C) {
+        lbl_803886A4.unk24 = lbl_803BF2A0;
+    }
+    fn_8016B020(lbl_8037BAC8, &lbl_803886A4);
+    if (lbl_803BF270) {
+        fn_80168BD0(nv, buf, 4);
+    }
+    fn_80165AD8_inline(lbl_8023E828);
+    GXSetArray(9, buf, 0xC);
+    GXSetArray(10, buf + 6, 0xC);
+    const char* tex = fn_80166870_inline(&skin->unk20);
+    GXSetArray(13, tex, 0x10);
+    if (!lbl_803BF270) {
+        GXSetArray(14, tex + 8, 0x10);
+    } else {
+        GXSetArray(14, lbl_803BF27C, 8);
+    }
+    fn_801659E8_inline(lbl_8023E964, 9, 1, 3, lbl_803886A4.unk6);
+    fn_801659E8_inline(lbl_8023E964, 10, 0, 3, lbl_803886A4.unk6);
+    DCFlushRangeNoSync(buf, skin->unk24 * 0xC);
+    GXCallDisplayList(fn_80166870_inline(&skin->unk2C), skin->unk28);
+    lbl_8037F3BC[1] += skin->unk24;
+}
+
+Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt)
+{
+    // NON-MATCHING: first draft
+    Struct_80166F34* t = new Struct_80166F34;
+    void* img = fn_8018BA84(0x20, GXGetTexBufferSize(w, h, fn_80164840(fmt), 0, 0), "c:/ad/jack/src/elem/bent/memdebug.h",
+                            0x4E);
+    t->unk0 = 0;
+    t->unk8 = fmt;
+    t->unkC = w;
+    t->unkE = h;
+    t->unk4 = 1;
+    t->unk9 = 1;
+    t->unkA = 1;
+    t->unkB = 1;
+    t->unk10 = 1;
+    if (!img) {
+        t->unk14 = 1;
+    } else {
+        t->unk14 = (char*)img - (char*)&t->unk14;
+    }
+    return t;
+}
+
+int fn_80167004(Struct_80166F34* t)
+{
+    // NON-MATCHING: first draft
+    lbl_8037F494[0] = lbl_8037F44C[0];
+    lbl_8037F494[3] = lbl_8037F44C[3];
+    lbl_8037F494[1] = lbl_8037F44C[1];
+    lbl_8037F494[2] = lbl_8037F44C[2];
+    float v[4] = {0.0f, 0.0f, (float)t->unkC, (float)t->unkE};
+    lbl_803BF288 = t;
+    fn_80165518(v);
+    void* img = lbl_803BF288->unk14 == 1 ? 0 : (char*)&lbl_803BF288->unk14 + lbl_803BF288->unk14;
+    if (!lbl_803BF2B4) {
+        GXSetCopyClear(fn_80164910_inline2(lbl_80389154), 0xFFFFFF);
+        GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
+        GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
+        GXCopyTex(img, 1);
+        GXSetScissor(2, 2, lbl_803BF288->unkC - 5, lbl_803BF288->unkE - 5);
+    } else {
+        GXSetCopyClear(fn_80164910_inline2(lbl_8037F4A4), 0xFFFFFF);
+        GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
+        GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
+        GXCopyTex(img, 1);
+        GXSetScissor(0, 0, lbl_803BF288->unkC - 1, lbl_803BF288->unkE - 1);
+        lbl_803BF2B4 = 0;
+    }
+    GXInvalidateTexAll();
+    return 1;
+}
+
+void fn_80167464()
+{
+    // NON-MATCHING: first draft
+    GXSetCopyClear(fn_80164910_inline2(lbl_80389164), 0xFFFFFF);
+    GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
+    GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
+    GXCopyTex(lbl_803BF288->unk14 == 1 ? 0 : (char*)&lbl_803BF288->unk14 + lbl_803BF288->unk14, 1);
+    lbl_803BF288 = 0;
+    fn_80165518(lbl_8037F494);
+    GXSetScissor(0, 0, (int)lbl_8037F494[2], (int)lbl_8037F494[3]);
+    GXInvalidateTexAll();
+}
+
+// the view without the model, and the eye in model space
+static inline void fn_80167674_inline(float view[4][4], Vec& eye)
+{
+    char tmp[0x10];
+    memcpy(view, lbl_8037F130, sizeof(lbl_8037F130));
+    fn_80195D10(view, lbl_8037F3B0, tmp);
+    float inv[4][4];
+    memcpy(inv, view, sizeof(inv));
+    fn_8018F144(inv, inv);
+    fn_80195C18(inv, lbl_8037F094, eye);
+}
+
+void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
+{
+    // NON-MATCHING: first draft
+    unsigned long n = *(const unsigned short*)((const char*)list + 2) + 1;
+    unsigned long size = (((n & ~1) * 8) + 0x1F) & ~0x1F;
+    lbl_803BF27C = fn_80169464_inline(size);
+    float view[4][4];
+    Vec eye;
+    fn_80167674_inline(view, eye);
+    float mv[4][4];
+    if (lbl_803BF270 == 1) {
+        memcpy(mv, view, sizeof(mv));
+    } else {
+        PSMTX44Concat(view, lbl_8037F0F0, mv);
+    }
+    int kind = 0;
+    if (fmt == 1) {
+        fn_8016AFD8(10, 7, 10, 7);
+        kind = 2;
+    } else if (fmt == 0) {
+        fn_8016AFD8(0, 0, 0, 0);
+        kind = 4;
+    } else if (fmt == 2) {
+        fn_8016AFD8(10, 6, 10, 6);
+        kind = 1;
+    }
+    fn_8016AFFC(6, 6, 6, 6);
+    fn_8016C76C(&eye, (const unsigned short*)((const char*)list + 4), fn_80165E7C_inline(&m->unk0),
+                fn_80165E7C_inline(&m->unk4), lbl_803BF27C, (int)n >> 1, mv, kind);
+    fn_8016AFD8(8, 4, 8, 4);
+    DCFlushRangeNoSync(lbl_803BF27C, size);
+}
+
+// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp)
+extern Vec4 lbl_8037F4B4;     // the environment map's scale; the fresnel term's
+extern Vec4 lbl_8037F4C4;     // the refraction's scale; the waves' height and frequency
+extern Vec4 lbl_8037F4D4;     // the environment map's offset
+extern Vec4 lbl_8037F4E4;     // the waves' direction and phase
+extern Vec4 lbl_8037F4F4[2];  // the screen's scale; the refraction's offset
+extern Vec4 lbl_8037F514[2];  // the screen's offset
+extern Vec4 lbl_8037F544;     // the color at full depth
+
+static inline unsigned long fn_80167B30_inline(float c)  // a color component as a byte
+{
+    int i = (int)floor(c * 256.0f);
+    if (i < 1) {
+        return 0;
+    }
+    if (i < 0xFF) {
+        return i;
+    }
+    return 0xFF;
+}
+
+// One vertex: the refraction's and the environment map's texture coordinates and the color
+static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const Mat& cam, const Vec4& white,
+                                       const Vec4& delta, const Vec& p, float a, int i)
+{
+    Vec w;
+    fn_80195C18(model.unk0, p, w);
+    Vec4 c;
+    fn_80195D10((float(*)[4])mvp.unk0, (const float(*)[4]) & p, &c);
+    float iw = 1.0f / c.unkC;
+    float k = cosf((w.unk0 * lbl_8037F4E4.unk0 + w.unk4 * lbl_8037F4E4.unk4 + lbl_8037F4E4.unk8) * lbl_8037F4C4.unk8);
+    Vec n(lbl_8037F4E4.unk0 * k * lbl_8037F4C4.unk4 * a, lbl_8037F4E4.unk4 * k * lbl_8037F4C4.unk4 * a, 1.0f);
+    float s = fn_80194800_inline(n.unk0 * n.unk0 + n.unk4 * n.unk4 + 1.0f);
+    n.unk8 = s;
+    n.unk0 *= s;
+    n.unk4 *= s;
+    Vec d(w.unk0 - cam.unk0[3][0], w.unk4 - cam.unk0[3][1], w.unk8 - cam.unk0[3][2]);
+    float l = d.unk8 * d.unk8 + d.unk0 * d.unk0 + d.unk4 * d.unk4;
+    if (l != 0.0f) {
+        float q = fn_80194800_inline(l);
+        d.unk8 *= q;
+        d.unk0 *= q;
+        d.unk4 *= q;
+    }
+    float dot = d.unk8 * n.unk8 + d.unk0 * n.unk0 + d.unk4 * n.unk4;
+    float dot2 = dot + dot;
+    Vec r(-(n.unk0 * dot2 - d.unk0), -(n.unk4 * dot2 - d.unk4), -(n.unk8 * dot2 - d.unk8));
+    float ey = cam.unk0[1][2] * r.unk8 + cam.unk0[1][0] * r.unk0 + cam.unk0[1][1] * r.unk4;
+    float ex = cam.unk0[0][2] * r.unk8 + cam.unk0[0][0] * r.unk0 + cam.unk0[0][1] * r.unk4;
+    float f = -(fabsf(dot) * lbl_8037F4B4.unk8 + -1.0f);
+    f = f * f;
+    float* t0 = (float*)lbl_803BF278 + i * 2;
+    float* t1 = (float*)lbl_803BF27C + i * 2;
+    Vec col(delta.unk0 * a + white.unk0, delta.unk4 * a + white.unk4, delta.unk8 * a + white.unk8);
+    float ry = (ey + lbl_8037F4F4[0].unk8) * lbl_8037F4C4.unk4 * iw;
+    float rx = ex * lbl_8037F4C4.unk0 * iw;
+    float sx = (c.unk0 * iw + lbl_8037F514[0].unk0) * lbl_8037F4F4[0].unk0;
+    float sy = (c.unk4 * iw + lbl_8037F514[0].unk4) * lbl_8037F4F4[0].unk4;
+    float u = sx + rx;
+    float v = sy + ry;
+    if (0.93359375f < v) {
+        v = 0.93359375f;
+    }
+    t0[0] = u;
+    t0[1] = v;
+    t1[0] = ex * lbl_8037F4B4.unk0 + lbl_8037F4D4.unk0;
+    t1[1] = ey * lbl_8037F4B4.unk4 + lbl_8037F4D4.unk4;
+    ((unsigned long*)lbl_803BF280)[i] = fn_80167B30_inline(col.unk0) << 24 | fn_80167B30_inline(col.unk4) << 16 |
+                                        fn_80167B30_inline(col.unk8) << 8 | fn_80167B30_inline(f);
+}
+
+// Environment mapping on the CPU for a list of vertices with 16-bit (format 1) or float (0) positions
+void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
+{
+    // NON-MATCHING: first draft
+    const unsigned short* e = (const unsigned short*)((const char*)list + 4);
+    int n = *(const unsigned short*)((const char*)list + 2);
+    unsigned long nv = (n + 1) & ~1;
+    unsigned long t = (nv * 8 + 0x1F) & ~0x1F;
+    unsigned long size = t * 2 + ((nv * 4 + 0x1F) & ~0x1F);
+    lbl_803BF278 = fn_80169464_inline(size);
+    lbl_803BF27C = (char*)lbl_803BF278 + t;
+    lbl_803BF280 = (char*)lbl_803BF27C + t;
+    const char* pos = (const char*)fn_80165E7C_inline(&m->unk0);
+    const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->unk8);
+    Mat cam;
+    ((const Quat*)lbl_8037F0A0)->fn_8018EDFC(lbl_8037F094, cam);
+    Mat model = *(const Mat*)lbl_8037F130;
+    char tmp[0x10];
+    fn_80195D10(model.unk0, lbl_8037F3B0, tmp);
+    Mat mv;
+    Mat r;
+    PSMTX44Concat(model.unk0, lbl_8037F0F0, r.unk0);
+    mv = r;
+    PSMTX44Concat(mv.unk0, lbl_8037F0B0, r.unk0);
+    Mat mvp = r;
+    Vec4 white(1.0f, 1.0f, 1.0f, 1.0f);
+    Vec4 delta(lbl_8037F544.unk0 - white.unk0, lbl_8037F544.unk4 - white.unk4, lbl_8037F544.unk8 - white.unk8,
+               lbl_8037F544.unkC - white.unkC);
+    if (fmt == 1) {
+        for (int i = 0; i < n; i++, e += 5) {
+            const short* s = (const short*)(pos + e[0] * 6);
+            Vec p(s[0] * (1.0f / 1024.0f), s[1] * (1.0f / 1024.0f), s[2] * (1.0f / 1024.0f));
+            float a = cols[e[2] * 4 + 3] / 255.0f;
+            fn_80167B30_inline2(model, mvp, cam, white, delta, p, a, i);
+        }
+    } else if (fmt == 0) {
+        for (int i = 0; i < n; i++, e += 5) {
+            float a = cols[e[2] * 4 + 3] / 255.0f;
+            fn_80167B30_inline2(model, mvp, cam, white, delta, *(const Vec*)(pos + e[0] * 0xC), a, i);
+        }
+    }
+    DCFlushRangeNoSync(lbl_803BF278, size);
+}
+
+void fn_80168BD0(int n, const void* v, int kind)
+{
+    // NON-MATCHING: first draft
+    float view[4][4];
+    Vec eye;
+    fn_80167674_inline(view, eye);
+    float mv[4][4];
+    if (lbl_803BF270 == 1) {
+        memcpy(mv, lbl_8037F130, sizeof(mv));
+    } else {
+        PSMTX44Concat(lbl_8037F130, lbl_8037F0F0, mv);
+    }
+    if (kind == 4) {
+        fn_8016C46C(&eye, v, lbl_803BF27C, n >> 1, mv);
+    } else if (kind == 0) {
+        fn_8016C600(&eye, v, lbl_803BF27C, n >> 1, mv);
+    }
+    DCFlushRangeNoSync(lbl_803BF27C, n << 3);
+}
+
+void fn_80168E78()
+{
+    // NON-MATCHING: first draft
+    if (lbl_8037F404) {
+        int w = (int)lbl_8037F44C[2];
+        GXSetCopyClamp(3);
+        GXSetTexCopySrc((w - lbl_803BF298->unkC * 2) / 2, 0, lbl_803BF298->unkC * 2, 0x1E0);
+        GXSetTexCopyDst(lbl_803BF298->unkC, 0xF0, fn_80164840(lbl_803BF298->unk8), 1);
+        GXCopyTex(lbl_803BF298->unk14 == 1 ? 0 : (char*)&lbl_803BF298->unk14 + lbl_803BF298->unk14, 0);
+        GXInvalidateTexAll();
+    }
+}
+
+struct Struct_80169170 {
+    void* unk0;
+    void* unk4;
+    int unk8;
+    int unkC;
+    int unk10;
+    int unk14;
+};
+
+void fn_80169170(Struct_80169170* out)
+{
+    // NON-MATCHING: first draft
+    out->unk0 = lbl_8037F468[0];
+    out->unk4 = lbl_8037F468[1];
+    out->unk8 = lbl_8037F3CC.unk14;
+    out->unkC = lbl_8037F3CC.unk18;
+    out->unk10 = lbl_8037F3CC.unk14 * 2;
+    out->unk14 = lbl_8037F3CC.unk14 * lbl_8037F3CC.unk18 * 2;
+}
+
+void fn_801691C8(float f, int on)
+{
+    lbl_803BF29C = on;
+    lbl_803BF2A0 = f;
+}
+
+void fn_801691D4()
+{
+}
+
+void fn_801691D8(const Vec4& c, int flags)
+{
+    // NON-MATCHING: first draft
+    lbl_8037F484.unk0 = c.unk0;
+    lbl_803BF290 = flags;
+    lbl_8037F484.unk4 = c.unk4;
+    lbl_8037F484.unk8 = c.unk8;
+    lbl_8037F484.unkC = c.unkC;
+    if ((flags & lbl_803BF28C) != flags) {
+        return;
+    }
+    if (!(flags & lbl_803BF28C & 1)) {
+        return;
+    }
+    if (c.unk0 != lbl_8037F474.unk0) {
+        return;
+    }
+    if (c.unk4 != lbl_8037F474.unk4) {
+        return;
+    }
+    if (c.unk8 != lbl_8037F474.unk8) {
+        return;
+    }
+}
+
+void fn_80169264()
+{
+    if (!lbl_803BF2AC) {
+        return;
+    }
+    lbl_803BF2AC = 0;
+}
+
+void fn_801695E8();
+void fn_8016970C();
+
+void fn_8016927C()
+{
+    if (lbl_803BF2AC) {
+        GXWaitDrawDone();
+    }
+    fn_8016970C();
+    fn_801695E8();
+    fn_8016AD5C();
+}
+
+int fn_801692B4()
+{
+    return 0;
+}
+
+float* fn_801692BC()
+{
+    return &lbl_803C033C;
+}
+
+float* fn_801692C4()
+{
+    return lbl_8037F44C;
+}
+
+void fn_801692D0(int* x, int* y, int* w, int* h)
+{
+    *x = (int)lbl_8037F44C[0];
+    *y = (int)lbl_8037F44C[1];
+    *w = (int)lbl_8037F44C[2];
+    *h = (int)lbl_8037F44C[3];
+}
+
+void fn_80169340(int x, int y, int w, int h)
+{
+    // NON-MATCHING: first draft
+    float v[4] = {(float)x, (float)y, (float)w, (float)h};
+    fn_80165518(v);
+}
+
+int fn_801693F0()
+{
+    return lbl_8037F3CC.unk28;
+}
+
+int fn_801693FC()
+{
+    return lbl_8037F3CC.unk28;
+}
+
+Struct_8037F3CC* fn_80169408()
+{
+    return (Struct_8037F3CC*)&lbl_8037F3CC.unk1C;
+}
+
+void fn_80169414()
+{
+    memset(lbl_8037F3BC, 0, sizeof(lbl_8037F3BC));
+    lbl_803BF26C = 1;
+    fn_801605C4();
+    fn_80165518(lbl_8037F44C);
+    lbl_803BF290 = 0;
+}
+
+void* fn_80169464(int size)
+{
+    // NON-MATCHING: first draft
+    if (lbl_803C0358 < size && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
+        OSPanic(__FILE__, 0x5C8, "");
+    }
+    int n = (size + 0x1F) & ~0x1F;
+    if (lbl_803C0358 - lbl_803C0354 < n) {
+        GXSetDrawSync(lbl_803BF2B2);
+        GXFlush();
+        while (1 < (int)(lbl_803BF2B2 - GXReadDrawSync())) {
+        }
+        lbl_803BF2B2++;
+        lbl_803C0354 = 0;
+        lbl_803BF2B0 = (lbl_803BF2B0 + 1) & 1;
+    }
+    int o = lbl_803C0354;
+    lbl_803C0354 += n;
+    return (char*)lbl_803C034C[lbl_803BF2B0] + o;
+}
+
+extern void* lbl_803886AC;
+extern void* lbl_803886B0;
+extern void* lbl_803886B4;
+
+void fn_80169550()
+{
+    // NON-MATCHING: first draft
+    lbl_803886B4 = lbl_80385ECC;
+    lbl_803886AC = lbl_8037F554;
+    lbl_803886B0 = lbl_80381AD4;
+    lbl_803C0358 = 0x30000;
+    for (void** p = lbl_803C034C; p < lbl_803C034C + 2; p++) {
+        *p = fn_8018BA84(0x20, lbl_803C0358 + 0x3F, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
+    }
+    lbl_803C0354 = 0;
+    fn_8016B9C0();
+}
+
+void fn_801695E8()
+{
+    // NON-MATCHING: first draft
+    for (void** p = lbl_803C034C; p < lbl_803C034C + 2; p++) {
+        fn_8018BAD8(*p);
+    }
+}
+
+void fn_80169694(Struct_80166F34* t, int a);
+
+void fn_80169628(Struct_80166F34* t)
+{
+    // NON-MATCHING: first draft
+    fn_80169694(t, 0);
+    fn_8018BAD8((char*)&t->unk14 + t->unk14);
+    delete t;
+}
+
+void fn_80169670()
+{
+}
+
+void fn_80169674()
+{
+    fn_801645E8();
+}
+
+void fn_80169694(Struct_80166F34* t, int a)
+{
+    fn_80164574(t);
+}
+
+Struct_80166F34* fn_801696B4()
+{
+    return lbl_803BF294;
+}
+
+int fn_801696BC()
+{
+    return 0;
+}
+
+Struct_80166F34* fn_801696C4()
+{
+    return lbl_803BF298;
+}
+
+void fn_801696CC()
+{
+    // NON-MATCHING: first draft
+    if (lbl_8037F404) {
+        lbl_803BF298 = fn_80166F34(0x100, 0x100, 0x11);
+    }
+}
+
+void fn_8016970C()
+{
+    // NON-MATCHING: first draft
+    Struct_80166F34* t = lbl_803BF298;
+    if (lbl_8037F404) {
+        fn_80169694(lbl_803BF298, 0);
+        fn_8018BAD8((char*)&t->unk14 + t->unk14);
+        delete t;
+        lbl_803BF298 = 0;
+    }
+}
+
+unsigned long fn_80169770(int x, int a)
+{
+    return (x + a - 1) & -a;
+}
+
+unsigned short fn_80169784(short x, short a)
+{
+    return (x + a - 1) & -a;
+}
+
+static int lbl_80168F50_init()  // the frame buffers and the FIFO
+{
+    lbl_8037F408 = 1;
+    lbl_8037F40C = 0;
+    lbl_8037F400 = 0;
+    lbl_8037F404 = 0;
+    fn_8015D6A8(&lbl_8037F3CC, 0);
+    lbl_8037F44C[3] = 0.0f;
+    lbl_803C0340 = 0.0f;
+    lbl_8037F44C[0] = 0.0f;
+    lbl_803C033C = 0.0f;
+    lbl_8037F44C[1] = 0.0f;
+    lbl_8037F44C[2] = 0.0f;
+    lbl_8037F45C = fn_8013C274(0x280, 0x10);
+    lbl_8037F460 = GXGetNumXfbLines(0x210, 1.0f);
+    lbl_8037F464 = lbl_8037F45C * lbl_8037F460 * 2;
+    lbl_8037F468[0] = fn_8018BA84(0x20, lbl_8037F464, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
+    lbl_8037F468[1] = fn_8018BA84(0x20, lbl_8037F464, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
+    lbl_8037F470 = fn_8018BA84(0x20, 0x80000, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
+    memset(lbl_8037F468[0], 0, lbl_8037F464);
+    memset(lbl_8037F468[1], 0, lbl_8037F464);
+    lbl_8037F484 = lbl_80389164;
+    lbl_8037F474 = lbl_80389164;
+    return 0;
+}
+
+static int lbl_80168F50_dummy = lbl_80168F50_init();

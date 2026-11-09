@@ -15,7 +15,10 @@ struct Struct_8012988C {
     int unk0;  // type: 0, 1, 2 (touched), 3 (left), 12
     Class_80149CAC* unk4;  // the other object
     float unk8;
-    float unkC;
+    union {
+        int i;
+        float f;
+    } unkC;
     union {
         int i;
         float f;
@@ -128,7 +131,7 @@ class Class_80126214 : public Class_80149CAC {
 public:
     Class_80126214(const Struct_8012742C* p);
     virtual ~Class_80126214();
-    virtual int fn_8014A2CC();
+    virtual void fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell);
     virtual Vec fn_8014A8BC(const Vec& p) const;
     virtual Vec fn_8014A8DC(const Vec& p) const;
     virtual Quat fn_8014A354() const;

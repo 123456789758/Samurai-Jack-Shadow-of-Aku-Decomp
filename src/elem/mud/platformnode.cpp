@@ -241,7 +241,7 @@ int Class_80129BB0::fn_80110F7C(Struct_80110F74* ctx)
         if (fn_801110B4(1)) {
             unk50 |= 4;
         }
-        fn_80129BB0_inline(this)->fn_80149CAC_inline(unk50);
+        fn_80149CAC_inline(fn_80129BB0_inline(this), unk50);
         if (fn_801110B4(2)) {
             Class_80126214* p = fn_80129BB0_inline(this);
             p->fn_8014A8FC(p->unk88 | 0x10000000);
@@ -385,7 +385,7 @@ void Class_80129BB0::fn_v01(const Struct_8012988C* e)
     case 1:
         fn_80111008(6, (float)e->unk10.i);
         fn_80111008(7, e->unk8);
-        fn_80111008(8, e->unkC);
+        fn_80111008(8, e->unkC.f);
         return;
     case 2:
         if (!(e->unk4->unk88 & unk54)) {
@@ -400,7 +400,7 @@ void Class_80129BB0::fn_v01(const Struct_8012988C* e)
         break;
     case 12:
         fn_80111008(0x10, e->unk8);
-        fn_80111008(0x11, e->unkC);
+        fn_80111008(0x11, e->unkC.f);
         fn_80111008(0x12, e->unk10.f);
         fn_80111008(0xF, e->unk14);
         return;

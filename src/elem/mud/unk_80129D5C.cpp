@@ -59,7 +59,7 @@ public:
 class Class_8014A768 : public Class_80149CAC, public Class_80133938 {
 public:
     virtual ~Class_8014A768();
-    virtual int fn_8014A2CC();
+    virtual void fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell);
     virtual const Class_80039DD0* fn_v19();
 };
 
@@ -174,7 +174,7 @@ Class_80129D5C::Class_80129D5C() : unk1E8(lbl_803C020C->unkBC ? (Class_80194548*
     unk23A = 0;
     unk23C = 0;
     fn_80191558_inline2(this);
-    unk78 = 4;
+    Class_80133938::unk78 = 4;
     if (lbl_8035AE5C.empty()) {
         lbl_8035AE5C.insert(lbl_8035AE5C.end(), 0xF0, 0);
         for (int i = 0; i < 0xF0; i++) {
@@ -488,7 +488,7 @@ void Class_80129D5C::fn_80133920(int what, const void* arg)
     if (unk240.unk100 && *unk240.unk100) {
         unk240.unk10C = 0;
     }
-    unk240.fn_80103ECC(&d, (unk78 & 0x1000000) != 0);
+    unk240.fn_80103ECC(&d, (Class_80133938::unk78 & 0x1000000) != 0);
 }
 
 void Class_80129D5C::fn_801916B8()

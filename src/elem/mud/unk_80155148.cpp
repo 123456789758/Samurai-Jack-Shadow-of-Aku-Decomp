@@ -71,7 +71,7 @@ Class_80155148::Class_80155148() : unk128(lbl_8038AE7C), unk168(0)
 {
     // NON-MATCHING: first draft
     fn_80191558_inline6();
-    unk78 = 5;
+    Class_80133938::unk78 = 5;
 }
 
 void Class_80155148::fn_80155254()

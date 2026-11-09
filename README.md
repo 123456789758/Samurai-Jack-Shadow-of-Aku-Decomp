@@ -60,6 +60,12 @@ have first-draft sources now; the shared-variable handles (`unk_801053E8.cpp` an
 (`configtable.cpp`) match. Most of the drafted files can't link as matching yet
 because of the resource-type registrations every engine file makes (see `src/elem/twig/restype.h`).
 
+The rest of the engine (`elem/unk_*`, `elem/rancid`, `elem/twig`: sound, music, the sim object
+base, the GX state, materials, textures, the camera and lights, locked-cache skinning, animation
+channels and curves, terrain collision and its spatial index, the node type registry, resource
+types and config tables) has first-draft sources too, 36 files, with every function drafted. The
+platform event tests (`unk_8015A568.cpp`) match.
+
 Dependencies
 ============
 

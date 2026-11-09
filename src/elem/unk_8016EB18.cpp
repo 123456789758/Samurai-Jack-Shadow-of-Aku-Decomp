@@ -1,0 +1,278 @@
+#line 2 "c:/ad/jack/src/elem/unk_8016EB18.cpp"
+// Animation curves: keys (time, value, tangents) interpolated as Hermite curves (an infinite
+// out-tangent makes a step), with what happens before the first key and after the last one
+// (constant, linear, cycle, cycle with offset, oscillate); and the index of a resource file. All
+// names are placeholders (see CLAUDE.md).
+#include <new>
+#include <string.h>
+#include <math.h>
+#include "elem/twig/restype.h"
+
+ELEM_RESTYPE('indx', 4, 8);
+
+struct Struct_8016EB18_Key {
+    float unk0;  // time
+    float unk4;  // value
+    float unk8;  // in-tangent
+    float unkC;  // out-tangent
+};
+
+struct Struct_8016EB18 {
+    ~Struct_8016EB18()
+    {
+        if (fn_8016EB18_inline()) {
+            delete[] fn_8016EB18_inline();
+        }
+    }
+    Struct_8016EB18_Key* fn_8016EB18_inline() const { return (Struct_8016EB18_Key*)((char*)&unk8 + unk8); }
+
+    unsigned char unk0;  // before the first key: 0 constant, 1 linear, 2 cycle, 3 cycle with offset, 4 oscillate
+    unsigned char unk1;  // after the last key
+    unsigned char unk2;  // static (unk4 is the value)
+    unsigned char unk3;
+    union {
+        int unk4;  // number of keys
+        float unk4_f;
+    };
+    int unk8;  // the keys (self-relative)
+};
+
+static inline int fn_8016EB18_inline2(float f)  // finite
+{
+    return (int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) < 0;
+}
+
+// a Hermite curve between two keys
+static inline float fn_8016EB18_inline3(const Struct_8016EB18_Key* k, float t)
+{
+    if (k[0].unkC <= 3.4028235e38f) {
+        float dt = k[1].unk0 - k[0].unk0;
+        float m0 = k[0].unkC * dt;
+        float m1 = k[1].unk8 * dt;
+        float s = (t - k[0].unk0) / dt;
+        float d = k[0].unk4 - k[1].unk4;
+        float m = m0;
+        if (fn_8016EB18_inline2(m1)) {
+            m = m0 + m1;
+        }
+        return s * (s * (s * (d + d + m) + ((d * -3.0f - m) - m0)) + m0) + k[0].unk4;
+    }
+    return k[0].unk4;
+}
+
+// the key before t
+static inline int fn_8016EB18_inline4(const Struct_8016EB18_Key* k, int n, float t)
+{
+    int lo = 0;
+    int hi = n - 2;
+    while (lo < hi) {
+        int mid = (lo + hi + 1) >> 1;
+        if (t < k[mid].unk0) {
+            hi = mid - 1;
+        } else {
+            lo = mid;
+        }
+    }
+    return lo;
+}
+
+float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
+{
+    // NON-MATCHING: first draft
+    if (c->unk2) {
+        return c->unk4_f;
+    }
+    int n = c->unk4;
+    const Struct_8016EB18_Key* k = (const Struct_8016EB18_Key*)((const char*)c + c->unk8 + 8);
+    float t0 = k[0].unk0;
+    float t1 = k[n - 1].unk0;
+    float offset = 0.0f;
+    if (t <= t0) {
+        switch (c->unk0) {
+        case 0:
+            return k[0].unk4;
+        case 1:
+            return (t - t0) * k[0].unk8 + k[0].unk4;
+        case 2: {
+            float r = t1 - t0;
+            float f = fmodf(t - t0, r);
+            if (f < 0.0f) {
+                f += r;
+            }
+            t = f + t0;
+            break;
+        }
+        case 3: {
+            float r = t1 - t0;
+            float f = fmodf(t - t0, r);
+            if (f < 0.0f) {
+                f += r;
+            }
+            float u = f + t0;
+            offset = (t - u) / r * (k[n - 1].unk4 - k[0].unk4);
+            t = u;
+            break;
+        }
+        case 4: {
+            float r = t1 - t0;
+            float r2 = r + r;
+            float f = fmodf(t - t0, r2);
+            if (f < 0.0f) {
+                f += r2;
+            }
+            if (f == r) {
+                return k[n - 1].unk4;
+            }
+            if (f < r) {
+                t = t0 + f;
+            } else {
+                t = t0 + r2 - f;
+            }
+            break;
+        }
+        default:
+            return 0.0f;
+        }
+    }
+    if (t1 <= t) {
+        switch (c->unk1) {
+        case 0:
+            return k[n - 1].unk4;
+        case 1: {
+            float m = k[n - 1].unkC;
+            if (!fn_8016EB18_inline2(m)) {
+                m = 0.0f;
+            }
+            return (t - t1) * m + k[n - 1].unk4;
+        }
+        case 2: {
+            float r = t1 - t0;
+            float f = fmodf(t - t0, r);
+            if (f < 0.0f) {
+                f += r;
+            }
+            t = f + t0;
+            break;
+        }
+        case 3: {
+            float r = t1 - t0;
+            float f = fmodf(t - t0, r);
+            if (f < 0.0f) {
+                f += r;
+            }
+            float u = f + t0;
+            offset = (t - u) / r * (k[n - 1].unk4 - k[0].unk4);
+            t = u;
+            break;
+        }
+        case 4: {
+            float r = t1 - t0;
+            float r2 = r + r;
+            float f = fmodf(t - t0, r2);
+            if (f < 0.0f) {
+                f += r2;
+            }
+            if (f == r) {
+                return k[n - 1].unk4;
+            }
+            if (r <= f) {
+                t = t0 + r2 - f;
+            } else {
+                t = t0 + f;
+            }
+            break;
+        }
+        default:
+            return 0.0f;
+        }
+    }
+    int i = *hint;
+    if (!(i >= 0 && i + 1 < n && k[i].unk0 <= t && t < k[i + 1].unk0)) {
+        if (i + 2 < n && k[i + 1].unk0 <= t && t < k[i + 2].unk0) {
+            i++;
+        } else {
+            i = fn_8016EB18_inline4(k, n, t);
+        }
+        *hint = i;
+    }
+    return fn_8016EB18_inline3(&k[i], t) + offset;
+}
+
+float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
+{
+    // NON-MATCHING: first draft
+    int n = c->unk4;
+    const Struct_8016EB18_Key* k = (const Struct_8016EB18_Key*)((const char*)c + c->unk8 + 8);
+    if (t == k[n - 1].unk0) {
+        return k[n - 1].unk4;
+    }
+    int i = *hint;
+    if (k[i + 1].unk0 <= t || t < k[i].unk0) {
+        if (i + 2 == n || t < k[i + 1].unk0 || k[i + 2].unk0 <= t) {
+            i = fn_8016EB18_inline4(k, n, t);
+        } else {
+            i++;
+        }
+        *hint = i;
+    }
+    return fn_8016EB18_inline3(&k[i], t);
+}
+
+float fn_8016F1A8(float t, const Struct_8016EB18* c)
+{
+    // NON-MATCHING: first draft
+    if (c->unk2) {
+        return c->unk4_f;
+    }
+    const Struct_8016EB18_Key* k = (const Struct_8016EB18_Key*)((const char*)c + c->unk8 + 8);
+    int n = c->unk4;
+    if (t == k[n - 1].unk0) {
+        return k[n - 1].unk4;
+    }
+    return fn_8016EB18_inline3(&k[fn_8016EB18_inline4(k, n, t)], t);
+}
+
+Struct_8016EB18* fn_8016F2EC(const Struct_8016EB18* src)
+{
+    // NON-MATCHING: first draft
+    Struct_8016EB18* c = (Struct_8016EB18*)new char[sizeof(Struct_8016EB18)];
+    if (!c) {
+        return 0;
+    }
+    Struct_8016EB18_Key* keys = new Struct_8016EB18_Key[src->unk4];
+    if (!keys) {
+        delete c;
+        return 0;
+    }
+    *c = *src;
+    memcpy(keys, (const char*)&src->unk8 + src->unk8, src->unk4 * sizeof(Struct_8016EB18_Key));
+    c->unk8 = (char*)keys - (char*)&c->unk8;
+    return c;
+}
+
+// The index of a resource file: entries sorted by name
+struct Struct_8016F43C {
+    int unk0;  // number of entries
+    int unk4;  // the entries (self-relative to 8)
+};
+
+void* fn_8016F43C(const Struct_8016F43C* d, const char* name)
+{
+    // NON-MATCHING: first draft
+    int lo = 0;
+    int hi = d->unk0;
+    while (lo < hi) {
+        int mid = (lo + hi) >> 1;
+        const int* e = (const int*)((const char*)d + mid * 0xC + d->unk4 + 4);
+        int r = strcmp(name, (const char*)e + *e);
+        if (r == 0) {
+            return (void*)e;
+        }
+        if (r > 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return 0;
+}

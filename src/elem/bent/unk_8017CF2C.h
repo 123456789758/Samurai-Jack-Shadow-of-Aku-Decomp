@@ -19,6 +19,13 @@ template <class T>
 class Class_80191A44_Vec : public Class_80191A44 {
 public:
     Class_80191A44_Vec(unsigned long size) : Class_80191A44(size), unkC(0) {}
+    ~Class_80191A44_Vec()
+    {
+        for (T* p = fn_80191A44_inline2() + unkC; p != fn_80191A44_inline2();) {
+            --p;
+            p->~T();
+        }
+    }
     unsigned long fn_80191A44_inline() const { return unkC; }  // size
     T* fn_80191A44_inline2() const { return (T*)unk4; }        // begin
     T* fn_80191A44_inline7(unsigned long i) const { return (T*)(i * sizeof(T) + (unsigned long)unk4); }
