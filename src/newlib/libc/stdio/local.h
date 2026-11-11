@@ -36,6 +36,8 @@ extern int    _EXFUN(__swrite,(void *, char const *, int));
 extern fpos_t _EXFUN(__sseek,(void *, fpos_t, int));
 extern int    _EXFUN(__sclose,(void *));
 extern void   _EXFUN(__sinit,(struct _reent *));
+/* Samurai Jack: SN's stdio init (fopen.c), declared without a prototype */
+extern void   _sn_sinit ();
 extern void   _EXFUN(_cleanup_r,(struct _reent *));
 extern void   _EXFUN(__smakebuf,(FILE *));
 extern int    _EXFUN(_fwalk,(struct _reent *, int (*)(FILE *)));
@@ -50,7 +52,7 @@ extern int   _EXFUN(__srefill,(FILE *fp));
       if ((fp)->_data == 0)		\
 	(fp)->_data = _REENT;		\
       if (!(fp)->_data->__sdidinit)	\
-	__sinit ((fp)->_data);		\
+	_sn_sinit ((fp)->_data);	\
     }					\
   while (0)
 

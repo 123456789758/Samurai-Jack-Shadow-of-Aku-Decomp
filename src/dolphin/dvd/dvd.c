@@ -44,7 +44,7 @@ static int ResetRequired;
 static int CancelAllSyncComplete;
 static volatile u32 ResetCount;
 static BOOL FirstTimeInBootrom;
-static u32 MotorState;
+// Samurai Jack's SDK has one unused word here (803C0600), not two: no MotorState.
 static int DVDInitialized;
 void (*LastState)(DVDCommandBlock*);
 
@@ -1432,13 +1432,51 @@ int DVDChangeDiskAsyncForBS(DVDCommandBlock* block, DVDCBCallback callback) {
 }
 
 int DVDChangeDiskAsync(DVDCommandBlock* block, DVDDiskID* id, DVDCBCallback callback) {
-    // NON-MATCHING
-    return 0;
+    int idle;
+
+    if (id->company[0] == 0) {
+        OSReport("DVDChangeDiskAsync(): You can't specify NULL to company name.  \n");
+        OSPanic(__FILE__, 2868, "");
+    }
+
+    block->command = DVD_COMMAND_CHANGE_DISK;
+    block->id = id;
+    block->callback = callback;
+    DCInvalidateRange(bootInfo->FSTLocation, bootInfo->FSTMaxLength);
+
+    idle = issueCommand(2, block);
+    return idle;
 }
 
 s32 DVDChangeDisk(DVDCommandBlock* block, DVDDiskID* id) {
-    // NON-MATCHING
-    return 0;
+    int result;
+    s32 state;
+    BOOL enabled;
+    s32 retVal;
+
+    result = DVDChangeDiskAsync(block, id, cbForChangeDiskSync);
+    if (result == 0) {
+        return -1;
+    }
+
+    enabled = OSDisableInterrupts();
+    while (1) {
+        state = block->state;
+        if (state == DVD_STATE_END) {
+            retVal = 0;
+            break;
+        } else if (state == DVD_STATE_FATAL_ERROR) {
+            retVal = -1;
+            break;
+        } else if (state == DVD_STATE_CANCELED) {
+            retVal = -3;
+            break;
+        }
+        OSSleepThread(&__DVDThreadQueue);
+    }
+
+    OSRestoreInterrupts(enabled);
+    return retVal;
 }
 
 static void cbForChangeDiskSync(s32 result, DVDCommandBlock* block) {

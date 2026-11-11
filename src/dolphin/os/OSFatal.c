@@ -157,9 +157,92 @@ static GXColor RGB2YUV(GXColor rgb) {
 }
 
 void OSFatal(GXColor fg, GXColor bg, const char* msg) {
-    // NON-MATCHING
+    OSBootInfo* bootInfo;
+    u32 count;
+    OSTime t;
+
+    bootInfo = (OSBootInfo*)OSPhysicalToCached(0);
+    OSDisableInterrupts();
+    OSDisableScheduler();
+    OSClearContext(&FatalContext);
+    OSSetCurrentContext(&FatalContext);
+    __OSStopAudioSystem();
+    AISetStreamVolLeft(0);
+    AISetStreamVolRight(0);
+    VIInit();
+    VISetBlack(TRUE);
+    VIFlush();
+    OSEnableInterrupts();
+
+    count = VIGetRetraceCount();
+    do {} while ((s32)(VIGetRetraceCount() - count) < 1);
+
+    t = OSGetTime();
+    while (!__OSCallResetFunctions(FALSE) && OSGetTime() - t < OSMillisecondsToTicks(1000)) {}
+
+    OSDisableInterrupts();
+    __OSCallResetFunctions(TRUE);
+
+    __OSSetExceptionHandler(8, &OSDefaultExceptionHandler);
+    GXAbortFrame();
+    OSSetArenaLo((void*)0x81200000);
+    OSSetArenaHi(bootInfo->FSTLocation);
+
+    FatalParam.fg = fg;
+    FatalParam.bg = bg;
+    FatalParam.msg = msg;
+    OSSwitchFiber((u32)&Halt, (u32)OSGetArenaHi());
 }
 
 static void Halt() {
-    // NON-MATCHING
+    u32 count;
+    OSFontHeader* fontData;
+    void* xfb;
+    u32 len;
+    OSFatalParam* fp;
+
+    OSEnableInterrupts();
+    fp = &FatalParam;
+    len = strlen(fp->msg) + 1;
+    fp->msg = memmove(OSAllocFromArenaLo(len, DOLPHIN_ALIGNMENT), fp->msg, len);
+
+    EXISetExiCallback(0, NULL);
+    EXISetExiCallback(2, NULL);
+
+    while (!EXILock(0, 1, NULL)) {
+        do {} while ((__EXIRegs[3] & 1) == 1);
+        EXIDeselect(0);
+        EXIUnlock(0);
+    }
+    EXIUnlock(0);
+
+    do {} while ((__EXIRegs[3] & 1) == 1);
+
+    if (OSGetFontEncode() == OS_FONT_ENCODE_SJIS) {
+        fontData = OSAllocFromArenaLo(0x90EE4, DOLPHIN_ALIGNMENT);
+    } else {
+        fontData = OSAllocFromArenaLo(0x10120, DOLPHIN_ALIGNMENT);
+    }
+    OSLoadFont(fontData, OSGetArenaLo());
+
+    xfb = OSAllocFromArenaLo(0x96000, DOLPHIN_ALIGNMENT);
+    ScreenClear(xfb, 640, 480, RGB2YUV(fp->bg));
+    VISetNextFrameBuffer(xfb);
+    ConfigureVideo(640, 480);
+    VIFlush();
+
+    count = VIGetRetraceCount();
+    do {} while ((s32)(VIGetRetraceCount() - count) < 2);
+
+    ScreenReport(xfb, 640, 480, RGB2YUV(fp->fg), 48, 100, fontData->leading, fp->msg);
+    DCFlushRange(xfb, 0x96000);
+    VISetBlack(FALSE);
+    VIFlush();
+
+    count = VIGetRetraceCount();
+    do {} while ((s32)(VIGetRetraceCount() - count) < 1);
+
+    OSDisableInterrupts();
+    OSReport("%s\n", fp->msg);
+    PPCHalt();
 }

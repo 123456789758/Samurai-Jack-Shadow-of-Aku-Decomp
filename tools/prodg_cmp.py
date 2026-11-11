@@ -60,8 +60,9 @@ def dol_func(addr):
                 txt = open(p).read()
                 if '0x%08X' % addr in txt and ('.fn ' in txt):
                     fs = funcs_from_asm(p)
-                    # the function whose header comment has this address
-                    m = re.search(r'# \.\w+:0x[0-9A-F]+ \| 0x%08X \| size: 0x[0-9A-F]+\n\.fn (\S+),' % addr, txt)
+                    # the function whose header comment has this address (dtk adds a
+                    # demangled-name comment line for C++ symbols)
+                    m = re.search(r'# \.\w+:0x[0-9A-F]+ \| 0x%08X \| size: 0x[0-9A-F]+\n(?:# .*\n)?\.fn (\S+),' % addr, txt)
                     if m:
                         return fs[m.group(1)]
     return None

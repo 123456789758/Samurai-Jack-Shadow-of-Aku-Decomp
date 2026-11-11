@@ -42,7 +42,10 @@ static BOOL DBGEXISelect(u32 v)
 
 static BOOL DBGEXIDeselect(void)
 {
-	__EXIRegs[10] = __EXIRegs[10] & 0x405;
+	// The read goes through a local (unlike the other decomps' `&= 0x405`): that is what gives
+	// DBGWriteMailbox's standalone copy its register order.
+	u32 regs = __EXIRegs[10];
+	__EXIRegs[10] = regs & 0x405;
 	return TRUE;
 }
 
@@ -111,8 +114,6 @@ BOOL DBGCheckID(u32* id)
 
 static BOOL DBGWriteMailbox(u32 param_1)
 {
-	// NON-MATCHING: this standalone copy has two registers swapped (error/temp); the copy
-	// inlined into DBWrite matches, so the body is kept
 	BOOL error = FALSE;
 	u32 value;
 
@@ -244,22 +245,6 @@ static void DBGHandler(__OSInterrupt interrupt, OSContext* context)
 	}
 }
 
-static void CheckMailBox(void)
-{
-	u32 local_8[2];
-
-	DBGReadStatus(local_8);
-	if (local_8[0] & 1) {
-		DBGReadMailbox(local_8);
-		local_8[0] &= ~0xE0000000;
-		if ((local_8[0] & 0x1f000000) == 0x1f000000) {
-			SendMailData = local_8[0];
-			RecvDataLeng = local_8[0] & 0x7fff;
-			EXIInputFlag = 1;
-		}
-	}
-}
-
 void DBInitComm(u8** param_1, InterruptHandlerLike param_2)
 {
 	BOOL enabled;
@@ -279,6 +264,22 @@ void DBInitInterrupts(void)
 	DBGCallback = MWCallback;
 	__OSSetInterruptHandler(0x19, DBGHandler);
 	__OSUnmaskInterrupts(0x40);
+}
+
+static void CheckMailBox(void)
+{
+	u32 local_8[2];
+
+	DBGReadStatus(local_8);
+	if (local_8[0] & 1) {
+		DBGReadMailbox(local_8);
+		local_8[0] &= ~0xE0000000;
+		if ((local_8[0] & 0x1f000000) == 0x1f000000) {
+			SendMailData = local_8[0];
+			RecvDataLeng = local_8[0] & 0x7fff;
+			EXIInputFlag = 1;
+		}
+	}
 }
 
 u32 DBQueryData(void)

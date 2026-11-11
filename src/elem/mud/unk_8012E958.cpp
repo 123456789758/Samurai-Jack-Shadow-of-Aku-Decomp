@@ -22,7 +22,6 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
 void* fn_8013C9B0(const char* name, unsigned long tag, int a);
 void* fn_80170788(void* list, const char* name);
 void fn_8013D1DC(const char* name);
@@ -457,7 +456,7 @@ static void fn_80130278(char* buf, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    fn_801B8818(buf, 0x40, fmt, args);
+    vsnprintf(buf, 0x40, fmt, args);
     buf[0x3F] = 0;
 }
 

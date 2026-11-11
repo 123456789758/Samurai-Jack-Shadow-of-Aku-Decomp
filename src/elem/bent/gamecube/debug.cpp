@@ -15,7 +15,7 @@ struct GXColor {
 
 extern "C" void OSFatal(GXColor fg, GXColor bg, const char* msg);
 extern "C" void OSReport(const char* fmt, ...);
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);
+extern "C" int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
 
 static Func_803BF3AC lbl_803BF3AC = 0;
 static Func_803BF3B0 lbl_803BF3B0 = 0;
@@ -36,7 +36,7 @@ static inline void fn_80196CC4_inline(const char* title, const char* msg)
 static inline void fn_80196C6C_inline(char* buf, const char* fmt, va_list args)
 {
     buf[0] = '\0';
-    fn_801B8818(buf, 1000, fmt, args);
+    vsnprintf(buf, 1000, fmt, args);
 }
 
 // Shared by fn_80196A7C and fn_80196CC4
@@ -125,7 +125,7 @@ static void fn_80196BB8(char* buf, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    fn_801B8818(buf, 1000, fmt, args);
+    vsnprintf(buf, 1000, fmt, args);
     buf[999] = '\0';
 }
 

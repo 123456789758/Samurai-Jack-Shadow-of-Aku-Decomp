@@ -78,7 +78,6 @@ void fn_8016F7FC(const Struct_80110DEC_Type* type, Class_8011BA24_Base* ctx, con
 void fn_80185EF4(Quat& out, const Vec& euler, int order);  // a rotation from angles
 void fn_80186538(Vec& out, const Quat& q, int order);       // angles from a rotation
 int fn_80196058(const Mat& a, const Mat& b);                // equal
-float fn_801BED88(float x);                                 // ceilf
 float fn_8019412C(float lo, float hi);                      // a random number
 void fn_8018A2F8(const int* ops, const float* in, int nIn, float* out, int nOut);  // an expression
 void fn_80186864(int n, float* values, int a, float* out, float* out2, int flag);    // combines
@@ -643,7 +642,7 @@ void Class_8011C298::fn_v06(unsigned long flags)
         }
     }
     unk8[11 + (int)floorf(unkCC)] = 0.0f;
-    unk8[11 + (int)fn_801BED88(unkCC)] = 0.0f;
+    unk8[11 + (int)ceil(unkCC)] = 0.0f;
     unkCC = to;
     int lo = (int)floorf(to);
     float a = 1.0f - (to - (float)lo);
@@ -653,7 +652,7 @@ void Class_8011C298::fn_v06(unsigned long flags)
         a = 1.0f;
     }
     unk8[11 + lo] = a;
-    int hi = (int)fn_801BED88(to);
+    int hi = (int)ceil(to);
     float b = 1.0f - ((float)hi - to);
     if (b < 0.0f) {
         b = 0.0f;
@@ -1904,7 +1903,7 @@ void Class_80119924::fn_v06(unsigned long flags)
             } else {
                 lbl_803C020C->unkD4->fn_v03(d, (const float*)((char*)unk14 + 0x2C));
                 fn_80110D58(0x80000000);
-                unk24 = (int)fn_801BED88(d * 30.0f);
+                unk24 = (int)ceil(d * 30.0f);
             }
         }
     } else if (--unk24 == 0) {
@@ -1960,7 +1959,7 @@ void Class_80119CA0::fn_v06(unsigned long flags)
             } else {
                 lbl_803C020C->unkD4->fn_v03(t, (const float*)((char*)unk14 + 0x2C));
                 fn_80110D58(0x80000000);
-                unk1C = (int)fn_801BED88(t * 30.0f);
+                unk1C = (int)ceil(t * 30.0f);
             }
         }
     } else if (--unk1C == 0) {

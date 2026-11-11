@@ -20,7 +20,6 @@ ELEM_RESTYPE('node', 0x85, 0x20);
 
 extern "C" {
 void free(void* p);
-char* fn_801B8D8C(const char* s);  // a copy of the string (malloc)
 }
 
 // An attribute
@@ -95,13 +94,13 @@ Class_80170984::Class_80170984(const Class_80170984* parent, const char* name, i
         unk8 = parent->unkC;
     }
     if (copy) {
-        unk4 = fn_801B8D8C(unk4);
+        unk4 = strdup(unk4);
         int n = unkC - unk8;
         Struct_80170984_Attr* a = new Struct_80170984_Attr[n];
         Struct_80170984_Attr* p = a;
         for (int i = n; i > 0; i--) {
             *p = *attrs++;
-            p->unk4 = fn_801B8D8C(p->unk4);
+            p->unk4 = strdup(p->unk4);
             p++;
         }
         unk14 = a;

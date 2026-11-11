@@ -22,10 +22,11 @@
 
 #ifndef _DOUBLE_IS_32BITS
 
+/* SN's copy sizes Zero ([2]), which keeps it in .sdata2 when compiled as C */
 #ifdef __STDC__
-static const double one = 1.0, Zero[] = {0.0, -0.0,};
+static const double one = 1.0, Zero[2] = {0.0, -0.0,};
 #else
-static double one = 1.0, Zero[] = {0.0, -0.0,};
+static double one = 1.0, Zero[2] = {0.0, -0.0,};
 #endif
 
 #ifdef __STDC__

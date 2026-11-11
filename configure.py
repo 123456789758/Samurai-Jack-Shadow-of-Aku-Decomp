@@ -235,23 +235,6 @@ elif args.warn == "off":
 elif args.warn == "error":
     cflags_base.append("-W error")
 
-# Metrowerks library flags
-cflags_runtime = [
-    *cflags_base,
-    "-use_lmw_stmw on",
-    "-str reuse,pool,readonly",
-    "-gccinc",
-    "-common off",
-    "-inline auto",
-]
-
-# REL flags
-cflags_rel = [
-    *cflags_base,
-    "-sdata 0",
-    "-sdata2 0",
-]
-
 # Dolphin SDK flags (release build, April 2003 SDK).
 # The game itself is ProDG-compiled, but Nintendo's prebuilt SDK libraries were
 # built with MWCC; these mirror the release flags used by doldecomp/dolsdk2004.
@@ -333,16 +316,22 @@ cflags_sn_libgcc = ["-I src/sn/libgcc2", "-G 1024"]
 
 
 # newlib 1.8.2 libc (sourceware.org), SN's build: newlib's flags for powerpc-eabi and
-# ProDG's own (SN-modified) newlib headers. Only the files SN left unchanged are here.
+# ProDG's own (SN-modified) newlib headers. SN's changes and own files (sn/) follow the RE4
+# decomp's reconstruction where it has them; SN's rewritten stdio files were built without
+# -mstrict-align (their objects add -mno-strict-align).
 cflags_newlib = [
     "-O2",
     "-mstrict-align",
     "-DMISSING_SYSCALL_NAMES",
+    "-DMB_CAPABLE",
+    "-fno-common",
     "-nostdinc",
     "-I include/prodg",
 ]
 
-# Bink (RAD Game Tools), built with ProDG 3.5. Function names from the BFBB decomp's map.
+# Bink (RAD Game Tools), built with ProDG 3.5. Function names from the BFBB decomp's map; the
+# sources come from the Night of 100 Frights decomp (mitsevox/n100f, see src/bink/README.md).
+# -G0: Samurai Jack's Bink addresses all of its globals with lis/addi, even 4-byte ones.
 cflags_bink = [
     "-O2",
     "-mcpu=750",
@@ -350,7 +339,9 @@ cflags_bink = [
     "-Wno-inline",
     "-nostdinc",
     "-I src/bink",
-    "-G4",
+    "-I include/prodg",
+    f"-I build/{config.version}/include",
+    "-G0",
 ]
 
 # Doug Lea's malloc 2.7.2, compiled into the game (same options as Lua).
@@ -394,17 +385,6 @@ def SnLibm(name: str) -> Object:
 
 def SnLibgcc(name: str) -> Object:
     return Object(Matching, f"sn/{name}.c", extra_cflags=cflags_sn_libgcc)
-
-
-# Helper function for REL script objects
-def Rel(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
-    return {
-        "lib": lib_name,
-        "mw_version": "GC/1.3.2",
-        "cflags": cflags_rel,
-        "progress_category": "game",
-        "objects": objects,
-    }
 
 
 Matching = True                   # Object matches and should be linked
@@ -660,8 +640,9 @@ config.libs = [
             Object(Matching, "lua/ldump.c"),
             Object(Matching, "lua/lfunc.c"),
             Object(Matching, "lua/lgc.c"),
-            Object(NonMatching, "lua/lmem.c"),
+            Object(Matching, "lua/lmem.c"),
             Object(Matching, "lua/lobject.c"),
+            Object(Matching, "lua/lopcodes.c"),
             Object(Matching, "lua/lparser.c"),
             Object(Matching, "lua/lstate.c"),
             Object(Matching, "lua/lstring.c"),
@@ -670,6 +651,8 @@ config.libs = [
             Object(Matching, "lua/lundump.c"),
             Object(Matching, "lua/lvm.c"),
             Object(Matching, "lua/lzio.c"),
+            # the game's Lua allocator (C++, file name unknown)
+            Object(Matching, "lua/unk_801AC9E4.cpp", cflags=cflags_game),
             Object(Matching, "lua/lcode.c"),
             Object(Matching, "lua/llex.c"),
         ],
@@ -685,6 +668,7 @@ config.libs = [
             Object(Matching, "sn/ppcdown.c"),
             Object(Matching, "sn/fileserver.c"),
             Object(Matching, "sn/proview.c"),
+            Object(Matching, "sn/unk_801B4094.c"),
             Object(Matching, "sn/tealeaf.c"),
             Object(Matching, "sn/FSasync.c", extra_cflags=cflags_sn_libsn),
             Object(Matching, "sn/sndvd.c", extra_cflags=cflags_sn_libsn),
@@ -701,6 +685,8 @@ config.libs = [
             SnLibgcc("_udivdi3"),
             SnLibgcc("_umoddi3"),
             Object(Matching, "sn/_eh.c", extra_cflags=["-I src/sn/libgcc2", "-G 0"]),
+            SnLibm("e_fmod"),
+            SnLibm("s_ceil"),
             SnLibm("s_floor"),
             SnLibm("ef_acos"),
             SnLibm("ef_asin"),
@@ -737,21 +723,48 @@ config.libs = [
         "cflags": cflags_newlib,
         "progress_category": "lib",
         "objects": [
+            Object(Matching, "newlib/libc/ctype/ctype_.c"),
             Object(Matching, "newlib/libc/ctype/isalpha.c"),
             Object(Matching, "newlib/libc/ctype/_tolower.c"),
             Object(Matching, "newlib/libc/ctype/_toupper.c"),
+            Object(Matching, "newlib/libc/errno/errno.c"),
+            Object(Matching, "newlib/libc/reent/impure.c"),
+            Object(Matching, "newlib/libc/sn/sn_buf.c"),
+            Object(Matching, "newlib/libc/stdio/fclose.c"),
+            Object(Matching, "newlib/libc/stdio/fflush.c"),
             Object(Matching, "newlib/libc/stdio/fgets.c"),
+            Object(Matching, "newlib/libc/stdio/fopen.c", extra_cflags=["-mno-strict-align"]),
+            Object(Matching, "newlib/libc/stdio/fprintf.c"),
+            Object(Matching, "newlib/libc/stdio/fputs.c", extra_cflags=["-mno-strict-align"]),
+            Object(Matching, "newlib/libc/stdio/fread.c"),
+            Object(Matching, "newlib/libc/stdio/fseek.c"),
             Object(Matching, "newlib/libc/stdio/fvwrite.c"),
             Object(Matching, "newlib/libc/stdio/fwalk.c"),
+            Object(Matching, "newlib/libc/stdio/fwrite.c", extra_cflags=["-mno-strict-align"]),
+            Object(Matching, "newlib/libc/stdio/makebuf.c"),
             Object(Matching, "newlib/libc/stdio/printf.c"),
+            Object(Matching, "newlib/libc/stdio/puts.c"),
+            Object(Matching, "newlib/libc/stdio/refill.c"),
             Object(Matching, "newlib/libc/stdio/rget.c"),
             Object(Matching, "newlib/libc/stdio/sprintf.c"),
             Object(Matching, "newlib/libc/stdio/stdio.c"),
+            Object(Matching, "newlib/libc/stdio/ungetc.c"),
+            Object(Matching, "newlib/libc/stdio/vsprintf.c"),
+            Object(Matching, "newlib/libc/stdio/vsnprintf.c"),
+            Object(Matching, "newlib/libc/stdio/wsetup.c"),
+            Object(Matching, "newlib/libc/stdlib/abort.c"),
             Object(Matching, "newlib/libc/stdlib/atexit.c"),
+            Object(Matching, "newlib/libc/stdlib/atof.c"),
             Object(Matching, "newlib/libc/stdlib/atoi.c"),
             Object(Matching, "newlib/libc/stdlib/exit.c"),
+            Object(Matching, "newlib/libc/stdlib/getenv.c"),
             Object(Matching, "newlib/libc/stdlib/getenv_r.c"),
             Object(Matching, "newlib/libc/stdlib/rand.c"),
+            Object(Matching, "newlib/libc/sn/sn_malloc.c"),
+            Object(Matching, "newlib/libc/stdlib/strdup.c"),
+            Object(Matching, "newlib/libc/sn/strtod2.c"),
+            Object(Matching, "newlib/libc/unk_801B916C.c"),
+            Object(Matching, "newlib/libc/stdlib/strtoul.c"),
             Object(Matching, "newlib/libc/string/memchr.c"),
             Object(Matching, "newlib/libc/string/memcmp.c"),
             Object(Matching, "newlib/libc/string/memcpy.c"),
@@ -761,8 +774,10 @@ config.libs = [
             Object(Matching, "newlib/libc/string/strcat.c"),
             Object(Matching, "newlib/libc/string/strchr.c"),
             Object(Matching, "newlib/libc/string/strcmp.c"),
+            Object(Matching, "newlib/libc/string/strcoll.c"),
             Object(Matching, "newlib/libc/string/strcpy.c"),
             Object(Matching, "newlib/libc/string/strcspn.c"),
+            Object(Matching, "newlib/libc/string/strerror.c"),
             Object(Matching, "newlib/libc/string/strlen.c"),
             Object(Matching, "newlib/libc/string/strncasecmp.c"),
             Object(Matching, "newlib/libc/string/strncat.c"),
@@ -772,12 +787,25 @@ config.libs = [
             Object(Matching, "newlib/libc/string/strstr.c"),
             Object(Matching, "newlib/libc/string/strtok.c"),
             Object(Matching, "newlib/libc/string/strtok_r.c"),
+            Object(Matching, "newlib/libc/string/u_strerr.c"),
+            Object(Matching, "newlib/libc/machine/powerpc/setjmp.c"),
+            Object(Matching, "newlib/libc/stdio/vfprintf.c", extra_cflags=["-mno-strict-align"]),
+            Object(Matching, "newlib/libc/sn/vfiprintf.c", extra_cflags=["-mno-strict-align"]),
+            Object(Matching, "newlib/libc/stdlib/strtol.c"),
             Object(Matching, "newlib/libc/ctype/isdigit.c"),
             Object(Matching, "newlib/libc/ctype/isspace.c"),
+            Object(Matching, "newlib/libc/locale/locale.c"),
+            Object(Matching, "newlib/libc/sn/math_support.c", extra_cflags=["-I src/sn"]),
             Object(Matching, "newlib/libc/reent/closer.c"),
             Object(Matching, "newlib/libc/reent/fstatr.c"),
+            Object(Matching, "newlib/libc/reent/lseekr.c"),
             Object(Matching, "newlib/libc/reent/openr.c"),
+            Object(Matching, "newlib/libc/reent/readr.c"),
+            Object(Matching, "newlib/libc/reent/writer.c"),
             Object(Matching, "newlib/libc/stdio/flags.c"),
+            Object(Matching, "newlib/libc/stdlib/environ.c"),
+            Object(Matching, "newlib/libc/stdlib/envlock.c"),
+            Object(Matching, "newlib/libc/stdlib/mbtowc_r.c"),
             Object(Matching, "newlib/libc/stdio/vprintf.c"),
         ],
     },
@@ -787,7 +815,22 @@ config.libs = [
         "cflags": cflags_bink,
         "progress_category": "lib",
         "objects": [
+            Object(NonMatching, "bink/ngcsnd.c"),
+            Object(NonMatching, "bink/binkread.c"),
+            Object(Matching, "bink/ngcfile.c"),
+            Object(Matching, "bink/unk_801C7EB8.c"),
+            Object(NonMatching, "bink/yuv.cpp"),
+            Object(Matching, "bink/binkacd.c"),
             Object(Matching, "bink/radcb.c"),
+            Object(Matching, "bink/expand.c"),
+            Object(Matching, "bink/popmal.c"),
+            Object(Matching, "bink/ngcrgb.c"),
+            Object(Matching, "bink/ngcyuy2.c"),
+            Object(Matching, "bink/fft.c"),
+            Object(Matching, "bink/dct.c"),
+            Object(Matching, "bink/bitplane.c"),
+            Object(Matching, "bink/binkngc.c"),
+            Object(Matching, "bink/varbits.c"),
         ],
     },
     {
@@ -799,16 +842,6 @@ config.libs = [
             Object(Matching, "dlmalloc/malloc.c"),
         ],
     },
-    {
-        "lib": "Runtime.PPCEABI.H",
-        "mw_version": config.linker_version,
-        "cflags": cflags_runtime,
-        "progress_category": "sdk",  # str | List[str]
-        "objects": [
-            Object(NonMatching, "Runtime.PPCEABI.H/global_destructor_chain.c"),
-            Object(NonMatching, "Runtime.PPCEABI.H/__init_cpp_exceptions.cpp"),
-        ],
-    },
     DolphinLib(
         "amcstubs",
         [
@@ -818,7 +851,8 @@ config.libs = [
     DolphinLib(
         "OdemuExi2",
         [
-            Object(NonMatching, "dolphin/OdemuExi2/DebuggerDriver.c"),
+            # Deferred inlining: the functions come out in reverse source order.
+            Object(Matching, "dolphin/OdemuExi2/DebuggerDriver.c", cflags=[*cflags_dolphin, "-inline deferred"]),
         ],
     ),
     DolphinLib(
@@ -838,6 +872,9 @@ config.libs = [
             Object(Matching, "dolphin/ax/AXOut.c"),
             Object(Matching, "dolphin/ax/AXSPB.c"),
             Object(Matching, "dolphin/ax/AXVPB.c"),
+            # data only (the compressor table and the DSP microcode), kept as asm
+            Object(Matching, "dolphin/ax/AXComp.c"),
+            Object(Matching, "dolphin/ax/DSPCode.c"),
             Object(Matching, "dolphin/ax/AXProf.c"),
         ],
     ),
@@ -907,8 +944,8 @@ config.libs = [
             "dvd",
             [
                 Object(Matching, "dolphin/dvd/dvdqueue.c"),
-                Object(NonMatching, "dolphin/dvd/dvdfs.c"),
-                Object(NonMatching, "dolphin/dvd/dvd.c"),
+                Object(Matching, "dolphin/dvd/dvdfs.c"),
+                Object(Matching, "dolphin/dvd/dvd.c"),
                 Object(Matching, "dolphin/dvd/dvdlow.c"),
                 Object(Matching, "dolphin/dvd/dvderror.c"),
                 Object(Matching, "dolphin/dvd/dvdidutils.c"),
@@ -922,15 +959,15 @@ config.libs = [
         "os",
         [
             Object(Matching, "dolphin/os/OS.c"),
-            Object(NonMatching, "dolphin/os/OSAlarm.c"),
+            Object(Matching, "dolphin/os/OSAlarm.c"),
             Object(Matching, "dolphin/os/OSAlloc.c"),
             Object(Matching, "dolphin/os/OSArena.c"),
             Object(Matching, "dolphin/os/OSAudioSystem.c"),
             Object(Matching, "dolphin/os/OSCache.c"),
             Object(Matching, "dolphin/os/OSContext.c"),
             Object(Matching, "dolphin/os/OSError.c"),
-            Object(NonMatching, "dolphin/os/OSFatal.c"),
-            Object(NonMatching, "dolphin/os/OSFont.c", cflags=cflags_dolphin_signed),
+            Object(Matching, "dolphin/os/OSFatal.c"),
+            Object(Matching, "dolphin/os/OSFont.c", cflags=cflags_dolphin_signed),
             Object(Matching, "dolphin/os/OSInterrupt.c"),
             Object(Matching, "dolphin/os/OSLink.c"),
             Object(Matching, "dolphin/os/OSMemory.c"),
@@ -956,7 +993,7 @@ config.libs = [
         "gx",
         [
             Object(Matching, "dolphin/gx/GXInit.c"),
-            Object(NonMatching, "dolphin/gx/GXFifo.c"),
+            Object(Matching, "dolphin/gx/GXFifo.c"),
             Object(Matching, "dolphin/gx/GXAttr.c"),
             Object(Matching, "dolphin/gx/GXMisc.c"),
             Object(Matching, "dolphin/gx/GXGeometry.c"),
@@ -965,7 +1002,7 @@ config.libs = [
             Object(Matching, "dolphin/gx/GXTexture.c"),
             Object(Matching, "dolphin/gx/GXTev.c"),
             Object(Matching, "dolphin/gx/GXPixel.c"),
-            Object(NonMatching, "dolphin/gx/GXDisplayList.c"),
+            Object(Matching, "dolphin/gx/GXDisplayList.c"),
             Object(Matching, "dolphin/gx/GXBump.c"),
             Object(Matching, "dolphin/gx/GXTransform.c"),
             Object(Matching, "dolphin/gx/GXPerf.c"),

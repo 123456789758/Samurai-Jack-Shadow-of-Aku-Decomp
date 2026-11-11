@@ -25,7 +25,6 @@ struct Struct_803C020C {
 };
 
 extern Struct_803C020C* lbl_803C020C;
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
 
 void fn_801451FC(void* sound, int a, int b, const Vec& pos);
 void* fn_8006CAE0(const char* name, int a);
@@ -226,7 +225,7 @@ void fn_800FE61C(char* buf, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    fn_801B8818(buf, 0x104, fmt, args);
+    vsnprintf(buf, 0x104, fmt, args);
     buf[0x103] = 0;
 }
 

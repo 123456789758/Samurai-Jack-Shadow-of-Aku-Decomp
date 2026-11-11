@@ -142,42 +142,42 @@ void fn_8016AD5C()
 // The asm returns by itself; the compiler's own blr after it has a symbol of its own.
 void fn_8016AF00(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\nfn_8016AF20:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\n\t.type fn_8016AF20, @function\n\t.size fn_8016AF20, 4\nfn_8016AF20:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AF24(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\nfn_8016AF44:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\n\t.type fn_8016AF44, @function\n\t.size fn_8016AF44, 4\nfn_8016AF44:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AF48(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\nfn_8016AF68:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\n\t.type fn_8016AF68, @function\n\t.size fn_8016AF68, 4\nfn_8016AF68:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AF6C(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\nfn_8016AF8C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\n\t.type fn_8016AF8C, @function\n\t.size fn_8016AF8C, 4\nfn_8016AF8C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AF90(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\nfn_8016AFB0:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\n\t.type fn_8016AFB0, @function\n\t.size fn_8016AFB0, 4\nfn_8016AFB0:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AFB4(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\nfn_8016AFD4:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\n\t.type fn_8016AFD4, @function\n\t.size fn_8016AFD4, 4\nfn_8016AFD4:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AFD8(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\nfn_8016AFF8:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\n\t.type fn_8016AFF8, @function\n\t.size fn_8016AFF8, 4\nfn_8016AFF8:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 void fn_8016AFFC(int ls, int lt, int ss, int st)
 {
-    asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\nfn_8016B01C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\n\t.type fn_8016B01C, @function\n\t.size fn_8016B01C, 4\nfn_8016B01C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
 }
 
 struct Mtx34 {
@@ -387,7 +387,7 @@ void fn_8016B9C0()
 void fn_8016BA64(void* p, unsigned long n)
 {
     asm volatile("li r0, 0\n\tsrwi %1, %1, 5\n\tmtctr %1\n.L_8016BA70:\tdcbz r0, %0\n\taddi %0, %0, 0x20\n\tbdnz+ .L_8016BA70\n\tblr\n"
-                 "\t.globl fn_8016BA80\nfn_8016BA80:"
+                 "\t.globl fn_8016BA80\n\t.type fn_8016BA80, @function\n\t.size fn_8016BA80, 4\nfn_8016BA80:"
                  :
                  : "b"(p), "r"(n)
                  : "r0", "ctr");

@@ -161,7 +161,7 @@ u32 RADCB_unregister_callback(RADCBHANDLER* h, RADCB* cb, u32 flags)
     return freed;
 }
 
-u32 RADCB_unregister_2_callbacks(RADCBHANDLER* h1, RADCB* cb1, RADCBHANDLER* h2, RADCB* cb2, u32 flags)
+s32 RADCB_unregister_2_callbacks(RADCBHANDLER* h1, RADCB* cb1, RADCBHANDLER* h2, RADCB* cb2, u32 flags)
 {
     return RADCB_unregister_callback(h1, cb1, flags) | (RADCB_unregister_callback(h2, cb2, flags) << 1);
 }

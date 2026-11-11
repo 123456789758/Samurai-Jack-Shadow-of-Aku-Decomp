@@ -5,6 +5,8 @@
 
 #include "__gx.h"
 
+static __GXFifoObj* CPUFifo;
+static __GXFifoObj* GPFifo;
 static OSThread* __GXCurrentThread;
 static GXBool CPGPLinked;
 static BOOL GXOverflowSuspendInProgress;
@@ -15,8 +17,6 @@ static u32 __GXOverflowCount;
 static BOOL IsWGPipeRedirected;
 #endif
 
-__GXFifoObj* CPUFifo;
-__GXFifoObj* GPFifo;
 void* __GXCurrentBP;
 
 static void __GXFifoReadEnable(void);
@@ -551,13 +551,55 @@ u32 GXResetOverflowCount(void) {
     return oldcount;
 }
 
-// NONMATCHING
 volatile void* GXRedirectWriteGatherPipe(void* ptr) {
-    // NON-MATCHING
-    return 0;
+    u32 reg = 0;
+    BOOL enabled = OSDisableInterrupts();
+
+    CHECK_GXBEGIN(0x5D5, "GXRedirectWriteGatherPipe");
+    ASSERTLINE(0x5D6, OFFSET(ptr, 32) == 0);
+    ASSERTLINE(0x5D8, !IsWGPipeRedirected);
+
+    GXFlush();
+    while (PPCMfwpar() & 1) { }
+    PPCMtwpar((u32)OSUncachedToPhysical((void*)GXFIFO_ADDR));
+    if (CPGPLinked) {
+        __GXFifoLink(0);
+        __GXWriteFifoIntEnable(0, 0);
+    }
+    CPUFifo->wrPtr = OSPhysicalToCached(GX_GET_PI_REG(5) & 0xFBFFFFFF);
+    GX_SET_PI_REG(3, 0);
+    GX_SET_PI_REG(4, 0x04000000);
+    SET_REG_FIELD(0x5F7, reg, 21, 5, ((u32)ptr & 0x3FFFFFFF) >> 5);
+    SET_REG_FIELD(0x5F8, reg, 1, 26, 0);
+    GX_SET_PI_REG(5, reg);
+    PPCSync();
+    OSRestoreInterrupts(enabled);
+    return (volatile void*)GXFIFO_ADDR;
 }
 
-// NONMATCHING
 void GXRestoreWriteGatherPipe(void) {
-    // NON-MATCHING
+    u32 reg = 0;
+    u32 i;
+    BOOL enabled;
+
+    ASSERTLINE(0x610, IsWGPipeRedirected);
+    enabled = OSDisableInterrupts();
+    for (i = 0; i < 31; i++) {
+        GXWGFifo.u8 = 0;
+    }
+    PPCSync();
+    while (PPCMfwpar() & 1) { }
+    PPCMtwpar((u32)OSUncachedToPhysical((void*)GXFIFO_ADDR));
+    GX_SET_PI_REG(3, (u32)CPUFifo->base & 0x3FFFFFFF);
+    GX_SET_PI_REG(4, (u32)CPUFifo->top & 0x3FFFFFFF);
+    SET_REG_FIELD(0x62A, reg, 21, 5, ((u32)CPUFifo->wrPtr & 0x3FFFFFFF) >> 5);
+    SET_REG_FIELD(0x62B, reg, 1, 26, 0);
+    GX_SET_PI_REG(5, reg);
+    if (CPGPLinked) {
+        __GXWriteFifoIntReset(1, 1);
+        __GXWriteFifoIntEnable(1, 0);
+        __GXFifoLink(1);
+    }
+    PPCSync();
+    OSRestoreInterrupts(enabled);
 }

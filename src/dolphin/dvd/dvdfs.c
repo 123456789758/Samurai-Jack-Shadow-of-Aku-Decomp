@@ -3,6 +3,9 @@
 
 #include "__dvd.h"
 
+// Samurai Jack links SN's newlib: the SDK's lowercase comparison resolves to newlib's _tolower.
+int _tolower(int c);
+
 typedef struct FSTEntry {
     /* 0x00 */ unsigned int isDirAndStringOff;
     /* 0x04 */ unsigned int parentOrPosition;
@@ -49,7 +52,7 @@ void __DVDFSInit(void) {
 
 static BOOL isSame(const char* path, const char* string) {
     while (*string != '\0') {
-        if (tolower(*path++) != tolower(*string++)) {
+        if (_tolower(*path++) != _tolower(*string++)) {
             return FALSE;
         }
     }
@@ -556,8 +559,31 @@ void* DVDGetFSTLocation(void) {
 #define Is32KBAligned(x) (((u32)(x) & (32 * 1024 - 1)) == 0)
 
 BOOL DVDPrepareStreamAsync(DVDFileInfo* fileInfo, u32 length, u32 offset, DVDCallback callback) {
-    // NON-MATCHING
-    return 0;
+    u32 start;
+
+    start = fileInfo->startAddr + offset;
+
+    if (!Is32KBAligned(start)) {
+        OSPanic(__FILE__, 1193,
+                "DVDPrepareStreamAsync(): Specified start address (filestart(0x%x) + offset(0x%x)) is not 32KB aligned",
+                fileInfo->startAddr, offset);
+    }
+
+    if (length == 0)
+        length = fileInfo->length - offset;
+
+    if (!Is32KBAligned(length)) {
+        OSPanic(__FILE__, 1203, "DVDPrepareStreamAsync(): Specified length (0x%x) is not a multiple of 32768(32*1024)",
+                length);
+    }
+
+    if (!((offset < fileInfo->length) && (offset + length <= fileInfo->length))) {
+        OSPanic(__FILE__, 1211, "DVDPrepareStreamAsync(): The area specified (offset(0x%x), length(0x%x)) is out of the file",
+                offset, length);
+    }
+
+    fileInfo->callback = callback;
+    return DVDPrepareStreamAbsAsync(&(fileInfo->cb), length, fileInfo->startAddr + offset, cbForPrepareStreamAsync);
 }
 
 static void cbForPrepareStreamAsync(s32 result, DVDCommandBlock* block) {
@@ -573,8 +599,64 @@ static void cbForPrepareStreamAsync(s32 result, DVDCommandBlock* block) {
 }
 
 s32 DVDPrepareStream(DVDFileInfo* fileInfo, u32 length, u32 offset) {
-    // NON-MATCHING
-    return 0;
+    BOOL result;
+    DVDCommandBlock* block;
+    s32 state;
+    BOOL enabled;
+    s32 retVal;
+    u32 start;
+
+    start = fileInfo->startAddr + offset;
+
+    if (!Is32KBAligned(start)) {
+        OSPanic(__FILE__, 1270,
+                "DVDPrepareStream(): Specified start address (filestart(0x%x) + offset(0x%x)) is not 32KB aligned",
+                fileInfo->startAddr, offset);
+    }
+
+    if (length == 0)
+        length = fileInfo->length - offset;
+
+    if (!Is32KBAligned(length)) {
+        OSPanic(__FILE__, 1280, "DVDPrepareStream(): Specified length (0x%x) is not a multiple of 32768(32*1024)",
+                length);
+    }
+
+    if (!((offset < fileInfo->length) && (offset + length <= fileInfo->length))) {
+        OSPanic(__FILE__, 1288, "DVDPrepareStream(): The area specified (offset(0x%x), length(0x%x)) is out of the file",
+                offset, length);
+    }
+
+    block = &(fileInfo->cb);
+    result = DVDPrepareStreamAbsAsync(block, length, start, cbForPrepareStreamSync);
+
+    if (result == FALSE) {
+        return -1;
+    }
+
+    enabled = OSDisableInterrupts();
+
+    while (1) {
+        state = ((volatile DVDCommandBlock*)block)->state;
+
+        if (state == DVD_STATE_END) {
+            retVal = 0;
+            break;
+        }
+        if (state == DVD_STATE_FATAL_ERROR) {
+            retVal = DVD_RESULT_FATAL_ERROR;
+            break;
+        }
+        if (state == DVD_STATE_CANCELED) {
+            retVal = -3;
+            break;
+        }
+
+        OSSleepThread(&__DVDThreadQueue);
+    }
+
+    OSRestoreInterrupts(enabled);
+    return retVal;
 }
 
 static void cbForPrepareStreamSync(s32 result, DVDCommandBlock* block) {

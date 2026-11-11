@@ -33,12 +33,12 @@ Built on dtk-template. `python configure.py && ninja`; success means `build/GJCE
 
 | lib | source | compiler / flags | notes |
 |---|---|---|---|
-| dolphin SDK | dolsdk2004 and other decomps | MWCC GC/1.2.5n | April 2003 SDK; some files differ from 2004 |
-| lua | Lua 5.0 | ProDG 3.9.3 `-O3 -G8 -mps-float` | floats via `src/lua/luauser.h`; `math_sin`/`math_cos` and `asin`/`acos` call each other's libm function in the original |
+| dolphin SDK | dolsdk2004 and other decomps | MWCC GC/1.2.5n | April 2003 SDK; some files differ from 2004; all files matching |
+| lua | Lua 5.0 | ProDG 3.9.3 `-O3 -G8 -mps-float` | floats, `LUA_OPNAMES` and the allocator via `src/lua/luauser.h`; `l_realloc`/`l_free` are a game C++ file between lzio.c and lcode.c (`lua/unk_801AC9E4.cpp`, game flags); `math_sin`/`math_cos` and `asin`/`acos` call each other's libm function in the original |
 | sn | RE4 decomp (adonis-singh/re4 `src/lib`) | ProDG 3.9.3, per-group flags | SJ's libsn is a slightly different version than RE4's (see comments in each file) |
-| sn/fdlibm | newlib 1.8.2 libm | ProDG 3.9.3, **as C** | SN's copy sizes the static arrays; unused scalar consts are kept in `.sdata2` |
-| newlib | newlib 1.8.2 libc | ProDG 3.9.3 `-O2 -mstrict-align` against `include/prodg` | only files SN left unmodified match (not stdio's fopen/vfprintf, strtod, strerror) |
-| bink | RAD Bink | ProDG 3.5 | only `radcb.c` decompiled; ~275 names come from BFBB's symbol map |
+| sn/fdlibm | newlib 1.8.2 libm | ProDG 3.9.3, **as C** | SN's copy sizes the static arrays; unused scalar consts are kept in `.sdata2`; the only double functions linked are `fmod` and `ceil` (after `mbtowc_r.c`) |
+| newlib | newlib 1.8.2 libc, SN's changes via the RE4 decomp | ProDG 3.9.3 `-O2 -mstrict-align -DMB_CAPABLE -fno-common` against `include/prodg` | all files matching; SN's rewrites without `-mstrict-align` (see below) |
+| bink | RAD Bink, via the n100f decomp | ProDG 3.5 `-O2 -G0` | 13 of 16 files matching, the other three mostly; see "Bink" below and `src/bink/README.md` |
 | dlmalloc | Doug Lea's malloc 2.7.2 | ProDG 3.9.3 `-O3 -G8` | game-modified; changes marked "Samurai Jack" in the source |
 | STLport | STLport 4.5.3 headers (`include/stlport`) | with the game code | header-only; template copies live in each game file |
 
@@ -165,6 +165,10 @@ library. No other middleware is linked.
   names in symbols.txt. Its template copies get the fixup's name, `name$local` with `scope:local`:
   with the plain name, the unit's assembly would call its own copy instead of the first one. A
   `_GLOBAL_.I.*` listed in another unit's ctor table must stay global (dtk renames a local one).
+  dtk appends `_<address>` to any `scope:local` symbol that another unit references, so a target
+  name like `name_80171CFC` means the symbol is really global (or a template's first copy, whose
+  later copies then need `$local`, e.g. `unk_80155148.cpp`'s `search`/`rfind`). Static
+  initializer stubs are `_GLOBAL_.I/D.<first global>` as the draft names them, not `fn_XXXXXXXX`.
   Functions that C code calls (dlmalloc's MORECORE, the `extern "C"` heap wrappers) are
   `extern "C"` in their own file. Rebuild the `build/GJCE8P/src` objects after renaming.
 - STLport's string error paths are `puts(msg); abort()` (`__stl_throw_length_error` with
@@ -362,7 +366,8 @@ library. No other middleware is linked.
   outside `.text` and on duplicate labels; `prodg_cmp.py` then compares a stale `out.s`.
 - A function whose `asm()` ends in its own `blr` (the GQR setters, a `dcbz` loop in
   `unk_8016AD5C.cpp`) leaves the compiler's `blr` as a separate 4-byte dtk function; put a label
-  for it at the end of the asm. At `-O3` such setters get inlined, which duplicates the labels.
+  for it at the end of the asm, with `.type <label>, @function` and `.size <label>, 4` so objdiff
+  has an instruction to compare (unk_8016AD5C.cpp). At `-O3` such setters get inlined, which duplicates the labels.
   The original calls them out of line, and `unk_8016AD5C.cpp` is an `-O2` file.
 - A static array of objects whose element type has a destructor (even `{}`) gets a destroy loop and a
   `_GLOBAL_.D.*` (the clip planes in `unk_801697F4.cpp`); `Class_80191A44_Vec` has an element-destroy
@@ -380,6 +385,24 @@ library. No other middleware is linked.
 - Typical 2003-vs-2004 differences: build-date strings/macros, functions that only exist in 2004
   (check the DOL span before deleting: the next unit must start where the trimmed one ends), masks such
   as `&= 0x7F`, extra 2004 statements, and a different global order (which shifts `.sbss`).
+- Prefer the older SDK copies (marioparty4, tww, oot-gc) over tp's 2004 `libs/dolphin` when a
+  function differs: SJ's OSFatal has no EXI/retrace-callback resets (the EXI unlock loop is in
+  `Halt`), GXEndDisplayList checks the dirty state instead of calling GXFlush, the DVD file
+  functions have oot-gc's assert line numbers. The DVD asserts are `OSPanic`s even in release.
+- dvdfs.c calls newlib's `_tolower` (SN's libc), not `tolower`.
+- Unused statics still take `.sbss` space, and declaration order sets the layout (dvd.c has no
+  `MotorState`; GXFifo.c's `CPUFifo`/`GPFifo` are static and come first). Data splits of a
+  formerly stubbed file need checking once its strings exist (dvdfs/dvd `.data` boundary).
+- The AX compressor table and DSP microcode (`ax/AXComp.c`, `ax/DSPCode.c`) are extracted from
+  main.dol at build time like `LogoData`, declared as byte arrays (SJ's microcode is a different
+  build from the 2004 SDK's). OSFont.c follows marioparty4's `ReadROM`/`ReadFont`, and
+  `OSLoadFont` resets `SheetImage`.
+- objdiff pairs functions by name, so a NonMatching unit at 100% can still have its functions in
+  the wrong order: check the link (Matching) before trusting the score. Functions in reverse
+  source order mean `-inline deferred` (OdemuExi2/DebuggerDriver.c, as in sms/oot-gc/pikmin2).
+- Other decomps link with mwld, which dead-strips unreferenced functions, so their sources never
+  verified the standalone copies that SN's linker kept (DebuggerDriver.c's `DBGWriteMailbox`;
+  its register order needed a local in `DBGEXIDeselect`, unlike every other decomp's version).
 - The 2003 MWCC fails on paths longer than Windows' MAX_PATH; compile other projects' files from a
   short path (e.g. a `subst` drive letter).
 
@@ -387,16 +410,80 @@ library. No other middleware is linked.
 
 These break the build (SHA1 mismatch or dtk errors) without an obvious message:
 
-- Split ends must be 4-byte aligned, with exact symbol sizes and a label at each unit's end.
+- `.text` split ends must be 4-byte aligned, with exact symbol sizes and a label at each unit's
+  end. Data split ends can be unaligned (dvdfs.c's `.data` ends at `802C6797`).
+- For a Matching C unit, the data splits and symbols must match the object exactly for objdiff's
+  data score (it counts a section only if it matches 100%): no alignment padding inside the
+  range, and symbols.txt entries with the object's names and sizes (string literals can stay
+  `lbl_` names). dtk accepts the padding gap before an aligned split; when the gap is larger than
+  8 bytes, give the next split the alignment (`align:32`, AXComp.c's `.data`, OSRtc.c's `.bss`),
+  otherwise dtk makes an `auto_` unit of it.
 - Weak data symbols must be `scope:local` in symbols.txt.
-- `lbl_802B2150` (a binary blob) must stay `noreloc`.
+- `LogoData` (Bink's logo movie, a binary blob) must stay `noreloc`.
 
-## Bink names
+Bytes no split claims become `auto_NN_<addr>_<section>` units. Data a unit references but its split
+misses belongs to that unit (GXFifo.c's `.sbss`, OSFatal.c's `.bss`). Data-only files have no
+`.text` to anchor them (lua/lopcodes.c, ax/AXComp.c, ax/DSPCode.c). Padding before an asm-only unit
+goes inside its range, so the asm reproduces it.
 
-The BFBB decomp's Bink sources (including the `duplotron` branch) are mostly empty stubs and not a
-usable reference. The ~275 names come from BFBB's symbol map (GQPE78), aligned against this DOL by
-function-size sequence; SJ's Bink is a slightly different version (its sound module and the binkngc
-helpers sit elsewhere).
+What stays: the `-1` header and zero terminator of `__CTOR_LIST__`, and `__DTOR_LIST__`. These
+are linker output. Every file with a static initializer owns its ctor slot; a file with both
+owns only the ctor slot (see the fixup notes above). Also staying: the commons, the uninitialized
+globals at the end of `.bss`/`.sbss` (`errno`, STLport's `_S_lock`, the GX state globals). dtk's
+`common` split attribute emits `.comm`, which mwld allocates outside small data, so their sda21
+references fail to link. After adding a unit's `.ctorsdtors` range, delete its object: the
+fixup's decision is made at compile time.
+
+## Bink
+
+The sources come from the Night of 100 Frights decomp (mitsevox/n100f), adapted to SJ's 
+slightly newer Bink build; `src/bink/README.md` lists the provenance, every change and 
+the FFT/IJG notices. The BFBB decomp's Bink sources are mostly empty stubs and its 
+headers are RAD's own: don't use them. Notes:
+
+- SJ's Bink is built with `-G0`: every global is reached with `lis`/`addi`, and RAD's 8-byte
+  alignment objects (`zigzagalign` etc., zeros) sit in `.rodata` next to their tables, which
+  shows the declaration order and alignment that n100f's build (with `.sdata2`) can't.
+- The names first came from BFBB's symbol map, aligned by function-size sequence, and were off by
+  one in places: `binkread.c`'s small setters and most of `yuv.cpp`'s converters (renamed from
+  n100f's source order). n100f's macro order is authoritative.
+- `LogoData` is extracted from main.dol at build time (`extract` in config.yml, included as
+  `bink/LogoData.inc` from `build/GJCE8P/include`), so its bytes stay out of the repository.
+- ProDG can't use `include/dolphin`; the SDK declarations are in `src/bink/ngcsdk.h`.
+- The sound backend (`bink/ngcsnd.c`) is a different design from n100f's (main-memory ring
+  streamed to ARAM, three Unlock variants); it was written from the DOL. The ARAM allocator pair
+  comes from the game through `BinkSetSoundSystem(BinkOpenNGCSound, &pair)`
+  (`elem/mud/gamecube/unk_8014FA34.cpp`).
+
+## newlib (SN's libc)
+
+- SN's libc is newlib 1.8.2 with changes. The file boundaries follow newlib's archive order
+  (`Makefile.am`, mostly alphabetical per directory) in the order the linker pulled the files in.
+  A second run (setjmp, vfprintf, strtol, locale, reent, envlock, mbtowc_r) comes after string/.
+- The RE4 decomp (adonis-singh/re4, `game/*.cpp` units) has SN's names for the files and
+  functions newlib doesn't have: `sn_malloc` (stubs that panic "An external call has been made to
+  'malloc'"), `strtod2`, `vfiprintf`, `math_support` (`sn_floor`/`sn_fmod`/`sn_log`/`sn_log10`),
+  `fopen` (`snstd`, `_sn_sinit`, `_cleanup_r`, `_sn_iobf`), `fread`'s `memcpyalpha` and
+  vfprintf's `fftoa`/`itoa`/`strround`. These files are in `newlib/libc/sn/`. SJ's version has
+  a few extra functions (vfprintf.c's `fn_801BAD08`, `vfiprintf`'s wrapper).
+- Every newlib file matches. The sources are stock 1.8.2 where SN didn't change a file; RE4's
+  reconstructions (`src/game/*.c` there, matching for RE4 too) for fread, refill, ungetc,
+  makebuf, strtod2, math_support, vfprintf and parts of fopen; and edits marked
+  "Samurai Jack:" for the rest. SN's changes: no buffer frees (fclose, fseek, wsetup), no
+  vsprintf_r/vsnprintf_r, vsnprintf returns -1 when the output didn't fit, abort only calls
+  `_exit`, the heap goes through `_register_malloc` (sn_malloc, strdup's `_strdup_r`), strerror
+  has no socket errors, fopen.c combines findfp.c with a 10-FILE pool and `_sn_IO_buf`.
+- Flags: `cflags_newlib` (`-O2 -mstrict-align -DMB_CAPABLE -fno-common`; MB_CAPABLE for locale
+  and mbtowc_r's JIS tables). SN's rewritten files fopen, fputs, fwrite, vfprintf and vfiprintf
+  were built without `-mstrict-align` (word struct copies instead of byte copies), while
+  printf.c and getenv_r.c need it. `CHECK_INIT` calls `_sn_sinit` without a prototype
+  (`stdio/local.h`; the call gets a `crclr`).
+- SN's linker kept every object it pulled in: objects nothing calls need `force_active`
+  (vsprintf, sn_buf). Unused `static const` scalars still end up in `.sdata2`, which is how
+  math_support's constants show SN's file layout (an extra infinity, shared two54/zero).
+- `errno` is a common symbol at the end of `.sbss`, not in errno.c's split.
+- Game code calls `vsnprintf`, `strdup` and `ceil` by name. ProDG's `<stdio.h>` (`size_t` is
+  `unsigned int`) comes in through STLport's `<new>` in some files but not others.
 
 ## GCC 2.95 matching notes
 

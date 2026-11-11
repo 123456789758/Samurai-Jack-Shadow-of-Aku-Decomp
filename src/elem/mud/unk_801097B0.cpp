@@ -14,7 +14,8 @@ class Class_8006CAE0;  // a sound
 Class_8006CAE0* fn_8006CAE0(const char* name, int a);
 void fn_801451FC(Class_8006CAE0* sound, int a, int b, const Vec& pos);
 void fn_801537D8(float a, float b, float c);
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);  // finds a resource
+class Class_8013EA5C;
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
 
 static int fn_80109890(lua_State* L);
 static int fn_801098F8(lua_State* L);
@@ -45,7 +46,7 @@ static int fn_801098F8(lua_State* L)
     return 0;
 }
 
-void* fn_8010996C(const char* name, int a)
+void* fn_8010996C(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'wave', a);
 }

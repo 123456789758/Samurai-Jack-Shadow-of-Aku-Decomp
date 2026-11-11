@@ -5,7 +5,6 @@
 // CLAUDE.md).
 #include <stdarg.h>
 
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
 
 template <int N>
 class Class_8008D2AC {
@@ -15,7 +14,7 @@ public:
     {
         va_list args;
         va_start(args, fmt);
-        fn_801B8818(unk0, N, fmt, args);
+        vsnprintf(unk0, N, fmt, args);
         unk0[N - 1] = 0;
     }
 

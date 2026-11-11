@@ -13,6 +13,24 @@ mw_comment_version: 11
 # kept everything. One symbol of each such object is listed here.
 force_active:
 - fn_80182020__14Class_80182020  # elem/bent/circular.cpp: its callers' asserts are compiled out
+- fn_801B4094  # sn/unk_801B4094.c: an empty function nothing calls
+# newlib files nothing calls (SN's linker kept every object of libc.a it pulled in)
+- vsprintf
+- sn_buf  # newlib/libc/sn/sn_buf.c (data only)
+
+# Binary data that source includes at build time, extracted from main.dol so the bytes stay out
+# of the repository: Bink's logo movie (src/bink/binkread.c), the AX compressor table and DSP
+# microcode (src/dolphin/ax/AXComp.c, DSPCode.c).
+extract:
+- symbol: LogoData
+  header: bink/LogoData.inc
+  header_type: raw
+- symbol: __AXCompressorTable
+  header: dolphin/ax/AXCompressorTable.inc
+  header_type: raw
+- symbol: axDspSlave
+  header: dolphin/ax/axDspSlave.inc
+  header_type: raw
 
 # Custom linker script: SN's linker aligned the stack differently (see the template).
 ldscript_template: config/GJCE8P/ldscript.tpl

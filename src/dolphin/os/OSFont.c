@@ -385,24 +385,19 @@ unsigned short OSGetFontEncode(void)
  * @note Address: 0x800EE100
  * @note Size: 0x8C
  */
-static void ReadROM(void* string, int len, int offset)
+static void ReadROM(void* buf, int length, int offset)
 {
-	int inc;
-	while (len > 0) {
-		if (len <= 0x100) {
-			inc = len;
-		} else {
-			inc = 0x100;
-		}
+	int len;
+	while (length > 0) {
+		len = (length <= 0x100) ? length : 0x100;
+		length -= len;
 
-		len -= inc;
-
-		while (!__OSReadROM(string, inc, offset)) {
+		while (!__OSReadROM(buf, len, offset)) {
 			;
 		}
 
-		offset += inc;
-		(u8*)string += inc;
+		offset += len;
+		(u8*)buf += len;
 	}
 }
 
@@ -410,10 +405,8 @@ static void ReadROM(void* string, int len, int offset)
  * @note Address: N/A
  * @note Size: 0x16C
  */
-static u32 ReadFont(void* img, u16 encode, void* fontInfo)
+static u32 ReadFont(void* img)
 {
-	// NON-MATCHING: register allocation differs. The body is kept rather than
-	// stubbed because OSInitFont (which matches) inlines it.
 	if (OSGetFontEncode() == OS_FONT_ENCODE_SJIS) {
 		ReadROM(img, OS_FONT_ROM_SIZE_SJIS, 0x1AFF00);
 	} else {
@@ -429,13 +422,14 @@ static u32 ReadFont(void* img, u16 encode, void* fontInfo)
  */
 u32 OSLoadFont(OSFontHeader* fontInfo, void* temp)
 {
-	// NON-MATCHING: does not match yet. The body is kept rather than stubbed
-	// because OSInitFont (which matches) inlines it.
 	u8* image;
 	u8* ptr;
 	int fontCodeT, sheet, numChars, row, column, x, y;
 
-	u32 fontSize = ReadFont(temp, OS_FONT_ENCODE_SJIS, NULL);
+	u32 fontSize;
+
+	SheetImage = NULL;
+	fontSize = ReadFont(temp);
 	if (fontSize) {
 		Decode(temp, (void*)fontInfo);
 		FontData     = fontInfo;
@@ -477,8 +471,69 @@ u32 OSLoadFont(OSFontHeader* fontInfo, void* temp)
  * @note Size: 0x3B0
  */
 char* OSGetFontTexel(const char* string, void* image, s32 pos, s32 stride, s32* width) {
-    // NON-MATCHING
-    return 0;
+    u16 code;
+    u8* src;
+    u8* dst;
+    int fontCode;
+    int sheet;
+    int numChars;
+    int row;
+    int column;
+    int x;
+    int y;
+    int offsetSrc;
+    int offsetDst;
+    u8* colorIndex;
+    u8* imageSrc;
+
+    code = (u8)string[0];
+    if (code == '\0') {
+        return (char*)string;
+    }
+
+    string++;
+    if (OSGetFontEncode() == OS_FONT_ENCODE_SJIS) {
+        if (IsSjisLeadByte(code) && string[0]) {
+            code = ((code << 8) | (u8)*string++);
+        }
+    }
+    colorIndex = &FontData->c0;
+
+    fontCode = GetFontCode(code);
+
+    sheet = fontCode / CharsInSheet;
+    numChars = fontCode - (sheet * CharsInSheet);
+    row = numChars / FontData->sheetColumn;
+    column = (numChars - (row * FontData->sheetColumn));
+    row *= FontData->cellHeight;
+    column *= FontData->cellWidth;
+    imageSrc = (u8*)FontData + FontData->sheetImage;
+    imageSrc += (sheet * FontData->sheetSize) / 2;
+
+    for (y = 0; y < FontData->cellHeight; y++) {
+        for (x = 0; x < FontData->cellWidth; x++) {
+            src = imageSrc + (((FontData->sheetWidth / 8) * 32) / 2) * ((row + y) / 8);
+            src += ((column + x) / 8) * 16;
+            src += ((row + y) % 8) * 2;
+            src += ((column + x) % 8) / 4;
+
+            offsetSrc = (column + x) % 4;
+
+            dst = (u8*)image + ((y / 8) * (((stride * 4) / 8) * 32));
+            dst += (((pos + x) / 8) * 32);
+            dst += ((y % 8) * 4);
+            dst += ((pos + x) % 8) / 2;
+
+            offsetDst = (pos + x) % 2;
+
+            *dst |= colorIndex[*src >> (6 - (offsetSrc * 2)) & 3] & ((offsetDst != 0) ? 0x0F : 0xF0);
+        }
+    }
+    if (width != 0) {
+        *width = WidthTable[fontCode];
+    }
+
+    return (char*)string;
 }
 
 static void ExpandFontSheet(u8* source, u8* dest)

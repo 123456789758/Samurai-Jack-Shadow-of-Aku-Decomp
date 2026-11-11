@@ -29,12 +29,12 @@ Decompiled so far:
 
 | Library | Source | Status |
 |---|---|---|
-| Dolphin SDK | Nintendo, built with MWCC | most files matching; a few `NonMatching` |
-| Lua 5.0 | [lua.org](https://www.lua.org) | 22 of 24 files matching |
+| Dolphin SDK | Nintendo, built with MWCC | matching |
+| Lua 5.0 | [lua.org](https://www.lua.org) | 24 of 25 files matching, plus the game's allocator |
 | SN ProDG runtime (libsn, libgcc2, libm) | via the [Resident Evil 4 decomp](https://github.com/adonis-singh/re4) | matching |
-| newlib 1.8.2 libc | [sourceware.org](https://sourceware.org/newlib/) | the files SN left unmodified |
+| newlib 1.8.2 libc | [sourceware.org](https://sourceware.org/newlib/), SN's own files and changes via the [Resident Evil 4 decomp](https://github.com/adonis-singh/re4) | matching, with SN's changes |
 | Doug Lea's malloc 2.7.2 | [gee.cs.oswego.edu](https://gee.cs.oswego.edu/dl/html/malloc.html) | matching, with the game's changes |
-| Bink (RAD Game Tools) | names via the [BFBB decomp](https://github.com/bfbbdecomp/bfbb) (https://github.com/joeyballentine/bfbb/tree/duplotron) | `radcb.c` matching; the rest is named only |
+| Bink (RAD Game Tools) | the [Night of 100 Frights decomp](https://github.com/mitsevox/n100f), names via the [BFBB decomp](https://github.com/bfbbdecomp/bfbb) (https://github.com/joeyballentine/bfbb/tree/duplotron) ([`src/bink/README.md`](src/bink/README.md)) | 13 of 16 files matching; `binkread.c`, `yuv.cpp` and the sound backend mostly |
 
 The game code itself (`c:/ad/jack/src/...` in the original build, C++ with STLport 4.5) is split into
 196 detected files. Matched so far, in the engine's `elem/bent`: `timer.cpp`, `circular.cpp`,

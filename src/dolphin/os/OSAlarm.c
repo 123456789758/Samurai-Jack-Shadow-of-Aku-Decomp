@@ -21,8 +21,17 @@ static OSAlarmQueue AlarmQueue;
     if (!(cond)) { OSReport("OSCheckAlarmQueue: Failed " #cond " in %d", line); return 0; }
 
 BOOL OSCheckAlarmQueue(void) {
-    // NON-MATCHING
-    return 0;
+    OSAlarm* alarm;
+
+    ASSERTREPORT(134, AlarmQueue.head == NULL && AlarmQueue.tail == NULL || AlarmQueue.head != NULL && AlarmQueue.tail != NULL);
+    ASSERTREPORT(135, AlarmQueue.head == NULL || AlarmQueue.head->prev == NULL);
+    ASSERTREPORT(136, AlarmQueue.tail == NULL || AlarmQueue.tail->next == NULL);
+
+    for(alarm = AlarmQueue.head; alarm; alarm = alarm->next) {
+        ASSERTREPORT(139, alarm->next == NULL || alarm->next->prev == alarm);
+        ASSERTREPORT(140, alarm->next != NULL || AlarmQueue.tail == alarm);
+    }
+    return TRUE;
 }
 
 static void SetTimer(OSAlarm* alarm) {

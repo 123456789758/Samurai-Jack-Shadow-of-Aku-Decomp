@@ -19,7 +19,6 @@ ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
 ELEM_RESTYPE('font', 1, 0x20);
 
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
 extern "C" int strcasecmp(const char* a, const char* b);
 
 struct Struct_80078F5C {
@@ -408,7 +407,7 @@ Class_8010DED8* Class_8010DED8::fn_8010A908(const char* fmt, ...)
     va_start(args, fmt);
     char buf[100];
     buf[0] = 0;
-    fn_801B8818(buf, sizeof(buf), fmt, args);
+    vsnprintf(buf, sizeof(buf), fmt, args);
     Class_8010DED8* it = new Class_8010DED8(buf);
     fn_8010A660(it);
     return it;
@@ -418,7 +417,7 @@ Class_8010DED8* Class_8010DED8::fn_8010AA38(const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    fn_801B8818(unk20, sizeof(unk20), fmt, args);
+    vsnprintf(unk20, sizeof(unk20), fmt, args);
     return this;
 }
 

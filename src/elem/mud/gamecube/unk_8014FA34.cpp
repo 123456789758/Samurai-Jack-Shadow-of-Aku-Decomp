@@ -34,8 +34,8 @@ void DCStoreRange(void* p, unsigned long n);
 void VISetNextFrameBuffer(void* fb);
 void VIFlush();
 void OSReport(const char* msg, ...);
-int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
-int fn_801C3128();
+int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
+int BinkOpenNGCSound();  // takes the ARAM allocator pair passed to BinkSetSoundSystem
 }
 
 // The frame buffers
@@ -158,7 +158,7 @@ int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name)
     lbl_803BF1D4 = ctx->unk10;
     RADSetMemory(fn_8014FD78, fn_8014FE0C);
     Struct_8014FBB8_Sound s = lbl_8023D1EC;
-    BinkSetSoundSystem((void*)fn_801C3128, &s);
+    BinkSetSoundSystem((void*)BinkOpenNGCSound, &s);
     char path[0x104];
     path[0] = 0;
     fn_8004E8B8(path, "%s.bik", name);
@@ -254,7 +254,7 @@ static void fn_8014FEF0(char* buf, const char* fmt, ...)
     // NON-MATCHING: it follows the static initializer in the original
     va_list args;
     va_start(args, fmt);
-    fn_801B8818(buf, 0x104, fmt, args);
+    vsnprintf(buf, 0x104, fmt, args);
     buf[0x103] = 0;
 }
 

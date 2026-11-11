@@ -9,7 +9,7 @@
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('font', 1, 0x20);
 
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
+extern "C" int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
 
 struct Struct_801564CC {
     Class_800FFE88* unk0;  // font
@@ -96,12 +96,12 @@ void fn_8015677C(Struct_801564CC& c, const char* fmt, ...)
     va_start(args, fmt);
     va_start(args2, fmt);
     char buf[256];
-    if (fn_801B8818(buf, sizeof(buf), fmt, args) < 0) {
+    if (vsnprintf(buf, sizeof(buf), fmt, args) < 0) {
         char* p;
         unsigned long size = 0x200;
         for (;;) {
             p = new char[size];
-            if (fn_801B8818(p, size, fmt, args2) >= 0) {
+            if (vsnprintf(p, size, fmt, args2) >= 0) {
                 break;
             }
             size *= 2;

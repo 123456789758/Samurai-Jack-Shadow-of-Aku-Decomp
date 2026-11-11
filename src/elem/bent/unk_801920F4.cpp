@@ -7,7 +7,6 @@
 #include <ctype.h>
 #include <string>
 
-extern "C" int fn_801B8818(char* buf, unsigned long size, const char* fmt, va_list args);  // vsnprintf
 
 void fn_8019229C(std::string& s, const char* fmt, va_list args);
 
@@ -31,12 +30,12 @@ void fn_80192208(std::string& s, const char* fmt, ...)
 void fn_8019229C(std::string& s, const char* fmt, va_list args)
 {
     char buf[0x800];
-    if (fn_801B8818(buf, sizeof(buf), fmt, args) < 0) {
+    if (vsnprintf(buf, sizeof(buf), fmt, args) < 0) {
         int size = 0x1000;
         char* p;
         for (;;) {
             p = new char[size];
-            if (fn_801B8818(p, size, fmt, args) >= 0) {
+            if (vsnprintf(p, size, fmt, args) >= 0) {
                 break;
             }
             size += size;
