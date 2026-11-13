@@ -10,6 +10,7 @@
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_8008D2AC.h"
 #include "elem/mud/unk_8010A5D0.h"
+#include "elem/unk_80147104.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -38,30 +39,6 @@ public:
 
     char unk90[0xA8];
     Struct_8012EB44* unk138;  // channels
-};
-
-typedef void (*Func_80147104)(void* data);
-
-struct Struct_80147104_Name {
-    char unk0[0x40];
-};
-
-struct Struct_80147104_Name2 {
-    char unk0[0x40];
-};
-
-// What the tool works on
-struct Struct_80147104 {
-    Struct_80147104(Class_8012FCD0* model);
-
-    Class_8012FCD0* unk0;
-    Func_80147104 unk4;  // called when something changed
-    void* unk8;
-    std::map<int, Struct_80147104_Name> unkC;    // models by id
-    std::map<int, Struct_80147104_Name2> unk1C;  // attachment points
-    int unk2C;          // the attachment model, or -1
-    char unk30[0x40];   // the attachment point
-    std::set<int> unk70;  // the channels that are targets
 };
 
 Struct_80147104::Struct_80147104(Class_8012FCD0* model)

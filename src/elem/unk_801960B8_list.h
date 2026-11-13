@@ -15,6 +15,11 @@ public:
 template <class T>
 class Class_801960B8_Ref : public Class_801960B8_Child {
 public:
+    Class_801960B8_Ref()
+    {
+        unk0 = 0;
+        unk4 = 0;
+    }
     Class_801960B8_Ref(Class_801960B8* list)
     {
         if (list) {
@@ -53,6 +58,18 @@ public:
             unk4 = 0;
             unk0 = 0;
         }
+    }
+    void fn_801960B8_inline4()  // refers to nothing
+    {
+        if (unk0) {
+            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+            while (*link != this) {
+                link = &(*link)->unk4;
+            }
+            *link = unk4;
+        }
+        unk4 = 0;
+        unk0 = 0;
     }
     T* fn_801960B8_inline2() const { return static_cast<T*>(unk0); }
     T* operator->() const { return static_cast<T*>(unk0); }

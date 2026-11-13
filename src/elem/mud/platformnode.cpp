@@ -22,7 +22,7 @@ typedef std::map<const void*, void*> Map_80129BB0;
 
 unsigned long fn_800FF15C(const char* s);  // a mask from names
 const void* fn_80140264(const Map_80129BB0& remap, const void* p);
-void* fn_800625BC(const void* p, int a);
+void* fn_800625BC(const char* name, Class_8013EA5C* a);
 int fn_8015A568(const Struct_8012988C* e);
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* set);
 

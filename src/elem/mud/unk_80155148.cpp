@@ -38,7 +38,8 @@ public:
     char unk0[0x1B4];
 };
 
-void* fn_800BF22C(const char* name, int a);
+class Class_8013EA5C;
+void* fn_800BF22C(const char* name, Class_8013EA5C* a);  // a 'body' resource (jackmain/unk_800A4E94.cpp)
 void* fn_8005AB8C(const char* name, int a);
 void fn_8016A9DC(const Mat& m, int a);
 void* fn_80143410(Class_80142760* sim, const unsigned short* cell);
@@ -71,7 +72,7 @@ Class_80155148::Class_80155148() : unk128(lbl_8038AE7C), unk168(0)
 {
     // NON-MATCHING: first draft
     fn_80191558_inline6();
-    Class_80133938::unk78 = 5;
+    Class_80133938::unk78_r = 5;
 }
 
 void Class_80155148::fn_80155254()

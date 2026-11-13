@@ -320,7 +320,7 @@ Class_8012FCD0::Class_8012FCD0() : unk128(lbl_803C020C->scheduler), unk138(0), u
 {
     // NON-MATCHING: first draft
     fn_80191558_inline6();
-    Class_80133938::unk78 = 5;
+    Class_80133938::unk78_r = 5;
 }
 
 Class_8012FCD0::~Class_8012FCD0()

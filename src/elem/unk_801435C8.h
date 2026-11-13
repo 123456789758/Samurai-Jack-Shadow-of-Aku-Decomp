@@ -6,7 +6,7 @@
 #include "elem/bent/unk_80194800.h"
 
 struct Struct_801500D4_Data;
-class Class_800F0518;
+class Class_800F04A4;
 
 // The envelope: fade in, attack, sustain level, fade out
 struct Struct_801452DC {
@@ -48,9 +48,9 @@ public:
 };
 
 // flags: bits 0-3 the volume control, 0x10 looped, 0x20 3D
-Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c);
-Class_801452A8* fn_80145170(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c, const Vec& p);
-int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c, const Vec& p);
+Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c);
+Class_801452A8* fn_80145170(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p);
+int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p);
 void fn_801436D0();  // stops all sounds
 void fn_80143778();  // pauses all sounds
 void fn_801437F8();  // resumes all sounds

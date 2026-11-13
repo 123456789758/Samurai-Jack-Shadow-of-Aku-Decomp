@@ -8,20 +8,7 @@
 
 extern "C" long long OSGetTime();
 
-// A volume control (game/)
-class Class_800F05D8 {
-public:
-    Class_800F05D8(void* handle);  // fn_800F05D8
-    ~Class_800F05D8();             // fn_800F05F4
-    void fn_800F06C8(float v);
-    float fn_800F0728();
-
-    char unk0[0xC];
-};
-
-void* fn_800F03EC(int a);
-void* fn_800F0344();
-int fn_800F05D0(void* handle);  // playing
+#include "game/unk_800F0344.h"  // the sound buses and their volume controls
 float fn_80193504(const long long* t);  // seconds since t
 
 class Class_80153AC8 : public Class_80191558 {
@@ -48,7 +35,7 @@ public:
     float unk18;  // attenuation
     float unk1C;  // activate rate
     float unk20;  // deactivate rate
-    void* unk24;
+    Class_800F04A4* unk24;  // the bus it watches
     Class_800F05D8 unk28;
     Class_800F05D8 unk34;
     long long unk40;  // the last update
@@ -59,7 +46,7 @@ static Class_80153AC8 lbl_80378FA8;
 void Class_80153AC8::fn_801916B8()
 {
     // NON-MATCHING: first draft
-    float target = fn_800F05D0(unk24) ? unk18 : 0.0f;
+    float target = unk24->fn_800F05D0() ? unk18 : 0.0f;
     float v = unk28.fn_800F0728();
     float dt = fn_80193504(&unk40);
     unk40 = OSGetTime();

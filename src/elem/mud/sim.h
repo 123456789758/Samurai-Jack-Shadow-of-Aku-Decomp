@@ -11,9 +11,15 @@ class Class_800F67EC;   // camera stack
 class Class_800FE7E4;   // fader
 class Class_80156C58;   // effect graph
 
+// The overlays by name (jackmain/unk_800D46E4.h implements it; its vtable and these inline copies
+// are emitted there)
 class Class_80142760_E4 {
 public:
-    virtual ~Class_80142760_E4();
+    virtual ~Class_80142760_E4() {}
+    virtual void fn_800D60F0(const char* name) {}  // starts one
+    virtual void fn_800D60F4(const char* name) {}  // stops one
+    virtual int fn_800D60F8() { return 0; }
+    virtual int fn_800D6100() { return 0; }
 };
 
 struct Struct_801431E0 {

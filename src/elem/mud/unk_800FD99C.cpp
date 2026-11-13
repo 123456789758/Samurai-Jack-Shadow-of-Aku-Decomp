@@ -24,11 +24,11 @@ int Class_800FDA70::fn_800FDA78()
     return 0;
 }
 
-void Class_800FDA70::fn_800FDA80()
+void Class_800FDA70::fn_800FDA80(Class_80133938* r)
 {
 }
 
-void Class_800FDA70::fn_800FDA84()
+void Class_800FDA70::fn_800FDA84(Class_80133938* r)
 {
 }
 

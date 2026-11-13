@@ -6,6 +6,7 @@
 #include <math.h>
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_8014B978.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -20,15 +21,9 @@ void fn_80169DC8(const Quat& q, const Vec& p);  // the camera
 void fn_8016A9DC(const Mat& m, int a);  // the model matrix
 void fn_801952B0(Mat& m, const Vec& t);  // a translation
 void fn_80195368(Mat& m, const Vec& s);  // scales it
-void* fn_800625E8(const char* name, int a);  // a font
+void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
 void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* a);
 
-struct Struct_8014BD20 {
-    float unk0;
-    float unk4;
-};
-
-Struct_8014BD20 fn_8014BD20();
 
 void fn_8014B978()
 {
@@ -99,10 +94,7 @@ Struct_8014BD20 fn_8014BD20()
     // NON-MATCHING: first draft
     int x, y, w, h;
     fn_801692D0(&x, &y, &w, &h);
-    Struct_8014BD20 s;
-    s.unk0 = w;
-    s.unk4 = h;
-    return s;
+    return Struct_8014BD20(w, h);
 }
 
 static int lbl_803BF1A0 = 0;

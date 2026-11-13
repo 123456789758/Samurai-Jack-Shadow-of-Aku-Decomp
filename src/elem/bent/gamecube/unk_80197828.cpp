@@ -11,7 +11,7 @@ extern "C" void AIInit(unsigned char* stack);
 extern "C" void VIWaitForRetrace(void);
 
 
-void fn_80197828()
+void fn_80197828(int* argc, char*** argv)  // main()'s arguments, unused
 {
     if (snIsSNTDEV()) {
         PCinit();

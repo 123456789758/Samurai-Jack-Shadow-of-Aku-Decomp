@@ -12,16 +12,15 @@
 #include "elem/bent/unk_80190F58.h"
 #include "elem/bent/unk_80180B00.h"
 #include "elem/bent/debug.h"
+#include "elem/mud/resourcemanager.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
 ELEM_RESTYPE('indx', 4, 8);
 
-void fn_80191BC0(char* dst, const char* src, unsigned long n);  // strlcpy
 int fn_801976B0();
 void fn_80197864();
 void* fn_8016F43C(void* index, const char* name);
-void fn_8013C060();  // packs the default pool
 extern Class_8018D108* lbl_803BF118;  // the default pool
 extern void (*lbl_803C01CC)();
 
@@ -38,31 +37,6 @@ public:
 };
 
 Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Class_8018D108* pool);
-
-// A file name
-class Class_8013E05C_Name {
-public:
-    Class_8013E05C_Name(const char* s)
-    {
-        if (!s) {
-            unk0[0] = 0;
-        } else {
-            fn_80191BC0(unk0, s, sizeof(unk0));
-        }
-    }
-    Class_8013E05C_Name(const Class_8013E05C_Name& o) { fn_80191BC0(unk0, o.unk0, sizeof(unk0)); }
-
-    char unk0[0x104];
-};
-
-struct Struct_8013E05C_Less {
-    bool operator()(const Class_8013E05C_Name& a, const Class_8013E05C_Name& b) const
-    {
-        return strcmp(a.unk0, b.unk0) < 0;
-    }
-};
-
-typedef std::set<Class_8013E05C_Name, Struct_8013E05C_Less> Set_8035C6C0;
 
 // A file of a set
 struct Struct_8013C620 {

@@ -27,7 +27,8 @@ struct Struct_803C020C {
 extern Struct_803C020C* lbl_803C020C;
 
 void fn_801451FC(void* sound, int a, int b, const Vec& pos);
-void* fn_8006CAE0(const char* name, int a);
+class Class_8013EA5C;
+void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void* fn_8000E418(const char* name, int a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 int fn_80111634(Class_8011127C* g);

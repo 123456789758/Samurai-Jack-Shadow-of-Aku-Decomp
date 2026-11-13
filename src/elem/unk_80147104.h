@@ -1,0 +1,33 @@
+#ifndef ELEM_UNK_80147104_H
+#define ELEM_UNK_80147104_H
+// What the "Super-Deluxe Character Preview Tool" (elem/unk_80147104.cpp) works on. All names are
+// placeholders (see CLAUDE.md).
+#include <map>
+#include <set>
+
+class Class_8012FCD0;  // an animated model (elem/mud/unk_8012E958.cpp)
+
+typedef void (*Func_80147104)(void* data);
+
+struct Struct_80147104_Name {
+    char unk0[0x40];
+};
+
+struct Struct_80147104_Name2 {
+    char unk0[0x40];
+};
+
+struct Struct_80147104 {
+    Struct_80147104(Class_8012FCD0* model);
+
+    Class_8012FCD0* unk0;
+    Func_80147104 unk4;  // called when something changed
+    void* unk8;
+    std::map<int, Struct_80147104_Name> unkC;    // models by id
+    std::map<int, Struct_80147104_Name2> unk1C;  // attachment points
+    int unk2C;          // the attachment model, or -1
+    char unk30[0x40];   // the attachment point
+    std::set<int> unk70;  // the channels that are targets
+};
+
+#endif

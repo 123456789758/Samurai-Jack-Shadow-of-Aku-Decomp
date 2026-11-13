@@ -1,0 +1,166 @@
+#line 2 "c:/ad/jack/src/jackmain/unk_80099B2C.cpp"
+// The mover: sweeps a character's capsule through the world, sliding along what it hits, and
+// the surface tests by material name. All names are placeholders (see CLAUDE.md).
+#include <new>
+#include <string.h>
+#include "elem/mud/sim.h"
+#include "elem/twig/restype.h"
+#include "elem/unk_nodealloc.h"
+#include "jackmain/vecops.h"
+#include "jackmain/unk_80099B2C.h"
+
+ELEM_RESTYPE('surf', 0x21, 0x80);
+ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE('tern', 6, 0x20);
+
+extern "C" int strcasecmp(const char* a, const char* b);
+
+float lbl_803BEA14 = 0.001f;  // the most it pushes out of what it is in, per frame
+float lbl_803BEA18 = 0.01f;  // how fast it leaves a surface it moves into
+
+// How much it bounces off the n-th surface it hits in a frame
+float lbl_8026D898[7] = {0.0f, 0.25f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f};
+int lbl_8026D8B4[64] = {0};
+
+void Struct_80099B2C::fn_80099B2C()
+{
+    // NON-MATCHING: first draft (the original's loop has the sweep at the bottom, a rotated loop,
+    // and the seventh-hit case comes first in its body)
+    float ratio = 1.0f;
+    if (unk4 != 0.0f) {
+        ratio = unk8 / unk4;
+    }
+    unk168 = 0;
+    unsigned long mask = 0x10;
+    unk64 = unk1C;
+    float t = unkC;
+    Vec from = unk10;
+    Vec to = from + unk64 * t;
+    if (unk34) {
+        mask = 0x2010;
+    }
+    int sliding = 0;
+    int tries = 0;
+    int n = 0;
+    Vec slide;
+    for (;;) {
+        Struct_80149624_Hit hit;
+        if (!fn_80149624(t, unk4, unk8, (Class_8017D3F8*)lbl_803C020C->things, unk0, from, to, mask, &hit)) {
+            break;
+        }
+        unk168 = 1;
+        int solid = (hit.unk3C->unk88 >> 29) & 1;
+        t *= 1.0f - hit.unk18;
+        if (n == 0 || (solid && (!sliding || unk84[0].unkC.unk8 < hit.unkC.unk8))) {
+            unk84[0] = hit;
+        }
+        if (n == 0 || (solid && (!sliding || fabsf(hit.unkC.unk8) < fabsf(unk84[1].unkC.unk8)))) {
+            unk84[1] = hit;
+        }
+        if (n == 0 || (solid && (!sliding || hit.unkC.unk8 < unk84[2].unkC.unk8))) {
+            unk84[2] = hit;
+        }
+        from = from + (to - from) * hit.unk18;
+        Vec carry = hit.unk40 * (hit.unk3C->fn_80191558_inline5()->unk18 / unkC);
+        if (++n == 7) {
+            float s0 = unk84[0].unk3C->fn_80191558_inline5()->unk18 / unkC;
+            Vec v = unk84[1].unk40 * (unk84[1].unk3C->fn_80191558_inline5()->unk18 / unkC);
+            const Vec& nrm = unk84[0].unkC;
+            Vec p = v - nrm * (fn_vecops_inline(v, nrm) / fn_vecops_inline(nrm, nrm));
+            unk64 = unk84[0].unk40 * s0 + p;
+            to = from + unk64 * t;
+            break;
+        }
+        const Vec& nrm = hit.unkC;
+        float nn = fn_vecops_inline(nrm, nrm);
+        Vec base = carry + (unk28 - nrm * (fn_vecops_inline(unk28, nrm) / nn));
+        unk64 = unk64 - base;
+        Vec along = nrm * (fn_vecops_inline(unk64, nrm) / nn);
+        Vec across = unk64 - along;
+        Vec leave(0.0f, 0.0f, 0.0f);
+        if (fn_vecops_inline(unk64, nrm) > 0.0f) {
+            leave = nrm * lbl_803BEA18;
+        }
+        float friction = 0.0f;
+        if (nrm.unk8 > 0.7071f || unk38) {
+            friction = 10.0f;
+            if (hit.unk20.unk0 & 1) {
+                friction = 0.2f;
+            }
+        }
+        float a = fn_80194800_inline6(along.fn_80194800_inline2());
+        float b = fn_80194800_inline6(across.fn_80194800_inline2());
+        if (friction * a < b) {
+            float bounce = lbl_8026D898[n - 1];
+            unk64 = across * (1.0f - friction * a / b) - along * bounce;
+            float d = hit.unk1C + hit.unk1C;
+            if (d > lbl_803BEA14) {
+                d = lbl_803BEA14;
+            }
+            unk64 = unk64 + nrm * (d / unkC);
+        } else {
+            float d = hit.unk1C + hit.unk1C;
+            if (d > lbl_803BEA14) {
+                d = lbl_803BEA14;
+            }
+            unk64 = nrm * (d / unkC);
+        }
+        unk64 = unk64 + leave;
+        unk64 = unk64 + base;
+        Vec out(nrm.unk0, nrm.unk4, nrm.unk8 * ratio);
+        to = from + unk64 * t + out * hit.unk1C;
+        if (!solid) {
+            if (tries++ != 1) {
+                continue;
+            }
+        } else if (!sliding) {
+            sliding = 1;
+            slide = carry;
+            continue;
+        } else if (slide == carry) {
+            continue;
+        }
+        mask |= 0x2000;
+        unk28 = Vec(0.0f, 0.0f, 0.0f);
+    }
+    unk58 = to;
+    if (!unk168) {
+        unk3C = 0;
+        unk84[0].unk3C = 0;
+        unk84[1].unk3C = 0;
+        unk84[2].unk3C = 0;
+        unk70 = Struct_80149624_Mat();
+    } else {
+        unk3C = unk84[0].unk3C;
+        unk70 = unk84[0].unk20;
+        unk40 = unk84[0].unk0;
+        unk4C = unk3C->fn_8014A8BC(unk40);
+    }
+}
+
+int fn_8009A960(const Struct_80149624_Mat* s)  // grass
+{
+    return s->unk10 && !strcasecmp(s->unk10, "grass");
+}
+
+int fn_8009A9A4(const Struct_80149624_Mat* s)  // sand
+{
+    return s->unk10 && !strcasecmp(s->unk10, "sand");
+}
+
+int fn_8009A9E8(const Struct_80149624_Mat* s)  // water
+{
+    return s->unk10 && !strcasecmp(s->unk10, "water");
+}
+
+int fn_8009AA2C(const Struct_80149624_Mat* s)  // lethal
+{
+    return s->unk10 && !strcasecmp(s->unk10, "lethal");
+}
+
+// Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
+int lbl_803BEA1C = 0;
+int lbl_803BEA20 = 0;
+int lbl_803BEA24 = 0;
+
+#include "elem/unk_static48.h"

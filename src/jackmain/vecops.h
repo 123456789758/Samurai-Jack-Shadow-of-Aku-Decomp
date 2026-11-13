@@ -1,0 +1,35 @@
+#ifndef JACKMAIN_VECOPS_H
+#define JACKMAIN_VECOPS_H
+// Vector arithmetic the game files use (the engine files define their own copies). All names are
+// placeholders (see CLAUDE.md).
+#include "elem/bent/unk_80194800.h"
+
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
+static inline float fn_vecops_inline(const Vec& a, const Vec& b)  // dot
+{
+    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+}
+
+static inline void fn_vecops_inline2(Vec& v, float len)  // scales it to that length
+{
+    float l = v.fn_80194800_inline2();
+    if (l != 0.0f) {
+        v *= fn_80194800_inline(l) * len;
+    }
+}
+
+static inline float fn_vecops_inline3(const Vec& a, const Vec& b)  // distance
+{
+    return fn_80194800_inline6((a - b).fn_80194800_inline2());
+}
+
+#endif

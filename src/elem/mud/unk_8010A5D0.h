@@ -50,6 +50,19 @@ public:
         }
         return *this;
     }
+    Class_80107B24_Ref& operator=(T* p)
+    {
+        if (unk0 != p) {
+            if (p) {
+                p->Class_80107B24::unk0++;
+            }
+            if (unk0 && --unk0->Class_80107B24::unk0 == 0) {
+                delete unk0;
+            }
+            unk0 = p;
+        }
+        return *this;
+    }
     T* operator->() const { return unk0; }
 
     T* unk0;

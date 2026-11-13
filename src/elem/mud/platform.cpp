@@ -74,9 +74,6 @@ typedef std::map<Struct_80126064_Name, Func_80126214, Struct_80126064_Less> Map_
 
 static Func_80126214 lbl_803C0128;  // the creator of all other platforms
 
-template <class T, class A>
-T* fn_8008D688(Class_80194548* a, const A* arg);
-
 // The creators, by the first word of the surface name
 static Map_80126064& fn_80126064()
 {
@@ -561,17 +558,6 @@ T* fn_80128A34(Class_80194548* a, int n)
         }
     }
     return p;
-}
-
-template <class T, class A>
-T* fn_8008D688(Class_80194548* a, const A* arg)
-{
-    // NON-MATCHING: first draft
-    void* p = a->allocate(sizeof(T));
-    if (!p) {
-        return 0;
-    }
-    return new (p) T(arg);
 }
 
 template <class T>

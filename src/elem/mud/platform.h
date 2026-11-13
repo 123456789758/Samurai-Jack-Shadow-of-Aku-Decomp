@@ -218,4 +218,15 @@ inline float Class_80126214::fn_80128304() const
     return unk1B0;
 }
 
+// Allocates a T from an allocator (first copy in jackmain/unk_8008B878.cpp)
+template <class T, class A>
+T* fn_8008D688(Class_80194548* a, const A* arg)
+{
+    void* p = a->allocate(sizeof(T));
+    if (!p) {
+        return 0;
+    }
+    return new (p) T(arg);
+}
+
 #endif

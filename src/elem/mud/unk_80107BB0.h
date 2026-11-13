@@ -18,7 +18,11 @@ public:
     ~Class_80107BB0_Vec() { fn_80107BB0_inline3(unk0, unk8); }
     Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
     {
-        fn_80107BB0_inline(o.unk0, o.unk8);
+        T* p = unk0;
+        for (const T* q = o.unk0; q != o.unk8; q++) {
+            new (p++) T(*q);
+        }
+        unk8 = p;
         return *this;
     }
     void fn_80107BB0_inline(const T* b, const T* e)

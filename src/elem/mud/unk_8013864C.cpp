@@ -120,7 +120,7 @@ void Class_80139D7C::fn_8013864C()
     // NON-MATCHING: first draft
     Vec up(0.0f, 0.0f, 1.0f);
     if (!unkA0) {
-        unkAC = unk1A4->unk7C;
+        unkAC = unk1A4->unk7C_r;
         fn_8013864C_inline2(unkAC, 0.0f, 2.0f);
         unkA4 = 1;
         Vec d = fn_8013864C_inline();
@@ -327,14 +327,14 @@ const Class_80039DD0* Class_80139D7C::fn_v19()
 
 void Class_80139D7C::fn_80139D70()
 {
-    unk78 = 4;
+    unk78_r = 4;
 }
 
 Class_80139D7C::Class_80139D7C() : unk1B8(0), unk1BC(0)
 {
     // NON-MATCHING: first draft
     memset(&unkDC, 0, sizeof(unkDC));
-    unk78 = 4;
+    unk78_r = 4;
     unkA4 = 1;
     unkD4 = 25.0f;
     unk98 = -1;

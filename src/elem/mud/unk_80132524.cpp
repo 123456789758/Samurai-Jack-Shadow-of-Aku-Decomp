@@ -75,8 +75,8 @@ void Class_80133938::fn_80132764(Struct_80132764_Light* l)
             if (unk50.fn_80107BB0_inline4() < 5) {
                 unk50.fn_80107BB0_inline2(l);
             } else {
-                Vec c((unk7C.unk0.unk0 + unk7C.unkC.unk0) * 0.5f, (unk7C.unk0.unk4 + unk7C.unkC.unk4) * 0.5f,
-                      (unk7C.unk0.unk8 + unk7C.unkC.unk8) * 0.5f);
+                Vec c((unk7C_r.unk0.unk0 + unk7C_r.unkC.unk0) * 0.5f, (unk7C_r.unk0.unk4 + unk7C_r.unkC.unk4) * 0.5f,
+                      (unk7C_r.unk0.unk8 + unk7C_r.unkC.unk8) * 0.5f);
                 float d = fn_8015F838(l, c);
                 float m = 3.4028235e38f;
                 for (p = unk50.unk0; p != unk50.unk8; p++) {
@@ -134,11 +134,11 @@ void Class_80133938::fn_80132D34(Class_80139D7C* c)
     Class_80139D7C** p = std::find(unk8.unk0, unk8.unk8, c);
     if (p != unk8.unk8) {
         unk8.fn_80107BB0_inline3(p, p + 1);
-        unk78 |= 2;
+        unk78_r |= 2;
     }
 }
 
-Class_80133938::Class_80133938() : unk0(-1), unk38(0), unk70(0), unk78(0x10001)
+Class_80133938::Class_80133938() : unk0(-1), unk38(0), unk70(0), unk78_r(0x10001)
 {
     // NON-MATCHING: first draft
     unk38 = 0;
@@ -160,7 +160,7 @@ void Class_80133938::fn_80133A0C(Class_80139D7C* c)
         Class_80139D7C** p = std::find(unk8.unk0, unk8.unk8, c);
         if (p == unk8.unk8 && unk8.fn_80107BB0_inline4() < 10) {
             unk8.fn_80107BB0_inline2(c);
-            unk78 |= 2;
+            unk78_r |= 2;
         }
     }
 }
@@ -203,7 +203,7 @@ void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
     Struct_80132764_Light* prev[6];
     memmove(prev, unk3C, (char*)(unk3C + old) - (char*)unk3C);
     unk38 = 0;
-    Class_80039DD0 box(unk7C);
+    Class_80039DD0 box(unk7C_r);
     Vec c((box.unk0.unk0 + box.unkC.unk0) * 0.5f, (box.unk0.unk4 + box.unkC.unk4) * 0.5f,
           (box.unk0.unk8 + box.unkC.unk8) * 0.5f);
     int reflection = fn_80133928();
@@ -234,7 +234,7 @@ void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
     if (unk38 == old && std::equal(unk3C, unk3C + unk38, prev)) {
         return;
     }
-    unk78 |= 2;
+    unk78_r |= 2;
 }
 
 Quat Class_80133938::fn_8014A354() const

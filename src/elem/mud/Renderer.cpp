@@ -29,7 +29,7 @@ extern Mat lbl_8037F0F0;  // view
 extern float lbl_803BEFB4;
 void* lbl_803BF0D4;  // the shadow fade texture
 
-void* fn_800625BC(const char* name, int a);  // loads a texture
+void* fn_800625BC(const char* name, Class_8013EA5C* a);  // loads a texture
 void* fn_800FB764(void* p);  // the scene's constructor
 void fn_800F70E0(void* scene, const Struct_80133F68* level, void* a);
 void* fn_800FB8C4(void* scene);  // the sky
@@ -96,7 +96,7 @@ void Class_80133C4C::fn_80133D28(unsigned long mask, Vec_80133D28& items)
     for (int i = 0; i < n; i++) {
         Struct_80133D28* it = &items[i];
         Class_80133938* r = it->unk0;
-        if (r->unk78 & mask) {
+        if (r->unk78_r & mask) {
             lbl_803C0190 = it->unk4 == prev;
             r->fn_801338EC(mask, it);
             prev = it->unk4;
@@ -144,8 +144,8 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
 // The center of a renderable's bounds
 static inline Vec fn_801341B4_inline(const Class_80133938* r)
 {
-    return Vec((r->unk7C.unk0.unk0 + r->unk7C.unkC.unk0) * 0.5f, (r->unk7C.unk0.unk4 + r->unk7C.unkC.unk4) * 0.5f,
-               (r->unk7C.unk0.unk8 + r->unk7C.unkC.unk8) * 0.5f);
+    return Vec((r->unk7C_r.unk0.unk0 + r->unk7C_r.unkC.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
+               (r->unk7C_r.unk0.unk8 + r->unk7C_r.unkC.unk8) * 0.5f);
 }
 
 void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
@@ -154,7 +154,7 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
     Class_80039DD0 box;
     Struct_80133D28* p;
     for (p = begin; p != end; p++) {
-        box = p->unk0->unk7C;
+        box = p->unk0->unk7C_r;
         Vec d(box.unkC.unk0 - box.unk0.unk0, box.unkC.unk4 - box.unk0.unk4, box.unkC.unk8 - box.unk0.unk8);
         if (d.unk8 < 2.0f && d.unk0 > 12.0f && d.unk4 > 12.0f) {
             break;

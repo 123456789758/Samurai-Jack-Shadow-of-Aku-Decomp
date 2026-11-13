@@ -141,17 +141,7 @@ public:
     Struct_8015EF9C* unk24;
 };
 
-// An audio channel of the shader node (elem/mud/audioducking.cpp)
-class Class_800F05D8 {
-public:
-    Class_800F05D8(void* handle = 0);
-    ~Class_800F05D8();
-    void fn_800F0654(void* handle);
-    void fn_800F06C8(float v);
-    void fn_800F0730(float v);
-
-    char unk0[0xC];
-};
+#include "game/unk_800F0344.h"  // the audio shader's volume controls
 
 // The audio shader ("shader")
 class Class_8011B688 : public Class_80110DEC {
@@ -162,7 +152,7 @@ public:
     Class_800F05D8 unk1C[5];
 };
 
-class Class_800F5DFC;  // a camera (game/unk_800F0728.cpp)
+class Class_800F5DFC;  // a camera (game/unk_800F5AE0.h)
 
 // A camera ("camera")
 class Class_8011C8F8 : public Class_8009FC00 {

@@ -191,11 +191,13 @@ void fn_8015E19C(const float* p0, const float* p1, const float* p2, const float*
                 fn_8015E19C_inline(p3, 0.9f), fn_8015E19C_inline2(0.0f, 1.0f));
 }
 
-void fn_8015E284(const Vec& p0, const Struct_8015DA50_UV& t0, const Vec& p1, const Struct_8015DA50_UV& t1,
-                 const Vec& p2, const Struct_8015DA50_UV& t2, const Vec& p3, const Struct_8015DA50_UV& t3)
+// A textured rectangle
+void fn_8015E284(float x, float y, float w, float h)
 {
     // NON-MATCHING: first draft
-    fn_8015DF84(p0, t0, p1, t1, p2, t2, p3, t3);
+    fn_8015DF84(Vec(x, y, 0.9f), fn_8015E19C_inline2(0.0f, 0.0f), Vec(x + w, y, 0.9f),
+                fn_8015E19C_inline2(1.0f, 0.0f), Vec(x + w, y + h, 0.9f), fn_8015E19C_inline2(1.0f, 1.0f),
+                Vec(x, y + h, 0.9f), fn_8015E19C_inline2(0.0f, 1.0f));
 }
 
 void fn_8015E3B8()

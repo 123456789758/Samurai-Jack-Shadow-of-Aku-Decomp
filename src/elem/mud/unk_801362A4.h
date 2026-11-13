@@ -60,10 +60,10 @@ public:
     virtual float fn_8013384C() { return unk138.unk0[unk138.fn_80107BB0_inline4() - 1].unk8; }
     void fn_801380DC(const Mat& m)
     {
-        unk78 |= 0x10000;
+        unk78_r |= 0x10000;
         unk98 = m;
         unk100 = 0;
-        unk78 |= 2;
+        unk78_r |= 2;
     }
     const Mat& fn_80138164() { return unk98; }
     void fn_8013816C(float f) { unkF8 = f; }
@@ -79,10 +79,10 @@ public:
     virtual const Class_80039DD0* fn_v19()
     {
         if (!unk100) {
-            unkD8.fn_8017EBC0(unk98, unk7C);
+            unkD8.fn_8017EBC0(unk98, unk7C_r);
             unk100 = 1;
         }
-        return &unk7C;
+        return &unk7C_r;
     }
     virtual float fn_801338D4() { return unkF8; }
     virtual int fn_80133858(Struct_80132914_Zone**& zones);

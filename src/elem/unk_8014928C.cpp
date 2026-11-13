@@ -10,6 +10,7 @@
 #include "elem/bent/unk_8017CF2C.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_80132524.h"
+#include "elem/unk_8014928C.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/twig/restype.h"
 
@@ -92,14 +93,6 @@ public:
 
     float unk60;
     float unk64;
-};
-
-// A simulated object that is drawn (its renderable at 0x90)
-class Class_8014A6C8 : public Class_80149CAC, public Class_80133938 {
-public:
-    virtual ~Class_8014A6C8();
-    virtual void fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell);
-    virtual const Class_80039DD0* fn_v19() { return (const Class_80039DD0*)Struct_80149CAC::unk0; }
 };
 
 unsigned long fn_8014928C(Class_8017D3F8* tree, const Class_80039DD0& box, Class_8017D3F8_Vec& out)

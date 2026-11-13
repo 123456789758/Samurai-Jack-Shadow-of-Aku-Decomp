@@ -60,7 +60,7 @@ struct Struct_800FBB30 {
 // A portal, drawn as a fog surface when it is far enough (or an antiportal, flag 0x80)
 class Class_800FB5C8 : public Class_80133938 {
 public:
-    Class_800FB5C8() : unk178(0) { unk78 = 0x1004; }
+    Class_800FB5C8() : unk178(0) { unk78_r = 0x1004; }
     unsigned long fn_800FB628() { return unk178 & 1; }  // being looked through
     unsigned long fn_800FB634() { return unk178 >> 7 & 1; }  // an antiportal
     unsigned long fn_800FB640() { return unk178 & 0x10; }  // always drawn

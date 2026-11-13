@@ -335,11 +335,11 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
     while (r) {
         if (r->unk0 != unk18) {
             r->fn_801337D0();
-            Vec c = r->unk7C.fn_8017EE70(unk0);
+            Vec c = r->unk7C_r.fn_8017EE70(unk0);
             float d = fn_80194800_inline6(fn_800F68DC_inline2(c, unk0));
             if (d == 0.0f) {
-                Vec m((r->unk7C.unk0.unk0 + r->unk7C.unkC.unk0) * 0.5f, (r->unk7C.unk0.unk4 + r->unk7C.unkC.unk4) * 0.5f,
-                      (r->unk7C.unk0.unk8 + r->unk7C.unkC.unk8) * 0.5f);
+                Vec m((r->unk7C_r.unk0.unk0 + r->unk7C_r.unkC.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
+                      (r->unk7C_r.unk0.unk8 + r->unk7C_r.unkC.unk8) * 0.5f);
                 d = fn_80194800_inline6(fn_800F68DC_inline2(m, unk0));
             }
             float range = r->fn_8013384C();
@@ -386,7 +386,7 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
                 e.unk0 = r;
                 e.unk4 = r->fn_801338E0();
                 e.unk8 = d;
-                e.unkC = r->unk7C.fn_80180974(unk0);
+                e.unkC = r->unk7C_r.fn_80180974(unk0);
                 e.unk8 += r->fn_801338D4();
                 if (r->fn_80133870() & 2) {
                     r->fn_801338E8((const float*)&e);
@@ -544,8 +544,8 @@ void Class_800FB764::fn_800F8804(Class_800FB5C8* p)
     // NON-MATCHING: first draft
     if (p->unk0 != unk18) {
         p->unk0 = unk18;
-        Vec c((p->unk7C.unk0.unk0 + p->unk7C.unkC.unk0) * 0.5f, (p->unk7C.unk0.unk4 + p->unk7C.unkC.unk4) * 0.5f,
-              (p->unk7C.unk0.unk8 + p->unk7C.unkC.unk8) * 0.5f);
+        Vec c((p->unk7C_r.unk0.unk0 + p->unk7C_r.unkC.unk0) * 0.5f, (p->unk7C_r.unk0.unk4 + p->unk7C_r.unkC.unk4) * 0.5f,
+              (p->unk7C_r.unk0.unk8 + p->unk7C_r.unkC.unk8) * 0.5f);
         Struct_80133D28 e;
         e.unk0 = p;
         e.unk4 = 0;

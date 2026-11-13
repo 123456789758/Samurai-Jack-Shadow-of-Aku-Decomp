@@ -1,0 +1,163 @@
+#line 2 "c:/ad/jack/src/game/unk_800E7480.cpp"
+// The screen pictures (game/unk_800E7480.h). All names are placeholders (see CLAUDE.md).
+// NON-MATCHING: first draft
+#include <new>
+#include <list>
+#include <math.h>
+#include "elem/mud/configtable.h"
+#include "elem/mud/resourcemanager.h"
+#include "elem/twig/restype.h"
+#include "elem/unk_8014B978.h"
+#include "game/unk_800E7480.h"
+
+ELEM_RESTYPE('surf', 0x21, 0x80);
+ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE('font', 1, 0x20);
+
+void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
+inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
+
+std::list<Class_800E7D00*> lbl_803BFFD0;
+
+void Class_800E7D00::fn_800E7CD8(float x, float y, Struct_80078F5C& p)
+{
+    p.unk0 = x;
+    p.unk4 = y;
+    fn_800E7E30(x, y);
+}
+
+Class_800E7D00::Class_800E7D00(float x, float y, float w, float h, const char* name, int a)
+{
+    unk8 = x;
+    unkC = y;
+    unk10 = w;
+    unk14 = h;
+    unk20 = a;
+    unk1C = 0.0f;
+    unk18 = 0.0f;
+    unk0 = fn_800625BC(name, 0);
+    unk4 = lbl_803BFFD0.end();
+    fn_800E7654();
+}
+
+Class_800E7D00::~Class_800E7D00()
+{
+    fn_800E76D4();
+}
+
+int Class_800E7D00::fn_800E7DCC()
+{
+    return unk4 != lbl_803BFFD0.end();
+}
+
+void Class_800E7D00::fn_800E7DF8(const char* name)
+{
+    unk0 = fn_800625BC(name, 0);
+}
+
+void Class_800E7D00::fn_800E7E30(float x, float y)
+{
+    unk8 = x;
+    unkC = y;
+}
+
+void Class_800E7D00::fn_800E7E3C(float x, float y)
+{
+    unk18 = x;
+    unk1C = y;
+}
+
+void Class_800E7D00::fn_800E7E48(float w, float h)
+{
+    unk10 = w;
+    unk14 = h;
+}
+
+void Class_800E7D00::fn_800E7E54()
+{
+    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk0, 0xC0000, 0);
+    fn_8015E284(fn_800E7840(unk8 - unk18, unk20), fn_800E7908(unkC - unk1C, unk20), unk10, unk14);
+}
+
+Class_800E7D00::Class_800E7D00(Class_800FBE84& t)
+{
+    // NON-MATCHING: first draft
+    unk8 = t.fn_800FBE84_inline("x", 0);
+    unkC = t.fn_800FBE84_inline("y", 0);
+    unk10 = t.fn_800FBE84_inline("w", 0);
+    unk14 = t.fn_800FBE84_inline("h", 0);
+    unk18 = 0;
+    unk1C = 0;
+    unk20 = t.fn_800FBE84_inline("origin", 0);
+    unk0 = fn_800625BC(t.fn_800FC2A4("texturename", 0), 0);
+    unk4 = lbl_803BFFD0.end();
+    fn_800E7654();
+}
+
+void Class_800E7D00::fn_800E7654()
+{
+    // NON-MATCHING: first draft
+    if (unk4 == lbl_803BFFD0.end()) {
+        lbl_803BFFD0.push_back(this);
+        unk4 = --lbl_803BFFD0.end();
+    }
+}
+
+void Class_800E7D00::fn_800E76D4()
+{
+    // NON-MATCHING: first draft
+    if (unk4 != lbl_803BFFD0.end()) {
+        lbl_803BFFD0.erase(unk4);
+    }
+    unk4 = lbl_803BFFD0.end();
+}
+
+void fn_800E7750()
+{
+    // NON-MATCHING: first draft
+    for (std::list<Class_800E7D00*>::iterator it = lbl_803BFFD0.begin(); it != lbl_803BFFD0.end(); ++it) {
+        (*it)->fn_800E7E54();
+    }
+}
+
+float fn_800E7840(float x, int origin)
+{
+    // NON-MATCHING: first draft
+    Struct_8014BD20 s = fn_8014BD20();
+    float k;
+    switch (origin & 0xF) {
+    case 1:
+        k = -0.49f;
+        break;
+    case 2:
+        k = 0.49f;
+        break;
+    default:
+        return x;
+    }
+    return x + (int)floor(s.unk0 * k + 0.5);
+}
+
+float fn_800E7908(float y, int origin)
+{
+    // NON-MATCHING: first draft
+    Struct_8014BD20 s = fn_8014BD20();
+    float k;
+    switch (origin & 0xF0) {
+    case 0x10:
+        k = -0.49f;
+        break;
+    case 0x20:
+        k = 0.49f;
+        break;
+    default:
+        return y;
+    }
+    return y + (int)floor(s.unk4 * k + 0.5);
+}
+
+inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'surf', a);
+}

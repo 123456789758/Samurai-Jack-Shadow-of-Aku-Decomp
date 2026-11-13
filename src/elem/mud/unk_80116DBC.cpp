@@ -17,6 +17,7 @@
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
+#include "game/unk_800F5AE0.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -82,8 +83,6 @@ float fn_8019412C(float lo, float hi);                      // a random number
 void fn_8018A2F8(const int* ops, const float* in, int nIn, float* out, int nOut);  // an expression
 void fn_80186864(int n, float* values, int a, float* out, float* out2, int flag);    // combines
 void fn_8018D9FC(Quat& out, const Mat& m);                  // a matrix's rotation
-void fn_8018D824(Mat& out, const Mat& m);                   // its rotation part
-void fn_8018D7A0(Vec& out, const Mat& m, const Vec& v);     // a direction through it
 
 class Class_800F60D0_Camera;
 class Class_800F67EC {
@@ -141,23 +140,7 @@ public:
 Class_8014458C* fn_8014458C(void* anim, unsigned long flags, int a);
 void* fn_8006CAE0(const char* name, int a);
 
-// Cameras (game/unk_800F0728.cpp)
-class Class_800F5DFC : public Class_80149CAC {
-public:
-    Class_800F5DFC(int active);
-    void fn_800F5B70(const Vec& p, const Vec& dir, const Struct_8011B8E0& cell);
-    void fn_800F5DA0(int on);
-    void fn_800F5EAC(const Struct_8011B8E0& cell);
-    void fn_800F5F1C(const Vec& p, const Vec& dir);
-
-    char unk90[0x1C];
-    float unkAC;  // the field of view
-    char unkB0[0x8];
-    int unkB8;
-    int unkBC;
-    char unkC0[0x8];
-};
-Struct_8011B8E0 fn_80143410(Struct_80116DBC_Sim* sim, const Struct_8011B8E0* cell);
+Struct_80132914_Zone* fn_80143410(Struct_80116DBC_Sim* sim, const unsigned short* cell);
 
 // The particle system and what it draws with (elem/mud/particlething.cpp, unk_80130518.cpp)
 class Class_80130DB4;
@@ -1010,8 +993,6 @@ void Class_8011C680::fn_v06(unsigned long flags)
 
 // The audio shader ("shader")
 
-void* fn_800F0344();
-void* fn_800F03EC(int bus);
 
 int Class_8011B688::fn_80110F74(Struct_80110F74* ctx)
 {
@@ -1056,7 +1037,7 @@ void Class_8011C8F8::fn_801109C0(const void* arg)
 {
     // NON-MATCHING: first draft
     const Class_80107BB0_Vec4& cells = *(const Class_80107BB0_Vec4*)arg;
-    Struct_8011B8E0 id;
+    Struct_800FB90C id;
     id.unk0 = lbl_803C0364;
     if (cells.unk0 != cells.unk8) {
         id.unk0 = cells.unk0[0];
@@ -1076,25 +1057,22 @@ int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
         return 0;
     }
     Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-    Struct_8011B8E0 id;
+    Struct_800FB90C id;
     id.unk0 = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
     const Mat& m = fn_800FD588();
     Vec p;
     fn_80195C18(m, Vec(unk8[1], unk8[2], unk8[3]), p);
-    Mat r;
-    fn_8018D824(r, m);
-    Vec d;
-    fn_8018D7A0(d, r, Vec(0.0f, 1.0f, 0.0f));
-    unk24->fn_800F5B70(p, d, fn_80143410(lbl_803C020C, &id));
+    Quat q(m);
+    unk24->fn_800F5B70(p, q * Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f), fn_80143410(lbl_803C020C, &id.unk0));
     return 1;
 }
 
 void Class_8011C8F8::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    unk24->unkB8 = unk8[5] != 0.0f;
-    unk24->unkBC = unk8[6] != 0.0f;
-    unk24->unkAC = unk8[7] * 0.017453292f;
+    unk24->fn_800F5AC0(unk8[5] != 0.0f);
+    unk24->fn_800F5AC8(unk8[6] != 0.0f);
+    unk24->fn_800F5AB8(unk8[7] * 0.017453292f);
     if (flags & 0x10) {
         unk24->fn_800F5DA0(unk8[4] != 0.0f);
     }
@@ -1102,11 +1080,8 @@ void Class_8011C8F8::fn_v06(unsigned long flags)
         const Mat& m = fn_800FD588();
         Vec p;
         fn_80195C18(m, Vec(unk8[1], unk8[2], unk8[3]), p);
-        Mat r;
-        fn_8018D824(r, m);
-        Vec d;
-        fn_8018D7A0(d, r, Vec(0.0f, 1.0f, 0.0f));
-        unk24->fn_800F5F1C(p, d);
+        Quat q(m);
+        unk24->fn_800F5F1C(p, q * Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f));
     }
 }
 

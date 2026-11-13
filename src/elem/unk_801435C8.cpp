@@ -47,24 +47,11 @@ public:
     virtual void fn_8015229C() = 0;  // releases it
 };
 
-Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D);
+Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D);
 int fn_80152480();        // sound is on
 const Vec& fn_8015250C();  // the listener's position
 
-// A volume control (elem/mud/audioducking.cpp)
-class Class_800F05D8 {
-public:
-    Class_800F05D8(Class_800F0518* c = 0);
-    ~Class_800F05D8();
-    void fn_800F0654(Class_800F0518* c);
-    void fn_800F06C8(float v);
-    float fn_800F0728();
-
-    char unk0[0xC];
-};
-
-Class_800F0518* fn_800F03EC(int i);
-Class_800F0518* fn_800F0344();
+#include "game/unk_800F0344.h"  // the sound buses and their volume controls
 
 // A stopwatch (elem/bent/timer.cpp)
 class Class_80193504 {
@@ -181,12 +168,12 @@ public:
 
     void fn_80143BA0(float dt);  // update
     void fn_80144430(float dt);  // fades in or out with the distance
-    int fn_80144FC0(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D);
+    int fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D);
     int fn_80145084();  // in range
     void fn_80145124();  // releases the voice
 
     const Struct_801500D4_Data* unkC;
-    Class_800F0518* unk10;
+    Class_800F04A4* unk10;
     // 0x1 envelope, 0x2 volume, 0x4 pitch, 0x10 pan, 0x20/0x40 distances, 0x80 position,
     // 0x100 velocity changed; 0x1000 to start, 0x2000 to stop, 0x8000 3D, 0x10000 started,
     // 0x20000 looped, 0x40000 released when it ends, 0x100000 paused
@@ -211,7 +198,7 @@ class Class_80143A28 {
         // NON-MATCHING: first draft
 public:
     ~Class_80143A28();
-    Class_80143BA0* fn_80144E60(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D);
+    Class_80143BA0* fn_80144E60(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D);
     void fn_80144F48(Class_80143BA0* s);
 
     Class_8018BE6C_List unk0;  // playing
@@ -319,7 +306,7 @@ void fn_80144E30(int* counts)
     }
 }
 
-Class_80143BA0* Class_80143A28::fn_80144E60(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D)
+Class_80143BA0* Class_80143A28::fn_80144E60(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
 {
     Class_80143BA0* s = fn_80143A28_inline(&unk8);
     if (!s) {
@@ -632,7 +619,7 @@ void Class_80143BA0::fn_80144430(float dt)
     }
 }
 
-Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c)
+Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c)
 {
     if (!fn_80152480()) {
         return 0;
@@ -652,7 +639,7 @@ Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, 
     return lbl_8035C708.fn_80144E60(d, c, loop, is3D);
 }
 
-int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D)
+int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
     unkC = d;
@@ -707,7 +694,7 @@ void Class_80143BA0::fn_80145124()
     unk64 = 0;
 }
 
-Class_801452A8* fn_80145170(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c, const Vec& p)
+Class_801452A8* fn_80145170(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p)
 {
     Class_801452A8* s = fn_8014458C(d, flags, c);
     if (s) {
@@ -719,7 +706,7 @@ Class_801452A8* fn_80145170(const Struct_801500D4_Data* d, unsigned long flags, 
     return s;
 }
 
-int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F0518* c, const Vec& p)
+int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p)
 {
     Class_801452A8* s = fn_8014458C(d, flags, c);
     if (s) {

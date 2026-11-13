@@ -401,13 +401,7 @@ public:
     virtual void fn_v06(unsigned long flags);
 };
 
-class Class_800F05D8 {  // elem/mud/audioducking.cpp
-public:
-    Class_800F05D8(void* handle = 0);
-    ~Class_800F05D8();
-
-    char unk0[0xC];
-};
+#include "game/unk_800F0344.h"  // the volume controls
 
 class Class_8011B688 : public Class_80110DEC {
 public:

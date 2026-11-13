@@ -30,7 +30,8 @@ void fn_8016A9DC(void* p, int a);
 void* fn_801696B4();          // the screen texture
 void* fn_801696C4();          // the screen texture, for distortion
 float* fn_801692BC();         // the screen size
-void* fn_800625BC(const char* name, int a);  // a texture by name (jackmain/cardmenu.cpp)
+class Class_8013EA5C;
+void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture by name (jackmain/cardmenu.cpp)
 void* fn_8013C9B0(void* m, unsigned long type, const char* name);  // a resource (Renderer.h)
 
 // A texture layer of a material

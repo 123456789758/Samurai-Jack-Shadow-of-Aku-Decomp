@@ -92,14 +92,7 @@ struct Struct_801500D4_Data {
     unsigned long unk78[2];  // per channel: offset
 };
 
-// What plays the sound (its volume and pitch, and what it is told)
-class Class_800F0518 {
-public:
-    float fn_800F0518();  // volume (dB)
-    float fn_800F0540();  // pitch (semitones)
-    void fn_800F0588();   // started
-    void fn_800F05AC();   // stopped
-};
+#include "game/unk_800F0344.h"  // the bus it plays on
 
 // ARAM memory
 struct Struct_8014BEAC {
@@ -169,7 +162,7 @@ public:
     virtual void fn_80152214(float d);
     virtual void fn_8015229C();
 
-    int fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F0518* c, int loop, int is3D);
+    int fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D);
     void fn_801504C8();  // the 3D articulator
     void fn_801506D8();  // update
     void fn_80150A58();  // envelope: attack
@@ -181,7 +174,7 @@ public:
     void fn_80151D08();  // envelope: sustain
 
     const Struct_801500D4_Data* unkC;
-    Class_800F0518* unk10;
+    Class_800F04A4* unk10;
     int unk14;  // 3D
     int unk18;  // looped
     unsigned long unk1C;  // start
@@ -263,7 +256,7 @@ ELEM_RESTYPE('font', 1, 0x20);
 
 void fn_80151ACC(void* v);
 
-int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F0518* c, int loop, int is3D)
+int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
 #line 246
@@ -548,7 +541,7 @@ void Class_80151A6C::fn_80150C58(float a, float b)
 }
 
 // A channel to play a sound's channel ch on, or 0
-Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F0518* c, int loop, int is3D)
+Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
     Class_80151A6C* s = lbl_80378F00.fn_80182020_inline();
@@ -904,7 +897,7 @@ void Class_80151A6C::fn_8015229C()
 int fn_80152480();
 
 // Plays a sound: a channel, or a stereo pair for a stereo sound
-Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F0518* c, int loop, int is3D)
+Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
     if (!fn_80152480()) {

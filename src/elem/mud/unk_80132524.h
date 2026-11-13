@@ -38,7 +38,7 @@ public:
     void fn_80133740(int a) { unk70 = a; }
     int fn_80133748()
     {
-        if (unk78 & 0x1000000) {
+        if (unk78_r & 0x1000000) {
             return 1;
         }
         return 0;
@@ -46,36 +46,36 @@ public:
     void fn_80133760(int on)
     {
         if (on) {
-            unk78 |= 0x1000000;
+            unk78_r |= 0x1000000;
         } else {
-            unk78 &= ~0x1000000;
+            unk78_r &= ~0x1000000;
         }
     }
-    void fn_80133788() { unk78 |= 2; }
-    void fn_80133798() { unk78 &= ~2; }
+    void fn_80133788() { unk78_r |= 2; }
+    void fn_80133798() { unk78_r &= ~2; }
     void fn_801337A8(float f)
     {
-        if (unk74 != f) {
-            unk74 = f;
-            unk78 |= 2;
+        if (unk74_r != f) {
+            unk74_r = f;
+            unk78_r |= 2;
         }
     }
-    float fn_801337C8() { return unk74; }
-    void fn_801337D0() { unk7C = *fn_v19(); }  // takes in the bounds
-    const Class_80039DD0* fn_80133844() { return &unk7C; }
+    float fn_801337C8() { return unk74_r; }
+    void fn_801337D0() { unk7C_r = *fn_v19(); }  // takes in the bounds
+    const Class_80039DD0* fn_80133844() { return &unk7C_r; }
     virtual float fn_8013384C() { return 3.4028235e38f; }
     virtual int fn_80133858(Struct_80132914_Zone**& zones) { return 0; }  // the zones it is in
     virtual void fn_80133860(float f) {}
     virtual void fn_80133864(float f) {}
     virtual int fn_80133868(Class_80133938* o) { return 0; }
-    unsigned long fn_80133870() { return unk78; }
+    unsigned long fn_80133870() { return unk78_r; }
     unsigned long fn_80133878()
     {
-        unsigned long f = unk78;
-        unk78 = f & ~0x10000;
+        unsigned long f = unk78_r;
+        unk78_r = f & ~0x10000;
         return f & 0x10000;
     }
-    void fn_80133890() { unk78 |= 0x10000; }
+    void fn_80133890() { unk78_r |= 0x10000; }
     virtual Struct_80132764_Light** fn_801338A0() { return unk3C; }
     virtual int fn_801338A8() { return unk38; }
     void fn_801338B0() { unk38 = 0; }
@@ -110,9 +110,9 @@ public:
     Class_80107BB0_Vec<Struct_80132764_Light*, 6> unk50;
     int unk6C;
     int unk70;
-    float unk74;
-    unsigned long unk78;  // flags: 2 changed
-    Class_80039DD0 unk7C;  // bounds
+    float unk74_r;
+    unsigned long unk78_r;  // flags: 2 changed
+    Class_80039DD0 unk7C_r;  // bounds
 };
 
 #endif

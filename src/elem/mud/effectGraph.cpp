@@ -79,7 +79,7 @@ int Class_80156C58::fn_80156F3C(void* res, const Class_80107BB0_Vec4* cells, Cla
     // NON-MATCHING: first draft
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/effectGraph.cpp", 63, "initEffect");
     if (res) {
-        fn_80156C58_inline(&unk68, parent);
+        fn_80156C58_inline(&unk68, &parent->unk0);
         unk58 = *cells;
         unk74.fn_800FD270();
         if (init((const Struct_8011127C_Def*)res, 0, *cells, (int)parent, (Class_80111804*)scene)) {
@@ -101,7 +101,8 @@ int Class_80156C58::fn_80156F3C(void* res, const Class_80107BB0_Vec4* cells, Cla
 
 void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: first draft (small enough to be inlined into fn_801574F0 here; the original
+    // calls it)
     bool same = false;
     if (cells.unk8 - cells.unk0 == unk58.unk8 - unk58.unk0) {
         const unsigned short* a = cells.unk0;
@@ -241,7 +242,7 @@ void Class_80156C58::fn_80157B88(int now)
 void Class_80156C58::fn_80157BDC(Class_800FDA70* parent)
 {
     // NON-MATCHING: first draft
-    fn_80156C58_inline(&unk68, parent);
+    fn_80156C58_inline(&unk68, &parent->unk0);
     fn_80157CE4();
     unkC0 = 0;
 }

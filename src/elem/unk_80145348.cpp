@@ -22,16 +22,10 @@ extern "C" int fn_8013C274(int x, int align);  // rounds x up
 void fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
 void fn_80192208(std::string& s, const char* fmt, ...);  // appends
 
-class Class_800F0518;
+class Class_800F04A4;
 class Class_8018D108;
 struct AXPBADPCM;
-Class_800F0518* fn_800F03EC(int i);
-
-// What plays the sound (elem/mud/gamecube/soundchan.cpp)
-class Class_800F0518 {
-public:
-    float fn_800F0518();  // volume (dB)
-};
+#include "game/unk_800F0344.h"  // the sound buses
 
 // A resource file (elem/mud/ResourceFile.cpp)
 class Class_8013A414 {
@@ -152,7 +146,7 @@ public:
         unkFC = 0.0f;
     }
 
-    Class_800F0518* unk0;
+    Class_800F04A4* unk0;
     Class_8013A414* unk4;
     Class_80182020_Free<Struct_80145348> unk8;
     int unk18;  // paused
@@ -756,7 +750,7 @@ void Class_80146ED8::fn_8013B0B0(int n)
     s.unk34 = 0;
 }
 
-void fn_80146F48(Class_800F0518* c)
+void fn_80146F48(Class_800F04A4* c)
 {
     lbl_8035C7E0.unk0 = c;
 }
@@ -787,9 +781,11 @@ int fn_80146F94()
     return lbl_8035C7E0.unkF0;
 }
 
-int fn_80146FA0()
+namespace streaming {
+int queueLength()  // the name is from an assert in jackmain/dynmusic.cpp
 {
     return lbl_8035C7E0.unk1C;
+}
 }
 
 void Class_80146E8C::fn_801916B8()

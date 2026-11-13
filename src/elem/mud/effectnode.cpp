@@ -19,7 +19,8 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
 void* fn_8000E418(const char* name, int a);
-void* fn_8006CAE0(const char* name, int a);
+class Class_8013EA5C;
+void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 void* fn_8013C9B0(const char* name, unsigned long tag, int a);
 void fn_80116EF4(Class_801109DC* x, Struct_800FDADC* out);

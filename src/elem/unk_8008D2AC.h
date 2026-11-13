@@ -5,11 +5,20 @@
 // CLAUDE.md).
 #include <stdarg.h>
 
+unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
 
 template <int N>
 class Class_8008D2AC {
 public:
     Class_8008D2AC() { unk0[0] = 0; }
+    Class_8008D2AC(const char* s)
+    {
+        if (s) {
+            fn_80191BC0(unk0, s, N);
+        } else {
+            unk0[0] = 0;
+        }
+    }
     void fn_8008D2AC(const char* fmt, ...)
     {
         va_list args;

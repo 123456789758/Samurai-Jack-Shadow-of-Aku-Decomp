@@ -22,7 +22,7 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 ELEM_RESTYPE('levl', 0x23, 0x20);
 
-static Class_80183234 lbl_803C0108("no particles (on load)", 0, 0, 2, 0);
+Class_80183234 lbl_803C0108("no particles (on load)", 0, 0, 2, 0);  // main() sets it (-noparticles)
 
 // A particle system
 class Class_80130DB4 : public Class_8011FDF4 {
@@ -109,7 +109,7 @@ Class_8011F1C0::Class_8011F1C0(Class_80130DB4* psystem)
     // NON-MATCHING: first draft
     fn_80191644(psystem->unk94);
     unk10_b = 10;
-    Class_80133938::unk78 = 4;
+    Class_80133938::unk78_r = 4;
 #line 59
     ELEM_ASSERT(psystem);
     unk12C = unk134;

@@ -5,15 +5,21 @@
 #include "elem/unk_801960B8_list.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/bent/unk_80194800.h"
+#include "elem/bent/unk_8018D6C8.h"
+
+class Class_80133938;
 
 struct Struct_800FDADC {
     Mat unk0;
-    char unk40[0x2C];
-    int unk6C;
+    Quat unk40;  // rotation
+    Vec unk50;   // position
+    float unk5C;  // radius
+    Vec unk60;   // scale
+    int unk6C;   // valid
     int unk70;
 };
 
-class Class_800FDA70 : public Class_801960B8_List {
+class Class_800FDA70 {
 public:
     virtual void fn_800FDAEC(Mat& m);  // its matrix
     virtual void fn_v02(Class_80107BB0_Vec4& out) = 0;
@@ -23,9 +29,11 @@ public:
     virtual void fn_800FDADC(int bone, Struct_800FDADC* out);  // a bone
     virtual int fn_800FDA70();
     virtual int fn_800FDA78();
-    virtual void fn_800FDA80();
-    virtual void fn_800FDA84();
-    virtual ~Class_800FDA70();
+    virtual void fn_800FDA80(Class_80133938* r);  // attaches a renderable
+    virtual void fn_800FDA84(Class_80133938* r);  // detaches it
+    virtual ~Class_800FDA70();  // inlined into derived destructors elsewhere, but emitted here in place
+
+    Class_801960B8_List unk0;  // its children
 };
 
 #endif
