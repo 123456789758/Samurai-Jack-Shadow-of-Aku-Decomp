@@ -10,6 +10,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" void PSMTX44Concat(const Mat* a, const Mat* b, Mat* ab);
 Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell

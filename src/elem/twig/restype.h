@@ -4,15 +4,17 @@
 // from their static initializer, once per resource type whose header they include, in include
 // order: 'surf' (0x21, 0x80), 'gshd' (9, 0x20), 'rdms' (0x22, 0x20), 'tern' (6, 0x20),
 // 'wave' (5, 0x20), 'sdta' (1, 0x20), 'ndbg' (4, 0x20), 'node' (0x85, 0x20), 'levl' (0x23, 0x20).
-// The original has no storage for it (no .sbss byte per registration); how it was written is
-// still unknown, so this static object is a first draft. All names are placeholders (see
-// CLAUDE.md).
+// The original has no storage for it (no .sbss byte per registration): the registration object
+// has size 0, which GCC gives a class whose only member is a zero-length array (a GNU
+// extension; the object becomes `.lcomm name,0`). All names are placeholders (see CLAUDE.md).
 
 void fn_8017260C(unsigned long tag, int a, int b);
 
 class Class_8017260C_Reg {
 public:
     Class_8017260C_Reg(unsigned long tag, int a, int b) { fn_8017260C(tag, a, b); }
+
+    char unk0[0];
 };
 
 #define ELEM_RESTYPE_CAT2(a, b) a##b

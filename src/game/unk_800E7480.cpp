@@ -116,7 +116,8 @@ void Class_800E7D00::fn_800E76D4()
 void fn_800E7750()
 {
     // NON-MATCHING: first draft
-    for (std::list<Class_800E7D00*>::iterator it = lbl_803BFFD0.begin(); it != lbl_803BFFD0.end(); ++it) {
+    std::list<Class_800E7D00*>::iterator it;
+    for (it = lbl_803BFFD0.begin(); it != lbl_803BFFD0.end(); ++it) {
         (*it)->fn_800E7E54();
     }
 }
@@ -127,14 +128,14 @@ float fn_800E7840(float x, int origin)
     Struct_8014BD20 s = fn_8014BD20();
     float k;
     switch (origin & 0xF) {
-    case 1:
-        k = -0.49f;
-        break;
     case 2:
         k = 0.49f;
         break;
     default:
         return x;
+    case 1:
+        k = -0.49f;
+        break;
     }
     return x + (int)floor(s.unk0 * k + 0.5);
 }
@@ -145,14 +146,14 @@ float fn_800E7908(float y, int origin)
     Struct_8014BD20 s = fn_8014BD20();
     float k;
     switch (origin & 0xF0) {
-    case 0x10:
-        k = -0.49f;
-        break;
     case 0x20:
         k = 0.49f;
         break;
     default:
         return y;
+    case 0x10:
+        k = -0.49f;
+        break;
     }
     return y + (int)floor(s.unk4 * k + 0.5);
 }

@@ -32,4 +32,9 @@ static inline float fn_vecops_inline3(const Vec& a, const Vec& b)  // distance
     return fn_80194800_inline6((a - b).fn_80194800_inline2());
 }
 
+static inline Vec fn_vecops_inline4(const Vec& a, const Vec& b)  // cross product
+{
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+}
+
 #endif

@@ -12,7 +12,7 @@
 // Makes a node of s's list
 static inline Class_801844C4_Node* fn_80184DD0_inline(Class_801844C4* s)
 {
-    Class_801844C4_Node* n = new Class_801844C4_Node(s);
+    Class_801844C4_Node* const n = new Class_801844C4_Node(s);
     fn_801821CC(s, n);
     return n;
 }
@@ -153,7 +153,7 @@ static const signed char lbl_803C2CE4[6] = {1, 1, 1, -1, -1, -1};
 static inline float fn_80185370_inline(float a, float lo, float hi)
 {
     float r = fmodf(a - lo, hi - lo);
-    if (r < 0.0f) {
+    if (0.0f > r) {
         r += hi - lo;
     }
     return r + lo;
@@ -161,7 +161,10 @@ static inline float fn_80185370_inline(float a, float lo, float hi)
 
 static inline float fn_80185370_inline2(float x, float lo, float hi)  // clamp
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    if (x > lo) {
+        return (x < hi ? x : hi);
+    }
+    return lo;
 }
 
 // NON-MATCHING: first draft (the other Euler angles giving the same rotation)
@@ -263,11 +266,11 @@ void fn_80185AF4(const Vec& e, int order, Mat& m)
     float ck = cosf(a[k]);
     float sk = s * sinf(a[k]);
     m.unk0[i][i] = cj * ck;
-    m.unk0[i][j] = cj * sk;
-    m.unk0[i][k] = -sj;
+    m.unk0[i][j] = sk * cj;
+    (*(m.unk0 + i))[k] = -sj;
     m.unk0[j][i] = -ci * sk + si * sj * ck;
-    m.unk0[j][j] = ci * ck + si * sj * sk;
-    m.unk0[j][k] = si * cj;
+    m.unk0[j][j] = (si * sj * sk) + (ci * ck);
+    (*(m.unk0 + j))[k] = si * cj;
     m.unk0[k][i] = si * sk + ci * sj * ck;
     m.unk0[k][j] = -si * ck + ci * sj * sk;
     m.unk0[k][k] = ci * cj;
@@ -289,7 +292,7 @@ void fn_80185C74(const Vec& e, int order, Mat* m)
     float ck = cosf(a[k]);
     float sk = s * sinf(a[k]);
     m[0].unk0[i][i] = cj * ck;
-    m[0].unk0[i][j] = cj * sk;
+    (*(m[0].unk0 + i))[j] = cj * sk;
     m[0].unk0[i][k] = -sj;
     float ji = -ci * sk + si * sj * ck;
     m[0].unk0[j][i] = ji;
@@ -300,7 +303,7 @@ void fn_80185C74(const Vec& e, int order, Mat* m)
     m[0].unk0[k][i] = ki;
     float kj = -si * ck + ci * sj * sk;
     m[0].unk0[k][j] = kj;
-    m[0].unk0[k][k] = ci * cj;
+    (*(m[0].unk0 + k))[k] = ci * cj;
     m[1].unk0[i][i] = cj * ck;
     m[1].unk0[j][i] = cj * sk;
     m[1].unk0[k][i] = -sj;
@@ -318,11 +321,11 @@ void fn_80185E28(const Vec& e, int order, Mat& m)
     fn_80185AF4(e, order, m);
     m.unk0[3][2] = 0.0f;
     m.unk0[3][3] = 1.0f;
-    m.unk0[0][3] = 0.0f;
     m.unk0[1][3] = 0.0f;
     m.unk0[2][3] = 0.0f;
     m.unk0[3][0] = 0.0f;
     m.unk0[3][1] = 0.0f;
+    m.unk0[0][3] = 0.0f;
 }
 
 // NON-MATCHING: first draft (rotation matrix and its inverse from Euler angles)
@@ -338,11 +341,11 @@ void fn_80185E80(const Vec& e, int order, Mat* m)
     m[0].unk0[3][1] = 0.0f;
     m[0].unk0[3][2] = 0.0f;
     m[0].unk0[3][3] = 1.0f;
-    m[1].unk0[0][3] = 0.0f;
     m[1].unk0[1][3] = 0.0f;
     m[1].unk0[2][3] = 0.0f;
     m[1].unk0[3][0] = 0.0f;
     m[1].unk0[3][1] = 0.0f;
+    m[1].unk0[0][3] = 0.0f;
 }
 
 // NON-MATCHING: first draft (quaternion from Euler angles)
@@ -360,22 +363,22 @@ Vec4 fn_80185EF4(const Vec& e, int order)
     Vec4 q;
     switch (order) {
     case 0:
-        q.unkC = sz * sy * sx + cz * cy * cx;
-        q.unk0 = -sz * sy * cx + cz * cy * sx;
+        q.unkC = sy * sz * sx + cz * cy * cx;
+        q.unk0 = (cz * cy * sx) + (-sz * sy * cx);
         q.unk4 = cz * sy * cx + sz * cy * sx;
         q.unk8 = -cz * sy * sx + sz * cy * cx;
         return q;
-    case 1:
-        q.unk8 = sx * cz * sy + cx * sz * cy;
-        q.unkC = sx * sz * sy + cx * cz * cy;
-        q.unk4 = -sx * sz * cy + cx * cz * sy;
-        q.unk0 = sx * cz * cy - cx * sz * sy;
-        return q;
     case 2:
+        q.unk8 = -sy * sx * cz + cy * cx * sz;
         q.unkC = sy * sx * sz + cy * cx * cz;
         q.unk0 = cy * sx * cz + sy * cx * sz;
         q.unk4 = -cy * sx * sz + sy * cx * cz;
-        q.unk8 = -sy * sx * cz + cy * cx * sz;
+        return q;
+    case 1:
+        q.unk8 = cz * sx * sy + cx * sz * cy;
+        q.unkC = sx * sz * sy + cx * cz * cy;
+        q.unk4 = -sx * sz * cy + cx * cz * sy;
+        q.unk0 = sx * cz * cy - cx * sz * sy;
         return q;
     case 3:
         q.unkC = -sx * sy * sz + cx * cy * cz;
@@ -456,23 +459,23 @@ Vec& fn_80186538(Vec& e, const Vec4& q, int order)
     float w = s * q.unkC;
     float qk = q[k];
     float qi = q[i];
-    float t = qi * qk - w * qj;
+    float t = qk * qi - w * qj;
     float t2 = t + t;
-    if (fn_80194800_inline5(t2) > 0.9999f) {
-        float a = qi * qj - w * qk;
-        float b = qk * qk + qi * qi;
-        s = -s;
-        r[k] = atan2f(s * (a + a), 1.0f - (b + b));
-        r[j] = asinf(fn_80185370_inline2(s * t2, -1.0f, 1.0f));
-        r[i] = 0.0f;
-    } else {
+    if (fn_80194800_inline5(t2) <= 0.9999f) {
         float c = qi * qi + qj * qj;
         float d = qk * qk + qj * qj;
-        float f = qj * qk + w * qi;
+        float f = qk * qj + w * qi;
         float g = qi * qj + w * qk;
         r[j] = asinf(fn_80185370_inline2(-s * t2, -1.0f, 1.0f));
         r[k] = atan2f(s * (g + g), 1.0f - (d + d));
         r[i] = atan2f(s * (f + f), 1.0f - (c + c));
+    } else {
+        float a = qi * qj - w * qk;
+        float b = qk * qk + qi * qi;
+        s = -s;
+        r[k] = atan2f(s * (a + a), 1.0f - (b + b));
+        r[j] = asinf(fn_80185370_inline2(t2 * s, -1.0f, 1.0f));
+        r[i] = 0.0f;
     }
     return e;
 }
@@ -484,10 +487,10 @@ int fn_80186740(const Vec& a, const Vec& b, float tol)
     if (fn_80194800_inline5(a.unk4 - b.unk4) < d) {
         d = fn_80194800_inline5(a.unk4 - b.unk4);
     }
-    if (fn_80194800_inline5(a.unk8 - b.unk8) < d) {
+    if (d > fn_80194800_inline5(a.unk8 - b.unk8)) {
         d = fn_80194800_inline5(a.unk8 - b.unk8);
     }
-    return d <= tol;
+    return tol >= d;
 }
 
 // NON-MATCHING: first draft (computes the largest angle difference and drops it)
@@ -508,13 +511,13 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
 {
     int s = (int)*sel;
     int idx;
-    if (s < 1) {
-        idx = 0;
-    } else {
+    if (s >= 1) {
         idx = n - 1;
         if (s < n - 1) {
             idx = s;
         }
+    } else {
+        idx = 0;
     }
     int res = idx;
     float r;
@@ -546,7 +549,7 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     case 4:  // max
         r = v[idx];
         for (k = 0; k < n; k++) {
-            if (r < v[k]) {
+            if (v[k] > r) {
                 res = k;
                 r = v[k];
             }
@@ -562,8 +565,8 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
         }
         break;
     case 6:  // or: the first nonzero input
-        res = 0;
         r = 0.0f;
+        res = 0;
         for (k = 0; k < n; k++) {
             if (v[k] != 0.0f) {
                 res = k;
@@ -573,8 +576,8 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
         }
         break;
     case 7:  // and: 0 at the first zero input
-        res = 0;
         r = 1.0f;
+        res = 0;
         for (k = 0; k < n; k++) {
             if (v[k] == 0.0f) {
                 res = k;
@@ -583,16 +586,16 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
             }
         }
         break;
+    case 9:  // not
+        r = (n == 0 || v[0] == 0.0f) ? 1.0f : 0.0f;
+        break;
     case 8:  // xor
         r = 0.0f;
         for (k = 0; k < n; k++) {
-            if (v[k] != 0.0f) {
+            if (v[k] != 0.0) {
                 r = 1.0f - r;
             }
         }
-        break;
-    case 9:  // not
-        r = (n == 0 || v[0] == 0.0f) ? 1.0f : 0.0f;
         break;
     case 10:  // select
         r = v[idx];
@@ -606,7 +609,7 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     case 12:  // nand: 1 at the first zero input
         res = 0;
         r = 0.0f;
-        for (k = 0; k < n; k++) {
+        for (k = 0; n > k; k++) {
             if (v[k] == 0.0f) {
                 res = k;
                 r = 1.0f;
@@ -642,14 +645,14 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
                 r = v[k];
             }
         }
-        if (best == 0) {
+        if (best != 0) {
+            res = best;
+        } else {
             if (v[0] <= 0.0f) {
                 r = *out;
                 break;
             }
             best = idx % (n - 1) + 1;
-        } else {
-            res = best;
         }
         r = (float)best;
         break;
@@ -662,9 +665,9 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     case 21:  // lessorequal
         r = 1.0f;
         for (k = 1; k < n; k++) {
+            bool ok = false;
             float a = v[k - 1];
             float b = v[k];
-            bool ok = false;
             switch (op) {
             case 16:
                 ok = a == b;
@@ -731,7 +734,7 @@ int fn_80186F0C(const char* name)
     int lo = 0;
     int hi = 29;
     do {
-        int mid = (hi + lo) / 2;
+        int mid = (lo + hi) / 2;
         int c = strcmp(name, ops[mid].unk0);
         if (c == 0) {
             return ops[mid].unk4;
@@ -741,6 +744,6 @@ int fn_80186F0C(const char* name)
         } else {
             hi = mid;
         }
-    } while (lo < hi);
+    } while (hi > lo);
     return 0;
 }

@@ -4,6 +4,7 @@
 // CLAUDE.md).
 #include <new>
 #include "elem/mud/unk_800FDB24.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/unk_80107F98.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
@@ -21,19 +22,18 @@ extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab
 extern unsigned short lbl_803C0364;  // no node
 
 void fn_801952B0(Mat& m, const Vec& pos);  // a translation
-void fn_80116EF4(Class_801109DC* x, Struct_800FDADC* out);
 
 // Places it in the world
 void Class_801089B0::fn_80107F98(const char* name, const Struct_80107F98* at, unsigned long flags)
 {
     // NON-MATCHING: first draft
     Mat m;
-    if (!at) {
-        m = lbl_8038AE7C;
-        unk20 = lbl_803C0364;
-    } else {
+    if (at) {
         fn_801952B0(m, at->unk0);
         unk20 = at->unkC;
+    } else {
+        m = lbl_8038AE7C;
+        unk20 = lbl_803C0364;
     }
     if (unk14.unk0) {
         Class_801960B8_Child** link = (Class_801960B8_Child**)unk14.unk0;
@@ -42,9 +42,9 @@ void Class_801089B0::fn_80107F98(const char* name, const Struct_80107F98* at, un
         }
         *link = unk14.unk4;
     }
+    unk1C = 0;
     unk14.unk4 = 0;
     unk14.unk0 = 0;
-    unk1C = 0;
     Class_80107BB0_Vec4 v;
     if (unk20 != 0xFFFF) {
         new (v.unk8++) unsigned short(unk20);
@@ -68,13 +68,13 @@ void Class_801089B0::fn_80108190(const char* name, Class_800FDA70* parent, const
         *link = unk14.unk4;
     }
     Class_801960B8* list = &parent->unk0;
-    if (!list) {
-        unk14.unk4 = 0;
-        unk14.unk0 = 0;
-    } else {
+    if (list) {
         unk14.unk0 = list;
         unk14.unk4 = list->unk0;
         list->unk0 = &unk14;
+    } else {
+        unk14.unk4 = 0;
+        unk14.unk0 = 0;
     }
     unk1C = parent->fn_800FDAD4(bone);
     Class_80107BB0_Vec4 v;
@@ -87,21 +87,20 @@ void Class_801089B0::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
     Class_800FDA70* p = unk14.fn_801089B0_inline();
-    if (!p) {
+    if (p) {
+        p->fn_v02(out);
+        unk20 = out.unk0 == out.unk8 ? lbl_803C0364 : out.unk0[0];
+    } else {
         Class_80107BB0_Vec4 v;
         if (unk20 != 0xFFFF) {
             new (v.unk8++) unsigned short(unk20);
         }
         out = v;
-    } else {
-        p->fn_v02(out);
-        unk20 = out.unk0 == out.unk8 ? lbl_803C0364 : out.unk0[0];
     }
 }
 
 void Class_801089B0::fn_800FDAEC(Mat& m)
 {
-    // NON-MATCHING: first draft
     Class_800FDA70* p = unk14.fn_801089B0_inline();
     if (p) {
         Struct_800FDADC b;
@@ -119,12 +118,12 @@ Vec4 Class_801089B0::fn_801084EC(const char* name)
     // NON-MATCHING: first draft
     Class_80110DEC* n = unk8.fn_800FE58C(name);
     float x, y, z;
-    if (!n) {
-        x = y = z = 0.0f;
-    } else {
+    if (n) {
         x = *(float*)((char*)n + 0x54);
         z = *(float*)((char*)n + 0x5C);
         y = *(float*)((char*)n + 0x58);
+    } else {
+        z = y = x = 0.0f;
     }
     return Vec4(x, y, z, unk20);
 }
@@ -150,9 +149,9 @@ Class_80110DEC* Class_801089B0::fn_8010898C(const char* name)
 
 Class_801089B0::Class_801089B0()
 {
-    unk14.unk0 = 0;
     unk14.unk4 = 0;
     unk20 = 0;
+    unk14.unk0 = 0;
 }
 
 void Class_801089B0::fn_80108A08(float x, float y, float z)
@@ -180,14 +179,13 @@ int Class_801089B0::fn_800FDAD4(const char* name)
 
 void Class_801089B0::fn_800FDADC(int bone, Struct_800FDADC* out)
 {
-    // NON-MATCHING: first draft
     Class_80156C58* g = unk8.fn_800FE600();
     if (g && bone) {
         Class_80110DEC* n = g->fn_80111374(bone - 1);
         if (n) {
-            Class_801109DC* x = n->fn_801109DC();
+            Class_8011BA24* x = n->fn_801109DC();
             if (x) {
-                fn_80116EF4(x, out);
+                x->fn_80116EF4(out);
                 return;
             }
         }

@@ -151,7 +151,7 @@ public:
 // A self-relative offset (1 means none)
 static inline void* fn_80109370_inline(int* p)
 {
-    if (*p == 1) {
+    if (1 == (*p)) {
         return 0;
     }
     return (char*)p + *p;
@@ -164,8 +164,7 @@ int Class_801096B4::fn_80110F74(Struct_80110F74* ctx)
     lua_State* L = lbl_803C00A4;
     unsigned long* b = (unsigned long*)fn_80109370_inline((int*)((char*)unk14 + 0x1C));
     unsigned long size = b[0];
-    const char* name = fn_80110E50();
-    if (luaL_loadbuffer(L, b[1] + 4 + (const char*)b, size, name) == 0) {
+    if (luaL_loadbuffer(L, b[1] + 4 + (const char*)b, size, (const char*)(fn_80110E50())) == 0) {
         int base = lua_gettop(L);
         lua_pushliteral(L, "_TRACEBACK");
         lua_rawget(L, LUA_GLOBALSINDEX);
@@ -216,10 +215,9 @@ Class_801096B4::Class_801096B4() : unk1C(LUA_NOREF), unk20(0)
 void Class_801096B4::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    lua_State* L = lbl_803C00A4;
     if (unk8[0] != 0.0f && !unk20) {
         unk20 = 1;
-        fn_80108FD0(L, this);
+        fn_80108FD0((lua_State*)(lbl_803C00A4), this);
         lua_pushstring(lbl_803C00A4, "bob_the_nodegraph");
         fn_80109AF4(unk0->unk8, unk0->unk10_b, unk1C);
     }

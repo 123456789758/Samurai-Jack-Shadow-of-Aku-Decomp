@@ -47,15 +47,15 @@ static inline float fn_8016EB18_inline3(const Struct_8016EB18_Key* k, float t)
 {
     if (k[0].unkC <= 3.4028235e38f) {
         float dt = k[1].unk0 - k[0].unk0;
-        float m0 = k[0].unkC * dt;
+        float m0 = dt * k[0].unkC;
         float m1 = k[1].unk8 * dt;
-        float s = (t - k[0].unk0) / dt;
+        float s = (t - (*(k + 0)).unk0) / dt;
         float d = k[0].unk4 - k[1].unk4;
         float m = m0;
         if (fn_8016EB18_inline2(m1)) {
             m = m0 + m1;
         }
-        return s * (s * (s * (d + d + m) + ((d * -3.0f - m) - m0)) + m0) + k[0].unk4;
+        return s * (s * ((d + d + m) * s + ((d * -3.0f - m) - m0)) + m0) + k[0].unk4;
     }
     return k[0].unk4;
 }
@@ -105,11 +105,11 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
         case 3: {
             float r = t1 - t0;
             float f = fmodf(t - t0, r);
-            if (f < 0.0f) {
+            if (0.0f > f) {
                 f += r;
             }
             float u = f + t0;
-            offset = (t - u) / r * (k[n - 1].unk4 - k[0].unk4);
+            offset = (k[n - 1].unk4 - k[0].unk4) * ((t - u) / r);
             t = u;
             break;
         }
@@ -134,7 +134,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
             return 0.0f;
         }
     }
-    if (t1 <= t) {
+    if (t >= t1) {
         switch (c->unk1) {
         case 0:
             return k[n - 1].unk4;
@@ -175,10 +175,10 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
             if (f == r) {
                 return k[n - 1].unk4;
             }
-            if (r <= f) {
-                t = t0 + r2 - f;
-            } else {
+            if (r > f) {
                 t = t0 + f;
+            } else {
+                t = t0 + r2 - f;
             }
             break;
         }
@@ -188,10 +188,10 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
     }
     int i = *hint;
     if (!(i >= 0 && i + 1 < n && k[i].unk0 <= t && t < k[i + 1].unk0)) {
-        if (i + 2 < n && k[i + 1].unk0 <= t && t < k[i + 2].unk0) {
-            i++;
-        } else {
+        if (i + 2 >= n || k[i + 1].unk0 > t || t >= k[i + 2].unk0) {
             i = fn_8016EB18_inline4(k, n, t);
+        } else {
+            i++;
         }
         *hint = i;
     }
@@ -207,8 +207,8 @@ float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
         return k[n - 1].unk4;
     }
     int i = *hint;
-    if (k[i + 1].unk0 <= t || t < k[i].unk0) {
-        if (i + 2 == n || t < k[i + 1].unk0 || k[i + 2].unk0 <= t) {
+    if (t >= k[i + 1].unk0 || t < k[i].unk0) {
+        if (n == (i + 2) || t < k[i + 1].unk0 || k[i + 2].unk0 <= t) {
             i = fn_8016EB18_inline4(k, n, t);
         } else {
             i++;
@@ -262,7 +262,7 @@ void* fn_8016F43C(const Struct_8016F43C* d, const char* name)
     int lo = 0;
     int hi = d->unk0;
     while (lo < hi) {
-        int mid = (lo + hi) >> 1;
+        int mid = (hi + lo) >> 1;
         const int* e = (const int*)((const char*)d + mid * 0xC + d->unk4 + 4);
         int r = strcmp(name, (const char*)e + *e);
         if (r == 0) {

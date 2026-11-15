@@ -18,6 +18,7 @@
 #include "jackmain/JackArmor.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/savegame.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" long long OSGetTime(void);
 
@@ -190,7 +191,7 @@ static inline void fn_800C35D8_inline(char* dst, const char* src, unsigned long 
     if (src) {
         fn_80191BC0(dst, src, n);
     } else {
-        dst[0] = 0;
+        (*(dst + 0)) = 0;
     }
 }
 
@@ -199,16 +200,16 @@ Struct_800C6E18::Struct_800C6E18()
     // NON-MATCHING: first draft
     unk158[0] = 0;
     unk108[0] = 0;
-    for (int i = 0; i < 75; i++) {
+    for (unsigned int i = 0; i < 75; i++) {
         unk1B4[i][0] = 0;
     }
     unk30 = 50;
     unk38 = 25;
     unk3C = -1;
     unk40 = 3;
-    unk0 = 0;
     unk1AC = 0;
     unk1B0 = 0;
+    unk0 = 0;
     unk24 = -1;
     unk28 = -1;
     unk2C = 0;
@@ -321,7 +322,6 @@ int fn_800C3878(int slot, const char* spot)
 
 int fn_800C3A54(int slot, const char* spot, const char* level)
 {
-    // NON-MATCHING: first draft
     if (strcmp(level, "levels/frontend_level")) {
 #line 273
         ELEM_ASSERT(slot>=0);
@@ -340,7 +340,6 @@ int fn_800C3A54(int slot, const char* spot, const char* level)
 
 int fn_800C6A1C()
 {
-    // NON-MATCHING: first draft
     int state;
     fn_8014F5B8(mc::SLOT_A, &state);
     return fn_8014F8D0() == 11;
@@ -348,7 +347,6 @@ int fn_800C6A1C()
 
 int fn_800C6A54(int slot, const char* spot, const char* level, int check, int* done)
 {
-    // NON-MATCHING: first draft
     if (!lbl_803BED10) {
         slot = 0;
         lbl_803BED10 = 1;
@@ -371,7 +369,6 @@ int fn_800C6A54(int slot, const char* spot, const char* level, int check, int* d
 
 int fn_800C6B40(int slot)
 {
-    // NON-MATCHING: first draft
     lbl_802D4118.unk10[slot].unk0 = 0;
     memset(&lbl_802D4118.unk10[slot], 0, sizeof(Struct_800C6E18));
     lbl_802D4118.unk10[slot].unk1066E = -1;
@@ -380,7 +377,6 @@ int fn_800C6B40(int slot)
 
 void fn_800C6BAC(int a, int slot)
 {
-    // NON-MATCHING: first draft
     lbl_803BED10 = a;
     if (a) {
 #line 386
@@ -474,16 +470,16 @@ int fn_800C3FA0(int a)
     for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
         std::vector<Struct_8014CA14_Name> names;
         fn_8014E2F4(lbl_802D40B4[i], lbl_803C1860, &names);
-        int r = fn_8014F8D0();
+        unsigned int r = fn_8014F8D0();
         fn_800C6ED4();
         switch (r) {
         case 4:
             return 7;
-        case 2:
-            return 10;
         case 3:
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
             break;
+        case 2:
+            return 10;
         case 8:
             return 11;
         case 12:
@@ -559,17 +555,17 @@ int fn_800C4E6C(void* buf)
     }
     lbl_802D40C4.clear();
     lbl_802D40D4.clear();
-    for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
+    for (unsigned int i = 0; lbl_802D40B4.size() > i; i++) {
         std::vector<Struct_8014CA14_Name> names;
         fn_8014E2F4(lbl_802D40B4[i], lbl_803C1860, &names);
         switch (fn_8014F8D0()) {
+        case 3:
+            lbl_802D40C4.push_back(lbl_802D40B4[i]);
+            break;
         case 4:
             return 7;
         case 2:
             return 10;
-        case 3:
-            lbl_802D40C4.push_back(lbl_802D40B4[i]);
-            break;
         case 8:
             return 11;
         case 12:
@@ -652,7 +648,6 @@ int fn_800C6C20(int* done)
 
 int fn_800C6CD4(int* done)
 {
-    // NON-MATCHING: first draft
     lbl_803BED14 = 1;
     int r = fn_8014F8B8(0);
     if (r == 0) {
@@ -689,25 +684,21 @@ int fn_800C6D48(Struct_800C6E18* s, const char* level, int add)
 
 Struct_800C6E18* fn_800C6E18(int slot)
 {
-    // NON-MATCHING: first draft
     return &lbl_802D4118.unk10[slot];
 }
 
 int fn_800C6E34()
 {
-    // NON-MATCHING: first draft
     return fn_800C4E6C(&lbl_802D4118);
 }
 
 int fn_800C6E5C()
 {
-    // NON-MATCHING: first draft
     return fn_800C4E6C(&lbl_80315B28);
 }
 
 void fn_800C6E84(int a)
 {
-    // NON-MATCHING: first draft
     fn_8014F6AC((mc::Slot)a);
 }
 
@@ -799,20 +790,30 @@ int fn_800C5EAC(int slot, int* same)
         Struct_802D40A4 id;
         fn_8014E910((mc::Slot)slot, lbl_803C1860, &id, 2, 1);
         switch (fn_8014F8D0()) {
+        case 11:
+            *same = !memcmp(&id, &lbl_80357538, 2);
+            return 0;
         case 1:
             *same = 0;
             return 4;
         case 2:
+            *same = 0;
+            return 12;
         case 3:
+            *same = 0;
+            return 12;
         case 4:
+            *same = 0;
+            return 12;
         case 5:
+            *same = 0;
+            return 12;
         case 8:
+            *same = 0;
+            return 12;
         case 9:
             *same = 0;
             return 12;
-        case 11:
-            *same = !memcmp(&id, &lbl_80357538, 2);
-            return 0;
         }
     }
     return 15;

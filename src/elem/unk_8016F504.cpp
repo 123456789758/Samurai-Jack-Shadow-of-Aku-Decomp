@@ -70,8 +70,8 @@ void fn_8016F504(const Struct_8016F504* j, const Vec& t, const Vec& r, const Vec
     Mat rm;
     fn_80185E28(r, j->unk51, rm);
     PSMTX44Concat(m.unk0, rm.unk0, m.unk0);
-    m[3][0] += b.unk0 + t.unk0;
-    m[3][1] += b.unk4 + t.unk4;
+    m[3][0] += t.unk0 + b.unk0;
+    m[3][1] += t.unk4 + b.unk4;
     m[3][2] += b.unk8 + t.unk8;
 }
 
@@ -86,22 +86,44 @@ void fn_8016F6C4(const Struct_8016F504* j, Class_8016F7FC* parent, const Vec& t,
         parent->fn_v02(ps);
         fn_8019546C(m, Vec(1.0f / ps.unk0, 1.0f / ps.unk4, 1.0f / ps.unk8));
     }
-    m[3][0] = t.unk0;
     m[3][1] = t.unk4;
     m[3][2] = t.unk8;
+    m[3][0] = t.unk0;
     fn_80195368(m, s);
+}
+
+static inline void fn_8016F7FC_inline(Vec& v)  // normalizes in place
+{
+    float l = v.fn_80194800_inline2();
+    if (l != 0.0f) {
+        v *= fn_80194800_inline(l);
+    }
+}
+
+static inline Vec fn_8016F7FC_inline2(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec fn_8016F7FC_inline3(const Vec& a, const Vec& b)  // cross product
+{
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8,
+               a.unk0 * b.unk4 - a.unk4 * b.unk0);
 }
 
 void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Mat& m)
 {
     // NON-MATCHING: first draft
-    Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
     switch (j->unk50) {
     case 0:
         cam->fn_v01(m);
         break;
+    case 9:
+        PSMTX44Identity(m.unk0);
+        break;
     case 1: {
         cam->fn_v01(m);
+        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
         Vec w;
         fn_80195C18(m, p, w);
         fn_801952B0(m, Vec(w.unk0 - p.unk0, w.unk4 - p.unk4, w.unk8 - p.unk8));
@@ -109,11 +131,20 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
     }
     case 2: {
         cam->fn_v01(m);
+        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
         Quat q(m);
         Quat c(-q.unk0, -q.unk4, -q.unk8, q.unkC);
         Vec d = c.fn_8018EF6C();
-        Quat r = c * q;
+        // turns the Z axis towards it (by the half-way vector)
+        Vec a(0.0f, 0.0f, 1.0f);
+        fn_8016F7FC_inline(a);
+        Vec b = d;
+        fn_8016F7FC_inline(b);
+        Vec h = fn_8016F7FC_inline2(a, b).fn_80194800_inline3();
+        Vec axis = fn_8016F7FC_inline3(a, h);
+        c.fn_8018DD74_inline3(axis.unk0, axis.unk4, axis.unk8, a.unk0 * h.unk0 + a.unk4 * h.unk4 + a.unk8 * h.unk8);
         Vec w;
+        Quat r = q * c;
         fn_80195C18(m, p, w);
         Vec o;
         r.fn_8018E92C(p, o);
@@ -121,29 +152,11 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         m[3][1] = w.unk4 - o.unk4;
         m[3][2] = w.unk8 - o.unk8;
         r.fn_8018ED5C(m);
-        (void)d;
-        break;
-    }
-    case 3: {
-        cam->fn_v01(m);
-        Quat q;
-        cam->fn_v04(q);
-        float l = m[0][2] * m[0][2] + m[0][0] * m[0][0] + m[0][1] * m[0][1];
-        float s = fn_80194800_inline6(l);
-        Quat c(q.unk4, -q.unk0, q.unkC, -q.unk8);
-        Vec w;
-        fn_80195C18(m, p, w);
-        Vec o;
-        c.fn_8018E92C(p, o);
-        m[3][0] = w.unk0 - o.unk0 * s;
-        m[3][1] = w.unk4 - o.unk4 * s;
-        m[3][2] = w.unk8 - o.unk8 * s;
-        c.fn_8018ED5C(m);
-        fn_801953FC(m, s);
         break;
     }
     case 4: {
         cam->fn_v01(m);
+        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
         Vec w;
         fn_80195C18(m, p, w);
         Vec e;
@@ -153,10 +166,10 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         Vec x(z.unk4 * d.unk8 - z.unk8 * d.unk4, z.unk8 * d.unk0 - z.unk0 * d.unk8, z.unk0 * d.unk4 - z.unk4 * d.unk0);
         Vec y(z.unk4 * x.unk8 - z.unk8 * x.unk4, z.unk8 * x.unk0 - z.unk0 * x.unk8, z.unk0 * x.unk4 - z.unk4 * x.unk0);
         float sx = fn_80194800_inline6(m[0][2] * m[0][2] + m[0][0] * m[0][0] + m[0][1] * m[0][1]);
-        float l = x.unk8 * x.unk8 + x.unk0 * x.unk0 + x.unk4 * x.unk4;
+        float l = (x.unk8 * x.unk8) + (x.unk0 * x.unk0) + x.unk4 * x.unk4;
         if (l != 0.0f) {
             float k = sx * fn_80194800_inline(l);
-            x = Vec(x.unk0 * k, x.unk4 * k, x.unk8 * k);
+            x.fn_80194800_inline4(x.unk0 * k, x.unk4 * k, x.unk8 * k);
         }
         float sy = fn_80194800_inline6(m[1][2] * m[1][2] + m[1][0] * m[1][0] + m[1][1] * m[1][1]);
         l = y.unk8 * y.unk8 + y.unk0 * y.unk0 + y.unk4 * y.unk4;
@@ -177,6 +190,25 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         m[3][2] = w.unk8 - o.unk8;
         break;
     }
+    case 3: {
+        cam->fn_v01(m);
+        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
+        Quat q;
+        cam->fn_v04(q);
+        float l = m[0][2] * m[0][2] + m[0][0] * m[0][0] + m[0][1] * m[0][1];
+        float s = fn_80194800_inline6(l);
+        Quat c(q.unk4, -q.unk0, q.unkC, -q.unk8);
+        Vec w;
+        fn_80195C18(m, p, w);
+        Vec o;
+        c.fn_8018E92C(p, o);
+        m[3][1] = w.unk4 - o.unk4 * s;
+        m[3][2] = w.unk8 - o.unk8 * s;
+        m[3][0] = w.unk0 - o.unk0 * s;
+        c.fn_8018ED5C(m);
+        fn_801953FC(m, s);
+        break;
+    }
     case 5: {
         cam->fn_v01(m);
         Vec e;
@@ -186,8 +218,35 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         m[3][0] = e.unk0 - j->unk38.unk0;
         break;
     }
+    case 7: {
+        cam->fn_v01(m);
+        Vec e;
+        Quat q;
+        cam->fn_v05(e);
+        cam->fn_v06(q);
+        q.fn_8018DC18(m);
+        fn_80195D10(m, Vec(-j->unk38.unk0, -j->unk38.unk4, -j->unk38.unk8), *(Vec4*)m[3]);
+        m[3][0] += e.unk0;
+        m[3][1] += e.unk4;
+        m[3][2] += e.unk8;
+        break;
+    }
+    case 8: {
+        cam->fn_v01(m);
+        Vec e;
+        Quat q;
+        cam->fn_v03(e);
+        cam->fn_v04(q);
+        q.fn_8018DC18(m);
+        fn_80195D10(m, Vec(-j->unk38.unk0, -j->unk38.unk4, -j->unk38.unk8), *(Vec4*)m[3]);
+        m[3][0] += e.unk0;
+        m[3][1] += e.unk4;
+        m[3][2] += e.unk8;
+        break;
+    }
     case 6: {
         cam->fn_v01(m);
+        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
         float l = m[2][2] * m[2][2] + m[2][0] * m[2][0] + m[2][1] * m[2][1];
         if (fabsf(l - 1.0f) <= 0.001f) {
             break;
@@ -198,28 +257,6 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         fn_80195D10(m, Vec(-p.unk0, -p.unk4, -p.unk8), *(Vec4*)m[3]);
         break;
     }
-    case 7:
-    case 8: {
-        cam->fn_v01(m);
-        Vec e;
-        Quat q;
-        if (j->unk50 == 7) {
-            cam->fn_v05(e);
-            cam->fn_v06(q);
-        } else {
-            cam->fn_v03(e);
-            cam->fn_v04(q);
-        }
-        q.fn_8018DC18(m);
-        fn_80195D10(m, Vec(-j->unk38.unk0, -j->unk38.unk4, -j->unk38.unk8), *(Vec4*)m[3]);
-        m[3][0] += e.unk0;
-        m[3][1] += e.unk4;
-        m[3][2] += e.unk8;
-        break;
-    }
-    case 9:
-        PSMTX44Identity(m.unk0);
-        break;
     }
 }
 

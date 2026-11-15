@@ -1,0 +1,71 @@
+{
+ "id": "L001",
+ "doc": "from elem/mud/gamecube/soundchan Class_80151A6C::fn_80151B08",
+ "pattern": [
+  {
+   "t": "int"
+  },
+  {
+   "t": "level"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "OSDisableInterrupts"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "OSRestoreInterrupts"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "level"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr"
+ },
+ "template": "Struct_80151A6C_Lock lock;\n        \u00000\u0000;\n        \u00002\u0000;\n        \u00001\u0000;",
+ "safe": false,
+ "created": "2026-11-13 18:15",
+ "before": "int level = OSDisableInterrupts();\n        AXFreeVoice(unk2C);\n        unk2C = 0;\n        AXARTRemoveSound(unk74);\n        OSRestoreInterrupts(level);",
+ "after": "Struct_80151A6C_Lock lock;\n        AXFreeVoice(unk2C);\n        unk2C = 0;\n        AXARTRemoveSound(unk74);",
+ "disabled": true
+}

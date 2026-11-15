@@ -59,7 +59,7 @@ static inline float fn_80187B50_inline3(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
+    const float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
     float s;
     asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
     return s;
@@ -134,7 +134,7 @@ int fn_80187D50(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t
     if (det < -0.000001f || det > 0.000001f) {
         float inv = 1.0f / det;
         Vec s = o - tri.unk0[0];
-        float u = fn_80187B50_inline(s, p) * inv;
+        float u = inv * fn_80187B50_inline(s, p);
         if (u >= 0.0f && u <= 1.0f) {
             Vec q = fn_80187B50_inline2(s, e1);
             float v = fn_80187B50_inline(d, q) * inv;
@@ -167,11 +167,26 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
     float e = fn_80187B50_inline(e1, diff);
     float f = fn_80187B50_inline(diff, diff);
     float det = fn_80194800_inline5(a * c - b * b);
-    float s = b * e - c * d;
+    float s = e * b - c * d;
     float t = b * d - a * e;
     float sqr;
-    int region = ((s + t - det) < 0.0f ? 1 : 0) | (s < 0.0f ? 2 : 0) | (t < 0.0f ? 4 : 0);
+    unsigned int region = ((t + s - det) < 0.0f ? 1 : 0) | (s < 0.0f ? 2 : 0) | (t < 0.0f ? 4 : 0);
     switch (region) {
+    case 3:  // s = 0 edge
+        s = 0.0f;
+        if (!(e >= 0.0f)) {
+            if (-e < c) {
+            t = -e / c;
+            sqr = e * t;
+        } else {
+            t = 1.0f;
+            sqr = c + e + e;
+        }
+        } else {
+            t = 0.0f;
+            sqr = f;
+        }
+        break;
     case 1: {  // inside
         float inv = 1.0f / det;
         s *= inv;
@@ -179,19 +194,6 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
         sqr = s * (a * s + b * t + d + d) + t * (b * s + c * t + e + e);
         break;
     }
-    case 3:  // s = 0 edge
-        s = 0.0f;
-        if (e >= 0.0f) {
-            t = 0.0f;
-            sqr = f;
-        } else if (-e >= c) {
-            t = 1.0f;
-            sqr = c + e + e;
-        } else {
-            t = -e / c;
-            sqr = e * t;
-        }
-        break;
     case 5:  // t = 0 edge
         t = 0.0f;
         if (d >= 0.0f) {
@@ -206,16 +208,7 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
         }
         break;
     case 7:  // vertex 0
-        if (d < 0.0f) {
-            t = 0.0f;
-            if (-d >= a) {
-                s = 1.0f;
-                sqr = a + d + d;
-            } else {
-                s = -d / a;
-                sqr = d * s;
-            }
-        } else {
+        if (!(d < 0.0f)) {
             s = 0.0f;
             if (e >= 0.0f) {
                 t = 0.0f;
@@ -226,6 +219,15 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
             } else {
                 t = -e / c;
                 sqr = e * t;
+            }
+        } else {
+            t = 0.0f;
+            if (-d >= a) {
+                s = 1.0f;
+                sqr = a + d + d;
+            } else {
+                s = -d / a;
+                sqr = d * s;
             }
         }
         break;
@@ -356,11 +358,11 @@ int fn_80188648(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& ax
     Vec mp = m - an * md;
     float a = fn_80187B50_inline(dp, dp);
     float b = fn_80187B50_inline(dp, mp);
-    float disc = b * b - a * (fn_80187B50_inline(mp, mp) - r * r);
+    float disc = b * b - (fn_80187B50_inline(mp, mp) - r * r) * a;
     if (disc >= 0.0f) {
         float ia = 1.0f / a;
         float s = fn_80187B50_inline3(disc);
-        float t1 = (-b + s) * ia;
+        float t1 = (s + (-b)) * ia;
         float t0 = (-b - s) * ia;
         if (t != 0) {
             t[1] = t1;
@@ -392,16 +394,16 @@ float fn_80188878(const Vec4& plane, const float* box)
     if (plane.unk8 > 0.0f) {
         z = box[2];
     }
-    return plane.unk0 * x + plane.unk4 * y + plane.unk8 * z + plane.unkC;
+    return x * plane.unk0 + plane.unk4 * y + plane.unk8 * z + plane.unkC;
 }
 
 // NON-MATCHING: first draft (-1 if a box is behind a plane, 1 if in front, 0 if it straddles it)
 float fn_80188960(const Vec4& plane, const float* box)
 {
-    float hx = box[0];
     float lx = box[3];
     float hz = box[2];
     float ly = box[4];
+    float hx = box[0];
     if (plane.unk0 > 0.0f) {
         hx = box[3];
         lx = box[0];
@@ -416,10 +418,10 @@ float fn_80188960(const Vec4& plane, const float* box)
         lz = box[2];
         hz = box[5];
     }
-    if (plane.unk0 * hx + plane.unk4 * hy + plane.unk8 * hz + plane.unkC < 0.0f) {
+    if ((plane.unk4 * hy) + (plane.unk0 * hx) + hz * plane.unk8 + plane.unkC < 0.0f) {
         return -1.0f;
     }
-    if (plane.unk0 * lx + plane.unk4 * ly + plane.unk8 * lz + plane.unkC > 0.0f) {
+    if (plane.unk0 * lx + plane.unk4 * ly + lz * plane.unk8 + plane.unkC > 0.0f) {
         return 1.0f;
     }
     return 0.0f;
@@ -454,7 +456,7 @@ int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec
             out->unk1C = 0.0f;
             return 1;
         }
-        Vec e = a0 + rel;
+        Vec e = rel + a0;
         if (fn_80188E88(r0, r1, a0, e, base, base, out)) {
             return 1;
         }
@@ -473,7 +475,7 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
     float c = fn_80187B50_inline(m, m);
     float a = fn_80187B50_inline(v, v);
     float b = fn_80187B50_inline(v, m);
-    if (c >= rr * rr || b > 0.0f) {
+    if (rr * rr <= c || b > 0.0f) {
         float disc = b * b - a * (c - rr * rr);
         if (disc > 0.0f) {
             float t = (-b - fn_80187B50_inline3(disc)) / a;
@@ -491,10 +493,12 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
         }
         return 0;
     }
-    if (c <= 0.00001f) {
-        out->unkC = Vec(0.0f, 0.0f, 1.0f);
-    } else {
+    if (c > 0.00001f) {
         out->unkC = m.fn_80194800_inline3();
+    } else {
+        out->unkC.unk0 = 0.0f;
+        out->unkC.unk4 = 0.0f;
+        out->unkC.unk8 = 1.0f;
     }
     float f = r0 / rr;
     out->unk18 = 0.0f;
@@ -553,19 +557,21 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     float rr = r + 0.001f;
     float dsq;
     float st[2];
-    if (rr > fn_80187B50_inline(o - v[0], n) && (dsq = fn_80187F40(o, v[0], v[1], v[2], st), rr * rr > dsq)) {
+    if (fn_80187B50_inline(o - v[0], n) < rr && (dsq = fn_80187F40(o, v[0], v[1], v[2], st), rr * rr > dsq)) {
         // already touching it
-        Vec cp = v[0] + (v[1] - v[0]) * st[0] + (v[2] - v[0]) * st[1];
+        Vec cp = ((v[2] - v[0]) * st[1]) + (v[0] + (v[1] - v[0]) * st[0]);
         Vec m = o - cp;
         if (fn_80187B50_inline(d, m) > 0.0f) {
             return 0;
         }
         float l = fn_80187B50_inline(m, m);
         out->unk0 = cp;
-        if (l <= 0.0f) {
-            m = n;
-        } else {
+        if (l > 0.0f) {
             m = m.fn_80194800_inline3();
+        } else {
+            m.unk4 = n.unk4;
+            m.unk8 = n.unk8;
+            m.unk0 = n.unk0;
         }
         float dist = fn_80187B50_inline3(dsq);
         out->unkC = m;
@@ -605,7 +611,7 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         float disc = b * b - a * c;
         if (disc > 0.0f) {
             float tt;
-            if (b >= 0.0f) {
+            if (!(b < 0.0f)) {
                 tt = (-b - fn_80187B50_inline3(disc)) / a;
             } else {
                 tt = c / (-b + fn_80187B50_inline3(disc));
@@ -653,10 +659,10 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         return 0;
     }
     if (fn_80187B50_inline(hn, d) < 0.0f) {
+        out->unk18 = tmax;
         out->unk0 = hp;
         out->unkC = hn;
         out->unk1C = 0.0f;
-        out->unk18 = tmax;
         return any;
     }
     return 0;

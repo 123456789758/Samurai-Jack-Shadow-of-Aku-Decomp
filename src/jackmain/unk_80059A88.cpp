@@ -8,6 +8,11 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_8003F26C.h"
+#include "elem/unk_basicstring.h"
+
+int lbl_803BE4AC = 0;
+int lbl_803BE4B0 = 0;
+int lbl_803BE4B4 = 0;
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -28,7 +33,6 @@ public:
 
 void Class_80059ED8::fn_8006A7FC(const int* msg)
 {
-    // NON-MATCHING: first draft
     switch (*msg) {
     case 0xD ... 0x15:
     case 0x20 ... 0x23:

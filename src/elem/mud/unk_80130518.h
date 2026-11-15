@@ -134,12 +134,13 @@ inline void fn_80131D28(float dt)
     fn_80131D28_inline().fn_80132020(dt);
 }
 
-inline Class_80131D94::Class_80131D94() : unk18(0)
+inline Class_80131D94::Class_80131D94()
 {
     unk8 = 0;
     unkC = 0;
     unk10 = 0;
     unk14 = 0;
+    unk18 = 0;
 }
 
 inline Class_80131D94::~Class_80131D94()
@@ -153,20 +154,16 @@ inline Class_80131D94::~Class_80131D94()
     }
 }
 
-inline void Class_80131D94::fn_80131EAC()
+inline void Class_80131D94::fn_80131EAC()  // empties it
 {
-    // NON-MATCHING: first draft (store order)
-    unk10 = 0;
     unk8 = 0;
     unkC = 0;
+    unk10 = 0;
 }
 
 inline void Class_80131D94::fn_80131EC0(int max)
 {
-    // NON-MATCHING: first draft (store order)
-    unk10 = 0;
-    unk8 = 0;
-    unkC = 0;
+    fn_80131EAC();
     if (max < 0) {
         max = 0;
     }

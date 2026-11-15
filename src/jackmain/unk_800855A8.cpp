@@ -42,13 +42,15 @@ struct Struct_80085C40_Msg {
 struct Struct_80085C40_Hit {
     Struct_80085C40_Hit(Class_800683D4* from, const Vec& p, float amount, int kind, int a, int b)
     {
-        unk0 = 3;
         unk4 = from;
-        unk8 = p;
+        unk8.unk0 = p.unk0;
+        unk8.unk4 = p.unk4;
+        unk8.unk8 = p.unk8;
         unk14 = amount;
         unk18 = kind;
         unk1C = a;
         unk20 = b;
+        unk0 = 3;
     }
 
     int unk0;
@@ -62,13 +64,9 @@ struct Struct_80085C40_Hit {
 
 // A knockback message (type 0x29)
 struct Struct_80085C40_Push {
-    Struct_80085C40_Push(Class_800683D4* from, const Vec& v, int damage)
+    Struct_80085C40_Push(Class_800683D4* from, const Vec& v, int damage) : unk0(0x29), unk4(from), unk8(v), unk14(damage), unk18(v)
     {
-        unk0 = 0x29;
-        unk4 = from;
-        unk8 = v;
-        unk14 = damage;
-        unk18 = v;
+        
     }
 
     int unk0;
@@ -105,25 +103,24 @@ Class_800855A8::Class_800855A8() : unk0(100)
 void Class_800855A8::fn_80085C40(const char* name)
 {
     // NON-MATCHING: first draft
-    if (!name || !strlen(name) || unk0.find(name) == unk0.end()) {
-        return;
-    }
-    int damage = unk0[name];
-    Class_800683D4* player = (Class_800683D4*)lbl_803C020C->playerCritter;
-    if ((unsigned int)(player->unk18C - 0xE6) > 3) {
+    if (name && strlen(name) && unk0.find(name) != unk0.end()) {
+        int damage = unk0[name];
+        Class_800683D4* player = (Class_800683D4*)lbl_803C020C->playerCritter;
+        if ((unsigned int)(player->unk18C - 0xE6) > 3) {
         Struct_80085C40_Msg down(0x2A, 0);
         player->fn_8014A464(&down);
         Vec p = player->unk7C + player->fn_8014A37C();
         Struct_80085C40_Hit hit(0, p, 4.0f, abs(damage), 0x10, 0);
         player->fn_8014A464(&hit);
     }
-    if (damage < 0) {
+        if (damage < 0) {
         Quat q = player->fn_8014A354();
         Vec f = q.fn_8018EF1C();
         Vec v = -f * 1000.0f;
         v.unk8 = fn_80194800_inline6(0.0f);
         Struct_80085C40_Push push(player, v, 0);
         player->fn_8014A464(&push);
+    }
     }
 }
 

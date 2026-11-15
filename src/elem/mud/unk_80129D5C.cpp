@@ -86,10 +86,16 @@ struct Struct_8012B9B8 {
 template <class T>
 class Class_8012A388_Ring {
 public:
-    Class_8012A388_Ring(Class_80194548* a) : unk0(0), unk4(0), unk8(0), unkC(0), unk10(a) {}
+    Class_8012A388_Ring(Class_80194548* a) {
+        unk0 = 0;
+        unk4 = 0;
+        unk8 = 0;
+        unkC = 0;
+        unk10 = a;}
     ~Class_8012A388_Ring()
     {
-        for (unsigned long i = 0; i < unk8; i++) {
+        unsigned long i;
+        for (i = 0; unk8 > i; i++) {
         }
         unk10->fn_80194624(unk0);
     }
@@ -156,23 +162,23 @@ public:
 Class_80129D5C::Class_80129D5C() : unk1E8(lbl_803C020C->unkBC ? (Class_80194548*)lbl_803C020C->unkBC : 0)
 {
     // NON-MATCHING: first draft
+    unk23C = 0;
     unk128 = lbl_8038AE7C;
     unk168 = lbl_8038AE7C;
     unk1A8 = lbl_8038AE7C;
     unk1FC = 0.5f;
     unk200 = 50.0f;
-    unk204 = 0.0f;
     unk208.unk0 = 0.0f;
     unk208.unk8 = 0.0f;
     unk208.unk4 = 0.0f;
     unk214.unk0 = 0.0f;
     unk214.unk8 = 0.0f;
     unk214.unk4 = 0.0f;
+    unk204 = 0.0f;
     unk220 = 0.1f;
     unk238 = 6;
     unk239 = 0;
     unk23A = 0;
-    unk23C = 0;
     fn_80191558_inline2(this);
     Class_80133938::unk78_r = 4;
     if (lbl_8035AE5C.empty()) {
@@ -198,14 +204,13 @@ void Class_80129D5C::fn_8012A224()
 {
     // NON-MATCHING: first draft
     if (unk200 > 0.0f && unk1E8.unk8 &&
-        unk200 < unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk18 - unk1E8.fn_8012A388_inline(0).unk18) {
+        unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk18 - unk1E8.fn_8012A388_inline(0).unk18 > unk200) {
         do {
             unk1E8.unk8--;
         } while (unk200 < unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk18 - unk1E8.fn_8012A388_inline(0).unk18);
     }
     if (unk204 > 0.0f) {
-        float dt = fn_80191558_inline5()->unk18;
-        float now = (float)(fn_80191558_inline5()->unk0 - unk23C) * dt;
+        float now = (float)(fn_80191558_inline5()->unk0 - unk23C) * (float)(fn_80191558_inline5()->unk18);
         while (unk1E8.unk8 && unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk1C < now - unk204) {
             unk1E8.unk8--;
         }
@@ -215,9 +220,9 @@ void Class_80129D5C::fn_8012A224()
 // The distance between two points
 static inline float fn_8012A388_inline(const Vec& a, const Vec& b)
 {
-    float x = a.unk0 - b.unk0;
-    float y = a.unk4 - b.unk4;
     float z = a.unk8 - b.unk8;
+    const float x = a.unk0 - b.unk0;
+    float y = a.unk4 - b.unk4;
     return sqrtf(z * z + x * x + y * y);
 }
 
@@ -225,10 +230,10 @@ void Class_80129D5C::fn_8012A388(const Vec& a, const Vec& b, float t)
 {
     // NON-MATCHING: first draft
     Struct_8012A388 p;
-    p.unk0 = a;
     p.unkC = b;
     p.unk1C = t;
     p.unk18 = 0.0f;
+    p.unk0 = a;
     if (unk1E8.unk8) {
         const Struct_8012A388& f = unk1E8.fn_8012A388_inline(0);
         float d = (fn_8012A388_inline(a, f.unk0) + fn_8012A388_inline(b, f.unkC)) * 0.5f;
@@ -241,13 +246,14 @@ void Class_80129D5C::fn_8012A388(const Vec& a, const Vec& b, float t)
         unk1E8.unk8--;
     }
     int ok = 1;
-    if (unk1E8.unkC < unk1E8.unk8 + 1) {
+    if (unk1E8.unk8 + 1 > unk1E8.unkC) {
         unsigned long n = fn_801944E0(unk1E8.unk8 + 1);
         Struct_8012A388* q = (Struct_8012A388*)unk1E8.unk10->allocate(n * sizeof(Struct_8012A388));
         if (!q) {
             ok = 0;
         } else {
-            for (unsigned long i = 0; i < unk1E8.unk8; i++) {
+            int count = unk1E8.unk8;
+            for (unsigned long i = 0; i < count; i++) {
                 new (&q[i]) Struct_8012A388(unk1E8.fn_8012A388_inline(i));
             }
             unk1E8.unk10->fn_80194624(unk1E8.unk0);
@@ -280,7 +286,7 @@ static inline Vec fn_8012A80C_inline2(const Vec& a, const Vec& b)
 static inline Vec fn_8012A80C_inline3(const Vec& v)  // normalized
 {
     float l = fn_8012A80C_inline(v, v);
-    if (l == 0.0f) {
+    if (0.0f == l) {
         return v;
     }
     float k = 1.0f / sqrtf(l);
@@ -301,13 +307,13 @@ static void fn_8012A80C(float t, const Struct_8012A388& a, const Struct_8012A388
     Vec n = fn_8012A80C_inline2(ea, eb);
     float nn = fn_8012A80C_inline(n, n);
     if (nn < 1e-6f) {
-        out.unk0 = fn_8012A80C_inline4(a.unk0, b.unk0, t);
+        out.unk0 = fn_8012A80C_inline4(Vec(a.unk0), b.unk0, t);
         out.unkC = fn_8012A80C_inline4(a.unkC, b.unkC, t);
         return;
     }
     // the planes halfway between the segments' starts and ends
-    Struct_8018D264 p0;
     Struct_8018D264 p1;
+    Struct_8018D264 p0;
     Vec pa0(a.unk0.unk0 - n.unk0 * fn_8012A80C_inline(a.unk0, n) / nn, a.unk0.unk4 - n.unk4 * fn_8012A80C_inline(a.unk0, n) / nn,
             a.unk0.unk8 - n.unk8 * fn_8012A80C_inline(a.unk0, n) / nn);
     Vec pb0(b.unk0.unk0 - n.unk0 * fn_8012A80C_inline(b.unk0, n) / nn, b.unk0.unk4 - n.unk4 * fn_8012A80C_inline(b.unk0, n) / nn,
@@ -332,9 +338,9 @@ static void fn_8012A80C(float t, const Struct_8012A388& a, const Struct_8012A388
     // each end turns around the center c
     const Vec* ends[2][2] = {{&a.unk0, &b.unk0}, {&a.unkC, &b.unkC}};
     Vec* outs[2] = {&out.unk0, &out.unkC};
-    for (int e = 0; e < 2; e++) {
+    for (unsigned int e = 0; e < 2; e++) {
         const Vec& x = *ends[e][0];
-        const Vec& y = *ends[e][1];
+        const Vec& y = *(*(ends + e))[1];
         float kx = fn_8012A80C_inline(Vec(x.unk0 - c.unk0, x.unk4 - c.unk4, x.unk8 - c.unk8), n) / nn;
         float ky = fn_8012A80C_inline(Vec(y.unk0 - c.unk0, y.unk4 - c.unk4, y.unk8 - c.unk8), n) / nn;
         Vec rx(x.unk0 - c.unk0 - n.unk0 * kx, x.unk4 - c.unk4 - n.unk4 * kx, x.unk8 - c.unk8 - n.unk8 * kx);
@@ -357,16 +363,18 @@ void Class_80129D5C::fn_8012B4C8()
     Class_80039DD0 box(*(Class_80039DD0*)this);
     Class_80192DE8* m = fn_80191558_inline5();
     float now = (float)(m->unk0 - unk23C) * m->unk18;
-    int n = (int)floor((float)unk239 * m->unk18 * 60.0f + 0.5);
-    if (n < 1) {
-        n = 0;
-    } else if (n > unk239) {
+    int n = (int)floor(unk239 * m->unk18 * 60.0f + 0.5);
+    if (n >= 1) {
+        if (n > unk239) {
         n = unk239;
+    }
+    } else {
+        n = 0;
     }
     if (unk1E8.unk8 && n > 0) {
         Struct_8012A388 last = unk1E8.fn_8012A388_inline(0);
         float t0 = last.unk1C;
-        for (int i = 1; i <= n; i++) {
+        for (unsigned int i = 1; i <= n; i++) {
             float t = (float)i / ((float)n + 1.0f);
             Struct_8012A388 p;
             fn_8012A80C(t, last, cur, p);
@@ -380,7 +388,7 @@ void Class_80129D5C::fn_8012B4C8()
     }
     fn_8012A388(cur.unk0, cur.unkC, now);
     Vec w;
-    fn_80195C18(unk128, cur.unk0, w);
+    fn_80195C18(unk128, Vec(cur.unk0), w);
     box.fn_8017EA60(w);
     fn_80195C18(unk128, cur.unkC, w);
     box.fn_8017EA60(w);
@@ -407,7 +415,10 @@ void Class_80129D5C::fn_8012B8D0(const Class_80107BB0_Vec<unsigned short, 4>& ce
 static inline unsigned long fn_8012B9B8_inline(float c)
 {
     int i = (int)floor(c * 255.0f);
-    return i < 1 ? 0 : (i < 0xFF ? i : 0xFF);
+    if (i < 1) {
+        return 0;
+    }
+    return (i < 0xFF ? i : 0xFF);
 }
 
 void Class_80129D5C::fn_80133920(int what, const void* arg)
@@ -419,7 +430,7 @@ void Class_80129D5C::fn_80133920(int what, const void* arg)
         lbl_8035AE5C.clear();
         return;
     }
-    unsigned long count = unk1E8.unk8;
+    long count = unk1E8.unk8;
     if (count < 2) {
         return;
     }
@@ -434,17 +445,14 @@ void Class_80129D5C::fn_80133920(int what, const void* arg)
               unk208.unk8 + (unk214.unk8 - unk208.unk8) * u);
         unsigned long rgba = fn_8012B9B8_inline(c.unk0) << 24 | fn_8012B9B8_inline(c.unk4) << 16 |
                              fn_8012B9B8_inline(c.unk8) << 8 | fn_8012B9B8_inline(1.0f);
-        const Struct_8012A388& next = unk1E8.fn_8012A388_inline(i + 1 > (int)count - 1 ? count - 1 : i + 1);
+        const Struct_8012A388& next = unk1E8.fn_8012A388_inline(i + 1 > count - 1 ? count - 1 : i + 1);
         const Struct_8012A388& prev = unk1E8.fn_8012A388_inline(i - 1 < 0 ? 0 : i - 1);
         Vec along(next.unk0.unk0 + next.unkC.unk0 - prev.unk0.unk0 - prev.unkC.unk0,
                   next.unk0.unk4 + next.unkC.unk4 - prev.unk0.unk4 - prev.unkC.unk4,
                   next.unk0.unk8 + next.unkC.unk8 - prev.unk0.unk8 - prev.unkC.unk8);
         Vec across(p.unkC.unk0 - p.unk0.unk0, p.unkC.unk4 - p.unk0.unk4, p.unkC.unk8 - p.unk0.unk8);
         Struct_8012B9B8* v = &lbl_8035AE6C[i * 2];
-        if (!unk23A) {
-            v[0].unk0 = p.unk0;
-            v[1].unk0 = p.unkC;
-        } else {
+        if (unk23A) {
             Vec mid((p.unk0.unk0 + p.unkC.unk0) * 0.5f, (p.unk0.unk4 + p.unkC.unk4) * 0.5f,
                     (p.unk0.unk8 + p.unkC.unk8) * 0.5f);
             Vec eye(mid.unk0 - lbl_8037F094.unk0, mid.unk4 - lbl_8037F094.unk4, mid.unk8 - lbl_8037F094.unk8);
@@ -457,10 +465,13 @@ void Class_80129D5C::fn_80133920(int what, const void* arg)
             float l = fn_8012A80C_inline(across, across);
             if (l != 0.0f) {
                 float s = half / sqrtf(l);
-                across = Vec(across.unk0 * s, across.unk4 * s, across.unk8 * s);
+                across.fn_80194800_inline4(across.unk0 * s, s * across.unk4, across.unk8 * s);
             }
             v[0].unk0 = Vec(mid.unk0 - across.unk0, mid.unk4 - across.unk4, mid.unk8 - across.unk8);
-            v[1].unk0 = Vec(mid.unk0 + across.unk0, mid.unk4 + across.unk4, mid.unk8 + across.unk8);
+            v[1].unk0 = Vec(across.unk0 + mid.unk0, mid.unk4 + across.unk4, mid.unk8 + across.unk8);
+        } else {
+            v[0].unk0 = p.unk0;
+            v[1].unk0 = p.unkC;
         }
         Vec nrm = fn_8012A80C_inline3(fn_8012A80C_inline2(across, along));
         v[0].unkC = nrm;
@@ -499,7 +510,8 @@ void Class_80129D5C::fn_801916B8()
     fn_8012D414();
     if (unk1E8.unk8) {
         float s = unk1E8.fn_8012A388_inline(0).unk18;
-        for (unsigned long i = 0; i < unk1E8.unk8; i++) {
+        int n = unk1E8.unk8;
+        for (unsigned long i = 0; i < n; i++) {
             unk1E8.fn_8012A388_inline(i).unk18 -= s;
         }
     }
@@ -543,7 +555,8 @@ void Class_80129D5C::fn_8012D414()
 {
     // NON-MATCHING: first draft
     Class_80039DD0 box;
-    for (unsigned long i = 0; i < unk1E8.unk8; i++) {
+    int n = unk1E8.unk8;
+    for (unsigned long i = 0; i < n; i++) {
         box.fn_8017EA60(unk1E8.fn_8012A388_inline(i).unk0);
         box.fn_8017EA60(unk1E8.fn_8012A388_inline(i).unkC);
     }

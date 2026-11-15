@@ -87,7 +87,6 @@ int Class_800654EC::fn_80065604()
 
 void Class_800654EC::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     if (unk1C.fn_801960B8_inline2() != lbl_803C020C->playerCritter && !unk1C->unk134->unk1B4) {
         unk18 = fn_80065604() ^ 1;
         fn_800654EC_inline(this, lbl_803BE5B4);

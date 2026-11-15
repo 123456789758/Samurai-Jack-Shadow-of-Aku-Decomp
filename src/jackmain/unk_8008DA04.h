@@ -1,5 +1,6 @@
 #ifndef JACKMAIN_UNK_8008DA04_H
 #define JACKMAIN_UNK_8008DA04_H
+#pragma interface
 // The lock-on reticle (jackmain/unk_8008DA04.cpp). All names are placeholders (see CLAUDE.md).
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/unk_801960B8_list.h"
@@ -15,10 +16,34 @@ public:
     void fn_8008E2C0();  // moves the reticle
     void fn_8008E890(Class_800683D4* t);  // targets t
     void fn_8008EA30();  // looks for a target
-    void fn_8008F2B4();  // forgets the targets
-    void fn_8008F3DC(int mode);
-    void fn_8008F514(float r);
-    void fn_8008F64C(float yaw, float pitch);
+    void fn_8008F2B4()  // forgets the targets
+    {
+        unk30.fn_801960B8_inline4();
+        unk38.fn_801960B8_inline4();
+        unk40.fn_801960B8_inline4();
+    }
+    void fn_8008F3DC(int mode)
+    {
+        if (unk58 != mode) {
+            unk58 = mode;
+            fn_8008F2B4();
+        }
+    }
+    void fn_8008F514(float r)
+    {
+        if (unk5C != r) {
+            unk5C = r;
+            fn_8008F2B4();
+        }
+    }
+    void fn_8008F64C(float yaw, float pitch)
+    {
+        if (unk24 != yaw || unk20 != pitch) {
+            unk24 = yaw;
+            unk20 = pitch;
+            fn_8008F2B4();
+        }
+    }
     void fn_8008F794(int frames);
     void fn_8008F79C(const Quat& q);
     Class_800683D4* fn_8008F7C4();

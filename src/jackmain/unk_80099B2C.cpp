@@ -39,9 +39,9 @@ void Struct_80099B2C::fn_80099B2C()
     if (unk34) {
         mask = 0x2010;
     }
-    int sliding = 0;
     int tries = 0;
     int n = 0;
+    int sliding = 0;
     Vec slide;
     for (;;) {
         Struct_80149624_Hit hit;
@@ -51,7 +51,7 @@ void Struct_80099B2C::fn_80099B2C()
         unk168 = 1;
         int solid = (hit.unk3C->unk88 >> 29) & 1;
         t *= 1.0f - hit.unk18;
-        if (n == 0 || (solid && (!sliding || unk84[0].unkC.unk8 < hit.unkC.unk8))) {
+        if (n == 0 || (solid && (!sliding || hit.unkC.unk8 > unk84[0].unkC.unk8))) {
             unk84[0] = hit;
         }
         if (n == 0 || (solid && (!sliding || fabsf(hit.unkC.unk8) < fabsf(unk84[1].unkC.unk8)))) {
@@ -90,51 +90,53 @@ void Struct_80099B2C::fn_80099B2C()
         }
         float a = fn_80194800_inline6(along.fn_80194800_inline2());
         float b = fn_80194800_inline6(across.fn_80194800_inline2());
-        if (friction * a < b) {
+        if (!(friction * a < b)) {
+            float d = hit.unk1C + hit.unk1C;
+            if (d > lbl_803BEA14) {
+                d = lbl_803BEA14;
+            }
+            unk64 = nrm * (d / unkC);
+        } else {
             float bounce = lbl_8026D898[n - 1];
             unk64 = across * (1.0f - friction * a / b) - along * bounce;
             float d = hit.unk1C + hit.unk1C;
             if (d > lbl_803BEA14) {
                 d = lbl_803BEA14;
             }
-            unk64 = unk64 + nrm * (d / unkC);
-        } else {
-            float d = hit.unk1C + hit.unk1C;
-            if (d > lbl_803BEA14) {
-                d = lbl_803BEA14;
-            }
-            unk64 = nrm * (d / unkC);
+            unk64 = (nrm * (d / unkC)) + unk64;
         }
         unk64 = unk64 + leave;
         unk64 = unk64 + base;
         Vec out(nrm.unk0, nrm.unk4, nrm.unk8 * ratio);
         to = from + unk64 * t + out * hit.unk1C;
-        if (!solid) {
-            if (tries++ != 1) {
-                continue;
-            }
-        } else if (!sliding) {
+        if (solid) {
+            if (!sliding) {
             sliding = 1;
             slide = carry;
             continue;
         } else if (slide == carry) {
             continue;
         }
+        } else {
+            if (tries++ != 1) {
+                continue;
+            }
+        }
         mask |= 0x2000;
-        unk28 = Vec(0.0f, 0.0f, 0.0f);
+        unk28.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
     }
     unk58 = to;
-    if (!unk168) {
+    if (unk168) {
+        unk3C = unk84[0].unk3C;
+        unk70 = unk84[0].unk20;
+        unk40 = unk84[0].unk0;
+        unk4C = unk3C->fn_8014A8BC(unk40);
+    } else {
         unk3C = 0;
         unk84[0].unk3C = 0;
         unk84[1].unk3C = 0;
         unk84[2].unk3C = 0;
         unk70 = Struct_80149624_Mat();
-    } else {
-        unk3C = unk84[0].unk3C;
-        unk70 = unk84[0].unk20;
-        unk40 = unk84[0].unk0;
-        unk4C = unk3C->fn_8014A8BC(unk40);
     }
 }
 

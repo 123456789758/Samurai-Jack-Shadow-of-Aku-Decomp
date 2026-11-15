@@ -74,7 +74,6 @@ public:
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
@@ -123,13 +122,13 @@ void fn_80062320(int a)  // "retry" / "yes"
 void Class_800621D0::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220, unk224);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220, unk224);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk220, unk224);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220, unk224);
     }
 }
@@ -161,21 +160,20 @@ void Class_8006232C::fn_800617D4(int changed)
     lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
     g_font = fn_800625E8("font/quagmiremedium32", 0);
     unk1728 = fn_80092FAC(lbl_803BFACC);
-    if (!changed) {
-        unk1728->fn_80093390("no_card");
-        float size[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("no_save", size, fn_80062314, 0));
-        float size2[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("retry", size2, fn_80062320, 0));
-    } else {
+    if (changed) {
         unk1728->fn_80093390("card_changed");
         float size[2] = {192.0f, 96.0f};
         unk1728->fn_800924E4(new Class_800621D0("yes", size, fn_80062320, 0));
         float size2[2] = {192.0f, 96.0f};
         unk1728->fn_800924E4(new Class_800621D0("no", size2, fn_80062314, 0));
+    } else {
+        unk1728->fn_80093390("no_card");
+        float size[2] = {192.0f, 96.0f};
+        unk1728->fn_800924E4(new Class_800621D0("no_save", size, fn_80062314, 0));
+        float size2[2] = {192.0f, 96.0f};
+        unk1728->fn_800924E4(new Class_800621D0("retry", size2, fn_80062320, 0));
     }
-    float pos[2] = {0.0f, 130.0f};
-    unk1728->fn_80093524(pos);
+    unk1728->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
     unk1728->fn_80093218(-120.0f, 0.0f, -120.0f);
     unk1728->fn_800932B4();
     unk1728->fn_800930DC(-1);
@@ -186,7 +184,7 @@ void Class_8006232C::fn_800617D4(int changed)
 // Whether a button went down this frame
 static inline int fn_80061BE8_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -209,7 +207,11 @@ int Class_8006232C::fn_80061BE8()
     } else {
         for (int i = 0; i < 3; i++) {
             Class_801991F8& s = pad->unk0[i];
-            if (!lbl_802CACE8[i]) {
+            if (lbl_802CACE8[i]) {
+                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= -t && s.unk4 <= t) {
+                lbl_802CACE8[i] = 0;
+            }
+            } else {
                 if (s.unk0 < -t) {
                     lbl_802CACE8[i] = 1;
                     fn_800998FC(page);
@@ -226,8 +228,6 @@ int Class_8006232C::fn_80061BE8()
                     continue;
                 }
                 moved = 1;
-            } else if (-t <= s.unk0 && s.unk0 <= t && -t <= s.unk4 && s.unk4 <= t) {
-                lbl_802CACE8[i] = 0;
             }
         }
     }

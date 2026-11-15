@@ -4,6 +4,7 @@
 // are placeholders (see CLAUDE.md).
 #include <new>
 #include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 

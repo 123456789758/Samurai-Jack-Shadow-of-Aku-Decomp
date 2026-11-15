@@ -91,14 +91,14 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
             o[i] = acosf(a[i]);
         }
         break;
-    case 13:
-        for (i = 0; i < 3; i++) {
-            o[i] = atanf(a[i]);
-        }
-        break;
     case 14:
         for (i = 0; i < 3; i++) {
             o[i] = atan2f(a[i], b[i]);
+        }
+        break;
+    case 13:
+        for (i = 0; i < 3; i++) {
+            o[i] = atanf(a[i]);
         }
         break;
     case 15:
@@ -109,7 +109,7 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
     case 16:
         o[0] = a[1] * b[2] - a[2] * b[1];
         o[1] = a[2] * b[0] - a[0] * b[2];
-        o[2] = a[0] * b[1] - a[1] * b[0];
+        o[2] = b[1] * a[0] - a[1] * b[0];
         break;
     case 17:
         o[1] = 0.0f;
@@ -151,7 +151,7 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
     }
     case 23: {
         float l = in[0].fn_80194800_inline2();
-        o[0] = asinf(a[2] * fn_80194800_inline(l));
+        o[0] = asinf(fn_80194800_inline(l) * a[2]);
         o[1] = 0.0f;
         o[2] = atan2f(-a[0], a[1]);
         break;
@@ -236,9 +236,10 @@ void fn_8018AFC4(unsigned long* buf, const unsigned long* in);
 
 static inline void fn_8018AC40_inline(unsigned char* buf, unsigned long longs)  // byteReverse
 {
+    unsigned char* p = buf;
     do {
-        unsigned long t = (unsigned long)((unsigned)buf[3] << 8 | buf[2]) << 16 | ((unsigned)buf[1] << 8 | buf[0]);
-        *(unsigned long*)buf = t;
+        *(unsigned long*)buf = (unsigned long)((unsigned)p[3] << 8 | p[2]) << 16 | ((unsigned)p[1] << 8 | p[0]);
+        p += 4;
         buf += 4;
     } while (--longs);
 }
@@ -254,7 +255,7 @@ void fn_8018AC40(Struct_8018AC40* ctx, const void* data, unsigned long len)
     t &= 0x3F;
     unsigned char* p = ctx->unk18 + t;
     t = 64 - t;
-    if (len < t) {
+    if (t > len) {
         memcpy(p, buf, len);
         return;
     }
@@ -326,7 +327,7 @@ void fn_8018AFC4(unsigned long* buf, const unsigned long* in)
     MD5STEP(F1, c, d, a, b, in[10] + 0xffff5bb1, 17);
     MD5STEP(F1, b, c, d, a, in[11] + 0x895cd7be, 22);
     MD5STEP(F1, a, b, c, d, in[12] + 0x6b901122, 7);
-    MD5STEP(F1, d, a, b, c, in[13] + 0xfd987193, 12);
+    MD5STEP(F1, d, a, b, c, 0xfd987193 + in[13], 12);
     MD5STEP(F1, c, d, a, b, in[14] + 0xa679438e, 17);
     MD5STEP(F1, b, c, d, a, in[15] + 0x49b40821, 22);
 

@@ -19,6 +19,7 @@
 #include "game/unk_800F5AE0.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/vecops.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -138,7 +139,7 @@ void Class_800CC4F4::fn_801916B8()
         Class_8017D3F8_Vec found(0);
         unsigned long n = unk28.fn_8017D8E0(Class_80039DD0(eye, eye), found);
         Class_8017DEF8** p = found.fn_80191A44_inline2();
-        for (unsigned long i = 0; i < n; i++) {
+        for (unsigned long i = 0; n > i; i++) {
             Class_800CD280* r = (Class_800CD280*)p[i];
             Vec d = eye - r->unk78;
             float d2 = fn_vecops_inline(d, d);
@@ -196,7 +197,6 @@ Class_80066F58_Spawner* fn_800CD3C0()  // makes the spawner
 
 void fn_800CD3FC(Class_80066F58_Spawner* s)  // deletes it
 {
-    // NON-MATCHING: first draft
     delete static_cast<Class_800CC4F4*>(s);
 }
 

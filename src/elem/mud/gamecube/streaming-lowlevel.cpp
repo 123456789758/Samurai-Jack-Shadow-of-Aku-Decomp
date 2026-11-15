@@ -6,6 +6,7 @@
 #include <math.h>
 #include "elem/bent/debug.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_lock.h"
 
 ELEM_RESTYPE('musc', 2, 8);
 ELEM_RESTYPE('mdat', 2, 0x1000);
@@ -78,8 +79,6 @@ void AXSetVoiceType(AXVPB* p, unsigned short type);
 void AXSetVoiceVe(AXVPB* p, AXPBVE* ve);
 void AXSetVoiceMix(AXVPB* p, AXPBMIX* mix);
 void AXSetVoiceState(AXVPB* p, unsigned short state);
-int OSDisableInterrupts();
-int OSRestoreInterrupts(int level);
 void DCStoreRange(void* p, unsigned long n);
 }
 
@@ -187,7 +186,7 @@ int fn_80152644(int format, int channels, unsigned long rate, const AXPBADPCM* a
     }
     lbl_803BF1F8 = fn_8013C274(size, 0x20);
     for (int i = 0; i < channels; i++) {
-        lbl_80378F94[i].unk4 = fn_8014BEAC(lbl_803BF1F8);
+        (*(lbl_80378F94 + i)).unk4 = fn_8014BEAC(lbl_803BF1F8);
         if (!lbl_80378F94[i].unk4) {
             for (int j = i - 1; j >= 0; j--) {
                 fn_8014C0B0(lbl_80378F94[j].unk4);
@@ -210,10 +209,9 @@ static inline unsigned short fn_80152884_inline(float db)
 void fn_80152884(float left, float right)
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     lbl_803C02A4.fn_8015325C(fn_80152884_inline(left));
     lbl_803C02AC.fn_8015325C(fn_80152884_inline(right));
-    OSRestoreInterrupts(level);
 }
 
 void fn_801529A0()
@@ -248,22 +246,18 @@ void fn_801529A0()
 int fn_80152BAC()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     if (!lbl_80378F94[0].unk4) {
-        OSRestoreInterrupts(level);
         return 0;
     }
     for (int i = 0; i < s_nChannels; i++) {
         if (!lbl_80378F94[i].unk0) {
-            OSRestoreInterrupts(level);
             return 3;
         }
     }
     if (lbl_80378F94[0].unk0->unk146 == 0) {
-        OSRestoreInterrupts(level);
         return 1;
     }
-    OSRestoreInterrupts(level);
     return 2;
 }
 
@@ -280,18 +274,20 @@ int fn_80152C58(unsigned long* play, unsigned long* write)
         return 0;
     }
     unsigned short format = v->unk1A8;
-    unsigned long n = *(unsigned long*)&v->currentAddressHi - *(unsigned long*)&v->loopAddressHi;
-    if (format == 10) {
-        n *= 2;
-    } else if (format == 0) {
+    long n = *(unsigned long*)&v->currentAddressHi - *(unsigned long*)&v->loopAddressHi;
+    if (format != 10) {
+        if (format == 0) {
         n >>= 1;
     }
-    *play = n * s_nChannels;
-    if (v->unk146 == 0) {
-        *write = n * s_nChannels;
     } else {
+        n *= 2;
+    }
+    *play = n * s_nChannels;
+    if (v->unk146 != 0) {
         n += (lbl_803BF1FC + 29) / 30;
         *write = fn_8013C260(n % lbl_803BF1F8, 0x20) * s_nChannels;
+    } else {
+        *write = n * s_nChannels;
     }
     OSRestoreInterrupts(level);
     return 1;
@@ -308,22 +304,22 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
     }
     AXPBADDR addr;
     switch (lbl_803C02B4) {
-    case 1:
-        addr.format = 10;
-        lbl_80378F38[channel].gain = 0x800;
-        addr.loopAddress = b->unk14 >> 1;
-        addr.endAddress = ((b->unk14 + b->unk18) >> 1) - 1;
-        break;
     case 0:
         addr.format = 0x19;
         lbl_80378F38[channel].gain = 0x100;
         addr.loopAddress = b->unk14;
         addr.endAddress = addr.loopAddress + b->unk18 - 1;
         break;
+    case 1:
+        addr.format = 10;
+        lbl_80378F38[channel].gain = 0x800;
+        addr.loopAddress = b->unk14 >> 1;
+        addr.endAddress = ((b->unk14 + b->unk18) >> 1) - 1;
+        break;
     case 2:
         addr.format = 0;
-        addr.loopAddress = b->unk14 * 2 + 2;
-        addr.endAddress = (b->unk14 + b->unk18) * 2 - 1;
+        addr.loopAddress = (b->unk14 << 1) + 2;
+        addr.endAddress = ((b->unk18 + b->unk14) << 1) - 1;
         break;
     default:
         addr.format = 0;
@@ -349,10 +345,12 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
     if (s_nChannels == 1) {
         mix.vR = 0x8000;
         mix.vL = 0x8000;
-    } else if (channel == 0) {
-        mix.vL = 0x8000;
-    } else if (channel == 1) {
+    } else if (channel != 0) {
+        if (channel == 1) {
         mix.vR = 0x8000;
+    }
+    } else {
+        mix.vL = 0x8000;
     }
     AXSetVoiceMix(v, &mix);
     return v;
@@ -361,28 +359,25 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
 int fn_80152FB0()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     for (int i = 0; i < s_nChannels; i++) {
         if (!lbl_80378F94[i].unk0) {
             lbl_80378F94[i].unk0 = fn_80152D80(lbl_80378F94[i].unk4, i);
             if (!lbl_80378F94[i].unk0) {
-                OSRestoreInterrupts(level);
                 return 0;
             }
         }
     }
-    OSRestoreInterrupts(level);
     return 1;
 }
 
 void fn_80153058()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     int i;
     for (i = 0; i < s_nChannels; i++) {
         if (!lbl_80378F94[i].unk0) {
-            OSRestoreInterrupts(level);
             return;
         }
     }
@@ -405,14 +400,13 @@ void fn_80153058()
     for (i = 0; i < s_nChannels; i++) {
         AXSetVoiceState(lbl_80378F94[i].unk0, 1);
     }
-    OSRestoreInterrupts(level);
 }
 
 void fn_801532A8()
 {
     for (Struct_80378F94* p = lbl_80378F94; p < lbl_80378F94 + 2; p++) {
-        p->unk0 = 0;
         p->unk4 = 0;
+        p->unk0 = 0;
     }
 }
 
@@ -442,19 +436,18 @@ static void fn_801532EC(void* p)
 
 void fn_8015338C()
 {
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     for (int i = 0; i < s_nChannels; i++) {
         if (lbl_80378F94[i].unk0) {
             AXSetVoiceState(lbl_80378F94[i].unk0, 0);
         }
     }
-    OSRestoreInterrupts(level);
 }
 
 void fn_80153408()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     for (int i = 0; i < s_nChannels; i++) {
         if (lbl_80378F94[i].unk0) {
             AXFreeVoice(lbl_80378F94[i].unk0);
@@ -463,7 +456,6 @@ void fn_80153408()
         fn_8014C0B0(lbl_80378F94[i].unk4);
         lbl_80378F94[i].unk4 = 0;
     }
-    OSRestoreInterrupts(level);
 }
 
 static void fn_80153648();

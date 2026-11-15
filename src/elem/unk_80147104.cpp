@@ -41,12 +41,10 @@ public:
     Struct_8012EB44* unk138;  // channels
 };
 
-Struct_80147104::Struct_80147104(Class_8012FCD0* model)
+Struct_80147104::Struct_80147104(Class_8012FCD0* model) : unk4(0), unk8(0), unk0(model)
 {
     // NON-MATCHING: first draft
-    unk4 = 0;
-    unk8 = 0;
-    unk0 = model;
+    
     unk30[0] = 0;
     unk2C = -1;
 }
@@ -93,12 +91,12 @@ public:
     }
     Class_801487F0(const char* name, float v, float min, float max, float step, int wrap) : Class_8010DED8(name)
     {
+        unk98 = 0;
+        unk9C = 0;
         unkA8 = min;
         unkAC = max;
         unkB0 = step;
         unkB4 = wrap;
-        unk98 = 0;
-        unk9C = 0;
         fn_80148924(v);
         unk90 = 0;
         unk8C = (Func_8010DED8)fn_801487A4;
@@ -114,7 +112,7 @@ public:
     {
         if (!unkB4) {
             float r = unkA8;
-            if (v > unkA8) {
+            if (unkA8 < v) {
                 r = unkAC;
                 if (v < unkAC) {
                     r = v;
@@ -127,7 +125,7 @@ public:
         if (r < 0.0f) {
             r += range;
         }
-        return r + unkA8;
+        return unkA8 + r;
     }
     void fn_80148924(float v)
     {
@@ -232,7 +230,7 @@ void Class_80148D38::fn_80148420(int open)
         Class_8008D2AC<100> name;
         const char* model = "<none>";
         std::map<int, Struct_80147104_Name>::iterator it = s->unkC.find(s->unk2C);
-        if (it != s->unkC.end()) {
+        if (s->unkC.end() != it) {
             model = (*it).second.unk0;
         }
         name.fn_8008D2AC("Attachment model: %s", model);
@@ -265,8 +263,8 @@ void Class_80148E4C::fn_80147390()
     float x = p.unk0;
     float y = p.unk4;
     float z = p.unk8;
-    Quat q = unk98->unk0->fn_8014A354();
     Vec e;
+    Quat q = unk98->unk0->fn_8014A354();
     fn_80186538(e, (const Vec4&)q, 0);
     e.unk0 *= 57.295776f;
     e.unk4 *= 57.295776f;
@@ -285,7 +283,7 @@ static void fn_80147458(Class_801487F0* item, int data)
     // NON-MATCHING: first draft
     float* f = (float*)data;
     Class_80148E4C* t = (Class_80148E4C*)item->unkC;
-    int i = f - t->unk9C;
+    unsigned int i = f - t->unk9C;
     const char* axes[3] = {"X", "Y", "Z"};
     const char* kinds[2] = {"Translate", "Rotate"};
     Class_8008D2AC<100> name;
@@ -303,9 +301,9 @@ void Class_80148E4C::fn_80148420(int open)
     fn_8010A5D0();
     if (open) {
         fn_80147390();
-        for (int i = 0; i < 6; i++) {
+        for (unsigned int i = 0; i < 6; i++) {
             Class_801487F0* item;
-            if ((unsigned)(i - 3) < 3) {
+            if ((i - 3) < 3) {
                 item = new Class_801487F0("", unk9C[i], -180.0f, 180.0f, 120.0f, 1);
             } else {
                 item = new Class_801487F0("", unk9C[i], -3.4028235e38f, 3.4028235e38f, 2.0f, 0);

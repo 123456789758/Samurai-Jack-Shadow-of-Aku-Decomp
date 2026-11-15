@@ -55,7 +55,7 @@ void* fn_801706EC(int* d, const char* name)
     int lo = 0;
     int hi = d[0];
     while (lo < hi) {
-        int mid = (lo + hi) >> 1;
+        int mid = (hi + lo) >> 1;
         int* e = (int*)((char*)d + mid * 0xC + d[1] + 4);
         int c = strcmp(name, fn_80170590_inline(e));
         if (c == 0) {
@@ -75,7 +75,7 @@ void* fn_80170788(char* d, const char* name)
     // NON-MATCHING: first draft
     int lo = 0;
     int hi = *(int*)(d + 8);
-    while (lo < hi) {
+    while (hi > lo) {
         int mid = (lo + hi) >> 1;
         int* e = (int*)(d + 8 + *(int*)(d + 0xC) + 4 + mid * 0xC);
         int c = strcmp(name, fn_80170590_inline(e));

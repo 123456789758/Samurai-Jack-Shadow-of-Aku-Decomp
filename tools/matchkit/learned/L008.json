@@ -1,0 +1,42 @@
+{
+ "id": "L008",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_8012E66C",
+ "pattern": [
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr"
+ },
+ "template": "unk8.unk0 = \u00000\u0000;",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "fn_8012E604_inline(this)->unk8 = shader;",
+ "after": "unk8.unk0 = shader;",
+ "disabled": true
+}

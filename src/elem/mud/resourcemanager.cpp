@@ -130,7 +130,8 @@ Class_8013EA5C* fn_8013C40C(Class_8018D108* pool)
 void fn_8013C4A0(Class_8013EA5C* s)
 {
     // NON-MATCHING: first draft
-    for (std::list<Class_8013EA5C>::iterator it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
+    std::list<Class_8013EA5C>::iterator it;
+    for (it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
         if (&*it == s) {
             lbl_803C01D8.erase(it);
             return;
@@ -140,7 +141,6 @@ void fn_8013C4A0(Class_8013EA5C* s)
 
 Class_8013EA5C::~Class_8013EA5C()
 {
-    // NON-MATCHING: first draft
     fn_8013C924();
     if (unk18 && unk0) {
         delete unk0;
@@ -172,8 +172,19 @@ void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
 {
     // NON-MATCHING: first draft
     if (name && *name) {
-        if (!s) {
-            for (std::list<Class_8013EA5C>::iterator it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
+        if (s) {
+            if (s->unk14) {
+            for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
+                void* r;
+                if (e->unk10C && (r = fn_8013EFD4(name, type, e->unk0)) != 0) {
+                    return r;
+                }
+            }
+            return 0;
+        }
+        } else {
+            std::list<Class_8013EA5C>::iterator it;
+            for (it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
                 if ((*it).unk14) {
                     for (Struct_8013C620* e = (*it).unk4.begin(); e != (*it).unk4.end(); e++) {
                         void* r;
@@ -183,14 +194,6 @@ void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
                     }
                 }
             }
-        } else if (s->unk14) {
-            for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
-                void* r;
-                if (e->unk10C && (r = fn_8013EFD4(name, type, e->unk0)) != 0) {
-                    return r;
-                }
-            }
-            return 0;
         }
     }
     return 0;
@@ -210,7 +213,9 @@ void fn_8013CAF0()
         }
         it = next;
     }
-    if (lbl_803C01E0.empty()) {
+    if (!lbl_803C01E0.empty()) {
+        lbl_8035C6D0.fn_80191558_inline6();
+    } else {
         if (lbl_8035C6C0.size()) {
             fn_8013C060();
             Class_8013EA5C* p = fn_8013EF9C_inline();
@@ -219,8 +224,6 @@ void fn_8013CAF0()
             }
             lbl_8035C6C0.clear();
         }
-    } else {
-        lbl_8035C6D0.fn_80191558_inline6();
     }
 }
 
@@ -228,10 +231,11 @@ int fn_8013D0B8(Class_8013EA5C* s);
 
 // Queues the files that aren't in the new list for unloading
 struct Struct_8013D6E8 {
-    Struct_8013D6E8(const Set_8035C6C0& names) : unk0(&names) {}
+    Struct_8013D6E8(const Set_8035C6C0& names) {
+        unk0 = &names;}
     bool operator()(Struct_8013C620& e) const
     {
-        if (!e.unk108 && unk0->find(e.unk4) == unk0->end()) {
+        if (e.unk108 == 0 && unk0->find(e.unk4) == unk0->end()) {
             lbl_803C01E0.push_back(e.unk0);
             e.unk0 = 0;
             return true;
@@ -251,7 +255,7 @@ void fn_8013CCDC(const Set_8035C6C0& names, int wait)
     Set_8035C6C0::iterator hint = lbl_8035C6C0.end();
     for (Set_8035C6C0::const_iterator n = names.begin(); n != names.end(); ++n) {
         const char* s = (*n).unk0;
-        if (std::find(p->fn_8013EF8C(), p->fn_8013EF94(), s) == p->fn_8013EF94()) {
+        if (p->fn_8013EF94() == std::find(p->fn_8013EF8C(), p->fn_8013EF94(), s)) {
             hint = lbl_8035C6C0.insert(hint, *n);
         }
     }
@@ -269,7 +273,6 @@ void fn_8013CCDC(const Set_8035C6C0& names, int wait)
 
 void fn_8013CFF4(Set_8035C6C0& out)
 {
-    // NON-MATCHING: first draft
     Class_8013EA5C* p = fn_8013EF9C_inline();
     out.clear();
     for (Struct_8013C620* e = p->unk4.begin(); e != p->unk4.end(); e++) {
@@ -280,21 +283,22 @@ void fn_8013CFF4(Set_8035C6C0& out)
 int fn_8013D0B8(Class_8013EA5C* s)
 {
     // NON-MATCHING: first draft
-    if (!s) {
+    if (s) {
+        for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
+            if (!e->unk0->fn_8013B720()) {
+                return 1;
+            }
+        }
+    } else {
         if (!lbl_803C01E0.empty()) {
             return 1;
         }
-        for (std::list<Class_8013EA5C>::iterator it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
+        std::list<Class_8013EA5C>::iterator it;
+        for (it = lbl_803C01D8.begin(); it != lbl_803C01D8.end(); ++it) {
             for (Struct_8013C620* e = (*it).unk4.begin(); e != (*it).unk4.end(); e++) {
                 if (!e->unk0->fn_8013B720()) {
                     return 1;
                 }
-            }
-        }
-    } else {
-        for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
-            if (!e->unk0->fn_8013B720()) {
-                return 1;
             }
         }
     }
@@ -361,14 +365,12 @@ void Class_8013EA5C::fn_8013EC04(Class_8013A414* f)
 
 void Class_8013EA5C::fn_8013EC74(Struct_8013C620* e)
 {
-    // NON-MATCHING: first draft
     e->unk0->fn_8013A50C();
     unk4.erase(e);
 }
 
 void Class_8013EA5C::fn_8013ED70(Struct_8013C620* b, Struct_8013C620* e, int release)
 {
-    // NON-MATCHING: first draft
     if (release) {
         for (Struct_8013C620* p = b; p != e; p++) {
             p->unk0->fn_8013A50C();
@@ -388,7 +390,7 @@ void Class_8013EA5C::fn_8013EECC(int on)
 void Class_8013EA5C::fn_8013EF20(const char* name, int on)
 {
     Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), name);
-    if (e != fn_8013EF94()) {
+    if (fn_8013EF94() != e) {
         e->unk10C = on;
     }
 }

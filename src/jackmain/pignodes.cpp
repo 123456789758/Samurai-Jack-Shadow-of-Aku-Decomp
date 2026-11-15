@@ -22,6 +22,7 @@
 #include <hash_map>
 #include "game/unk_800EB5EC.h"
 #include "game/unk_800ECB38.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -144,7 +145,7 @@ int Class_8009FC28::fn_80110F74(Struct_80110F74* ctx)
         nPoints = def->nPoints;
     } else {
         int n = nPoints;
-        if (def->nPoints < n) {
+        if (n > def->nPoints) {
             n = def->nPoints;
         }
         nPoints = n;
@@ -225,18 +226,18 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
         float x = fn_8019412C(-0.01f, 0.01f);
         float y = fn_8019412C(-0.01f, 0.01f);
         float z = fn_8019412C(0.0f, 0.01f);
-        d.unk14 = Vec(q.unk0 + x, q.unk4 + y, q.unk8 + z);
-        if (nPoints < 2) {
-            d.unk20.fn_8018D9FC(fn_800FD588());
-        } else {
+        d.unk14.fn_80194800_inline4(q.unk0 + x, q.unk4 + y, q.unk8 + z);
+        if (nPoints >= 2) {
             d.unk20 = fn_800FC630(fn_8019412C(0.0f, 6.2831855f), 0.0f, 0.0f);
+        } else {
+            d.unk20.fn_8018D9FC(fn_800FD588());
         }
         float l = d.unk20.fn_8018D71C_inline();
         float s = fn_80194800_inline(l);
         if (d.unk20.unkC < 0.0f) {
             s = -s;
         }
-        d.unk20 = Quat(d.unk20.unk0 * s, d.unk20.unk4 * s, d.unk20.unk8 * s, d.unk20.unkC * s);
+        d.unk20.fn_8018DD74_inline3(d.unk20.unk0 * s, d.unk20.unk4 * s, d.unk20.unk8 * s, d.unk20.unkC * s);
         {
             Class_80107BB0_Vec4 cells = fn_80107BB0(this);
             unsigned short cell = lbl_803C0364;
@@ -251,16 +252,16 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
         } else {
             d.unk40 = Class_80110DEC::unk8[a] == 0.0f;
         }
-        if (!force) {
-            lbl_803BEDE0->fn_800CD9F8(&d);
-            *made = 1;
-        } else {
+        if (force) {
             Class_800683D4* c = d.fn_8006C204(made);
             if (health == 0.0f) {
                 c->unk220 = 100.0f;
             } else {
                 c->unk220 = fabsf(health);
             }
+        } else {
+            lbl_803BEDE0->fn_800CD9F8(&d);
+            *made = 1;
         }
     } else {
         const char* kind = unk4C;
@@ -307,10 +308,11 @@ int Class_8009FC28::fn_8009E9B0()
         unk60 = (unk60 + 1) % nPoints;
         float total = Class_80110DEC::unk8[6];
         fn_80111008(7, (float)((int)Class_80110DEC::unk8[7] + made));
-        fn_80111008(6, (float)((int)total + made));
+        fn_80111008(6, (float)(total + made));
         lbl_803BE730 = 0.0f;
         Class_80149CAC* player = (Class_80149CAC*)lbl_803C020C->playerThing;
-        for (std::hash_map<int, Class_800683D4*>::iterator it = lbl_802CB554.begin(); it != lbl_802CB554.end();
+        std::hash_map<int, Class_800683D4*>::iterator it;
+        for (it = lbl_802CB554.begin(); it != lbl_802CB554.end();
              it++) {
             float d = fn_80194800_inline6(((*it).second->unk7C - player->unk7C).fn_80194800_inline2());
             if (d > lbl_803BE730) {
@@ -392,7 +394,7 @@ void Class_8009FC28::fn_v06(unsigned long flags)
     int mostInAll = (int)floor(all);
     int alive = (int)Class_80110DEC::unk8[7];
     int total = (int)Class_80110DEC::unk8[6];
-    int n = 100;
+    unsigned int n = 100;
     if (mostAlive) {
         n = mostAlive - alive;
     }
@@ -400,7 +402,7 @@ void Class_8009FC28::fn_v06(unsigned long flags)
     if (mostInAll) {
         m = mostInAll - total;
     }
-    if (m < n) {
+    if (n > m) {
         n = m;
     }
     if (n > 0) {
@@ -414,7 +416,7 @@ void Class_8009FC28::fn_v06(unsigned long flags)
             unk50 = Class_80191558::unk8->unk0 + (int)(Class_80110DEC::unk8[12] * 60.0f);
         } else {
             int k;
-            if (unk50 < (unsigned long)Class_80191558::unk8->unk0) {
+            if (((unsigned long)Class_80191558::unk8->unk0) > unk50) {
                 k = fn_8009E9B0();
                 unk50 = 0;
             } else {
@@ -430,15 +432,15 @@ void Class_8009FC28::fn_v06(unsigned long flags)
         }
     }
 check:
-    if ((mostAlive && mostAlive <= alive) || (mostInAll && mostInAll <= total)) {
-        unk64 = 0;
-    } else {
+    if (!(mostAlive && mostAlive <= alive) && !(mostInAll && mostInAll <= total)) {
         unsigned long delay = unk64 ? 0 : unk50 - Class_80191558::unk8->unk0;
-        if ((int)delay < 2) {
-            fn_80110D58(0x80000000);
-        } else {
+        if ((int)delay >= 2) {
             fn_80191498(delay);
+        } else {
+            fn_80110D58(0x80000000);
         }
+    } else {
+        unk64 = 0;
     }
 }
 
@@ -491,17 +493,9 @@ void Class_8009FC28::fn_8010E930(std::vector<char>& out)
     out.insert(out.end(), (char*)&total, (char*)(&total + 1));
 }
 
-Class_8009FC28::Class_8009FC28()
+Class_8009FC28::Class_8009FC28() : unk64(1), unk68(0), unk48(0), unk4C(0), unk50(0), unk54(0), unk58(0), nPoints(0), unk60(0)
 {
-    unk64 = 1;
-    unk68 = 0;
-    unk48 = 0;
-    unk4C = 0;
-    unk50 = 0;
-    unk54 = 0;
-    unk58 = 0;
-    nPoints = 0;
-    unk60 = 0;
+    
 }
 
 Class_8009FC28::~Class_8009FC28()
@@ -521,13 +515,13 @@ void Class_8009FC28::fn_8009FDD0(FILE* f)
 {
     fread(&nPoints, 4, 1, f);
     unk58 = new int[nPoints];
-    if (!unk58) {
+    if (unk58) {
+        fread(unk58, 4, nPoints, f);
+    } else {
         for (int i = 0; i < nPoints; i++) {
             int skip;
             fread(&skip, 4, 1, f);
         }
-    } else {
-        fread(unk58, 4, nPoints, f);
     }
     fread(&unk60, 4, 1, f);
 }
@@ -551,7 +545,7 @@ void Class_8009FC28::fn_v02(int i)
     // NON-MATCHING: first draft
     float killed = Class_80110DEC::unk8[8];
     fn_80111008(7, (float)((int)Class_80110DEC::unk8[7] - 1));
-    fn_80111008(8, (float)((int)killed + 1));
+    fn_80111008(8, (float)(killed + 1));
     unk58[i]--;
     int n = unk58[i];
     int z = 0;
@@ -591,7 +585,7 @@ int Class_8009FC28::fn_8010EB24(Struct_8010EB24& in)
     // NON-MATCHING: first draft
     int n = 0;
     char* p = (char*)&n;
-    unsigned int k = 4;
+    int k = 4;
     if ((unsigned int)(in.unk4 - in.unk0) < 4) {
         k = in.unk4 - in.unk0;
     }

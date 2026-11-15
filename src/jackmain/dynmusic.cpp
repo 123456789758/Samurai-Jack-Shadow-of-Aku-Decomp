@@ -17,6 +17,7 @@
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
 
+static inline int fn_8006D2C4_int(Class_801053E8& v) { return (int)v.fn_80105530(); }
 int fn_801941FC(int lo, int hi);  // a random number
 void fn_801463C0(const char* name);  // plays a music stream (elem/unk_80145348.cpp)
 void fn_801464E8(float t);  // fades it in
@@ -40,7 +41,7 @@ void Class_8006EAC4::fn_8006CB38(const char* level)
     Class_800FBE84 t("levelMusic");
     unk94 = 3;
     lbl_803BFB44.fn_80105550(0.0f);
-    unk0 = (int)t.fn_800FC214("combatDecayTime", (float)300);
+    unk0 = t.fn_800FBE84_inline("combatDecayTime", 300);
     unk4 = t.fn_800FC214("conflictFadeOutTime", 3.0f);
     unk8 = t.fn_800FC214("adventureFadeInTime", 2.5f);
     unkC = t.fn_800FC214("adventureFadeInTime", 0.5f);
@@ -82,19 +83,19 @@ int Class_8006EAC4::fn_8006D2C4()
     if (unk10) {
         return 11;
     }
-    if (!(0.1f <= lbl_802D0F00.unk4)) {
+    if (lbl_802D0F00.unk4 < 0.1f) {
         return 0;
     }
     if (unkEC < unk0 && lbl_803BFB4C.fn_80105530() != 0.0f) {
         return 6;
     }
-    if ((int)lbl_803BFB48.fn_80105530() == 2) {
+    if (fn_8006D2C4_int(lbl_803BFB48) == 2) {
         return 6;
     }
-    if ((int)lbl_803BFB44.fn_80105530() != 0) {
+    if (fn_8006D2C4_int(lbl_803BFB44) != 0) {
         return 8;
     }
-    if ((int)lbl_803BFB48.fn_80105530() == 1) {
+    if (fn_8006D2C4_int(lbl_803BFB48) == 1) {
         return 3;
     }
     return 2;
@@ -104,71 +105,71 @@ void Class_8006EAC4::fn_8006D3A4(int state)
 {
     // NON-MATCHING: first draft
     switch (state) {
+    case 11:
+        m_trackNum = 0;
+        unk9C.fn_8006CB38_inline("music/levels/menu/pause_menu");
+        break;
     case 0:
     case 1:
     case 2:
     case 7:
         return;
-    case 3:
-        if (m_trackNum < 0 || m_levelData.adventureTracks.size() <= (unsigned long)m_trackNum) {
-            m_trackNum = 0;
-            unk9C.fn_8006CB38_inline("");
-        }
-        if (!m_levelData.adventureTracks.size()) {
-            m_trackNum = 0;
-            unk9C.fn_8006CB38_inline("");
-            return;
-        }
-        if (unk94 != 3 && unk94 != 5) {
-            m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
-        }
-#line 208
-        ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
-        unk9C = m_levelData.adventureTracks[m_trackNum];
-        break;
     case 5: {
         unsigned long n = m_levelData.adventureTracks.size();
-        if (!n) {
+        if (n) {
+            if ((unsigned long)m_trackNum >= n) {
+                m_trackNum = 0;
+            }
+            if (state != unk94) {
+                m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
+            }
+#line 184
+            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
+            unk9C = m_levelData.adventureTracks[m_trackNum];
+        } else {
             m_trackNum = 0;
             unk9C.fn_8006CB38_inline("");
-            return;
         }
-        if (n <= (unsigned long)m_trackNum) {
-            m_trackNum = 0;
-        }
-        if (unk94 != 5) {
-            m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
-        }
-#line 184
-        ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
-        unk9C = m_levelData.adventureTracks[m_trackNum];
         break;
     }
-    case 6: {
-        unsigned long n = m_levelData.conflictTracks.size();
-        if (!n) {
+    case 3:
+        if (m_trackNum < 0 || ((unsigned long)m_trackNum) >= m_levelData.adventureTracks.size()) {
             m_trackNum = 0;
             unk9C.fn_8006CB38_inline("");
-            return;
         }
-        if (n <= (unsigned long)m_trackNum) {
+        if (m_levelData.adventureTracks.size()) {
+            if (unk94 != 3 && unk94 != 5) {
+                m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
+            }
+#line 208
+            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
+            unk9C = m_levelData.adventureTracks[m_trackNum];
+        } else {
             m_trackNum = 0;
+            unk9C.fn_8006CB38_inline("");
         }
-        if (state != unk94) {
-            m_trackNum = fn_801941FC(0, m_levelData.conflictTracks.size());
-        }
+        break;
+    case 6: {
+        unsigned long n = m_levelData.conflictTracks.size();
+        if (n) {
+            if ((unsigned long)m_trackNum >= n) {
+                m_trackNum = 0;
+            }
+            if (state != unk94) {
+                m_trackNum = fn_801941FC(0, m_levelData.conflictTracks.size());
+            }
 #line 225
-        ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.conflictTracks.size());
-        unk9C = m_levelData.conflictTracks[m_trackNum];
+            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.conflictTracks.size());
+            unk9C = m_levelData.conflictTracks[m_trackNum];
+        } else {
+            m_trackNum = 0;
+            unk9C.fn_8006CB38_inline("");
+        }
         break;
     }
     case 8:
-        m_trackNum = (int)lbl_803BFB44.fn_80105530();
+        m_trackNum = fn_8006D2C4_int(lbl_803BFB44);
         unk9C = m_levelData.unk70[m_trackNum];
-        break;
-    case 11:
-        m_trackNum = 0;
-        unk9C.fn_8006CB38_inline("music/levels/menu/pause_menu");
         break;
     default:
 #line 243
@@ -182,19 +183,37 @@ void Class_8006EAC4::fn_8006D9DC()
     // NON-MATCHING: first draft
     unkEC++;
     unkF0++;
-    if (unk94 == 2 || unk94 == 0) {
-        fn_801465C0(0.25f);
-    } else {
+    if (unk94 != 2 && unk94 != 0) {
         fn_801464E8(0.0f);
+    } else {
+        fn_801465C0(0.25f);
     }
-    int s;
+    int s = unk94;
     switch (unk94) {
+    case 11:
+        s = fn_8006D2C4();
+        if (s != 11) {
+            fn_801465C0(0.0f);
+            unk94 = s;
+            return;
+        }
+        fn_8006D3A4(11);
+        if (streaming::queueLength()) {
+            return;
+        }
+        fn_801463C0(unk9C.unk0);
+        unkF0 = 0;
+        return;
     case 0:
         s = fn_8006D2C4();
         if (!s) {
             return;
         }
-        break;
+        fn_8006D3A4(s);
+        fn_801463C0(unk9C.unk0);
+        unkF0 = 0;
+        unk94 = s;
+        return;
     case 1:
         return;
     case 2:
@@ -204,7 +223,11 @@ void Class_8006EAC4::fn_8006D9DC()
         if (s == 2) {
             return;
         }
-        break;
+        fn_8006D3A4(s);
+        fn_801463C0(unk9C.unk0);
+        unk94 = s;
+        unkF0 = 0;
+        return;
     case 3:
         s = fn_8006D2C4();
         if (s == 3) {
@@ -234,13 +257,16 @@ void Class_8006EAC4::fn_8006D9DC()
         case 6:
         case 8:
         case 11:
-            break;
+            fn_8006D3A4(s);
+            fn_801463C0(unk9C.unk0);
+            unk94 = s;
+            unkF0 = 0;
+            return;
         default:
 #line 360
             ELEM_ASSERT(!"fell through adventure fade out state machine");
             return;
         }
-        break;
     case 6:
         s = fn_8006D2C4();
         if (s != 6) {
@@ -263,7 +289,11 @@ void Class_8006EAC4::fn_8006D9DC()
             return;
         }
         s = fn_8006D2C4();
-        break;
+        fn_8006D3A4(s);
+        fn_801463C0(unk9C.unk0);
+        unkF0 = 0;
+        unk94 = s;
+        return;
     case 8:
         s = fn_8006D2C4();
         if (s == 8) {
@@ -278,37 +308,23 @@ void Class_8006EAC4::fn_8006D9DC()
         return;
     case 10:
         s = fn_8006D2C4();
-        if (s != 3 && s != 6 && s != 8 && s != 11) {
-            return;
-        }
-        fn_8006D3A4(6);
-        fn_801463C0(unk9C.unk0);
-        unk94 = s;
-        unkF0 = 0;
-        return;
-    case 11:
-        s = fn_8006D2C4();
-        if (s != 11) {
-            fn_801465C0(0.0f);
+        switch (s) {
+        case 3:
+        case 6:
+        case 8:
+        case 11:
+            fn_8006D3A4(6);
+            fn_801463C0(unk9C.unk0);
             unk94 = s;
-            return;
+            unkF0 = 0;
+            break;
         }
-        fn_8006D3A4(11);
-        if (streaming::queueLength()) {
-            return;
-        }
-        fn_801463C0(unk9C.unk0);
-        unkF0 = 0;
         return;
     default:
 #line 439
         ELEM_ASSERT(!"fell through Dynamic state machine");
         return;
     }
-    fn_8006D3A4(s);
-    fn_801463C0(unk9C.unk0);
-    unk94 = s;
-    unkF0 = 0;
 }
 
 void Class_8006EAC4::fn_8006E99C()

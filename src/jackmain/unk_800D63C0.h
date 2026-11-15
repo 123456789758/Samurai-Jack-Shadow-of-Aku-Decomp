@@ -6,17 +6,14 @@
 // overlays of jackmain/unk_800D46E4.h. All names are placeholders (see CLAUDE.md).
 #include <string>
 #include <vector>
+#include "elem/bent/unk_80194800.h"
 
 class Class_800FFE88;
 struct Struct_801500D4_Data;
 class Class_801452A8;
 
-struct Struct_800D63C0_Color {
-    float unk0;  // red
-    float unk4;  // green
-    float unk8;  // blue
-    float unkC;  // alpha
-};
+// Colors are Vec4s (red, green, blue, alpha): its copy constructor copies them as floats
+typedef Vec4 Struct_800D63C0_Color;
 
 // A run of text in one font and color
 struct Struct_800D63C0_Line {

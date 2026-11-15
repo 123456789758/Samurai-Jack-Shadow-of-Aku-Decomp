@@ -7,6 +7,7 @@
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/unk_basicstring.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 
@@ -39,7 +40,6 @@ Struct_8006C170::~Struct_8006C170()
 
 Class_800683D4* Struct_8006C170::fn_8006C204(int* ok)
 {
-    // NON-MATCHING: first draft
     if (!unk8) {
         if (ok) {
             *ok = 0;

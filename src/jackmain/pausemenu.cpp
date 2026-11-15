@@ -179,9 +179,9 @@ public:
     char unk12C[0x100];
 };
 
-Class_80098D7C::Class_80098D7C()
+Class_80098D7C::Class_80098D7C() : unk0(0)
 {
-    unk0 = 0;
+    
 }
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
@@ -190,7 +190,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
     va_end(ap);
-    buf[0xFF] = 0;
+    (*(buf + 0xFF)) = 0;
 }
 
 Class_80098E4C::Class_80098E4C(const char* name, const Struct_80078F5C& size, void (*fn)(void*), void* arg)
@@ -198,8 +198,8 @@ Class_80098E4C::Class_80098E4C(const char* name, const Struct_80078F5C& size, vo
     // NON-MATCHING: first draft
     unk10 = fn;
     unk21C = arg;
-    unk11C[0] = 0;
     unk1C[0] = 0;
+    unk11C[0] = 0;
     unk220 = size;
     fn_8006211C(unk1C, "pausemenu/%sdark.tif", name);
     fn_8006211C(unk11C, "pausemenu/%sbright.tif", name);
@@ -236,8 +236,8 @@ Class_80099074::Class_80099074(const char* name, const Struct_80078F5C& size, in
     unk1C = size;
     unk24 = value;
     unk28 = def;
-    unk12C[0] = 0;
     unk2C[0] = 0;
+    unk12C[0] = 0;
     fn_8006211C(unk2C, "pausemenu/%sdark.tif", name);
     fn_8006211C(unk12C, "pausemenu/%sbright.tif", name);
     unk14 = fn_800625BC(unk2C, 0);
@@ -285,8 +285,8 @@ Class_80099260::Class_80099260(const char* name, const Struct_80078F5C& size, in
     unk1C = size;
     unk24 = value;
     unk28 = def;
-    unk12C[0] = 0;
     unk2C[0] = 0;
+    unk12C[0] = 0;
     fn_8006211C(unk2C, "pausemenu/%sdark.tif", name);
     fn_8006211C(unk12C, "pausemenu/%sbright.tif", name);
     unk14 = fn_800625BC(unk2C, 0);
@@ -331,13 +331,13 @@ void Class_80099260::fn_80062108()
 void Class_80098E4C::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
     }
 }
@@ -350,7 +350,7 @@ void Class_80098F88::fn_800616B8()
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
     float off[2] = {2.0f, 32.0f};
     Struct_80078F5C at;
-    at.unk0 = unk4 + off[0] + unk220.unk0;
+    at.unk0 = (*(off + 0)) + unk4 + unk220.unk0;
     at.unk4 = unk8 + off[1];
     fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
     float a = lbl_803BFDCC;
@@ -361,8 +361,8 @@ void Class_80098F88::fn_800616B8()
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
     float off2[2] = {0.0f, 34.0f};
-    at.unk0 = unk4 + off2[0] + unk220.unk0;
-    at.unk4 = unk8 + off2[1];
+    at.unk0 = unk4 + (*(off2 + 0)) + unk220.unk0;
+    at.unk4 = off2[1] + unk8;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
     Class_80098E4C::fn_800616B8();
 }
@@ -370,13 +370,13 @@ void Class_80098F88::fn_800616B8()
 void Class_80099074::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
     }
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0xC0000, 0);
@@ -392,13 +392,13 @@ void Class_80099074::fn_800616B8()
 void Class_80099260::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
     }
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0xC0000, 0);
@@ -526,19 +526,19 @@ void Class_800996E4::fn_8009786C()
 
     unk1728 = fn_80092FAC(lbl_803BFDD4);
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1728->fn_800924E4(new Class_80098E4C("resume", size, fn_8009944C, 0));
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1728->fn_800924E4(new Class_80098E4C("stats", size, fn_80099458, 0));
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1728->fn_800924E4(new Class_80098E4C("options", size, fn_80099464, 0));
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1728->fn_800924E4(new Class_80098E4C("quit", size, fn_80099470, this));
     }
     unk1728->fn_80093218(-230.0f, 60.0f, -64.0f);
@@ -572,28 +572,28 @@ void Class_800996E4::fn_8009786C()
         }
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk172C->fn_800924E4(new Class_80099074("options/music", size, music, best, fn_800994D8));
     }
     best = 0;
     d = fabsf(lbl_802D0F00.unk0 - soundLevels[0]);
     for (i = 1; i < 4; i++) {
-        if (fabsf(lbl_802D0F00.unk0 - soundLevels[i]) < d) {
+        if (fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i))) < d) {
             best = i;
             d = fabsf(lbl_802D0F00.unk0 - soundLevels[i]);
         }
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk172C->fn_800924E4(new Class_80099074("options/sound", size, sound, best, fn_80099594));
     }
     {
         int on = lbl_802D0F00.unk8 > 0.5;
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk172C->fn_800924E4(new Class_80099260("options/rumble", size, rumble, on, fn_80099664));
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk172C->fn_800924E4(new Class_80098E4C("options/default", size, fn_800994B8, this));
     }
     unk172C->fn_8009314C(-270.0f, 120.0f, -200.0f);
@@ -602,16 +602,13 @@ void Class_800996E4::fn_8009786C()
 
     unk1730 = fn_80092FAC(lbl_803BFDDC);
     unk1730->fn_80093390("verify_quit");
+    unk1730->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
     {
-        float pos[2] = {0.0f, 130.0f};
-        unk1730->fn_80093524(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1730->fn_800924E4(new Class_80098E4C("yes", size, fn_800994A0, 0));
     }
     {
-        Struct_80078F5C size = {192.0f, 96.0f};
+        Struct_80078F5C size(192.0f, 96.0f);
         unk1730->fn_800924E4(new Class_80098E4C("no", size, fn_800994AC, 0));
     }
     unk1730->fn_8009314C(-230.0f, 30.0f, -64.0f);
@@ -688,10 +685,10 @@ void fn_80099984(Class_8009301C* page)  // up
 void fn_800999E4(Class_8009301C* page)  // down
 {
     // NON-MATCHING: first draft
-    if ((unsigned int)++page->unk11C < page->unk10C.size()) {
-        fn_80079434("pausemenu/change");
-    } else {
+    if ((unsigned int)++page->unk11C >= page->unk10C.size()) {
         page->unk11C = page->unk10C.size() - 1;
+    } else {
+        fn_80079434("pausemenu/change");
     }
     page->fn_800930DC(-1);
 }
@@ -699,7 +696,7 @@ void fn_800999E4(Class_8009301C* page)  // down
 // Whether a button went down this frame
 static inline int fn_800985BC_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -726,7 +723,11 @@ int Class_800996E4::fn_800985BC()
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
             Class_801991F8& s = pad->unk0[i];
-            if (!pushed[i]) {
+            if (pushed[i]) {
+                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= (-t) && s.unk4 <= t) {
+                pushed[i] = 0;
+            }
+            } else {
                 if (s.unk0 < -t) {
                     pushed[i] = 1;
                     fn_800998FC(page);
@@ -743,8 +744,6 @@ int Class_800996E4::fn_800985BC()
                     continue;
                 }
                 moved = 1;
-            } else if (-t <= s.unk0 && s.unk0 <= t && -t <= s.unk4 && s.unk4 <= t) {
-                pushed[i] = 0;
             }
         }
     }

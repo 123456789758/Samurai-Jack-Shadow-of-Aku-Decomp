@@ -82,10 +82,13 @@ int Class_8010A38C::fn_8014A8A4(const void* p, void* q)
     const Struct_80109E6C* seg = (const Struct_80109E6C*)p;
     Struct_80109E6C_Hit* hit = (Struct_80109E6C_Hit*)q;
     if (!lbl_8035AA44.fn_8017E7B0(seg->unk1C) || !lbl_8035AA44.fn_8017E7B0(seg->unk28)) {
+        hit->unk48 = 0.0f;
+        hit->unk44 = 0.0f;
         hit->unk0 = seg->unk1C;
-        hit->unkC.unk0 = 0.0f;
-        hit->unkC.unk8 = 1.0f;
-        hit->unkC.unk4 = 0.0f;
+        Vec& r = hit->unkC;
+        r.unk0 = 0.0f;
+        r.unk8 = 1.0f;
+        r.unk4 = 0.0f;
         hit->unk18 = 0.0f;
         hit->unk1C = 0.0f;
         hit->unk20 = seg->unk18 | 0x8000;
@@ -94,8 +97,6 @@ int Class_8010A38C::fn_8014A8A4(const void* p, void* q)
         hit->unk2C = 0.0f;
         hit->unk30 = 0;
         hit->unk40 = 0.0f;
-        hit->unk48 = 0.0f;
-        hit->unk44 = 0.0f;
         return 1;
     }
     if (unk90) {
@@ -110,9 +111,9 @@ int Class_8010A38C::fn_8014A8A4(const void* p, void* q)
             if (l != 0.0f) {
                 hit->unkC *= fn_80194800_inline(l);
             }
-            hit->unk40 = 0.0f;
             hit->unk48 = 0.0f;
             hit->unk44 = 0.0f;
+            hit->unk40 = 0.0f;
             return 1;
         }
     }

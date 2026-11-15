@@ -22,7 +22,8 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
 extern unsigned short lbl_803C0364;  // no cell
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);
+class Class_8013EA5C;
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
 
 // A model (game/)
 class Class_800F0A04 {
@@ -70,7 +71,6 @@ public:
 
 Class_80155148::Class_80155148() : unk128(lbl_8038AE7C), unk168(0)
 {
-    // NON-MATCHING: first draft
     fn_80191558_inline6();
     Class_80133938::unk78_r = 5;
 }
@@ -204,12 +204,12 @@ void Class_80155148::fn_v22(Mat& m)
     m = unk128;
 }
 
-void* fn_80156314(const char* name, int a)
+void* fn_80156314(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'body', a);
 }
 
-void* fn_80156340(const char* name, int a)
+void* fn_80156340(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'banm', a);
 }

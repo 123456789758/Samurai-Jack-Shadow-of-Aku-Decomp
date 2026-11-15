@@ -30,8 +30,8 @@ void fn_8015EA58(int i, const float a[4][4], const float b[4][4])
     float (*d)[3] = lbl_8037BAC8[i];
     for (int r = 0; r < 4; r++) {
         d[r][0] = ab[r][0];
-        d[r][1] = ab[r][1];
-        d[r][2] = ab[r][2];
+        d[r][1] = (*(ab + r))[1];
+        d[r][2] = (*(ab + r))[2];
     }
     lbl_8037BAC8[i][0][1] = -lbl_8037BAC8[i][0][1];
     lbl_8037BAC8[i][1][0] = -lbl_8037BAC8[i][1][0];

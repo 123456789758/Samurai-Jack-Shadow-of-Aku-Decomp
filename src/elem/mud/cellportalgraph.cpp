@@ -139,7 +139,7 @@ static inline float fn_800F68DC_inline2(const Vec& a, const Vec& b)  // squared 
 static inline float fn_800F68DC_inline3(const Struct_8018D264& pl, const Vec& p)  // distance to a plane
 {
     Vec n = pl.unk0;
-    return n.unk0 * p.unk0 + n.unk4 * p.unk4 + n.unk8 * p.unk8 + pl.unkC;
+    return (n.unk8 * p.unk8) + (n.unk0 * p.unk0 + n.unk4 * p.unk4) + pl.unkC;
 }
 
 static inline void fn_800F68DC_inline4(Struct_8018D264& out, const Vec& a, const Vec& b, const Vec& c)
@@ -163,9 +163,9 @@ static inline void fn_800F9558_inline(Class_80139D7C* s)  // takes the shadow of
 inline Struct_80132914_Zone::Struct_80132914_Zone() : unk8(0), unkC(0)
 {
     unkD4 = -1;
-    unkD8[0] = 0;
     unkC8 = 0;
     unkCC = 0;
+    unkD8[0] = 0;
 }
 
 void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zone* cells)
@@ -175,20 +175,20 @@ void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zon
     memcpy(unk98.unk4, (const char*)&rec->unk8 + rec->unk8, rec->unk4 * sizeof(Vec));
     fn_800F68DC_inline4(unk98.unkC4, unk98.unk4[0], unk98.unk4[1], unk98.unk4[2]);
     unk178 = rec->unkC << 4;
-    if (!(unk178 & 0x80)) {
-        unk16C = &cells[rec->unk0];
-        unk170 = &cells[rec->unk2];
-        cells[rec->unk0].unk14.push_back(this);
-        cells[rec->unk2].unk14.push_back(this);
-    } else {
-        unk16C = 0;
+    if (unk178 & 0x80) {
         unk170 = 0;
+        unk16C = 0;
         if (rec->unk0 != 0xFFFF) {
             cells[rec->unk0].unk24.push_back(this);
         }
         if (rec->unk2 != 0xFFFF) {
             cells[rec->unk2].unk24.push_back(this);
         }
+    } else {
+        unk16C = &cells[rec->unk0];
+        unk170 = &cells[rec->unk2];
+        cells[rec->unk0].unk14.push_back(this);
+        cells[rec->unk2].unk14.push_back(this);
     }
     unk17C = *(const Struct_800FB684_Color*)rec->unk10;
     unk190 = rec->unk20;
@@ -214,10 +214,10 @@ void Struct_80132914_Zone::fn_800FB70C(Class_800FB764* graph, const Struct_800FB
     unkCC = rec->unk4 & 1;
     unkD0 = rec->unk8;
     const char* name = (const char*)rec + rec->unk0;
-    if (!name) {
-        unkD8[0] = 0;
-    } else {
+    if (name) {
         fn_80191BC0(unkD8, name, sizeof(unkD8));
+    } else {
+        unkD8[0] = 0;
     }
 }
 
@@ -301,7 +301,7 @@ Struct_800FB90C Class_800FB764::fn_800FB90C(Struct_80132914_Zone* cell)
     // NON-MATCHING: first draft
     Struct_800FB90C id;
     if (cell) {
-        if (cell >= unk28 && cell < unk28 + unk20) {
+        if (unk28 <= cell && cell < unk28 + unk20) {
             id.unk0 = cell - unk28;
             return id;
         }
@@ -344,16 +344,7 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
             }
             float range = r->fn_8013384C();
             float a;
-            if (d <= range) {
-                if (d >= range * 0.5f) {
-                    a = r->fn_801337C8() + 0.033333335f;
-                    if (a > 1.0f) {
-                        a = 1.0f;
-                    }
-                } else {
-                    a = 1.0f;
-                }
-            } else {
+            if (d > range) {
                 a = r->fn_801337C8() - 0.033333335f;
                 if (a < 0.0f) {
                     a = 0.0f;
@@ -361,6 +352,15 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
                 if (a == 0.0f) {
                     r->unk0 = unk18;
                     goto next;
+                }
+            } else {
+                if (d < range * 0.5f) {
+                    a = 1.0f;
+                } else {
+                    a = r->fn_801337C8() + 0.033333335f;
+                    if (a > 1.0f) {
+                        a = 1.0f;
+                    }
                 }
             }
             r->fn_801337A8(a);
@@ -448,10 +448,10 @@ void Class_800FB764::fn_800F8060(Struct_80132914_Zone* cell, Class_800FB5C8* p, 
     if (fn_800F8230(p, frustum, &f, side)) {
         p->unk174 = fn_80194800_inline6(fn_80187F40(unk0, p->unk98.unk4[0], p->unk98.unk4[1], p->unk98.unk4[2], 0));
         unsigned long fog;
-        if (!side) {
-            fog = p->fn_800FB658();
-        } else {
+        if (side) {
             fog = p->fn_800FB64C();
+        } else {
+            fog = p->fn_800FB658();
         }
         if (!fog || p->unk174 < p->unk18C) {
             fn_800FBA6C(side ? p->unk170 : p->unk16C, &f);
@@ -498,7 +498,8 @@ int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes*
     out->unk100 = 0;
     out->fn_800F8230_inline(in->unk0[0]);
     out->fn_800F8230_inline(in->unk0[1]);
-    for (int i = 0; i < poly.unk0; i++) {
+    int n = poly.unk0;
+    for (unsigned int i = 0; i < n; i++) {
         int j = i + 1;
         if (j >= poly.unk0) {
             j = 0;
@@ -523,7 +524,8 @@ void Class_800FB764::fn_800F85D0(const Struct_8018D264& plane, const Struct_800F
     int n = 0;
     int j = in->unk0 - 1;
     float dj = fn_800F68DC_inline3(plane, in->unk4[j]);
-    for (int i = 0; i < in->unk0; j = i, i++) {
+    int count = in->unk0;
+    for (int i = 0; i < count; j = i, i++) {
         float di = fn_800F68DC_inline3(plane, in->unk4[i]);
         if (dj > -0.001f) {
             r.unk4[n++] = in->unk4[j];
@@ -544,9 +546,9 @@ void Class_800FB764::fn_800F8804(Class_800FB5C8* p)
     // NON-MATCHING: first draft
     if (p->unk0 != unk18) {
         p->unk0 = unk18;
+        Struct_80133D28 e;
         Vec c((p->unk7C_r.unk0.unk0 + p->unk7C_r.unkC.unk0) * 0.5f, (p->unk7C_r.unk0.unk4 + p->unk7C_r.unkC.unk4) * 0.5f,
               (p->unk7C_r.unk0.unk8 + p->unk7C_r.unkC.unk8) * 0.5f);
-        Struct_80133D28 e;
         e.unk0 = p;
         e.unk4 = 0;
         e.unk8 = fn_80194800_inline6(fn_800F68DC_inline2(c, unk0));
@@ -556,12 +558,11 @@ void Class_800FB764::fn_800F8804(Class_800FB5C8* p)
 
 void Class_800FB764::fn_800F8AD4(Class_80133938* r, float d)
 {
-    // NON-MATCHING: first draft
     Struct_80133D28 e;
-    e.unk0 = r;
     e.unk4 = r->fn_801338E0();
     e.unk8 = d;
     e.unkC = d;
+    e.unk0 = r;
     unk10->push_back(e);
 }
 
@@ -591,7 +592,7 @@ void Class_800FB5C8::fn_80133920(int what, const void* arg)
     Struct_80166620_Vert v[16];
     unsigned short idx[16];
     for (int i = 15; i >= 0; i--) {
-        idx[i] = i;
+        (*(idx + i)) = i;
     }
     Vec4 c(unk17C.unk0, unk17C.unk4, unk17C.unk8, a);
     for (int i = 0; i < unk98.unk0; i++) {
@@ -603,10 +604,10 @@ void Class_800FB5C8::fn_80133920(int what, const void* arg)
     tev.unk0 = 4;
     tev.unk4 = 0;
     tev.unk8 = 0.0f;
-    if (a >= 1.0f) {
-        tev.unkC = (tev.unkC & 0xFFF0EF0F) | 0x10121;
-    } else {
+    if (!(a >= 1.0f)) {
         tev.unkC = (tev.unkC & 0xFFF0EF0E) | 0x10120;
+    } else {
+        tev.unkC = (tev.unkC & 0xFFF0EF0F) | 0x10121;
     }
     tev.unk104 = 0;
     tev.unk10C[0].unk0 = 3;
@@ -628,9 +629,9 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
         t = &tmin;
     }
     const Vec& n = unk98.unkC4.unk0;
-    float da = n.unk0 * a.unk0 + n.unk4 * a.unk4 + n.unk8 * a.unk8 + unk98.unkC4.unkC;
-    float db = n.unk0 * b.unk0 + n.unk4 * b.unk4 + n.unk8 * b.unk8 + unk98.unkC4.unkC;
-    if ((da >= 0.0f) == (db < 0.0f)) {
+    float da = (n.unk8 * a.unk8) + (n.unk0 * a.unk0 + n.unk4 * a.unk4) + unk98.unkC4.unkC;
+    float db = (b.unk4 * n.unk4) + (n.unk0 * b.unk0) + n.unk8 * b.unk8 + unk98.unkC4.unkC;
+    if ((db < 0.0f) == (da >= 0.0f)) {
         float s = da / (da - db);
         if (s > *t) {
             Vec p(a.unk0 + (b.unk0 - a.unk0) * s, a.unk4 + (b.unk4 - a.unk4) * s, a.unk8 + (b.unk8 - a.unk8) * s);
@@ -651,7 +652,7 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
             }
             if (i == count) {
                 if (cell) {
-                    *cell = da >= 0.0f ? unk170 : unk16C;
+                    *cell = !(da >= 0.0f) ? unk16C : unk170;
                 }
                 if (hit) {
                     *hit = p;
@@ -777,12 +778,12 @@ static inline void fn_800F99D4_inline(Struct_80132914_Zone* z, Class_80139D7C* s
     z->unk58.fn_8017D8E0(box, leaves);
     Struct_800F70E0_Entry** es = (Struct_800F70E0_Entry**)leaves.fn_80191A44_inline2();
     for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
-        es[i] = static_cast<Struct_800F70E0_Entry*>(leaves.fn_80191A44_inline2()[i]);
+        (*(es + i)) = static_cast<Struct_800F70E0_Entry*>(leaves.fn_80191A44_inline2()[i]);
     }
     fn_800F9558_inline(s);
     for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
         Class_80133938* r = es[i]->unk60;
-        if (r->fn_80133930() && (!s->unk1A4 || (r != s->unk1A4 && !s->unk1A4->fn_80133868(r)))) {
+        if (r->fn_80133930() && (!s->unk1A4 || (r != s->unk1A4 && !s->unk1A4->fn_80133868(r))) != 0) {
             r->fn_80133A0C(s);
             s->unk1A8.push_back(r);
         }
@@ -798,7 +799,7 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
     unkD4 = frame;
     unk34.clear();
     const Vec& eye = unk10->unk0;
-    for (unsigned int i = 0; i < unk24.size(); i++) {
+    for (unsigned int i = 0; unk24.size() > i; i++) {
         Struct_8018227C_Planes f;
         Class_800FB5C8* p = unk24[i];
         const Struct_800FBB30& poly = p->unk98;
@@ -813,7 +814,7 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
                 f.unk0[0].unkC = -pl.unkC;
             }
             f.unk100 = 1;
-            for (int j = 0; j < poly.unk0; j++) {
+            for (unsigned int j = 0; j < poly.unk0; j++) {
                 int k = j + 1;
                 if (k >= poly.unk0) {
                     k = 0;
@@ -847,7 +848,9 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
         }
         if (!vis || !s->fn_8013A254(frame)) {
             fn_800F9558_inline(s);
-        } else if (!lbl_803C0034.fn_80183234_inline()) {
+        } else if (lbl_803C0034.fn_80183234_inline()) {
+            fn_800FA500(s);
+        } else {
             if (!s->renderQuad()) {
                 int changed = s->unkA4;
                 s->unkA4 = 0;
@@ -858,8 +861,6 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
                 fn_800F9558_inline(s);
                 unk10->fn_800F8AD4(s, dist);
             }
-        } else {
-            fn_800FA500(s);
         }
     }
 }
@@ -897,9 +898,9 @@ void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
     Class_80191A44_Vec<Class_800FA500*> objs(0);
     fn_8014928C(lbl_803C020C->unkC0, box, objs);
     Struct_800FA500_Seg seg(from, to, r);
+    hit.unk3C = 0;
     float best = 1.0f;
     bool found = false;
-    hit.unk3C = 0;
     for (unsigned long i = 0; i < objs.fn_80191A44_inline(); i++) {
         Class_800FA500* o = objs.fn_80191A44_inline2()[i];
         if (o != caster && !o->fn_8014A2D8() && (!o->fn_8014A3C8() || !(o->fn_v26().unk0 & 0x20)) &&
@@ -913,7 +914,7 @@ void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
         Vec p(from.unk0 + (to.unk0 - from.unk0) * best, from.unk4 + (to.unk4 - from.unk4) * best,
               from.unk8 + (to.unk8 - from.unk8) * best);
         Class_80039DD0 b;
-        b.fn_8017EA60(Vec(p.unk0 - 0.0f, p.unk4 - 0.0f, p.unk8 - r));
+        b.fn_8017EA60(Vec(p.unk0 - 0.0, p.unk4 - 0.0f, p.unk8 - r));
         b.unk0.unk0 -= r;
         b.unk0.unk4 -= r;
         b.unk0.unk8 -= r;

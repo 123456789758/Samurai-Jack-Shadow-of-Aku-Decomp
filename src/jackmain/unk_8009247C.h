@@ -3,7 +3,13 @@
 // The menus (jackmain/unk_8009247C.cpp): a menu of pages, each a list of items, and the items'
 // base (jackmain/pausemenu.cpp). Only what other files use is declared so far. All names are
 // placeholders (see CLAUDE.md).
+#include "jackmain/unk_80078F5C.h"
 #include <vector>
+
+// An item's position (Class_80098D7C's unk4 and unk8 are one) is a screen point: with its
+// user-written copy constructor, assignments are word copies and the spreading functions stay too
+// big to inline
+typedef Struct_80078F5C Struct_8009314C;
 
 // A menu item (no virtual destructor: items are deleted as this class). Every virtual function is
 // inline: the first copies of the defaults are in jackmain/cardmenu.cpp (fn_80062104/08/0C) and
@@ -43,7 +49,7 @@ public:
     void fn_80093328();        // reloads its items' textures
     void fn_80093390(const char* title);  // sets the title from the "frontend" string table
     void fn_8009345C(const char* title, int arg);  // the same, formatted with arg
-    void fn_80093524(const float* pos);  // the title's position
+    void fn_80093524(const Struct_80078F5C& pos);  // the title's position
 
     int (*unk0)(Class_8009301C* page);  // called every frame
     int unk4;  // the page to go back to (-1: none)
@@ -51,8 +57,7 @@ public:
     char unkC[0x100];  // the title
     std::vector<Class_80098D7C*> unk10C;  // the items
     int unk11C;  // the selection
-    float unk120;  // the title's position
-    float unk124;
+    Struct_80078F5C unk120;  // the title's position
 };
 
 // A menu

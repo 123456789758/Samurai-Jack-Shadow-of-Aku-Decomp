@@ -47,10 +47,9 @@ unsigned long OSGetSoundMode();
 void AXRegisterCallback(void (*cb)());
 void MIXSetSoundMode(unsigned long mode);
 void AXARTSet3DDistanceScale(float scale);
-int OSDisableInterrupts();
-int OSRestoreInterrupts(int level);
 AXVPB* AXAcquireVoice(unsigned long priority, void (*cb)(void*), unsigned long user);
 void AXFreeVoice(AXVPB* v);
+#include "elem/unk_lock.h"  // (the original declares the interrupt functions here)
 void AXSetVoiceAddr(AXVPB* v, AXPBADDR* addr);
 void AXSetVoiceAdpcm(AXVPB* v, const void* adpcm);
 void AXSetVoiceSrc(AXVPB* v, AXPBSRC* src);
@@ -131,9 +130,7 @@ class Class_80151A6C : public Class_801525B8, public Class_80182020 {
 public:
     Class_80151A6C()
     {
-        // NON-MATCHING: first draft
         released = 1;
-        unk3C = 0;
         unkC = 0;
         unk14 = 0;
         unk18 = 0;
@@ -143,6 +140,7 @@ public:
         unk28 = 0;
         unk2C = 0;
         unk30 = 0;
+        unk3C = 0;
     }
     virtual ~Class_80151A6C() {}
     virtual void fn_80151C50(float in, float attack, float sustain, float out);
@@ -269,28 +267,29 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
     unk48 = 1;
     released = 0;
     unk3C = 0;
-    unk4C.unk0 = 0.0f;
-    unk4C.unk8 = 0.0f;
-    unk4C.unk4 = 0.0f;
+    Vec& r = unk4C;
+    r.unk0 = 0.0f;
+    r.unk8 = 0.0f;
+    r.unk4 = 0.0f;
     unk58 = 1.0f;
     unk5C = 100.0f;
     unk60 = 0.0f;
     unk6C = 0.0f;
     unk64 = 0.0f;
     unk68 = 0.0f;
-    unsigned long off = unkC->unk78[ch];
+    long off = unkC->unk78[ch];
     unsigned short format;
     unsigned long zero;
     switch (unkC->unk4) {
-    case 1:
-        off >>= 1;
-        format = 10;
-        zero = lbl_803BF1DC->unk14 >> 1;
-        break;
     case 0:
         off <<= 1;
         format = 0;
         zero = lbl_803BF1DC->unk14 * 2 + 2;
+        break;
+    case 1:
+        off >>= 1;
+        format = 10;
+        zero = lbl_803BF1DC->unk14 >> 1;
         break;
     case 2:
         format = 0x19;
@@ -299,23 +298,22 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
     default:
         fn_801969F4("Bogus format for SoundData at 0x%08x", unkC);
     }
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     unk2C = AXAcquireVoice(unk18 ? 0x10 : 8, fn_80151ACC, (unsigned long)this);
     if (!unk2C) {
         released = 1;
-        OSRestoreInterrupts(level);
         return 0;
     }
     unk1C = off + unkC->unkC;
     unk28 = off + unkC->unk18;
-    if (!unkC->unk6) {
-        unk20 = unk1C;
-        unk24 = unk28;
-    } else {
+    if (unkC->unk6) {
         unk20 = off + unkC->unk10;
         unk24 = off + unkC->unk14;
+    } else {
+        unk20 = unk1C;
+        unk24 = unk28;
     }
-    unsigned long rate = unkC->unk8;
+    long rate = unkC->unk8;
     AXPBADDR addr;
     addr.loopFlag = (unsigned short)unk18;
     if (!unk18) {
@@ -339,18 +337,18 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
         AXSetVoiceAdpcmLoop(unk2C, unkC->unk1C + ch * 0x2E + 0x28);
     }
     AXARTInitSound(unk74, unk2C, unkC->unk8);
-    if (!unk14) {
-        AXARTInitArtPanning(&unk88);
-        unk88.pan.unk8 = 0x40;
-        unk88.pan.unk9 = 0x7F;
-        AXARTAddArticulator(unk74, &unk88);
-    } else {
+    if (unk14) {
         AXARTInitArt3D(&unk88);
         unk88.art3d.unk18 = 1;
-        unk88.art3d.unk14 = 0.0f;
         unk88.art3d.unk8 = 0.0f;
         unk88.art3d.unkC = 0.0f;
         unk88.art3d.unk10 = 0.0f;
+        unk88.art3d.unk14 = 0.0f;
+        AXARTAddArticulator(unk74, &unk88);
+    } else {
+        AXARTInitArtPanning(&unk88);
+        unk88.pan.unk8 = 0x40;
+        unk88.pan.unk9 = 0x7F;
         AXARTAddArticulator(unk74, &unk88);
     }
     AXARTInitArtVolume(unkB4);
@@ -364,7 +362,6 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
     unkDC = 0;
     AXARTAddArticulator(unk74, unkD4);
     AXARTAddSound(unk74);
-    OSRestoreInterrupts(level);
     return 1;
 }
 
@@ -384,17 +381,17 @@ void Class_80151A6C::fn_801504C8()
     }
     unk88.art3d.unk8 = a + -3.1415927f;
     unk88.art3d.unkC = 0.0f;
-    float l2 = d.unk8 * d.unk8 + d.unk0 * d.unk0 + d.unk4 * d.unk4;
+    float l2 = (d.unk0 * d.unk0) + (d.unk8 * d.unk8) + d.unk4 * d.unk4;
     float dist = sqrtf(l2);
     float final = lbl_802B0D1C[lbl_803C0294.fn_80183234_inline()];
     float db = final;
     if (dist < unk5C) {
         db = 0.0f;
-        if (unk58 < dist) {
+        if (dist > unk58) {
             if (lbl_803C0290.fn_80183234_inline() == 0) {
                 db = (dist - unk58) / (unk5C - unk58) * (final - 0.0f) + 0.0f;
             } else if (lbl_803C0290.fn_80183234_inline() == 1) {
-                db = logf(dist / unk58) / logf(unk5C / unk58) * final;
+                db = final * (logf(dist / unk58) / logf(unk5C / unk58));
             }
         }
     }
@@ -402,10 +399,10 @@ void Class_80151A6C::fn_801504C8()
     if (att < 0.01f) {
         att = 0.01f;
     }
-    unk48 = 0;
     unk88.art3d.unk10 = att;
     unk88.art3d.unk14 = 0.0f;
     unk88.art3d.unk18 = 1;
+    unk48 = 0;
 }
 
 void Class_80151A6C::fn_801506D8()
@@ -464,7 +461,7 @@ void Class_80151A6C::fn_801508EC()
     if (unk3C || unk30) {
         return;
     }
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     fn_80151C68();
     fn_801504C8();
     fn_80151B64();
@@ -474,7 +471,6 @@ void Class_80151A6C::fn_801508EC()
         AXSetVoiceState(unk2C, 1);
         unk10->fn_800F0588();
     }
-    OSRestoreInterrupts(level);
 }
 
 void Class_80151A6C::fn_80150A58()
@@ -485,13 +481,13 @@ void Class_80151A6C::fn_80150A58()
         n = 0;
     }
     int t = (int)floor(unk68 * 655360.0f + 0.5);
-    if (!n) {
-        fn_80151D08();
-    } else {
+    if (n) {
         unk70 = 1;
         unkD0 = 0;
         unkCC = t;
         unkC8 = t / n;
+    } else {
+        fn_80151D08();
     }
 }
 
@@ -500,43 +496,41 @@ void Class_80151A6C::fn_80150B20()
     // NON-MATCHING: first draft
 #line 602
     ELEM_ASSERT(!released);
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     if (!unk3C && unk30) {
         if (!unk34) {
             int n = (int)floor(unk6C * 1000.0f / 5.0f + 0.5);
             if (n < 0) {
                 n = 0;
             }
-            if (!n) {
-                AXSetVoiceState(unk2C, 0);
-                unk30 = 0;
-                unk10->fn_800F05AC();
-            } else {
+            if (n) {
                 unkCC = -0x1F40000;
                 unk70 = 3;
                 unkC8 = (-0x1F40000 - unkD0) / n;
+            } else {
+                AXSetVoiceState(unk2C, 0);
+                unk30 = 0;
+                unk10->fn_800F05AC();
             }
-            OSRestoreInterrupts(level);
             return;
         }
         unk30 = 0;
     }
-    OSRestoreInterrupts(level);
 }
 
 void Class_80151A6C::fn_80150C58(float a, float b)
 {
     // NON-MATCHING: first draft
-    if (!lbl_803C029C) {
+    if (lbl_803C029C) {
+        fn_80151F7C(0.0f);
+        fn_80151EF0((b + a) * 0.5f);
+    } else {
         float p = powf(10.0f, a - b);
         float pan = (1.0f - p) / (p + 1.0f);
         float g = sqrtf((1.0f - pan) * 0.5f);
         float db = a - log10f(g) * 20.0f;
         fn_80151F7C(pan);
         fn_80151EF0(db);
-    } else {
-        fn_80151F7C(0.0f);
-        fn_80151EF0((a + b) * 0.5f);
     }
 }
 
@@ -553,10 +547,9 @@ Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A
         lbl_80378F00.fn_80182020_inline3(s);
         return 0;
     }
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     fn_801821CC(&lbl_803C0288, s);
     lbl_803BF1E0++;
-    OSRestoreInterrupts(level);
     return s;
 }
 
@@ -608,7 +601,7 @@ void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
         if (s->fn_80151A5C()) {
             const char* d = (const char*)s->unkC;
             char* lo = *(char**)((char*)obj + 8);
-            if (lo <= d && d < lo + *(int*)((char*)obj + 0xC)) {
+            if (d >= lo && d < lo + *(int*)((char*)obj + 0xC)) {
                 fn_801969F4("sound \"%s\" is still playing but the memory for it is going away.\n",
                             d + *(const int*)d);
             }
@@ -619,7 +612,7 @@ void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
 void Class_8015253C::fn_801916B8()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     Class_80182020* n = lbl_803C0288.next;
     while (n != &lbl_803C0288) {
         Class_80182020* next = n->next;
@@ -628,7 +621,6 @@ void Class_8015253C::fn_801916B8()
     }
     lbl_803BF1E4 = 0;
     fn_80191558_inline2(this);
-    OSRestoreInterrupts(level);
 }
 
 // The debug display (elem/mud: drawing and fonts)
@@ -652,7 +644,7 @@ void fn_80151240()
     float args[2] = {1.0f, 1.0f};
     fn_8014BA38(0x21, args);
     Class_800FFE88* font = fn_8014BDB0();
-    float w = 200.0f;
+    float w = 200.0;
     int n = 0;
     Class_80182020* p;
     if (lbl_803C0288.empty()) {
@@ -662,7 +654,7 @@ void fn_80151240()
         for (p = lbl_803C0288.next; p != &lbl_803C0288; p = p->next) {
             const char* d = (const char*)static_cast<Class_80151A6C*>(p)->unkC;
             float x = fn_801003C8(font, d + *(const int*)d);
-            if (w < x) {
+            if (x > w) {
                 w = x;
             }
             n++;
@@ -679,7 +671,7 @@ void fn_80151240()
     float y = (float)-*(int*)((char*)font + 4);
     for (p = lbl_803C0288.next; p != &lbl_803C0288; p = p->next) {
         Class_80151A6C* s = static_cast<Class_80151A6C*>(p);
-        float t = (float)(((unsigned long)s->unk2C->unk1B2 << 16 | s->unk2C->unk1B4) - s->unk1C) /
+        float t = (float)((s->unk2C->unk1B4 | ((unsigned long)s->unk2C->unk1B2 << 16)) - s->unk1C) /
                   (float)(s->unk28 - s->unk1C);
         float a[2] = {0.0f, y - 3.0f};
         float b[2] = {200.0f, y - 3.0f};
@@ -698,10 +690,10 @@ void fn_80151240()
 void Class_80151A6C::fn_80151C50(float in, float attack, float sustain, float out)
 {
     // NON-MATCHING: first draft
-    unk60 = in;
     unk6C = out;
     unk64 = attack;
     unk68 = sustain;
+    unk60 = in;
 }
 
 Class_8015253C::~Class_8015253C()
@@ -727,30 +719,27 @@ int Class_80151A6C::fn_80151A64()
 // AX: the voice was taken
 void fn_80151ACC(void* v)
 {
-    // NON-MATCHING: first draft
     Class_80151A6C* s = (Class_80151A6C*)((AXVPB*)v)->unk14;
     s->unk3C = 1;
-    s->unk30 = 0;
     s->unk2C = 0;
+    s->unk30 = 0;
     AXARTRemoveSound(s->unk74);
 }
 
 void Class_80151A6C::fn_80151B08()
 {
-    // NON-MATCHING: first draft
     if (unk2C) {
-        int level = OSDisableInterrupts();
+        Struct_80151A6C_Lock lock;
         AXFreeVoice(unk2C);
         unk2C = 0;
         AXARTRemoveSound(unk74);
-        OSRestoreInterrupts(level);
     }
 }
 
 void Class_80151A6C::fn_80151B64()
 {
     // NON-MATCHING: first draft
-    int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
+    unsigned int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
     unkBC = v < -0x3BFFFFF ? -0x3C00000 : (v < 0 ? v : 0);
 }
 
@@ -766,13 +755,13 @@ void Class_80151A6C::fn_80151C68()
     if (n < 0) {
         n = 0;
     }
-    if (!n) {
-        fn_80150A58();
-    } else {
+    if (n) {
         unkCC = 0;
         unk70 = 0;
         unkD0 = -0x1F40000;
         unkC8 = 0x1F40000 / n;
+    } else {
+        fn_80150A58();
     }
 }
 
@@ -789,24 +778,22 @@ void Class_80151A6C::fn_80151D08()
 void Class_80151A6C::fn_80151D74()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     if (!unk3C && unk30) {
-        if (!unk34) {
+        if (unk34) {
+            unk30 = 0;
+            unk34 = 0;
+        } else {
             AXSetVoiceState(unk2C, 0);
             unk30 = 0;
             unk10->fn_800F05AC();
-        } else {
-            unk34 = 0;
-            unk30 = 0;
         }
     }
-    OSRestoreInterrupts(level);
 }
 
 void Class_80151A6C::fn_80151DFC()
 {
-    // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     if (!unk34) {
         unk34 = 1;
         if (unk30) {
@@ -814,24 +801,22 @@ void Class_80151A6C::fn_80151DFC()
             unk10->fn_800F05AC();
         }
     }
-    OSRestoreInterrupts(level);
 }
 
 void Class_80151A6C::fn_80151E68()
 {
     // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
+    Struct_80151A6C_Lock lock;
     if (unk34) {
         unk34 = 0;
         if (unk30) {
             unsigned long a = (unsigned long)unk2C->unk1B2 << 16 | unk2C->unk1B4;
-            if (unk1C <= a && a <= unk28) {
+            if (a >= unk1C && a <= unk28) {
                 AXSetVoiceState(unk2C, 1);
             }
             unk10->fn_800F0588();
         }
     }
-    OSRestoreInterrupts(level);
 }
 
 void Class_80151A6C::fn_80151EF0(float db)
@@ -849,7 +834,7 @@ void Class_80151A6C::fn_80151F7C(float pan)
 #line 687
     ELEM_ASSERT(!released);
     if (!unk3C && !unk14 && !lbl_803C029C) {
-        int p = (int)floor(pan * 64.0f + 0.5) + 0x40;
+        unsigned int p = (int)floor(pan * 64.0f + 0.5) + 0x40;
         unk88.pan.unk8 = p < 1 ? 0 : (p < 0x7F ? p : 0x7F);
     }
 }
@@ -942,10 +927,12 @@ int fn_80152480()
 // The listener
 void fn_80152498(const Vec& p, const Quat& q, const Vec& v)
 {
-    // NON-MATCHING: first draft
     lbl_80378F10 = p;
     lbl_803BF1E4 = 1;
-    lbl_80378F1C = q;
+    lbl_80378F1C.unk0 = q.unk0;
+    lbl_80378F1C.unk4 = q.unk4;
+    lbl_80378F1C.unk8 = q.unk8;
+    lbl_80378F1C.unkC = q.unkC;
     lbl_80378F2C = v;
 }
 

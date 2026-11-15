@@ -1,0 +1,417 @@
+"""Sweeps: try rules everywhere and keep what objdiff confirms.
+
+Per unit: each round takes untried sites (one per function and lane; functions already at 100%
+are skipped), compiles each lane's sites together once per variant, and keeps a site's best
+variant when its function improved (safe rules) or now matches completely (unsafe rules). The kept
+set is compiled again and must not lower any function; otherwise the sites are re-checked one at
+a time. A batch that doesn't compile is split in halves until the culprit is found.
+
+Speed: a round costs a few builds however many functions it covers, so a unit's time is set by
+its function with the most sites. The planner gives such functions shards of their own (each
+swept by its own worker on its own copy, then spliced together and checked with one more build)
+and lanes (parallel builds in one round, each trying a different site of the same function).
+Tasks run largest first. Sites that were tried and rejected are remembered (build/matchkit/cache)
+as long as their function's text is unchanged, so a later sweep only tries what is new (--fresh
+forgets).
+"""
+import hashlib
+import json
+import math
+import os
+import shutil
+import threading
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from typing import Dict, List
+
+from . import build
+from .learn import all_rules
+from .rules import Ctx, apply_edits
+
+EPS = 1e-4
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.jsonl")
+CACHE = os.path.join(build.WORK, "cache")
+BUILDS_PER_SITE = 2.5  # variants plus verification, measured
+
+
+def _fsum(fns: Dict[str, build.Fn], names) -> float:
+    return sum(fns[n].size * fns[n].pct for n in names if n in fns)
+
+
+def _no_drop(base, new) -> bool:
+    return all(new.get(n) is not None and new[n].pct + EPS >= f.pct for n, f in base.items())
+
+
+def _syms_of(fns: Dict[str, build.Fn]):
+    idx = {}
+    for n, f in fns.items():
+        short = build.short_name(f.demangled)
+        short = short.split("<")[0] if "<" in short else short
+        idx.setdefault(short, []).append(n)
+    return idx
+
+
+def _fkeys(c: Ctx):
+    """(name, occurrence) of each function, in source order."""
+    seen, out = {}, []
+    for f in c.funcs:
+        n = seen.get(f.name, 0)
+        seen[f.name] = n + 1
+        out.append((f.name, n))
+    return out
+
+
+def _cache_file(unit_name):
+    return os.path.join(CACHE, unit_name.replace("/", "_") + ".json")
+
+
+def _load_cache(unit_name):
+    p = _cache_file(unit_name)
+    if os.path.exists(p):
+        try:
+            return set(json.load(open(p, encoding="utf-8")))
+        except ValueError:
+            return set()
+    return set()
+
+
+def _ftext_hash(c: Ctx, f):
+    return hashlib.sha1(c.src[c.toks[f.a].start:c.toks[f.end].end].encode("utf-8")).hexdigest()[:10]
+
+
+def _span(site):
+    es = [e for v in site.variants for e in v]
+    return min(e[0] for e in es), max(e[1] for e in es)
+
+
+def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=None, lanes=1,
+               fresh=False, max_rounds=400, time_limit=1200):
+    t0 = time.time()
+    unit = build.units()[unit_name]
+    rules = all_rules()
+    rules = [rules[r] for r in rule_names if r in rules]
+    tag = "%s_%d_%d" % (unit_name.replace("/", "_"), shard, os.getpid())
+    wds = [build.workdir("%s_%d" % (tag, j)) for j in range(lanes)]
+    src = build.read_source(unit)
+    res = {"unit": unit_name, "shard": shard, "nshards": nshards, "accepted": [], "tried": 0,
+           "compiles": 1, "rounds": 0, "error": None, "before": None, "after": None, "rejected": []}
+    mine = {tuple(k) for k in funcs} if funcs is not None else set(_fkeys(Ctx(src)))
+    res["funcs"] = sorted(mine)
+    base = build.score_text(unit, src, wds[0])
+    if base is None:
+        res["error"] = "does not compile"
+        return res
+    res["before"] = build.total(base)
+    known_bad = set() if fresh else _load_cache(unit_name)
+    tasm = build.target_asm(unit)
+    tried = set()
+    lock = threading.Lock()
+    pool = ThreadPoolExecutor(max_workers=lanes) if lanes > 1 else None
+    for _ in range(max_rounds):
+        if time.time() - t0 > time_limit:
+            break
+        c = Ctx(src)
+        idx = _syms_of(base)
+        picks = []  # (site, syms, cache key, lane)
+        for key, f in zip(_fkeys(c), c.funcs):
+            if key not in mine:
+                continue
+            syms = idx.get(f.name, [])
+            if syms and all(base[s].pct >= 100.0 - EPS for s in syms):
+                continue
+            fh = _ftext_hash(c, f)
+            asm = "".join(tasm.get(n, "") for n in syms)
+            spans = []
+            for r in rules:
+                for s in r.sites(c, f):
+                    if len(spans) >= lanes:
+                        break
+                    if s.key in tried:
+                        continue
+                    if s.key + "|" + fh in known_bad or not r.wants(s, asm):
+                        tried.add(s.key)
+                        continue
+                    sp = _span(s)
+                    if any(sp[0] < b and a < sp[1] for a, b in spans):
+                        continue  # overlaps a site already taken this round: next round
+                    tried.add(s.key)
+                    spans.append(sp)
+                    picks.append((s, syms, s.key + "|" + fh, len(spans) - 1))
+                if len(spans) >= lanes:
+                    break
+        if not picks:
+            break
+        res["rounds"] += 1
+        res["tried"] += len(picks)
+        best = {}  # pick index -> (gain, variant edits)
+        nvar = max(len(s.variants) for s, _, _, _ in picks)
+        for vi in range(nvar):
+            jobs = []
+            for j in range(lanes):
+                group = [k for k, (s, _, _, ln) in enumerate(picks) if ln == j and vi < len(s.variants)]
+                if group:
+                    jobs.append((group, wds[j]))
+            if pool and len(jobs) > 1:
+                list(pool.map(lambda gw: _try_group(unit, src, base, picks, gw[0], vi, best, gw[1], res, lock), jobs))
+            else:
+                for g, w in jobs:
+                    _try_group(unit, src, base, picks, g, vi, best, w, res, lock)
+        accepted = []
+        if best:
+            keep = sorted(best.items())
+            cand = apply_edits(src, [e for _, (g, v) in keep for e in v])
+            new = build.score_text(unit, cand, wds[0])
+            res["compiles"] += 1
+            if new is not None and _no_drop(base, new) and build.total(new) > build.total(base) + EPS:
+                accepted = [k for k, _ in keep]
+            else:
+                new, cand = base, src
+                # last in the file first, so the earlier sites' offsets stay valid
+                for k, (g, v) in sorted(keep, key=lambda kv: -min(e[0] for e in kv[1][1])):
+                    trial = apply_edits(cand, v)
+                    n1 = build.score_text(unit, trial, wds[0])
+                    res["compiles"] += 1
+                    if n1 is not None and _no_drop(new, n1) and build.total(n1) > build.total(new) + EPS:
+                        accepted.append(k)
+                        cand, new = trial, n1
+        for k, (s, sy, ck, _) in enumerate(picks):
+            if k not in accepted:
+                res["rejected"].append(ck)
+        if not accepted:
+            continue
+        for k in accepted:
+            s, sy, _, _ = picks[k]
+            res["accepted"].append({"rule": s.rule, "func": s.func,
+                                    "before": [round(base[n].pct, 2) for n in sy if n in base],
+                                    "after": [round(new[n].pct, 2) for n in sy if n in new]})
+        # the rewritten sites must not be undone by trying them again
+        cnew = Ctx(cand)
+        done = {picks[k][0].func for k in accepted}
+        for f in cnew.funcs:
+            if f.name in done:
+                for r in rules:
+                    for s in r.sites(cnew, f):
+                        tried.add(s.key)
+        src, base = cand, new
+    if pool:
+        pool.shutdown()
+    res["after"] = build.total(base)
+    res["seconds"] = time.time() - t0
+    res["text"] = src if res["accepted"] else None
+    for w in wds:
+        shutil.rmtree(w, ignore_errors=True)
+    return res
+
+
+def _try_group(unit, src, base, picks, group, vi, best, wd, res, lock):
+    """Builds the group's variant vi together; halves the group when it doesn't compile."""
+    if not group:
+        return
+    edits = [e for k in group for e in picks[k][0].variants[vi]]
+    new = build.score_text(unit, apply_edits(src, edits), wd)
+    with lock:
+        res["compiles"] += 1
+    if new is None:
+        if len(group) > 1:
+            h = len(group) // 2
+            _try_group(unit, src, base, picks, group[:h], vi, best, wd, res, lock)
+            _try_group(unit, src, base, picks, group[h:], vi, best, wd, res, lock)
+        return
+    for k in group:
+        site, syms, _, _ = picks[k]
+        if syms:
+            gain = _fsum(new, syms) - _fsum(base, syms)
+            whole = all(new[n].pct >= 100.0 - EPS for n in syms if n in new)
+        else:
+            gain = build.total(new) - build.total(base)
+            whole = False
+        if gain <= EPS or (not site.safe and not whole):
+            continue
+        with lock:
+            if k not in best or gain > best[k][0]:
+                best[k] = (gain, site.variants[vi])
+
+
+# -- running a sweep ---------------------------------------------------------------------------
+
+def build_seconds(unit) -> float:
+    """Rough seconds per trial build (compile + score), calibrated on a few units."""
+    size = os.path.getsize(unit.target_obj) if os.path.exists(unit.target_obj) else 50000
+    return 0.1 + size / 550000.0
+
+
+def plan(unit_names, rule_names, jobs, fresh):
+    """Tasks (unit, shard, nshards, functions, lanes), longest first.
+
+    A unit's rounds are set by its function with the most untried sites (a round tries one site
+    per function and lane). Functions whose chain of builds is longer than the target get a shard
+    of their own, with lanes to shorten it; the rest of the unit is one more shard."""
+    rules = all_rules()
+    rules = [rules[r] for r in rule_names if r in rules]
+    units = {}
+    for u in unit_names:
+        unit = build.units()[u]
+        c = Ctx(build.read_source(unit))
+        bad = set() if fresh else _load_cache(u)
+        bt = build_seconds(unit)
+        tasm = build.target_asm(unit)
+        idx = {}
+        for name in tasm:
+            idx.setdefault(name.split("__")[0], []).append(name)
+        chains = []
+        for key, f in zip(_fkeys(c), c.funcs):
+            fh = _ftext_hash(c, f)
+            short = f.name.split("::")[-1]
+            asm = "".join(tasm[n] for n in idx.get(short, []))
+            n = sum(1 for r in rules for s in r.sites(c, f) if s.key + "|" + fh not in bad and r.wants(s, asm))
+            if n:
+                chains.append((n * BUILDS_PER_SITE * bt, key))
+        if chains:
+            units[u] = sorted(chains, reverse=True)
+    if not units:
+        return []
+    target = max(30.0, sum(ch[0][0] for ch in units.values()) / jobs)
+    tasks = []
+    for u, chains in units.items():
+        heavy = [ch for ch in chains if ch[0] > target][:jobs - 1]
+        rest = chains[len(heavy):]
+        shards = [([key], min(8, math.ceil(t / target))) for t, key in heavy]
+        if rest:
+            shards.append(([key for _, key in rest], 1))
+        for i, (keys, lanes) in enumerate(shards):
+            chain = max(t for t, k in chains if k in set(keys))
+            tasks.append((chain / lanes, u, i, len(shards), keys, lanes))
+    tasks.sort(key=lambda t: -t[0])
+    return [t[1:] for t in tasks]
+
+
+def splice(base_src: str, parts) -> str:
+    """The base source with each part's own functions taken from that part's text."""
+    cb = Ctx(base_src)
+    reps = []
+    keys = _fkeys(cb)
+    for text, funcs in parts:
+        cp = Ctx(text)
+        mine = {tuple(k) for k in funcs}
+        pf = dict(zip(_fkeys(cp), cp.funcs))
+        for key, f in zip(keys, cb.funcs):
+            if key in mine and key in pf:
+                g = pf[key]
+                new = cp.src[cp.toks[g.a].start:cp.toks[g.end].end]
+                st, en = cb.toks[f.a].start, cb.toks[f.end].end
+                if cb.src[st:en] != new:
+                    reps.append((st, en, new))
+    return apply_edits(base_src, reps)
+
+
+def _merge(unit_name, shard_results, wd):
+    """Splices the shards of a unit together; keeps the shards that don't lower anything."""
+    unit = build.units()[unit_name]
+    base_src = build.read_source(unit)
+    good = [r for r in shard_results if r.get("text")]
+    if not good:
+        return None, [], None
+    base = build.score_text(unit, base_src, wd)
+    text = splice(base_src, [(r["text"], r["funcs"]) for r in good])
+    new = build.score_text(unit, text, wd)
+    if new is not None and base is not None and _no_drop(base, new):
+        return text, good, new
+    kept, cur, cur_s = [], base_src, base
+    for r in good:
+        t = splice(cur, [(r["text"], r["funcs"])])
+        n1 = build.score_text(unit, t, wd)
+        if n1 is not None and cur_s is not None and _no_drop(cur_s, n1) and build.total(n1) > build.total(cur_s) + EPS:
+            kept.append(r)
+            cur, cur_s = t, n1
+    return (cur if kept else None), kept, cur_s
+
+
+def run(unit_names: List[str], rule_names: List[str], jobs=None, dry=False, quiet=False, fresh=False):
+    jobs = jobs or max(1, (os.cpu_count() or 4) - 2)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    undo = os.path.join(build.WORK, "undo", stamp)
+    tasks = plan(unit_names, rule_names, jobs, fresh)
+    # lanes are threads inside a worker: leave room for them
+    extra = min(jobs // 2, sum(t[4] - 1 for t in tasks))
+    procs = max(1, jobs - extra)
+    by_unit: Dict[str, list] = {}
+    results = []
+    wd = build.workdir("merge_%d" % os.getpid())
+    with ProcessPoolExecutor(max_workers=procs) as ex:
+        futs = {ex.submit(sweep_unit, u, rule_names, i, k, keys, lanes, fresh): (u, i, k)
+                for u, i, k, keys, lanes in tasks}
+        for fu in as_completed(futs):
+            u, i, k = futs[fu]
+            try:
+                r = fu.result()
+            except Exception as e:  # keep going
+                r = {"unit": u, "shard": i, "nshards": k, "error": repr(e), "accepted": [], "tried": 0,
+                     "rejected": []}
+            by_unit.setdefault(u, []).append(r)
+            if len(by_unit[u]) < k:
+                continue
+            ur = _finish_unit(u, by_unit.pop(u), wd, dry, undo)
+            results.append(ur)
+            if not quiet and ur["accepted"]:
+                print("  %-34s %6.2f -> %6.2f  %s" % (u, ur["before"], ur["after"],
+                      ", ".join(sorted({a["rule"] for a in ur["accepted"]}))), flush=True)
+    if not dry:
+        with open(LOG, "a", encoding="utf-8") as f:
+            for r in results:
+                for a in r["accepted"]:
+                    f.write(json.dumps(dict(a, kind="sweep", unit=r["unit"], time=stamp)) + "\n")
+    shutil.rmtree(wd, ignore_errors=True)
+    return results, (undo if os.path.isdir(undo) else None)
+
+
+def _finish_unit(u, parts, wd, dry, undo):
+    unit = build.units()[u]
+    errs = [p["error"] for p in parts if p.get("error")]
+    ur = {"unit": u, "accepted": [], "tried": sum(p.get("tried", 0) for p in parts),
+          "compiles": sum(p.get("compiles", 0) for p in parts),
+          "seconds": max((p.get("seconds", 0) for p in parts), default=0),
+          "shards": len(parts), "error": errs[0] if errs else None,
+          "before": next((p["before"] for p in parts if p.get("before") is not None), None)}
+    ur["after"] = ur["before"]
+    if len(parts) == 1:
+        p = parts[0]
+        text, kept = p.get("text"), ([p] if p.get("text") else [])
+        if text:
+            ur["after"] = p["after"]
+    else:
+        text, kept, scores = _merge(u, parts, wd)
+        if text and scores:
+            ur["after"] = build.total(scores)
+    for p in kept:
+        ur["accepted"] += p["accepted"]
+    if text and not dry:
+        os.makedirs(os.path.join(undo, os.path.dirname(unit.src)), exist_ok=True)
+        shutil.copy(os.path.join(build.ROOT, unit.src), os.path.join(undo, unit.src))
+        build.write_source(unit, text)
+    # remember what was rejected (keyed by the function's text, so edits invalidate it)
+    rej = set()
+    for p in parts:
+        rej.update(p.get("rejected", []))
+    if rej and not dry:
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump(sorted(_load_cache(u) | rej), open(_cache_file(u), "w", encoding="utf-8"))
+    return ur
+
+
+def summary(results) -> str:
+    acc = [a for r in results for a in r["accepted"]]
+    by_rule = {}
+    for a in acc:
+        by_rule[a["rule"]] = by_rule.get(a["rule"], 0) + 1
+    full = [a for a in acc if a["after"] and all(x >= 100.0 for x in a["after"])]
+    errs = [r for r in results if r.get("error")]
+    lines = ["%d units, %d sites tried, %d kept (%s), %d functions now 100%%" % (
+        len(results), sum(r.get("tried", 0) for r in results), len(acc),
+        ", ".join("%s %d" % kv for kv in sorted(by_rule.items())) or "-", len(full))]
+    slow = sorted((r for r in results if r.get("seconds")), key=lambda r: -r["seconds"])[:3]
+    if slow:
+        lines.append("slowest: " + ", ".join("%s %ds (%d builds, %d shards)" % (
+            r["unit"], r["seconds"], r["compiles"], r["shards"]) for r in slow))
+    if errs:
+        lines.append("errors: " + ", ".join("%s (%s)" % (r["unit"], str(r["error"])[:40]) for r in errs[:8]))
+    return "\n".join(lines)

@@ -1,0 +1,52 @@
+{
+ "id": "L007",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_v04",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk54"
+  },
+  {
+   "t": "&"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "expr"
+ },
+ "template": "if (unk54 & \u00001\u0000) \u00000\u0000",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "if (fn_8012E604_inline(this)->unk54 & 4) {\n        return 1;\n    }",
+ "after": "if (unk54 & 4) {\n        return 1;\n    }",
+ "disabled": true
+}

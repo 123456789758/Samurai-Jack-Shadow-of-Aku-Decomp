@@ -47,7 +47,7 @@ void Class_80088214::fn_80087E38(float t, const Struct_80087C70& p)
     // NON-MATCHING: first draft
     Vec4 c(1.0f, 1.0f, 1.0f, 1.0f);
     fn_8015DA50(0.0f, c, p.unk14, 0xC0000, 0);
-    float u = ((1.0f - t) * p.unk10) / p.unk8;
+    float u = (p.unk10 * (1.0f - t)) / p.unk8;
     Struct_8015DA50_UV t0;
     Struct_8015DA50_UV t1;
     Struct_8015DA50_UV t2;
@@ -80,7 +80,7 @@ void Class_80088214::fn_80087F9C(const Struct_80087C70& p)
     // NON-MATCHING: first draft (deferred here, not in the original, so the fn_8004E8B8 copy moves too)
     char name[0x108];
     name[0] = 0;
-    int n = (int)ceil(unk84 / (float)unk88 * 15.0f);
+    const int n = (int)ceil(unk84 / (float)unk88 * 15.0f);
     fn_8004E8B8(name, "%s%d.tif", "interface/hud/hud_lights_", n);
     Vec4 c(1.0f, 1.0f, 1.0f, 1.0f);
     fn_8015DA50(0.0f, c, fn_800625BC(name, 0), 0xC0000, 0);
@@ -145,11 +145,11 @@ ELEM_RESTYPE('font', 1, 0x20);
 
 Struct_80087C70& Struct_80087C70::fn_80088494()
 {
-    unk10 = 0.0f;
     unk0 = 0.0f;
     unk4 = 0.0f;
     unk8 = 0.0f;
     unkC = 0.0f;
+    unk10 = 0.0f;
     return *this;
 }
 

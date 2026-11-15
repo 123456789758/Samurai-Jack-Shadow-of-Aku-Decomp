@@ -1,0 +1,106 @@
+{
+ "id": "L011",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_v05",
+ "pattern": [
+  {
+   "t": "Struct_8012E604"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk3C"
+  },
+  {
+   "t": "<="
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk40"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk40"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk3C"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {},
+ "template": "return unk8.unk34.unk0 <= unk8.unk34.unk4 ? unk8.unk34.unk4 : unk8.unk34.unk0;",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "Struct_8012E604* d = fn_8012E604_inline(this);\n    if (d->unk3C <= d->unk40) {\n        return d->unk40;\n    }\n    return d->unk3C;",
+ "after": "return unk8.unk34.unk0 <= unk8.unk34.unk4 ? unk8.unk34.unk4 : unk8.unk34.unk0;",
+ "disabled": true
+}

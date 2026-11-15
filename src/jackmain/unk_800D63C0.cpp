@@ -21,6 +21,7 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_800D63C0.h"
 #include "elem/unk_8014B978.h"
+#include "elem/unk_atof.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -97,7 +98,9 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 
 // A message to the player (13: an overlay stopped, 14: a blocking one started)
 struct Struct_800D63C0_Msg {
-    Struct_800D63C0_Msg(int type) : unk0(type), unk4(0) {}
+    Struct_800D63C0_Msg(int type) {
+        unk0 = type;
+        unk4 = 0;}
 
     int unk0;
     int unk4;
@@ -105,7 +108,7 @@ struct Struct_800D63C0_Msg {
 
 static inline void fn_800D63C0_inline(int type)  // tells the player
 {
-    if (lbl_803C020C) {
+    if (lbl_803C020C != 0) {
         Class_80149CAC* p = (Class_80149CAC*)lbl_803C020C->playerCritter;
         if (p) {
             Struct_800D63C0_Msg m(type);
@@ -117,7 +120,7 @@ static inline void fn_800D63C0_inline(int type)  // tells the player
 // Whether a button went down this frame
 static inline int fn_800D7FE8_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -164,12 +167,10 @@ Class_800D63C0::Class_800D63C0()
     : unk4(0), unk10(0), unk14(1), unk1C(0), unk20(-1), unk24(0), unk28(0), unk6C(0), unk70(0),
       unk98(0.0f), unkA0(0), unkBC(0)
 {
-    // NON-MATCHING: first draft
 }
 
 Class_800D63C0::~Class_800D63C0()
 {
-    // NON-MATCHING: first draft
     fn_800D6558();
 }
 
@@ -222,7 +223,7 @@ void Class_800D63C0::fn_800D6688(const char* image, Class_800FBE84& t)
     float y = screen.unk4 * (0.5f - b);
     unk44 = x;
     unk48 = y;
-    unk4C = screen.unk0 * (r - 0.5f) - x;
+    unk4C = (r - 0.5f) * screen.unk0 - x;
     unk50 = screen.unk4 * (0.5f - top) - y;
 }
 
@@ -241,9 +242,9 @@ void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const cha
     float r = t.fn_800FC214("right", 0.9f);
     float top = t.fn_800FC214("top", 0.5f);
     float b = t.fn_800FC214("bottom", 0.9f);
-    unk74 = screen.unk0 * (l - 0.5f);
+    unk74 = (l - 0.5f) * screen.unk0;
     unk78 = screen.unk4 * (0.5f - top);
-    unk7C = screen.unk0 * (r - 0.5f);
+    unk7C = (r - 0.5f) * screen.unk0;
     unk80 = screen.unk4 * (0.5f - b);
     t.fn_800FC0D4(lbl_803BEE50);
     t.fn_800FBD6C(name);
@@ -252,13 +253,14 @@ void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const cha
     float cr = t.fn_800FC214("red", 0.0f);
     float cg = t.fn_800FC214("green", 0.0f);
     float cb = t.fn_800FC214("blue", 0.0f);
-    unk88.unk0 = cr;
-    unk88.unk4 = cg;
-    unk88.unk8 = cb;
-    unk88.unkC = a;
+    Struct_800D63C0_Color& ref = unk88;
+    ref.unk0 = cr;
+    ref.unk4 = cg;
+    ref.unk8 = cb;
+    ref.unkC = a;
     unkA8.clear();
     for (;;) {
-        int p = text.find("<page>", 0);
+        unsigned int p = text.find("<page>", 0);
         if (p < 0) {
             fn_800D879C(text);
             unkB8 = unkA8.begin();
@@ -376,14 +378,14 @@ int Class_800D63C0::fn_800D7CF0()
         }
         unk68++;
         if (unk68 != unk58.end()) {
-            if (!*unk68) {
-                unk6C = 0;
-            } else {
+            if (!(!*unk68)) {
                 unk6C = fn_8014458C(*unk68, 1, 0);
                 if (unk6C) {
                     unk6C->fn_80144B28();
                     unk6C->fn_80144BEC();
                 }
+            } else {
+                unk6C = 0;
             }
             return 0;
         }
@@ -402,18 +404,18 @@ void Class_800D63C0::fn_800D7E08()
             int shown = l->unk34;
             float left = t - l->unk30 * 60.0f;
             float need = (float)l->unk0.size() / (l->unk24 * (1.0f / 60.0f));
-            if (left < need) {
+            if (need <= left) {
+                l->unk34 = l->unk0.size();
+                t = left - need;
+            } else {
                 if (left <= 0.0f) {
                     l->unk34 = 0;
                     return;
                 }
                 l->unk34 = (int)(left * (1.0f / 60.0f) * l->unk24);
                 t = 0.0f;
-            } else {
-                l->unk34 = l->unk0.size();
-                t = left - need;
             }
-            if (shown < l->unk34) {
+            if (l->unk34 > shown) {
                 const Struct_801500D4_Data* d = (const Struct_801500D4_Data*)fn_8006CAE0(lbl_803BEE4C, 0);
                 if (d) {
                     Class_801452A8* s = fn_8014458C(d, 1, 0);
@@ -436,7 +438,7 @@ int Class_800D63C0::fn_800D7FE8()
     } else {
         unk10++;
     }
-    unk70 = unk6C && unk6C->fn_80144B7C() ? 1 : 0;
+    unk70 = unk6C && !unk6C->fn_80144B7C() ? 0 : 1;
     int pressed = 0;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     if (fn_800D7FE8_inline(pad, 0)) {
@@ -450,31 +452,9 @@ int Class_800D63C0::fn_800D7FE8()
             pad->unk64[1] = pad->unk18[1] > 0.0f;
         }
     }
-    if (unk10 < unkB8->unk24 || unk70 || unkBC || !pressed) {
-        if (unk8 && unk14 && pressed) {
-            unk70 = 0;
-            if (!unkBC) {
-                int t;
-                if (!unkA8.size()) {
-                    t = (int)(unkA4 * 60.0f);
-                } else {
-                    t = unkB8->unk20;
-                    if (t <= unk10) {
-                        unk10 = unkB8->unk24;
-                        fn_800D7E08();
-                        return unk8;
-                    }
-                }
-                unk10 = t;
-            } else {
-                unkBC = 0;
-                unk28 = 1;
-                unk10 = unkB8->unk24;
-            }
-        }
-    } else {
+    if (unk10 >= unkB8->unk24 && !unk70 && !unkBC && pressed) {
         unk24++;
-        int last = unk20 != -1 && unk20 <= unk24;
+        int last = unk20 != -1 && unk24 >= unk20;
         int pages = last || fn_800DFB54();
         int images = last || fn_800DFBA0();
         int audio = last || fn_800D7CF0();
@@ -484,8 +464,30 @@ int Class_800D63C0::fn_800D7FE8()
                 return unk8;
             }
         } else {
-            unkA0 = 0;
             unk10 = 0;
+            unkA0 = 0;
+        }
+    } else {
+        if (unk8 && unk14 && pressed) {
+            unk70 = 0;
+            if (unkBC) {
+                unk28 = 1;
+                unk10 = unkB8->unk24;
+                unkBC = 0;
+            } else {
+                int t;
+                if (!unkA8.size()) {
+                    t = (int)(unkA4 * 60.0f);
+                } else {
+                    t = unkB8->unk20;
+                    if (unk10 >= t) {
+                        unk10 = unkB8->unk24;
+                        fn_800D7E08();
+                        return unk8;
+                    }
+                }
+                unk10 = t;
+            }
         }
     }
     fn_800D7E08();
@@ -505,10 +507,10 @@ void Class_800D63C0::fn_800D838C()
     at.unk0 = unk74;
     at.unk4 = unk78;
     Struct_800D63C0_Color c;
-    c.unk0 = 0.0f;
     c.unk4 = 0.0f;
     c.unk8 = 0.0f;
     c.unkC = 0.0f;
+    c.unk0 = 0.0f;
     if (unkB8->unk0.size()) {
         for (Struct_800D63C0_Line* it = unkB8->unk0.begin(); it != unkB8->unk0.end(); it++) {
             Struct_800D63C0_Line l(*it);
@@ -521,7 +523,7 @@ void Class_800D63C0::fn_800D838C()
             if (l.unk28) {
                 at.unk0 = unk74 + l.unk28;
             }
-            if ((unsigned long)l.unk34 < l.unk0.size()) {
+            if (l.unk0.size() > (unsigned long)l.unk34) {
                 at = fn_80078F5C(1.0f, font, at, l.unk0.begin(), l.unk0.begin() + l.unk34);
                 break;
             }
@@ -551,9 +553,7 @@ void Class_800D63C0::fn_800D838C()
 // Ends the current line at a tag: the text before it becomes a line
 static inline void fn_800D879C_inline(Struct_800D63C0_Page& page, Struct_800D63C0_Line& cur, float& x, int lt, int gt)
 {
-    if (lt == 0) {
-        cur.unk0.erase(0, gt + 1);
-    } else {
+    if (!(lt == 0)) {
         std::string save(cur.unk0);
         cur.unk0.erase(lt);
         page.unk0.push_back(cur);
@@ -567,13 +567,15 @@ static inline void fn_800D879C_inline(Struct_800D63C0_Page& page, Struct_800D63C
         x += cur.unk10->fn_801003C8(cur.unk0.c_str());
         cur.unk0 = save;
         cur.unk0.erase(0, gt + 1);
+    } else {
+        cur.unk0.erase(0, gt + 1);
     }
 }
 
 // A tag's argument without the spaces around it
 static inline void fn_800D879C_inline2(std::string& s)
 {
-    while (s[0] == ' ') {
+    while (' ' == s[0]) {
         s.erase(0, 1);
     }
     while (s[s.size() - 1] == ' ') {
@@ -583,8 +585,14 @@ static inline void fn_800D879C_inline2(std::string& s)
 
 void Class_800D63C0::fn_800D879C(std::string& text)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the frame is 0x48 bytes smaller. The original's tag branches put their
+    // strings 8 bytes higher (from 0x88; its width test's temporary keeps 0x30 for the whole `if`,
+    // as if the `substr` were in the condition, which scores lower here), so its slots for the
+    // 4-byte reference temporaries start at 0xE8 (ours 0xB4). It also writes the color into an
+    // unused local Vec4 and the icon's texture straight into the icon.
     Struct_800D63C0_Page page;
+    page.unk0.clear();
+    page.unk10.clear();
     page.unk20 = 0;
     page.unk24 = 0;
     Struct_800D63C0_Line cur;
@@ -601,11 +609,11 @@ void Class_800D63C0::fn_800D879C(std::string& text)
     int tab = unk9C;
     float x = 0.0f;
     float y = unk78;
-    for (;;) {
+    while (!done) {
         int lt = cur.unk0.find('<', 0);
         if (lt >= 0) {
             float w = cur.unk10->fn_801003C8(cur.unk0.substr(0, lt).c_str());
-            if ((float)width > x + w) {
+            if ((x + w) < ((float)width)) {
                 int gt = cur.unk0.find(">", lt);
                 if (gt == -1) {
                     gt = cur.unk0.size();
@@ -625,11 +633,11 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     if (cur.unk24 > 0.01f) {
                         page.unk20 += (int)(cur.unk0.size() / (cur.unk24 * (1.0f / 60.0f)));
                     }
-                    cur.unk30 = 0.0f;
                     cur.unk2C = 0;
                     cur.unk28 = 0;
                     cur.unk38 = 0;
                     cur.unk0 = save;
+                    cur.unk30 = 0.0f;
                     cur.unk0.erase(0, gt + 1);
                 } else if (cur.unk0.compare(lt, 7, "<settab") == 0) {
                     tab = atoi(cur.unk0.substr(lt + 7, gt - (lt + 7)).c_str());
@@ -643,17 +651,17 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     }
                     t = ceilf(t / (float)tab);
                     x = t * (float)tab;
-                    cur.unk28 += (int)(t * (float)tab);
+                    cur.unk28 += (t * (float)tab);
                 } else if (cur.unk0.compare(lt, 5, "<font") == 0) {
                     std::string name = cur.unk0.substr(lt + 5, gt - (lt + 5));
                     fn_800D879C_inline2(name);
                     Class_800FFE88* f = (Class_800FFE88*)fn_800625E8(name.c_str(), 0);
-                    if (!f) {
-                        cur.unk0.erase(lt, gt - lt + 1);
-                    } else {
+                    if (f) {
                         unk84 = f;
                         fn_800D879C_inline(page, cur, x, lt, gt);
                         cur.unk10 = f;
+                    } else {
+                        cur.unk0.erase(lt, gt - lt + 1);
                     }
                 } else if (cur.unk0.compare(lt, 6, "<color") == 0) {
                     std::string name = cur.unk0.substr(lt + 6, gt - (lt + 6));
@@ -683,9 +691,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     int h = (int)c.fn_800FC214("h", 0.0f);
                     const char* tn = c.fn_800FC2A4("texturename", 0);
                     void* tex;
-                    if (!tn || !(tex = fn_800625BC(tn, 0))) {
-                        cur.unk0.erase(lt, gt - lt + 1);
-                    } else {
+                    if (!(!tn || !(tex = fn_800625BC(tn, 0)))) {
                         fn_800D879C_inline(page, cur, x, lt, gt);
                         Struct_800D63C0_Icon icon;
                         icon.unk0 = tex;
@@ -701,6 +707,8 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                             h = cur.unk38;
                         }
                         cur.unk38 = h;
+                    } else {
+                        cur.unk0.erase(lt, gt - lt + 1);
                     }
                 } else {
                     cur.unk0.erase(lt, gt - lt + 1);
@@ -718,10 +726,10 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                 }
                 wrapped = 1;
                 sp = cur.unk0.rfind(' ');
-                if (sp < 0) {
-                    cur.unk0.erase(0, std::string::npos);
-                } else {
+                if (sp >= 0) {
                     cur.unk0.erase(sp);
+                } else {
+                    cur.unk0.erase(0, std::string::npos);
                 }
             }
             x = 0.0f;
@@ -744,12 +752,9 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                 done = 1;
             }
         }
-        if (done) {
-            page.unk24 = (int)(unkA4 * 60.0f + page.unk20);
-            unkA8.push_back(page);
-            return;
-        }
     }
+    page.unk24 = (int)(unkA4 * 60.0f + page.unk20);
+    unkA8.push_back(page);
 }
 
 inline void* fn_800625BC(const char* name, Class_8013EA5C* a)

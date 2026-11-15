@@ -76,7 +76,7 @@ Class_80133C4C::Class_80133C4C()
     unk14.unk0 = 0.0f;
     unk14.unk8 = 0.0f;
     unk14.unk4 = 0.0f;
-    unk20[0] = 0.0f;
+    (*(unk20 + 0)) = 0.0f;
     unk20[3] = 1.0f;
     unk20[1] = 0.0f;
     unk20[2] = 0.0f;
@@ -92,8 +92,7 @@ void Class_80133C4C::fn_80133D28(unsigned long mask, Vec_80133D28& items)
 {
     // NON-MATCHING: first draft (the original loop is unrolled four times)
     int prev = 0;
-    int n = items.size();
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < (int)(items.size()); i++) {
         Struct_80133D28* it = &items[i];
         Class_80133938* r = it->unk0;
         if (r->unk78_r & mask) {
@@ -113,10 +112,10 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
     int n = level->unk28;
     unk4 = n;
     unk8 = level->unk30;
-    if (n == 0) {
-        unk10 = 0;
-    } else {
+    if (n != 0) {
         unk10 = new Class_8013830C[n];
+    } else {
+        unk10 = 0;
     }
     fn_800F70E0(unk60, level, a);
     for (int i = 0; i < unk4; i++) {
@@ -127,10 +126,12 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
     Vec c(level->unk8 * s, level->unkC * s, level->unk10 * s);
     unk64 = c;
     unkC = 0;
-    if (unk70 != 0xFFFF) {
-        Struct_800FB8C4* sky = (Struct_800FB8C4*)fn_800FB8C4(unk60);
-        sky->unkC = sky->unk0;
-        if (sky->unk0->unk8 == 0) {
+    if (unk70 == 0xFFFF) {
+        return;
+    }
+    Struct_800FB8C4* sky = (Struct_800FB8C4*)fn_800FB8C4(unk60);
+    sky->unkC = sky->unk0;
+    if (sky->unk0->unk8 == 0) {
             const float* rec = (const float*)((const char*)&level->unk1C + level->unk1C + unk70 * 0x44);
             unk20[0] = rec[6];
             unk20[1] = rec[7];
@@ -138,13 +139,12 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
             unk20[3] = rec[9];
             unkC = 1;
         }
-    }
 }
 
 // The center of a renderable's bounds
 static inline Vec fn_801341B4_inline(const Class_80133938* r)
 {
-    return Vec((r->unk7C_r.unk0.unk0 + r->unk7C_r.unkC.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
+    return Vec((r->unk7C_r.unkC.unk0 + r->unk7C_r.unk0.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
                (r->unk7C_r.unk0.unk8 + r->unk7C_r.unkC.unk8) * 0.5f);
 }
 
@@ -153,7 +153,7 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
     // NON-MATCHING: first draft
     Class_80039DD0 box;
     Struct_80133D28* p;
-    for (p = begin; p != end; p++) {
+    for (p = begin; end != p; p++) {
         box = p->unk0->unk7C_r;
         Vec d(box.unkC.unk0 - box.unk0.unk0, box.unkC.unk4 - box.unk0.unk4, box.unkC.unk8 - box.unk0.unk8);
         if (d.unk8 < 2.0f && d.unk0 > 12.0f && d.unk4 > 12.0f) {
@@ -168,7 +168,7 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
     Struct_80133D28 t = *begin;
     *begin = *p;
     *p = t;
-    bool above = unk14.unk8 < box.unkC.unk8;
+    const bool above = unk14.unk8 < box.unkC.unk8;
     Struct_80133D28* lo = begin + 1;
     Struct_80133D28* hi = end;
     for (;;) {
@@ -178,7 +178,10 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
         if (lo == hi) {
             break;
         }
-        while (lo != hi - 1 && (fn_801341B4_inline((hi - 1)->unk0).unk8 < box.unkC.unk8) != above) {
+        for (;;) {
+            if ((hi - 1) == lo || (fn_801341B4_inline((hi - 1)->unk0).unk8 < box.unkC.unk8) == above) {
+                break;
+            }
             hi--;
         }
         if (lo == hi - 1) {

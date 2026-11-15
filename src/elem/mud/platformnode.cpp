@@ -35,7 +35,7 @@ static inline const char* fn_80129BB0_rel(const void* p)
 // A self-relative pointer where 1 is null
 static inline const char* fn_80129BB0_rel1(const void* p)
 {
-    if (*(const int*)p == 1) {
+    if (1 == *(const int*)p) {
         return 0;
     }
     return (const char*)p + *(const int*)p;
@@ -52,7 +52,7 @@ public:
     }
     ~Class_80129BB0_Ref()
     {
-        if (unk0) {
+        if (unk0 != 0) {
             Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
             while (*link != this) {
                 link = &(*link)->unk4;
@@ -69,13 +69,13 @@ public:
             }
             *link = unk4;
         }
-        if (!list) {
-            unk4 = 0;
-            unk0 = 0;
-        } else {
+        if (list) {
             unk0 = list;
             unk4 = list->unk0;
             list->unk0 = this;
+        } else {
+            unk0 = 0;
+            unk4 = 0;
         }
     }
     T* fn_80129BB0_inline2() const { return static_cast<T*>(unk0); }
@@ -155,7 +155,7 @@ static inline const char* fn_80129BB0_inline6(const char* t, int k)
 // A surface of a part
 static inline const char* fn_80129BB0_inline7(const char* part, int j)
 {
-    return fn_80129BB0_rel(fn_80129BB0_rel(part + 0x40) + j * 8);
+    return fn_80129BB0_rel(fn_80129BB0_rel(part + 0x40) + (j << 3));
 }
 
 // What a surface was loaded as
@@ -168,10 +168,10 @@ static inline char* fn_80129BB0_inline8(const Class_80129BB0* n, const char* sur
 // Sets a self-relative pointer (1 for null)
 static inline void fn_80129BB0_inline9(int* p, const void* v)
 {
-    if (!v) {
-        *p = 1;
-    } else {
+    if (v) {
         *p = (const char*)v - (const char*)p;
+    } else {
+        *p = 1;
     }
 }
 
@@ -187,7 +187,7 @@ int Class_80129BB0::fn_80110F74(Struct_80110F74* ctx)
 {
     // NON-MATCHING: first draft
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/platformnode.cpp", 44, "init");
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (Class_800FD498::fn_80110F74(ctx) == 0) {
         return 0;
     }
     Class_8011127C* g = Class_80110DEC::unk0;
@@ -221,7 +221,7 @@ int Class_80129BB0::fn_80110F74(Struct_80110F74* ctx)
         fn_801294D8();
     }
     float* a = Class_80110DEC::unk8;
-    a[8] = a[7] = a[6] = a[4] = a[3] = a[2] = a[1] = 0.0f;
+    a[1] = a[2] = a[3] = a[4] = a[6] = a[7] = a[8] = 0.0f;
     return 1;
 }
 
@@ -291,11 +291,13 @@ void Class_80129BB0::fn_v06(unsigned long flags)
         fn_80129BB0_inline(this)->fn_80128408(Class_80110DEC::unk8[25]);
     }
     if (unk50 && (flags & 0x20)) {
-        if (Class_80110DEC::unk8[5] == 0.0f) {
-            fn_80129BB0_inline(this)->unk8C &= ~2;
-            Class_80110DEC::unk8[6] = Class_80110DEC::unk8[8] = Class_80110DEC::unk8[7] = 0.0f;
-        } else {
+        if (Class_80110DEC::unk8[5] != 0.0f) {
             fn_80129BB0_inline(this)->unk8C |= unk50 & 2;
+        } else {
+            fn_80129BB0_inline(this)->unk8C &= ~2;
+            Class_80110DEC::unk8[7] = 0.0f;
+            Class_80110DEC::unk8[8] = 0.0f;
+            Class_80110DEC::unk8[6] = 0.0f;
         }
     }
     if (flags & 0x1F80400) {
@@ -343,7 +345,7 @@ void Class_80129BB0::fn_80129668(int i, const void* v)
         const char* part = fn_80129BB0_inline6(t, k);
         for (int j = 0; j < fn_80129BB0_inline10(part, 0x3C); j++) {
             char* s = fn_80129BB0_inline8(this, fn_80129BB0_inline7(part, j));
-            if (i >= 0 && i < fn_80129BB0_inline10(s, 0x54)) {
+            if (0 <= i && i < fn_80129BB0_inline10(s, 0x54)) {
                 int* f = fn_80129BB0_inline11(s, i);
                 f[0] = 0;
                 fn_80129BB0_inline9(&f[1], v);
@@ -394,16 +396,16 @@ void Class_80129BB0::fn_v01(const Struct_8012988C* e)
         fn_80111008(1, 1.0f);
         unk5C = fn_80129BB0_inline5(this) + 1;
         break;
-    case 3:
-        fn_80111008(2, 1.0f);
-        unk58 = fn_80129BB0_inline5(this) + 1;
-        break;
     case 12:
         fn_80111008(0x10, e->unk8);
         fn_80111008(0x11, e->unkC.f);
         fn_80111008(0x12, e->unk10.f);
         fn_80111008(0xF, e->unk14);
         return;
+    case 3:
+        fn_80111008(2, 1.0f);
+        unk58 = fn_80129BB0_inline5(this) + 1;
+        break;
     default:
         return;
     }

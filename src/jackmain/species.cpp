@@ -21,6 +21,7 @@
 #include "elem/twig/restype.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -87,7 +88,6 @@ void fn_800D3F48()  // deletes the species
 
 void fn_800D3FC4(Struct_800683D4_Params* p, float a, float b, float c, float d)  // its detail distances
 {
-    // NON-MATCHING: first draft
     p->unk240[0] = a;
     p->unk240[1] = b;
     p->unk240[2] = c;
@@ -163,7 +163,6 @@ int fn_800D423C(Struct_800683D4_Params* p, const char* name)  // an animation's 
 
 int fn_800D4300(int a, int b)  // whether the second animation continues the first
 {
-    // NON-MATCHING: first draft
     if (a == -1) {
         return 0;
     }
@@ -183,7 +182,6 @@ int fn_800D4300(int a, int b)  // whether the second animation continues the fir
 
 int fn_800D435C(Struct_800683D4_Params* p)  // its damage
 {
-    // NON-MATCHING: first draft
     if (g_pMissionTracker) {
         switch (g_pMissionTracker->unk4CF0) {
         case 0:
@@ -197,7 +195,6 @@ int fn_800D435C(Struct_800683D4_Params* p)  // its damage
 
 Struct_800D4398* fn_800D4398(Struct_800683D4_Params* p, const char* name)  // an attack by name
 {
-    // NON-MATCHING: first draft
     for (unsigned long i = 0; i < p->unk230.size(); i++) {
         if (!strcmp(name, p->unk230[i].unk0)) {
             return &p->unk230[i];
@@ -208,7 +205,6 @@ Struct_800D4398* fn_800D4398(Struct_800683D4_Params* p, const char* name)  // an
 
 int fn_800D4448(Struct_800683D4_Params* p)  // its health
 {
-    // NON-MATCHING: first draft
     if (g_pMissionTracker) {
         switch (g_pMissionTracker->unk4CF0) {
         case 0:
@@ -467,10 +463,10 @@ Struct_800683D4_Params::Struct_800683D4_Params(const char* name)
     unk1B0 = 1;
     unk1A8 = 1;
     unk1AC = 1;
-    unk1B4 = 0;
     unk218 = 0;
     unk21C = 0;
     unk614 = 0;
+    unk1B4 = 0;
     unk618 = new Map_800D2498;
     int i;
     for (i = 3; i >= 0; i--) {

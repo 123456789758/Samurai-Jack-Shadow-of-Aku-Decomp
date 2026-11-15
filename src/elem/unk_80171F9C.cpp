@@ -31,11 +31,20 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
     }
     float t1 = (unsigned int)times[i];
     unsigned int n = c->unk4;
-    if (!(t0 <= t && t <= t1)) {
-        if (t < t1 || (int)(n - 1) <= (int)i) {
+    if (!(t >= t0 && t <= t1)) {
+        if (t >= t1 && (int)(n - 1) > (int)i) {
+            i++;
+            if ((int)times[i] < t) {
+                goto search;
+            }
+            t0 = t1;
+            t1 = (unsigned int)times[i];
+        } else {
         search:
             t0 = 0.0f;
-            if ((int)times[0] < t) {
+            if ((int)times[0] >= t) {
+                i = 0;
+            } else {
                 int key = (unsigned short)(int)t;
                 int lo = 0;
                 int hi = n - 1;
@@ -56,16 +65,7 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
                 if (i != 0) {
                     t0 = (int)times[i - 1];
                 }
-            } else {
-                i = 0;
             }
-            t1 = (unsigned int)times[i];
-        } else {
-            i++;
-            if ((int)times[i] < t) {
-                goto search;
-            }
-            t0 = t1;
             t1 = (unsigned int)times[i];
         }
     }
@@ -73,18 +73,18 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
     *hint = i;
     unsigned int keyed = (c->unk6 >> 4) & 0xF;
     int channels = keyed + ((c->unk6 >> 8) & 0xF);
-    const short* k = (const short*)&times[n + ((c->unk6 >> 8) & 0xF) + i * keyed * 3];
+    const short* k = (const short*)&times[((c->unk6 >> 8) & 0xF) + n + i * keyed * 3];
     float u = s * 3.0f - 1.0f;
-    float a = u * (1.0f - u) * -0.5;
+    float a = u * (1.0f - u) * -0.5f;
     float b = s * (1.0f - s) * 4.5;
     int constant = 0;
     for (int j = 0; j < channels; j++) {
         float v;
-        if (!((c->unk6 >> j) & 1)) {
-            v = (short)times[c->unk4 + constant++];
-        } else {
+        if ((c->unk6 >> j) & 1) {
             v = a * s * k[keyed * 3] + b * u * k[keyed * 2] + a * (1.0f - s) * k[0] + b * (1.0f - u) * k[keyed];
             k++;
+        } else {
+            v = (short)times[c->unk4 + constant++];
         }
         *out++ = v * scale;
     }
@@ -93,19 +93,18 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
 // The key at a time
 int fn_80172418(const Struct_80171F9C* c, int key)
 {
-    // NON-MATCHING: first draft
     int lo = 0;
     int hi = c->unk4 - 1;
     while (lo < hi) {
         int mid = (lo + hi) >> 1;
         int k = (short)c->unk8[mid];
-        if (k <= key) {
+        if (key < k) {
+            hi = mid;
+        } else {
             if (key <= k) {
                 return mid;
             }
             lo = mid + 1;
-        } else {
-            hi = mid;
         }
     }
     return lo;

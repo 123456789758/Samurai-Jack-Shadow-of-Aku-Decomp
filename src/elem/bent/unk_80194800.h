@@ -141,6 +141,13 @@ public:
     float* operator[](int i) { return unk0[i]; }
     const float* operator[](int i) const { return unk0[i]; }
     Vec4 fn_80194CF0_inline2(int i) const { return *(const Vec4*)unk0[i]; }  // row
+    void fn_80194CF0_inline3(int i, const Vec4& v)  // sets a row
+    {
+        unk0[i][0] = v.unk0;
+        unk0[i][1] = v.unk4;
+        unk0[i][2] = v.unk8;
+        unk0[i][3] = v.unkC;
+    }
     void fn_80194E1C_inline(int c, float a, float b, float d, float e)  // column
     {
         unk0[0][c] = a;

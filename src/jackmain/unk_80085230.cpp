@@ -7,6 +7,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);

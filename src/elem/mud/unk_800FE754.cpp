@@ -36,7 +36,7 @@ public:
 // Class_80191558::fn_80191498(0), inlined
 static inline void fn_800FE754_inline(Class_80191558* t)
 {
-    Class_80192DE8* mgr = t->unk8;
+    Class_80192DE8* const mgr = t->unk8;
     t->unkC = mgr->unk0;
     if (mgr->unk8 < 0) {
         t->fn_80191558_inline4(mgr->unk31C + (t->unkC & 63));
@@ -113,7 +113,11 @@ void Class_800FE754::fn_801916B8()
 {
     // NON-MATCHING: first draft
     float a = unk24.unkC + unk20;
-    unk24.unkC = a > 0.0f ? (a < 1.0f ? a : 1.0f) : 0.0f;
+    if (a > 0.0f) {
+        unk24.unkC = (a < 1.0f ? a : 1.0f);
+    } else {
+        unk24.unkC = 0.0f;
+    }
     if (unk24.unkC == unk1C) {
         fn_800FE754_inline2(this);
     } else {

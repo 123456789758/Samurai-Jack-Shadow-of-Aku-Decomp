@@ -99,7 +99,7 @@ static inline Vec fn_8013864C_inline()  // the direction setting
 
 static inline void fn_8013864C_inline2(Class_80039DD0& b, float r, float h)  // grows the bounds
 {
-    if (!b.fn_80039DD0_inline()) {
+    if (b.fn_80039DD0_inline() == 0) {
         b.unk0.unk0 -= r;
         b.unk0.unk4 -= r;
         b.unk0.unk8 -= h;
@@ -111,7 +111,7 @@ static inline void fn_8013864C_inline2(Class_80039DD0& b, float r, float h)  // 
 
 static inline Vec fn_8013864C_inline3(const Class_80039DD0& b)  // the center
 {
-    return Vec((b.unk0.unk0 + b.unkC.unk0) * 0.5f, (b.unk0.unk4 + b.unkC.unk4) * 0.5f,
+    return Vec((b.unk0.unk0 + b.unkC.unk0) * 0.5f, (b.unkC.unk4 + b.unk0.unk4) * 0.5f,
                (b.unk0.unk8 + b.unkC.unk8) * 0.5f);
 }
 
@@ -131,13 +131,15 @@ void Class_80139D7C::fn_8013864C()
         if (l != 0.0f) {
             d *= fn_80194800_inline(l);
         }
-        d *= unkC8 * 3.0f;
+        d = d * (3.0f * unkC8);
         Vec c = fn_8013864C_inline3(unkAC);
         if (unkE0) {
-            Quat q = unk1A4->fn_8014A354();
             Vec a;
+            Quat q = unk1A4->fn_8014A354();
             fn_8018EF1C(a, q);
-            up = Vec(-a.unk0, -a.unk4, a.unk8);
+            up.unk0 = -a.unk0;
+            up.unk4 = -a.unk4;
+            up.unk8 = a.unk8;
         }
         Vec eye(c.unk0 + d.unk0, c.unk4 + d.unk4, c.unk8 + d.unk8);
         fn_801949D4(unk124, eye, c, up);
@@ -169,21 +171,21 @@ Vec4 Class_80139D7C::fn_80138A6C() const
     if (l != 0.0f) {
         n *= fn_80194800_inline(l);
     }
-    return Vec4(n.unk0, n.unk4, n.unk8, -(n.unk8 * c.unk8 + n.unk0 * c.unk0 + n.unk4 * c.unk4));
+    return Vec4(n.unk0, n.unk4, n.unk8, -(n.unk8 * c.unk8 + n.unk0 * c.unk0 + c.unk4 * n.unk4));
 }
 
 void Class_80139D7C::fn_80138CCC(Mat& out)
 {
     // NON-MATCHING: first draft
-    if (!unkA0) {
+    if (unkA0) {
+        out = unkE4;
+    } else {
         Mat t;
         PSMTX44Concat(unk124.unk0, unkE4.unk0, t.unk0);
         Mat a = t;
         PSMTX44Concat(a.unk0, lbl_8035AEA8.unk0, t.unk0);
         Mat b = t;
         out = b;
-    } else {
-        out = unkE4;
     }
 }
 
@@ -254,7 +256,7 @@ int Class_80139D7C::fn_8013935C(const Vec& eye, float& dist)
     Vec d(eye.unk0 - c.unk0, eye.unk4 - c.unk4, eye.unk8 - c.unk8);
     float l = fn_80194800_inline6(d.fn_80194800_inline2());
     dist = l;
-    if (l <= unkD4) {
+    if (unkD4 >= l) {
         return 1;
     }
     return 0;
@@ -287,11 +289,11 @@ void Class_80139D7C::fn_80133920(int what, const void* arg)
         } else {
             s.unk110 = 0x16;
         }
+        s.unk190 = 1;
         s.unk18C = 3;
         s.unk194 = 4;
         s.unk10C = 3;
         s.unk114 = 4;
-        s.unk190 = 1;
         fn_801643E0(&s, Vec4(k, k, k, a));
         fn_80164454(&s, 1);
         s.unk104 = 1;
@@ -299,10 +301,10 @@ void Class_80139D7C::fn_80133920(int what, const void* arg)
         s.unkC = (s.unkC & ~0x10F1) | 0x120;
         fn_80138CCC(unk164);
         void* tex;
-        if (!unk9C || unkE0) {
-            tex = unkE0;
-        } else {
+        if (unk9C && !unkE0) {
             tex = unkDC;
+        } else {
+            tex = unkE0;
         }
         s.unk74 = &unk164;
         fn_80164744(&s, 0, tex, 7, 0x10C0000);
@@ -341,9 +343,9 @@ Class_80139D7C::Class_80139D7C() : unk1B8(0), unk1BC(0)
     unkD0 = 1.0f;
     unkA0 = 0;
     unk1C0 = lbl_803C25D0;
-    unk1A4 = 0;
     unkA8 = 0;
     unk9C = 0;
+    unk1A4 = 0;
 }
 
 int Class_80139D7C::fn_80139E34()
@@ -411,7 +413,6 @@ float Class_80139D7C::fn_80139EBC()
 
 void Class_80139D7C::fn_80139EC4(Class_80133938* r)
 {
-    // NON-MATCHING: first draft
     Class_80133938* o = unk1A4;
     if (!o || (r != o && !o->fn_80133868(r))) {
         r->fn_80133A0C(this);
@@ -429,7 +430,6 @@ void Class_80139D7C::fn_8013A064()
 
 void Class_80139D7C::fn_8013A0C8(Class_80133938* r)
 {
-    // NON-MATCHING: first draft
     std::vector<Class_80133938*>::iterator it = std::find(unk1A8.begin(), unk1A8.end(), r);
     if (it != unk1A8.end()) {
         r->fn_80132D34(this);
@@ -473,13 +473,12 @@ void* Class_80139D7C::fn_8013A1A8()
 
 void Class_80139D7C::fn_8013A1D0(Class_80133938* caster, void* tex, float dist, float radius, float depth)
 {
-    // NON-MATCHING: first draft
-    unk1A4 = caster;
     unk9C = 1;
     unkE0 = tex;
     unkC8 = radius;
     unkCC = depth;
     unkD4 = dist;
+    unk1A4 = caster;
 }
 
 void Class_80139D7C::fn_8013A1F0()

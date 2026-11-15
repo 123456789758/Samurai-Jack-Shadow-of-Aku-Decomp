@@ -5,6 +5,7 @@
 // NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
 // 48 zero bytes)
 #include <new>
+#include "elem/unk_8008D2AC.h"
 #include <set>
 #include <string.h>
 #include <stdio.h>
@@ -26,6 +27,7 @@
 #include "elem/unk_8014B978.h"
 #include "jackmain/unk_800E0204.h"
 #include "jackmain/ui.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" int strncasecmp(const char* a, const char* b, unsigned int n);
 
@@ -135,10 +137,10 @@ int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero w
     // NON-MATCHING: first draft
     int playing = fn_8014FFD0();
     if (playing) {
-        if (fn_80084E54()) {
-            fn_8014FFFC(lbl_803BFF40);
-        } else {
+        if (!fn_80084E54()) {
             fn_8014FFA4();
+        } else {
+            fn_8014FFFC(lbl_803BFF40);
         }
     }
     for (int i = 0; i < 4; i++) {
@@ -167,9 +169,9 @@ static inline int fn_800C9D00_inline2(const char* name)
     lbl_803BFF40->unk0 = 0.0f;
     lbl_803BFF40->unk10 = lbl_803BF118;
     lbl_803BFF40->unk4 = 0.0f;
-    lbl_803BFF40->unk8 = 1.0f;
     lbl_803BFF40->unkC = 1.0f;
-    if (!fn_8014FBB8(lbl_803BFF40, name) && fn_801976B0() == 5) {
+    lbl_803BFF40->unk8 = 1.0f;
+    if (!fn_8014FBB8(lbl_803BFF40, name) && 5 == fn_801976B0()) {
         return 0;
     }
     Struct_8014BD20 s = fn_8014BD20();
@@ -360,7 +362,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
         case 13: {
             lbl_803BFF48 += dt;
             lbl_803BED80->fn_800E0410();
-            int i;
+            unsigned int i;
             for (i = 0; i < 4; i++) {
                 Class_80199134* p = fn_801967A8(i);
                 if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
@@ -381,7 +383,11 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             break;
         }
         case 0xF:
+            lbl_803BED7C = 0x11;
+            break;
         case 0x10:
+            lbl_803BED7C = 0x11;
+            break;
         case 0x14:
             lbl_803BED7C = 0x11;
             break;
@@ -429,6 +435,10 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             case 6:
                 lbl_803BED7C = 0x1A;
                 break;
+            case 10:
+                lbl_80357554.fn_800C7334(0);
+                lbl_803BED7C = 0x21;
+                break;
             case 8:
                 lbl_80357554.fn_800C7334(1);
                 lbl_803BED7C = 0x22;
@@ -436,10 +446,6 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             case 9:
                 fn_80084F4C();
                 lbl_803BED7C = 0x18;
-                break;
-            case 10:
-                lbl_80357554.fn_800C7334(0);
-                lbl_803BED7C = 0x21;
                 break;
             default:
                 return 0;
@@ -602,35 +608,28 @@ void fn_800CB1C0(const char* key)
     float pos[2] = {1.0f, 1.0f};
     fn_8014BA38(0, pos);
     Class_800FBE84 cfg("frontend");
-    char gcKey[0x100];
-    gcKey[0] = 0;
-    char def[0x100];
+    Class_8008D2AC<0xFC> gcKey;
     const char* d = cfg.fn_800FC2A4(key, key);
-    if (!d) {
-        def[0] = 0;
+    Class_8008D2AC<0x100> def(d);
+    Class_8008D2AC<0x100> text;
+    fn_8006211C(gcKey.unk0, "gc_%s", key);
+    const char* t = cfg.fn_800FC2A4(gcKey.unk0, def.unk0);
+    if (t) {
+        fn_80191BC0(text.unk0, t, 0x100);
     } else {
-        fn_80191BC0(def, d, 0x100);
-    }
-    char text[0x100];
-    text[0] = 0;
-    fn_8006211C(gcKey, "gc_%s", key);
-    const char* t = cfg.fn_800FC2A4(gcKey, def);
-    if (!t) {
-        text[0] = 0;
-    } else {
-        fn_80191BC0(text, t, 0x100);
+        text.unk0[0] = 0;
     }
     Class_800FFE88* font = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
     float color[4] = {1.0f, 1.0f, 0.0f, 1.0f};
     fn_801002D4(font, color);
     int lines = 0;
-    for (const char* p = text; *p; p++) {
+    for (const char* p = text.unk0; *p; p++) {
         if (*p == '\n') {
             lines++;
         }
     }
     float y = lines * 48.0f * 0.5f;
-    for (const char* s = text; s;) {
+    for (const char* s = text.unk0; s;) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
             e++;
@@ -697,12 +696,6 @@ int fn_800CB620(float dt)  // draws the step
 {
     // NON-MATCHING: first draft
     switch (lbl_803BED7C) {
-    case 0x17:
-        if (!fn_80084E54()) {
-            fn_80081D70();
-            return 0;
-        }
-        return fn_80084F04(dt);
     case 3:
     case 5:
     case 6:
@@ -711,12 +704,18 @@ int fn_800CB620(float dt)  // draws the step
             lbl_803BED80->fn_800E0410();
         }
         break;
+    case 0x17:
+        if (!fn_80084E54()) {
+            fn_80081D70();
+            return 0;
+        }
+        return fn_80084F04(dt);
+    case 0x25:
+        fn_800CB1C0("never_mem_card");
+        break;
     case 0x21:
     case 0x22:
         lbl_80357554.fn_800C8CCC();
-        break;
-    case 0x25:
-        fn_800CB1C0("never_mem_card");
         break;
     case 0x23:
         if (++lbl_803BED84 > 1800) {

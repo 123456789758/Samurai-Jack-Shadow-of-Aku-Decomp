@@ -33,46 +33,23 @@ std::vector<Struct_800E8328_Params*> lbl_8035A3DC;  // the types
 // The behaviours by name
 std::map<std::string, Func_800E9940>& fn_800E98B4()
 {
-    // NON-MATCHING: first draft
     static std::map<std::string, Func_800E9940> m;
     return m;
 }
 
 void fn_800E9940(const char* name, Func_800E9940 fn)
 {
-    // NON-MATCHING: first draft
     fn_800E98B4()[name] = fn;
 }
 
-Struct_800E8328_Params::Struct_800E8328_Params()
+Struct_800E8328_Params::Struct_800E8328_Params() : unk58(0), unk38(0.0f), unk0(0), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0), unk18(0), unk1C(0), unk20(0), unk24(0), unk2C(0), unk30(0.0f), unk34(0.0f), unk44(0), unk48(0), unk4C(0), unk50(0), unk54(0)
 {
-    // NON-MATCHING: first draft
-    unk58 = 0;
-    unk38 = 0.0f;
-    unk0 = 0;
-    unk4 = 0;
-    unk8 = 0;
-    unkC = 0;
-    unk10 = 0;
-    unk14 = 0;
-    unk18 = 0;
-    unk1C = 0;
-    unk20 = 0;
-    unk24 = 0;
-    unk2C = 0;
-    unk30 = 0.0f;
-    unk34 = 0.0f;
-    unk44 = 0;
-    unk48 = 0;
-    unk4C = 0;
-    unk50 = 0;
-    unk54 = 0;
+    
     lbl_8035A3DC.push_back(this);
 }
 
 void fn_800E9CF8()
 {
-    // NON-MATCHING: first draft
     for (unsigned int i = 0; i < lbl_8035A3DC.size(); i++) {
         delete lbl_8035A3DC[i];
     }

@@ -22,8 +22,9 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);
-void* fn_80170788(void* list, const char* name);
+class Class_8013EA5C;
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
+void* fn_80170788(char* list, const char* name);  // a model's entry in an "animlist"
 void fn_8013D1DC(const char* name);
 void fn_8014A62C(Class_80149CAC* obj, const Vec& pos, void* cell);
 void fn_8014A850(Class_80107BB0_Vec4& out, Class_80149CAC* obj);  // its cells
@@ -160,19 +161,21 @@ int Class_8012FCD0::fn_8012EB44(const char* name, void* a, void* b)
     }
     Struct_8012EB44* c = (Struct_8012EB44*)operator new(sizeof(Struct_8012EB44));
     memset(&c->unk4, 0, 0x10);
-    if (unk168 == -1) {
-        c->unk0 = 0;
-    } else if (unk168 == 0) {
+    if (unk168 != -1) {
+        if (unk168 == 0) {
         c->unk0 = 1;
     } else {
         c->unk0 = unk168 + 1;
     }
+    } else {
+        c->unk0 = 0;
+    }
     c->unk14 = unk138;
     c->unk24 = 0;
     c->unk4 |= 1;
-    c->unk18 = 0;
     c->unk1C = 0;
     c->unk20 = 0;
+    c->unk18 = 0;
     if (!unk128.fn_801596AC(c->unk0, res, a, b)) {
         operator delete(c);
         return -1;
@@ -189,7 +192,7 @@ int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
 {
     // NON-MATCHING: first draft
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (c->unk0 == channel) {
+        if (channel == c->unk0) {
             void* model = unk128.fn_8015A12C(c->unk0);
             if (!model) {
                 return 0;
@@ -238,13 +241,13 @@ void Class_8012FCD0::fn_801916B8()
                 if (!c->unk1C || !(q = c->unk1C->unk8)) {
                     q = c->unk18;
                 }
-                if (!q->unk0) {
+                if (q->unk0) {
+                    fn_800F13A0(model, q->unk0, q->unkC ? 4 : 5);
+                } else {
                     c->unk24 = 2;
                     if (!state) {
                         state = 1;
                     }
-                } else {
-                    fn_800F13A0(model, q->unk0, q->unkC ? 4 : 5);
                 }
                 c->unk1C = q;
             }
@@ -318,7 +321,6 @@ void Class_8012EC6C::fn_800FDAEC(Mat& m)
 
 Class_8012FCD0::Class_8012FCD0() : unk128(lbl_803C020C->scheduler), unk138(0), unk13C(0), unk168(-1)
 {
-    // NON-MATCHING: first draft
     fn_80191558_inline6();
     Class_80133938::unk78_r = 5;
 }
@@ -400,7 +402,6 @@ int Class_8012FCD0::fn_8012FFA4(int channel)
 
 void Class_8012FCD0::fn_80130078(int channel)
 {
-    // NON-MATCHING: first draft
     fn_80130120(channel);
     fn_801301D0(channel);
     Struct_8012EB44** p = &unk138;
@@ -418,7 +419,6 @@ void Class_8012FCD0::fn_80130078(int channel)
 
 void Class_8012FCD0::fn_80130120(int channel)
 {
-    // NON-MATCHING: first draft
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
         if (channel == -1 || c->unk0 == channel) {
             Struct_8012FEBC* q = c->unk18;
@@ -437,7 +437,6 @@ void Class_8012FCD0::fn_80130120(int channel)
 
 void Class_8012FCD0::fn_801301D0(int channel)
 {
-    // NON-MATCHING: first draft
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
         if (channel == -1 || c->unk0 == channel) {
             Class_8012EC6C* e = c->unk20;
@@ -469,16 +468,21 @@ void Class_8012FCD0::fn_v22(Mat& m)
 }
 
 // A resource of a type, loading the level's mission resources ('minf') if it isn't there yet
+// A self-relative offset: the address it points to
+static inline const char* fn_8013037C_rel(const void* p)
+{
+    return (const char*)p + *(const int*)p;
+}
+
 void* fn_8013037C(const char* name, const char* list)
 {
     void* r = fn_8013C9B0(name, 'body', 0);
     if (!r) {
         void* l = fn_8013C9B0(list, 'minf', 0);
         if (l) {
-            int* e = (int*)fn_80170788(l, name);
+            int* e = (int*)fn_80170788((char*)l, name);
             if (e) {
-                int* p = e + 1;
-                fn_8013D1DC((char*)p + *(int*)((char*)p + *p) + *p);
+                fn_8013D1DC(fn_8013037C_rel(fn_8013037C_rel(e + 1)));
                 r = fn_8013C9B0(name, 'body', 0);
             }
         }
@@ -492,10 +496,9 @@ void* fn_8013044C(const char* name, const char* list)
     if (!r) {
         void* l = fn_8013C9B0(list, 'minf', 0);
         if (l) {
-            int* e = (int*)fn_80170788(l, name);
+            int* e = (int*)fn_80170788((char*)l, name);
             if (e) {
-                int* p = e + 1;
-                fn_8013D1DC((char*)p + *(int*)((char*)p + *p) + *p);
+                fn_8013D1DC(fn_8013037C_rel(fn_8013037C_rel(e + 1)));
                 r = fn_8013C9B0(name, 'banm', 0);
             }
         }

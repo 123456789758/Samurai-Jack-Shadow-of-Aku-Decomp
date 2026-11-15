@@ -52,14 +52,14 @@ void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const 
     // NON-MATCHING: first draft
     float x0 = g.unk10;
     float y0 = g.unk12;
-    float x1 = g.unk10 + g.unk14;
+    float x1 = g.unk14 + g.unk10;
     float y1 = g.unk12 + g.unk16;
     Vec a(pos.unk0 + right.unk0 * x0, pos.unk4 + right.unk4 * x0, pos.unk8 + right.unk8 * x0);
     Vec b(pos.unk0 + right.unk0 * x1, pos.unk4 + right.unk4 * x1, pos.unk8 + right.unk8 * x1);
     Vec u0 = up * y0;
     Vec u1 = up * y1;
-    Vec p0(a.unk0 + u0.unk0, a.unk4 + u0.unk4, a.unk8 + u0.unk8);
-    Vec p1(b.unk0 + u0.unk0, b.unk4 + u0.unk4, b.unk8 + u0.unk8);
+    Vec p0(a.unk0 + u0.unk0, u0.unk4 + a.unk4, a.unk8 + u0.unk8);
+    Vec p1(u0.unk0 + b.unk0, b.unk4 + u0.unk4, b.unk8 + u0.unk8);
     Vec p2(b.unk0 + u1.unk0, b.unk4 + u1.unk4, b.unk8 + u1.unk8);
     Vec p3(a.unk0 + u1.unk0, a.unk4 + u1.unk4, a.unk8 + u1.unk8);
     Struct_80100058_UV t0 = {g.unk0, g.unk4};
@@ -112,7 +112,7 @@ float Class_800FFE88::fn_80100474(const char* s, int n)
 {
     // NON-MATCHING: first draft
     float w = 0.0f;
-    for (int i = 0; i < n; i++) {
+    for (unsigned int i = 0; n > i; i++) {
         w += fn_80100324(*s++).unk18;
     }
     return w;

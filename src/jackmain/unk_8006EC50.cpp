@@ -41,13 +41,15 @@ struct Struct_8006F56C {
 struct Struct_8006EE80_Msg {
     Struct_8006EE80_Msg(Class_800683D4* from, const Vec& p, float amount, int kind, int a, int b)
     {
-        unk0 = 3;
         unk4 = from;
-        unk8 = p;
+        unk8.unk0 = p.unk0;
+        unk8.unk4 = p.unk4;
+        unk8.unk8 = p.unk8;
         unk14 = amount;
         unk18 = kind;
         unk1C = a;
         unk20 = b;
+        unk0 = 3;
     }
 
     int unk0;
@@ -63,11 +65,13 @@ struct Struct_8006EE80_Msg {
 struct Struct_8006EE80_Push {
     Struct_8006EE80_Push(Class_800683D4* from, const Vec& v, int damage)
     {
-        unk0 = 0x29;
         unk4 = from;
-        unk8 = v;
+        unk8.unk0 = v.unk0;
+        unk8.unk4 = v.unk4;
+        unk8.unk8 = v.unk8;
         unk14 = damage;
         unk18 = v;
+        unk0 = 0x29;
     }
 
     int unk0;
@@ -145,7 +149,7 @@ void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
     Class_80107BB0_Vec4 cells;
-    if ((unsigned short)unk20.unkC != 0xFFFF) {
+    if (unk20.unkC != 0xFFFF) {
         new (cells.unk8++) unsigned short(unk20.unkC);
     }
     out = cells;
@@ -159,11 +163,10 @@ void Class_8006F59C::fn_801916B8()
         return;
     }
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
-    float d = fn_vecops_inline3(p->unk7C, unk20.unk0);
-    if (d - p->fn_8014A3BC() < unk88) {
+    float d = fn_vecops_inline3(p->unk7C, Vec(unk20.unk0));
+    if (unk88 > d - p->fn_8014A3BC()) {
         if (unk7C) {
-            float r = ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC();
-            if (d + r <= unk88 - unk84 ||
+            if (unk88 - unk84 >= d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) ||
                 unk80 <= fabs(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8)) {
                 fn_8006EC50_inline(this);
                 return;

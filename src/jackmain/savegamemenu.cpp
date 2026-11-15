@@ -17,6 +17,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "jackmain/unk_80078F5C.h"
 #include "jackmain/unk_8009247C.h"
 #include "jackmain/savegame.h"
 #include "jackmain/savegamemenu.h"
@@ -89,7 +90,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...);
 // An item: a dark and a bright texture by name
 class Class_800C95BC : public Class_80098D7C {
 public:
-    Class_800C95BC(const char* name, const float* size, void (*fn)(Class_800C9990*), Class_800C9990* arg);
+    Class_800C95BC(const char* name, const Struct_80078F5C& size, void (*fn)(Class_800C9990*), Class_800C9990* arg);
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
     virtual void fn_80092ED8() {}
@@ -116,16 +117,16 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline Class_800C95BC::Class_800C95BC(const char* name, const float* size, void (*fn)(Class_800C9990*),
+inline Class_800C95BC::Class_800C95BC(const char* name, const Struct_80078F5C& size, void (*fn)(Class_800C9990*),
                                       Class_800C9990* arg)
 {
     // NON-MATCHING: first draft
-    unk11C[0] = 0;
     unk1C[0] = 0;
+    unk11C[0] = 0;
     unk10 = fn;
     unk21C = arg;
-    unk220 = size[0];
-    unk224 = size[1];
+    unk220 = size.unk0;
+    unk224 = size.unk4;
     fn_8006211C(unk1C, "loading/cardmenu/%s_dark.tif", name);
     fn_8006211C(unk11C, "loading/cardmenu/%s_bright.tif", name);
     unk14 = fn_800625BC(unk1C, 0);
@@ -148,13 +149,13 @@ inline void Class_800C95BC::fn_80092EDC()
 void Class_800C95BC::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220, unk224);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220, unk224);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFF1C), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk220, unk224);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk220, unk224);
     }
 }
@@ -170,12 +171,12 @@ void Class_800C9990::fn_800C7154(int check)
     Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
     const char* spot;
     const char* level;
-    if (!req) {
-        spot = 0;
-        level = "levels/village/village_1";
-    } else {
+    if (req) {
         level = req->unk104;
         spot = req->unk208;
+    } else {
+        spot = 0;
+        level = "levels/village/village_1";
     }
     switch (r) {
     case 5:
@@ -199,11 +200,11 @@ void Class_800C9990::fn_800C7154(int check)
         unk172C = 3;
         return;
     }
-    case 3:
-        unk172C = 6;
-        return;
     case 4:
         unk172C = 7;
+        return;
+    case 3:
+        unk172C = 6;
         return;
     case 9:
         unk172C = 9;
@@ -214,11 +215,11 @@ void Class_800C9990::fn_800C7154(int check)
     case 7:
         unk172C = 11;
         return;
-    case 11:
-        unk172C = 13;
-        return;
     case 10:
         unk172C = 12;
+        return;
+    case 11:
+        unk172C = 13;
         return;
     case 15:
         unk172C = 14;
@@ -250,7 +251,9 @@ void fn_800C9738(Class_800C9990* m)  // "yes"
 
 void fn_800C975C(Class_800C9990* m)  // back
 {
-    m->unk172C = m->unk1724 != 0;
+    if (m->unk1724) {
+        m->unk172C = 1;
+    }
 }
 
 void fn_800C9774(Class_800C9990* m)
@@ -260,25 +263,26 @@ void fn_800C9774(Class_800C9990* m)
 
 void fn_800C9780(Class_800C9990* m)  // formats the card
 {
-    // NON-MATCHING: first draft
     fn_800C6E84(0);
     int done;
     if (!fn_800C6CD4(&done)) {
         m->unk172C = 15;
     }
-    if (!done) {
-        m->unk172C = 16;
-    } else {
+    if (done) {
         lbl_803BE6E4 = 0;
         lbl_803BED10 = 1;
         m->fn_800C7154(1);
+    } else {
+        m->unk172C = 16;
     }
 }
 
 void fn_800C97FC(Class_800C9990* m)  // "ok": deletes the bad save
 {
     fn_800C6EA4();
-    m->unk172C = m->unk1724 != 0;
+    if (m->unk1724) {
+        m->unk172C = 1;
+    }
 }
 
 int fn_800C983C(Class_8009301C* page)  // while saving
@@ -333,10 +337,9 @@ int fn_800C9988(Class_8009301C* page)
     return 0;
 }
 
-Class_800C9990::Class_800C9990()
+Class_800C9990::Class_800C9990() : m_bAlreadyInitted(0), unk1728(0)
 {
-    m_bAlreadyInitted = 0;
-    unk1728 = 0;
+    
 }
 
 void Class_800C9990::fn_800C99CC()
@@ -353,7 +356,6 @@ void Class_800C9990::fn_800C99CC()
 
 void Class_800C9990::fn_800C9A90()
 {
-    // NON-MATCHING: first draft
     fn_8015E3B8();
     fn_80169674();
     Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
@@ -363,19 +365,9 @@ void Class_800C9990::fn_800C9A90()
     }
 }
 
-// Adds a "dark/bright" picture item
-static inline void fn_800C7334_inline(Class_8009301C* page, const char* name, void (*fn)(Class_800C9990*),
-                                      Class_800C9990* m)
+// Places a page's items
+static inline void fn_800C7334_inline2(Class_8009301C* page, float x0, float y0, float step)
 {
-    float size[2] = {192.0f, 96.0f};
-    page->fn_800924E4(new Class_800C95BC(name, size, fn, m));
-}
-
-// Places a page's title and items
-static inline void fn_800C7334_inline2(Class_8009301C* page, float y, float x0, float y0, float step)
-{
-    float pos[2] = {0.0f, y};
-    page->fn_80093524(pos);
     page->fn_80093218(x0, y0, step);
     page->fn_800932B4();
     page->fn_800930DC(-1);
@@ -395,12 +387,12 @@ void Class_800C9990::fn_800C7334(int fromMenu)
     Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
     const char* cur;
     const char* level;
-    if (!req) {
-        cur = "boss_battle_hub";
-        level = "frontend_menu";
-    } else {
+    if (req) {
         level = req->unk104;
         cur = lbl_803C020C->unkC;
+    } else {
+        cur = "boss_battle_hub";
+        level = "frontend_menu";
     }
     bool hub = false;
     int n = strlen(level);
@@ -428,15 +420,17 @@ void Class_800C9990::fn_800C7334(int fromMenu)
     g_font = fn_800625E8("font/quagmiremedium32", 0);
     Class_8009301C* page = fn_80092FAC(1);
     page->fn_80093390("chronicle_save_query");
-    fn_800C7334_inline(page, "yes", fn_800C9738, this);
-    fn_800C7334_inline(page, "no", fn_800C9708, this);
-    fn_800C7334_inline2(page, 90.0f, -100.0f, -80.0f, -60.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 90.0f));
+    fn_800C7334_inline2(page, -100.0f, -80.0f, -60.0f);
     page->unk4 = -1;
     page = fn_80092FAC(0);
     page->fn_80093390("save_query");
-    fn_800C7334_inline(page, "yes", fn_800C9738, this);
-    fn_800C7334_inline(page, "no", fn_800C9708, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(3);
     page->fn_80093390("saving_wait");
@@ -445,85 +439,97 @@ void Class_800C9990::fn_800C7334(int fromMenu)
         a->unk4 = -20.0f;
         a->unk8 = -140.0f;
         page->fn_800924E4(a);
-        float pos[2] = {0.0f, 50.0f};
-        page->fn_80093524(pos);
+        page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
     }
     page->unk4 = 2;
     page->unk0 = fn_800C983C;
     page = fn_80092FAC(4);
     page->fn_80093390("new_game_query_probably_bad");
-    fn_800C7334_inline(page, "yes", fn_800C9738, this);
-    fn_800C7334_inline(page, "no", fn_800C9708, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(5);
     page->fn_80093390("xbox_dashboard");
-    fn_800C7334_inline(page, "no_save", fn_800C9708, this);
-    fn_800C7334_inline2(page, 60.0f, -100.0f, -140.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 60.0f));
+    fn_800C7334_inline2(page, -100.0f, -140.0f, -120.0f);
     page->unk8 = 0;
     page->unk4 = 0x11;
     page = fn_80092FAC(0x12);
     page->fn_80093390("card_changed");
-    fn_800C7334_inline(page, "yes", fn_800C9714, this);
-    fn_800C7334_inline(page, "no", fn_800C975C, this);
-    fn_800C7334_inline2(page, 50.0f, -90.0f, -140.0f, -50.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9714, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
+    fn_800C7334_inline2(page, -90.0f, -140.0f, -50.0f);
     page->unk4 = -1;
     fn_80092FAC(0x11)->unk0 = fn_800C9988;
     page = fn_80092FAC(6);
     page->fn_80093390("no_space");
-    fn_800C7334_inline(page, "yes", fn_800C9774, this);
-    fn_800C7334_inline(page, "no", fn_800C975C, this);
-    fn_800C7334_inline2(page, 50.0f, -90.0f, -140.0f, -50.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9774, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
+    fn_800C7334_inline2(page, -90.0f, -140.0f, -50.0f);
     page->unk4 = -1;
     page = fn_80092FAC(7);
     page->fn_80093390("no_cards");
-    fn_800C7334_inline(page, "yes", fn_800C9774, this);
-    fn_800C7334_inline(page, "no", fn_800C975C, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9774, this));
+    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(8);
     page->fn_80093390("format_card");
-    fn_800C7334_inline(page, "retry", fn_800C975C, this);
-    fn_800C7334_inline(page, "format", fn_800C9780, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_800924E4(new Class_800C95BC("format", Struct_80078F5C(192.0f, 96.0f), fn_800C9780, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(9);
     page->fn_80093390("bad_savegame");
-    fn_800C7334_inline(page, "ok", fn_800C97FC, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(10);
     page->fn_80093390("strange_device");
-    fn_800C7334_inline(page, "retry", fn_800C975C, this);
-    fn_800C7334_inline(page, "no_save", fn_800C9708, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(11);
     page->fn_80093390("wrong_language");
-    fn_800C7334_inline(page, "retry", fn_800C975C, this);
-    fn_800C7334_inline(page, "format", fn_800C9780, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_800924E4(new Class_800C95BC("format", Struct_80078F5C(192.0f, 96.0f), fn_800C9780, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(12);
     page->fn_80093390("broken_card");
-    fn_800C7334_inline(page, "no_save", fn_800C9708, this);
-    fn_800C7334_inline(page, "retry", fn_800C975C, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
+    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(13);
     page->fn_80093390("corrupt_file");
-    fn_800C7334_inline(page, "ok", fn_800C97FC, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(14);
     page->fn_80093390("failed_making_savefile");
-    fn_800C7334_inline(page, "ok", fn_800C97FC, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(15);
     page->fn_80093390("failed_formatting_card");
-    fn_800C7334_inline(page, "ok", fn_800C975C, this);
-    fn_800C7334_inline2(page, 130.0f, -120.0f, 0.0f, -120.0f);
+    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
+    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
+    fn_800C7334_inline2(page, -120.0f, 0.0f, -120.0f);
     page->unk4 = -1;
     page = fn_80092FAC(16);
     page->fn_80093390("formatting_wait");
@@ -532,12 +538,11 @@ void Class_800C9990::fn_800C7334(int fromMenu)
         a->unk4 = -20.0f;
         a->unk8 = -140.0f;
         page->fn_800924E4(a);
-        float pos[2] = {0.0f, 50.0f};
-        page->fn_80093524(pos);
+        page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
     }
-    page->unk4 = 2;
     page->unk0 = fn_800C98F8;
     unk1730 = 19;
+    page->unk4 = 2;
 }
 
 void Class_800C9990::fn_800C8CCC()
@@ -566,7 +571,7 @@ void Class_800C9990::fn_800C8CCC()
 // Whether a button went down this frame
 static inline int fn_800C8E20_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -601,7 +606,11 @@ int Class_800C9990::fn_800C8E20()
     } else {
         for (int i = 0; i < 3; i++) {
             Class_801991F8& s = pad->unk0[i];
-            if (!pushed[i]) {
+            if (pushed[i]) {
+                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= -t && s.unk4 <= t) {
+                pushed[i] = 0;
+            }
+            } else {
                 if (s.unk0 < -t) {
                     pushed[i] = 1;
                     fn_800998FC(page);
@@ -615,8 +624,6 @@ int Class_800C9990::fn_800C8E20()
                     pushed[i] = 1;
                     fn_80099984(page);
                 }
-            } else if (-t <= s.unk0 && s.unk0 <= t && -t <= s.unk4 && s.unk4 <= t) {
-                pushed[i] = 0;
             }
         }
     }

@@ -10,7 +10,7 @@
 #include "elem/mud/unk_80107BB0.h"
 
 struct Struct_80156C58 {
-    Class_801109DC* unk0;  // a node that follows a bone
+    Class_8011BA24* unk0;  // a node that follows a bone
     int unk4;              // the bone
 };
 
@@ -38,11 +38,13 @@ public:
     void fn_80157CE4();
 
     Class_80107BB0_Vec4 unk58;    // cells
+    char unk64[0x4];
     Class_801960B8_Child unk68;   // in the parent's list
     Class_80110DEC* unk70;        // the effect control node
     Class_800FD1E0 unk74;         // transform
     int unkC0;                    // the parent's bone
     std::vector<Struct_80156C58> unkC4;
+    char unkD4[0x4];  // the size is 0xD8 (new in the original)
 };
 
 #endif

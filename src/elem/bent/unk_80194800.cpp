@@ -51,7 +51,7 @@ void fn_801948A8(Mat& m, const Vec& axis, float angle)
     float y = axis.unk4 * r;
     float z = axis.unk8 * r;
     float t = 1.0f - c;
-    m.unk0[0][1] = t * x * y + s * z;
+    m.unk0[0][1] = (s * z) + (t * x * y);
     m.unk0[1][0] = t * x * y - s * z;
     m.unk0[1][2] = t * y * z + s * x;
     m.unk0[0][2] = t * x * z - s * y;

@@ -1,3 +1,4 @@
+#pragma implementation "unk_8008DA04.h"
 #line 2 "c:/ad/jack/src/jackmain/unk_8008DA04.cpp"
 // The lock-on reticle: a task that looks for a target around its character (the nearest one, the
 // one closest to where it faces, or a mix of both) and keeps the reticle effect on it, sized to
@@ -38,38 +39,6 @@ struct Struct_8008DA04_Box {
 };
 
 
-void Class_8008DA04::fn_8008F2B4()
-{
-    unk30.fn_801960B8_inline4();
-    unk38.fn_801960B8_inline4();
-    unk40.fn_801960B8_inline4();
-}
-
-void Class_8008DA04::fn_8008F3DC(int mode)
-{
-    if (unk58 != mode) {
-        unk58 = mode;
-        fn_8008F2B4();
-    }
-}
-
-void Class_8008DA04::fn_8008F514(float r)
-{
-    if (unk5C != r) {
-        unk5C = r;
-        fn_8008F2B4();
-    }
-}
-
-void Class_8008DA04::fn_8008F64C(float yaw, float pitch)
-{
-    if (unk24 != yaw || unk20 != pitch) {
-        unk24 = yaw;
-        unk20 = pitch;
-        fn_8008F2B4();
-    }
-}
-
 void Class_8008DA04::fn_8008F794(int frames)
 {
     unk64 = frames;
@@ -77,7 +46,11 @@ void Class_8008DA04::fn_8008F794(int frames)
 
 void Class_8008DA04::fn_8008F79C(const Quat& q)
 {
-    unk78 = q;
+    Quat& r = unk78;
+    r.unk0 = q.unk0;
+    r.unk4 = q.unk4;
+    r.unk8 = q.unk8;
+    r.unkC = q.unkC;
 }
 
 Class_800683D4* Class_8008DA04::fn_8008F7C4()
@@ -130,8 +103,8 @@ void Class_8008DA04::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
     if (unk40.operator->()) {
-        Struct_800FB90C id = fn_8014A850(unk40.operator->());
         Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(unk40.operator->());
         if (id.unk0 != 0xFFFF) {
             new (cells.unk8++) unsigned short(id.unk0);
         }
@@ -153,13 +126,17 @@ void Class_8008DA04::fn_800FDAF0(float* v)
     static float damage;
     if (unk40.operator->()) {
         float d = 1.0f - (float)unk40->unk22C / (float)fn_800D4448(unk40->unk134);
-        if (unk40.operator->() == last.operator->()) {
-            fn_80194440(&damage, d, unk8->unk18, 8.0f);
-        } else {
+        if (unk40.operator->() != last.operator->()) {
             damage = d;
+        } else {
+            fn_80194440(&damage, d, unk8->unk18, 8.0f);
         }
         v[0] = damage;
-        v[1] = damage > 0.666666f ? 2.0f : (damage > 0.333333f ? 1.0f : 0.0f);
+        if (damage > 0.666666f) {
+            v[1] = 2.0f;
+        } else {
+            v[1] = (damage > 0.333333f ? 1.0f : 0.0f);
+        }
         last.fn_801960B8_inline3(unk40.operator->());
     }
 }
@@ -215,7 +192,7 @@ void Class_8008DA04::fn_8008E2C0()
         Class_800F0F28* a = unk40->unk138;
         Vec sum(0.0f, 0.0f, 0.0f);
         int n = a->fn_800F5360();
-        for (int i = 0; i < n; i++) {
+        for (unsigned int i = 0; n > i; i++) {
             sum = sum + *(const Vec*)a->unk48[i].unk40.unk0[3];
         }
         float k = 1.0f / (float)n;
@@ -225,23 +202,25 @@ void Class_8008DA04::fn_8008E2C0()
         p = unk40->fn_8014A8DC(sum);
     }
     Vec d = unk88 - p;
-    if (d.fn_80194800_inline2() >= 25.0f) {
-        unk88 = p;
-    } else {
+    if (d.fn_80194800_inline2() < 25.0f) {
         fn_80194440(&unk88.unk0, p.unk0, unk8->unk18, 16.0f);
         fn_80194440(&unk88.unk4, p.unk4, unk8->unk18, 16.0f);
         fn_80194440(&unk88.unk8, p.unk8, unk8->unk18, 16.0f);
+    } else {
+        unk88 = p;
     }
 
     // Its size: the same on screen at any distance
     Vec c = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_8014A2F0() - unk88;
     float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
     float dist = fn_80194800_inline6(c.fn_80194800_inline2());
-    float s = tanf(fov * 0.5f * 0.017453292f) * (dist * 1.3333334f);
-    if (!(0.0f < s)) {
-        s = 0.0f;
-    } else if (!(s < 1000.0f)) {
+    float s = (dist * 1.3333334f) * tanf(fov * 0.5f * 0.017453292f);
+    if (0.0f < s) {
+        if (!(s < 1000.0f)) {
         s = 1000.0f;
+    }
+    } else {
+        s = 0.0f;
     }
     float scale = s * 0.1f;
 
@@ -252,9 +231,9 @@ void Class_8008DA04::fn_8008E2C0()
     if (unk68) {
         scale = 0.0f;
     }
-    m.unk0[2][2] = scale;
     m.unk0[0][0] = scale;
     m.unk0[1][1] = scale;
+    m.unk0[2][2] = scale;
     unk48.fn_800FE454(m);
 }
 
@@ -310,7 +289,7 @@ void Class_8008DA04::fn_8008EA30()
         }
         float view = r + -3.1415927f;
         float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
-        if (fn_80194800_inline5(view) <= fov * 0.5f * 0.017453292f &&
+        if (fov * 0.5f * 0.017453292f >= fn_80194800_inline5(view) &&
             fn_80194800_inline5(pitch) <= unk20 && fn_80194800_inline5(yaw) <= unk24) {
             float dist = d.fn_80194800_inline2();
             if (dist < nearest && t->unk224 != 0.0f) {
@@ -331,10 +310,10 @@ void Class_8008DA04::fn_8008EA30()
         fn_8008E890(unk38.operator->());
         break;
     case 2:
-        if (nearest / unk5C <= closest / unk24) {
-            fn_8008E890(unk38.operator->());
-        } else {
+        if (nearest / unk5C > closest / unk24) {
             fn_8008E890(unk30.operator->());
+        } else {
+            fn_8008E890(unk38.operator->());
         }
         break;
     }

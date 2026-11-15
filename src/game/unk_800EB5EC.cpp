@@ -12,7 +12,6 @@ extern "C" int strncasecmp(const char* a, const char* b, unsigned int n);
 
 void fn_800EB5EC(Set_800EC88C* s)
 {
-    // NON-MATCHING: first draft
     delete s;
 }
 
@@ -52,7 +51,7 @@ int fn_800EB9F4(const char* names)
         };
         int bit = 0;
         for (int i = 0; i < 19; i++) {
-            if (!strcasecmp(tok, all[i])) {
+            if (!strcasecmp(tok, (*(all + i)))) {
                 bit = 1 << i;
                 break;
             }
@@ -85,7 +84,6 @@ Set_800EC88C* fn_800EC88C()
 
 Class_800EC8B4* fn_800EC8B4(Set_800EC88C* s, const char* name, int data)
 {
-    // NON-MATCHING: first draft
     Class_800EC8B4* c = new Class_800EC8B4;
     c->unk58 = fn_800EB9F4(name + lbl_803BFFEC);
     c->unk5C = data;

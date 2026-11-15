@@ -13,15 +13,11 @@ static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i
 {
     // NON-MATCHING: first draft
     for (;;) {
+        int stop = 0;
         const Struct_80174594_Node* n = &t->unk8[i];
         int first = 0;
         int second = 0;
-        int stop = 0;
         switch (n->unk1C | n->fn_8018079C(p)) {
-        case 1:
-        case 9:
-            i = n->unk18;
-            continue;
         case 2:
         case 6:
             i = n->unk1A;
@@ -30,16 +26,23 @@ static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i
             i = n->unk1A;
             fn_80174594(t, p, n->unk18, out);
             continue;
+        case 1:
+        case 9:
+            i = n->unk18;
+            continue;
         case 5:
         case 13:
-            first = 1;
             stop = 1;
+            first = 1;
             break;
         case 7:
             first = 1;
             i = n->unk1A;
             break;
         case 10:
+            second = 1;
+            stop = 1;
+            break;
         case 14:
             second = 1;
             stop = 1;
@@ -72,10 +75,10 @@ static void fn_8017487C(const Struct_80174594* t, const Class_8017E668& b, unsig
 {
     // NON-MATCHING: first draft
     for (;;) {
+        int stop = 0;
         const Struct_80174594_Node* n = &t->unk8[i];
         int first = 0;
         int second = 0;
-        int stop = 0;
         switch (n->unk1C | n->fn_80180854(b)) {
         case 1:
         case 9:
@@ -90,15 +93,15 @@ static void fn_8017487C(const Struct_80174594* t, const Class_8017E668& b, unsig
             i = n->unk1A;
             fn_8017487C(t, b, n->unk18, out);
             continue;
-        case 5:
-        case 0xD:
-        case 0x15:
-            first = 1;
-            stop = 1;
-            break;
         case 7:
             first = 1;
             i = n->unk1A;
+            break;
+        case 5:
+        case 0xD:
+        case 0x15:
+            stop = 1;
+            first = 1;
             break;
         case 0xA:
         case 0xE:
@@ -110,9 +113,9 @@ static void fn_8017487C(const Struct_80174594* t, const Class_8017E668& b, unsig
             i = n->unk18;
             break;
         case 0xF:
-            first = 1;
             second = 1;
             stop = 1;
+            first = 1;
             break;
         default:
             return;

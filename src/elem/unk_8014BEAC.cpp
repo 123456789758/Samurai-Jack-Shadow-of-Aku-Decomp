@@ -63,7 +63,7 @@ static inline void fn_8014BEAC_inline()  // sets up the memory the first time
         OSInitMutex(&lbl_8036C910);
         Struct_8014BEAC* b = lbl_8036C900.fn_80182020_inline();
         b->unk8 = 1;
-        b->unkC = b->unk10 = 0;
+        b->unk10 = b->unkC = 0;
         b->unk14 = ARGetBaseAddress();
         b->unk18 = ARGetSize();
         lbl_803BF1A8 = b;
@@ -80,21 +80,17 @@ Struct_8014BEAC* fn_8014BEAC(unsigned long size)
     size = fn_8013C260(size, 0x20);
     for (Class_80182020* n = lbl_803C0238.next; n != &lbl_803C0238; n = n->next) {
         Struct_8014BEAC* b = static_cast<Struct_8014BEAC*>(n);
-        if (size < b->unk18) {
-            if ((int)(b->unk18 - size) < 0x400) {
-                b->unk8 = 2;
-                fn_80182258(b);
-                r = b;
-            } else {
+        if (b->unk18 > size) {
+            if ((int)(b->unk18 - size) >= 0x400) {
                 Struct_8014BEAC* nb = lbl_8036C900.fn_80182020_inline();
                 if (!nb) {
                     nb = new Struct_8014BEAC;
                 }
-                nb->unk8 = 2;
                 nb->unkC = b->unkC;
                 nb->unk10 = b;
                 nb->unk18 = size;
                 nb->unk14 = b->unk14;
+                nb->unk8 = 2;
                 if (b->unkC) {
                     b->unkC->unk10 = nb;
                 } else {
@@ -104,6 +100,10 @@ Struct_8014BEAC* fn_8014BEAC(unsigned long size)
                 b->unk14 += size;
                 b->unk18 -= size;
                 r = nb;
+            } else {
+                b->unk8 = 2;
+                fn_80182258(b);
+                r = b;
             }
             break;
         }
@@ -156,7 +156,6 @@ void fn_8014C0B0(Struct_8014BEAC* b)
 
 void fn_8014C40C(unsigned long aram)
 {
-    // NON-MATCHING: first draft
     fn_8014BEAC_inline();
     OSLockMutex(&lbl_8036C910);
     for (Struct_8014BEAC* b = lbl_803BF1A8; b; b = b->unk10) {

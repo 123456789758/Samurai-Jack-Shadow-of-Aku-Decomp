@@ -1,0 +1,70 @@
+{
+ "id": "L010",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_8012E6C0",
+ "pattern": [
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk3C"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk40"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr"
+ },
+ "template": "unk8.unk34.unk0 = \u00000\u0000;\n    unk8.unk34.unk4 = \u00001\u0000;",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "fn_8012E604_inline(this)->unk3C = lo;\n    fn_8012E604_inline(this)->unk40 = hi;",
+ "after": "unk8.unk34.unk0 = lo;\n    unk8.unk34.unk4 = hi;",
+ "disabled": true
+}

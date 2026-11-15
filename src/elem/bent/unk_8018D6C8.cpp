@@ -133,7 +133,7 @@ void Quat::fn_8018D9FC(const Mat& m)
     // NON-MATCHING: not worked on yet beyond the first draft (see fn_8018D824)
     Vec row(m.unk0[0][0], m.unk0[0][1], m.unk0[0][2]);
     float scale = 1.0f / fn_8018D6C8_inline(row.fn_80194800_inline2());
-    float tr = (m.unk0[0][0] + m.unk0[1][1] + m.unk0[2][2]) * scale;
+    float tr = (m.unk0[0][0] + (*(m.unk0 + 1))[1] + m.unk0[2][2]) * scale;
     if (tr > 0.0f) {
         float s = fn_8018D6C8_inline(tr + 1.0f);
         float t = scale * 0.5f / s;
@@ -158,8 +158,8 @@ void Quat::fn_8018D9FC(const Mat& m)
         float s = fn_8018D6C8_inline((m.unk0[i][i] - m.unk0[j][j] - m.unk0[k][k]) * scale + 1.0f);
         float t = scale * 0.5f / s;
         (*this)[i] = s * 0.5f;
-        (*this)[j] = (m.unk0[i][j] + m.unk0[j][i]) * t;
-        (*this)[k] = (m.unk0[i][k] + m.unk0[k][i]) * t;
+        (*this)[j] = ((*(m.unk0 + i))[j] + m.unk0[j][i]) * t;
+        (*this)[k] = (m.unk0[k][i] + m.unk0[i][k]) * t;
         unkC = (m.unk0[j][k] - m.unk0[k][j]) * t;
     }
 }
@@ -205,8 +205,8 @@ Vec Quat::fn_8018DCDC(int i) const
     Vec v;
     float k2 = (*this)[k] + (*this)[k];
     float j2 = (*this)[j] + (*this)[j];
-    (&v.unk0)[i] = 1.0f - (j2 * (*this)[j] + k2 * (*this)[k]);
-    (&v.unk0)[j] = k2 * unkC + j2 * (*this)[i];
+    (&v.unk0)[i] = 1.0f - ((k2 * (*this)[k]) + (j2 * (*this)[j]));
+    (*((&v.unk0) + j)) = unkC * k2 + j2 * (*this)[i];
     (&v.unk0)[k] = k2 * (*this)[i] - j2 * unkC;
     return v;
 }
@@ -287,7 +287,7 @@ Quat fn_8018DF30(const Quat& a, const Quat& b, int axis, float t)
     Vec va = a.fn_8018DCDC(axis);
     Vec vb = b.fn_8018DCDC(axis);
     Quat r = fn_8018DF30_inline4(va, vb);
-    Quat twist = b * (a * r).fn_8018D71C_inline2();
+    Quat twist = (a * r).fn_8018D71C_inline2() * b;
     return twist.fn_8018DD74(t) * a * r.fn_8018DD74(t);
 }
 
@@ -299,7 +299,7 @@ Quat fn_8018E230(const Quat& a, const Quat& b, const Vec& v, float t)
     Vec vb;
     b.fn_8018E92C(v, vb);
     Quat r = fn_8018DF30_inline4(va, vb);
-    Quat twist = b * (a * r).fn_8018D71C_inline2();
+    Quat twist = (a * r).fn_8018D71C_inline2() * b;
     return twist.fn_8018DD74(t) * a * r.fn_8018DD74(t);
 }
 
@@ -312,7 +312,7 @@ Quat fn_8018E558(const Quat& a, const Quat& b, float t)
                  : Quat(-b.unk0, -b.unk4, -b.unk8, -b.unkC);
     Quat d(c.unk0 - a.unk0, c.unk4 - a.unk4, c.unk8 - a.unk8, c.unkC - a.unkC);
     Quat s(d.unk0 * t, d.unk4 * t, d.unk8 * t, d.unkC * t);
-    Quat q(a.unk0 + s.unk0, a.unk4 + s.unk4, a.unk8 + s.unk8, a.unkC + s.unkC);
+    Quat q(s.unk0 + a.unk0, a.unk4 + s.unk4, s.unk8 + a.unk8, a.unkC + s.unkC);
     float n = fn_80194800_inline(q.fn_8018D71C_inline());
     if (q.unkC < 0.0f) {
         n = -n;
@@ -326,9 +326,9 @@ Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
     // NON-MATCHING: first draft
     Quat p = a;
     Quat q = b;
-    float c = p.unk0 * q.unk0 + p.unk4 * q.unk4 + p.unk8 * q.unk8 + p.unkC * q.unkC;
+    float c = (p.unkC * q.unkC) + ((p.unk4 * q.unk4) + (p.unk0 * q.unk0) + p.unk8 * q.unk8);
     if (c < 0.0f) {
-        p = Quat(-p.unk0, -p.unk4, -p.unk8, -p.unkC);
+        p.fn_8018DD74_inline3(-p.unk0, -p.unk4, -p.unk8, -p.unkC);
         c = -c;
     }
     if (c > 1.0f) {
@@ -556,14 +556,14 @@ void fn_8018F144(const Mat& m, Mat& out)
         src[i + 8] = mat[i * 4 + 2];
         src[i + 12] = mat[i * 4 + 3];
     }
-    tmp[0] = src[10] * src[15];
+    tmp[0] = src[15] * src[10];
     tmp[1] = src[11] * src[14];
     tmp[2] = src[9] * src[15];
     tmp[3] = src[11] * src[13];
     tmp[4] = src[9] * src[14];
-    tmp[5] = src[10] * src[13];
+    tmp[5] = src[13] * src[10];
     tmp[6] = src[8] * src[15];
-    tmp[7] = src[11] * src[12];
+    tmp[7] = src[12] * src[11];
     tmp[8] = src[8] * src[14];
     tmp[9] = src[10] * src[12];
     tmp[10] = src[8] * src[13];

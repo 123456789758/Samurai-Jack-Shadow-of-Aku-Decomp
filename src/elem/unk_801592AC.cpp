@@ -201,10 +201,10 @@ int Class_80159690::fn_801596AC(int id, void* res, int parent, const char* bone)
     new (&e->unk8) Class_800F0A04(res, unk8);
     e->unk1C0 = id;
     e->unk1C4 = parent;
-    if (!bone) {
-        e->unk1C8[0] = 0;
-    } else {
+    if (bone) {
         fn_80191BC0(e->unk1C8, bone, sizeof(e->unk1C8));
+    } else {
+        e->unk1C8[0] = 0;
     }
     if (e) {
         e->unk1B8_31 = unkC;

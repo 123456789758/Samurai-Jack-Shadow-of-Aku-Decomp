@@ -57,14 +57,12 @@ void Class_80090868::fn_8008FDA0(Class_80044144* ai)
 
 void Class_80090868::fn_800901A0(Class_80044144* ai, const Struct_80090868_Call& call)
 {
-    // NON-MATCHING: first draft
     unk18.push_back(call);
     fn_8009085C();
 }
 
 void Class_80090868::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     unk18.clear();
     if (fn_80191558_inline()) {
         fn_801913F8();

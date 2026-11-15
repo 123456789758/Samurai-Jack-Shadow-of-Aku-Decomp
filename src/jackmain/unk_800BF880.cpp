@@ -31,20 +31,17 @@ std::vector<Struct_800BFB80*> lbl_802D3A5C;  // the types
 // The behaviours by name
 std::map<std::string, Struct_800BFB80_Fn>& fn_800BF8FC()
 {
-    // NON-MATCHING: first draft
     static std::map<std::string, Struct_800BFB80_Fn> m;
     return m;
 }
 
 void fn_800BF988(const char* name, Struct_800BFB80_Fn f)
 {
-    // NON-MATCHING: first draft
     fn_800BF8FC()[name] = f;
 }
 
 Struct_800BFB80::Struct_800BFB80() : unk0(0), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0)
 {
-    // NON-MATCHING: first draft
     lbl_802D3A5C.push_back(this);
 }
 
@@ -75,7 +72,6 @@ void fn_800BFD00()
 
 Struct_800BFB80* fn_800C1258(const char* name)
 {
-    // NON-MATCHING: first draft
     if (!name) {
         return 0;
     }
@@ -89,13 +85,11 @@ Struct_800BFB80* fn_800C1258(const char* name)
 
 int fn_800C12D8()
 {
-    // NON-MATCHING: first draft
     return lbl_802D3A5C.size();
 }
 
 Struct_800BFB80* fn_800C12F4(int i)
 {
-    // NON-MATCHING: first draft
     return lbl_802D3A5C[i];
 }
 

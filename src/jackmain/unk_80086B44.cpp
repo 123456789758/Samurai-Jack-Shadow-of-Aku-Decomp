@@ -89,10 +89,10 @@ Struct_80086B44_Res Class_80086B44::fn_80087250(int i)
     // NON-MATCHING: first draft
     Struct_80086B44_Res r;
     if (unk2A8[i].empty()) {
+        r.unk0.unk8 = 0.0f;
         r.unkC = 0.0f;
         r.unk0.unk0 = 0.0f;
         r.unk0.unk4 = 0.0f;
-        r.unk0.unk8 = 0.0f;
     } else {
         int bone = unk2A0->fn_800FDAD4(unk2A8[i].c_str());
         Struct_800FDADC b;
@@ -125,8 +125,9 @@ int Class_80086B44::fn_800876C0(int i)
 
 float Class_80086B44::fn_800876F8(int i)
 {
-    // NON-MATCHING: first draft
-    return fn_80087250(i).unkC;
+    // The original reads one float past the end of the result (offset 0x10 of a 0x10-byte
+    // struct): what it returns is whatever is on the stack there, not the bone's weight.
+    return (&fn_80087250(i).unk0.unk0)[4];
 }
 
 Vec Class_80086B44::fn_8008773C(int i)

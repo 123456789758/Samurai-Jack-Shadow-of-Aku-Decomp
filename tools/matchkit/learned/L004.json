@@ -1,0 +1,124 @@
+{
+ "id": "L004",
+ "doc": "from elem/mud/unk_8012D558 fn_8012D558",
+ "pattern": [
+  {
+   "t": "char"
+  },
+  {
+   "t": "a"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "0x10"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "char"
+  },
+  {
+   "t": "b"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "0x20"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "a"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "sizeof"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "a"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "a"
+  },
+  {
+   "t": "=="
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "sizeof"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "b"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "b"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "b"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {},
+ "template": "Struct_8012D5A8 p[2];\n    return (char*)&p[1] - (char*)&p[0].unk10 == (char*)&p[0] - (char*)&p[-1].unk10 &&\n           (char*)&p[1] - (char*)&p[0].unkC == (char*)&p[0] - (char*)&p[-1].unkC;",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "char a[0x10];\n    char b[0x20];\n    return (a + sizeof(a)) - a == ((sizeof(b)) + b) - b;",
+ "after": "Struct_8012D5A8 p[2];\n    return (char*)&p[1] - (char*)&p[0].unk10 == (char*)&p[0] - (char*)&p[-1].unk10 &&\n           (char*)&p[1] - (char*)&p[0].unkC == (char*)&p[0] - (char*)&p[-1].unkC;",
+ "disabled": true
+}

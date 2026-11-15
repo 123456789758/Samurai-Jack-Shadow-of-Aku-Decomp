@@ -78,16 +78,16 @@ void Class_80159088::fn_v06(unsigned long flags)
     int nIn = p->fn_80187B60();
     int nOut = p->fn_80187B68();
     float* in;
-    if (!nIn) {
-        in = 0;
-    } else {
+    if (nIn) {
         in = &unk8[numAttributes() - nOut - nIn];
+    } else {
+        in = 0;
     }
     float* out;
-    if (!nOut) {
-        out = 0;
-    } else {
+    if (nOut) {
         out = &unk8[numAttributes() - nOut];
+    } else {
+        out = 0;
     }
     fn_80187000((const unsigned char*)p, in, nIn, out, nOut, unk1C, nVars);
 }

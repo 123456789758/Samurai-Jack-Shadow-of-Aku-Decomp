@@ -27,7 +27,6 @@ void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* a);
 
 void fn_8014B978()
 {
-    // NON-MATCHING: first draft
     Struct_8014BD20 s = fn_8014BD20();
     float w = floorf(s.unk0 * 0.5f);
     float h = floorf(s.unk4 * 0.5f);
@@ -51,11 +50,11 @@ void fn_8014BA38(unsigned long align, const float* pos)
     case 1:
         f = -0.4f;
         break;
-    case 2:
-        f = 0.4f;
-        break;
     case 3:
         f = -0.5f;
+        break;
+    case 2:
+        f = 0.4f;
         break;
     case 4:
         f = 0.5f;
@@ -81,7 +80,7 @@ vertical:
     default:
         goto done;
     }
-    t.unk4 = (int)floor(fh * f + 0.5);
+    t.unk4 = (int)floor(f * fh + 0.5f);
 done:
     Mat m;
     fn_801952B0(m, t);

@@ -55,8 +55,8 @@ public:
             unk4 = list->unk0;
             list->unk0 = this;
         } else {
-            unk4 = 0;
             unk0 = 0;
+            unk4 = 0;
         }
     }
     void fn_801960B8_inline4()  // refers to nothing

@@ -3,6 +3,7 @@
 // NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
 // 48 zero bytes)
 #include <new>
+#include "elem/unk_8008D2AC.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -158,12 +159,12 @@ Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3)
     unk20 = new Class_80088214(t);
     t.fn_800FBD6C("bar");
     Vec4 c(1.0f, 1.0f, 0.0f, 1.0f);
+    unk1DC[2].unk10 = 1.0f;
     unk1DC[0].unk0 = c;
     unk1DC[0].unk10 = 1.0f;
     unk1DC[1].unk0 = c;
     unk1DC[1].unk10 = 1.0f;
     unk1DC[2].unk0 = c;
-    unk1DC[2].unk10 = 1.0f;
     fn_800E1240();
     unk364 = 0;
     unk368 = 0;
@@ -184,19 +185,21 @@ Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3)
     unk310.unk0 = 0;
     unk310.unk8 = 0;
     unk310.unk4 = 0;
-    unk31C.unk0 = 30;
-    unk31C.unk8 = 0;
-    unk31C.unk4 = 30;
+    Struct_800E0E98_Count& ref = unk31C;
+    ref.unk0 = 30;
+    ref.unk8 = 0;
+    ref.unk4 = 30;
     int relics = g_pMissionTracker ? g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84 : 0;
-    unk328.unk0 = relics;
-    unk328.unk4 = relics;
-    unk328.unk8 = 0;
+    Struct_800E0E98_Count& r = unk328;
+    r.unk4 = relics;
+    r.unk0 = relics;
+    r.unk8 = 0;
     unk340.unk0 = 0;
     unk340.unk8 = 0;
     unk340.unk4 = 0;
     fn_800E56F8();
-    unk1D0[0].unk0 = 0.0f;
     unk1D0[1].unk0 = 0.0f;
+    unk1D0[0].unk0 = 0.0f;
     fn_80191BC0(unk130[0].unk0, "", 0x50);
     fn_80191BC0(unk130[1].unk0, "", 0x50);
     fn_80072400();
@@ -320,22 +323,22 @@ void Class_800E0E98::fn_800E168C()
             unk310.unk8 = (int)((float)now - lbl_803BEE94);
         }
         unk328.unk4 = unk328.unk0;
-        unk328.unk0 = g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84;
+        unk328.unk0 = g_pMissionTracker->unk78 + g_pMissionTracker->unk70 - g_pMissionTracker->unk84;
         if (unk328.unk0 != unk328.unk4) {
             unk328.unk8 = (int)((float)now - lbl_803BEE94);
         }
         Class_80088784* armor = lbl_803BEB98;
-        if (!armor) {
-            unk354 = 0;
-        } else {
+        if (armor) {
             unk350 = armor->unk4;
             if (unk350 == -1) {
-                unk358 = 0;
                 unk354 = 0;
+                unk358 = 0;
             } else {
                 unk354 = armor->unk8;
                 unk358 = armor->fn_800899CC();
             }
+        } else {
+            unk354 = 0;
         }
         unk374 = g_pMissionTracker->unk88;
         unk378 = g_pMissionTracker->unk90;
@@ -448,34 +451,35 @@ void Class_800E0E98::fn_800E1B30()
         }
     }
     int relics = g_pMissionTracker ? g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84 : 0;
-    unk328.unk0 = relics;
-    unk328.unk8 = 0;
-    unk328.unk4 = relics;
+    Struct_800E0E98_Count& r = unk328;
+    r.unk0 = relics;
+    r.unk8 = 0;
+    r.unk4 = relics;
     int villagers = g_pMissionTracker ? g_pMissionTracker->unk58 + g_pMissionTracker->unk64 : 0;
     unk310.unk0 = villagers;
     unk310.unk4 = villagers;
-    unk310.unk8 = 0;
-    unk2E0.unk0 = 0;
-    unk2E0.unk8 = 0;
-    unk2E0.unk4 = 0;
+    Struct_800E0E98_Count& ref = unk2E0;
+    ref.unk0 = 0;
+    ref.unk8 = 0;
+    ref.unk4 = 0;
     unk2F8.unk0 = 0;
     unk2F8.unk8 = 0;
     unk2F8.unk4 = 0;
+    unk310.unk8 = 0;
     fn_800E168C();
 }
 
 // The deferred members defined before the draws
 Class_800E0E98::~Class_800E0E98()
 {
-    // NON-MATCHING: first draft
     if (unk20) {
         delete unk20;
         unk20 = 0;
     }
     delete unk2D8;
     delete unk2DC;
-    unk2D8 = 0;
     unk2DC = 0;
+    unk2D8 = 0;
 }
 
 void Class_800E0E98::fn_800E6B1C(int a, const char* name)
@@ -521,35 +525,33 @@ void Class_800E0E98::fn_800E2088()
     Struct_80078F5C at;
     at.unk0 = unk3B8;
     at.unk4 = unk3BC;
-    char buf[0x14];
-    buf[0] = 0;
+    Class_8008D2AC<20> buf;
     int max = g_pMissionTracker->unk68;
-    int n = g_pMissionTracker->unk58 + g_pMissionTracker->unk5C;
+    int n = g_pMissionTracker->unk5C + g_pMissionTracker->unk58;
     if (max) {
-        int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
+        unsigned int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
         if (pct > 100) {
             pct = 100;
             n = max;
         }
-        fn_800E6C24(buf, "%2d / %2d (%d%%)", n, max, pct);
-        fn_800E2980(unk1DC[0].unk0, at, buf);
+        fn_800E6C24(buf.unk0, "%2d / %2d (%d%%)", n, max, pct);
+        fn_800E2980(unk1DC[0].unk0, at, buf.unk0);
         fn_8015E3B8();
     }
     Struct_80078F5C at2;
     at2.unk0 = unk3C0;
     at2.unk4 = unk3C4;
-    char buf2[0x14];
-    buf2[0] = 0;
+    Class_8008D2AC<20> buf2;
     max = g_pMissionTracker->unk7C;
-    n = g_pMissionTracker->unk70 + g_pMissionTracker->unk74;
+    n = g_pMissionTracker->unk74 + g_pMissionTracker->unk70;
     if (max) {
-        int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
+        unsigned int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
         if (pct > 100) {
             pct = 100;
             n = max;
         }
-        fn_800E6C24(buf2, "%2d / %2d (%d%%)", n, max, pct);
-        fn_800E2980(unk1DC[0].unk0, at2, buf2);
+        fn_800E6C24(buf2.unk0, "%2d / %2d (%d%%)", n, max, pct);
+        fn_800E2980(unk1DC[0].unk0, at2, buf2.unk0);
         fn_8015E3B8();
     }
 }
@@ -570,10 +572,10 @@ void Class_800E0E98::fn_800E2304(void* tex, const float* at, const Vec4& color, 
     fn_8015E284(at[0], at[1], 64.0f, 64.0f);
     char buf[0xC];
     buf[0] = 0;
-    if (!max) {
-        fn_800E6CD8(buf, "%d", n);
-    } else {
+    if (max) {
         fn_800E6CD8(buf, "%d / %d", n, max);
+    } else {
+        fn_800E6CD8(buf, "%d", n);
     }
     {
         Vec4 c(0.0f, 0.0f, 0.0f, alpha);
@@ -581,8 +583,8 @@ void Class_800E0E98::fn_800E2304(void* tex, const float* at, const Vec4& color, 
     }
     Class_800FFE88* font = mStarFont;
     Struct_80078F5C p;
-    p.unk0 = at[0] + unk278;
-    p.unk4 = at[1] + unk27C;
+    p.unk0 = unk278 + at[0];
+    p.unk4 = unk27C + at[1];
     float w = font->fn_801003C8(buf);
     Struct_80078F5C q;
     q.unk0 = p.unk0 + (2.0f - w);
@@ -597,7 +599,7 @@ void Class_800E0E98::fn_800E2304(void* tex, const float* at, const Vec4& color, 
     p.unk0 = at[0] + unk278;
     p.unk4 = at[1] + unk27C;
     w = font->fn_801003C8(buf);
-    q.unk0 = p.unk0 + -w;
+    q.unk0 = (-w) + p.unk0;
     q.unk4 = p.unk4 + 0.0f;
     fn_80078F5C(1.0f, font, q, (const char*)buf);
     fn_8015E3B8();
@@ -613,8 +615,8 @@ void Class_800E0E98::fn_800E2544()
     int i;
     for (i = 0; i < 4; i++) {
         for (int j = 0; j < 5; j++) {
-            if (g_pMissionTracker->unk0[i][j]) {
-                has[i] = 1;
+            if ((*(g_pMissionTracker->unk0 + i))[j]) {
+                (*(has + i)) = 1;
                 break;
             }
         }
@@ -750,13 +752,13 @@ void Class_800E0E98::fn_800E2D44()
     if (lbl_803BFFB8.fn_80183234_inline()) {
         Vec4 c;
         if (lbl_803BE958 >= 59.0f) {
+            c.unk8 = 0.5f;
             c.unk0 = 0.5f;
             c.unk4 = 1.0f;
-            c.unk8 = 0.5f;
         } else {
+            c.unk8 = 0.25f;
             c.unk0 = 1.0f;
             c.unk4 = 0.25f;
-            c.unk8 = 0.25f;
         }
         c.unkC = 1.0f;
         fn_801002D4(mStarFont, &c);
@@ -778,12 +780,12 @@ void Class_800E0E98::fn_800E2D44()
         alpha = 1.0f;
     }
     float off[2];
-    if (!lbl_803BEEA0) {
-        off[0] = 0.0f;
-        off[1] = 0.0f;
-    } else {
+    if (!(!lbl_803BEEA0)) {
         off[1] = unk25C * (float)(1.0 - a);
         off[0] = unk258 * (float)(1.0 - a);
+    } else {
+        off[0] = 0.0f;
+        off[1] = 0.0f;
     }
     float at[2];
     at[1] = unk23C + off[1];
@@ -798,12 +800,12 @@ void Class_800E0E98::fn_800E2D44()
     if (!lbl_803BEE9C) {
         alpha = 1.0f;
     }
-    if (!lbl_803BEEA0) {
+    if (!(!lbl_803BEEA0)) {
+        off[1] = unk264 * (1.0 - a);
+        off[0] = unk260 * (float)(1.0 - a);
+    } else {
         off[0] = 0.0f;
         off[1] = 0.0f;
-    } else {
-        off[1] = unk264 * (float)(1.0 - a);
-        off[0] = unk260 * (float)(1.0 - a);
     }
     at[1] = unk244 + off[1];
     at[0] = unk240 + off[0];
@@ -813,12 +815,12 @@ void Class_800E0E98::fn_800E2D44()
     if (!lbl_803BEE9C) {
         alpha = 1.0f;
     }
-    if (!lbl_803BEEA0) {
-        off[0] = 0.0f;
-        off[1] = 0.0f;
-    } else {
+    if (lbl_803BEEA0) {
         off[1] = unk26C * (float)(1.0 - a);
         off[0] = unk268 * (float)(1.0 - a);
+    } else {
+        off[0] = 0.0f;
+        off[1] = 0.0f;
     }
     at[1] = unk24C + off[1];
     at[0] = unk248 + off[0];
@@ -887,8 +889,8 @@ void Class_800E0E98::fn_800E2D44()
         alpha = 1.0f;
     }
     if (!lbl_803BEEA0) {
-        off[0] = 0.0f;
         off[1] = 0.0f;
+        off[0] = 0.0f;
     } else {
         off[1] = unk29C * (float)(1.0 - a);
         off[0] = unk298 * (float)(1.0 - a);
@@ -911,12 +913,14 @@ void Class_800E0E98::fn_800E2D44()
 void Class_800E0E98::fn_800E6F00(int type)
 {
     void* tex;
-    if (type == 1) {
-        tex = unkF4;
-    } else if (type == 2) {
-        tex = unkF8;
-    } else {
+    if (type != 1) {
+        if (type != 2) {
         tex = unkFC;
+    } else {
+        tex = unkF8;
+    }
+    } else {
+        tex = unkF4;
     }
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), tex, 0xC0000, 0);
     fn_8015E284(-320.0f, -240.0f, 640.0f, 480.0f);
@@ -953,10 +957,10 @@ void Class_800E0E98::fn_800E3C30()
 static inline void fn_800E3CC0_inline(int& start)
 {
     int now = fn_80192DE8()->unk0;
-    if (fn_800E0E98_inline(now - start) >= 0.01f) {
-        start = (int)((float)now - lbl_803BEE94);
-    } else {
+    if (fn_800E0E98_inline(now - start) < 0.01f) {
         start = now;
+    } else {
+        start = (int)((float)now - lbl_803BEE94);
     }
 }
 
@@ -977,10 +981,10 @@ void Class_800E0E98::fn_800E3CC0()
 static inline void fn_800E4488_inline(int& start)
 {
     int now = fn_80192DE8()->unk0;
-    if (fn_800E0E98_inline(now - start) <= 0.99f) {
-        start = (int)((float)now - (lbl_803BEE94 + lbl_803BEE98 + lbl_803BEE90));
-    } else {
+    if (fn_800E0E98_inline(now - start) > 0.99f) {
         start = (int)((float)now - (lbl_803BEE94 + lbl_803BEE90));
+    } else {
+        start = (int)((float)now - (lbl_803BEE94 + lbl_803BEE98 + lbl_803BEE90));
     }
 }
 
@@ -1000,7 +1004,7 @@ void Class_800E0E98::fn_800E4488()
 // The part of the screen outside a safe area
 static inline void fn_800E4F10_inline(float k, const Vec4& color)
 {
-    Struct_8014BD20 s = fn_8014BD20();
+    const Struct_8014BD20 s = fn_8014BD20();
     float h = s.unk4 * 0.5;
     float ih = h * k;
     float w = s.unk0 * 0.5;
@@ -1016,7 +1020,7 @@ void fn_800E4F10()
 {
     // NON-MATCHING: first draft
     if (lbl_803BFFC0.fn_80183234_inline()) {
-        fn_800E4F10_inline(0.8f, Vec4(1.0f, 0.0f, 0.0f, 0.5f));
+        fn_800E4F10_inline(0.8, Vec4(1.0f, 0.0f, 0.0f, 0.5f));
     }
     if (lbl_803BFFBC.fn_80183234_inline()) {
         fn_800E4F10_inline(0.9f, Vec4(1.0f, 1.0f, 1.0f, 0.5f));
@@ -1030,7 +1034,7 @@ void fn_800E4F10()
 // Whether a button went down this frame
 static inline int fn_800E5238_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -1113,10 +1117,10 @@ void Class_800E0E98::fn_800E553C(const char* msg)
 {
     // NON-MATCHING: first draft
     float lineHeight = 48.0f;
-    if (!mStarFont) {
-        fn_801002D4((Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0), &Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-    } else {
+    if (mStarFont) {
         fn_801002D4(mStarFont, &unk1DC[0].unk0);
+    } else {
+        fn_801002D4((Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0), &Vec4(1.0f, 0.0f, 0.0f, 1.0f));
     }
     int lines = 0;
     const char* p;
@@ -1262,7 +1266,6 @@ void Class_800E0E98::fn_800E7110()
     fn_8015E3B8();
     fn_80169674();
     fn_800E56F8();
-    unk11C = 0;
     unk100 = 0;
     unk104[0] = 0;
     unk104[1] = 0;
@@ -1270,6 +1273,7 @@ void Class_800E0E98::fn_800E7110()
     unk104[3] = 0;
     unk114 = 0;
     unk118 = 0;
+    unk11C = 0;
     fn_800E1B30();
     fn_800E3C30();
 }
@@ -1282,7 +1286,11 @@ void Class_800E0E98::fn_800E5CA8()
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     for (int i = 0; i < 3; i++) {
         float x = pad->unk0[i].unk0;
-        if (!lbl_8035A3C0[i]) {
+        if (lbl_8035A3C0[i]) {
+            if (x >= -0.05f && x <= 0.05f && pad->unk0[i].unk4 >= -0.05f && pad->unk0[i].unk4 <= 0.05f) {
+            lbl_8035A3C0[i] = 0;
+        }
+        } else {
             if (x < -0.05f) {
                 lbl_8035A3C0[i] = 1;
                 fn_800E7180();
@@ -1296,8 +1304,6 @@ void Class_800E0E98::fn_800E5CA8()
                 lbl_8035A3C0[i] = 1;
                 fn_800E71C4();
             }
-        } else if (x >= -0.05f && x <= 0.05f && pad->unk0[i].unk4 >= -0.05f && pad->unk0[i].unk4 <= 0.05f) {
-            lbl_8035A3C0[i] = 0;
         }
     }
     float cur = unk3B4;
@@ -1393,7 +1399,7 @@ void Class_800E0E98::fn_800E5FFC(float v0, float v1, const char* name0, const ch
     at.unk0 = unk2A8.unk0 + 1.0f;
     at.unk4 = unk2A8.unk4 + -1.0f;
     fn_80078F5C(0.5f, mStarFont, at, name0);
-    at.unk0 = unk2B0.unk0 + 1.0f;
+    at.unk0 = unk2B0.unk0 + 1.0;
     at.unk4 = unk2B0.unk4 + -1.0f;
     fn_80078F5C(0.5f, mStarFont, at, name1);
     fn_801002D4(mStarFont, &unk1DC[0].unk0);
@@ -1427,7 +1433,7 @@ void Class_800E0E98::fn_800E722C(float v, int bossNum)
     // NON-MATCHING: first draft
     ELEM_ASSERT((bossNum<2)&&(bossNum>=0));
     unk1D0[bossNum].unk0 = v;
-    if (!(unk1D0[0].unk0 == 0.0f && unk1D0[1].unk0 == 0.0f) && !unk12C) {
+    if (!(0.0f == unk1D0[0].unk0 && (*(unk1D0 + 1)).unk0 == 0.0f) && !unk12C) {
         unk120 = fn_800625BC("dynamichud/boss_meter/boss_meter_back.tif", 0);
         unk124 = fn_800625BC("dynamichud/boss_meter/boss_meter_face.tif", 0);
         unk128 = fn_800625BC("dynamichud/boss_meter/boss_meter_bar.tif", 0);
@@ -1443,10 +1449,10 @@ void Class_800E0E98::fn_800E7360(int bossNum, const char* name)
     // NON-MATCHING: first draft
     ELEM_ASSERT((bossNum<2)&&(bossNum>=0));
     char* p = unk130[bossNum].unk0;
-    if (!name) {
-        p[0] = 0;
-    } else {
+    if (name) {
         fn_80191BC0(p, name, 0x50);
+    } else {
+        p[0] = 0;
     }
 }
 

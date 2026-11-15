@@ -84,7 +84,9 @@ struct Struct_80149A1C_Event {
 // The sim's tree
 class Class_8014A46C : public Class_8017D3F8 {
 public:
-    Class_8014A46C() : unk60(10000.0f), unk64(1000.0f) {}
+    Class_8014A46C() {
+        unk60 = 10000.0f;
+        unk64 = 1000.0f;}
     void fn_8014A9A0(float a, float b)
     {
         unk64 = b;
@@ -124,7 +126,7 @@ unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_801
     // NON-MATCHING: first draft
     Class_80039DD0 box(Vec(p.unk0 - r, p.unk4 - r, p.unk8 - r), Vec(p.unk0 + r, p.unk4 + r, p.unk8 + r));
     out.fn_80191A44_inline5();
-    for (unsigned long i = 0; i < out.fn_80191A44_inline(); i++) {
+    for (unsigned long i = 0; out.fn_80191A44_inline() > i; i++) {
     }
     tree->fn_8017D8E0(box, out);
     for (unsigned long i = 0; i < out.fn_80191A44_inline(); i++) {
@@ -165,10 +167,10 @@ int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC*
         return 0;
     }
     Struct_80149624 s;
+    s.unkC = h;
     s.unk0 = self;
     s.unk4 = t;
     s.unk8 = r;
-    s.unkC = h;
     if (r == 0.0f || h == 0.0f) {
         s.unk14 = 1.0f;
         s.unk10 = 1.0f;
@@ -179,8 +181,10 @@ int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC*
     s.unk18 = mask;
     s.unk1C = from;
     s.unk28 = to;
-    s.unk34 = Vec(from.unk0, from.unk4, from.unk8 * s.unk14);
-    s.unk40 = Vec(to.unk0, to.unk4, to.unk8 * s.unk14);
+    s.unk34.unk0 = from.unk0;
+    s.unk34.unk4 = from.unk4;
+    s.unk34.unk8 = s.unk14 * from.unk8;
+    s.unk40 = Vec(to.unk0, to.unk4, s.unk14 * to.unk8);
     int ret = 0;
     float best = 1.0f;
     for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
@@ -202,7 +206,7 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
     // NON-MATCHING: first draft
     out->unk10 = 0;
     out->unk0 = 0x8000;
-    out->unk4 = Vec(0.0f, 0.0f, 0.0f);
+    out->unk4.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
     float d = -50.0f;
     Class_8017D3F8_Vec found(0);
     Class_80039DD0 box(p, p);
@@ -211,7 +215,9 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
         Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
         if (o != self) {
             Struct_80149A1C_Hit h;
-            h.unk20.unk4 = Vec(0.0f, 0.0f, 0.0f);
+            h.unk20.unk4.unk0 = 0.0f;
+            h.unk20.unk4.unk4 = 0.0f;
+            h.unk20.unk4.unk8 = 0.0f;
             h.unk20.unk0 = 0x8000;
             h.unk20.unk10 = 0;
             if (o->fn_8014A8B4((int)self, (void*)&p, 0x20, &h)) {
@@ -230,7 +236,7 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
                 if (h.unk20.unk10) {
                     out->unk10 = h.unk20.unk10;
                 }
-                if ((h.unk20.unk0 & 0x100) && d < h.unk18) {
+                if ((h.unk20.unk0 & 0x100) && h.unk18 > d) {
                     d = h.unk18;
                 }
             }
@@ -245,7 +251,7 @@ Class_80149CAC::Class_80149CAC() : Class_80191558(lbl_803C020C->scheduler, 0)
 {
     // NON-MATCHING: first draft
     unk78 = 0;
-    unk7C = Vec(0.0f, 0.0f, 0.0f);
+    unk7C.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
     unk88 = 0x4000000;
     unk8C = 0;
     ((Class_8017D3F8*)lbl_803C020C->things)->fn_8017D268((Class_8017DEF8*)this);
@@ -289,7 +295,7 @@ Vec Class_80149CAC::fn_8014A2F0() const
 {
     // NON-MATCHING: first draft
     const Class_80039DD0& b = *(const Class_80039DD0*)this;
-    return Vec((b.unk0.unk0 + b.unkC.unk0) * 0.5f, (b.unk0.unk4 + b.unkC.unk4) * 0.5f,
+    return Vec((b.unkC.unk0 + b.unk0.unk0) * 0.5f, (b.unkC.unk4 + b.unk0.unk4) * 0.5f,
                (b.unk0.unk8 + b.unkC.unk8) * 0.5f);
 }
 
@@ -375,12 +381,11 @@ Class_80149CAC::~Class_80149CAC()
 
 void fn_8014A548(Class_80149CAC* o, Struct_80132914_Zone* cell, const Vec& from, const Vec& to)
 {
-    // NON-MATCHING: first draft
     Struct_80132914_Zone* z;
-    if (!cell) {
-        z = 0;
-    } else {
+    if (cell) {
         z = cell->fn_800FBC50(from, to);
+    } else {
+        z = 0;
     }
     o->fn_8014A67C(z);
     o->unk7C = to;
@@ -390,10 +395,10 @@ void fn_8014A5B8(Class_80149CAC* o, const Vec& to)
 {
     // NON-MATCHING: first draft
     Struct_80132914_Zone* z;
-    if (!o->unk78) {
-        z = 0;
-    } else {
+    if (o->unk78) {
         z = o->unk78->fn_800FBC50(o->unk7C, to);
+    } else {
+        z = 0;
     }
     o->fn_8014A67C(z);
     o->unk7C = to;
@@ -438,10 +443,10 @@ Struct_800FB90C fn_8014A850(Class_80149CAC* o)
 {
     // NON-MATCHING: first draft
     Struct_800FB90C id;
-    if (!o->unk78) {
-        id = lbl_803C0364;
-    } else {
+    if (o->unk78) {
         id = fn_801433D4(lbl_803C020C, o->unk78);
+    } else {
+        id = lbl_803C0364;
     }
     return id;
 }

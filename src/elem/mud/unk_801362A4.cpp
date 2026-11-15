@@ -85,10 +85,10 @@ bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
         }
     }
     bool same;
-    if (unk0.fn_80107BB0_inline4() == o.unk0.fn_80107BB0_inline4()) {
-        same = std::equal((Class_80139D7C* const*)unk0.unk0, (Class_80139D7C* const*)unk0.unk8, (Class_80139D7C* const*)o.unk0.unk0);
-    } else {
+    if (unk0.fn_80107BB0_inline4() != o.unk0.fn_80107BB0_inline4()) {
         same = false;
+    } else {
+        same = std::equal((Class_80139D7C* const*)unk0.unk0, (Class_80139D7C* const*)unk0.unk8, (Class_80139D7C* const*)o.unk0.unk0);
     }
     if (same && unk4C == o.unk4C) {
         if (unk48 != o.unk48) {
@@ -135,13 +135,14 @@ Struct_801362A4::~Struct_801362A4()
 // Lets go of a shader
 static inline void fn_801368F4_inline(Struct_801362A4* k)
 {
-    if (k && --k->unk60 == 0) {
-        Struct_801362A4* f = lbl_8035AE94.fn_801363AC(*k);
-        if (f) {
+    if (!k || --k->unk60 != 0) {
+        return;
+    }
+    Struct_801362A4* f = lbl_8035AE94.fn_801363AC(*k);
+    if (f) {
             delete k;
             lbl_8035AE94.unk0.erase(lbl_8035AE94.unk10);
         }
-    }
 }
 
 void Class_8013830C::fn_801366E4(const void* data, Class_80133C4C* r, int zones)
@@ -205,7 +206,10 @@ void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
         if (n == 0) {
             return;
         }
-        while (unk110.unk0[i] == zones[i]) {
+        for (;;) {
+            if (unk110.unk0[i] != zones[i]) {
+                break;
+            }
             i++;
             if (i == n) {
                 return;
@@ -235,8 +239,8 @@ void Class_8013830C::fn_801338E8(const float* view)
         unk174 = 0;
         return;
     }
+    unsigned int i = 0;
     unk174 = 0;
-    int i = 0;
     int last;
     float d;
     for (;;) {
@@ -247,7 +251,7 @@ void Class_8013830C::fn_801338E8(const float* view)
         }
         i++;
     }
-    if (i == last && d + 15.0f < view[2]) {
+    if (i == last && view[2] > d + 15.0f) {
         return;
     }
     Struct_80136D00_Level* l = &unk138.unk0[i];
@@ -332,7 +336,7 @@ void Class_8013830C::fn_801338EC(int what, const void* arg)
             unk108->unk64->unk10C = 0;
         } else {
             Struct_801362A4* k = unk108;
-            if (!lbl_803C01A0.fn_80183234_inline() || k->unk5C != lbl_803C0038 || !lbl_803C0190) {
+            if (!lbl_803C01A0.fn_80183234_inline() || lbl_803C0038 != k->unk5C || !lbl_803C0190) {
                 fn_80103ECC(k->unk64, &unk178, 1);
                 unk108->unk5C = lbl_803C0038;
             } else {
@@ -357,10 +361,10 @@ Class_8013830C::Class_8013830C()
     unk170 = 0.0f;
     unk174 = 0;
     unkF8 = unkF4 = unkF0 = 0.0f;
-    unkFC = 0;
     unk100 = 0;
     unk104 = 0;
     unk108 = 0;
+    unkFC = 0;
     memset(&unk178, 0, sizeof(unk178));
 }
 

@@ -463,7 +463,7 @@ void fn_8016CA48(float t, const Struct_8016CA48* rest, const Struct_8016CA48_Ani
         const Struct_8016CA48_Curve* c = (const Struct_8016CA48_Curve*)fn_8016C984_inline(&tab[i]);
         if (!strcmp((const char*)c + c->unk0, name)) {
             unsigned int first = c->unk6 >> 12;
-            if (lo < first + ((c->unk6 >> 4) & 0xF) + ((c->unk6 >> 8) & 0xF) && first < hi) {
+            if (((c->unk6 >> 8) & 0xF) + (first + ((c->unk6 >> 4) & 0xF)) > lo && first < hi) {
                 unsigned short hint = 0;
                 fn_80171F9C(t * 60.0f, lbl_8023E9E4[first], (const Struct_80171F9C*)c, &hint, &v[first]);
             }
@@ -505,8 +505,7 @@ const int* fn_8016CD50(const Struct_8016C984* s, const char* name)
 {
     // NON-MATCHING: first draft
     const int* p = (const int*)((const char*)&s->unk4 + s->unk4);
-    const int* e = p + s->unk0 * 0x28;
-    for (; p != e; p += 0x28) {
+    for (; p != (const int*)(p + s->unk0 * 0x28); p += 0x28) {
         if (!strcmp((const char*)p + *p, name)) {
             return p;
         }

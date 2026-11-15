@@ -1831,9 +1831,9 @@ s32 BinkSetSoundOnOff(Bink* bink, s32 onoff)
                 } else {
                     ret = (r != 0);
                     if (bink->sound_on == 0) {
-                        bink->sound_on = 1;
                         bink->sync_start_time = 0;
                         bink->sync_adjust = 0;
+                        bink->sound_on = 1;
                     }
                 }
             }

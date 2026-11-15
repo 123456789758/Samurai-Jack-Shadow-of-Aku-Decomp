@@ -169,12 +169,12 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 // An item: a texture and a bright one by name, and what choosing it does
 class Class_80079584 : public Class_80098D7C {
 public:
-    Class_80079584(const char* name, const Struct_80078F5C& size, void (*fn)())
+    Class_80079584(const char* name, Struct_80078F5C size, void (*fn)())
+        : unk21C(size)
     {
         unk10 = fn;
         unk11C[0] = 0;
         unk1C[0] = 0;
-        unk21C = size;
         fn_8006211C(unk1C, "frontend/%s.tif", name);
         fn_8006211C(unk11C, "frontend/%s_bright.tif", name);
         unk14 = fn_800625BC(unk1C, 0);
@@ -207,13 +207,13 @@ public:
 void Class_80079584::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
     }
 }
@@ -244,7 +244,7 @@ void Class_800796B8::fn_800616B8()
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
     float off[2] = {2.0f, 32.0f};
     Struct_80078F5C at;
-    at.unk0 = unk4 + off[0] + unk21C.unk0;
+    at.unk0 = (*(off + 0)) + unk4 + unk21C.unk0;
     at.unk4 = unk8 + off[1];
     fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
     float a = lbl_803BFB8C;
@@ -255,8 +255,8 @@ void Class_800796B8::fn_800616B8()
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
     float off2[2] = {0.0f, 34.0f};
-    at.unk0 = unk4 + off2[0] + unk21C.unk0;
-    at.unk4 = unk8 + off2[1];
+    at.unk0 = unk4 + (*(off2 + 0)) + unk21C.unk0;
+    at.unk4 = off2[1] + unk8;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
     Class_80079584::fn_800616B8();
 }
@@ -290,10 +290,10 @@ Class_800709CC::Class_800709CC(const char* name, const Struct_80078F5C& size, vo
     : Class_80079584(name, size, fn)
 {
     // NON-MATCHING: first draft
+    unk238[0] = 0;
     unk224 = update;
     unk228 = arg;
     unk338[0] = 0;
-    unk238[0] = 0;
     fn_8006211C(unk238, "frontend/%s_grey.tif", name);
     fn_8006211C(unk338, "frontend/%s_bright_grey.tif", name);
     unk230 = fn_800625BC(unk238, 0);
@@ -307,13 +307,13 @@ void Class_800709CC::fn_800616B8()
         Class_80079584::fn_800616B8();
         return;
     }
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
     }
 }
@@ -380,13 +380,13 @@ public:
 void Class_80079808::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
     }
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC20, 0xC0000, 0);
@@ -461,13 +461,13 @@ public:
 void Class_800799F4::fn_800616B8()
 {
     // NON-MATCHING: first draft
-    if (!unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-    } else {
+    if (unk0) {
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
+        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+    } else {
+        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
         fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
     }
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC24, 0xC0000, 0);
@@ -521,7 +521,7 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, 0x50, fmt, ap);
     va_end(ap);
-    buf[0x4F] = 0;
+    (*(buf + 0x4F)) = 0;
 }
 
 inline void Class_80079BE0::fn_80062104()
@@ -571,7 +571,7 @@ Class_800710F4 lbl_802CC7C4[41];
 // Whether a button went down this frame
 static inline int fn_80078834_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if ((*(pad->unk18 + i)) > 0.0f && pad->unk64[i] == 0) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -603,7 +603,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
     va_end(ap);
-    buf[0xFF] = 0;
+    (*(buf + 0xFF)) = 0;
 }
 
 Class_800710F4::Class_800710F4()
@@ -615,13 +615,11 @@ Class_800710F4::Class_800710F4()
 
 void Class_800710F4::fn_8007113C(Class_80098D7C* item)
 {
-    // NON-MATCHING: first draft
     unk108.push_back(item);
 }
 
 void Class_800710F4::fn_80071294(Class_80098D7C* thing)
 {
-    // NON-MATCHING: first draft
     unk118.push_back(thing);
 }
 
@@ -658,7 +656,7 @@ void Class_800710F4::fn_800713EC()
         fn_80078F5C(1.0f, g_font, at, line);
         fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
         at.unk0 = -w * 0.5f + unk12C.unk0;
-        at.unk4 = y + unk12C.unk4;
+        at.unk4 = unk12C.unk4 + y;
         fn_80078F5C(1.0f, g_font, at, line);
         delete[] line;
         y -= 48.0f;
@@ -681,17 +679,17 @@ void Class_800710F4::fn_800716B4()
         fn_800713EC();
     }
     if (!unk4) {
-        if (unk0 < 0 || unk0 == lbl_803BFC14) {
-            if (unk108[unk128]->fn_8006210C()) {
-                fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0xC0000, 0);
-                fn_8015E284(lbl_803BE6C0, lbl_803BE6C4, 128.0f, 64.0f);
-            }
-        } else {
+        if (unk0 >= 0 && unk0 != lbl_803BFC14) {
             fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0xC0000, 0);
             fn_8015E284(lbl_803BE6D0, lbl_803BE6D4, 128.0f, 64.0f);
             if (unk108[unk128]->fn_8006210C()) {
                 fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0xC0000, 0);
                 fn_8015E284(lbl_803BE6C8, lbl_803BE6CC, 128.0f, 64.0f);
+            }
+        } else {
+            if (unk108[unk128]->fn_8006210C()) {
+                fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0xC0000, 0);
+                fn_8015E284(lbl_803BE6C0, lbl_803BE6C4, 128.0f, 64.0f);
             }
         }
     }
@@ -700,18 +698,18 @@ void Class_800710F4::fn_800716B4()
 
 void Class_800710F4::fn_800719AC(float x, float y0, float y1)
 {
-    // NON-MATCHING: first draft
-    unsigned int n = unk108.size();
+    int n = unk108.size();
     if (n == 1) {
-        float y = (y0 + y1) * 0.5f;
-        unk108[0]->unk4 = x;
-        unk108[0]->unk8 = y;
+        Struct_8009314C p;
+        p.unk0 = x;
+        p.unk4 = (y0 + y1) * 0.5f;
+        *(Struct_8009314C*)&unk108[0]->unk4 = p;
         return;
     }
-    float d = (float)(n - 1);
+    float step = (y1 - y0) / (float)(unk108.size() - 1);
     for (int i = 0; i < unk108.size(); i++) {
-        unk108[i]->unk4 = x;
-        unk108[i]->unk8 = (y1 - y0) / d * (float)i + y0;
+        Struct_8009314C p(x, step * (float)i + y0);
+        *(Struct_8009314C*)&unk108[i]->unk4 = p;
     }
 }
 
@@ -744,8 +742,8 @@ void Class_800710F4::fn_80079EE8(int i)
 void Class_800710F4::fn_80079F58(float x, float y, float dy)
 {
     for (int i = 0; i < unk108.size(); i++) {
-        unk108[i]->unk4 = x;
-        unk108[i]->unk8 = dy * (float)i + y;
+        Struct_8009314C p(x, dy * (float)i + y);
+        *(Struct_8009314C*)&unk108[i]->unk4 = p;
     }
 }
 
@@ -849,17 +847,17 @@ void fn_80071B9C(int retry)  // new game: checks the cards for saving
     case 4:
         lbl_803BFB90 = lbl_803BFBB0;
         return;
-    case 9:
-        lbl_803BFB90 = lbl_803BFBBC;
-        return;
     case 6:
         lbl_803BFB90 = lbl_803BFBC0;
         return;
-    case 7:
-        lbl_803BFB90 = lbl_803BFBD4;
+    case 9:
+        lbl_803BFB90 = lbl_803BFBBC;
         return;
     case 0xB:
         lbl_803BFB90 = lbl_803BFBE0;
+        return;
+    case 7:
+        lbl_803BFB90 = lbl_803BFBD4;
         return;
     case 10:
         lbl_803BFB90 = lbl_803BFBDC;
@@ -917,9 +915,6 @@ void fn_80071EF0()  // load game: checks the cards for loading
     int r = fn_800C6E34();
     fn_800C6ED8();
     switch (r) {
-    case 5:
-        lbl_803BFB90 = lbl_803BFBB8;
-        return;
     case 0:
     case 2:
         for (int i = 0; i < 4; i++) {
@@ -931,6 +926,9 @@ void fn_80071EF0()  // load game: checks the cards for loading
         return;
     case 1:
         lbl_803BFB90 = lbl_803BFBAC;
+        return;
+    case 5:
+        lbl_803BFB90 = lbl_803BFBB8;
         return;
     case 3:
         lbl_803BFB90 = lbl_803BFBA8;
@@ -1175,11 +1173,11 @@ void fn_8007A8FC()  // makes the save file
     int done;
     if (!fn_800C5AC0(0, &done)) {
         lbl_803BFB90 = lbl_803BFBF4;
-    } else if (!done) {
+    } else if (done) {
+        lbl_803BFB90 = lbl_803BFB9C;
+    } else {
         lbl_803BFB88 = fn_80192DE8()->unk0;
         lbl_803BFB90 = lbl_803BFB98;
-    } else {
-        lbl_803BFB90 = lbl_803BFB9C;
     }
 }
 
@@ -1213,10 +1211,10 @@ void fn_8007A9E8()  // formats the card (loading)
     int done;
     if (!fn_800C6CD4(&done)) {
         lbl_803BFB90 = lbl_803BFBF8;
-    } else if (done) {
-        lbl_803BFB90 = lbl_803BFBA0;
-    } else {
+    } else if (!done) {
         lbl_803BFB90 = lbl_803BFC00;
+    } else {
+        lbl_803BFB90 = lbl_803BFBA0;
     }
 }
 
@@ -1321,10 +1319,10 @@ int fn_8007AE28(Class_800710F4* page)  // saving
     case 3:
         lbl_803BFB90 = lbl_803BFBA8;
         return 0;
-    case 0xE:
-        return 0;
     case 10:
         lbl_803BFB90 = lbl_803BFBDC;
+        return 0;
+    case 0xE:
         return 0;
     case 0xF:
         lbl_803BFB90 = lbl_803BFBE8;
@@ -1438,488 +1436,237 @@ void fn_80072400()  // builds the pages
 
     Class_800710F4* page;
     page = &lbl_802CC7C4[lbl_803BFB94];
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("newgame", size, fn_8007A2D8));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("loadgame", size, fn_80071EF0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("chronicles", size, fn_80071D74));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("options", size, fn_8007A2FC));
-    }
+    page->fn_8007113C(new Class_80079584("newgame", Struct_80078F5C(192.0f, 96.0f), fn_8007A2D8));
+    page->fn_8007113C(new Class_80079584("loadgame", Struct_80078F5C(192.0f, 96.0f), fn_80071EF0));
+    page->fn_8007113C(new Class_80079584("chronicles", Struct_80078F5C(192.0f, 96.0f), fn_80071D74));
+    page->fn_8007113C(new Class_80079584("options", Struct_80078F5C(192.0f, 96.0f), fn_8007A2FC));
     page->fn_80079F58(-230.0f, 90.0f, -96.0f);
     page->fn_80079EE8(-1);
     page->unk0 = -1;
 
     page = &lbl_802CC7C4[lbl_803BFBA4];
     Class_800FBE84 settings("settings");
-    int music = 2;
+    unsigned int music = 2;
     music = (int)settings.fn_800FC214("defaultMusic", music);
     int sound = 3;
     sound = (int)settings.fn_800FC214("defaultSound", sound);
     int rumble = 1;
     rumble = (int)settings.fn_800FC214("defaultRumble", rumble);
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079808("music", size, music, fn_8007A308));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079808("sound", size, sound, fn_80072194));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_800799F4("rumble", size, rumble, fn_8007A3C4));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("default", size, fn_800720B0));
-    }
+    page->fn_8007113C(new Class_80079808("music", Struct_80078F5C(192.0f, 96.0f), music, fn_8007A308));
+    page->fn_8007113C(new Class_80079808("sound", Struct_80078F5C(192.0f, 96.0f), sound, fn_80072194));
+    page->fn_8007113C(new Class_800799F4("rumble", Struct_80078F5C(192.0f, 96.0f), rumble, fn_8007A3C4));
+    page->fn_8007113C(new Class_80079584("default", Struct_80078F5C(192.0f, 96.0f), fn_800720B0));
     page->fn_800719AC(-250.0f, 120.0f, -200.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBA0];
     page->fn_8007A1F8("game_title");
-    {
-        Struct_80078F5C pos = {0.0f, 133.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_1", size, fn_8007A444, fn_8007A564, 0));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_2", size, fn_8007A48C, fn_8007A564, 1));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_3", size, fn_8007A4D4, fn_8007A564, 2));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_4", size, fn_8007A51C, fn_8007A564, 3));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 133.0f));
+    page->fn_8007113C(new Class_800796B8("slot_1", Struct_80078F5C(168.0f, 84.0f), fn_8007A444, fn_8007A564, 0));
+    page->fn_8007113C(new Class_800796B8("slot_2", Struct_80078F5C(168.0f, 84.0f), fn_8007A48C, fn_8007A564, 1));
+    page->fn_8007113C(new Class_800796B8("slot_3", Struct_80078F5C(168.0f, 84.0f), fn_8007A4D4, fn_8007A564, 2));
+    page->fn_8007113C(new Class_800796B8("slot_4", Struct_80078F5C(168.0f, 84.0f), fn_8007A51C, fn_8007A564, 3));
     page->fn_800719AC(-255.0f, 21.0f, -150.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFB9C];
     page->fn_8007A1F8("game_title");
-    {
-        Struct_80078F5C pos = {0.0f, 133.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_1", size, fn_8007A808, fn_8007A634, 0));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_2", size, fn_8007A83C, fn_8007A634, 1));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_3", size, fn_8007A86C, fn_8007A634, 2));
-    }
-    {
-        float w = 84.0f;
-        Struct_80078F5C size = {w + w, w};
-        page->fn_8007113C(new Class_800796B8("slot_4", size, fn_8007A89C, fn_8007A634, 3));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 133.0f));
+    page->fn_8007113C(new Class_800796B8("slot_1", Struct_80078F5C(168.0f, 84.0f), fn_8007A808, fn_8007A634, 0));
+    page->fn_8007113C(new Class_800796B8("slot_2", Struct_80078F5C(168.0f, 84.0f), fn_8007A83C, fn_8007A634, 1));
+    page->fn_8007113C(new Class_800796B8("slot_3", Struct_80078F5C(168.0f, 84.0f), fn_8007A86C, fn_8007A634, 2));
+    page->fn_8007113C(new Class_800796B8("slot_4", Struct_80078F5C(168.0f, 84.0f), fn_8007A89C, fn_8007A634, 3));
     page->fn_800719AC(-255.0f, 21.0f, -150.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBA8];
     page->fn_8007A1F8("no_space");
-    {
-        Struct_80078F5C pos = {0.0f, 55.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A8CC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 55.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -140.0f, -200.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBAC];
     page->fn_8007A1F8("new_game_query");
-    {
-        Struct_80078F5C pos = {0.0f, 110.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A8FC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 110.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A8FC));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -60.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBB0];
     page->fn_8007A1F8("no_cards");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A8CC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBB4];
     page->fn_8007A1F8("format_card");
-    {
-        Struct_80078F5C pos = {0.0f, 110.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("format", size, fn_8007A980));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 110.0f));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("format", Struct_80078F5C(192.0f, 96.0f), fn_8007A980));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -40.0f, -180.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBB8];
     page->fn_8007A1F8("format_card");
-    {
-        Struct_80078F5C pos = {0.0f, 110.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("format", size, fn_8007A9E8));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 110.0f));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("format", Struct_80078F5C(192.0f, 96.0f), fn_8007A9E8));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -40.0f, -180.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBBC];
     page->fn_8007A1F8("bad_savegame");
-    {
-        Struct_80078F5C pos = {0.0f, 105.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007AA40));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 105.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007AA40));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBC4];
     page->fn_8007A1F8("select_difficulty");
-    {
-        Struct_80078F5C pos = {-134.0f, 150.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("easy", size, fn_8007AA68));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("normal", size, fn_8007AB08));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("hard", size, fn_8007ABA8));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(-134.0f, 150.0f));
+    page->fn_8007113C(new Class_80079584("easy", Struct_80078F5C(192.0f, 96.0f), fn_8007AA68));
+    page->fn_8007113C(new Class_80079584("normal", Struct_80078F5C(192.0f, 96.0f), fn_8007AB08));
+    page->fn_8007113C(new Class_80079584("hard", Struct_80078F5C(192.0f, 96.0f), fn_8007ABA8));
     page->fn_800719AC(-230.0f, 40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBC8];
     page->fn_8007A1F8("select_difficulty");
-    {
-        Struct_80078F5C pos = {-134.0f, 150.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("easy", size, fn_8007AC48));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("normal", size, fn_8007ACE8));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("hard", size, fn_8007AD88));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(-134.0f, 150.0f));
+    page->fn_8007113C(new Class_80079584("easy", Struct_80078F5C(192.0f, 96.0f), fn_8007AC48));
+    page->fn_8007113C(new Class_80079584("normal", Struct_80078F5C(192.0f, 96.0f), fn_8007ACE8));
+    page->fn_8007113C(new Class_80079584("hard", Struct_80078F5C(192.0f, 96.0f), fn_8007AD88));
     page->fn_800719AC(-230.0f, 40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBCC];
     page->fn_8007A1F8("overwrite_query");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A974));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A974));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB9C;
 
     page = &lbl_802CC7C4[lbl_803BFBD0];
     page->fn_8007A1F8("cant_load_empty_slot");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A968));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A968));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFBA0;
 
     page = &lbl_802CC7C4[lbl_803BFBC0];
     page->fn_8007A1F8("strange_device");
-    {
-        Struct_80078F5C pos = {0.0f, 105.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 105.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBD8];
     page->fn_8007A1F8("wrong_language");
-    {
-        Struct_80078F5C pos = {0.0f, 105.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("format", size, fn_8007A8E4));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 105.0f));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("format", Struct_80078F5C(192.0f, 96.0f), fn_8007A8E4));
     page->fn_800719AC(-230.0f, -50.0f, -180.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBD4];
     page->fn_8007A1F8("wrong_language");
-    {
-        Struct_80078F5C pos = {0.0f, 105.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("format", size, fn_8007A8D8));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 105.0f));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("format", Struct_80078F5C(192.0f, 96.0f), fn_8007A8D8));
     page->fn_800719AC(-230.0f, -50.0f, -180.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBDC];
     page->fn_8007A1F8("broken_card");
-    {
-        Struct_80078F5C pos = {0.0f, 105.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 105.0f));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -70.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBE8];
     page->fn_8007A1F8("failed_making_savefile");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBE4];
     page->fn_8007A1F8("failed_loading_savefile");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBE0];
     page->fn_8007A1F8("corrupt_file");
-    {
-        Struct_80078F5C pos = {0.0f, 120.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007AA40));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 120.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007AA40));
     page->fn_800719AC(-230.0f, -40.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFBA0;
 
     page = &lbl_802CC7C4[lbl_803BFBEC];
     page->fn_8007A1F8("will_delete_query");
-    {
-        Struct_80078F5C pos = {0.0f, 90.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A9E8));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 90.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A9E8));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -75.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFBA0;
 
     page = &lbl_802CC7C4[lbl_803BFBF0];
     page->fn_8007A1F8("will_delete_query");
-    {
-        Struct_80078F5C pos = {0.0f, 90.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("yes", size, fn_8007A980));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no", size, fn_8007A8F0));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 90.0f));
+    page->fn_8007113C(new Class_80079584("yes", Struct_80078F5C(192.0f, 96.0f), fn_8007A980));
+    page->fn_8007113C(new Class_80079584("no", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
     page->fn_800719AC(-230.0f, -75.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFBA0;
 
     page = &lbl_802CC7C4[lbl_803BFBF4];
     page->fn_8007A1F8("failed_making_savefile");
-    {
-        Struct_80078F5C pos = {0.0f, 90.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 90.0f));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -75.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFB98];
     page->fn_8007A1F8("saving_wait");
-    {
-        Struct_80078F5C pos = {0.0f, 30.0f};
-        page->fn_8007A2C4(pos);
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 30.0f));
     page->unk0 = lbl_803BFB9C;
     page->unk4 = fn_8007AE28;
     {
@@ -1932,10 +1679,7 @@ void fn_80072400()  // builds the pages
 
     page = &lbl_802CC7C4[lbl_803BFC00];
     page->fn_8007A1F8("formatting_wait");
-    {
-        Struct_80078F5C pos = {0.0f, 30.0f};
-        page->fn_8007A2C4(pos);
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 30.0f));
     page->unk0 = lbl_803BFB94;
     page->unk4 = fn_8007AEDC;
     {
@@ -1948,10 +1692,7 @@ void fn_80072400()  // builds the pages
 
     page = &lbl_802CC7C4[lbl_803BFC04];
     page->fn_8007A1F8("formatting_wait");
-    {
-        Struct_80078F5C pos = {0.0f, 30.0f};
-        page->fn_8007A2C4(pos);
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 30.0f));
     page->unk0 = lbl_803BFB94;
     page->unk4 = fn_8007AF1C;
     {
@@ -1964,50 +1705,26 @@ void fn_80072400()  // builds the pages
 
     page = &lbl_802CC7C4[lbl_803BFBF8];
     page->fn_8007A1F8("failed_formatting_card");
-    {
-        Struct_80078F5C pos = {0.0f, 90.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 90.0f));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -75.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFBFC];
     page->fn_8007A1F8("failed_formatting_card");
-    {
-        Struct_80078F5C pos = {0.0f, 90.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("retry", size, fn_8007A8F0));
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 90.0f));
+    page->fn_8007113C(new Class_80079584("retry", Struct_80078F5C(192.0f, 96.0f), fn_8007A8F0));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(192.0f, 96.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -75.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFC08];
     page->fn_8007A1F8("autosave_instructions");
-    {
-        Struct_80078F5C pos = {0.0f, 70.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {192.0f, 96.0f};
-        page->fn_8007113C(new Class_80079584("ok", size, fn_8007A968));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 70.0f));
+    page->fn_8007113C(new Class_80079584("ok", Struct_80078F5C(192.0f, 96.0f), fn_8007A968));
     page->fn_800719AC(-230.0f, -115.0f, -160.0f);
     page->fn_80079EE8(-1);
     {
@@ -2021,41 +1738,23 @@ void fn_80072400()  // builds the pages
 
     page = &lbl_802CC7C4[lbl_803BFC0C];
     page->fn_8007A1F8("unlockable_chronicles");
-    {
-        Struct_80078F5C pos = {0.0f, 160.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {160.0f, 80.0f};
-        page->fn_8007113C(new Class_800709CC("unlockable_1", size, fn_8007A760, fn_8007A704, 0));
-    }
-    {
-        Struct_80078F5C size = {160.0f, 80.0f};
-        page->fn_8007113C(new Class_800709CC("unlockable_2", size, fn_8007A798, fn_8007A704, 1));
-    }
-    {
-        Struct_80078F5C size = {160.0f, 80.0f};
-        page->fn_8007113C(new Class_800709CC("unlockable_3", size, fn_8007A7D0, fn_8007A704, 2));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 160.0f));
+    page->fn_8007113C(new Class_800709CC("unlockable_1", Struct_80078F5C(160.0f, 80.0f), fn_8007A760, fn_8007A704, 0));
+    page->fn_8007113C(new Class_800709CC("unlockable_2", Struct_80078F5C(160.0f, 80.0f), fn_8007A798, fn_8007A704, 1));
+    page->fn_8007113C(new Class_800709CC("unlockable_3", Struct_80078F5C(160.0f, 80.0f), fn_8007A7D0, fn_8007A704, 2));
     page->fn_800719AC(-230.0f, 50.0f, -160.0f);
     page->fn_80079EE8(-1);
     page->unk0 = lbl_803BFB94;
 
     page = &lbl_802CC7C4[lbl_803BFC10];
     page->fn_8007A1F8("xbox_dashboard");
-    {
-        Struct_80078F5C pos = {0.0f, 70.0f};
-        page->fn_8007A2C4(pos);
-    }
-    {
-        Struct_80078F5C size = {160.0f, 80.0f};
-        page->fn_8007113C(new Class_80079584("no_save", size, fn_8007A8CC));
-    }
+    page->fn_8007A2C4(Struct_80078F5C(0.0f, 70.0f));
+    page->fn_8007113C(new Class_80079584("no_save", Struct_80078F5C(160.0f, 80.0f), fn_8007A8CC));
     page->fn_800719AC(-230.0f, -115.0f, -160.0f);
     page->fn_80079EE8(-1);
     lbl_803BFB90 = lbl_803BFB94;
     page->unk0 = lbl_803BFC14;
-    lbl_802CC7C4[lbl_803BFC14].unk4 = fn_8007AF74;
+    (*(lbl_802CC7C4 + lbl_803BFC14)).unk4 = fn_8007AF74;
 }
 
 void fn_80078424()  // draws the safe areas
@@ -2113,10 +1812,10 @@ void Class_800710F4::fn_80078740()
 {
     // NON-MATCHING: first draft
     unsigned int n = unk108.size();
-    if (++unk128 < n) {
-        fn_80079434("frontend/change");
-    } else {
+    if (++unk128 >= n) {
         unk128 = n - 1;
+    } else {
+        fn_80079434("frontend/change");
     }
     fn_80079EE8(-1);
 }
@@ -2182,7 +1881,11 @@ int fn_80078834()  // moves through the menu with the pad
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
             Class_801991F8& s = pad->unk0[i];
-            if (!pushed[i]) {
+            if (pushed[i]) {
+                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= (-t) && s.unk4 <= t) {
+                pushed[i] = 0;
+            }
+            } else {
                 if (s.unk0 < -t) {
                     pushed[i] = 1;
                     page->fn_8007B108();
@@ -2199,8 +1902,6 @@ int fn_80078834()  // moves through the menu with the pad
                     continue;
                 }
                 moved = 1;
-            } else if (-t <= s.unk0 && s.unk0 <= t && -t <= s.unk4 && s.unk4 <= t) {
-                pushed[i] = 0;
             }
         }
         return moved;
@@ -2219,7 +1920,6 @@ void fn_80078C04()  // back to the main page
 
 inline void fn_8007B264(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x28, fmt, ap);

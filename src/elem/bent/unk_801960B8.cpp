@@ -40,8 +40,8 @@ static inline float fn_801960B8_inline(float x)
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float h = e * lbl_803BF2F4;
-    return -(e * e * x - lbl_803BF300) * h;
+    float h = lbl_803BF2F4 * e;
+    return h * (-(e * e * x - lbl_803BF300));
 }
 
 static inline float fn_801960B8_inline2(float x, float lo, float hi)
@@ -114,11 +114,15 @@ void Class_8019675C::fn_801916B8()
             
             pad->unk88 = 1;
             pad->unk0[2].fn_80199134_inline2(((s->button & 1) ? -1 : 0) + ((s->button & 2) ? 1 : 0),
-                                             ((s->button & 8) ? 1 : 0) + ((s->button & 4) ? -1 : 0));
+                                             ((s->button & 8) ? 1 : 0) + ((4 & s->button) ? -1 : 0));
             pad->unk0[0] = fn_801960B8_inline3(s->stickX, s->stickY);
             pad->unk0[1] = fn_801960B8_inline3(s->substickX, s->substickY);
             pad->unk18[8] = 0.0f;
-            pad->unk18[0] = (s->button & 0x100) ? 1.0f : 0.0f;
+            if ((s->button & 0x100)) {
+                pad->unk18[0] = 1.0f;
+            } else {
+                pad->unk18[0] = 0.0f;
+            }
             pad->unk18[1] = (s->button & 0x200) ? 1.0f : 0.0f;
             pad->unk18[2] = (s->button & 0x400) ? 1.0f : 0.0f;
             pad->unk18[3] = (s->button & 0x800) ? 1.0f : 0.0f;

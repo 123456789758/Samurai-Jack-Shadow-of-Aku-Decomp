@@ -97,9 +97,9 @@ public:
         if (a < b) {
             m = b;
         }
-        unk14 = b - m;
         unk10 = a - m;
         unkC = m;
+        unk14 = b - m;
         fn_8015AB80();
     }
     virtual void fn_80152068(float pitch)

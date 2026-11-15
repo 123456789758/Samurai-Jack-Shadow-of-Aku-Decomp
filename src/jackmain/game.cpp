@@ -412,7 +412,7 @@ static inline void fn_8007B584_inline(Class_80191558* t)
 {
     Class_80192DE8* mgr = t->unk8;
     t->unkC = mgr->unk0 + 1;
-    t->fn_80191558_inline4(mgr->unk31C + (t->unkC & 63));
+    t->fn_80191558_inline4((t->unkC & 63) + mgr->unk31C);
 }
 
 // Whether a button went down this frame
@@ -428,11 +428,11 @@ static inline int fn_80078834_inline(Class_80199134* pad, int i)
 // A rotation by a angle about an axis
 static inline Quat fn_8007F538_inline(const Vec& axis, float a)
 {
-    float l = axis.unk8 * axis.unk8 + axis.unk0 * axis.unk0 + axis.unk4 * axis.unk4;
+    float l = (axis.unk0 * axis.unk0) + (axis.unk8 * axis.unk8) + axis.unk4 * axis.unk4;
     if (1.1754944e-38f <= fabs(l * a)) {
         float h = a * 0.017453292f;
         float s = sinf(h) * fn_80194800_inline(l);
-        return Quat(axis.unk0 * s, axis.unk4 * s, axis.unk8 * s, cosf(h));
+        return Quat(axis.unk0 * s, s * axis.unk4, s * axis.unk8, cosf(h));
     }
     return Quat(0.0f, 0.0f, 0.0f, 1.0f);
 }
@@ -457,8 +457,8 @@ Class_8007B584::Class_8007B584() : Class_80191558(0, 0xB)
     unk368 = 0;
     unk36C = 1;
     unk370 = 1;
-    unk364 = 1.0f;
     unk2C = 1.0f;
+    unk364 = 1.0f;
     Class_80142760* sim = new Class_80142760;
     lbl_803C020C = sim;
     sim->thingsToDelete = new Class_8014AA04;
@@ -580,8 +580,7 @@ void fn_8007BDA0()  // reads the shared node values that persist
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        double v = lua_tonumber(L, -1);
-        persistantBoolValues[name] = 0.0f < v;
+        persistantBoolValues[name] = 0.0f < (double)(lua_tonumber(L, -1));
         lua_settop(L, -2);
     }
     lua_settop(L, 0);
@@ -614,7 +613,7 @@ void Class_8007B584::fn_8007C308(const char* level, const char* spot)
         Class_80110DEC* n = (Class_80110DEC*)sim->levelGraph->fn_80111374(i)->fn_80110A2C();
         if (n) {
             int other = strcmp((const char*)n + 0x26, sim->unk5C);
-            n->fn_80111008(5, other ? 0.0f : 1.0f);
+            n->fn_80111008(5, !other ? 1.0f : 0.0f);
             if (!other) {
                 n->fn_80111008(6, 1.0f);
             }
@@ -704,7 +703,7 @@ int fn_8007D13C()  // shows the saving screen until it is saved
     fn_80191BC0(base, "loading/jack_load_00", 0x104);
     int frame = 0;
     unsigned int n = 0;
-    int r;
+    unsigned int r;
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     while (!lbl_803BFCC4) {
         n++;
@@ -712,7 +711,11 @@ int fn_8007D13C()  // shows the saving screen until it is saved
         if (lbl_803BFCC4) {
             break;
         }
-        if (r == 0xE) {
+        if (r != 0xE) {
+            if (r > 9 || (r < 9 && r > 2) || r == 0xF) {
+            lbl_803BFCC4 = 1;
+        }
+        } else {
             fn_8004E8B8(name, "%s%02d.tif", base, frame);
             jack->fn_800E7DF8(name);
             if (n % 4 == 0) {
@@ -726,8 +729,6 @@ int fn_8007D13C()  // shows the saving screen until it is saved
             fn_800E7750();
             fn_8015E3B8();
             fn_8016569C(1);
-        } else if (r > 9 || (r < 9 && r > 2) || r == 0xF) {
-            lbl_803BFCC4 = 1;
         }
     }
     jack->fn_800E76D4();
@@ -783,7 +784,11 @@ struct Struct_8022C024 {
 // A self-relative pointer (1: none)
 template <class T>
 struct Struct_8007D730_Ptr {
-    T* fn_8007D730_inline() const { return unk0 == 1 ? 0 : (T*)((const char*)this + unk0); }
+    T* fn_8007D730_inline() const { if (unk0 == 1) {
+        return 0;
+    } else {
+        return (T*)((const char*)this + unk0);
+    } }
     operator T*() const { return fn_8007D730_inline(); }
     int unk0;
 };
@@ -826,10 +831,10 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     sim->fn_80143204(levelName);
     fn_80169674();
     char res[0x104];
-    if (!levelName) {
-        res[0] = 0;
-    } else {
+    if (levelName) {
         fn_80191BC0(res, levelName, 0x104);
+    } else {
+        res[0] = 0;
     }
     fn_80191B14(res, ".res", 0x104);
     unk374 = 0;
@@ -861,15 +866,15 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     player[0] = 0;
     fn_8004E8B8(player, "characters/%s.res", lbl_802D06FC.unk4);
     const char* jack;
-    if (!unk34C) {
-        files.insert(Class_8013E05C_Name(player));
-        jack = "characters/jack3_shirtless.res";
-    } else {
+    if (unk34C) {
         files.insert(Class_8013E05C_Name("front/frontend.res"));
         files.erase(Class_8013E05C_Name(player));
         files.erase(Class_8013E05C_Name("characters/jack3_shirtless.res"));
         files.insert(Class_8013E05C_Name("characters/frontend_jack.res"));
         jack = "characters/menu_chicken.res";
+    } else {
+        files.insert(Class_8013E05C_Name(player));
+        jack = "characters/jack3_shirtless.res";
     }
     files.insert(Class_8013E05C_Name(jack));
     fn_8013CCDC(files, 0);
@@ -894,7 +899,9 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     sim->unkFC = (int)fn_800CD3C0();
     sim->unk100 = (int)fn_800EC88C();
     sim->levelGraph = new Class_8011127C(sim->scheduler, 4);
-    if (!fn_800C3BB0(save, levelName, sim->levelGraph, (const Struct_80133F68*)level)) {
+    if (fn_800C3BB0(save, levelName, sim->levelGraph, (const Struct_80133F68*)level)) {
+        fn_8007D34C(save);
+    } else {
         Class_80107BB0_Vec4 cells;
         if (lbl_803C0364 != -1) {
             new (cells.unk8++) unsigned short(lbl_803C0364);
@@ -906,8 +913,6 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         if (strcmp(previous, "levels/frontend_level") == 0) {
             fn_8007D34C(save);
         }
-    } else {
-        fn_8007D34C(save);
     }
     {
         std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
@@ -962,7 +967,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
             lbl_803BEE8C->fn_800E6C18();
             unk340 = 1;
             unk344 = tallies[i].unk4;
-            unk348 = tallies[i].unk8;
+            unk348 = (*(tallies + i)).unk8;
             break;
         }
     }
@@ -1018,8 +1023,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         if (!unk1C || !unk1C->unk138) {
             fn_801969F4("Can't create player of species \"%s\"", lbl_802D06FC.unk4);
         }
-        sim->playerThing = unk1C;
-        sim->playerCritter = unk1C;
+        sim->playerCritter = sim->playerThing = unk1C;
         lbl_803BEE8C->fn_800E1B30();
         unk20->fn_8014A2CC((Struct_80132914_Zone*)unk1C, 0);
         lbl_803BFCD0 = new Class_800034C0(sim);
@@ -1041,10 +1045,10 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
             unk1C->unk230 = save->unk28;
         }
         Struct_8007D730_Msg m;
-        m.unk0 = 0x12;
         m.unk4 = 0;
         m.unk8 = save->unk2C;
         m.unkC = 0;
+        m.unk0 = 0x12;
         unk1C->fn_8014A464(&m);
         Struct_8007D730_Msg m2;
         m2.unk0 = 0x14;
@@ -1066,8 +1070,8 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         unk1C->fn_8014A464(&m3);
     }
     Struct_801431E0* req = sim->unkDC;
-    req->unk14 = 0;
     req->unk0 = 0;
+    req->unk14 = 0;
     if (sim->levelGraph) {
         sim->levelGraph->updateNodegraph();
     }
@@ -1114,14 +1118,14 @@ void Class_8007B584::fn_8007ECA4(int save)
         s->unk1066E = fn_80095E78(g_pMissionTracker);
         for (int i = 0; i < sim->levelGraph->fn_80111360(); i++) {
             Class_8011DDA0* gs = (Class_8011DDA0*)sim->levelGraph->fn_80111374(i)->fn_80110A0C();
-            if (!gs) {
+            if (gs) {
+                for (int j = 0; j < 10; j++) {
+                    fn_8007C49C((Class_80140FD8*)gs->fn_8011E03C(j));
+                }
+            } else {
                 Class_80110DEC* n = (Class_80110DEC*)sim->levelGraph->fn_80111374(i)->fn_80110A14();
                 if (n) {
                     fn_8007C49C(*(Class_80140FD8**)((char*)n + 0x20));
-                }
-            } else {
-                for (int j = 0; j < 10; j++) {
-                    fn_8007C49C((Class_80140FD8*)gs->fn_8011E03C(j));
                 }
             }
         }
@@ -1171,12 +1175,12 @@ void Class_8007B584::fn_8007ECA4(int save)
             s->unk34 = c;
             s->unk38 = e;
         }
-        if (!lbl_803BEB98) {
-            s->unk3C = -1;
-        } else {
+        if (lbl_803BEB98) {
             s->unk3C = lbl_803BEB98->unk4;
             s->unk40 = lbl_803BEB98->unk8;
             s->unk44 = lbl_803BEB98->unkC;
+        } else {
+            s->unk3C = -1;
         }
         fn_80094F98(g_pMissionTracker, s);
         fn_800C3D94(s, level, sim->levelGraph);
@@ -1235,7 +1239,7 @@ void fn_8007F348(float aspect, const float* size)  // a viewport of that shape i
         fn_80169340(0, (int)((size[1] - fit) * 0.5f), (int)size[0], fit);
         return;
     }
-    int fit = (int)floor(size[1] * aspect + 0.5);
+    unsigned int fit = (int)floor(size[1] * aspect + 0.5f);
     fn_80169340((int)((size[0] - fit) * 0.5f), 0, fit, (int)size[1]);
 }
 
@@ -1268,12 +1272,10 @@ int Class_8007B584::fn_8007F538(float dt)
     if (cam) {
         fov = cam->fn_800F5BF0() * 0.5f;
     }
-    float t = tanf(fov * 0.017453292f);
-    float tv = t * (sh / sw) * (1.0f / 1.0f);
+    float t = tanf(fov * 0.017453292);
+    float tv = (sh / sw) * t * (1.0f / 1.0f);
     fn_801697F4(-t, t, -tv, tv, 1.0f, lbl_803BE95C);
-    if (!cam || !cam->unk78) {
-        ((Class_80133C4C*)sim->renderer)->fn_80134678(0);
-    } else {
+    if (cam && cam->unk78) {
         Vec eye = cam->fn_800F59E4();
         float shake[2];
         fn_80190DFC(&shake[0], &shake[1]);
@@ -1296,8 +1298,8 @@ int Class_8007B584::fn_8007F538(float dt)
         sim->unk214 = *(int*)(m + 0x40);
         Class_80191A44_Vec<Class_80149CAC*> found(0);
         Vec e1 = cam->fn_800F59E4();
-        Vec e2 = cam->fn_800F59E4();
         Vec box[2];
+        Vec e2 = cam->fn_800F59E4();
         box[0] = e1;
         box[1] = e2;
         fn_8014928C((Class_8014A46C*)sim->things, *(const Class_80039DD0*)&box, found);
@@ -1309,6 +1311,8 @@ int Class_8007B584::fn_8007F538(float dt)
             }
         }
         ((Class_80133C4C*)sim->renderer)->fn_80134678(cam->unk78);
+    } else {
+        ((Class_80133C4C*)sim->renderer)->fn_80134678(0);
     }
     ((Class_80133C4C*)sim->renderer)->fn_80134530();
     if (!unk34C) {
@@ -1320,13 +1324,13 @@ int Class_8007B584::fn_8007F538(float dt)
     fn_8014BA38(0, s);
     Struct_8014BD20 sz = fn_8014BD20();
     Class_801053E8 showUi("game_camera_show_ui");
-    if (!unk360) {
+    if (unk360) {
+        lbl_803BFCC8->fn_80099770();
+    } else {
         if (unk35C || (!unk134 && sim->cameraStack->fn_800F6838()) || showUi.fn_80105530() != 0.0f || unk340 ||
             unk350) {
             lbl_803BEE8C->fn_800E6FA0();
         }
-    } else {
-        lbl_803BFCC8->fn_80099770();
     }
     if (unk34C) {
         fn_8007AF7C();
@@ -1360,10 +1364,10 @@ int Class_8007B584::fn_8007F538(float dt)
         char msg[0x100];
         msg[0] = 0;
         const char* m = cfg.fn_800FC2A4(name, name);
-        if (!m) {
-            msg[0] = 0;
-        } else {
+        if (m) {
             fn_80191BC0(msg, m, 0x100);
+        } else {
+            msg[0] = 0;
         }
         fn_8006211C(key, "gc_%s", name);
         m = cfg.fn_800FC2A4(key, msg);
@@ -1377,12 +1381,11 @@ int Class_8007B584::fn_8007F538(float dt)
     if (!fn_80084E54()) {
         fn_80081D70();
     }
-    int n = lbl_803BE754;
     if (lbl_803BFC8C.fn_80183234_inline() && (lbl_803BE758 = lbl_803BE758 != 1) != 0) {
         char shot[0x10];
         shot[0] = 0;
         lbl_803BE754++;
-        fn_8006211C(shot, "frame%05d.tga", n);
+        fn_8006211C(shot, "frame%05d.tga", (int)(lbl_803BE754));
         fn_80169670(shot);
     }
     lbl_803BFA44++;
@@ -1447,15 +1450,15 @@ int Class_8007B584::fn_80080304()
         if (fn_80078834_inline(pad, 1) || fn_80078834_inline(pad, 5) || fn_80078834_inline(pad, 2) ||
             fn_80078834_inline(pad, 0)) {
             static Struct_802CF974 next;
-            if (!unk344) {
-                next.unk208[0] = 0;
-            } else {
+            if (unk344) {
                 fn_80191BC0(next.unk208, unk344, 0x104);
-            }
-            if (!unk348) {
-                next.unk104[0] = 0;
             } else {
+                next.unk208[0] = 0;
+            }
+            if (unk348) {
                 fn_80191BC0(next.unk104, unk348, 0x104);
+            } else {
+                next.unk104[0] = 0;
             }
             req->unk10 = (int)&next;
         }
@@ -1510,16 +1513,16 @@ int Class_8007B584::fn_80080304()
     if (unk360 && !unk28) {
         lbl_803BFCC8->fn_800985BC();
         switch (lbl_803BFDC8) {
+        case 0:
+            unk360 = 0;
+            lbl_803BFCC8->fn_8009971C();
+            return 0;
         case 1:
             unk360 = 0;
             lbl_803BFCC8->fn_8009971C();
             unk35C = 1;
             lbl_803BEE8C->fn_800E5B04();
             fn_80143778();
-            return 0;
-        case 0:
-            unk360 = 0;
-            lbl_803BFCC8->fn_8009971C();
             return 0;
         case 2: {
             unk360 = 0;
@@ -1542,7 +1545,13 @@ int Class_8007B584::fn_80080304()
     if (fn_80078834_inline(pad, 8)) {
         lbl_803BEE8C->fn_800E3C30();
     }
-    if (!unk134) {
+    if (unk134) {
+        if (fn_80078834_inline(pad, 0)) {
+        static Struct_802CF974 end;
+        fn_80191BC0(end.unk104, "end-of-cut-scene", 0x104);
+        req->unk10 = (int)&end;
+    }
+    } else {
         if (unk28) {
             for (int i = 0; i < 4; i++) {
                 if (fn_80078834_inline(fn_801967A8(i), 7)) {
@@ -1555,10 +1564,6 @@ int Class_8007B584::fn_80080304()
             }
             fn_801437F8();
         }
-    } else if (fn_80078834_inline(pad, 0)) {
-        static Struct_802CF974 end;
-        fn_80191BC0(end.unk104, "end-of-cut-scene", 0x104);
-        req->unk10 = (int)&end;
     }
     if (req->unk4) {
         req->unk4 = 0;
@@ -1695,13 +1700,15 @@ int Class_8007B584::fn_80080304()
     }
     lbl_803C020C->scheduler = fn_80084FBC();
     Class_800F5AE0* cam = (Class_800F5AE0*)sim->cameraStack->fn_800F681C();
-    Vec pos;
     Quat rot;
-    if (!cam) {
-        pos = Vec(0.0f, 0.0f, 0.0f);
-        rot = Quat(0.0f, 0.0f, 0.0f, 1.0f);
-    } else {
+    Vec pos;
+    if (cam) {
         cam->fn_800F5BF8(pos, rot);
+    } else {
+        pos.unk0 = 0.0f;
+        pos.unk4 = 0.0f;
+        pos.unk8 = 0.0f;
+        rot = Quat(0.0f, 0.0f, 0.0f, 1.0f);
     }
     fn_80152498(pos, rot, Vec(0.0f, 0.0f, 0.0f));
     bool rumble = 0.0f < lbl_802D0F00.unk8;
@@ -1802,7 +1809,7 @@ int Class_8007B584::fn_80080304()
     int i = fn_801941C0(65);
     static Struct_802CF974 cycle;
     fn_80191BC0(cycle.unk208, "", 0x104);
-    if (!levels[i]) {
+    if (!(*(levels + i))) {
         cycle.unk104[0] = 0;
     } else {
         fn_80191BC0(cycle.unk104, levels[i], 0x104);
@@ -1859,17 +1866,17 @@ void fn_80081C6C()  // the disc error messages
     switch (s) {
     case 0:
         return;
-    case 1:
-        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
-                    "Jack: The Shadow of Aku.");
-        lbl_803BE734 = fn_80192DE8()->unk0;
-        return;
     case 2:
         fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         return;
     case 3:
         fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
+        return;
+    case 1:
+        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
+                    "Jack: The Shadow of Aku.");
+        lbl_803BE734 = fn_80192DE8()->unk0;
         return;
     case 4:
         fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction "
@@ -1890,17 +1897,17 @@ void fn_80081D70()  // the disc error messages
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     Class_800FBE84 cfg("disccovermsg");
     switch (fn_801976B0()) {
-    case 1:
-        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
-                    "Jack: The Shadow of Aku.");
-        lbl_803BE734 = fn_80192DE8()->unk0;
-        break;
     case 2:
         fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         break;
     case 3:
         fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
+        break;
+    case 1:
+        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
+                    "Jack: The Shadow of Aku.");
+        lbl_803BE734 = fn_80192DE8()->unk0;
         break;
     case 4:
         fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
@@ -2016,7 +2023,7 @@ void fn_80084C3C(float x, float y, float w, float h)
 
 int fn_80084C94(Class_8011127C* g)  // deletes a finished effect graph
 {
-    if (!(g->unk24 & 1)) {
+    if ((g->unk24 & 1) == 0) {
         return 0;
     }
     if (g) {

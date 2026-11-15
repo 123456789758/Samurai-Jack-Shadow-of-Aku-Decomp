@@ -20,7 +20,7 @@ static inline float fn_800FCCB4_inline(float x)  // reciprocal square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = -(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4);
+    e = (e * lbl_803BF2F4) * (-(e * e * x - lbl_803BF300));
     return e;
 }
 

@@ -9,6 +9,7 @@
 #include "elem/bent/memdebug.h"
 #include "elem/bent/circular.h"
 #include "elem/bent/unk_80190F58.h"
+#include "elem/bent/gamecube/disk.h"
 
 struct DVDFileInfo;
 typedef void (*DVDCallback)(long result, DVDFileInfo* fileInfo);
@@ -30,12 +31,6 @@ extern "C" long DVDGetDriveStatus(void);
 // elem/mud/gamecube/streaming-lowlevel.cpp); this file's own copies are at its end.
 extern "C" int fn_8013C274(int x, int align);
 extern "C" int fn_80153668(int x, int align);
-
-// Completion callback; gets the result (a file descriptor, a length or the bytes read)
-class Class_80196DB4_Callback {
-public:
-    virtual void fn(int result);
-};
 
 class Class_80196DB4_Request : public Class_80182020 {
 public:
@@ -86,7 +81,7 @@ void fn_801974F0(const char* path, Class_80196DB4_Callback* cb)
 {
     long entry = DVDConvertPathToEntrynum(path);
     if (entry == -1) {
-        cb->fn(-1);
+        cb->fn_8013B0B0(-1);
         return;
     }
     for (int fd = 0; fd <= 3; fd++) {
@@ -99,7 +94,7 @@ void fn_801974F0(const char* path, Class_80196DB4_Callback* cb)
             f->unk44 = -1;
             f->unk48 = 0;
             f->unk54 = 0;
-            cb->fn(fd);
+            cb->fn_8013B0B0(fd);
             return;
         }
     }
@@ -111,7 +106,7 @@ void fn_801975C0(int fd, Class_80196DB4_Callback* cb)
 #line 123
     ELEM_ASSERT(s_fileInfos[fd].open);
     Struct_8038B25C* f = &s_fileInfos[fd];
-    cb->fn(f->unk0.length);
+    cb->fn_8013B0B0(f->unk0.length);
 }
 
 static inline Struct_8038B25C* fn_80196DB4_inline(int fd)
@@ -166,7 +161,7 @@ void fn_80196F34(int fd, Class_80196DB4_Callback* cb)
         fn_801969F4("DVDClose failed");
     }
     s_fileInfos[fd].open = 0;
-    cb->fn(0);
+    cb->fn_8013B0B0(0);
 }
 
 // The memcpy goes through void pointers: called with two char pointers, ProDG would emit it like
@@ -238,7 +233,7 @@ void Class_801974A4::fn_801916B8()
                 Class_80196DB4_Callback* cb = r->unk1C;
                 int result = r->unk18;
                 fn_801821CC(&lbl_803C0408, r);
-                cb->fn(result);
+                cb->fn_8013B0B0(result);
             }
         }
     }

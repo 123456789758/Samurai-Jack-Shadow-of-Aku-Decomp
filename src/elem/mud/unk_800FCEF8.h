@@ -46,7 +46,4 @@ public:
 };
 
 // What a node's fn_801109DC returns: a node that follows a transform and is one
-class Class_801109DC : public Class_800FD498, public Class_800FD1E0 {
-};
-
 #endif

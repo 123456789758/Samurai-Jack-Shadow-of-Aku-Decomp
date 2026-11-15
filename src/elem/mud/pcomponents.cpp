@@ -33,8 +33,8 @@ void fn_80120270(Struct_80130518* b, Struct_80130518* e, const Mat& m);
 static inline Mat fn_80120A78_sub(const Mat& a, const Mat& b)
 {
     Mat r = a;
-    for (int i = 0; i < 16; i++) {
-        (&r.unk0[0][0])[i] -= (&b.unk0[0][0])[i];
+    for (int i = 0; 16 > i; i++) {
+        (&(*(r.unk0 + 0))[0])[i] -= (&b.unk0[0][0])[i];
     }
     return r;
 }
@@ -42,8 +42,8 @@ static inline Mat fn_80120A78_sub(const Mat& a, const Mat& b)
 static inline Mat fn_80120A78_add(const Mat& a, const Mat& b)
 {
     Mat r = a;
-    for (int i = 0; i < 16; i++) {
-        (&r.unk0[0][0])[i] += (&b.unk0[0][0])[i];
+    for (int i = 0; 16 > i; i++) {
+        (&(*(r.unk0 + 0))[0])[i] += (&b.unk0[0][0])[i];
     }
     return r;
 }
@@ -51,9 +51,9 @@ static inline Mat fn_80120A78_add(const Mat& a, const Mat& b)
 static inline Mat fn_80120A78_mul(const Mat& a, float s)
 {
     Mat r;
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            r.unk0[i][j] = a.unk0[i][j] * s;
+    for (int i = 0; 4 > i; i++) {
+        for (unsigned int j = 0; j < 4; j++) {
+            (*(r.unk0 + i))[j] = a.unk0[i][j] * s;
         }
     }
     return r;
@@ -67,7 +67,10 @@ struct Struct_80125F18 {
 // What the sinks kill: the particles older than an age
 struct Struct_801245DC {
     float unk0;
-    bool operator()(const Struct_80130518& p) const { return unk0 < p.unk20; }
+    bool operator()(const Struct_80130518& p) const { if (p.unk20 <= unk0) {
+        return 0;
+    }
+    return 1; }
 };
 
 // ... in a sphere
@@ -78,8 +81,7 @@ struct Struct_8012471C {
     bool operator()(const Struct_80130518& p) const
     {
         bool in = false;
-        if (unk0 < p.unk20 && (p.unk0.unk8 - unk8.unk8) * (p.unk0.unk8 - unk8.unk8) +
-                                      (p.unk0.unk0 - unk8.unk0) * (p.unk0.unk0 - unk8.unk0) +
+        if (p.unk20 > unk0 && ((p.unk0.unk0 - unk8.unk0) * (p.unk0.unk0 - unk8.unk0)) + ((p.unk0.unk8 - unk8.unk8) * (p.unk0.unk8 - unk8.unk8)) +
                                       (p.unk0.unk4 - unk8.unk4) * (p.unk0.unk4 - unk8.unk4) <=
                                   unk4) {
             in = true;
@@ -107,7 +109,7 @@ static void fn_80120838(const Vec& dir, Mat& m)
 {
     // NON-MATCHING: first draft
     Vec z = dir;
-    float l = z.unk8 * z.unk8 + z.unk0 * z.unk0 + z.unk4 * z.unk4;
+    float l = (z.unk0 * z.unk0) + (z.unk8 * z.unk8) + z.unk4 * z.unk4;
     if (l != 0.0f) {
         float s = fn_80194800_inline(l) * 1.0f;
         z.unk8 *= s;
@@ -115,14 +117,16 @@ static void fn_80120838(const Vec& dir, Mat& m)
         z.unk4 *= s;
     }
     Vec x = fn_80194800(z);
-    l = x.unk8 * x.unk8 + x.unk0 * x.unk0 + x.unk4 * x.unk4;
+    l = (x.unk0 * x.unk0) + (x.unk8 * x.unk8) + x.unk4 * x.unk4;
     Vec xn;
-    if (l == 0.0f) {
-        xn = x;
-    } else {
+    if (l != 0.0f) {
         float s = fn_80194800_inline(l);
-        xn = Vec(x.unk0 * s, x.unk4 * s, x.unk8 * s);
+        xn.fn_80194800_inline4(x.unk0 * s, x.unk4 * s, x.unk8 * s);
+    } else {
+        xn = x;
     }
+    m.unk0[3][2] = 0.0f;
+    m.unk0[3][3] = 1.0f;
     m.unk0[0][0] = xn.unk0;
     m.unk0[0][1] = xn.unk4;
     m.unk0[0][3] = 0.0f;
@@ -137,8 +141,6 @@ static void fn_80120838(const Vec& dir, Mat& m)
     m.unk0[2][3] = 0.0f;
     m.unk0[3][0] = 0.0f;
     m.unk0[3][1] = 0.0f;
-    m.unk0[3][2] = 0.0f;
-    m.unk0[3][3] = 1.0f;
 }
 
 void Class_80124E80::fn_v03(void* h, void* ps)
@@ -182,7 +184,7 @@ void Class_80124E80::fn_v03(void* h, void* ps)
         float age = f * (t - t0) + t0;
         for (int k = 0; k < 3; k++) {
             (&v.unk0)[k] = (&unkEC.unk0)[k] + fn_8019412C(-(&unkF8.unk0)[k], (&unkF8.unk0)[k]);
-            (&p.unk0)[k] = (&pos.unk0)[k] + fn_8019412C(-(&unkE0.unk0)[k], (&unkE0.unk0)[k]) - (&v.unk0)[k] * age;
+            (&p.unk0)[k] = fn_8019412C(-(&unkE0.unk0)[k], (&unkE0.unk0)[k]) + (&pos.unk0)[k] - (&v.unk0)[k] * age;
         }
         q.unk0 = p;
         q.unk10 = v;
@@ -198,7 +200,7 @@ void Class_80124E80::fn_v03(void* h, void* ps)
         Vec p0;
         fn_80195C18(prev, pos, p0);
         float k = unk110 / dt;
-        for (int i = 0; i < count; i++) {
+        for (unsigned int i = 0; i < count; i++) {
             b[i].unk10.unk0 += (p1.unk0 - p0.unk0) * k;
             b[i].unk10.unk4 += (p1.unk4 - p0.unk4) * k;
             b[i].unk10.unk8 += (p1.unk8 - p0.unk8) * k;
@@ -225,8 +227,7 @@ void Class_8012518C::fn_v03(void* h, void* ps)
     const Vec& pos = fn_80120394();
     Class_8011FDF4** t = unkF0;
     int nt = unkF4;
-    int segs = (int)floor(fn_8019412C(unkC0.unk0, unkC0.unk4) + 0.5);
-    fn_80121594(0.0f, r, &budget, pos, t, nt, segs);
+    fn_80121594(0.0f, r, &budget, pos, t, nt, (int)((int)floor(fn_8019412C(unkC0.unk0, unkC0.unk4) + 0.5)));
     Struct_80130518* end = r->unkC;
     int made = unkA4 - budget;
     Mat m;
@@ -262,12 +263,9 @@ bool Class_8012518C::fn_80121594(float carry, Class_80131D94* r, int* budget, co
         float f = fn_8019412C(unkE0.unk0, unkE0.unk4);
         s = (int)floor(f * segments + 0.5);
         sum = Vec(from.unk0 + (sum.unk0 - from.unk0) * f, from.unk4 + (sum.unk4 - from.unk4) * f,
-                  from.unk8 + (sum.unk8 - from.unk8) * f);
+                  from.unk8 + f * (sum.unk8 - from.unk8));
     }
-    if (s < 1) {
-        Vec d(sum.unk0 - from.unk0, sum.unk4 - from.unk4, sum.unk8 - from.unk8);
-        fn_80122240(r, budget, from, d, sum, d, &c);
-    } else {
+    if (s >= 1) {
         Vec p0 = from;
         Vec p1 = fn_80121F50(0, s, from, sum);
         Vec tin(p1.unk0 - p0.unk0, p1.unk4 - p0.unk4, p1.unk8 - p0.unk8);
@@ -296,17 +294,20 @@ bool Class_8012518C::fn_80121594(float carry, Class_80131D94* r, int* budget, co
                 (tout.unk8 + d.unk8) * 0.5f);
         tout = Vec(tout.unk0 + (avg.unk0 - tout.unk0) * k, tout.unk4 + (avg.unk4 - tout.unk4) * k,
                    tout.unk8 + (avg.unk8 - tout.unk8) * k);
-        Vec tn(d.unk0 + (avg.unk0 - d.unk0) * k, d.unk4 + (avg.unk4 - d.unk4) * k,
+        Vec tn(d.unk0 + (avg.unk0 - d.unk0) * k, d.unk4 + k * (avg.unk4 - d.unk4),
                d.unk8 + (avg.unk8 - d.unk8) * k);
         if (!fn_80122240(r, budget, p0, tin, p1, tout, &c)) {
             return false;
         }
         fn_80122240(r, budget, p1, tn, sum, d, &c);
+    } else {
+        Vec d(sum.unk0 - from.unk0, sum.unk4 - from.unk4, sum.unk8 - from.unk8);
+        fn_80122240(r, budget, from, d, sum, d, &c);
     }
     if (split && *budget > 0) {
         Struct_80125F18 rng;
         std::random_shuffle(targets, targets + n, rng);
-        int k = (int)floor(fn_8019412C(unkE8.unk0, unkE8.unk4) + 0.5);
+        int k = (int)floor(fn_8019412C(unkE8.unk0, unkE8.unk4) + 0.5f);
         if (k > n) {
             k = n;
         }
@@ -335,18 +336,21 @@ Vec Class_8012518C::fn_80121F50(int i, int n, const Vec& a, const Vec& b)
     float ang = fn_8019412C(0.0f, 6.2831855f);
     float l = d.unk8 * d.unk8 + d.unk0 * d.unk0 + d.unk4 * d.unk4;
     Quat q;
-    if (fabs(l * ang) >= 1.17549435e-38f) {
-        float s = sinf(ang * 0.5f) * fn_80194800_inline(l);
-        q = Quat(d.unk0 * s, d.unk4 * s, d.unk8 * s, cosf(ang * 0.5f));
+    if (fabs(l * ang) < 1.17549435e-38f) {
+        q.unk0 = 0.0f;
+        q.unk4 = 0.0f;
+        q.unk8 = 0.0f;
+        q.unkC = 1.0f;
     } else {
-        q = Quat(0.0f, 0.0f, 0.0f, 1.0f);
+        float s = sinf(ang * 0.5f) * fn_80194800_inline(l);
+        q = Quat(s * d.unk0, d.unk4 * s, d.unk8 * s, cosf(ang * 0.5f));
     }
     Vec o = fn_80194800(d);
     q.fn_8018E92C(o, o);
     float rr = fn_8019412C(unkC8.unk0, unkC8.unk4);
-    l = o.unk8 * o.unk8 + o.unk0 * o.unk0 + o.unk4 * o.unk4;
+    l = (o.unk0 * o.unk0) + (o.unk8 * o.unk8) + o.unk4 * o.unk4;
     if (l != 0.0f) {
-        float s = rr * fn_80194800_inline(l);
+        float s = fn_80194800_inline(l) * rr;
         o.unk8 *= s;
         o.unk0 *= s;
         o.unk4 *= s;
@@ -362,7 +366,7 @@ bool Class_8012518C::fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, 
     float dz = p1.unk8 - p0.unk8;
     float dx = p1.unk0 - p0.unk0;
     float dy = p1.unk4 - p0.unk4;
-    float len = fn_80194800_inline6(dz * dz + dx * dx + dy * dy);
+    float len = fn_80194800_inline6((dx * dx) + (dz * dz) + dy * dy);
     if (len == 0.0f) {
         return true;
     }
@@ -386,8 +390,7 @@ bool Class_8012518C::fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, 
             Vec v(unkA8.unk0 + fn_8019412C(-unkB4.unk0, unkB4.unk0),
                   unkA8.unk4 + fn_8019412C(-unkB4.unk4, unkB4.unk4),
                   unkA8.unk8 + fn_8019412C(-unkB4.unk8, unkB4.unk8));
-            p->unk0.unk0 = (-dx + -dx + t0.unk0 + t1.unk0) * u3 +
-                           (dx * 3.0f - (t0.unk0 + t0.unk0) - t1.unk0) * u2 + t0.unk0 * u + p0.unk0;
+            p->unk0.unk0 = ((dx * 3.0f - (t0.unk0 + t0.unk0) - t1.unk0) * u2) + ((t1.unk0 + (-dx + -dx + t0.unk0)) * u3) + t0.unk0 * u + p0.unk0;
             p->unk0.unk4 = (-dy + -dy + t0.unk4 + t1.unk4) * u3 +
                            (dy * 3.0f - (t0.unk4 + t0.unk4) - t1.unk4) * u2 + t0.unk4 * u + p0.unk4;
             p->unk0.unk8 = (-dz + -dz + t0.unk8 + t1.unk8) * u3 +
@@ -426,13 +429,20 @@ void Class_801253DC::fn_v02(void* h, void* ps)
     Mat m;
     PSMTX44Concat(fn_801204C4().unk0, psys->fn_801204C8().unk0, m.unk0);
     Vec dir(m.unk0[2][0], m.unk0[2][1], m.unk0[2][2]);
-    if (unkA0 > 0.0f) {
+    if (unkA0 <= 0.0f) {
+        float s = dt * unk98;
+        do {
+            p->unk10.unk0 += dir.unk0 * s;
+            p->unk10.unk4 += dir.unk4 * s;
+            p->unk10.unk8 += dir.unk8 * s;
+            p++;
+        } while (p != e);
+    } else {
         float r2 = unkA0 * unkA0;
         Vec c;
         fn_80195C18(m, fn_80120394(), c);
         do {
-            float d2 = (p->unk0.unk8 - c.unk8) * (p->unk0.unk8 - c.unk8) +
-                       (p->unk0.unk0 - c.unk0) * (p->unk0.unk0 - c.unk0) +
+            float d2 = ((p->unk0.unk0 - c.unk0) * (p->unk0.unk0 - c.unk0)) + ((p->unk0.unk8 - c.unk8) * (p->unk0.unk8 - c.unk8)) +
                        (p->unk0.unk4 - c.unk4) * (p->unk0.unk4 - c.unk4);
             if (d2 <= r2) {
                 float s = fn_80194800_inline6(d2) / unkA0 * (unk9C - unk98) + unk98;
@@ -440,14 +450,6 @@ void Class_801253DC::fn_v02(void* h, void* ps)
                 p->unk10.unk4 += dir.unk4 * dt * s;
                 p->unk10.unk8 += dir.unk8 * dt * s;
             }
-            p++;
-        } while (p != e);
-    } else {
-        float s = unk98 * dt;
-        do {
-            p->unk10.unk0 += dir.unk0 * s;
-            p->unk10.unk4 += dir.unk4 * s;
-            p->unk10.unk8 += dir.unk8 * s;
             p++;
         } while (p != e);
     }
@@ -470,7 +472,18 @@ void Class_8012549C::fn_v02(void* h, void* ps)
     fn_80195C18(m, fn_80120394(), c);
     float rad = unk9C;
     float k = dt * unk98;
-    if (rad > 0.0f) {
+    if (rad <= 0.0f) {
+        do {
+            float dy = c.unk4 - p->unk0.unk4;
+            float dx = c.unk0 - p->unk0.unk0;
+            float dz = c.unk8 - p->unk0.unk8;
+            float f = k / ((dx * dx) + (dz * dz) + dy * dy + 0.001f);
+            p->unk10.unk0 += dx * f;
+            p->unk10.unk4 += dy * f;
+            p->unk10.unk8 += dz * f;
+            p++;
+        } while (p != e);
+    } else {
         do {
             float dy = c.unk4 - p->unk0.unk4;
             float dx = c.unk0 - p->unk0.unk0;
@@ -484,17 +497,6 @@ void Class_8012549C::fn_v02(void* h, void* ps)
             }
             p++;
         } while (p != e);
-    } else {
-        do {
-            float dy = c.unk4 - p->unk0.unk4;
-            float dx = c.unk0 - p->unk0.unk0;
-            float dz = c.unk8 - p->unk0.unk8;
-            float f = k / (dz * dz + dx * dx + dy * dy + 0.001f);
-            p->unk10.unk0 += dx * f;
-            p->unk10.unk4 += dy * f;
-            p->unk10.unk8 += dz * f;
-            p++;
-        } while (p != e);
     }
 }
 
@@ -503,7 +505,7 @@ Class_80125544::Class_80125544(float bounce, float friction, const Struct_80122B
 {
     // NON-MATCHING: first draft
     Mat m;
-    fn_80120838(pl.unk0, m);
+    fn_80120838(Vec(pl.unk0), m);
     Vec t(pl.unk0.unk0 * -pl.unk10, pl.unk0.unk4 * -pl.unk10, pl.unk0.unk8 * -pl.unk10);
     m.unk0[3][0] = t.unk0;
     m.unk0[3][1] = t.unk4;
@@ -531,15 +533,15 @@ void Class_80125544::fn_v02(void* h, void* ps)
     do {
         float vd = n.unk8 * p->unk10.unk8 + (n.unk0 * p->unk10.unk0 + n.unk4 * p->unk10.unk4);
         if (vd < 0.0f) {
-            if (n.unk8 * (p->unk0.unk8 + p->unk10.unk8 * dt) + n.unk0 * (p->unk0.unk0 + p->unk10.unk0 * dt) +
+            if ((n.unk0 * (p->unk0.unk0 + p->unk10.unk0 * dt)) + (n.unk8 * (p->unk0.unk8 + p->unk10.unk8 * dt)) +
                     n.unk4 * (p->unk0.unk4 + p->unk10.unk4 * dt) +
                     -(n.unk8 * c.unk8 + n.unk0 * c.unk0 + n.unk4 * c.unk4) <=
                 0.0f) {
                 float vx = n.unk0 * vd;
                 float vz = n.unk8 * vd;
-                float vy = n.unk4 * vd;
+                float vy = vd * n.unk4;
                 p->unk10.unk0 = (p->unk10.unk0 - vx) * unk9C + -vx * unk98;
-                p->unk10.unk4 = (p->unk10.unk4 - vy) * unk9C + -vy * unk98;
+                p->unk10.unk4 = unk9C * (p->unk10.unk4 - vy) + -vy * unk98;
                 p->unk10.unk8 = (p->unk10.unk8 - vz) * unk9C + -vz * unk98;
             }
         }
@@ -567,14 +569,14 @@ void Class_80125650::fn_v02(void* h, void* ps)
         float dx = (p->unk0.unk0 + p->unk10.unk0 * dt) - c.unk0;
         float dy = (p->unk0.unk4 + p->unk10.unk4 * dt) - c.unk4;
         float dz = (p->unk0.unk8 + p->unk10.unk8 * dt) - c.unk8;
-        float vd = dz * p->unk10.unk8 + dx * p->unk10.unk0 + dy * p->unk10.unk4;
+        float vd = (dx * p->unk10.unk0) + (dz * p->unk10.unk8) + dy * p->unk10.unk4;
         float d2;
         if (vd < 0.0f && (d2 = dz * dz + dx * dx + dy * dy) <= rad * rad) {
             float f = vd / d2;
             float a = unkA0;
             float bo = unk9C;
-            p->unk10.unk0 = (p->unk10.unk0 - dx * f) * a + -(dx * f) * bo;
-            p->unk10.unk4 = (p->unk10.unk4 - dy * f) * a + -(dy * f) * bo;
+            p->unk10.unk0 = (-(dx * f) * bo) + ((p->unk10.unk0 - dx * f) * a);
+            p->unk10.unk4 = a * (p->unk10.unk4 - dy * f) + -(dy * f) * bo;
             p->unk10.unk8 = (p->unk10.unk8 - dz * f) * a + -(dz * f) * bo;
         }
         p++;
@@ -588,7 +590,7 @@ void Class_80125790::fn_v02(void* h, void* ps)
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
     Struct_80130518* p = r->unk8;
-    if (p >= e) {
+    if (e <= p) {
         return;
     }
     Mat m;
@@ -607,13 +609,13 @@ void Class_80125790::fn_v02(void* h, void* ps)
     }
     do {
         Vec d(p->unk0.unk0 - c.unk0, p->unk0.unk4 - c.unk4, p->unk0.unk8 - c.unk8);
-        float a = axis.unk8 * d.unk8 + axis.unk0 * d.unk0 + axis.unk4 * d.unk4;
+        float a = (d.unk0 * axis.unk0) + (axis.unk8 * d.unk8) + axis.unk4 * d.unk4;
         Vec rad(d.unk0 - axis.unk0 * a, d.unk4 - axis.unk4 * a, d.unk8 - axis.unk8 * a);
         float l2 = rad.unk8 * rad.unk8 + rad.unk0 * rad.unk0 + rad.unk4 * rad.unk4;
         if (1e-06f < l2 && l2 <= r2) {
             Vec t(axis.unk4 * rad.unk8 - axis.unk8 * rad.unk4, axis.unk8 * rad.unk0 - axis.unk0 * rad.unk8,
                   axis.unk0 * rad.unk4 - axis.unk4 * rad.unk0);
-            float w = (p->unk10.unk8 * t.unk8 + (p->unk10.unk0 * t.unk0 + p->unk10.unk4 * t.unk4)) / l2;
+            float w = (p->unk10.unk8 * t.unk8 + (p->unk10.unk0 * t.unk0 + t.unk4 * p->unk10.unk4)) / l2;
             Vec vr(p->unk10.unk0 - t.unk0 * w, p->unk10.unk4 - t.unk4 * w, p->unk10.unk8 - t.unk8 * w);
             d.unk0 += vr.unk0 * dt;
             d.unk8 += vr.unk8 * dt;
@@ -622,7 +624,9 @@ void Class_80125790::fn_v02(void* h, void* ps)
             fn_801948A8(rot, axis, w * dt);
             Vec o;
             fn_80195E54(rot, d, o);
-            d = o;
+            d.unk0 = o.unk0;
+            d.unk4 = o.unk4;
+            d.unk8 = o.unk8;
             fn_80195E54(rot, p->unk10, o);
             p->unk10 = o;
             p->unk0.unk0 = (c.unk0 + d.unk0) - p->unk10.unk0 * dt;
@@ -809,7 +813,7 @@ Class_801253DC::Class_801253DC(const Vec& a) : unkA0(0.0f)
     Mat m;
     fn_80120838(a, m);
     fn_8012039C(m);
-    float l = fn_80194800_inline6(a.unk8 * a.unk8 + a.unk0 * a.unk0 + a.unk4 * a.unk4);
+    float l = fn_80194800_inline6((a.unk0 * a.unk0) + (a.unk8 * a.unk8) + a.unk4 * a.unk4);
     unk98 = l;
     unk9C = l;
 }

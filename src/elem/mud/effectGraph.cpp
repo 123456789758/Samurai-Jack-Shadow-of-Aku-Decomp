@@ -4,6 +4,7 @@
 // All names are placeholders (see CLAUDE.md).
 #include <new>
 #include "elem/mud/effectGraph.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/sim.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
@@ -29,9 +30,6 @@ public:
     char unk0[0x18];
 };
 
-int fn_8011BB8C(Class_801109DC* x);
-void fn_8011BBA8(Class_801109DC* x, const Mat& m);
-void fn_80117044(Class_801109DC* x, Struct_800FDADC* bone);
 
 static inline void fn_80156C58_inline(Class_801960B8_Child* c, Class_801960B8* list)  // attaches it
 {
@@ -47,8 +45,8 @@ static inline void fn_80156C58_inline(Class_801960B8_Child* c, Class_801960B8* l
         c->unk4 = list->unk0;
         list->unk0 = c;
     } else {
-        c->unk4 = 0;
         c->unk0 = 0;
+        c->unk4 = 0;
     }
 }
 
@@ -104,7 +102,7 @@ void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
     // NON-MATCHING: first draft (small enough to be inlined into fn_801574F0 here; the original
     // calls it)
     bool same = false;
-    if (cells.unk8 - cells.unk0 == unk58.unk8 - unk58.unk0) {
+    if (unk58.unk8 - unk58.unk0 == cells.unk8 - cells.unk0) {
         const unsigned short* a = cells.unk0;
         const unsigned short* b = unk58.unk0;
         for (; a != cells.unk8; a++, b++) {
@@ -127,26 +125,25 @@ void Class_80156C58::fn_801571D4()
     int n = fn_80111360();
     for (int i = 0; i < n; i++) {
         Class_80110DEC* node = fn_80111374(i);
-        Class_801109DC* x = node->fn_801109DC();
-        if (!x) {
-            Class_80110DEC* c = (Class_80110DEC*)node->fn_801109FC();
-            if (c) {
-#line 180
-                if (unk70 && fn_801967E8("!controlNode", "Multiple effectControls found", __FILE__, __LINE__) == 1) {
-                    OSPanic(__FILE__, __LINE__, "");
-                }
-                unk70 = c;
-            }
-        } else {
-            if (fn_8011BB8C(x)) {
+        Class_8011BA24* x = node->fn_801109DC();
+        if (x) {
+            if (x->fn_8011BB8C()) {
                 Struct_80156C58 e;
                 e.unk0 = x;
                 e.unk4 = 0;
                 unkC4.push_back(e);
-                fn_8011BBA8(x, lbl_8038AE7C);
+                x->fn_8011BBA8(lbl_8038AE7C);
             }
             if (!x->unk1C) {
                 x->fn_800FD5A0(&unk74);
+            }
+        } else {
+            Class_80110DEC* c = (Class_80110DEC*)node->fn_801109FC();
+            if (c) {
+                // the assert's condition text names the field (an ELEM_ASSERT_MSG on one line)
+#line 180
+                if (unk70 && fn_801967E8("!controlNode", "Multiple effectControls found", __FILE__, __LINE__) == 1) OSPanic(__FILE__, __LINE__, "");
+                unk70 = c;
             }
         }
     }
@@ -177,7 +174,7 @@ void Class_80156C58::fn_801574F0()
         b.unk6C = 0;
         b.unk70 = 0;
         p->fn_800FDADC(e->unk4, &b);
-        fn_80117044(e->unk0, &b);
+        e->unk0->fn_80117044(&b);
     }
     if (unk70) {
         float v[10];
@@ -219,8 +216,7 @@ void* Class_80156C58::fn_80110CDC()
 
 void Class_80156C58::fn_801916B8()
 {
-    // NON-MATCHING: first draft
-    if (!(unk24 & 1)) {
+    if ((unk24 & 1) == 0) {
         if ((unk24 & 4) && !unk68.unk0) {
             fn_8010FBC0(4);
             fn_80157B88(0);
@@ -232,16 +228,15 @@ void Class_80156C58::fn_801916B8()
 
 void Class_80156C58::fn_80157B88(int now)
 {
-    if (!unk70 || now) {
-        fn_801115E0(1);
-    } else {
+    if (unk70 && !now) {
         unk70->fn_80111008(1, 1.0f);
+    } else {
+        fn_801115E0(1);
     }
 }
 
 void Class_80156C58::fn_80157BDC(Class_800FDA70* parent)
 {
-    // NON-MATCHING: first draft
     fn_80156C58_inline(&unk68, &parent->unk0);
     fn_80157CE4();
     unkC0 = 0;
@@ -264,7 +259,6 @@ void Class_80156C58::fn_80157C9C(const char* bone)
 
 void Class_80156C58::fn_80157CE4()
 {
-    // NON-MATCHING: first draft
     if (unk68.unk0) {
         for (Struct_80156C58* e = unkC4.begin(); e != unkC4.end(); e++) {
             e->unk4 = ((Class_800FDA70*)unk68.unk0)->fn_800FDAD4(e->unk0->fn_80110E50());

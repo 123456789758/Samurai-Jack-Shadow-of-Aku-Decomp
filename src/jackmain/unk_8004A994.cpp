@@ -4,6 +4,7 @@
 // update (and the pause while "suspendCritterAI" or the game says so), and the spawn-in effect.
 // All names are placeholders (see CLAUDE.md).
 #include <new>
+#include "elem/unk_8008D2AC.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -58,7 +59,6 @@ int lbl_803BFA44;
 // The factories by name
 std::map<std::string, Class_80044144_Make>& fn_8004AA10()
 {
-    // NON-MATCHING: first draft
     static std::map<std::string, Class_80044144_Make> m;
     return m;
 }
@@ -66,20 +66,17 @@ std::map<std::string, Class_80044144_Make>& fn_8004AA10()
 // The message handlers by name
 std::map<std::string, Class_80044144_Handle>& fn_8004AB18()
 {
-    // NON-MATCHING: first draft
     static std::map<std::string, Class_80044144_Handle> m;
     return m;
 }
 
 void fn_8004ABA4(const char* name, Class_80044144_Make make)
 {
-    // NON-MATCHING: first draft
     fn_8004AA10()[name] = make;
 }
 
 void fn_8004AD9C(const char* name, Class_80044144_Handle handle)
 {
-    // NON-MATCHING: first draft
     fn_8004AB18()[name] = handle;
 }
 
@@ -99,10 +96,10 @@ void Class_80044144::fn_8004AF94(const char* script)
         do {
             const char* semi = strchr(p, ';');
             if (!semi) {
-                if (!p) {
-                    buf[0] = 0;
-                } else {
+                if (p) {
                     fn_80191BC0(buf, p, 0x104);
+                } else {
+                    buf[0] = 0;
                 }
             } else {
                 unsigned long n = 0x104;
@@ -148,25 +145,21 @@ void Class_80044144::fn_8004AF94(const char* script)
 
 void Class_80044144::fn_8004E160(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     unkAC = flags | 0x1000;
 }
 
 void fn_8004E16C(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     lbl_803BE43C |= flags;
 }
 
 void fn_8004E17C(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     lbl_803BE43C &= ~flags;
 }
 
 int Class_80044144::fn_8004E18C()
 {
-    // NON-MATCHING: first draft
     if ((unkAC & ~lbl_803BE43C) != unkAC) {
         return 1;
     }
@@ -175,14 +168,12 @@ int Class_80044144::fn_8004E18C()
 
 int Class_80044144::fn_8004E1AC()
 {
-    // NON-MATCHING: first draft
     return unkA0;
 }
 
 // Ignores all messages
 void Class_80044144::fn_8004E1B4()
 {
-    // NON-MATCHING: first draft
     unk90.clear();
     unk90.push_back(-1);
 }
@@ -190,14 +181,12 @@ void Class_80044144::fn_8004E1B4()
 // Takes all messages
 void Class_80044144::fn_8004E318()
 {
-    // NON-MATCHING: first draft
     unk90.clear();
 }
 
 // Takes a message again
 void Class_80044144::fn_8004E324(int type)
 {
-    // NON-MATCHING: first draft
     for (int* p = unk90.begin(); p != unk90.end(); p++) {
         if (*p == type) {
             unk90.erase(p);
@@ -209,10 +198,8 @@ void Class_80044144::fn_8004E324(int type)
 // Ignores a message
 void Class_80044144::fn_8004E3B0(int type)
 {
-    // NON-MATCHING: first draft
     int* p = unk90.begin();
-    unsigned long n = unk90.size();
-    for (unsigned long i = 0; i < n; i++) {
+    for (unsigned long i = 0; i < (unsigned long)(unk90.size()); i++) {
         if (*p++ == type) {
             return;
         }
@@ -222,19 +209,16 @@ void Class_80044144::fn_8004E3B0(int type)
 
 void Class_80044144::fn_8004E548(int* a)
 {
-    // NON-MATCHING: first draft
     unkA8 = a;
 }
 
 int* Class_80044144::fn_8004E550()
 {
-    // NON-MATCHING: first draft
     return unkA8;
 }
 
 void Class_80044144::fn_8004E558(Class_80184D48* task)
 {
-    // NON-MATCHING: first draft
     if (task) {
         ((Class_8000E4D0*)task)->unkC = this;
         fn_80185080(&unk84, task);
@@ -244,7 +228,6 @@ void Class_80044144::fn_8004E558(Class_80184D48* task)
 // Adds a behaviour task in a node of its own
 void Class_80044144::fn_8004E590(Class_80184D48* task)
 {
-    // NON-MATCHING: first draft
     if (task) {
         ((Class_8000E4D0*)task)->unkC = this;
         fn_801850C4(&unk84, task);
@@ -286,12 +269,14 @@ Class_80044144::~Class_80044144()
 void Class_80044144::fn_801916B8()
 {
     // NON-MATCHING: first draft
-    if (lbl_803BFA38.fn_80183234_inline() == 0) {
+    if (lbl_803BFA38.fn_80183234_inline() != 0) {
+        if (!(lbl_803BE43C & 0x1000)) {
+        lbl_803BE43C |= 0x1000;
+    }
+    } else {
         if (lbl_803BE43C & 0x1000) {
             lbl_803BE43C &= ~0x1000;
         }
-    } else if (!(lbl_803BE43C & 0x1000)) {
-        lbl_803BE43C |= 0x1000;
     }
     if (fn_8004E18C() && unkA4 == 0) {
         Class_8018525C lock(&unk84);
@@ -371,13 +356,12 @@ void Class_80044144::fn_8004BC68()
 {
     // NON-MATCHING: first draft
     Class_8004C17C* t = new Class_8004C17C;
-    char name[264];
-    name[0] = 0;
+    Class_8008D2AC<0x104> name;
     t->unk14 = 1.0f / 60.0f;
-    fn_8004E8B8(name, "characters/%s/fx/fx_birth", unk28->unk134->unk50);
+    fn_8004E8B8(name.unk0, "characters/%s/fx/fx_birth", unk28->unk134->unk50);
     t->unk18 = 1;
-    if (!fn_8000E418(name, 0)) {
-        fn_8004E8B8(name, "fx/spawn_effects/fx_spawn_vortex");
+    if (!fn_8000E418(name.unk0, 0)) {
+        fn_8004E8B8(name.unk0, "fx/spawn_effects/fx_spawn_vortex");
         if (unk28->unk25C && 2 < lbl_803BFA44 && unk28->unk134->unk1B4 == 0 && lbl_803BE440 == 0) {
             std::string s;
             s = "fx/sounds/fx_spawn_vortex_sfx";
@@ -391,7 +375,7 @@ void Class_80044144::fn_8004BC68()
     fn_8004E1B4();
     unk28->unk224 = 0.0f;
     unk28->unk260 = 1;
-    unk28->fn_80068728(name);
+    unk28->fn_80068728(name.unk0);
     unk28->fn_8006AEFC(0x38, 5);
     unk28->fn_8014A8FC(unk28->unk88 | 0x1000);
     fn_8004E558(t);
@@ -402,10 +386,7 @@ int Class_8004C17C::fn_801849B8()
     // NON-MATCHING: first draft
     Class_800683D4* c = unkC->unk28;
     unk10++;
-    if (c->unk25C == 0) {
-        c->unk224 = 1.0f;
-        c->fn_8006AD64(unkC->unk28->unk134->unk100);
-    } else {
+    if (c->unk25C != 0) {
         if (lbl_803BE440) {
             if (lbl_803BE440->fn_80144954()) {
                 lbl_803BE440->fn_80144AD0(c->unk7C);
@@ -423,13 +404,18 @@ int Class_8004C17C::fn_801849B8()
             c->unk224 = 1.0f;
             c->fn_8006AD64(unkC->unk28->unk134->unk100);
         }
+    } else {
+        c->unk224 = 1.0f;
+        c->fn_8006AD64(unkC->unk28->unk134->unk100);
     }
-    if (unk18 == 0) {
+    if (unk18 != 0) {
+        if (!unkC->fn_800063C4()) {
+        return 3;
+    }
+    } else {
         if (unk10 < 60) {
             return 3;
         }
-    } else if (!unkC->fn_800063C4()) {
-        return 3;
     }
     if (c->unk134->unk1B4 == 0) {
         unkC->unkAC = 0x1001;
@@ -477,15 +463,14 @@ Class_8004C17C::~Class_8004C17C()
     if (lbl_803BE440) {
         lbl_803BE440->fn_80144B5C();
         lbl_803BE440->fn_80144BEC();
-        lbl_803BE444 = 0;
         lbl_803BE440 = 0;
+        lbl_803BE444 = 0;
     }
     unkC->fn_8004E318();
 }
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);

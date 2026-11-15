@@ -9,12 +9,13 @@
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
 
-class Class_8006CAE0;  // a sound
-
-Class_8006CAE0* fn_8006CAE0(const char* name, int a);
-void fn_801451FC(Class_8006CAE0* sound, int a, int b, const Vec& pos);
-void fn_801537D8(float a, float b, float c);
 class Class_8013EA5C;
+struct Struct_801500D4_Data;  // a sound
+class Class_800F04A4;
+
+Struct_801500D4_Data* fn_8006CAE0(const char* name, Class_8013EA5C* a);  // a 'sdta' resource
+int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p);  // plays it
+void fn_801537D8(float a, float b, float c);
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
 
 static int fn_80109890(lua_State* L);
@@ -30,7 +31,7 @@ static int fn_80109890(lua_State* L)
 {
     const char* name = lua_tostring(L, 1);
     if (name) {
-        Class_8006CAE0* sound = fn_8006CAE0(name, 0);
+        Struct_801500D4_Data* sound = fn_8006CAE0(name, 0);
         if (sound) {
             fn_801451FC(sound, 0, 0, Vec(0.0f, 0.0f, 0.0f));
         }

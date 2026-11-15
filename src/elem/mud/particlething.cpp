@@ -89,7 +89,7 @@ static inline void fn_8011F1C0_inline(Class_80191558* t, int delay)
     int frame = mgr->unk0 + delay;
     t->unkC = frame;
     if (delay == 0) {
-        if (mgr->unk8 < 0) {
+        if (0 > mgr->unk8) {
             t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
         } else {
             t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
@@ -161,7 +161,7 @@ void Class_8011F1C0::fn_801916B8()
     }
     fn_8011FD20();
     float t = unk12C;
-    if (unk130 < t) {
+    if (t > unk130) {
         t = unk130;
     }
     int delay = (int)(t * 60.0f);
@@ -175,14 +175,14 @@ void Class_8011F1C0::fn_8011F664(float t)
 {
     // NON-MATCHING: first draft
     unk134 = t;
-    if (t < unk12C) {
+    if (unk12C > t) {
         unk12C = t;
     }
-    int delay = (int)(unk134 * 60.0f);
+    unsigned int delay = (int)(unk134 * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    if (!Class_80191558::unk0 || Class_80191558::unk8->unk0 + delay < (unsigned long)unkC) {
+    if (!Class_80191558::unk0 || (unsigned long)unkC > Class_80191558::unk8->unk0 + delay) {
         fn_8011F1C0_inline(this, delay);
     }
 }
@@ -191,14 +191,14 @@ void Class_8011F1C0::fn_8011F76C(float t)
 {
     // NON-MATCHING: first draft
     unk138 = t;
-    if (t < unk130) {
+    if (unk130 > t) {
         unk130 = t;
     }
-    int delay = (int)(unk138 * 60.0f);
+    unsigned int delay = (int)(unk138 * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    if (!Class_80191558::unk0 || Class_80191558::unk8->unk0 + delay < (unsigned long)unkC) {
+    if (!Class_80191558::unk0 || (unsigned long)unkC > Class_80191558::unk8->unk0 + delay) {
         fn_8011F1C0_inline(this, delay);
     }
 }

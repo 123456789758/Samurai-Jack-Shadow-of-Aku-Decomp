@@ -151,7 +151,8 @@ static s32 NGC_SoundInit(BinkSnd* snd, u32 frames, u32 rate, u32 div)
     bytes = (snd->freq * snd->bits) >> 3;
     P->chunk = ((bytes / 20) + 63) & ~63;
     P->bufsize = P->chunk * 16;
-    P->next = P->prime = P->chunk * 12;
+    P->prime = P->chunk * 12;
+    P->next = P->chunk * 12;
     P->lowwater = P->bufsize * 90 / 100;
 
     // Don't wait for more than the whole movie's sound
@@ -394,8 +395,7 @@ static s32 Ready(BinkSnd* snd)
 
     if (now - P->lasttime >= P->timeout)
         P->lasttime = now;
-    else
-    {
+    else {
         P->lasttime = now;
         if (pos < P->writepos)
             avail = pos + P->bufsize - P->writepos;
@@ -410,7 +410,7 @@ static s32 Ready(BinkSnd* snd)
         {
             if (avail < P->chunk)
                 return 0;
-            if (P->pending < P->prime)
+            if (P->prime > P->pending)
                 return 1;
             return 0;
         }
@@ -558,12 +558,12 @@ static s32 SetOnOff(BinkSnd* snd, s32 status)
     {
         if (snd->on == 0)
         {
-            P->status = 0;
             snd->on = 1;
             P->sendpos = 0;
             P->next = P->prime;
             P->pending = 0;
             P->writepos = 0;
+            P->status = 0;
             fn_801C1EB0(P, snd->bits, 1);
         }
     }

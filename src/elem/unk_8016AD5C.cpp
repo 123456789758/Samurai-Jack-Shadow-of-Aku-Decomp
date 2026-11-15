@@ -95,9 +95,9 @@ void fn_8016AD5C()
     lbl_803C0920 = 0;
     lbl_803C08E4 = 0xFFFFFFFF;
     lbl_803C0919 = 0xFF;
-    lbl_803C0914 = 0xFFFFFFFF;
     lbl_803C091C = 0xFFFFFFFF;
     lbl_803C0910 = 0xFFFFFFFF;
+    lbl_803C0914 = 0xFFFFFFFF;
     lbl_803C0905 = 0xFF;
     lbl_803C0906 = 0xFF;
     for (i = 0; i < 16; i++) {
@@ -271,10 +271,10 @@ void fn_8016B020(void* palette, void* skin)
         g = &s->unk8[i];
         g->unk0 = m[g->unk38];
         int c = i & 1;
-        if (blend) {
-            fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
-        } else {
+        if (!blend) {
             fn_8016BF74(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A);
+        } else {
+            fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
         }
         LCStoreData(g->unk34, lbl_803BE270[c * 2], sizes[c]);
     }
@@ -284,7 +284,7 @@ void fn_8016B020(void* palette, void* skin)
         unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1F) >> 5;
         LCLoadBlocks(lbl_803BE270[0], g->unk60, n);
         sizes[0] = n;
-        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1F) >> 5);
+        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, ((s->unkC->unk70 * 2 + 0x1F) / 32));
         for (; i < (unsigned int)(s->unk2 - 1); i++) {
             int b = (i + 1) & 1;
             g = &s->unkC[i];
@@ -331,7 +331,7 @@ void fn_8016B020(void* palette, void* skin)
         LCQueueWait(0);
         for (; i < (unsigned int)(s->unk4 - 1); i++) {
             int b = (i + 1) & 1;
-            Struct_8016B020_G3* next = &s->unk10[i + 1];
+            Struct_8016B020_G3* next = (s->unk10 + i + 1);
             n = next->unk42;
             LCLoadBlocks(lbl_803BE280[b][0], next->unk30, (n * 0xC + 0x1F) >> 5);
             LCLoadBlocks(lbl_803BE280[b][1], next->unk34, (n + 0xF) >> 4);
@@ -350,11 +350,11 @@ void fn_8016B020(void* palette, void* skin)
         g = &s->unk10[i];
         g->unk0 = m[g->unk40];
         int c = i & 1;
-        if (blend) {
+        if (!blend) {
+            fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
+        } else {
             fn_8016C300(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2],
                         &s->unk24);
-        } else {
-            fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
         }
         DCStoreRange(s->unk14, s->unk18 + 0x1F);
     }

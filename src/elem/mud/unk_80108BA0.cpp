@@ -14,13 +14,14 @@ ELEM_RESTYPE('lua!', 0, 4);
 lua_State* lbl_803C00A4;
 
 
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);  // finds a resource
+class Class_8013EA5C;
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
 void fn_8015A22C(lua_State* L);
 void fn_8015A394(lua_State* L);
 void fn_8010980C(lua_State* L);
 
 int fn_80108DB0(lua_State* L);
-static unsigned long* fn_80108F78(const char* name, int a);
+static unsigned long* fn_80108F78(const char* name, Class_8013EA5C* a);
 
 void fn_80108BE8()
 {
@@ -106,7 +107,7 @@ static int fn_80108F20(lua_State* L)
     return 0;
 }
 
-static unsigned long* fn_80108F78(const char* name, int a)
+static unsigned long* fn_80108F78(const char* name, Class_8013EA5C* a)
 {
     return (unsigned long*)fn_8013C9B0(name, 'lua!', a);
 }

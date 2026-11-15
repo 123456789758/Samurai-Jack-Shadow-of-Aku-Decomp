@@ -28,15 +28,15 @@ static inline void fn_801099C4_inline(Class_80191558* t, int delay)
     int frame = mgr->unk0 + delay;
     t->unkC = frame;
     if (delay == 0) {
-        if (mgr->unk8 < 0) {
-            t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
-        } else {
+        if (mgr->unk8 >= 0) {
             t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
+        } else {
+            t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
         }
-    } else if ((unsigned long)delay < 64) {
-        t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
-    } else {
+    } else if ((unsigned long)delay >= 64) {
         t->fn_80191558_inline4(&mgr->unk91C);
+    } else {
+        t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
     }
 }
 
@@ -61,10 +61,10 @@ int fn_801099C4(Class_80192DE8* mgr, int priority, const char* name)
     lua_pushstring(lbl_803C00A4, name);
     lua_gettable(L, LUA_GLOBALSINDEX);
     int type = lua_type(L, 1);
-    if (type == LUA_TNIL) {
-        lua_settop(L, -2);
-    } else {
+    if (type != LUA_TNIL) {
         fn_801099C4_inline2(L, mgr, priority);
+    } else {
+        lua_settop(L, -2);
     }
     return type != LUA_TNIL;
 }
@@ -90,7 +90,9 @@ void Class_80109D80::fn_801916B8()
     // NON-MATCHING: first draft (the creators are deferred here, not in the original)
     int status = lua_resume(unk18, unk1C);
     unk1C = 0;
-    if (status == 0) {
+    if (0 != status) {
+        delete this;
+    } else {
         if (lua_gettop(unk18) == 1 && lua_isnumber(unk18, 1)) {
             int delay = (int)lua_tonumber(unk18, 1);
             if (delay < 1) {
@@ -100,8 +102,6 @@ void Class_80109D80::fn_801916B8()
         } else {
             delete this;
         }
-    } else {
-        delete this;
     }
 }
 

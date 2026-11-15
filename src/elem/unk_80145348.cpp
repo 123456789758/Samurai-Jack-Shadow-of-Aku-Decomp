@@ -207,7 +207,7 @@ Class_80146ED8 lbl_803C0218;
 // takes the first one off a list
 static inline Struct_80145348* fn_80145348_inline(Class_80182020* list)
 {
-    Class_80182020* node = list->next;
+    Class_80182020* const node = list->next;
     if (node->empty()) {
         return 0;
     }
@@ -218,7 +218,7 @@ static inline Struct_80145348* fn_80145348_inline(Class_80182020* list)
 // whether x is in (lo, hi] on the ring
 static inline int fn_80145348_inline2(int lo, int hi, int x)
 {
-    int t = (lo < x) != (hi < x);
+    const int t = (lo < x) != (hi < x);
     if (hi < lo) {
         return !t;
     }
@@ -263,11 +263,10 @@ void fn_80145348()
         s.unk28 = t;
         if (s.unkC4) {
             Struct_80145348_Hdr* h = t->unk10C;
-            if (h->unk0 == s.unk4C && h->unk2 == s.unk50 && h->unk4 == s.unk54 &&
-                memcmp(&h->unk10, &s.unk58, sizeof(Struct_80145348_Fmt)) == 0) {
-                s.unkB4 = 1;
-            } else {
+            if (h->unk0 != s.unk4C || h->unk2 != s.unk50 || h->unk4 != s.unk54 || memcmp(&h->unk10, &s.unk58, sizeof(Struct_80145348_Fmt)) != 0) {
                 s.unkB4 = 0;
+            } else {
+                s.unkB4 = 1;
             }
         }
     }
@@ -291,10 +290,10 @@ void fn_801455AC()
     // NON-MATCHING: first draft
     Class_80146B78& s = lbl_8035C7E0;
     float db = s.unk0->fn_800F0518();
-    if (s.unkDC == 0.0f) {
-        db += -100.0f;
-    } else {
+    if (s.unkDC != 0.0f) {
         db = log10f(s.unkDC) * 20.0f + db;
+    } else {
+        db += -100.0f;
     }
     float x = s.unkF4 + db;
     float l = -100.0f;
@@ -360,10 +359,6 @@ void fn_80145848(int* a, int* b)
         *a = 0;
         *b = 0;
         break;
-    case 2:
-        *a = 1;
-        *b = 0;
-        break;
     case 3:
         while (!s.unk44.empty()) {
             if (static_cast<Struct_80145348*>(s.unk44.next)->unk11C == -1) {
@@ -372,16 +367,20 @@ void fn_80145848(int* a, int* b)
             s.unk8.fn_80182020_inline3(fn_80145348_inline(&s.unk44));
             s.unk1C--;
         }
-        s.unkD4 = 0;
         s.unkCC = 0;
         s.unkD0 = 0;
-        if (!fn_80152FB0()) {
-            *a = 0;
-            *b = 1;
-        } else {
+        s.unkD4 = 0;
+        if (fn_80152FB0()) {
             *a = 0;
             *b = 0;
+        } else {
+            *a = 0;
+            *b = 1;
         }
+        break;
+    case 2:
+        *a = 1;
+        *b = 0;
         break;
     }
 }
@@ -416,14 +415,14 @@ void fn_80145A58()
         if (s.unk28->empty()) {
             fn_801821CC(&s.unk44, s.unk28);
         }
-        if (!s.unkB8) {
-            s.unkBC = 0;
+        if (s.unkB8) {
+            s.unkBC = 1;
+        } else {
             s.unk28 = 0;
             s.unk38 = 0;
             s.unk3C = 0;
             s.unk30 = 0;
-        } else {
-            s.unkBC = 1;
+            s.unkBC = 0;
         }
     }
     while (!s.unk44.empty() && s.unk44.next != s.unk28) {
@@ -456,7 +455,7 @@ void fn_80145BD4()
     if (!s.unkC0) {
         return;
     }
-    int e = fn_80145348_inline3(s.unkD0 + s.unkC0, s.unkC4);
+    int e = fn_80145348_inline3(s.unkC0 + s.unkD0, s.unkC4);
     if (fn_80145348_inline2(s.unkD0 - 1, e, s.unkD4)) {
         s.unkD4 = e;
     }
@@ -475,10 +474,10 @@ void fn_80145CE0()
     if (n == 0) {
         if (s.unk28 && !s.unk30) {
             s.unk28->unk11C = s.unkD0;
-            s.unk28 = 0;
             s.unk30 = 0;
             s.unk38 = 0;
             s.unk3C = 0;
+            s.unk28 = 0;
         }
     } else if (s.unkB4) {
         int free = fn_80145348_inline3(s.unkCC - s.unkD0 - 1, s.unkC4) - 0xFFF;
@@ -495,9 +494,9 @@ void fn_80145CE0()
                 }
                 int w = fn_8015353C((void*)s.unkD0, &lbl_8035C900[s.unk3C], m);
                 if (w < 1) {
-                    s.unk30 = 0;
                     s.unk38 = 0;
                     s.unk3C = 0;
+                    s.unk30 = 0;
                 } else {
                     s.unkB8 = 1;
                     s.unkC0 = w;
@@ -629,12 +628,12 @@ void fn_801462F4()
     // NON-MATCHING: first draft
     Class_80146B78& s = lbl_8035C7E0;
     s.unk4 = fn_8013A698("streams.res", 2, 1, 0);
-    if (s.unk4->fn_8013B720() == 2) {
-        fn_801532A8();
-        s.unk104.fn_80191558_inline6();
-    } else {
+    if (s.unk4->fn_8013B720() != 2) {
         s.unk4->fn_8013A50C();
         s.unk4 = 0;
+    } else {
+        fn_801532A8();
+        s.unk104.fn_80191558_inline6();
     }
 }
 
@@ -674,7 +673,7 @@ void fn_801464E8(float t)
     s.unkD8 = t;
     s.unk18 = 1;
     Class_8018BE6C_It it;
-    for (it = s.unk20.begin(); it != s.unk20.end(); ++it) {
+    for (it = s.unk20.begin(); s.unk20.end() != it; ++it) {
         static_cast<Struct_80145348&>(*it).unk118 = 1;
     }
     if (s.unk28 && !s.unk28->unk114) {
@@ -696,7 +695,7 @@ void fn_801465C0(float t)
         s.unkE0 = 0.0f;
     }
     Class_8018BE6C_It it;
-    for (it = s.unk20.begin(); it != s.unk20.end(); ++it) {
+    for (it = s.unk20.begin(); s.unk20.end() != it; ++it) {
         static_cast<Struct_80145348&>(*it).unk114 = 1;
     }
     if (s.unk28) {
@@ -722,7 +721,7 @@ std::string fn_801466D0()
     }
     std::string str;
     fn_80192208(str, "pending=%d, s.openFile%s0, fmtCompat=%s, buffered=%d\n", pending, s.unk28 ? "!=" : "==",
-                s.unkB4 ? "true" : "false", buffered);
+                !s.unkB4 ? "false" : "true", buffered);
     fn_80192208(str, "s.fade=%.2f, s.readyToPlay=%s\n", s.unkDC, s.unk40 ? "true" : "false");
     fn_80192208(str, "bufsize=0x%08x, play=0x%08x, end=0x%08x, cleared=0x%08x", s.unkC4, s.unkCC, s.unkD0,
                 s.unkD4);
@@ -740,7 +739,7 @@ void Class_80146ED8::fn_8013B0B0(int n)
         s.unk30 = 0;
     } else {
         s.unk38 = s.unk30;
-        if (n < s.unk30) {
+        if (s.unk30 > n) {
             s.unk38 = n;
         }
         s.unk30 -= s.unk38;

@@ -36,20 +36,20 @@ void fn_80156398(Struct_801564CC& c, int wrap, float x)
     // NON-MATCHING: first draft
     if (wrap) {
         Vec d(c.unk10.unk0 - c.unk4.unk0, c.unk10.unk4 - c.unk4.unk4, c.unk10.unk8 - c.unk4.unk8);
-        if (x * c.unk28.fn_80194800_inline2() < fn_80156398_inline(d, c.unk28)) {
+        if (fn_80156398_inline(d, c.unk28) > x * c.unk28.fn_80194800_inline2()) {
             fn_801568EC(c, 1);
         }
     }
+    c.unk10.unk4 = c.unk4.unk4 + c.unk28.unk4 * x;
     c.unk10.unk0 = c.unk4.unk0 + c.unk28.unk0 * x;
     c.unk10.unk8 = c.unk4.unk8 + c.unk28.unk8 * x;
-    c.unk10.unk4 = c.unk4.unk4 + c.unk28.unk4 * x;
 }
 
 static inline void fn_801564CC_inline(Struct_801564CC& c)  // new line
 {
     Vec d = c.unk1C * (float)(c.unk0->unk4 + c.unk0->unk14);
     c.unk4.unk0 -= d.unk0;
-    c.unk4.unk4 -= d.unk4;
+    c.unk4.unk4 = c.unk4.unk4 - d.unk4;
     c.unk4.unk8 -= d.unk8;
     c.unk10 = c.unk4;
 }

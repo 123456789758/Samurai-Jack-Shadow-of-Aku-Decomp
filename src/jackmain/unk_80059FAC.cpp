@@ -102,8 +102,8 @@ int Class_8005A148::fn_801849B8()
     Class_800FD498* loc = (Class_800FD498*)unk14->fn_80111374(unk1C)->fn_801109D4();
     const Mat& m = loc->fn_800FD588();
     const float* at0 = &loc->unk8[1];
-    Vec local(at0[0], at0[1], at0[2]);
     Vec dir;
+    Vec local(at0[0], at0[1], at0[2]);
     fn_80195C18(m, local, dir);
     Vec at = dir;
     Vec d(at.unk0 - c->unk7C.unk0, at.unk4 - c->unk7C.unk4, 0.0f);
@@ -222,7 +222,6 @@ void Class_80044144::fn_8005AB2C()
 
 void* fn_8005AB8C(const char* name, Class_8013EA5C* a)
 {
-    // NON-MATCHING: first draft
     return fn_8013C9B0(name, 'banm', a);
 }
 

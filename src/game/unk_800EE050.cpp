@@ -127,7 +127,9 @@ public:
     virtual ~Class_800EFF2C() {}
     virtual int fn_v07(int open)
     {
-        if (!open) {
+        if (open) {
+            fn_800EE1A0();
+        } else {
             int n = unk10.size();
             for (int i = 3; i < n; i++) {
                 if (((Class_800EFCE4*)unk10[i].unk0)->unkFC.unk0[0]) {
@@ -135,8 +137,6 @@ public:
                 }
             }
             fn_8010A5D0();
-        } else {
-            fn_800EE1A0();
         }
         return open;
     }
@@ -154,7 +154,7 @@ static void fn_800F0090(Class_8010DED8* item, int* blend);
 // A self-relative offset: 1 is none
 static inline int* fn_800EE1A0_inline(int* p)
 {
-    if (*p == 1) {
+    if (1 == (*p)) {
         return 0;
     }
     return (int*)((char*)p + *p);
@@ -187,7 +187,7 @@ void Class_800EFF2C::fn_800EE1A0()
             item->unk90 = (int)this;
             fn_8010A660(item);
             int* anims = fn_800EE1A0_inline(info + 1);
-            int n = anims[1];
+            unsigned int n = anims[1];
             for (int i = 0; i < n; i++) {
                 int* e = fn_800EE1A0_inline((int*)((char*)anims + anims[2] + 8) + i);
                 if (e[2] == 'banm') {
@@ -229,10 +229,10 @@ void Class_800EE768::fn_800EE3B4()
     dir = dir.fn_80194800_inline3() * 2.5f;
     Vec pos(target->unk7C.unk0 + dir.unk0, target->unk7C.unk4 + dir.unk4, target->unk7C.unk8 + dir.unk8);
     Quat q = fn_800FCBB8(-dir, 0.0f);
+    Struct_80149624_Hit hit;
     void* cell = target->unk78;
     Vec from(pos.unk0 + 0.0f, pos.unk4 + 0.0f, pos.unk8 + 2.0f);
     Vec to(from.unk0 - 0.0f, from.unk4 - 0.0f, from.unk8 - 10.0f);
-    Struct_80149624_Hit hit;
     if (fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk98, from, to, 0x2010, &hit)) {
         float t = hit.unk18;
         pos.unk0 = from.unk0 + (to.unk0 - from.unk0) * t;
@@ -259,26 +259,12 @@ Class_800EE768::~Class_800EE768()
 int Class_800EE768::fn_v07(int open)
 {
     // NON-MATCHING: first draft
-    if (!open) {
-        fn_800EF070();
-        fn_800EF498();
-        delete unk98;
-        unk98 = 0;
-        if (unkA0) {
-            delete unkA0;
-        }
-        unkA0 = 0;
-        unk9C = 0;
-        fn_8010A5D0();
-        fn_8010AA38("Character preview...");
-    } else {
+    if (open) {
         unk98 = new Class_8012FCD0;
         fn_800EE3B4();
         fn_8013D1DC("animlist.res");
         char* list = (char*)fn_800F01D8("animlist", 0);
-        if (!list) {
-            fn_8010AA38("Couldn't get anim list resource.");
-        } else {
+        if (list) {
             Class_8010DED8* item = new Class_8010DED8("Clear all animations");
             item->unk8C = (Func_8010DED8)fn_800EFCC0;
             item->unk90 = (int)this;
@@ -296,7 +282,21 @@ int Class_800EE768::fn_v07(int open)
             for (char* e = (char*)fn_80170828(list, 'body', 0); e; e = (char*)fn_80170828(list, 'body', e)) {
                 fn_8010A660(new Class_800EFF2C(e + *(int*)e, this));
             }
+        } else {
+            fn_8010AA38("Couldn't get anim list resource.");
         }
+    } else {
+        fn_800EF070();
+        fn_800EF498();
+        delete unk98;
+        unk98 = 0;
+        if (unkA0) {
+            delete unkA0;
+        }
+        unkA0 = 0;
+        unk9C = 0;
+        fn_8010A5D0();
+        fn_8010AA38("Character preview...");
     }
     return open;
 }

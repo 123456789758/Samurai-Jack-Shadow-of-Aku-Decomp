@@ -22,11 +22,11 @@ struct Struct_801360DC {
 };
 
 struct Struct_8013601C {  // farthest first
-    bool operator()(const Struct_80133D28& a, const Struct_80133D28& b) const { return b.unk8 < a.unk8; }
+    bool operator()(const Struct_80133D28& a, const Struct_80133D28& b) const { return a.unk8 > b.unk8; }
 };
 
 struct Struct_80136034 {  // by material
-    bool operator()(const Struct_80133D28& a, const Struct_80133D28& b) const { return b.unk4 < a.unk4; }
+    bool operator()(const Struct_80133D28& a, const Struct_80133D28& b) const { return a.unk4 > b.unk4; }
 };
 
 class Class_80133C4C {

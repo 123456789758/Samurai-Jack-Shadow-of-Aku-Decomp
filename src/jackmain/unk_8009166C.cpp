@@ -19,6 +19,7 @@
 #include "jackmain/unk_8000E4D0.h"
 #include "jackmain/game.h"
 #include "jackmain/options.h"
+#include "elem/unk_atof.h"
 
 extern "C" void OSResetSystem(int reset, unsigned long resetCode, int forceMenu);
 extern "C" int strcasecmp(const char* a, const char* b);
@@ -132,7 +133,7 @@ int main(int argc, char** argv)
     v.unk40 = 0;
     Struct_8015D6A8* mode = (Struct_8015D6A8*)v.unk0;
     fn_8015D6A8(mode, 0);
-    for (; i < argc; i++) {
+    for (; argc > i; i++) {
         const char* a = argv[i];
         if (!strcasecmp(a, "-nosound")) {
             nosound = 1;
@@ -272,7 +273,7 @@ int main(int argc, char** argv)
                 quit = 1;
                 break;
             }
-            t += 1.0f / 60.0f;
+            t += 1.0 / 60.0f;
         }
         fn_8007B4C0();
         if (quit) {
@@ -285,13 +286,15 @@ int main(int argc, char** argv)
         } else {
             fn_801464E8(0.0f);
         }
-        if (nosound) {
+        if (!nosound) {
+            if (lbl_802D0F00.unk0 == 0.0f) {
+            nosound = 1;
+            fn_801436D0();
+        }
+        } else {
             if (lbl_802D0F00.unk0 != 0.0f) {
                 nosound = 0;
             }
-        } else if (lbl_802D0F00.unk0 == 0.0f) {
-            nosound = 1;
-            fn_801436D0();
         }
         fn_800CB620(t, OSGetTime());
         lbl_803BE958 = 60.0f / (float)n;

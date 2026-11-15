@@ -46,8 +46,8 @@ public:
 // A rotation by a angle about an axis
 static inline Quat fn_8006F964_inline(const Vec& axis, float a)
 {
-    float l = axis.unk8 * axis.unk8 + axis.unk0 * axis.unk0 + axis.unk4 * axis.unk4;
-    if (1.1754944e-38f <= fabs(l * a)) {
+    const float l = (axis.unk0 * axis.unk0) + (axis.unk8 * axis.unk8) + axis.unk4 * axis.unk4;
+    if (1.1754944e-38f <= fabs(a * l)) {
         float h = a * 0.5f;
         float s = sinf(h) * fn_80194800_inline(l);
         return Quat(axis.unk0 * s, axis.unk4 * s, axis.unk8 * s, cosf(h));
@@ -61,14 +61,14 @@ static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sig
     if (v < 0.0f) {
         a = -v;
     }
-    v = a * v;
+    v = v * a;
 }
 
 void Class_800704C4::fn_8006F964(float dt)
 {
     // NON-MATCHING: first draft
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     Vec move;
+    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     move.unk0 = pad->unk0[0].unk0;
     bool shift = 0.0f < pad->unk18[5];
     if (shift) {
@@ -92,11 +92,11 @@ void Class_800704C4::fn_8006F964(float dt)
         move.unk8 *= 8.0f;
     }
     bool toggle;
-    if (pad->unk18[0] <= 0.0f || pad->unk64[0]) {
-        toggle = false;
-    } else {
+    if (pad->unk18[0] > 0.0f && !pad->unk64[0]) {
         toggle = true;
         pad->unk64[0] = 1;
+    } else {
+        toggle = false;
     }
     if (toggle) {
         unkBC ^= 1;
@@ -109,8 +109,8 @@ void Class_800704C4::fn_8006F964(float dt)
         unkAC = unkB8;
         unk9C = fn_800FC630(fn_800FCC7C(unk9C), fn_800FCD0C(unk9C), 0.0f);
     }
-    float s = dt * 16.0f;
-    move.unk0 *= s;
+    float s = 16.0f * dt;
+    move.unk0 = move.unk0 * s;
     move.unk4 *= s;
     move.unk8 *= s;
     if (move.unk8 * move.unk8 + move.unk0 * move.unk0 + move.unk4 * move.unk4 != 0.0f) {

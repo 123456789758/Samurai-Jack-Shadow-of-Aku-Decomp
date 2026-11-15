@@ -34,9 +34,10 @@ Class_8011FDF4::Class_8011FDF4()
     // NON-MATCHING: first draft
     unk0 = lbl_8038AE7C;
     unk40 = lbl_8038AE7C;
-    unk80.unk0 = 0.0f;
-    unk80.unk8 = 0.0f;
-    unk80.unk4 = 0.0f;
+    Vec& r = unk80;
+    r.unk8 = 0.0f;
+    r.unk4 = 0.0f;
+    r.unk0 = 0.0f;
     unk8C = 0;
 }
 
@@ -98,8 +99,8 @@ void fn_801202C0(Struct_801202C0& p, const Mat& m);
 
 void fn_80120270(Struct_801202C0* b, Struct_801202C0* e, const Mat& m)
 {
-    for (; b != e; b++) {
-        fn_801202C0(*b, m);
+    for (Struct_801202C0* p = b; p != e; p++) {
+        fn_801202C0(*p, m);
     }
 }
 
@@ -126,14 +127,13 @@ const Vec& Class_8011FDF4::fn_80120394()
 
 void Class_8011FDF4::fn_8012039C(const Mat& m)
 {
-    // NON-MATCHING: first draft
-    if (!unk8C) {
+    if (unk8C) {
+        unk0 = m;
+    } else {
         if (fn_80196058(unk0, m) != 1) {
             unk0 = m;
             unk8C = 1;
         }
-    } else {
-        unk0 = m;
     }
 }
 

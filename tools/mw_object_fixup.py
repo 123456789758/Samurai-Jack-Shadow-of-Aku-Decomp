@@ -277,7 +277,11 @@ LOCAL_COPY_SUFFIX = b"$local"
 
 
 def unit_config(path: str) -> Optional[Tuple[str, str]]:
-    """The config directory and unit name of an object built as build/<version>/src/<unit>.o."""
+    """The config directory and unit name of an object built as build/<version>/src/<unit>.o.
+
+    MW_FIXUP_AS names that path for an object built elsewhere (tools/matchkit's trial builds).
+    """
+    path = os.environ.get("MW_FIXUP_AS", path)
     parts = os.path.normpath(os.path.abspath(path)).split(os.sep)
     if "build" not in parts:
         return None

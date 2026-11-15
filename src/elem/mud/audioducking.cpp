@@ -50,7 +50,7 @@ void Class_80153AC8::fn_801916B8()
     float v = unk28.fn_800F0728();
     float dt = fn_80193504(&unk40);
     unk40 = OSGetTime();
-    if (v != target) {
+    if (target != v) {
         if (v > target) {
             v = unk1C * dt + v;
             if (v < target) {
@@ -73,7 +73,6 @@ void Class_80153AC8::fn_801916B8()
 
 void fn_801537D8(float attenuation, float activateRate, float deactivateRate)
 {
-    // NON-MATCHING: first draft
 #line 85
     ELEM_ASSERT(attenuation <= 0.0f);
     ELEM_ASSERT(activateRate < 0.0f);

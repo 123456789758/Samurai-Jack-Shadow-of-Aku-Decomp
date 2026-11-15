@@ -98,7 +98,7 @@ void Class_80133938::fn_80132914(Struct_80132914_Zone** zones)
     if (fn_80133928()) {
         return;
     }
-    int n = fn_80133858(zones);
+    unsigned int n = fn_80133858(zones);
     if (n < 2) {
         n = 1;
     }
@@ -140,7 +140,6 @@ void Class_80133938::fn_80132D34(Class_80139D7C* c)
 
 Class_80133938::Class_80133938() : unk0(-1), unk38(0), unk70(0), unk78_r(0x10001)
 {
-    // NON-MATCHING: first draft
     unk38 = 0;
 }
 
@@ -148,7 +147,7 @@ void Class_80133938::fn_801339AC(Struct_80132764_Light* l)
 {
     // NON-MATCHING: first draft
     Struct_80132764_Light** p = std::find(unk50.unk0, unk50.unk8, l);
-    if (p != unk50.unk8 && p + 1 != unk50.unk8) {
+    if (p != unk50.unk8 && unk50.unk8 != p + 1) {
         memmove(p + 1, p + 1, (char*)unk50.unk8 - (char*)(p + 1));
     }
 }
@@ -174,21 +173,21 @@ void Class_80133938::fn_80133AB8(Struct_80132764_Light* l, const Vec& p, int fir
         }
     }
     float d = fn_8015F838(l, p);
-    if (unk38 < max) {
-        unk3C[unk38] = l;
-        w[unk38] = d;
-        unk38++;
-    } else {
+    if (unk38 >= max) {
         int m = first;
         for (int i = first + 1; i < max; i++) {
             if (w[i] < w[m]) {
                 m = i;
             }
         }
-        if (w[m] < d) {
+        if (d > w[m]) {
             w[m] = d;
             unk3C[m] = l;
         }
+    } else {
+        unk3C[unk38] = l;
+        w[unk38] = d;
+        unk38++;
     }
 }
 
@@ -205,7 +204,7 @@ void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
     unk38 = 0;
     Class_80039DD0 box(unk7C_r);
     Vec c((box.unk0.unk0 + box.unkC.unk0) * 0.5f, (box.unk0.unk4 + box.unkC.unk4) * 0.5f,
-          (box.unk0.unk8 + box.unkC.unk8) * 0.5f);
+          (box.unkC.unk8 + box.unk0.unk8) * 0.5f);
     int reflection = fn_80133928();
     float w[6];
     for (int i = 0; i < n; i++) {

@@ -80,7 +80,7 @@ struct Struct_8010E6A4_Key {
 
 inline bool operator<(const Struct_8010E6A4_Key& a, const Struct_8010E6A4_Key& b)
 {
-    return strcmp(a.unk0, b.unk0) < 0;
+    return 0 > strcmp(a.unk0, b.unk0);
 }
 
 typedef Class_80110DEC* (*Func_8010E6A4)(const Struct_80110DEC_Type* def, Class_80111804* alloc);
@@ -101,12 +101,12 @@ static int lbl_803BF040 = 0;    // number of graphs
 
 static inline const char* fn_8010E6A4_rel(const void* p)
 {
-    return (const char*)p + *(const int*)p;
+    return (*(const int*)p) + ((const char*)p);
 }
 
 static inline const char* fn_8010E6A4_rel1(const void* p)
 {
-    if (*(const int*)p == 1) {
+    if (1 == (*(const int*)p)) {
         return 0;
     }
     return (const char*)p + *(const int*)p;
@@ -116,7 +116,7 @@ static inline const char* fn_8010E6A4_rel1(const void* p)
 static inline void fn_8010E6A4_read(Struct_8010EB24& in, void* dst, unsigned long size)
 {
     unsigned long n = size;
-    if ((unsigned long)(in.unk4 - in.unk0) < n) {
+    if (n > (unsigned long)(in.unk4 - in.unk0)) {
         n = in.unk4 - in.unk0;
     }
     char* d = (char*)dst;
@@ -185,7 +185,7 @@ int Class_80110DEC::fn_8010EB24(Struct_8010EB24& in)
 {
     // NON-MATCHING: first draft
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
-    unsigned named = sa ? *(const unsigned short*)(sa + 8) : 0;
+    unsigned named = sa ? *(const unsigned short*)(8 + sa) : 0;
     int n = unk14->unk14;
     for (int i = 0; i < n; i++) {
         if (i >= (int)(n - named) || (fn_80171D04(unk10, i)->unk8 & 0x100)) {
@@ -207,7 +207,7 @@ const char* Class_80110DEC::fn_8010EC44(const char* name)
         int hi = *(const unsigned short*)(sa + 10);
         while (lo < hi) {
             int mid = (lo + hi) >> 1;
-            int c = strcmp(name, fn_8010E6A4_rel(pairs + mid * 2));
+            unsigned int c = strcmp(name, fn_8010E6A4_rel(pairs + mid * 2));
             if (c == 0) {
                 return fn_8010E6A4_rel(pairs + mid * 2 + 1);
             }
@@ -317,7 +317,6 @@ int Class_8011127C::init(const Struct_8011127C_Def* def, Struct_8010EB24* state,
 
 void Class_8011127C::fn_8010F35C()
 {
-    // NON-MATCHING: first draft
     unk24 = 0;
     int n = fn_80111360();
     for (int i = 0; i < n; i++) {
@@ -329,8 +328,8 @@ void Class_8011127C::fn_8010F35C()
     }
     if (unk1C) {
         unk44->fn_v03(unk1C);
-        unk20 = 0;
         unk1C = 0;
+        unk20 = 0;
     }
     if (unk3C) {
         unk44->fn_v03(unk3C);
@@ -360,7 +359,7 @@ int Class_8011127C::fn_8010F7CC(Struct_8010EB24& in)
     // NON-MATCHING: first draft
     int v = 0;
     fn_8010E6A4_read(in, &v, sizeof(v));
-    if (v == 2) {
+    if (2 == v) {
         int n = 0;
         fn_8010E6A4_read(in, &n, sizeof(n));
         if (n == unk30->unkC) {
@@ -387,7 +386,7 @@ void Class_8011127C::updateNodegraph()
     unsigned long bits = 0;
     int n = fn_80111360();
     int i = 0;
-    while (i < n) {
+    while (n > i) {
         if (!(i & 31)) {
             bits = unk3C[i >> 5];
             unk3C[i >> 5] = 0;
@@ -396,7 +395,7 @@ void Class_8011127C::updateNodegraph()
             i = (i & ~31) + 32;
             continue;
         }
-        int j = i++;
+        const unsigned int j = i++;
         unsigned long b = bits & 1;
         bits >>= 1;
         Class_80110DEC* node;
@@ -408,9 +407,7 @@ void Class_8011127C::updateNodegraph()
             for (int k = 0; k < t->unk16; k++) {
                 const Struct_8010F93C_Link* l = (const Struct_8010F93C_Link*)fn_8010E6A4_rel1(&t->unk10) + k;
                 Class_80110DEC* dst = unk1C[l->unk12];
-                if (l->unkC == 0xFF) {
-                    dst->fn_80110D58(0x80000000);
-                } else {
+                if (l->unkC != 0xFF) {
                     float v = node->unk8[l->unkC] * l->unk0;
                     const void* curve = fn_8010E6A4_rel1(&l->unk4);
                     if (curve) {
@@ -423,6 +420,8 @@ void Class_8011127C::updateNodegraph()
                         dst->unk8[d] = v;
                         dst->fn_80110D58(d < 30 ? 1 << d : 0x80000000);
                     }
+                } else {
+                    dst->fn_80110D58(0x80000000);
                 }
             }
             unsigned s = (j & 31) + 1;
@@ -493,7 +492,7 @@ int Class_80110DEC::fn_80110F84(int attr, float v)
 {
     // NON-MATCHING: first draft
     int ok = 0;
-    if (attr >= 0 && attr < numAttributes() && (int)(*(unsigned long*)&v & 0x7F800000) < 0x7F800000) {
+    if (attr >= 0 && attr < numAttributes() && (*(unsigned long*)&v & 0x7F800000) < 0x7F800000) {
         ok = 1;
     }
     if (!ok && attr >= 0) {
@@ -519,7 +518,8 @@ int Class_80110DEC::fn_801110B4(unsigned char attr)
 {
     // NON-MATCHING: first draft
     const Struct_80110DEC_Type* t = unk14;
-    for (int k = 0; k < t->unk16; k++) {
+    int n = t->unk16;
+    for (int k = 0; k < n; k++) {
         if (((const Struct_8010F93C_Link*)fn_8010E6A4_rel1(&t->unk10))[k].unkC == attr) {
             return 1;
         }
@@ -538,7 +538,7 @@ int Class_80110DEC::fn_80111124(const char* name)
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     if (sa) {
         const int* names = (const int*)fn_8010E6A4_rel1(sa);
-        for (int i = 0; i < *(const unsigned short*)(sa + 8); i++) {
+        for (int i = 0; (*(const unsigned short*)(sa + 8)) > i; i++) {
             if (!strcmp(name, fn_8010E6A4_rel(names + i))) {
                 return unk14->unk14 - *(const unsigned short*)(sa + 8) + i;
             }
@@ -650,10 +650,10 @@ Class_80110DEC* Class_8011127C::fn_80111634(const char* name)
     return 0;
 }
 
-Class_801109DC* Class_8011127C::fn_801116B4(const char* name)
+Class_8011BA24* Class_8011127C::fn_801116B4(const char* name)
 {
     for (Class_80110DEC** p = unk1C; p != unk20; p++) {
-        Class_801109DC* x = (*p)->fn_801109DC();
+        Class_8011BA24* x = (*p)->fn_801109DC();
         if (x && (*p)->unk14->unk52 && !strcmp((*p)->fn_80110E50(), name)) {
             return x;
         }

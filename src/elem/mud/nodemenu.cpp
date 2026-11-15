@@ -227,7 +227,6 @@ void Class_80111DB8::fn_80111B78(Struct_80111B78* type)
 
 void fn_80111CAC(const char* type, Func_80111DB8 page)
 {
-    // NON-MATCHING: first draft
     fn_80111AC4()[type] = page;
 }
 
@@ -247,7 +246,7 @@ Class_80111DB8::Class_80111DB8(Class_8011127C* g, Class_80110DEC* node) : graph(
     Class_8010DED8* it = fn_8010A908("Node type: %s", fn_80171CFC(unk180->unk10));
     it->unk84 = it->unk88 = 1;
     it = fn_8010A908("Node index: %d", (unsigned short)unk180->unk4);
-    it->unk84 = it->unk88 = 1;
+    it->unk88 = it->unk84 = 1;
     fn_80111B78((Struct_80111B78*)unk180->unk10);
     fn_80111F54();
     fn_801121DC();
@@ -279,26 +278,26 @@ void Class_80111DB8::fn_80111F54()
     }
 
     Class_8010DED8* m = new Class_8010DED8;
-    m->unk84 = m->unk88 = 1;
-    if (na == 0) {
-        m->fn_8010AA38("Attributes: <none>");
-    } else {
+    m->unk88 = m->unk84 = 1;
+    if (na != 0) {
         m->fn_8010AA38("Attributes:");
         for (i = 0; i < na; i++) {
             m->fn_8010A908("%-*s : %f", w, unk180->fn_801111F0(i), unk180->unk8[i]);
         }
+    } else {
+        m->fn_8010AA38("Attributes: <none>");
     }
     fn_8010A660(m);
 
     m = new Class_8010DED8;
     m->unk84 = m->unk88 = 1;
-    if (ns == 0) {
-        m->fn_8010AA38("String Attributes: <none>");
-    } else {
+    if (ns != 0) {
         m->fn_8010AA38("String Attributes:");
         for (j = 0; j < ns; j++) {
             m->fn_8010A908("%-*s : %s", w, fn_80111DB8_rel(pairs + j * 2), fn_80111DB8_rel(pairs + j * 2 + 1));
         }
+    } else {
+        m->fn_8010AA38("String Attributes: <none>");
     }
     fn_8010A660(m);
 }
@@ -307,7 +306,7 @@ void Class_80111DB8::fn_801121DC()
 {
     // NON-MATCHING: first draft
     Class_8010DED8* m = new Class_8010DED8;
-    m->unk84 = m->unk88 = 1;
+    m->unk88 = m->unk84 = 1;
     const char* t = (const char*)unk180->unk14;
     if (*(const int*)(t + 0x18) == 1) {
         m->fn_8010AA38("Inputs: <none>");
@@ -330,14 +329,14 @@ void Class_80111DB8::fn_80112348()
 {
     // NON-MATCHING: first draft
     Class_8010DED8* m = new Class_8010DED8;
-    m->unk84 = m->unk88 = 1;
+    m->unk88 = m->unk84 = 1;
     const char* t = (const char*)unk180->unk14;
     unsigned n = *(const unsigned short*)(t + 0x16);
     if (n == 0) {
         m->fn_8010AA38("Outputs: <none>");
     } else {
         m->fn_8010AA38("Outputs:");
-        for (unsigned i = 0; i < n; i++) {
+        for (unsigned i = 0; n > i; i++) {
             const Struct_80111DB8_Link* l = (const Struct_80111DB8_Link*)fn_80111DB8_rel1(t + 0x10) + i;
             Class_80110DEC* dst = graph.fn_801960B8_inline2()->fn_80111374(l->unk12);
             const char* a = l->unkC == -1 ? "[special]" : unk180->fn_801111F0(l->unkC);
@@ -357,20 +356,20 @@ void Class_801147F4::fn_80112508()
 {
     // NON-MATCHING: first draft
     const char* src;
-    if (!unk98.fn_801960B8_inline2()) {
-        src = "deleted graph";
-    } else {
+    if (unk98.fn_801960B8_inline2()) {
         const Struct_8011175C* dbg = unk98.fn_801960B8_inline2()->getDebugGraph();
-        if (!dbg) {
-            src = "unknown source";
-        } else {
+        if (dbg) {
             const char* s = fn_80111DB8_rel(&dbg->unk0);
             int k = strlen(s) - 30;
             if (k < 0) {
                 k = 0;
             }
             src = s + k;
+        } else {
+            src = "unknown source";
         }
+    } else {
+        src = "deleted graph";
     }
     fn_8010AA38("%s [%s] %d nodes", unkA0.unk0, src,
                 !unk98.fn_801960B8_inline2() ? -1 : unk98.fn_801960B8_inline2()->fn_80111360());
@@ -395,20 +394,20 @@ int Class_801147F4::fn_801125F4()
                 const unsigned short* p = ids.unk0;
                 for (unsigned i = 0; i < ids.fn_80107BB0_inline4(); i++, p++) {
                     Struct_800FB8C4* c = fn_800FB8C4(lbl_803C020C->renderer->unk60, *p);
-                    if (!c) {
-                        fn_80191B14(cells, " <0>", sizeof(cells));
-                    } else {
+                    if (c) {
                         if (c->unkD8) {
                             fn_80191B14(cells, c->unkD8, sizeof(cells));
                         }
                         fn_80191B14(cells, " ", sizeof(cells));
+                    } else {
+                        fn_80191B14(cells, " <0>", sizeof(cells));
                     }
                 }
             }
         }
         Class_8010DED8* it = new Class_8010DED8;
         it->fn_8010AA38("Dynamic cells: %s", cells);
-        it->unk84 = it->unk88 = 7;
+        it->unk88 = it->unk84 = 7;
         fn_8010A660(it);
     }
 
@@ -419,17 +418,16 @@ int Class_801147F4::fn_801125F4()
         fn_8010A660(it);
     } else {
         const Struct_8011175C* dbg = unk98.fn_801960B8_inline2()->getDebugGraph();
-        if (!dbg) {
-            fn_8010A908("Debug info not present");
-        } else {
+        if (dbg) {
             // The nodes in source order, as a tree of the transforms they follow
             std::vector<Class_8010DED8*> menus;
             menus.push_back(this);
             std::vector<Class_80110DEC*> nodeStack;
             nodeStack.push_back(0);
             int i;
-            for (i = 0; i < dbg->unk4; i++) {
-                unsigned short id = ((const unsigned short*)fn_80111DB8_rel(&dbg->unk8))[i];
+            int count = dbg->unk4;
+            for (i = 0; i < count; i++) {
+                short id = ((const unsigned short*)fn_80111DB8_rel(&dbg->unk8))[i];
                 Class_800FD498* node =
                     (Class_800FD498*)unk98.fn_801960B8_inline2()->fn_80111374(id)->fn_801109CC();
 #line 362
@@ -469,6 +467,8 @@ int Class_801147F4::fn_801125F4()
                 }
             }
             fn_8010E09C(unk98.fn_801960B8_inline2()->fn_80110CDC() != 0, unk10.size());
+        } else {
+            fn_8010A908("Debug info not present");
         }
     }
     return 1;
@@ -477,10 +477,7 @@ int Class_801147F4::fn_801125F4()
 int Class_801148FC::fn_v07(int open)
 {
     // NON-MATCHING: first draft
-    if (!open) {
-        fn_8010A5D0();
-        fn_8010AA38("Dynamic NodeGraph debug...");
-    } else {
+    if (open) {
         int n = lbl_803C020C->fxGraphs.size();
         fn_8010AA38("Select a dynamic nodegraph: %d total", n);
         if (n == 0) {
@@ -493,6 +490,9 @@ int Class_801148FC::fn_v07(int open)
                 fn_8010A660(new Class_801147F4(g, name.unk0));
             }
         }
+    } else {
+        fn_8010A5D0();
+        fn_8010AA38("Dynamic NodeGraph debug...");
     }
     return open;
 }

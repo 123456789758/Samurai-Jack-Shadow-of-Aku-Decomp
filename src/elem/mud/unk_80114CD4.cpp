@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/unk_8010A5D0.h"
 #include "elem/mud/unk_80130518.h"
 #include "elem/bent/unk_8017CF2C.h"
@@ -153,7 +154,7 @@ static inline int fn_80114CD4_inline4(int n)
     if (n < 10) {
         return 1;
     }
-    if (n < 100) {
+    if (100 > n) {
         return 2;
     }
     return 3;
@@ -165,9 +166,7 @@ void fn_80114CD4(Class_80111DB8* page)
     Class_800FD498* n = (Class_800FD498*)page->unk180;
     Class_8010DED8* m = fn_80114CD4_inline();
     Class_800FD1E0* t = n->unk1C;
-    if (!t) {
-        m->fn_8010AA38("Parent: <none>");
-    } else {
+    if (t) {
         Class_80110DEC* o = (Class_80110DEC*)t->fn_800FD490();
         Class_80110DEC* p = o ? (Class_80110DEC*)o->fn_801109DC() : 0;
         if (!p) {
@@ -175,6 +174,8 @@ void fn_80114CD4(Class_80111DB8* page)
         } else {
             fn_80114CD4_inline2(m->fn_8010AA38("Parent: %s [%s]", p->fn_80110E50(), fn_80171CFC(p->unk10)), p);
         }
+    } else {
+        m->fn_8010AA38("Parent: <none>");
     }
     page->fn_8010A660(m);
 }
@@ -182,9 +183,9 @@ void fn_80114CD4(Class_80111DB8* page)
 void fn_80114DF0(Class_80111DB8* page)
 {
     // NON-MATCHING: first draft
-    Class_801109DC* n = (Class_801109DC*)page->unk180;
+    Class_8011BA24* n = (Class_8011BA24*)page->unk180;
     Class_80114CD4_Vec<Class_80110DEC*> v;
-    int w = 0;
+    unsigned int w = 0;
     for (Class_800FD498* c = n->Class_800FD1E0::unk40; c; c = c->unk20) {
         Class_80110DEC* e = c;
         int len = strlen(c->fn_80110E50());
@@ -213,11 +214,11 @@ void fn_80115048(Class_80111DB8* page)
     fn_80114CD4_inline7(it, 1);
     Class_80110DEC* rn = *(const int*)(t + 0x2C) == -1 ? 0 : n->unk0->fn_80111374(*(const int*)(t + 0x2C));
     Class_8010DED8* m = fn_80114CD4_inline();
-    if (!rn) {
-        m->fn_8010AA38("Particle Renderer: <none>");
-    } else {
+    if (rn) {
         fn_80114CD4_inline2(m->fn_8010AA38("Particle Renderer: %s [%s]", rn->fn_80110E50(), fn_80171CFC(rn->unk10)),
                             rn);
+    } else {
+        m->fn_8010AA38("Particle Renderer: <none>");
     }
     page->fn_8010A660(m);
     Class_80114CD4_Vec<Class_80110DEC*> v;
@@ -273,12 +274,7 @@ void fn_8011551C(Class_80111DB8* page)
     it = page->fn_8010A908("Variables : %d", nv);
     fn_80114CD4_inline7(it, 1);
     const float* vars = *(const float**)((char*)n + 0x1C);
-    if (!dbg) {
-        d = fn_80114CD4_inline4(nv);
-        for (i = 0; i < nv; i++) {
-            it->fn_8010A908("$var%-*d : %f", d, i, vars[i]);
-        }
-    } else {
+    if (dbg) {
         int w = 0;
         for (i = 0; i < nv; i++) {
             int len = strlen(fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + i));
@@ -289,13 +285,18 @@ void fn_8011551C(Class_80111DB8* page)
         for (i = 0; i < nv; i++) {
             it->fn_8010A908("%-*s : %f", w, fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + i), vars[i]);
         }
+    } else {
+        d = fn_80114CD4_inline4(nv);
+        for (i = 0; i < nv; i++) {
+            it->fn_8010A908("$var%-*d : %f", d, i, vars[i]);
+        }
     }
 
     const unsigned char* code = prog->fn_80187B78();
     int len = *(const int*)(t + 0x1C) - (int)((const char*)code - (const char*)prog);
     std::map<int, int> labels;
     int pc;
-    for (pc = 0; pc < len;) {
+    for (pc = 0; len > pc;) {
         unsigned char op = code[pc];
         int a = pc + 1;
         pc = a;
@@ -303,7 +304,7 @@ void fn_8011551C(Class_80111DB8* page)
             if (op < 8) {
                 pc = a + 1;
             } else if (op < 11) {
-                int target = a + (signed char)code[a];
+                int target = a + code[a];
                 pc = a + 1;
                 labels[target] = -1;
             }
@@ -372,11 +373,11 @@ void fn_8011551C(Class_80111DB8* page)
         case 7: {
             unsigned k = code[a];
             pc += 2;
-            if (!dbg) {
-                it->fn_8010A908("[%2d] %s %d ($var%d)", op, fn_801876A4(op), k, k);
-            } else {
+            if (dbg) {
                 it->fn_8010A908("[%2d] %s %d (%s)", op, fn_801876A4(op), k,
                                 fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + k));
+            } else {
+                it->fn_8010A908("[%2d] %s %d ($var%d)", op, fn_801876A4(op), k, k);
             }
             break;
         }
@@ -384,7 +385,7 @@ void fn_8011551C(Class_80111DB8* page)
         case 9:
         case 10: {
             pc += 2;
-            int off = (signed char)code[a];
+            int off = code[a];
             int target = a + off;
             it->fn_8010A908("[%2d] %s %d (_label_%d)", op, fn_801876A4(op), off, labels[target]);
             break;

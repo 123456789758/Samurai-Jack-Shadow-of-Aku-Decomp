@@ -239,19 +239,19 @@ static inline GXColor fn_80164910_inline2(const Vec4& c)
 
 static inline void* fn_80169464_inline(int size)  // takes scratch memory
 {
-    if (lbl_803C0358 < size && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
+    if (size > lbl_803C0358 && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
         OSPanic(__FILE__, 0x5C8, "");
     }
     if (lbl_803C0358 - lbl_803C0354 < size) {
         GXSetDrawSync(lbl_803BF2B2);
         GXFlush();
-        while (1 < (int)(lbl_803BF2B2 - GXReadDrawSync())) {
+        while (1 < (lbl_803BF2B2 - GXReadDrawSync())) {
         }
         lbl_803BF2B2++;
         lbl_803C0354 = 0;
         lbl_803BF2B0 = (lbl_803BF2B0 + 1) & 1;
     }
-    void* p = (char*)lbl_803C034C[lbl_803BF2B0] + lbl_803C0354;
+    void* p = ((char*)lbl_803C034C[lbl_803BF2B0]) + lbl_803C0354;
     lbl_803C0354 += size;
     return p;
 }
@@ -266,10 +266,10 @@ void fn_80164A84(float start, float end, const Vec4& color)
 {
     // NON-MATCHING: first draft
     extern int* lbl_803C0304;  // "render/fog"
-    if (end <= 0.0f || !lbl_803C0304[1]) {
-        GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(lbl_80389164));
-    } else {
+    if (end > 0.0f && lbl_803C0304[1]) {
         GXSetFog(2, start, end, 0.1f, 1000.0f, fn_80164910_inline2(color));
+    } else {
+        GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(lbl_80389164));
     }
 }
 
@@ -279,7 +279,7 @@ void fn_80164D7C(int level, unsigned long id, const char* msg)
     if (id == lbl_803BF2A4) {
         lbl_803BF2A8++;
         if (lbl_803BF2A8 % 500 == 0) {
-            OSReport("   ... %d duplicate%s suppressed\n", lbl_803BF2A8, lbl_803BF2A8 < 2 ? "" : "s");
+            OSReport("   ... %d duplicate%s suppressed\n", lbl_803BF2A8, !(lbl_803BF2A8 < 2) ? "s" : "");
         }
         return;
     }
@@ -348,11 +348,17 @@ void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
     case 3:
         lbl_8037F410 = GXNtsc480Int;
         if (lbl_8037F3CC.unk14 < 0x280) {
-            lbl_8037F410.viXOrigin += (0x280 - lbl_8037F3CC.unk14) >> 1;
+            lbl_8037F410.viXOrigin += ((0x280 - lbl_8037F3CC.unk14) / 2);
         }
         if (lbl_8037F3CC.unk18 < 0x1E0) {
             lbl_8037F410.viYOrigin += (0x1E0 - lbl_8037F3CC.unk18) >> 1;
         }
+        break;
+    case 4:
+        lbl_8037F410 = GXMpal480Int;
+        break;
+    case 5:
+        lbl_8037F410 = GXEurgb60Hz480Int;
         break;
     case 2:
         lbl_8037F410 = GXPal528Int;
@@ -363,14 +369,8 @@ void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
             lbl_8037F410.viYOrigin += (0x210 - lbl_8037F3CC.unk18) >> 1;
         }
         break;
-    case 4:
-        lbl_8037F410 = GXMpal480Int;
-        break;
-    case 5:
-        lbl_8037F410 = GXEurgb60Hz480Int;
-        break;
     case 6:
-        lbl_8037F410 = lbl_8037F3CC.unk24 ? GXNtsc480Int : GXNtsc480Prog;
+        lbl_8037F410 = !lbl_8037F3CC.unk24 ? GXNtsc480Prog : GXNtsc480Int;
         break;
     }
     lbl_8037F44C[2] = lbl_8037F3CC.unk14;
@@ -388,7 +388,7 @@ void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
         lbl_803BF294 = fn_80166F34(0x100, 0x100, 0x11);
     }
     fn_801696CC();
-    if (lbl_8037F464 < (unsigned long)(fn_80169784(lbl_8037F410.fbWidth, 0x10) * lbl_8037F410.xfbHeight * 2) &&
+    if ((unsigned long)(fn_80169784(lbl_8037F410.fbWidth, 0x10) * lbl_8037F410.xfbHeight * 2) > lbl_8037F464 &&
         fn_801967E8("fbSize <= s_frameBuffers.m_sizeMax", "Display is too big for pre-allocated frame buffers",
                     __FILE__, 0x1F1) == 1) {
         OSPanic(__FILE__, 0x1F1, "");
@@ -401,9 +401,9 @@ void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
     VISetBlack(0);
     lbl_803C032C = GXInit(lbl_8037F470, 0x80000);
     if (lbl_803C0906 != 1 || lbl_803C0908 != 3 || lbl_803C090C != 1) {
+        lbl_803C090C = 1;
         lbl_803C0906 = 1;
         lbl_803C0908 = 3;
-        lbl_803C090C = 1;
         GXSetZMode(1, 3, 1);
     }
     if (lbl_803C0905 != 1) {
@@ -448,20 +448,20 @@ int fn_8016569C(int clear)
     PPCSync();
     lbl_803C0344 ^= 1;
     if (lbl_803C0906 != 1 || lbl_803C0908 != 3 || lbl_803C090C != 1) {
+        lbl_803C090C = 1;
         lbl_803C0906 = 1;
         lbl_803C0908 = 3;
-        lbl_803C090C = 1;
         GXSetZMode(1, 3, 1);
     }
     GXSetDispCopySrc(0, 0, lbl_8037F410.fbWidth, lbl_8037F410.efbHeight);
     GXSetDispCopyDst(lbl_8037F410.fbWidth, lbl_8037F410.xfbHeight);
     GXSetCopyClear(fn_80164910_inline2(lbl_8037F484), 0xFFFFFF);
-    if (!clear || !lbl_803BF290) {
-        clear = 0;
-        lbl_803BF28C = 0;
-    } else {
+    if (clear && lbl_803BF290) {
         lbl_8037F474 = lbl_8037F484;
         lbl_803BF28C = 3;
+    } else {
+        clear = 0;
+        lbl_803BF28C = 0;
     }
     GXCopyDisp(lbl_8037F468[lbl_803C0344], clear);
     GXDrawDone();
@@ -469,8 +469,8 @@ int fn_8016569C(int clear)
     VISetNextFrameBuffer(lbl_8037F468[lbl_803C0344]);
     VIFlush();
     VIWaitForRetrace();
-    lbl_803BF2AC = 1;
     lbl_803BF26C = 0;
+    lbl_803BF2AC = 1;
     extern int lbl_803BF268;
     lbl_803BF268++;
     return 0;
@@ -492,9 +492,9 @@ static inline void fn_801659E8_inline(int fmt, int attr, int cnt, int type, unsi
 {
     Struct_803BD91C* s = &lbl_803BD91C[fmt][attr - 9];
     if (s->unk0 != cnt || s->unk4 != type || s->unk8 != frac) {
-        s->unk8 = frac;
         s->unk0 = cnt;
         s->unk4 = type;
+        s->unk8 = frac;
         GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
     }
 }
@@ -515,11 +515,12 @@ void fn_801659E8()
 
 static inline void fn_80165AD8_inline(const void* desc)  // sets the vertex description
 {
-    if (lbl_803C0920 != desc) {
-        lbl_803C0920 = desc;
-        GXClearVtxDesc();
-        GXSetVtxDescv(desc);
+    if (!(lbl_803C0920 != desc)) {
+        return;
     }
+    lbl_803C0920 = desc;
+    GXClearVtxDesc();
+    GXSetVtxDescv(desc);
 }
 
 void fn_80168BD0(int n, const void* v, int kind);
@@ -538,10 +539,10 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
             GXSetArray(10, (const char*)v + 0xC, 0x2C);
             GXSetArray(11, (const char*)v + 0x18, 0x2C);
             GXSetArray(13, (const char*)v + 0x1C, 0x2C);
-            if (!lbl_803BF270) {
-                GXSetArray(14, (const char*)v + 0x24, 0x2C);
-            } else {
+            if (lbl_803BF270) {
                 GXSetArray(14, lbl_803BF27C, 8);
+            } else {
+                GXSetArray(14, (const char*)v + 0x24, 0x2C);
             }
         } else {
             fn_80165AD8_inline(lbl_8023E7A8);
@@ -587,7 +588,7 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt);
 
 static inline const void* fn_80165E7C_inline(const int* off)  // a self-relative offset
 {
-    return *off == 1 ? 0 : (const char*)off + *off;
+    return !(*off == 1) ? (const char*)off + *off : 0;
 }
 
 void fn_80165E7C(int a, int b, Struct_80165E7C* m, const void* list, const void* c)
@@ -605,19 +606,19 @@ void fn_80165E7C(int a, int b, Struct_80165E7C* m, const void* list, const void*
     } else {
         fn_80165AD8_inline(lbl_8023E748);
     }
-    const unsigned char* pf = lbl_8023E67C[m->unk14];
     const unsigned char* t0 = lbl_8023E694[m->unk15];
     const unsigned char* t1 = lbl_8023E694[m->unk16];
+    const unsigned char* pf = lbl_8023E67C[m->unk14];
     GXSetArray(9, fn_80165E7C_inline(&m->unk0), pf[4]);
     fn_801659E8_inline(lbl_8023E960, 9, 1, *(const int*)pf, pf[5]);
     if (lbl_803BF270 < 3) {
         GXSetArray(10, fn_80165E7C_inline(&m->unk4), 3);
         GXSetArray(11, fn_80165E7C_inline(&m->unk8), 4);
         GXSetArray(13, fn_80165E7C_inline(&m->unkC), t0[4]);
-        if (lbl_803BF270 == 0) {
-            GXSetArray(14, fn_80165E7C_inline(&m->unk10), t1[4]);
-        } else {
+        if (!(lbl_803BF270 == 0)) {
             GXSetArray(14, lbl_803BF27C, 8);
+        } else {
+            GXSetArray(14, fn_80165E7C_inline(&m->unk10), t1[4]);
         }
         fn_801659E8_inline(lbl_8023E960, 10, 0, 1, 6);
         fn_801659E8_inline(lbl_8023E960, 13, 1, *(const int*)t0, t0[5]);
@@ -659,10 +660,16 @@ void fn_80166508(const Struct_80166508* d)
 {
     // NON-MATCHING: first draft
     unsigned short f = d->unk0;
-    if (!(f & 1)) {
-        if (!(f & 2)) {
-            fn_80166620(d->unk4, (const unsigned short*)d->unk10, d->unk8, d->unk14, d->unkC, d->unk2, (f >> 2) & 1);
-        } else {
+    if (f & 1) {
+        fn_8016ABFC(d->unk18[0], Vec(0.0f, 0.0f, 0.0f));
+        fn_80160FD0();
+        if (lbl_803C091C != 1) {
+            lbl_803C091C = 1;
+            GXSetClipMode(1);
+        }
+        fn_80166870((const Struct_80166870*)d->unk14);
+    } else {
+        if (f & 2) {
             fn_8016ABFC(d->unk18[3], Vec(0.0f, 0.0f, 0.0f));
             fn_80160FD0();
             if (lbl_803C091C != lbl_803C0348) {
@@ -672,15 +679,9 @@ void fn_80166508(const Struct_80166508* d)
             fn_80165E7C(d->unk8, d->unkC, (Struct_80165E7C*)d->unk14, d->unk10, (const void*)d->unk4);
             GXCallDisplayList(d->unk10, d->unk4);
             lbl_8037F3BC[0] += d->unk8;
+        } else {
+            fn_80166620(d->unk4, (const unsigned short*)d->unk10, d->unk8, d->unk14, d->unkC, d->unk2, (f >> 2) & 1);
         }
-    } else {
-        fn_8016ABFC(d->unk18[0], Vec(0.0f, 0.0f, 0.0f));
-        fn_80160FD0();
-        if (lbl_803C091C != 1) {
-            lbl_803C091C = 1;
-            GXSetClipMode(1);
-        }
-        fn_80166870((const Struct_80166870*)d->unk14);
     }
 }
 
@@ -720,13 +721,13 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
                 GX_FIFO.u = p[7];
                 GX_FIFO.u = p[8];
                 unsigned long s, t;
-                if (!lbl_803BF270) {
-                    s = p[9];
-                    t = p[10];
-                } else {
+                if (lbl_803BF270) {
                     const unsigned long* q = (const unsigned long*)((const char*)lbl_803BF27C + indices[i] * 8);
                     s = q[0];
                     t = q[1];
+                } else {
+                    s = p[9];
+                    t = p[10];
                 }
                 GX_FIFO.u = s;
                 GX_FIFO.u = t;
@@ -853,7 +854,7 @@ void fn_80166870(const Struct_80166870* skin)
 {
     // NON-MATCHING: first draft
     int n = skin->unk0;
-    if (n > 150) {
+    if (150 < n) {
         n = 150;
     }
     lbl_803886A4.unk0 = n;
@@ -870,12 +871,12 @@ void fn_80166870(const Struct_80166870* skin)
     unsigned int nv = (skin->unk24 + 1) & ~1;
     int size = (nv * 0xC + 0x1F) & ~0x1F;
     char* buf;
-    if (!lbl_803BF270) {
-        buf = (char*)fn_80169464_inline(size);
-    } else {
+    if (!(!lbl_803BF270)) {
         int all = size + ((nv * 8 + 0x1F) & ~0x1F);
         buf = (char*)fn_80169464_inline(all);
         lbl_803BF27C = buf + size;
+    } else {
+        buf = (char*)fn_80169464_inline(size);
     }
     const char* pos = fn_80166870_inline(&skin->unk1C);
     unsigned int i;
@@ -902,7 +903,8 @@ void fn_80166870(const Struct_80166870* skin)
         d->unk72 = g2[i].unk17;
     }
     const Struct_80166870_G3* g3 = (const Struct_80166870_G3*)fn_80166870_inline(&skin->unk14);
-    for (i = 0; i < lbl_803886A4.unk4; i++) {
+    int count = lbl_803886A4.unk4;
+    for (i = 0; i < count; i++) {
         Struct_80385ECC* d = &lbl_80385ECC[i];
         d->unk30 = fn_80166870_inline(&g3[i].unk8);
         d->unk38 = buf;
@@ -956,10 +958,10 @@ Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt)
     t->unkA = 1;
     t->unkB = 1;
     t->unk10 = 1;
-    if (!img) {
-        t->unk14 = 1;
-    } else {
+    if (img) {
         t->unk14 = (char*)img - (char*)&t->unk14;
+    } else {
+        t->unk14 = 1;
     }
     return t;
 }
@@ -975,19 +977,19 @@ int fn_80167004(Struct_80166F34* t)
     lbl_803BF288 = t;
     fn_80165518(v);
     void* img = lbl_803BF288->unk14 == 1 ? 0 : (char*)&lbl_803BF288->unk14 + lbl_803BF288->unk14;
-    if (!lbl_803BF2B4) {
-        GXSetCopyClear(fn_80164910_inline2(lbl_80389154), 0xFFFFFF);
-        GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
-        GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
-        GXCopyTex(img, 1);
-        GXSetScissor(2, 2, lbl_803BF288->unkC - 5, lbl_803BF288->unkE - 5);
-    } else {
+    if (lbl_803BF2B4) {
         GXSetCopyClear(fn_80164910_inline2(lbl_8037F4A4), 0xFFFFFF);
         GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
         GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
         GXCopyTex(img, 1);
         GXSetScissor(0, 0, lbl_803BF288->unkC - 1, lbl_803BF288->unkE - 1);
         lbl_803BF2B4 = 0;
+    } else {
+        GXSetCopyClear(fn_80164910_inline2(lbl_80389154), 0xFFFFFF);
+        GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
+        GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
+        GXCopyTex(img, 1);
+        GXSetScissor(2, 2, lbl_803BF288->unkC - 5, lbl_803BF288->unkE - 5);
     }
     GXInvalidateTexAll();
     return 1;
@@ -1034,15 +1036,19 @@ void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
         PSMTX44Concat(view, lbl_8037F0F0, mv);
     }
     int kind = 0;
-    if (fmt == 1) {
-        fn_8016AFD8(10, 7, 10, 7);
-        kind = 2;
-    } else if (fmt == 0) {
-        fn_8016AFD8(0, 0, 0, 0);
-        kind = 4;
-    } else if (fmt == 2) {
+    if (!(fmt == 1)) {
+        if (fmt != 0) {
+            if (fmt == 2) {
         fn_8016AFD8(10, 6, 10, 6);
         kind = 1;
+    }
+        } else {
+        fn_8016AFD8(0, 0, 0, 0);
+        kind = 4;
+    }
+    } else {
+        fn_8016AFD8(10, 7, 10, 7);
+        kind = 2;
     }
     fn_8016AFFC(6, 6, 6, 6);
     fn_8016C76C(&eye, (const unsigned short*)((const char*)list + 4), fn_80165E7C_inline(&m->unk0),
@@ -1081,8 +1087,8 @@ static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const M
     Vec4 c;
     fn_80195D10((float(*)[4])mvp.unk0, (const float(*)[4]) & p, &c);
     float iw = 1.0f / c.unkC;
-    float k = cosf((w.unk0 * lbl_8037F4E4.unk0 + w.unk4 * lbl_8037F4E4.unk4 + lbl_8037F4E4.unk8) * lbl_8037F4C4.unk8);
-    Vec n(lbl_8037F4E4.unk0 * k * lbl_8037F4C4.unk4 * a, lbl_8037F4E4.unk4 * k * lbl_8037F4C4.unk4 * a, 1.0f);
+    float k = cosf(((w.unk4 * lbl_8037F4E4.unk4) + (w.unk0 * lbl_8037F4E4.unk0) + lbl_8037F4E4.unk8) * lbl_8037F4C4.unk8);
+    Vec n(k * lbl_8037F4E4.unk0 * lbl_8037F4C4.unk4 * a, lbl_8037F4E4.unk4 * k * lbl_8037F4C4.unk4 * a, 1.0f);
     float s = fn_80194800_inline(n.unk0 * n.unk0 + n.unk4 * n.unk4 + 1.0f);
     n.unk8 = s;
     n.unk0 *= s;
@@ -1091,8 +1097,8 @@ static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const M
     float l = d.unk8 * d.unk8 + d.unk0 * d.unk0 + d.unk4 * d.unk4;
     if (l != 0.0f) {
         float q = fn_80194800_inline(l);
-        d.unk8 *= q;
-        d.unk0 *= q;
+        d.unk8 = d.unk8 * q;
+        d.unk0 = d.unk0 * q;
         d.unk4 *= q;
     }
     float dot = d.unk8 * n.unk8 + d.unk0 * n.unk0 + d.unk4 * n.unk4;
@@ -1129,7 +1135,7 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
     const unsigned short* e = (const unsigned short*)((const char*)list + 4);
     int n = *(const unsigned short*)((const char*)list + 2);
     unsigned long nv = (n + 1) & ~1;
-    unsigned long t = (nv * 8 + 0x1F) & ~0x1F;
+    unsigned long t = (~0x1F) & (nv * 8 + 0x1F);
     unsigned long size = t * 2 + ((nv * 4 + 0x1F) & ~0x1F);
     lbl_803BF278 = fn_80169464_inline(size);
     lbl_803BF27C = (char*)lbl_803BF278 + t;
@@ -1150,17 +1156,18 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
     Vec4 white(1.0f, 1.0f, 1.0f, 1.0f);
     Vec4 delta(lbl_8037F544.unk0 - white.unk0, lbl_8037F544.unk4 - white.unk4, lbl_8037F544.unk8 - white.unk8,
                lbl_8037F544.unkC - white.unkC);
-    if (fmt == 1) {
+    if (fmt != 1) {
+        if (fmt == 0) {
+        for (int i = 0; i < n; i++, e += 5) {
+            fn_80167B30_inline2(model, mvp, cam, white, delta, *(const Vec*)(pos + e[0] * 0xC), (float)(cols[e[2] * 4 + 3] / 255.0f), i);
+        }
+    }
+    } else {
         for (int i = 0; i < n; i++, e += 5) {
             const short* s = (const short*)(pos + e[0] * 6);
             Vec p(s[0] * (1.0f / 1024.0f), s[1] * (1.0f / 1024.0f), s[2] * (1.0f / 1024.0f));
             float a = cols[e[2] * 4 + 3] / 255.0f;
             fn_80167B30_inline2(model, mvp, cam, white, delta, p, a, i);
-        }
-    } else if (fmt == 0) {
-        for (int i = 0; i < n; i++, e += 5) {
-            float a = cols[e[2] * 4 + 3] / 255.0f;
-            fn_80167B30_inline2(model, mvp, cam, white, delta, *(const Vec*)(pos + e[0] * 0xC), a, i);
         }
     }
     DCFlushRangeNoSync(lbl_803BF278, size);
@@ -1181,7 +1188,7 @@ void fn_80168BD0(int n, const void* v, int kind)
     if (kind == 4) {
         fn_8016C46C(&eye, v, lbl_803BF27C, n >> 1, mv);
     } else if (kind == 0) {
-        fn_8016C600(&eye, v, lbl_803BF27C, n >> 1, mv);
+        fn_8016C600(&eye, v, lbl_803BF27C, (n / 2), mv);
     }
     DCFlushRangeNoSync(lbl_803BF27C, n << 3);
 }
@@ -1332,11 +1339,11 @@ void fn_80169414()
 void* fn_80169464(int size)
 {
     // NON-MATCHING: first draft
-    if (lbl_803C0358 < size && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
+    if (size > lbl_803C0358 && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
         OSPanic(__FILE__, 0x5C8, "");
     }
     int n = (size + 0x1F) & ~0x1F;
-    if (lbl_803C0358 - lbl_803C0354 < n) {
+    if (n > lbl_803C0358 - lbl_803C0354) {
         GXSetDrawSync(lbl_803BF2B2);
         GXFlush();
         while (1 < (int)(lbl_803BF2B2 - GXReadDrawSync())) {
@@ -1456,11 +1463,11 @@ static int lbl_80168F50_init()  // the frame buffers and the FIFO
     lbl_803C0340 = 0.0f;
     lbl_8037F44C[0] = 0.0f;
     lbl_803C033C = 0.0f;
-    lbl_8037F44C[1] = 0.0f;
+    (*(lbl_8037F44C + 1)) = 0.0f;
     lbl_8037F44C[2] = 0.0f;
     lbl_8037F45C = fn_8013C274(0x280, 0x10);
     lbl_8037F460 = GXGetNumXfbLines(0x210, 1.0f);
-    lbl_8037F464 = lbl_8037F45C * lbl_8037F460 * 2;
+    lbl_8037F464 = lbl_8037F460 * lbl_8037F45C * 2;
     lbl_8037F468[0] = fn_8018BA84(0x20, lbl_8037F464, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
     lbl_8037F468[1] = fn_8018BA84(0x20, lbl_8037F464, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
     lbl_8037F470 = fn_8018BA84(0x20, 0x80000, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);

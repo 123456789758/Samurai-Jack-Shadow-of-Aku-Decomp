@@ -80,7 +80,11 @@ void Class_800F5AE0::fn_800F5B70(const Vec& p, const Quat& rot, Struct_80132914_
     // NON-MATCHING: first draft
     fn_8014A62C(this, p, cell);
     unk90 = p;
-    unk9C = rot;
+    Quat& r = unk9C;
+    r.unk0 = rot.unk0;
+    r.unk4 = rot.unk4;
+    r.unk8 = rot.unk8;
+    r.unkC = rot.unkC;
     fn_800F54D0();
 }
 
@@ -105,14 +109,12 @@ void Class_800F5AE0::fn_800F5BF8(Vec& pos, Quat& rot)
 
 void Class_800F5AE0::fn_800F5CEC()
 {
-    // NON-MATCHING: first draft
     ((Struct_800F54D0_Sim*)lbl_803C020C)->cameraStack->fn_800F60D0((Class_800F60D0_Camera*)this);
     unkB0 = 1;
 }
 
 void Class_800F5AE0::fn_800F5D40()
 {
-    // NON-MATCHING: first draft
     if (unkB0) {
         ((Struct_800F54D0_Sim*)lbl_803C020C)->cameraStack->fn_800F62BC((Class_800F60D0_Camera*)this);
         unkB0 = 0;
@@ -134,7 +136,6 @@ Class_800F5DFC::Class_800F5DFC(int a) : unkB8(1), unkBC(0), unkC0(a)
 
 void Class_800F5DFC::fn_800F5EAC(const Struct_800FB90C& cell)
 {
-    // NON-MATCHING: first draft
     Struct_80132914_Zone* z = 0;
     if (cell.fn_800FB868_inline()) {
         Struct_800FB90C id = cell;
@@ -153,7 +154,11 @@ void Class_800F5DFC::fn_800F5F1C(const Vec& p, const Quat& rot)
     }
     unk90 = p;
     if (!unkBC) {
-        unk9C = rot;
+        Quat& r = unk9C;
+        r.unk0 = rot.unk0;
+        r.unk4 = rot.unk4;
+        r.unk8 = rot.unk8;
+        r.unkC = rot.unkC;
     }
     fn_800F54D0();
 }

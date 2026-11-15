@@ -78,7 +78,7 @@ static inline float fn_80187000_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
+    float r = x * (-(e * e * x - lbl_803BF300) * (lbl_803BF2F4 * e));
     float s;
     asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
     return s;
@@ -97,13 +97,13 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
     // original keeps the first, so its comparisons share FUNC_MAX's store instead of OP_NE's);
     // every other form tried gives fsel. The constants hoisted into f28-f31 are loaded in a
     // different order.
-    const float* consts = (const float*)(code + 4);
+    const float* consts = (const float*)(4 + code);
     const unsigned char* pc = code + code[0] * 4 + 4;
     float stack[40];
     float* sp = stack;
     float d2r = 0.017453292f;
     float zero = 0.0f;
-    float r2d = 57.295776f;
+    const float r2d = 57.295776f;
     float one = 1.0f;
     for (;;) {
         switch (*pc++) {
@@ -177,7 +177,11 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp[-1] = sp[-1] - one;
             break;
         case OP_LT:
-            sp[-2] = sp[-2] < sp[-1] ? 1.0f : 0.0f;
+            if (sp[-2] >= sp[-1]) {
+                sp[-2] = 0.0f;
+            } else {
+                sp[-2] = 1.0f;
+            }
             sp--;
             break;
         case OP_LTE:
@@ -201,7 +205,7 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp--;
             break;
         case OP_NOT:
-            sp[-1] = sp[-1] == 0.0f ? 1.0f : 0.0f;
+            sp[-1] = !(sp[-1] == 0.0f) ? 0.0f : 1.0f;
             break;
         case FUNC_ABS:
             sp[-1] = fabsf(sp[-1]);
@@ -233,7 +237,11 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp[-2] = log10f(sp[-1]);
             break;
         case FUNC_MAX:
-            sp[-2] = sp[-2] >= sp[-1] ? sp[-2] : sp[-1];
+            if (sp[-2] >= sp[-1]) {
+                sp[-2] = sp[-2];
+            } else {
+                sp[-2] = sp[-1];
+            }
             sp--;
             break;
         case FUNC_MIN:

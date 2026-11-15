@@ -41,7 +41,6 @@ static inline float fn_800CD51C_inline(const Vec& a, const Vec& b)  // distance
 
 bool fn_800CD51C(Class_800683D4* a, Class_800683D4* b)  // a is nearer to the player
 {
-    // NON-MATCHING: first draft
     const Vec& p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
     return fn_800CD51C_inline(a->unk7C, p) < fn_800CD51C_inline(b->unk7C, p);
 }
@@ -71,7 +70,6 @@ Class_800CD5D4::~Class_800CD5D4()
 
 void Class_800CD5D4::fn_800CD92C()
 {
-    // NON-MATCHING: first draft
     unk28.clear();
     unk18.clear();
     unk38 = 0;
@@ -81,13 +79,11 @@ void Class_800CD5D4::fn_800CD92C()
 
 void Class_800CD5D4::fn_800CD9F8(const Struct_8006C170* d)
 {
-    // NON-MATCHING: first draft
     unk28.push_back(*d);
 }
 
 void Class_800CD5D4::fn_800CDE4C(Class_800683D4* deadCritter)
 {
-    // NON-MATCHING: first draft
 #line 104
     ELEM_ASSERT_MSG(deadCritter, "this is a NULL critter");
     for (std::vector<Class_800CD5D4_Ref>::iterator it = unk18.begin(); it != unk18.end(); ++it) {
@@ -101,20 +97,17 @@ void Class_800CD5D4::fn_800CDE4C(Class_800683D4* deadCritter)
 
 bool fn_800D1160(const Struct_8006C170& a, const Struct_8006C170& b)  // a is nearer to the player
 {
-    // NON-MATCHING: first draft
     const Vec& p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
     return fn_800CD51C_inline(a.unk14, p) < fn_800CD51C_inline(b.unk14, p);
 }
 
 void Class_800CD5D4::fn_800D1218()
 {
-    // NON-MATCHING: first draft
     std::sort(unk28.begin(), unk28.end(), fn_800D1160);
 }
 
 void Class_800CD5D4::fn_800D1248()
 {
-    // NON-MATCHING: first draft
     std::sort(unk18.begin(), unk18.end(), fn_800CD51C);
 }
 

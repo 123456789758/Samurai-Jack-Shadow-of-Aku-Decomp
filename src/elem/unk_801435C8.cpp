@@ -588,7 +588,7 @@ void Class_80143BA0::fn_80144430(float dt)
         float dx = unk38.unk0 - l.unk0;
         float dy = unk38.unk4 - l.unk4;
         float dz = unk38.unk8 - l.unk8;
-        audible = dx * dx + dy * dy + dz * dz < unk54 * unk54;
+        audible = (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
     } else {
         audible = 1;
     }
@@ -651,17 +651,17 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     if (loop) {
         f |= 0x20000;
     }
-    unk14 = f;
-    unk18 = -1.0f;
-    unk1C.unk0 = 0.0f;
-    unk1C.unkC = 0.0f;
-    unk1C.unk4 = 0.0f;
-    unk1C.unk8 = 0.0f;
+    Struct_801452DC& ref = unk1C;
+    ref.unk0 = 0.0f;
+    ref.unkC = 0.0f;
+    ref.unk4 = 0.0f;
+    ref.unk8 = 0.0f;
     unk2C = 0.0f;
     unk34 = 0.0f;
-    unk38.unk0 = 0.0f;
-    unk38.unk8 = 0.0f;
-    unk38.unk4 = 0.0f;
+    Vec& r = unk38;
+    r.unk0 = 0.0f;
+    r.unk8 = 0.0f;
+    r.unk4 = 0.0f;
     unk44.unk0 = 0.0f;
     unk44.unk8 = 0.0f;
     unk44.unk4 = 0.0f;
@@ -672,6 +672,8 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     unk60 = 1.0f;
     unk64 = 0;
     unk5C = 1.0f;
+    unk14 = f;
+    unk18 = -1.0f;
     return 1;
 }
 
@@ -685,7 +687,7 @@ int Class_80143BA0::fn_80145084()
     float dx = unk38.unk0 - l.unk0;
     float dy = unk38.unk4 - l.unk4;
     float dz = unk38.unk8 - l.unk8;
-    return dx * dx + dy * dy + dz * dz < unk54 * unk54;
+    return (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
 }
 
 void Class_80143BA0::fn_80145124()

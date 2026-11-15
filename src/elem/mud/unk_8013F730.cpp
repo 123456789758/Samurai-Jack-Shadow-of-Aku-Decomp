@@ -4,6 +4,7 @@
 // CLAUDE.md).
 #include <new>
 #include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
@@ -52,7 +53,7 @@ void fn_80140190(void* a, Struct_8013F730* shared, Struct_8013F730* own);
 static inline Struct_8013F730* fn_8013F730_inline(void* p)  // a self-relative pointer
 {
     int off = *(int*)p;
-    if (off == 1) {
+    if (1 == off) {
         return 0;
     }
     return (Struct_8013F730*)((char*)p + off);
@@ -75,9 +76,7 @@ int Class_801400AC::fn_80110F74(Struct_80110F74* ctx)
         return 0;
     }
     char* t = (char*)unk14;
-    if (!unk0->fn_80110CDC()) {
-        unk1C = fn_8013F730_inline(t + 0x1C);
-    } else {
+    if (unk0->fn_80110CDC()) {
         unk1C = new Struct_8013F730;
         Struct_8013F730* src = fn_8013F730_inline(t + 0x1C);
         Struct_8013F730* dst = unk1C;
@@ -86,17 +85,19 @@ int Class_801400AC::fn_80110F74(Struct_80110F74* ctx)
         for (int i = 0; i < 13; i++) {
             dst->unk8[i] = src->unk8[i];
         }
+        dst->unk54 = src->unk54;
         dst->unk3C = src->unk3C;
         dst->unk40 = src->unk40;
         dst->unk44 = src->unk44;
         dst->unk48 = src->unk48;
         dst->unk4C = src->unk4C;
         dst->unk50 = src->unk50;
-        dst->unk54 = src->unk54;
-        for (int j = 0; j < 4; j++) {
+        for (unsigned int j = 0; j < 4; j++) {
             fn_8006A5E0(&dst->unk58[j], &src->unk58[j]);
         }
         fn_80140190(ctx->unk4, fn_8013F730_inline(t + 0x1C), unk1C);
+    } else {
+        unk1C = fn_8013F730_inline(t + 0x1C);
     }
     unk1C->unk0 = 1;
     return 1;
@@ -106,15 +107,15 @@ void Class_801400AC::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
     char* t = (char*)unk14;
-    for (int i = 0; i < unk1C->unk54; i++) {
+    for (unsigned int i = 0; i < unk1C->unk54; i++) {
         Struct_8013FFBC* l = &unk1C->unk58[i];
         int a;
         switch (i) {
-        case 1:
-            a = 8;
-            break;
         case 2:
             a = 0x10;
+            break;
+        case 1:
+            a = 8;
             break;
         case 3:
             a = 0x18;
@@ -131,7 +132,7 @@ void Class_801400AC::fn_v06(unsigned long flags)
         l->unk8[7] = unk8[a + 5];
         int id = *(int*)(t + 0x20 + i * 4);
         if (id != -1) {
-            Class_801109DC* x = unk0->fn_80111374(id)->fn_801109DC();
+            Class_8011BA24* x = unk0->fn_80111374(id)->fn_801109DC();
             if (x) {
                 Mat m = static_cast<Class_800FD1E0*>(x)->unk0;
                 m.unk0[2][0] = m.unk0[3][0] - (float)((int)m.unk0[3][0] & ~1);
@@ -140,10 +141,10 @@ void Class_801400AC::fn_v06(unsigned long flags)
             }
         }
     }
-    if (unk8[0x20] == 0.0f) {
-        unk1C->unk3C &= ~0x10;
-    } else {
+    if (unk8[0x20] != 0.0f) {
         unk1C->unk3C |= 0x10;
+    } else {
+        unk1C->unk3C &= ~0x10;
     }
     for (int k = 0; k < 13; k++) {
         unk1C->unk8[k] = unk8[0x21 + k];

@@ -32,7 +32,7 @@ void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void* fn_8000E418(const char* name, int a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 int fn_80111634(Class_8011127C* g);
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
 
 // The parent's matrix (its first virtual function)
 void Class_800FE1A0::fn_800FDB24(void* res, void* sound, const Class_80107BB0_Vec4* cells,
@@ -45,17 +45,17 @@ void Class_800FE1A0::fn_800FDB24(void* res, void* sound, const Class_80107BB0_Ve
         return;
     }
     if (sound) {
-        if (!parent && !m) {
-            fn_801451FC(sound, 0, 0, Vec(0.0f, 0.0f, 0.0f));
-        } else {
+        if (parent || m) {
             Mat mm;
-            if (!m) {
+            if (m) {
+                mm = *m;
+            } else {
                 mm = lbl_8038AE7C;
                 parent->fn_800FDAEC(mm);
-            } else {
-                mm = *m;
             }
             fn_801451FC(sound, 0x20, 0, *(const Vec*)mm.unk0[3]);
+        } else {
+            fn_801451FC(sound, 0, 0, Vec(0.0f, 0.0f, 0.0f));
         }
     }
     if (res) {
@@ -105,16 +105,16 @@ void Class_800FE1A0::fn_800FDDC8()
         }
         *link = unk4;
     }
-    unk4 = 0;
     unk0 = 0;
     unk8 = 0;
+    unk4 = 0;
 }
 
 Class_800FE1A0::Class_800FE1A0()
 {
-    unk8 = 0;
     unk0 = 0;
     unk4 = 0;
+    unk8 = 0;
 }
 
 Class_800FE1A0::~Class_800FE1A0()
@@ -230,12 +230,12 @@ void fn_800FE61C(char* buf, const char* fmt, ...)
     buf[0x103] = 0;
 }
 
-void* fn_800FE6D0(const char* name, int a)
+void* fn_800FE6D0(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'wave', a);
 }
 
-void* fn_800FE6FC(const char* name, int a)
+void* fn_800FE6FC(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'node', a);
 }

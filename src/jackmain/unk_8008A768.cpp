@@ -13,6 +13,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" void PSMTX44Concat(const Mat* a, const Mat* b, Mat* ab);
 Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
@@ -134,16 +135,16 @@ void Class_8008A768::fn_8008ACAC()
     }
     if (unk50 == 0) {
         const char* name = lbl_8026240C[unk54];
-        Struct_800FB90C id = fn_8014A850(unk48.operator->());
         Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(unk48.operator->());
         if (id.unk0 != 0xFFFF) {
             new (cells.unk8++) unsigned short(id.unk0);
         }
         unk30.fn_800FE2E8(name, &cells, 0, unk48.operator->(), 0, -1);
     } else {
         const char* name = lbl_802623F8[unk50];
-        Struct_800FB90C id = fn_8014A850(unk48.operator->());
         Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(unk48.operator->());
         if (id.unk0 != 0xFFFF) {
             new (cells.unk8++) unsigned short(id.unk0);
         }
@@ -158,7 +159,17 @@ void Class_8008A768::fn_8008AF00()
         return;
     }
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
-    if (strlen(lbl_802623E4[unk50]) == 0) {
+    if (strlen(lbl_802623E4[unk50]) != 0) {
+        unk20.fn_800FE3B8(1);
+        unk20.fn_800FDDC8();
+        const char* name = lbl_802623E4[unk50];
+        Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(p);
+        if (id.unk0 != 0xFFFF) {
+            new (cells.unk8++) unsigned short(id.unk0);
+        }
+        unk3C.fn_800FE22C(name, &cells, 0, p, 0, fn_80084FB4(), 9);
+    } else {
         if (unk50 == 0 && unk20.fn_800FE5E0()) {
             Struct_800FB90C id = fn_8014A850(p);
             Class_80107BB0_Vec4 cells;
@@ -167,16 +178,6 @@ void Class_8008A768::fn_8008AF00()
             }
             unk20.fn_800FE22C("characters/jack3/fx/fx_sword", &cells, 8, this, 0, fn_80084FB4(), 8);
         }
-    } else {
-        unk20.fn_800FE3B8(1);
-        unk20.fn_800FDDC8();
-        const char* name = lbl_802623E4[unk50];
-        Struct_800FB90C id = fn_8014A850(p);
-        Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
-        }
-        unk3C.fn_800FE22C(name, &cells, 0, p, 0, fn_80084FB4(), 9);
     }
 }
 
@@ -188,8 +189,8 @@ void Class_8008A768::fn_8008B188()
     }
     unk3C.fn_800FE3B8(1);
     unk3C.fn_800FDDC8();
-    Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
     Class_80107BB0_Vec4 cells;
+    Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
     if (id.unk0 != 0xFFFF) {
         new (cells.unk8++) unsigned short(id.unk0);
     }

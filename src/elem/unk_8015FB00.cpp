@@ -5,6 +5,7 @@
 #include <new>
 #include <math.h>
 #include "elem/unk_801641F0.h"
+#include "elem/unk_8015FB00.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -28,40 +29,10 @@ union Union_CC008000 {
 
 #define GX_FIFO (*(volatile Union_CC008000*)0xCC008000)
 
-// How the particles look
-struct Struct_8015FB00 {
-    void* unk0;  // texture
-    Vec unk4;    // color: from
-    Vec unk10;   // to
-    float unk1C;  // over these ages
-    float unk20;
-    float unk24;  // alpha: from
-    float unk28;  // to
-    float unk2C;
-    float unk30;
-    float unk34;  // size: from
-    float unk38;  // to
-    float unk3C;
-    float unk40;
-    int unk44;    // blend mode
-    float unk48;  // the time since the update
-};
-
-// A particle
-struct Struct_8015FB00_P {
-    Vec unk0;   // position
-    float unkC;
-    Vec unk10;  // velocity
-    float unk1C;
-    float unk20;  // age
-    float unk24;  // size
-    char unk28[0x8];
-};
-
 static inline float fn_8015FB00_inline(float t, float t0, float t1)  // where t is in [t0, t1]
 {
     float f = 0.0f;
-    if (t0 < t) {
+    if (t > t0) {
         f = 1.0f;
         if (t < t1) {
             f = (t - t0) / (t1 - t0);
@@ -73,7 +44,7 @@ static inline float fn_8015FB00_inline(float t, float t0, float t1)  // where t 
 static inline int fn_8015FB00_inline2(float c)  // a color component as a byte
 {
     int i = (int)floor(c * 256.0f);
-    if (i < 1) {
+    if (1 > i) {
         return 0;
     }
     if (i < 0xFF) {
@@ -97,7 +68,7 @@ static inline void fn_8015FB00_inline3(float x, float y, float z, unsigned long 
     GX_FIFO.f = 0.0f;
 }
 
-int fn_8015FB00(Struct_8015FB00* s, unsigned long count, Struct_8015FB00_P* p)
+int fn_8015FB00(float a, Struct_8015FB00* s, unsigned long count, Struct_8012D5A8* p, int mode, void* arg)
 {
     // NON-MATCHING: first draft
     static Class_801641F0 lbl_8037EAE8;
@@ -105,17 +76,17 @@ int fn_8015FB00(Struct_8015FB00* s, unsigned long count, Struct_8015FB00_P* p)
     fn_80160FD0();
     if (count) {
         void* tex = s->unk0;
-        if (!tex) {
-            lbl_8037EAE8.unk18C[0].unk4 = 0x16;
-            lbl_8037EAE8.unk10C[0].unk0 = 1;
-            lbl_8037EAE8.unk10C[0].unk4 = 0x16;
-            lbl_8037EAE8.unk18C[0].unk0 = 1;
-        } else {
+        if (tex) {
             lbl_8037EAE8.fn_80164744(0, tex, 1, 0);
+            lbl_8037EAE8.unk18C[0].unk4 = 1;
             lbl_8037EAE8.unk18C[0].unk0 = 3;
             lbl_8037EAE8.unk10C[0].unk0 = 3;
             lbl_8037EAE8.unk10C[0].unk4 = 1;
-            lbl_8037EAE8.unk18C[0].unk4 = 1;
+        } else {
+            (*(lbl_8037EAE8.unk18C + 0)).unk4 = 0x16;
+            lbl_8037EAE8.unk10C[0].unk0 = 1;
+            lbl_8037EAE8.unk10C[0].unk4 = 0x16;
+            lbl_8037EAE8.unk18C[0].unk0 = 1;
         }
         lbl_8037EAE8.unk104 = tex != 0;
         lbl_8037EAE8.unk18C[0].unk8 = 1;
@@ -131,10 +102,10 @@ int fn_8015FB00(Struct_8015FB00* s, unsigned long count, Struct_8015FB00_P* p)
         fn_80194C2C(m);
         Vec r = fn_80195E54(m, Vec(1.0f, 0.0f, 0.0f));
         Vec u = fn_80195E54(m, Vec(0.0f, 1.0f, 0.0f));
-        float l = r.unk8 * r.unk8 + r.unk0 * r.unk0 + r.unk4 * r.unk4;
+        float l = (r.unk0 * r.unk0) + (r.unk8 * r.unk8) + r.unk4 * r.unk4;
         if (l != 0.0f) {
             float k = fn_80194800_inline(l);
-            r = Vec(r.unk0 * k, r.unk4 * k, r.unk8 * k);
+            r.fn_80194800_inline4(r.unk0 * k, r.unk4 * k, k * r.unk8);
         }
         l = u.unk8 * u.unk8 + u.unk0 * u.unk0 + u.unk4 * u.unk4;
         if (l != 0.0f) {
@@ -146,11 +117,11 @@ int fn_8015FB00(Struct_8015FB00* s, unsigned long count, Struct_8015FB00_P* p)
         GXBegin(0x90, 0, n * 6);
         for (; n > 0; n--, p++) {
             float t = p->unk20 + s->unk48;
-            float size = ((s->unk38 - s->unk34) * fn_8015FB00_inline(t, s->unk3C, s->unk40) + s->unk34) * p->unk24;
-            float f = fn_8015FB00_inline(t, s->unk1C, s->unk20);
-            Vec c(s->unk4.unk0 + (s->unk10.unk0 - s->unk4.unk0) * f, s->unk4.unk4 + (s->unk10.unk4 - s->unk4.unk4) * f,
-                  s->unk4.unk8 + (s->unk10.unk8 - s->unk4.unk8) * f);
-            float a = (s->unk28 - s->unk24) * fn_8015FB00_inline(t, s->unk2C, s->unk30) + s->unk24;
+            float size = ((s->unk34.unk4 - s->unk34.unk0) * fn_8015FB00_inline(t, s->unk34.unk8, s->unk34.unkC) + s->unk34.unk0) * p->unk24;
+            float f = fn_8015FB00_inline(t, s->unk4.unk18, s->unk4.unk1C);
+            Vec c(s->unk4.unk0[0].unk0 + (s->unk4.unk0[1].unk0 - s->unk4.unk0[0].unk0) * f, s->unk4.unk0[0].unk4 + (s->unk4.unk0[1].unk4 - s->unk4.unk0[0].unk4) * f,
+                  s->unk4.unk0[0].unk8 + (s->unk4.unk0[1].unk8 - s->unk4.unk0[0].unk8) * f);
+            float a = (s->unk24.unk4 - s->unk24.unk0) * fn_8015FB00_inline(t, s->unk24.unk8, s->unk24.unkC) + s->unk24.unk0;
             unsigned long col = fn_8015FB00_inline2(c.unk0) << 24 | fn_8015FB00_inline2(c.unk4) << 16 |
                                 fn_8015FB00_inline2(c.unk8) << 8 | fn_8015FB00_inline2(a);
             Vec q(p->unk10.unk0 * s->unk48 + p->unk0.unk0, p->unk10.unk4 * s->unk48 + p->unk0.unk4,

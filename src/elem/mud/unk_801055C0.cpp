@@ -253,7 +253,7 @@ public:
 };
 
 // A transform node: a node that follows a transform and is one
-class Class_8011BA24 : public Class_801109DC, public Class_8011BA24_Base {
+class Class_8011BA24 : public Class_800FD498, public Class_800FD1E0, public Class_8011BA24_Base {
 public:
     Class_8011BA24();
     virtual void fn_v06(unsigned long flags);

@@ -8,9 +8,6 @@
 
 // A track's name
 struct Struct_8006CB38_Name {
-    Struct_8006CB38_Name() { unk0[0] = 0; }
-    Struct_8006CB38_Name(const char* s) { fn_8006CB38_inline(s); }
-    Struct_8006CB38_Name(const Struct_8006CB38_Name& o) { fn_8006CB38_inline(o.unk0); }
     void fn_8006CB38_inline(const char* s)
     {
         if (s) {
@@ -19,6 +16,9 @@ struct Struct_8006CB38_Name {
             unk0[0] = 0;
         }
     }
+    Struct_8006CB38_Name() { unk0[0] = 0; }
+    Struct_8006CB38_Name(const char* s) { fn_8006CB38_inline(s); }
+    Struct_8006CB38_Name(const Struct_8006CB38_Name& o) { fn_8006CB38_inline(o.unk0); }
 
     char unk0[0x50];
 };

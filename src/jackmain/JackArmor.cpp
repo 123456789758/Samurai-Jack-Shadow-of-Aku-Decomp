@@ -14,6 +14,7 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 #include "jackmain/JackArmor.h"
+#include "elem/unk_basicstring.h"
 
 // From the assert "armorType<JACK_ARMOR_TYPE_COUNT && armorType >= JACK_ARMOR_NONE"
 enum {
@@ -22,13 +23,7 @@ enum {
 };
 
 // A bone of an animation player (its matrix and whether it is overridden)
-struct Struct_800F4AFC {
-    Mat unk0;
-    char unk40[0x7C];
-    char unkBC;  // overridden
-};
 
-Struct_800F4AFC* fn_800F4AFC(Class_800F0F28* a, const char* bone);
 Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
 Class_80192DE8* fn_80084FB4();  // the game's scheduler (jackmain/game.cpp)
 void fn_801952B0(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
@@ -62,8 +57,8 @@ void Class_80088784::fn_80088784(int armorType)
     unk4 = armorType;
     if (armorType == -1) {
         fn_800893AC();
-        unk8 = 0;
         unk0 = 0;
+        unk8 = 0;
     } else {
         fn_80088D94();
         const Struct_802622F0* typeInfo = &lbl_802622F0[armorType];
@@ -108,8 +103,8 @@ void Class_80088784::fn_800889CC(int level)
     Class_800FE1A0 fx;
     {
         const char* hit = unk0->unkC;
-        Struct_800FB90C id = fn_8014A850(p);
         Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(p);
         if (id.unk0 != 0xFFFF) {
             new (cells.unk8++) unsigned short(id.unk0);
         }
@@ -117,18 +112,18 @@ void Class_80088784::fn_800889CC(int level)
     }
     unk10.fn_800FE3B8(1);
     unk10.fn_800FDDC8();
-    if (!name) {
-        fn_800893AC();
-        unk8 = 0;
-        unk4 = -1;
-        unk0 = 0;
-    } else {
+    if (name) {
         Struct_800FB90C id = fn_8014A850(p);
         Class_80107BB0_Vec4 cells;
         if (id.unk0 != 0xFFFF) {
             new (cells.unk8++) unsigned short(id.unk0);
         }
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
+    } else {
+        fn_800893AC();
+        unk8 = 0;
+        unk4 = -1;
+        unk0 = 0;
     }
     unkC = 0;
 }
@@ -145,7 +140,7 @@ int Class_80088784::fn_80088C84(int damage)
         unk24.fn_800E01F8();
         unk24.fn_800E0068(1.0f);
     }
-    if (unk0->unk10 <= unkC) {
+    if (unkC >= unk0->unk10) {
         if (unk1C.operator->()) {
             fn_800889CC(unk8 - 1);
         }
@@ -161,7 +156,7 @@ static inline void fn_80088D94_inline(Mat& m, float s)
     m.unk0[0][1] *= s;
     m.unk0[0][2] *= s;
     m.unk0[0][3] *= s;
-    m.unk0[1][0] *= s;
+    m.unk0[1][0] = m.unk0[1][0] * s;
     m.unk0[1][1] *= s;
     m.unk0[1][2] *= s;
     m.unk0[1][3] *= s;
@@ -172,7 +167,7 @@ static inline void fn_80088D94_inline(Mat& m, float s)
 }
 
 // Scales a bone away (hides it)
-static inline void fn_80088D94_inline2(Struct_800F4AFC* b, float s)
+static inline void fn_80088D94_inline2(Struct_800F5360* b, float s)
 {
     if (b) {
         fn_80088D94_inline(b->unk0, s);
@@ -194,16 +189,16 @@ void Class_80088784::fn_80088D94()
     if (!a) {
         return;
     }
-    fn_80088D94_inline2(fn_800F4AFC(a, "R_LowArmScale1"), 0.0f);
-    fn_80088D94_inline2(fn_800F4AFC(a, "R_LowArmScale2"), 0.0f);
-    fn_80088D94_inline2(fn_800F4AFC(a, "L_LowArmScale1"), 0.0f);
-    fn_80088D94_inline2(fn_800F4AFC(a, "L_LowArmScale2"), 0.0f);
-    Struct_800F4AFC* hair = fn_800F4AFC(a, "hair");
+    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale1"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale2"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale1"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale2"), 0.0f);
+    Struct_800F5360* hair = a->fn_800F4AFC("hair");
     if (hair) {
         fn_80088D94_inline(hair->unk0, 0.0f);
         hair->unkBC = 1;
     }
-    fn_80088D94_inline2(fn_800F4AFC(a, "pony1"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("pony1"), 0.0f);
 }
 
 void Class_80088784::fn_800893AC()
@@ -216,29 +211,29 @@ void Class_80088784::fn_800893AC()
     if (!a) {
         return;
     }
-    Struct_800F4AFC* b;
-    if ((b = fn_800F4AFC(a, "R_LowArmScale1")) != 0) {
+    Struct_800F5360* b;
+    if ((b = a->fn_800F4AFC("R_LowArmScale1")) != 0) {
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "R_LowArmScale2")) != 0) {
+    if ((b = a->fn_800F4AFC("R_LowArmScale2")) != 0) {
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "L_LowArmScale1")) != 0) {
+    if ((b = a->fn_800F4AFC("L_LowArmScale1")) != 0) {
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "L_LowArmScale2")) != 0) {
+    if ((b = a->fn_800F4AFC("L_LowArmScale2")) != 0) {
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "hair")) != 0) {
+    if ((b = a->fn_800F4AFC("hair")) != 0) {
         ((Vec4*)b->unk0.unk0)[0] = ((const Vec4*)lbl_8038AE7C.unk0)[0];
         ((Vec4*)b->unk0.unk0)[1] = ((const Vec4*)lbl_8038AE7C.unk0)[1];
         ((Vec4*)b->unk0.unk0)[2] = ((const Vec4*)lbl_8038AE7C.unk0)[2];
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "pony1")) != 0) {
+    if ((b = a->fn_800F4AFC("pony1")) != 0) {
         b->unkBC = 0;
     }
-    if ((b = fn_800F4AFC(a, "pony2")) != 0) {
+    if ((b = a->fn_800F4AFC("pony2")) != 0) {
         b->unkBC = 0;
     }
 }
@@ -279,7 +274,7 @@ int Class_80088784::fn_800899CC()
 
 void Class_80088784::fn_800899F8()
 {
-    if (unk4 >= 0) {
+    if (unk4 > -1) {
         fn_80088D94();
     }
 }

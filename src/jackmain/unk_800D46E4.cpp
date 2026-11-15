@@ -30,7 +30,6 @@ typedef std::map<std::string, Class_800D63C0*> Map_800D46E4;
 
 Class_800D46E4::Class_800D46E4() : Class_80191558(fn_80084FC4(), 3)
 {
-    // NON-MATCHING: first draft
     unk30 = 0;
 }
 
@@ -59,7 +58,6 @@ void Class_800D46E4::fn_800D4790(const char* name, Func_800D4790 done)
 
 void Class_800D46E4::fn_800D60F4(const char* name)
 {
-    // NON-MATCHING: first draft
     Map_800D46E4::iterator it = unk1C.find(name);
     if (it != unk1C.end()) {
         if ((*it).second) {
@@ -73,7 +71,6 @@ void Class_800D46E4::fn_800D60F4(const char* name)
 
 void Class_800D46E4::fn_800D4CC8()
 {
-    // NON-MATCHING: first draft
     Map_800D46E4::iterator it;
     for (it = unk1C.begin(); it != unk1C.end(); ++it) {
         if ((*it).second) {
@@ -143,7 +140,6 @@ Class_800D46E4* fn_800D622C()
 
 void Class_800D46E4::fn_800D6288()
 {
-    // NON-MATCHING: first draft
     Map_800D46E4::iterator it;
     for (it = unk1C.begin(); it != unk1C.end(); ++it) {
         if ((*it).second) {

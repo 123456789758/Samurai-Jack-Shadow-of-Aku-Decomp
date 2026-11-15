@@ -92,7 +92,6 @@ void Class_800E0204::fn_800E0410()
 
 Class_800E0204::~Class_800E0204()
 {
-    // NON-MATCHING: first draft
     delete unk0;
     fn_80169674();
     fn_801465C0(0.25f);

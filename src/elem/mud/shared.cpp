@@ -20,10 +20,10 @@ public:
     Class_80142460_Name() { unk0[0] = 0; }
     Class_80142460_Name(const char* s)
     {
-        if (s) {
-            fn_80191BC0(unk0, s, BUFFER_SIZE);
-        } else {
+        if (!s) {
             unk0[0] = 0;
+        } else {
+            fn_80191BC0(unk0, s, BUFFER_SIZE);
         }
     }
 
@@ -37,7 +37,7 @@ struct Struct_80142460_Hash {
 struct Struct_80142460_Eq {
     bool operator()(const Class_80142460_Name& a, const Class_80142460_Name& b) const
     {
-        return strcmp(a.unk0, b.unk0) == 0;
+        return 0 == strcmp(a.unk0, b.unk0);
     }
 };
 
@@ -63,7 +63,7 @@ const char* fn_80140E00(const Class_80140FD8* v)
 {
     // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
-    for (Map_80142460::iterator it = m.begin(); it != m.end(); ++it) {
+    for (Map_80142460::iterator it = m.begin(); m.end() != it; ++it) {
         if ((*it).second == v) {
             return (*it).first.unk0;
         }
@@ -78,7 +78,7 @@ void fn_80140F24(Class_80140FD8* v, Class_80140F24* l)
     Struct_80140FD8_Link* p = head->unk0;
     while (p != head) {
         Struct_80140FD8_Link* next = p->unk0;
-        if (p->unk8 == l) {
+        if (l == p->unk8) {
             p->unk4->unk0 = p->unk0;
             p->unk0->unk4 = p->unk4;
             std::__node_alloc<false, 0>::deallocate(p, sizeof(*p));
@@ -116,14 +116,12 @@ Class_80140FD8* fn_80141108(const char* name)
     // NON-MATCHING: first draft
     Class_80142460_Name key(name);
     Class_80140FD8*& v = fn_80141108_inline()[key];
-    if (!v) {
+    if (v == 0) {
         v = new Class_80140FD8;
         v->unk0 = 0.0f;
         v->unk8 = 0;
         Struct_80140FD8_Link* head = (Struct_80140FD8_Link*)std::__node_alloc<false, 0>::allocate(sizeof(Struct_80140FD8_Link));
-        head->unk0 = head;
-        head->unk4 = head;
-        v->unk8 = head;
+        v->unk8 = head->unk4 = head->unk0 = head;
     }
     return v;
 }
@@ -133,7 +131,8 @@ void fn_801412A4(FILE* f)
     // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
     fwrite(&lbl_803C26E0, 4, 1, f);
-    for (Map_80142460::iterator it = m.begin(); it != m.end(); ++it) {
+    Map_80142460::iterator it;
+    for (it = m.begin(); it != m.end(); ++it) {
         unsigned long len = strlen((*it).first.unk0);
         fwrite(&len, 4, 1, f);
         fwrite((*it).first.unk0, 1, strlen((*it).first.unk0), f);
@@ -169,7 +168,7 @@ void fn_8014144C(FILE* f)
             fn_80141108(name.unk0)->unk0 = v;
         }
     }
-    for (it = m.begin(); it != m.end(); ++it) {
+    for (it = m.begin(); m.end() != it; ++it) {
         (*it).second->fn_80140FD8();
     }
 }
@@ -178,7 +177,8 @@ void fn_80141728()
 {
     // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
-    for (Map_80142460::iterator it = m.begin(); it != m.end(); ++it) {
+    Map_80142460::iterator it;
+    for (it = m.begin(); it != m.end(); ++it) {
         Class_80140FD8* v = (*it).second;
         fn_80141064(v);
         if (v) {
@@ -204,11 +204,14 @@ void fn_80141880(Struct_80141880& out)
     for (Map_80142460::iterator it = m.begin(); it != m.end(); ++it) {
         unsigned long n = out.unkC + 1;
         unsigned long got = out.unk0.fn_80191AE0(n * 4) >> 2;
-        const char** a = (const char**)out.unk0.unk4;
-        for (unsigned long i = out.unkC; i < n; i++) {
-            a[i] = (*it).first.unk0;
+        for (unsigned long i = out.unkC; n > i; i++) {
+            (const char**)((const char**)out.unk0.unk4)[i] = (*it).first.unk0;
         }
-        out.unkC = n < got ? n : got;
+        if (n < got) {
+            out.unkC = n;
+        } else {
+            out.unkC = got;
+        }
     }
 }
 

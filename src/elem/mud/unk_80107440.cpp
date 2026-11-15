@@ -98,29 +98,30 @@ Class_80107980::Class_80107980()
 int Class_80107980::fn_v07(int open)
 {
     // NON-MATCHING: first draft
-    if (!open) {
-        fn_8010A5D0();
-        fn_8010AA38("Change level...");
-    } else {
+    if (open) {
         fn_801465C0(0.0f);
         fn_8013D1DC("levellist.res");
         void* list = fn_800F01D8("levellist", 0);
-        if (!list) {
-            fn_8010A660(new Class_8010DED8("Couldn't get level list resource."));
-        } else {
+        if (list) {
             for (int* p = fn_80170828(list, 'levl', 0); p; p = fn_80170828(list, 'levl', p)) {
                 Class_8010DED8* it = new Class_8010DED8((char*)p + *p);
                 it->unk8C = fn_80107440;
                 it->unk90 = 0;
                 fn_8010A660(it);
             }
+        } else {
+            fn_8010A660(new Class_8010DED8("Couldn't get level list resource."));
         }
+    } else {
+        fn_8010A5D0();
+        fn_8010AA38("Change level...");
     }
     return open;
 }
 
-void* fn_80107B58(const char* name, int a)
+class Class_8013EA5C;
+void* fn_80107B58(const char* name, Class_8013EA5C* a)
 {
-    void* fn_8013C9B0(const char* name, unsigned long tag, int a);
+    void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
     return fn_8013C9B0(name, 'minf', a);
 }

@@ -48,14 +48,14 @@ Class_800E8328::Class_800E8328(Struct_800E8328_Params* p, Class_800683D4* c)
 void Class_800E8328::fn_800E95C4(Class_800C1388* proj)
 {
     Struct_800E8328_Params* p = unk18;
-    if (p->unk34 == 0.0f) {
-        if (p->unk30 == 0.0f) {
-            proj->fn_800C1644(p->unkC, 4, (int)(p->unk38 * 60.0f));
-        } else {
-            proj->fn_800C1644(p->unkC, 1, (int)(p->unk38 / p->unk30 * 60.0f));
-        }
-    } else {
+    if (p->unk34 != 0.0f) {
         proj->fn_800C1644(p->unkC, 1, 0);
+    } else {
+        if (p->unk30 != 0.0f) {
+            proj->fn_800C1644(p->unkC, 1, (int)(p->unk38 / p->unk30 * 60.0f));
+        } else {
+            proj->fn_800C1644(p->unkC, 4, (int)(p->unk38 * 60.0f));
+        }
     }
 }
 
@@ -75,7 +75,6 @@ Class_800E8328::~Class_800E8328()
 
 void Class_800E8328::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     int done = 1;
     if (unk6C.get()) {
         if (unk6C->unk8.fn_800FE5E0()) {
@@ -102,18 +101,18 @@ void Class_800E8328::fn_801916B8()
 void Class_800E8328::fn_800E81F4()
 {
     // NON-MATCHING: first draft
-    if (!unk18) {
-        if (unk24.get()) {
-            unk24->fn_80108B4C();
-            delete unk24.release();
-        }
-    } else {
+    if (unk18) {
         if (!unk24.get()) {
             std::auto_ptr<Class_801089B0> e(new Class_801089B0);
             unk24 = e;
         }
         Class_800683D4* c = fn_800E933C();
         unk24->fn_80108190(unk18->unk8, c ? static_cast<Class_800FDA70*>(c) : 0, "m_gun", 5);
+    } else {
+        if (unk24.get()) {
+            unk24->fn_80108B4C();
+            delete unk24.release();
+        }
     }
 }
 
@@ -142,7 +141,7 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
     // NON-MATCHING: first draft
     printf("fire projectile.\n");
     Vec4 from = unk24->fn_801084EC("m_muzzle");
-    if (at) {
+    if (at != 0) {
         from = *(const Vec4*)at;
     }
     Struct_800E8328_Params* p = unk18;
@@ -156,7 +155,7 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
     d.unk24 = p->unk28;
     d.unk28 = p->unk54;
     int damage = p->unk44;
-    if (damage < 1) {
+    if (1 > damage) {
         damage = fn_800D435C(fn_800E933C()->unk134);
     }
     d.unk18 = damage;
@@ -170,7 +169,6 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
 
 void Class_800E8328::fn_800E8828()
 {
-    // NON-MATCHING: first draft
     if (!unk6C.get()) {
         std::auto_ptr<Class_801089B0> e(new Class_801089B0);
         unk6C = e;
@@ -180,7 +178,6 @@ void Class_800E8328::fn_800E8828()
 
 void Class_800E8328::fn_800E88F0()
 {
-    // NON-MATCHING: first draft
     if (!unk28.get()) {
         std::auto_ptr<Class_801089B0> e(new Class_801089B0);
         unk28 = e;
@@ -229,7 +226,7 @@ void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
 void Class_800E8328::fn_800E8DC4()
 {
     // NON-MATCHING: first draft
-    Vec v(0.0f, 0.0f, unk18->unk34 == 0.0f ? 0.0f : -25.0f);
+    Vec v(0.0f, 0.0f, !(unk18->unk34 == 0.0f) ? -25.0f : 0.0f);
     Vec a(0.0f, 0.0f, 1.0f);
     fn_800E85FC(&a, &v, 1, 0);
     if (!fn_80191558_inline()) {

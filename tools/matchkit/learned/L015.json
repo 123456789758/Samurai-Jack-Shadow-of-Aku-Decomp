@@ -1,0 +1,222 @@
+{
+ "id": "L015",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_8012E718",
+ "pattern": [
+  {
+   "t": "Struct_8012E604"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "switch"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "4"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk4C"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "break"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "2"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk4C"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "break"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "3"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk4C"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "break"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "5"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "6"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "d"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk4C"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "mode"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "break"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr"
+ },
+ "template": "switch (\u00000\u0000) {\n    case 0:\n        unk8.unk44 = \u00000\u0000;\n        break;\n    case 1:\n        unk8.unk44 = \u00000\u0000;\n        break;\n    case \u00002\u0000:\n        unk8.unk44 = \u00002\u0000;\n        break;\n    case \u00001\u0000:\n        unk8.unk44 = \u00003\u0000;\n        break;\n    case \u00003\u0000:\n        unk8.unk44 = \u00001\u0000;\n        break;\n    case 5:\n        unk8.unk44 = \u00000\u0000;\n        break;\n    case 6:\n        unk8.unk44 = \u00000\u0000;\n        break;\n    }",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "Struct_8012E604* d = fn_8012E604_inline(this);\n    switch (mode) {\n    case 4:\n        d->unk4C = 3;\n        break;\n    case 2:\n        d->unk4C = 2;\n        break;\n    case 3:\n        d->unk4C = 4;\n        break;\n    case 0:\n    case 1:\n    case 5:\n    case 6:\n        d->unk4C = mode;\n        break;\n    }",
+ "after": "switch (mode) {\n    case 0:\n        unk8.unk44 = mode;\n        break;\n    case 1:\n        unk8.unk44 = mode;\n        break;\n    case 2:\n        unk8.unk44 = 2;\n        break;\n    case 3:\n        unk8.unk44 = 4;\n        break;\n    case 4:\n        unk8.unk44 = 3;\n        break;\n    case 5:\n        unk8.unk44 = mode;\n        break;\n    case 6:\n        unk8.unk44 = mode;\n        break;\n    }",
+ "disabled": true
+}

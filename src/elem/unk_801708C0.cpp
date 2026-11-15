@@ -88,17 +88,17 @@ Class_80170984::Class_80170984(const Class_80170984* parent, const char* name, i
     unk0 = parent;
     unk14 = attrs;
     unk18 = copy;
-    if (parent == 0) {
-        unk8 = 0;
-    } else {
+    if (parent != 0) {
         unk8 = parent->unkC;
+    } else {
+        unk8 = 0;
     }
     if (copy) {
         unk4 = strdup(unk4);
         int n = unkC - unk8;
         Struct_80170984_Attr* a = new Struct_80170984_Attr[n];
         Struct_80170984_Attr* p = a;
-        for (int i = n; i > 0; i--) {
+        for (unsigned int i = n; i > 0; i--) {
             *p = *attrs++;
             p->unk4 = strdup(p->unk4);
             p++;
@@ -147,7 +147,7 @@ const Struct_80170984_Attr* Class_80170984::fn_80171D68(const char* name) const
     // NON-MATCHING: first draft
     const Class_80170984* t = this;
     do {
-        for (int i = 0; i < t->unkC - t->unk8; i++) {
+        for (int i = 0; (t->unkC - t->unk8) > i; i++) {
             if (!strcmp(t->unk14[i].unk4, name)) {
                 return &t->unk14[i];
             }

@@ -102,8 +102,8 @@ void fn_8014FA34(const float* scale)
         int h = bh;
         if (scale[0] >= 2.0f && scale[1] >= 2.0f) {
             flags = 0x40000000;
-            w = bw * 2;
-            h = bh * 2;
+            w = (bw << 1);
+            h = (bh << 1);
         }
         int dx = w - fb.unk8;
         int dy = h - fb.unkC;
@@ -207,10 +207,10 @@ static void* fn_8014FD78(unsigned long size)
         b = lbl_803BF1D4->fn_v01(size + 0x20);
     }
     Struct_8014FD78* p;
-    if (!b) {
-        p = (Struct_8014FD78*)fn_8018BA84(0x20, size + 0x20, "c:/ad/jack/src/elem/bent/memdebug.h", 78);
-    } else {
+    if (b) {
         p = (Struct_8014FD78*)((Struct_8014FD78*)b)->unk8;
+    } else {
+        p = (Struct_8014FD78*)fn_8018BA84(0x20, size + 0x20, "c:/ad/jack/src/elem/bent/memdebug.h", 78);
     }
     p->unk4 = b;
     p->unk0 = lbl_803BF1D4;
@@ -219,12 +219,11 @@ static void* fn_8014FD78(unsigned long size)
 
 static void fn_8014FE0C(void* q)
 {
-    // NON-MATCHING: first draft
     Struct_8014FD78* p = (Struct_8014FD78*)((char*)q - 0x20);
-    if (!p->unk4) {
-        fn_8018BAD8(p);
-    } else {
+    if (p->unk4) {
         p->unk0->fn_v02(p->unk4);
+    } else {
+        fn_8018BAD8(p);
     }
 }
 
@@ -275,7 +274,6 @@ bool fn_8014FFD0()
 
 void fn_8014FFFC(const Struct_8014FBB8* ctx)
 {
-    // NON-MATCHING: first draft
     if (lbl_803BF1D0) {
         if (!BinkWait(lbl_803BF1D0)) {
             float scale[2];
@@ -283,7 +281,7 @@ void fn_8014FFFC(const Struct_8014FBB8* ctx)
             scale[1] = ctx->unkC;
             fn_8014FA34(scale);
         }
-        if (lbl_803BF1D0->unk8 <= lbl_803BF1D0->unkC) {
+        if (lbl_803BF1D0->unkC >= lbl_803BF1D0->unk8) {
             BinkClose(lbl_803BF1D0);
             lbl_803BF1D0 = 0;
         }

@@ -12,6 +12,11 @@ class Class_80131D94;
 
 // A range a value is picked from at random
 struct Struct_80124E80_Range {
+    // a user-written copy constructor makes it BLKmode: assignments are word copies (the original's
+    // second word comes first)
+    Struct_80124E80_Range() {}
+    Struct_80124E80_Range(const Struct_80124E80_Range& o) : unk0(o.unk0), unk4(o.unk4) {}
+
     float unk0;
     float unk4;
 };

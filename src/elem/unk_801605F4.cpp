@@ -146,9 +146,9 @@ struct Struct_8037EDF4 {
                     float l, float m, float n, float o, float p)
     {
         unk0[0][0] = a;
-        unk0[0][1] = b;
+        (*(unk0 + 0))[1] = b;
         unk0[0][2] = c;
-        unk0[0][3] = d;
+        (*(unk0[0] + 3)) = d;
         unk0[1][0] = e;
         unk0[1][1] = f;
         unk0[1][2] = g;
@@ -182,15 +182,7 @@ void fn_801605F4(const Class_801641F0* m)
 {
     // NON-MATCHING: first draft
     int mode = m->unk0;
-    if (mode == 0) {
-        if (lbl_803C08E4 != 0 || lbl_803C08E8 != 4 || lbl_803C08EC != 5 || lbl_803C08F0 != 0) {
-            lbl_803C08E4 = 0;
-            lbl_803C08E8 = 4;
-            lbl_803C08EC = 5;
-            lbl_803C08F0 = 0;
-            GXSetBlendMode(0, 4, 5, 0);
-        }
-    } else {
+    if (mode != 0) {
         int src, dst;
         switch (mode) {
         case 1:
@@ -225,31 +217,26 @@ void fn_801605F4(const Class_801641F0* m)
             fn_801969F4("This blend mode makes no sense");
         }
         if (lbl_803C08E4 != 1 || lbl_803C08E8 != src || lbl_803C08EC != dst || lbl_803C08F0 != 0xF) {
-            lbl_803C08E4 = 1;
             lbl_803C08F0 = 0xF;
             lbl_803C08E8 = src;
             lbl_803C08EC = dst;
+            lbl_803C08E4 = 1;
             GXSetBlendMode(1, src, dst, 0xF);
+        }
+    } else {
+        if (lbl_803C08E4 != 0 || lbl_803C08E8 != 4 || lbl_803C08EC != 5 || lbl_803C08F0 != 0) {
+            lbl_803C08E4 = 0;
+            lbl_803C08E8 = 4;
+            lbl_803C08EC = 5;
+            lbl_803C08F0 = 0;
+            GXSetBlendMode(0, 4, 5, 0);
         }
     }
     int a = m->unk4;
-    if (a == 0) {
-        if (lbl_803C08F4 != 7 || lbl_803C08F8 != 0 || lbl_803C08FC != 0 || lbl_803C0900 != 7 || lbl_803C0904 != 0) {
-            lbl_803C08F4 = 7;
-            lbl_803C08F8 = 0;
-            lbl_803C08FC = 0;
-            lbl_803C0900 = 7;
-            lbl_803C0904 = 0;
-            GXSetAlphaCompare(7, 0, 0, 7, 0);
-        }
-        if (lbl_803C0905 != 1) {
-            lbl_803C0905 = 1;
-            GXSetZCompLoc(1);
-        }
-    } else {
+    if (a != 0) {
         int ref = (int)floor(m->unk8 * 255.0f);
         int comp = lbl_802B1468[a];
-        if (lbl_803C08F4 != comp || lbl_803C08F8 != (ref & 0xFF) || lbl_803C08FC != 0 || lbl_803C0900 != 7 ||
+        if (lbl_803C08F4 != comp || (ref & 0xFF) != lbl_803C08F8 || lbl_803C08FC != 0 || lbl_803C0900 != 7 ||
             lbl_803C0904 != 0) {
             lbl_803C08FC = 0;
             lbl_803C0900 = 7;
@@ -262,6 +249,19 @@ void fn_801605F4(const Class_801641F0* m)
             lbl_803C0905 = 0;
             GXSetZCompLoc(0);
         }
+    } else {
+        if (lbl_803C08F4 != 7 || lbl_803C08F8 != 0 || lbl_803C08FC != 0 || lbl_803C0900 != 7 || lbl_803C0904 != 0) {
+            lbl_803C08F4 = 7;
+            lbl_803C08F8 = 0;
+            lbl_803C08FC = 0;
+            lbl_803C0900 = 7;
+            lbl_803C0904 = 0;
+            GXSetAlphaCompare(7, 0, 0, 7, 0);
+        }
+        if (lbl_803C0905 != 1) {
+            lbl_803C0905 = 1;
+            GXSetZCompLoc(1);
+        }
     }
 }
 
@@ -272,10 +272,10 @@ void Class_801641F0::fn_801608F4()
     unk18C[0].unk8 = 4;
     unk108 = 1;
     unk10C[0].unk0 = 3;
-    unk10C[0].unk4 = 1;
     unk10C[0].unk8 = 1;
     unk18C[0].unk4 = 1;
     unk104 = 1;
+    unk10C[0].unk4 = 1;
     fn_80164744(0, 0, 0, 0);
     unk2FC = 0;
     for (int i = 0; i < 8; i++) {
@@ -293,7 +293,7 @@ void Class_8016099C::fn_8018C66C(Class_8018C5B0* obj)
     while (n != &lbl_803C0320) {
         Class_8016445C* e = static_cast<Class_8016445C*>(n);
         n = n->next;
-        if ((char*)e->unk8 >= (char*)obj->fn_8018C5B0_inline2() &&
+        if ((char*)obj->fn_8018C5B0_inline2() <= (char*)e->unk8 &&
             (char*)e->unk8 < (char*)obj->fn_8018C5B0_inline2() + obj->fn_8018C5B0_inline3() && e) {
             delete e;
         }
@@ -308,24 +308,24 @@ void fn_80160A64(Class_801641F0* m, Struct_80160A64* t, int image)
             fn_8018C670(&lbl_8037EDE8);
         }
         t->unk0 = new Class_8016445C(t);
-        int* pal = t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10);
+        int* const pal = t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10);
         if (pal) {
             void* lut = *pal == 1 ? 0 : (char*)pal + *pal;
             GXInitTlutObj(&t->unk0->unk10->unk0, lut, fn_801648A0(((unsigned char*)pal)[6]), *(unsigned short*)(pal + 1));
         }
         for (int i = 0; i < t->unk9; i++) {
             GXTexObj* obj = &t->unk0->unkC[i].unk0;
-            int* off = &t->unk14[i * t->unkA * t->unkB];
+            int* off = &t->unk14[t->unkB * (i * t->unkA)];
             void* img = *off == 1 ? 0 : (char*)off + *off;
-            if (!pal) {
-                GXInitTexObj(obj, img, t->unkC, t->unkE, fn_80164840(t->unk8), 1, 1, 0);
-            } else {
+            if (pal) {
                 GXInitTexObjCI(obj, img, t->unkC, t->unkE, fn_80164894(t->unk8), 1, 1, 0, 0);
-            }
-            if (t->unkB < 2) {
-                GXInitTexObjLOD(obj, 1, 1, 0.0f, 1.0f, 0.0f, 0, 0, 0);
             } else {
+                GXInitTexObj(obj, img, t->unkC, t->unkE, fn_80164840(t->unk8), 1, 1, 0);
+            }
+            if (t->unkB >= 2) {
                 GXInitTexObjLOD(obj, pal ? 4 : 5, 1, 0.0f, (float)(t->unkB - 1), 0.0f, 0, 0, 0);
+            } else {
+                GXInitTexObjLOD(obj, 1, 1, 0.0f, 1.0f, 0.0f, 0, 0, 0);
             }
         }
     }
@@ -351,15 +351,17 @@ void fn_80160DB0(const Class_801641F0* m)
         func = 7;
     } else if (f & 0x20) {
         func = 3;
-    } else if (f & 0x40) {
-        func = 6;
-    } else if (f & 0x80) {
+    } else if (!(f & 0x40)) {
+        if (f & 0x80) {
         func = 2;
     }
+    } else {
+        func = 6;
+    }
     if (func != -1 && (lbl_803C0906 != 1 || lbl_803C0908 != func || lbl_803C090C != update)) {
+        lbl_803C090C = update;
         lbl_803C0906 = 1;
         lbl_803C0908 = func;
-        lbl_803C090C = update;
         GXSetZMode(1, func, update);
     }
     f = m->unkC;
@@ -491,115 +493,107 @@ void fn_801691C8(float f, int on);
 
 static inline void fn_801614FC_inline(int stage, int coord, int map, int color)  // TEV order
 {
-    Struct_803B9190& s = lbl_803B9190[stage];
-    if (s.unk48 != coord || s.unk4C != map || s.unk50 != color) {
-        s.unk50 = color;
-        s.unk48 = coord;
-        s.unk4C = map;
+    if (lbl_803B9190[stage].unk48 != coord || lbl_803B9190[stage].unk4C != map || lbl_803B9190[stage].unk50 != color) {
+        lbl_803B9190[stage].unk50 = color;
+        lbl_803B9190[stage].unk48 = coord;
+        lbl_803B9190[stage].unk4C = map;
         GXSetTevOrder(stage, coord, map, color);
     }
 }
 
 static inline void fn_801614FC_inline2(int coord, int func, int src, int mtx)  // texture coordinates
 {
-    Struct_803B96D0& g = lbl_803B96D0[coord];
-    if (g.unk0 != func || g.unk4 != src || g.unk8 != mtx || g.unkC != 0 || g.unk10 != 0x3C) {
-        g.unk0 = func;
-        g.unk4 = src;
-        g.unk8 = mtx;
-        g.unkC = 0;
-        g.unk10 = 0x3C;
+    if (lbl_803B96D0[coord].unk0 != func || lbl_803B96D0[coord].unk4 != src || lbl_803B96D0[coord].unk8 != mtx ||
+        lbl_803B96D0[coord].unkC != 0 || lbl_803B96D0[coord].unk10 != 0x3C) {
+        lbl_803B96D0[coord].unk0 = func;
+        lbl_803B96D0[coord].unk4 = src;
+        lbl_803B96D0[coord].unk8 = mtx;
+        lbl_803B96D0[coord].unkC = 0;
+        lbl_803B96D0[coord].unk10 = 0x3C;
         GXSetTexCoordGen2(coord, func, src, mtx, 0, 0x7D);
     }
 }
 
 static inline void fn_801614FC_inline3(int chan, GXColor c)  // ambient color
 {
-    Struct_803B9770& s = lbl_803B9770[chan];
-    if (s.unk0.r != c.r || s.unk0.g != c.g || s.unk0.b != c.b || s.unk0.a != c.a || s.unk4 != 0) {
-        s.unk4 = 0;
-        s.unk0 = c;
+    if (lbl_803B9770[chan].unk0.r != c.r || lbl_803B9770[chan].unk0.g != c.g || lbl_803B9770[chan].unk0.b != c.b || lbl_803B9770[chan].unk0.a != c.a || lbl_803B9770[chan].unk4 != 0) {
+        lbl_803B9770[chan].unk4 = 0;
+        lbl_803B9770[chan].unk0 = c;
         GXSetChanAmbColor(chan, c);
     }
 }
 
 static inline void fn_801614FC_inline4(int chan, GXColor c)  // material color
 {
-    Struct_803B9770& s = lbl_803B9770[chan];
-    if (s.unk6.r != c.r || s.unk6.g != c.g || s.unk6.b != c.b || s.unk6.a != c.a || s.unk5 != 0) {
-        s.unk5 = 0;
-        s.unk6 = c;
+    if (lbl_803B9770[chan].unk6.r != c.r || lbl_803B9770[chan].unk6.g != c.g || lbl_803B9770[chan].unk6.b != c.b || lbl_803B9770[chan].unk6.a != c.a || lbl_803B9770[chan].unk5 != 0) {
+        lbl_803B9770[chan].unk5 = 0;
+        lbl_803B9770[chan].unk6 = c;
         GXSetChanMatColor(chan, c);
     }
 }
 
 static inline void fn_801614FC_inline5(int chan, int amb)  // a channel lit by nothing
 {
-    Struct_803B9770& s = lbl_803B9770[chan];
-    if (s.unkA != 1 || s.unkC != amb || s.unk10 != 0 || s.unk14 != 0 || s.unk18 != 0 || s.unk1C != 2) {
-        s.unk1C = 2;
-        s.unk10 = 0;
-        s.unk14 = 0;
-        s.unk18 = 0;
-        s.unkA = 1;
-        s.unkC = amb;
+    if (lbl_803B9770[chan].unkA != 1 || amb != lbl_803B9770[chan].unkC || lbl_803B9770[chan].unk10 != 0 || lbl_803B9770[chan].unk14 != 0 || 0 != lbl_803B9770[chan].unk18 || 2 != lbl_803B9770[chan].unk1C) {
+        lbl_803B9770[chan].unk1C = 2;
+        lbl_803B9770[chan].unk14 = 0;
+        lbl_803B9770[chan].unk18 = 0;
+        lbl_803B9770[chan].unk10 = 0;
+        lbl_803B9770[chan].unkA = 1;
+        lbl_803B9770[chan].unkC = amb;
         GXSetChanCtrl(chan, 1, amb, 0, 0, 0, 2);
     }
 }
 
 static inline void fn_801614FC_inline6(int stage, int op, int bias, int scale, int reg)
 {
-    Struct_803B9190& s = lbl_803B9190[stage];
-    if (s.unk0 != op || s.unk4 != bias || s.unk8 != scale || s.unkC != 1 || s.unk10 != reg) {
-        s.unk4 = bias;
-        s.unk8 = scale;
-        s.unk0 = op;
-        s.unkC = 1;
-        s.unk10 = reg;
+    if (lbl_803B9190[stage].unk0 != op || lbl_803B9190[stage].unk4 != bias || lbl_803B9190[stage].unk8 != scale || lbl_803B9190[stage].unkC != 1 || lbl_803B9190[stage].unk10 != reg) {
+        lbl_803B9190[stage].unk4 = bias;
+        lbl_803B9190[stage].unk8 = scale;
+        lbl_803B9190[stage].unk0 = op;
+        lbl_803B9190[stage].unkC = 1;
+        lbl_803B9190[stage].unk10 = reg;
         GXSetTevColorOp(stage, op, bias, scale, 1, reg);
     }
 }
 
 static inline void fn_801614FC_inline7(int stage, int a, int b, int c, int d)
 {
-    Struct_803B9190& s = lbl_803B9190[stage];
-    if (s.unk14[0] != a || s.unk14[1] != b || s.unk14[2] != c || s.unk14[3] != d) {
-        s.unk14[3] = d;
-        s.unk14[0] = a;
-        s.unk14[1] = b;
-        s.unk14[2] = c;
+    if (lbl_803B9190[stage].unk14[0] != a || (*(lbl_803B9190[stage].unk14 + 1)) != b || lbl_803B9190[stage].unk14[2] != c || lbl_803B9190[stage].unk14[3] != d) {
+        lbl_803B9190[stage].unk14[3] = d;
+        lbl_803B9190[stage].unk14[0] = a;
+        lbl_803B9190[stage].unk14[1] = b;
+        lbl_803B9190[stage].unk14[2] = c;
         GXSetTevColorIn(stage, a, b, c, d);
     }
 }
 
 static inline void fn_801614FC_inline8(int stage, int op, int bias, int scale, int reg)
 {
-    Struct_803B9190& s = lbl_803B9190[stage];
-    if (s.unk24 != op || s.unk28 != bias || s.unk2C != scale || s.unk30 != 1 || s.unk34 != reg) {
-        s.unk24 = op;
-        s.unk28 = bias;
-        s.unk2C = scale;
-        s.unk30 = 1;
-        s.unk34 = reg;
+    if (op != lbl_803B9190[stage].unk24 || lbl_803B9190[stage].unk28 != bias || lbl_803B9190[stage].unk2C != scale || lbl_803B9190[stage].unk30 != 1 || lbl_803B9190[stage].unk34 != reg) {
+        lbl_803B9190[stage].unk24 = op;
+        lbl_803B9190[stage].unk28 = bias;
+        lbl_803B9190[stage].unk2C = scale;
+        lbl_803B9190[stage].unk30 = 1;
+        lbl_803B9190[stage].unk34 = reg;
         GXSetTevAlphaOp(stage, op, bias, scale, 1, reg);
     }
 }
 
 static inline void fn_801614FC_inline9(int stage, int a, int b, int c, int d)
 {
-    Struct_803B9190& s = lbl_803B9190[stage];
-    if (s.unk38[0] != a || s.unk38[1] != b || s.unk38[2] != c || s.unk38[3] != d) {
-        s.unk38[3] = d;
-        s.unk38[0] = a;
-        s.unk38[1] = b;
-        s.unk38[2] = c;
+    if ((*(lbl_803B9190[stage].unk38 + 0)) != a || (*(lbl_803B9190[stage].unk38 + 1)) != b || lbl_803B9190[stage].unk38[2] != c || lbl_803B9190[stage].unk38[3] != d) {
+        lbl_803B9190[stage].unk38[3] = d;
+        lbl_803B9190[stage].unk38[0] = a;
+        lbl_803B9190[stage].unk38[1] = b;
+        lbl_803B9190[stage].unk38[2] = c;
         GXSetTevAlphaIn(stage, a, b, c, d);
     }
 }
 
 static inline unsigned char fn_801614FC_inline10(float c)  // a color component as a byte
 {
-    int i = (int)floor(c * 256.0f);
+    unsigned int i = (int)floor(c * 256.0f);
     if (i < 1) {
         return 0;
     }
@@ -616,29 +610,35 @@ static inline void fn_801614FC_inline11(int reg, const Vec4& v)  // a TEV color 
     c.g = fn_801614FC_inline10(v.unk4);
     c.b = fn_801614FC_inline10(v.unk8);
     c.a = fn_801614FC_inline10(v.unkC);
-    Struct_803B9890& s = lbl_803B9890[reg];
-    if (s.unk0[0] != c.r || s.unk0[1] != c.g || s.unk0[2] != c.b || s.unk0[3] != c.a) {
-        s.unk0[0] = c.r;
-        s.unk0[1] = c.g;
-        s.unk0[2] = c.b;
-        s.unk0[3] = c.a;
+    if ((*(lbl_803B9890[reg].unk0 + 0)) != c.r || (*(lbl_803B9890[reg].unk0 + 1)) != c.g || lbl_803B9890[reg].unk0[2] != c.b || lbl_803B9890[reg].unk0[3] != c.a) {
+        lbl_803B9890[reg].unk0[3] = c.a;
+        lbl_803B9890[reg].unk0[0] = c.r;
+        lbl_803B9890[reg].unk0[1] = c.g;
+        lbl_803B9890[reg].unk0[2] = c.b;
         GXSetTevColor(reg, c);
     }
 }
 
 // a texture matrix for 2D coordinates from a 4x4 one
-static inline void fn_801614FC_inline12(const Mat* m, int i)
+static inline void fn_801614FC_inline12(Mat& t, const Mat* m, int i)
 {
-    float t[2][4];
-    t[0][0] = m->unk0[0][0];
-    t[0][1] = m->unk0[1][0];
-    t[1][0] = m->unk0[0][1];
-    t[0][2] = m->unk0[3][0];
-    t[0][3] = 0.0f;
-    t[1][1] = m->unk0[1][1];
-    t[1][2] = m->unk0[3][1];
-    t[1][3] = 0.0f;
-    GXLoadTexMtxImm(t, i * 3 + 0x21, 1);
+    (*(t.unk0[0] + 0)) = m->unk0[0][0];
+    t.unk0[0][1] = (*(m->unk0[1] + 0));
+    t.unk0[1][0] = m->unk0[0][1];
+    t.unk0[0][2] = m->unk0[3][0];
+    t.unk0[0][3] = 0.0f;
+    t.unk0[1][1] = m->unk0[1][1];
+    t.unk0[1][2] = m->unk0[3][1];
+    t.unk0[1][3] = 0.0f;
+    GXLoadTexMtxImm(t.unk0, i * 3 + 0x21, 1);
+}
+
+// A matrix product
+static inline Mat fn_801614FC_inline15(const float a[4][4], const float b[4][4])
+{
+    Mat r;
+    PSMTX44Concat(a, b, r.unk0);
+    return r;
 }
 
 // a color input of an operation
@@ -649,10 +649,10 @@ static inline int fn_801614FC_inline13(int s, int reg)
         return 6;  // the lit color (C2)
     case 2:
         return 0;  // the previous stage
-    case 3:
-        return 8;  // the texture
     case 4:
-        return reg;
+        return reg;  // the texture
+    case 3:
+        return 8;
     }
     return 15;
 }
@@ -665,10 +665,10 @@ static inline int fn_801614FC_inline14(int s, int reg)
         return 5;  // rasterized
     case 2:
         return 0;  // the previous stage
-    case 3:
-        return 4;  // the texture
     case 4:
-        return reg;
+        return reg;  // the texture
+    case 3:
+        return 4;
     }
     return 7;
 }
@@ -677,6 +677,7 @@ int Class_801641F0::fn_801614FC(int flag)
 {
     // NON-MATCHING: first draft
     int i;
+    Mat tm;  // a texture stage's matrix
     lbl_803BF270 = 0;
     fn_80160DB0(this);
     unsigned char n = unk104 + 1;
@@ -687,127 +688,126 @@ int Class_801641F0::fn_801614FC(int flag)
     fn_801614FC_inline(0, 0xFF, 0xFF, 4);
     lbl_803BF260 = unk104;
     for (i = 0; i < lbl_803BF260; i++) {
-        Struct_801641F0_Stage& s = unk64[i];
-        if (!s.unk8) {
-            fn_801614FC_inline(i + 1, 0xFF, 0xFF, 4);
-            continue;
-        }
-        Struct_80160A64* t = (Struct_80160A64*)s.unk8;
-        int f = (int)floor(s.unkC);
-        unsigned int images = t->unk9;
-        int img;
-        if (f < 0) {
-            img = images - (((images - (f + 1)) % images) + 1);
-        } else {
-            img = (unsigned int)f % images;
-        }
-        fn_80160A64(this, t, img);
-        Struct_8016445C_Tlut* tl = t->unk0->unk10;
-        GXTexObj* obj = &t->unk0->unkC[img].unk0;
-        GXInitTexObjWrapMode(obj, !(s.unk4 & 0x40000), !(s.unk4 & 0x80000));
-        if (!(s.unk4 & 0x1000000)) {
-            GXInitTexObjMaxLOD(obj, t->unkB - 1);
-        } else {
-            GXInitTexObjMaxLOD(obj, 0.0f);
-        }
-        int coord = i + 1;
-        if (tl) {
-            GXTexModeSync();
-            GXFlush();
-            GXLoadTlut(&tl->unk0, coord);
-            GXInitTexObjTlut(obj, coord);
-        }
-        GXLoadTexObj(obj, coord);
-        lbl_8037F074[i] = s.unk0;
-        int id = i * 3 + 0x21;
-        switch (s.unk0) {
-        case 0:
-        case 1:
-            if (s.unk10) {
-                fn_801614FC_inline12(s.unk10, i);
-                fn_801614FC_inline2(coord, 1, 4, id);
+        if (unk64[i].unk8) {
+            Struct_80160A64* t = (Struct_80160A64*)unk64[i].unk8;
+            int f = (int)floor(unk64[i].unkC);
+            unsigned int images = t->unk9;
+            int img;
+            if (f < 0) {
+                img = images - (((images - (f + 1)) % images) + 1);
             } else {
+                img = (unsigned int)f % images;
+            }
+            fn_80160A64(this, t, img);
+            Struct_8016445C_Tlut* tl = t->unk0->unk10;
+            GXTexObj* obj = &t->unk0->unkC[img].unk0;
+            GXInitTexObjWrapMode(obj, !(unk64[i].unk4 & 0x40000), !(unk64[i].unk4 & 0x80000));
+            if (!(!(unk64[i].unk4 & 0x1000000))) {
+                GXInitTexObjMaxLOD(obj, 0.0f);
+            } else {
+                GXInitTexObjMaxLOD(obj, t->unkB - 1);
+            }
+            int coord = i + 1;
+            if (tl) {
+                GXTexModeSync();
+                GXFlush();
+                GXLoadTlut(&tl->unk0, coord);
+                GXInitTexObjTlut(obj, coord);
+            }
+            GXLoadTexObj(obj, coord);
+            lbl_8037F074[i] = unk64[i].unk0;
+            int id = i * 3 + 0x21;
+            switch (unk64[i].unk0) {
+            case 0:
+            case 1:
+                if (unk64[i].unk10) {
+                    fn_801614FC_inline12(tm, unk64[i].unk10, i);
+                    fn_801614FC_inline2(coord, 1, 4, id);
+                } else {
+                    fn_801614FC_inline2(coord, 1, 4, 0x3C);
+                }
+                break;
+            case 2:
+                if (!unk64[i].unk10) {
+                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                } else {
+                    fn_801614FC_inline12(tm, unk64[i].unk10, i);
+                    fn_801614FC_inline2(coord, 1, 5, id);
+                }
+                break;
+            case 3:
+            case 6:
+                fn_801614FC_inline2(coord, 1, 1, 0x3C);
+                break;
+            case 7: {
+                // projected in the world
+                Mat* p = (Mat*)lbl_8037EE34[i];
+                if (unk64[i].unk10) {
+                    *p = *unk64[i].unk10;
+                    tm = fn_801614FC_inline15(lbl_8037F130, unk64[i].unk10->unk0);
+                } else {
+                    *p = lbl_8038AE7C;
+                    tm = *(const Mat*)lbl_8037F130;
+                }
+                lbl_803BF264 = 1;
+                fn_801614FC_inline2(coord, 0, 0, id);
+                break;
+            }
+            case 4: {
+                // projected from the eye
+                Mat* p = (Mat*)lbl_8037EE34[i];
+                if (unk64[i].unk10) {
+                    *p = fn_801614FC_inline15(lbl_8037F0F0, unk64[i].unk10->unk0);
+                    tm = fn_801614FC_inline15(fn_801614FC_inline15(lbl_8037F130, lbl_8037F0F0).unk0, unk64[i].unk10->unk0);
+                } else {
+                    *p = *(const Mat*)lbl_8037F0F0;
+                    tm = fn_801614FC_inline15(lbl_8037F130, lbl_8037F0F0);
+                }
+                *p = tm;
+                lbl_803BF264 = 1;
+                fn_801614FC_inline2(coord, 0, 0, id);
+                break;
+            }
+            case 8:
+                lbl_803BF270 = 1;
+                if (!unk64[i].unk10) {
+                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                } else {
+                    fn_801614FC_inline12(tm, unk64[i].unk10, i);
+                    fn_801614FC_inline2(coord, 1, 5, id);
+                }
+                break;
+            case 5:
+                lbl_803BF270 = 2;
+                if (!unk64[i].unk10) {
+                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                } else {
+                    fn_801614FC_inline12(tm, unk64[i].unk10, i);
+                    fn_801614FC_inline2(coord, 1, 5, id);
+                }
+                break;
+            case 10:
+                // its refraction
+                *(Mat*)lbl_8037F4F4 = *unk64[i].unk10;
+                lbl_8037F544 = unk24C[i];
+                lbl_803BF270 = 3;
                 fn_801614FC_inline2(coord, 1, 4, 0x3C);
-            }
-            break;
-        case 5:
-            lbl_803BF270 = 2;
-            goto tex1;
-        case 8:
-            lbl_803BF270 = 1;
-        case 2:
-        tex1:
-            if (s.unk10) {
-                fn_801614FC_inline12(s.unk10, i);
-                fn_801614FC_inline2(coord, 1, 5, id);
-            } else {
+                break;
+            case 9:
+                // the water's reflection
+                *(Mat*)lbl_8037F4B4 = *unk64[i].unk10;
+                lbl_8037F534 = unk24C[i];
+                lbl_803BF270 = 3;
                 fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                break;
+            case 11:
+                fn_801614FC_inline2(coord, 10, 0x13, 0x3C);
+                break;
             }
-            break;
-        case 3:
-        case 6:
-            fn_801614FC_inline2(coord, 1, 1, 0x3C);
-            break;
-        case 4: {
-            // projected from the eye
-            Mat* p = (Mat*)lbl_8037EE34[i];
-            Mat a;
-            Mat b;
-            if (!s.unk10) {
-                *p = *(const Mat*)lbl_8037F0F0;
-                PSMTX44Concat(lbl_8037F130, lbl_8037F0F0, a.unk0);
-                b = a;
-            } else {
-                PSMTX44Concat(lbl_8037F0F0, s.unk10->unk0, a.unk0);
-                b = a;
-                *p = b;
-                Mat c;
-                PSMTX44Concat(lbl_8037F130, lbl_8037F0F0, c.unk0);
-                a = c;
-                PSMTX44Concat(a.unk0, s.unk10->unk0, c.unk0);
-                b = c;
-            }
-            *p = b;
-            lbl_803BF264 = 1;
-            fn_801614FC_inline2(coord, 0, 0, id);
-            break;
+            fn_801614FC_inline(coord, coord, coord, 4);
+        } else {
+            fn_801614FC_inline(i + 1, 0xFF, 0xFF, 4);
         }
-        case 7: {
-            // projected in the world
-            Mat* p = (Mat*)lbl_8037EE34[i];
-            Mat a;
-            if (!s.unk10) {
-                *p = lbl_8038AE7C;
-                a = *(const Mat*)lbl_8037F130;
-            } else {
-                *p = *s.unk10;
-                Mat c;
-                PSMTX44Concat(lbl_8037F130, s.unk10->unk0, c.unk0);
-                a = c;
-            }
-            lbl_803BF264 = 1;
-            fn_801614FC_inline2(coord, 0, 0, id);
-            break;
-        }
-        case 9:
-            // the water's reflection
-            *(Mat*)lbl_8037F4B4 = *s.unk10;
-            lbl_8037F534 = unk24C[i];
-            lbl_803BF270 = 3;
-            fn_801614FC_inline2(coord, 1, 5, 0x3C);
-            break;
-        case 10:
-            // its refraction
-            *(Mat*)lbl_8037F4F4 = *s.unk10;
-            lbl_8037F544 = unk24C[i];
-            lbl_803BF270 = 3;
-            fn_801614FC_inline2(coord, 1, 4, 0x3C);
-            break;
-        case 11:
-            fn_801614FC_inline2(coord, 10, 0x13, 0x3C);
-            break;
-        }
-        fn_801614FC_inline(coord, coord, coord, 4);
     }
     for (i = unk104 + 1; i < 8; i++) {
         fn_801614FC_inline(i, 0xFF, 0xFF, 4);
@@ -816,25 +816,25 @@ int Class_801641F0::fn_801614FC(int flag)
     // the lighting
     int lit = 0;
     Vec4 amb;
-    if (!(unkC & 0x200)) {
-        fn_801691C8(0.0f, 0);
-        if (!(unkC & 0x1000)) {
-            fn_801614FC_inline3(4, lbl_803C2BBC);
-            fn_801614FC_inline4(4, lbl_803C2BC0);
-            amb = lbl_80389164;
-            fn_801614FC_inline5(4, flag == 0);
-        } else {
-            lit = 1;
-            Vec4 r;
-            fn_8016A194(&r, unk40, (Struct_8016A194**)unk44, unk10[1], unk10[0], unk10[2], flag);
-            amb = r;
-        }
-    } else {
+    if (!(!(unkC & 0x200))) {
         fn_801691C8(0.01f, 1);
         fn_801614FC_inline3(4, lbl_803C2BB8);
         fn_801614FC_inline4(4, lbl_803C2BB8);
         amb = lbl_80389164;
         fn_801614FC_inline5(4, 0);
+    } else {
+        fn_801691C8(0.0f, 0);
+        if (unkC & 0x1000) {
+            lit = 1;
+            Vec4 r;
+            fn_8016A194(&r, unk40, (Struct_8016A194**)unk44, unk10[1], unk10[0], unk10[2], flag);
+            amb = r;
+        } else {
+            fn_801614FC_inline3(4, lbl_803C2BBC);
+            fn_801614FC_inline4(4, lbl_803C2BC0);
+            amb = lbl_80389164;
+            fn_801614FC_inline5(4, flag == 0);
+        }
     }
 
     // which color registers are taken
@@ -876,12 +876,12 @@ int Class_801641F0::fn_801614FC(int flag)
     } else {
         fn_801614FC_inline6(0, 0, 0, 0, 0);
     }
-    if (!lit) {
-        fn_801614FC_inline7(0, 15, 10, 12, 15);
-    } else {
+    if (lit) {
         fn_801614FC_inline11(2, amb);
         fn_801614FC_inline7(0, 15, 10, 12, 4);
         used[1] = 1;
+    } else {
+        fn_801614FC_inline7(0, 15, 10, 12, 15);
     }
     fn_801614FC_inline8(0, 0, 0, 0, 3);
     fn_801614FC_inline9(0, 5, 6, 6, 7);
@@ -895,10 +895,10 @@ int Class_801641F0::fn_801614FC(int flag)
     int calpha[8];
     int aalpha[8];
     for (i = 0; i < unk108; i++) {
+        int a = 1;
         int c = 2;
         int ca = 3;
-        int a = 1;
-        if (unk2CC[i]) {
+        if ((*(unk2CC + i))) {
             if (!used[0]) {
                 used[0] = 1;
                 fn_801614FC_inline11(1, unk24C[i]);
@@ -911,9 +911,9 @@ int Class_801641F0::fn_801614FC(int flag)
             } else {
                 used[2] = 1;
                 fn_801614FC_inline11(3, unk24C[i]);
-                c = 6;
                 ca = 7;
                 a = 3;
+                c = 6;
             }
         }
         ccolor[i] = c;
@@ -935,8 +935,13 @@ int Class_801641F0::fn_801614FC(int flag)
         int bias = 0;
         int scale = 0;
         switch (o.unk4) {
+        case 1:
+            break;
         case 2:
             scale = 1;
+            break;
+        case 5:
+            scale = 2;
             break;
         case 3:
             d = y;
@@ -948,8 +953,40 @@ int Class_801641F0::fn_801614FC(int flag)
             b = 15;
             c = x;
             break;
-        case 5:
-            scale = 2;
+        case 9:
+            a = y;
+            c = 11;
+            break;
+        case 0x18:
+            scale = 1;
+            c = 9;
+            break;
+        case 0x19:
+            c = 9;
+            break;
+        case 10:
+            a = y;
+            c = 9;
+            break;
+        case 11:
+            a = y;
+            c = calpha[i];
+            break;
+        case 12:
+            break;
+        case 13:
+            a = y;
+            c = 1;
+            break;
+        case 0x16:
+            d = x;
+            b = 15;
+            c = 15;
+            break;
+        case 0x17:
+            d = y;
+            b = 15;
+            c = 15;
             break;
         case 6:
             bias = 1;
@@ -969,43 +1006,10 @@ int Class_801641F0::fn_801614FC(int flag)
             d = x;
             b = 12;
             break;
-        case 9:
-            a = y;
-            c = 11;
-            break;
-        case 10:
-            a = y;
-            c = 9;
-            break;
-        case 11:
-            a = y;
-            c = calpha[i];
-            break;
-        case 13:
-            a = y;
-            c = 1;
-            break;
         case 15:
             d = 0;
             b = 1;
             c = 8;
-            break;
-        case 0x16:
-            d = x;
-            b = 15;
-            c = 15;
-            break;
-        case 0x17:
-            d = y;
-            b = 15;
-            c = 15;
-            break;
-        case 0x18:
-            scale = 1;
-            c = 9;
-            break;
-        case 0x19:
-            c = 9;
             break;
         }
         fn_801614FC_inline6(stage, op, bias, scale, o.unkC == 1 ? 3 : 0);
@@ -1022,8 +1026,13 @@ int Class_801641F0::fn_801614FC(int flag)
         bias = 0;
         scale = 0;
         switch (p.unk4) {
+        case 1:
+            break;
         case 2:
             scale = 1;
+            break;
+        case 5:
+            scale = 2;
             break;
         case 3:
             d = y;
@@ -1035,30 +1044,13 @@ int Class_801641F0::fn_801614FC(int flag)
             b = 7;
             c = x;
             break;
-        case 5:
-            scale = 2;
-            break;
-        case 6:
-            bias = 1;
-            a = x;
-            b = y;
-            c = 6;
-            break;
-        case 7:
-            bias = 1;
-            scale = 1;
-            a = x;
-            b = y;
-            c = 6;
-            break;
-        case 8:
-            op = 1;
-            d = x;
-            b = 6;
-            break;
         case 9:
             a = y;
             c = 5;
+            break;
+        case 0x18:
+            scale = 1;
+            c = 4;
             break;
         case 10:
             a = y;
@@ -1082,9 +1074,25 @@ int Class_801641F0::fn_801614FC(int flag)
             b = 7;
             c = 7;
             break;
-        case 0x18:
+        case 6:
+            bias = 1;
+            a = x;
+            b = y;
+            c = 6;
+            break;
+        case 7:
+            c = 6;
+            bias = 1;
             scale = 1;
-            c = 4;
+            a = x;
+            b = y;
+            break;
+        case 8:
+            op = 1;
+            d = x;
+            b = 6;
+            break;
+        case 15:
             break;
         }
         fn_801614FC_inline8(stage, op, bias, scale, p.unkC == 1 ? 3 : 0);
@@ -1098,7 +1106,7 @@ Class_801641F0::Class_801641F0()
 {
     // NON-MATCHING: first draft
     for (int i = 0; i < 8; i++) {
-        unk64[i].unk4 = 0xC0000;
+        (*(unk64 + i)).unk4 = 0xC0000;
         unk64[i].unk8 = 0;
         unk64[i].unkC = 1.0f;
         unk64[i].unk10 = 0;
@@ -1126,7 +1134,7 @@ void Class_801641F0::fn_80164410(int i, const Vec4& c)
 {
     // NON-MATCHING: first draft
     unk24C[i] = c;
-    unk2CC[i] = 1;
+    (*(unk2CC + i)) = 1;
 }
 
 int Class_801641F0::fn_8016444C()
@@ -1144,8 +1152,7 @@ Class_8016445C::Class_8016445C(Struct_80160A64* t)
     // NON-MATCHING: first draft
     unk8 = t;
     unkC = t->unk9 ? new Struct_8016445C_Tex[t->unk9] : 0;
-    int* pal = t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10);
-    unk10 = pal ? new Struct_8016445C_Tlut : 0;
+    unk10 = (int*)(t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10)) ? new Struct_8016445C_Tlut : 0;
     fn_801821CC(&lbl_803C0320, this);
 }
 

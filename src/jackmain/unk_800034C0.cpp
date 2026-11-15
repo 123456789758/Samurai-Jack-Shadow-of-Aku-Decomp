@@ -54,7 +54,7 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
     float s = sinf(0.5235988f);
     float co = cosf(0.5235988f);
     Vec n = x * s - z * co;
-    Vec p = pos + z * 0.33f;
+    Vec p = (z * 0.33f) + pos;
     if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
         return 0;
     }
@@ -64,7 +64,7 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
         return 0;
     }
     n = x * s - y * co;
-    p = pos + y * 0.33f;
+    p = (y * 0.33f) + pos;
     if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
         return 0;
     }
@@ -74,7 +74,11 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
         return 0;
     }
     if (out) {
-        *out = d < 0.0f ? 0.0f : d;
+        if (d < 0.0f) {
+            *out = 0.0f;
+        } else {
+            *out = d;
+        }
     }
     return 1;
 }
@@ -108,13 +112,18 @@ void Class_800034C0::fn_801916B8()
         float y = pad->unk0[0].unk4;
         float x = pad->unk0[0].unk0;
         if (unk20->unkDC->unk0) {
-            y = 0.0f;
             x = 0.0f;
             button = 0.0f;
+            y = 0.0f;
         }
         bool picked = false;
         Class_80149CAC* t;
         switch (unk18) {
+        case 1:
+            if (button == 0.0f) {
+                unk18 = 0;
+            }
+            break;
         case 0:
             if (button != 0.0f) {
                 if (!fn_80003B8C()) {
@@ -143,13 +152,14 @@ void Class_800034C0::fn_801916B8()
                 }
             }
             break;
-        case 1:
-            if (button == 0.0f) {
-                unk18 = 0;
-            }
-            break;
         case 2:
-            if (button != 0.0f) {
+            if (button == 0.0f) {
+                if (unk28.fn_801960B8_inline2()) {
+                    fn_80004BD0(0.0f);
+                }
+                unk28.fn_801960B8_inline3(0);
+                unk18 = 0;
+            } else {
                 t = unk28.fn_801960B8_inline2();
                 if (t->unk8C & 1) {
                     if (fn_80003578(fn_800034C0_inline(t), 0)) {
@@ -162,12 +172,6 @@ void Class_800034C0::fn_801916B8()
                 }
                 unk28.fn_801960B8_inline3(0);
                 unk18 = 1;
-            } else {
-                if (unk28.fn_801960B8_inline2()) {
-                    fn_80004BD0(0.0f);
-                }
-                unk28.fn_801960B8_inline3(0);
-                unk18 = 0;
             }
             break;
         case 3:
@@ -216,7 +220,7 @@ void Class_800034C0::fn_801916B8()
             }
             break;
         }
-        if (picked && unk30 == 0.0f && button != 0.0f) {
+        if (picked && unk30 == 0.0 && button != 0.0f) {
             pad->unk64[0] = 0.0f < pad->unk18[0];
         }
         unk30 = button;

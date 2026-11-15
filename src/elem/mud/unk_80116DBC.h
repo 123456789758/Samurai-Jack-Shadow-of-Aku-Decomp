@@ -12,7 +12,7 @@
 #include "elem/bent/circular.h"
 
 class Class_801201F0;  // a particle component (elem/mud/unk_8011FDF4.h)
-struct Struct_8011E688_Ctx;
+struct Struct_800FDADC;
 
 // The context a transform's expressions read (the node's own matrix, its parent's, the camera's
 // and the player's)
@@ -28,14 +28,14 @@ public:
 };
 
 // A transform node ("transform"): a node that follows a transform and is one
-class Class_8011BA24 : public Class_801109DC, public Class_8011BA24_Base {
+class Class_8011BA24 : public Class_800FD498, public Class_800FD1E0, public Class_8011BA24_Base {
 public:
     void fn_8011B494() {}
     Class_8011BA24();
     virtual ~Class_8011BA24() {}  // NON-MATCHING: first draft (its vtable stores, and the joint's and lod's, come out in another order)
     Mat* fn_8011B4E0() { return &unk80; }
     const Mat& fn_8011B4E8() { return fn_800FD588(); }
-    virtual Class_801109DC* fn_801109DC() { return this; }
+    virtual Class_8011BA24* fn_801109DC() { return this; }
     const char* fn_8011B50C() { return fn_80110E50(); }
     virtual int fn_80110F74(Struct_80110F74* ctx);
     virtual int fn_80110F7C(Struct_80110F74* ctx);
@@ -52,8 +52,8 @@ public:
     virtual void fn_8011C184(Quat& out);
 
     int fn_8011BB8C();  // whether its type has flag 0x52
-    void fn_80116EF4(Struct_8011E688_Ctx* out);  // saves its state
-    void fn_80117044(const Struct_8011E688_Ctx* in);  // restores it
+    void fn_80116EF4(Struct_800FDADC* out);  // saves its state
+    void fn_80117044(const Struct_800FDADC* in);  // restores it
     void fn_8011BBA8(const Mat& m);  // sets its local matrix
     void fn_8011BC98(const Mat& m);  // sets it, absolute
     void fn_8011BD8C();  // updates its transform

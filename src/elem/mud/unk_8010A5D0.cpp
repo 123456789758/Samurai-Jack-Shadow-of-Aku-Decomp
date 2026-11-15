@@ -81,10 +81,10 @@ Class_8010DED8* Class_8010DED8::fn_8010DA34(int i) const
     return unk10[i].unk0;
 }
 
-void Class_8010DED8::fn_8010DA44(const Struct_8010DA44& name)
+Class_8010DED8& Class_8010DED8::fn_8010DA44(const Struct_8010DA44& name)
 {
-    // NON-MATCHING: first draft
     *(Struct_8010DA44*)unk20 = name;
+    return *this;
 }
 
 char* Class_8010DED8::fn_8010DA98()
@@ -190,8 +190,9 @@ Class_8010DED8::Class_8010DED8() : unkC(0), unk84(2), unk88(-1), unk8C(0), unk90
     unk20[0] = 0;
 }
 
-Class_8010DED8::Class_8010DED8(const char* name) : unkC(0)
+Class_8010DED8::Class_8010DED8(const char* name)
 {
+    unkC = 0;
     // NON-MATCHING: first draft
     if (name) {
         fn_80191BC0(unk20, name, sizeof(unk20));
@@ -200,9 +201,9 @@ Class_8010DED8::Class_8010DED8(const char* name) : unkC(0)
     }
     unk84 = 2;
     unk88 = -1;
-    unk94 = 0;
     unk8C = 0;
     unk90 = 0;
+    unk94 = 0;
 }
 
 Class_8010DED8::Class_8010DED8(char* name) : unkC(0)
@@ -211,7 +212,7 @@ Class_8010DED8::Class_8010DED8(char* name) : unkC(0)
     if (name) {
         fn_80191BC0(unk20, name, sizeof(unk20));
     } else {
-        unk20[0] = 0;
+        (*(unk20 + 0)) = 0;
     }
     unk84 = 2;
     unk88 = -1;
@@ -263,7 +264,7 @@ Class_8010DED8* Class_8010DED8::fn_8010E1A8(Class_8010DED8* item)
 {
     // NON-MATCHING: first draft
     Class_80107B24_Ref<Class_8010DED8>* it = std::find(unk10.begin(), unk10.end(), item);
-    if (it + 1 == unk10.end()) {
+    if (unk10.end() == it + 1) {
         return unkC ? unkC->fn_8010E1A8(this) : 0;
     }
     return it[1].unk0;
@@ -307,9 +308,7 @@ void Class_8010DED8::fn_8010E328(int a)
 {
     // NON-MATCHING: first draft
     int c;
-    if (a) {
-        c = 3;
-    } else {
+    if (!a) {
         c = unk88;
         if (c == -1) {
             c = unkC != 0;
@@ -318,6 +317,8 @@ void Class_8010DED8::fn_8010E328(int a)
                 return;
             }
         }
+    } else {
+        c = 3;
     }
     unk84 = c;
 }
@@ -440,13 +441,13 @@ int Class_8010DED8::fn_8010AAE8(const float* pos, const Struct_8010AC9C_Style* s
         int s = skip - k;
         int m = it->unk0->fn_8010AAE8(p, style, s, n - k);
         int hidden;
-        if (s < 1) {
-            hidden = 0;
-        } else {
+        if (s >= 1) {
             hidden = m;
-            if (s < m) {
+            if (m > s) {
                 hidden = s;
             }
+        } else {
+            hidden = 0;
         }
         k += m;
         p[1] -= (float)(m - hidden) * lh;
@@ -459,6 +460,8 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
 {
     // NON-MATCHING: first draft
     fn_8010AA38("No title");
+    unk98.unk94 = 3.0f;
+    unk98.unk98 = 0.0f;
     Struct_8010AC9C_Color* c = unk98.unk0;
     c[0].unk0 = 0.27f;
     c[0].unk4 = 0.3f;
@@ -472,8 +475,7 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     c[2].unk4 = 0.46f;
     c[2].unk8 = 0.15f;
     c[2].unkC = 1.0f;
-    c[3].unk0 = 0.84f;
-    c[3].unk4 = 0.84f;
+    c[3].unk4 = c[3].unk0 = 0.84f;
     c[3].unk8 = 0.16f;
     c[3].unkC = 1.0f;
     c[4].unk0 = 0.0f;
@@ -481,10 +483,8 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     c[4].unk8 = 0.0f;
     c[4].unkC = 0.75f;
     c[5].unk0 = 1.0f;
-    c[5].unk4 = 0.0f;
-    c[5].unk8 = 0.0f;
-    c[5].unkC = 1.0f;
-    c[6].unk0 = 1.0f;
+    c[5].unk8 = c[5].unk4 = 0.0f;
+    c[6].unk0 = c[5].unkC = 1.0f;
     c[6].unk4 = 0.3f;
     c[6].unk8 = 0.3f;
     c[6].unkC = 1.0f;
@@ -498,8 +498,6 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     unk98.unk88 = 0;
     unk98.unk8C = 2.0f;
     unk98.unk90 = 2.0f;
-    unk98.unk94 = 3.0f;
-    unk98.unk98 = 0.0f;
 }
 
 void Class_8010AC9C::fn_8010AEF4()
@@ -520,14 +518,14 @@ void Class_8010AC9C::fn_8010AEF4()
     float lh = (float)font->unk4;
     int lines = (int)(h / lh);
     int total = fn_8010E0DC();
-    if (total < lines) {
+    if (lines > total) {
         lines = total;
     }
     if (lines < 2) {
         lines = 2;
     }
     h = (float)lines * lh;
-    float x = (float)(int)floor(w * -0.5f + 0.5);
+    float x = (float)(int)floor(w * -0.5f + 0.5f);
     float y = (float)(int)floor(h * 0.5f + 0.5);
     float mx = unk98.unk80;
     float my = unk98.unk84;
@@ -569,17 +567,19 @@ void Class_8010AC9C::fn_8010AEF4()
         int d = it->unk0->fn_8010E28C();
         if (d < unk148) {
             unk148 = d;
-        } else if (unk148 + lines - 2 < d) {
+        } else if (d > unk148 + lines - 2) {
             unk148 = d - lines + 2;
         }
     }
     unk14C.erase(unk14C.begin(), unk14C.end());
     if (unk13C.fn_801960B8_inline2()) {
         int d = unk144;
-        if (d < unk148) {
-            unk148 = d;
-        } else if (unk148 + lines - 2 < d) {
+        if (d >= unk148) {
+            if (d > (unk148 + lines - 2)) {
             unk148 = d - lines + 2;
+        }
+        } else {
+            unk148 = d;
         }
     }
     int last = total - lines + 1;
@@ -618,12 +618,12 @@ void Class_8010AC9C::fn_8010B454(float dt)
         back = 1;
     }
     bool up = pad->unk18[lbl_803BF028] > 0.0f;
-    bool down = pad->unk18[lbl_803BF02C] > 0.0f;
+    bool down = (*(pad->unk18 + lbl_803BF02C)) > 0.0f;
     float dx = 0.0f;
     float dy = 0.0f;
     for (int i = 0; i < 3; i++) {
         dx += pad->unk0[i].unk0;
-        dy += pad->unk0[i].unk4;
+        dy += (*(pad->unk0 + i)).unk4;
     }
     switch (unk134) {
     case 0:
@@ -657,23 +657,12 @@ void Class_8010AC9C::fn_8010B454(float dt)
         }
         break;
     case 2:
-        if (fabs(dy) > 0.1f) {
+        if (!(fabs(dy) > 0.1f)) {
+            unk134 = 0;
+        } else {
             unk138 += dt;
             if (unk138 >= 0.05f) {
                 fn_8010B9C8(dy < 0.0f ? 1 : -1);
-                unk138 = 0.0f;
-            }
-        } else {
-            unk134 = 0;
-        }
-        break;
-    case 3:
-        if (!down) {
-            unk134 = 0;
-        } else {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
-                fn_8010B9C8(unk15C);
                 unk138 = 0.0f;
             }
         }
@@ -687,6 +676,17 @@ void Class_8010AC9C::fn_8010B454(float dt)
                 fn_8010B9C8(-unk15C);
                 unk138 = 0.0f;
             }
+        }
+        break;
+    case 3:
+        if (down) {
+            unk138 += dt;
+            if (unk138 >= 0.05f) {
+                fn_8010B9C8(unk15C);
+                unk138 = 0.0f;
+            }
+        } else {
+            unk134 = 0;
         }
         break;
     case 5:

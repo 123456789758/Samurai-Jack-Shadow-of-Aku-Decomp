@@ -15,6 +15,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "jackmain/missiontracker.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -56,32 +57,12 @@ struct Struct_80184180_Setting {
 int fn_80184310();  // number of settings
 Struct_80184180_Setting* fn_801843AC(int i);
 
-// The mission tracker (jackmain/missiontracker.cpp)
-struct Struct_803BFCB4 {
-    char unk0[0x70];
-    int unk70;  // relics
-    char unk74[0x14];
-    int unk88;  // health level
-    int unk8C;  // power level
-    int unk90;  // zen level
-    char unk94[0x94];
-    int unk128;  // cheats
-    int unk12C;
-    char unk130[0x4];
-    int unk134;
-    char unk138[0x4BB8];
-    int unk4CF0;  // the current mission
+// The sword (jackmain/unk_8008A768.cpp)
+class Class_8008A768 {
+public:
+    void fn_8008B690(int element);
 };
-extern Struct_803BFCB4* g_pMissionTracker;
-void fn_800938B8(Struct_803BFCB4* t, int n);  // rescues
-void fn_80095754(Struct_803BFCB4* t, int n);
-void fn_800957A0(Struct_803BFCB4* t, int n);
-void fn_800957EC(Struct_803BFCB4* t, int n);
-void fn_80095DE4(Struct_803BFCB4* t);
-const char* fn_80095E50(Struct_803BFCB4* t, int i);  // a mission's name
-void fn_80096164(Struct_803BFCB4* t, int mission, int a);  // completes it
-extern void* lbl_803BEB90;
-void fn_8008B690(void* p, int a);
+extern Class_8008A768* lbl_803BEB90;
 
 // Other menu items (elem/mud)
 class Class_80107980 : public Class_8010DED8 {
@@ -135,7 +116,7 @@ public:
     Class_80064364();
     ~Class_80064364();
     void fn_80062B34(float dt, int a);  // update
-    void fn_80062D00(int cheat);        // turns a cheat on
+    void fn_80062D00(unsigned int cheat);        // turns a cheat on
     void fn_80062E3C(float dt, int a);  // reads the pad
     void fn_80064424();  // draws the menu
     bool fn_80064460();  // the menu is open
@@ -171,12 +152,17 @@ public:
 // A submenu that fills itself when it is opened and empties when it is closed
 class Class_8006352C : public Class_8010DED8 {
 public:
+    Class_8006352C()
+    {
+        unk8C = fn_8010E3FC;
+        unk90 = 0;
+    }
     virtual int fn_v07(int open)
     {
-        if (!open) {
-            fn_80063594();
-        } else {
+        if (open) {
             fn_v08();
+        } else {
+            fn_80063594();
         }
         return open;
     }
@@ -186,7 +172,7 @@ public:
 
 static inline void fn_80062640_inline(char* buf, const char* s, unsigned long n)
 {
-    if (s) {
+    if (s != 0) {
         fn_80191B14(buf, s, n);
     }
 }
@@ -233,12 +219,12 @@ public:
                 fn_8010A660(it);
             }
         }
-        if (unk10.size() == 0) {
+        if (unk10.size() != 0) {
+            fn_8010E068();
+        } else {
             Class_8010DED8* it = new Class_8010DED8;
             it->fn_8010AA38("No PlayerLocation nodes in level");
             fn_8010A660(it);
-        } else {
-            fn_8010E068();
         }
     }
 };
@@ -288,7 +274,7 @@ Class_80064AD4::~Class_80064AD4()
 // Adds an item that sends its name to the player (a sword, an armor, ...)
 static inline void fn_80063730_inline(Class_8010DED8* menu, const char* name)
 {
-    Class_8010DED8* it = new Class_8010DED8;
+    Class_8010DED8* const it = new Class_8010DED8;
     it->fn_8010AA38(name);
     it->unk8C = (Func_8010DED8)fn_80064D1C;
     it->unk90 = 0;
@@ -361,8 +347,6 @@ public:
         it->unk8C = (Func_8010DED8)fn_80065028;
         fn_8010A660(it);
         Class_80064AD4* r = new Class_80064AD4;
-        r->unk8C = fn_8010E3FC;
-        r->unk90 = 0;
         r->fn_8010AA38("Relic Powerups...");
         fn_8010A660(r);
         it = new Class_8010DED8;
@@ -385,8 +369,6 @@ public:
     void fn_80063DF8() {}
     Class_80063DFC()
     {
-        unk8C = fn_8010E3FC;
-        unk90 = 0;
         fn_8010AA38("Random Housekeeping Tools...");
     }
     virtual void fn_v08() {}
@@ -409,8 +391,6 @@ public:
     }
     Class_80063EEC()
     {
-        unk8C = fn_8010E3FC;
-        unk90 = 0;
         fn_8010AA38("Test Sound...");
     }
     virtual void fn_v08()
@@ -461,12 +441,12 @@ public:
     virtual ~Class_80064118();
     virtual void fn_v08()
     {
-        fn_80095DE4(g_pMissionTracker);
+        g_pMissionTracker->fn_80095DE4();
         int i = -1;
         do {
             Class_8010DED8* it = new Class_8010DED8;
             int n = i + 1;
-            it->fn_8010AA38(fn_80095E50(g_pMissionTracker, i));
+            it->fn_8010AA38(g_pMissionTracker->fn_80095E50(i));
             fn_8010A660(it);
             i = n;
         } while (i < 0x4B);
@@ -490,10 +470,10 @@ public:
             it->unk8C = (Func_8010DED8)fn_800652F0;
             it->unk90 = (int)s;
             char buf[256];
-            if (!s->unk14) {
-                sprintf(buf, "%.60s: %d", s->unk0, s->unk4);
-            } else {
+            if (s->unk14) {
                 sprintf(buf, "%.60s: %s", s->unk0, s->unk14[s->unk4 - s->unk8]);
+            } else {
+                sprintf(buf, "%.60s: %d", s->unk0, s->unk4);
             }
             it->fn_8010AA38(buf);
             fn_8010A660(it);
@@ -519,9 +499,9 @@ Class_80062640::Class_80062640(Class_80064364* c, int a) : Class_800634E0(c, a)
     it->unk90 = 0;
     it->fn_8010AA38("Teleport player...");
     fn_8010A660(it);
-    it = new Class_80063730;
     it->unk8C = fn_8010E3FC;
     it->unk90 = 0;
+    it = new Class_80063730;
     it->fn_8010AA38("Game Cheats...");
     fn_8010A660(it);
     fn_8010A660(new Class_80063DFC);
@@ -562,12 +542,14 @@ int fn_80062984(Class_80064364* c, Class_80199134* pad, unsigned long mask)
     const float* b = pad->unk18;
     for (unsigned long bit = 1; bit <= 0x800; bit <<= 1) {
         float v = *b++;
-        if (v <= 0.0f) {
+        if (!(v <= 0.0f)) {
+            if (!(mask & bit)) {
+            return 0;
+        }
+        } else {
             if (mask & bit) {
                 return 0;
             }
-        } else if (!(mask & bit)) {
-            return 0;
         }
     }
     const Class_801991F8* s = pad->unk0;
@@ -628,8 +610,8 @@ void Class_80064364::fn_80062B34(float dt, int a)
         }
         if (pressed) {
             fn_800705E4(unk18);
-            unk10 = 0;
             unk18 = 0;
+            unk10 = 0;
         }
         break;
     }
@@ -659,13 +641,13 @@ void Class_80064364::fn_80062B34(float dt, int a)
     fn_80064494(dt, a);
 }
 
-void Class_80064364::fn_80062D00(int cheat)
+void Class_80064364::fn_80062D00(unsigned int cheat)
 {
     // NON-MATCHING: first draft
     switch (cheat) {
     case 0:
         if (g_pMissionTracker) {
-            fn_80095754(g_pMissionTracker, 3);
+            g_pMissionTracker->fn_80095754(3);
         }
         if (lbl_803C020C && lbl_803C020C->playerCritter) {
             ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B668();
@@ -673,7 +655,7 @@ void Class_80064364::fn_80062D00(int cheat)
         break;
     case 1:
         if (g_pMissionTracker) {
-            fn_800957EC(g_pMissionTracker, 3);
+            g_pMissionTracker->fn_800957EC(3);
         }
         if (lbl_803C020C && lbl_803C020C->playerCritter) {
             ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B784();
@@ -681,26 +663,26 @@ void Class_80064364::fn_80062D00(int cheat)
         break;
     case 2:
         if (g_pMissionTracker) {
-            g_pMissionTracker->unk128 = 1;
+            g_pMissionTracker->unk124[1] = 1;
         }
         if (lbl_803BEB90) {
-            fn_8008B690(lbl_803BEB90, 1);
+            lbl_803BEB90->fn_8008B690(1);
         }
         break;
     case 3:
         if (g_pMissionTracker) {
-            g_pMissionTracker->unk12C = 1;
+            g_pMissionTracker->unk124[2] = 1;
         }
         if (lbl_803BEB90) {
-            fn_8008B690(lbl_803BEB90, 2);
+            lbl_803BEB90->fn_8008B690(2);
         }
         break;
     case 4:
         if (g_pMissionTracker) {
-            g_pMissionTracker->unk134 = 1;
+            g_pMissionTracker->unk124[4] = 1;
         }
         if (lbl_803BEB90) {
-            fn_8008B690(lbl_803BEB90, 4);
+            lbl_803BEB90->fn_8008B690(4);
         }
         break;
     }
@@ -710,7 +692,7 @@ void Class_80064364::fn_80062E3C(float dt, int a)
 {
     // NON-MATCHING: first draft
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    bool late = lbl_803BE584 < unk8 + dt;
+    bool late = (unk8 + dt) > lbl_803BE584;
     unk8 = unk8 + dt;
     if (late) {
         unk0 = 0;
@@ -737,7 +719,6 @@ void Class_80064364::fn_80062E3C(float dt, int a)
 // Closing the root page closes the menu
 static void fn_800642B0(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     Class_80062640* root = (Class_80062640*)item->fn_8010E484();
     Class_801148FC* g = root->unk180;
     if (g) {
@@ -795,7 +776,6 @@ void Class_80064364::fn_80064494(float dt, int a)
 // Teleports the player to the item's node
 static void fn_80064A30(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     Class_80062640* root = (Class_80062640*)item->fn_8010E484();
     if (data == (int)lbl_803C020C->levelGraph) {
         lbl_803C020C->fn_80143240(item->unk20);
@@ -836,10 +816,10 @@ static void fn_80064D1C(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
     Struct_80064D1C_Msg m;
-    m.unk0 = 0x10;
     m.unkC = 0;
     m.unk4 = 0;
     m.unk8 = item;
+    m.unk0 = 0x10;
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
 }
 
@@ -900,9 +880,9 @@ static void fn_80065028(Class_8010DED8* item, int data)
 struct Struct_80065054_Load {
     Struct_80065054_Load()
     {
-        unk208[0] = 0;
         unk0[0] = 0;
         unk104[0] = 0;
+        unk208[0] = 0;
     }
 
     char unk0[0x104];
@@ -914,7 +894,7 @@ struct Struct_80065054_Load {
 static void fn_80065054(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
-    fn_80096164(g_pMissionTracker, g_pMissionTracker->unk4CF0, 1);
+    g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
     static Struct_80065054_Load load;
     load.unk0[0] = 0;
     fn_80191BC0(load.unk104, "roll_credits", 0x104);
@@ -930,10 +910,10 @@ static void fn_80065154(Class_8010DED8* item, int data)
     // NON-MATCHING: first draft
     static Struct_80065054_Load load;
     load.unk0[0] = 0;
-    if (!lbl_803C020C->unkC) {
-        load.unk104[0] = 0;
-    } else {
+    if (lbl_803C020C->unkC) {
         fn_80191BC0(load.unk104, lbl_803C020C->unkC, 0x104);
+    } else {
+        load.unk104[0] = 0;
     }
     fn_80191BC0(load.unk208, "startspot", 0x104);
     lbl_803C020C->unkDC->unk10 = (int)&load;
@@ -943,7 +923,6 @@ static void fn_80065154(Class_8010DED8* item, int data)
 
 inline void fn_8006523C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x50, fmt, ap);
@@ -958,10 +937,10 @@ static void fn_800652F0(Class_8010DED8* item, int data)
     Struct_80184180_Setting* s = (Struct_80184180_Setting*)data;
     s->fn_80184240();
     char buf[256];
-    if (!s->unk14) {
-        sprintf(buf, "%.60s: %d", s->unk0, s->unk4);
-    } else {
+    if (s->unk14) {
         sprintf(buf, "%.60s: %s", s->unk0, s->unk14[s->unk4 - s->unk8]);
+    } else {
+        sprintf(buf, "%.60s: %d", s->unk0, s->unk4);
     }
     item->fn_8010AA38(buf);
 }
@@ -979,22 +958,28 @@ static void fn_800653B8(Class_8010DED8* item, int data)
 
 static void fn_800653CC(Class_8010DED8* item, int data)
 {
-    fn_800938B8(g_pMissionTracker, 0x1E);
+    g_pMissionTracker->fn_800938B8(0x1E);
 }
 
 static void fn_800653F4(Class_8010DED8* item, int data)
 {
-    fn_80095754(g_pMissionTracker, (g_pMissionTracker->unk88 + 1) % 4);
+    int n = g_pMissionTracker->unk88;
+    n++;
+    g_pMissionTracker->fn_80095754(n % 4);
 }
 
 static void fn_80065438(Class_8010DED8* item, int data)
 {
-    fn_800957A0(g_pMissionTracker, (g_pMissionTracker->unk8C + 1) % 4);
+    int n = g_pMissionTracker->unk8C;
+    n++;
+    g_pMissionTracker->fn_800957A0(n % 4);
 }
 
 static void fn_8006547C(Class_8010DED8* item, int data)
 {
-    fn_800957EC(g_pMissionTracker, (g_pMissionTracker->unk90 + 1) % 4);
+    int n = g_pMissionTracker->unk90;
+    n++;
+    g_pMissionTracker->fn_800957EC(n % 4);
 }
 
 #include "elem/unk_static48.h"

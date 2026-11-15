@@ -17,7 +17,6 @@ Struct_80164834* fn_80164834()
 
 int fn_80164840(int fmt)
 {
-    // NON-MATCHING: first draft
     switch (fmt) {
     case 0:
         return 6;

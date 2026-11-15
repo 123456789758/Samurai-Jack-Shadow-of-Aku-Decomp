@@ -32,21 +32,24 @@ public:
     }
     ~Class_80107B24_Ref()
     {
-        if (unk0 && --unk0->Class_80107B24::unk0 == 0) {
-            delete unk0;
+        T* p = unk0;
+        if (p && --p->Class_80107B24::unk0 == 0) {
+            delete p;
         }
         unk0 = 0;
     }
     Class_80107B24_Ref& operator=(const Class_80107B24_Ref& o)
     {
-        if (unk0 != o.unk0) {
-            if (o.unk0) {
-                o.unk0->Class_80107B24::unk0++;
+        T* p = o.unk0;
+        if (unk0 != p) {
+            if (p) {
+                p->Class_80107B24::unk0++;
             }
-            if (unk0 && --unk0->Class_80107B24::unk0 == 0) {
-                delete unk0;
+            T* q = unk0;
+            if (q && --q->Class_80107B24::unk0 == 0) {
+                delete q;
             }
-            unk0 = o.unk0;
+            unk0 = p;
         }
         return *this;
     }
@@ -56,8 +59,9 @@ public:
             if (p) {
                 p->Class_80107B24::unk0++;
             }
-            if (unk0 && --unk0->Class_80107B24::unk0 == 0) {
-                delete unk0;
+            T* q = unk0;
+            if (q && --q->Class_80107B24::unk0 == 0) {
+                delete q;
             }
             unk0 = p;
         }
@@ -113,7 +117,7 @@ public:
     Class_8010DED8* fn_8010DA10() const;      // parent
     int fn_8010DA20() const;                  // number of items
     Class_8010DED8* fn_8010DA34(int i) const;
-    void fn_8010DA44(const Struct_8010DA44& name);
+    Class_8010DED8& fn_8010DA44(const Struct_8010DA44& name);
     char* fn_8010DA98();                      // name
     void fn_8010DAA0(int c);
     void fn_8010DAA8(int c);

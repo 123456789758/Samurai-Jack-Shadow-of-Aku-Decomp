@@ -53,8 +53,8 @@ Class_80142760::Class_80142760()
       thingsToDelete(0), unkFC(0), unk100(0), unk214(0)
 {
     // NON-MATCHING: first draft
-    unk5C[0] = 0;
     unkC[0] = 0;
+    unk5C[0] = 0;
     fn_8018C670(this);
 }
 
@@ -107,7 +107,6 @@ void Class_80142760::fn_80143204(const char* name)
 
 int Class_80142760::fn_80143240(const char* name)
 {
-    // NON-MATCHING: first draft
     if (name && *name) {
         Class_80110DEC* n = (Class_80110DEC*)levelGraph->fn_801114BC(name);
         if (n) {
@@ -123,7 +122,6 @@ int Class_80142760::fn_80143240(const char* name)
 
 Class_80110DEC* Class_80142760::fn_801432C4(const char* name)
 {
-    // NON-MATCHING: first draft
     Class_80110DEC* n = 0;
     if (name && !(n = (levelGraph)->fn_80111634(name))) {
         for (Class_80156C58** g = fxGraphs.begin(); g != fxGraphs.end(); g++) {
@@ -139,7 +137,6 @@ Class_80110DEC* Class_80142760::fn_801432C4(const char* name)
 
 Class_80110DEC* Class_80142760::fn_8014334C(const char* name)
 {
-    // NON-MATCHING: first draft
     Class_80110DEC* n = 0;
     if (name && !(n = (Class_80110DEC*)(levelGraph)->fn_801116B4(name))) {
         for (Class_80156C58** g = fxGraphs.begin(); g != fxGraphs.end(); g++) {
@@ -171,11 +168,10 @@ void fn_8014343C(Class_80142760* sim, unsigned short cell)
 // Effect graphs in an object that's about to go away are stopped first
 int Class_80142760::fn_8018C65C(Class_8018C5B0* obj)
 {
-    // NON-MATCHING: first draft
     int ok = 1;
     for (Class_80156C58** g = fxGraphs.begin(); g != fxGraphs.end(); g++) {
         unsigned long a = *(unsigned long*)((char*)*g + 0x30);
-        if ((unsigned long)obj->unk8 <= a && a < (unsigned long)obj->unk8 + obj->unkC) {
+        if (a >= (unsigned long)obj->unk8 && a < (unsigned long)obj->unk8 + obj->unkC) {
             (*g)->fn_80157B88(0);
             ok = 0;
         }
@@ -185,11 +181,10 @@ int Class_80142760::fn_8018C65C(Class_8018C5B0* obj)
 
 int Class_80142760::fn_8018C664(Class_8018C5B0* obj)
 {
-    // NON-MATCHING: first draft
     int ok = 1;
     for (Class_80156C58** g = fxGraphs.begin(); g != fxGraphs.end(); g++) {
         unsigned long a = *(unsigned long*)((char*)*g + 0x30);
-        if ((unsigned long)obj->unk8 <= a && a < (unsigned long)obj->unk8 + obj->unkC) {
+        if (a >= (unsigned long)obj->unk8 && a < (unsigned long)obj->unk8 + obj->unkC) {
             (*g)->fn_80157B88(1);
             ok = 0;
         }

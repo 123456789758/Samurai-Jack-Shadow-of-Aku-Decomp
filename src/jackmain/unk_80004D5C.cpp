@@ -71,13 +71,12 @@ void Class_80004D5C::fn_80005158(const Quat& rot)
         }
     }
     if (!moved) {
-        c->fn_800683D4(0.0f, unk28->unk7C, rot);
+        c->fn_800683D4(0.0f, Vec(unk28->unk7C), rot);
     }
 }
 
 void Class_80004D5C::fn_80005318(const Quat& rot)
 {
-    // NON-MATCHING: first draft
     if (unk28->unk134->unk118 == 0.0f && unk2C.fn_801960B8_inline2()) {
         fn_80005158(rot);
         return;
@@ -97,8 +96,8 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
     // NON-MATCHING: first draft
     Class_800683D4* c = unk28;
     float r = c->fn_8014A3BC();
-    float h = r * c->unk134->unkF8;
     Struct_80099B2C m;
+    float h = r * c->unk134->unkF8;
     m.unk4 = r;
     m.unk8 = h;
     m.unk0 = unk28;
@@ -115,9 +114,7 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
     m.fn_80099B2C();
     Quat q = rot;
     if (m.unk3C) {
-        if (!(m.unk3C->unk88 & 0x20000000)) {
-            unk4C = m.unk3C->fn_8014A354();
-        } else {
+        if (m.unk3C->unk88 & 0x20000000) {
             if (unk2C.fn_801960B8_inline2() == m.unk3C) {
                 Quat g = unk2C.fn_801960B8_inline2()->fn_8014A354();
                 Quat d = g * unk4C.fn_8018D71C_inline2() * q;
@@ -125,8 +122,10 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
                 if (d.unkC < 0.0f) {
                     s = -s;
                 }
-                q = Quat(d.unk0 * s, d.unk4 * s, d.unk8 * s, d.unkC * s);
+                q.fn_8018DD74_inline3(d.unk0 * s, d.unk4 * s, d.unk8 * s, d.unkC * s);
             }
+            unk4C = m.unk3C->fn_8014A354();
+        } else {
             unk4C = m.unk3C->fn_8014A354();
         }
     }
@@ -160,8 +159,8 @@ void Class_80004D5C::fn_8000593C(float t, float g, Struct_80099B2C* m, const Vec
     m->unk28 = v;
     m->unk38 = 0;
     m->unk3C = 0;
-    m->unk40.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-    m->unk4C.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+    m->unk40 = Vec(0.0f, 0.0f, 0.0f);
+    m->unk4C = Vec(0.0f, 0.0f, 0.0f);
     m->unk38 = 1;
     m->fn_80099B2C();
 }
@@ -185,12 +184,12 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         lo = 0x1D;
         hi = 0x20;
         break;
-    case 0x2A:
-        return p->unk254[0x2A] ? 0x2A : 0x28;
     case 0x52:
         lo = 0x52;
         hi = 0x54;
         break;
+    case 0x2A:
+        return p->unk254[0x2A] ? 0x2A : 0x28;
     case 99:
         lo = 99;
         hi = 0x66;
@@ -203,13 +202,13 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         lo = 0x84;
         hi = 0x90;
         break;
-    case 0xA2:
-    case 0xA3:
-        return p->unk254[anim] ? anim : 0xA1;
     case 0xA5:
         lo = 0xA5;
         hi = 0xA7;
         break;
+    case 0xA2:
+    case 0xA3:
+        return p->unk254[anim] ? anim : 0xA1;
     case 0xCF:
         lo = 0xCF;
         hi = 0xD2;
@@ -335,7 +334,10 @@ int Class_80004D5C::fn_800063C4() const
     if (f & m) {
         return 1;
     }
-    return (f & 0x1000) == 0;
+    if ((f & 0x1000)) {
+        return 0;
+    }
+    return 1;
 }
 
 void Class_80004D5C::fn_80006428(int anim, int mode)

@@ -4,6 +4,7 @@
 // fn_8004C604) and the __node_alloc pair and _M_deallocate that come with it, from a header not
 // identified yet; and an unreferenced "basic_string" in .rodata.
 #include <new>
+#include "elem/unk_8008D2AC.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -21,6 +22,7 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/savegame.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" int strcasecmp(const char* a, const char* b);
 
@@ -153,11 +155,7 @@ void Class_80093A94::fn_800938B8(int n)
         int need = sword ? 30 : 60;
         int total = unk58 + unk64;
         if (total >= need && total - n < need) {
-            if (!sword) {
-                unk4CF4 = 1;
-                ((Class_800683D4*)sim->playerCritter)->fn_8006B784();
-                fn_800D622C()->fn_v01("get_perma_zen");
-            } else {
+            if (sword) {
                 unk124[sword] = 2;
                 ((Class_800683D4*)sim->playerCritter)->fn_8006B784();
                 const char* names[3] = {"get_fire_sword_2", "get_crystal_sword_2", "get_electric_sword_2"};
@@ -166,32 +164,21 @@ void Class_80093A94::fn_800938B8(int n)
                 fn_800D622C()->fn_v01(names[m_whichRealm]);
                 Struct_800938B8_Msg m(0x20, 0, sword);
                 ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
+            } else {
+                unk4CF4 = 1;
+                ((Class_800683D4*)sim->playerCritter)->fn_8006B784();
+                fn_800D622C()->fn_v01("get_perma_zen");
             }
         }
     }
 }
 
-Class_80093A94::Class_80093A94()
+Class_80093A94::Class_80093A94() : unk90(0), m_whichRealm(-1), unk58(0), unk5C(0), unk60(0), unk68(0), unk6C(0), unk70(0), unk74(0), unk78(0), unk7C(0), unk80(0), unk84(0), unk88(0), unk8C(0)
 {
-    // NON-MATCHING: first draft
-    unk90 = 0;
-    m_whichRealm = -1;
-    unk58 = 0;
-    unk5C = 0;
-    unk60 = 0;
-    unk68 = 0;
-    unk6C = 0;
-    unk70 = 0;
-    unk74 = 0;
-    unk78 = 0;
-    unk7C = 0;
-    unk80 = 0;
-    unk84 = 0;
-    unk88 = 0;
-    unk8C = 0;
+    
     unk1D64[0] = 0;
-    unk4CF4 = 0;
     unk4CF0 = 0;
+    unk4CF4 = 0;
     fn_80093D94();
     fn_80094238();
     fn_80093EEC();
@@ -404,7 +391,7 @@ int Class_80093A94::fn_80094894(const char* level)
     if (!strcasecmp(u + 1, "boss")) {
         return lbl_802D0EE0[fn_8009472C(level)] - 1;
     }
-    if ((unsigned int)(u[1] - '1') < 5) {
+    if ((u[1] - '1') < 5) {
         return u[1] - '1';
     }
     return -1;
@@ -434,7 +421,6 @@ void Class_80093A94::fn_80094B7C(const char* level)
     if (unk54 < 5) {
         unk0[m_whichRealm][unk54] = 1;
     }
-    unk7C = 0;
     unk58 = 0;
     unk70 = 0;
     unk5C = 0;
@@ -443,6 +429,7 @@ void Class_80093A94::fn_80094B7C(const char* level)
     unk74 = 0;
     unk78 = 0;
     unk68 = 0;
+    unk7C = 0;
     for (int i = 0; i < 75 && strlen(unk144[i].unk0); i++) {
         Struct_800961F4& e = unk144[i];
         if (!strcmp(e.unk0, level)) {
@@ -520,7 +507,7 @@ void Class_80093A94::fn_80094F98(Struct_800C6E18* s)
     int saveIndex = fn_800C6D48(s, unk1D64, 1);
 #line 641
     ELEM_ASSERT(saveIndex>=0);
-    int i;
+    unsigned int i;
     for (i = 0; i < 75 && strlen(s->unk1B4[i]); i++) {
         int j = fn_80095B74(s->unk1B4[i]);
         if (j >= 0) {
@@ -564,17 +551,16 @@ int Class_80093A94::fn_800951B0(int realm, int mission, int* villagers, int* max
         *villagers = -1;
         return 1;
     }
-    char name[80];
-    name[0] = 0;
-    fn_8006523C(name, "levels/%s/%s_%d", lbl_8026D7B8[realm], lbl_8026D7B8[realm], mission + 1);
-    if (fn_80094580(name, unk1D64)) {
+    Class_8008D2AC<0x4C> name;
+    fn_8006523C(name.unk0, "levels/%s/%s_%d", lbl_8026D7B8[realm], lbl_8026D7B8[realm], mission + 1);
+    if (fn_80094580(name.unk0, unk1D64)) {
         *villagers = unk58 + unk5C;
         *maxVillagers = unk68;
         *relics = unk70 + unk74;
         *maxRelics = unk7C;
     } else {
         for (int i = 0; i < 75 && strlen(unk144[i].unk0); i++) {
-            if (fn_80094580(name, unk144[i].unk0)) {
+            if (fn_80094580(name.unk0, unk144[i].unk0)) {
                 *villagers += unk144[i].unk54;
                 *maxVillagers += unk144[i].unk5C;
                 *relics += unk144[i].unk50;
@@ -679,7 +665,7 @@ void Class_80093A94::fn_80095DB8()
 
 void Class_80093A94::fn_80095DE4()
 {
-    for (int i = 0; i < 75; i++) {
+    for (unsigned int i = 0; i < 75; i++) {
         Struct_800961F4& e = unk144[i];
         sprintf(unk1E10[i], "%36.36s%4d%4d%4d%4d", e.unk0, e.unk50, e.unk54, e.unk58, e.unk5C);
     }
@@ -695,7 +681,7 @@ const char* Class_80093A94::fn_80095E50(int i)
 
 int Class_80093A94::fn_80095E78()
 {
-    return (unk58 + unk60 + unk70 + unk78) * 100 / (unk6C + unk80);
+    return (unk60 + unk58 + unk70 + unk78) * 100 / (unk6C + unk80);
 }
 
 int Class_80093A94::fn_80095EAC(unsigned int realm)
@@ -743,17 +729,17 @@ void Class_80093A94::fn_80096164(int movie, int seen)
 
 Struct_800961F4::Struct_800961F4()
 {
-    unk5C = 0;
     unk0[0] = 0;
     unk50 = 0;
     unk54 = 0;
     unk58 = 0;
+    unk5C = 0;
 }
 
 void Struct_800961F4::fn_80096218()
 {
-    unk54 = 0;
     unk50 = 0;
+    unk54 = 0;
 }
 
 ELEM_RESTYPE('surf', 0x21, 0x80);

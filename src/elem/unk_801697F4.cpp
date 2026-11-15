@@ -99,21 +99,22 @@ void fn_801697F4(float l, float r, float b, float t, float n, float f)
     fn_801697F4_inline(c.unk0[4], 0.0f, -b, -1.0f, 0.0f);
     fn_801697F4_inline(c.unk0[5], 0.0f, t, -1.0f, 0.0f);
     c.unk100 = 6;
-    for (int i = 0; i < c.unk100; i++) {
+    int count = c.unk100;
+    for (int i = 0; i < count; i++) {
         Vec4& q = c.unk0[i];
         float x = q.unk0;
         float y = q.unk4;
         float z = q.unk8;
-        float d = z * z + x * x + y * y;
+        float d = (z * z) + (x * x) + y * y;
         if (d != 0.0f) {
             float k = fn_80194800_inline(d);
             z *= k;
             x *= k;
             y *= k;
         }
-        q.unk0 = x;
         q.unk4 = y;
         q.unk8 = z;
+        q.unk0 = x;
     }
 }
 
@@ -130,20 +131,20 @@ void fn_80169BA0(float l, float r, float b, float t, float n, float f)
     fn_801697F4_inline(c.unk0[3], -1.0f, 0.0f, 0.0f, -l);
     fn_801697F4_inline(c.unk0[4], 1.0f, 0.0f, 0.0f, r);
     fn_801697F4_inline(c.unk0[5], 0.0f, -1.0f, 0.0f, -b);
-    c.unk0[6].unk0 = 0.0f;
     c.unk0[6].unk4 = 1.0f;
     c.unk0[6].unk8 = 0.0f;
     c.unk0[6].unkC = t;
     c.unk100 = 6;
+    c.unk0[6].unk0 = 0.0f;
 }
 
 void fn_80169DC8(const Quat& q, const Vec& p)
 {
     // NON-MATCHING: first draft
     lbl_8037F094 = Vec(-p.unk0, -p.unk4, -p.unk8);
-    float k = -(1.0f / (q.unkC * q.unkC + q.unk8 * q.unk8 + q.unk0 * q.unk0 + q.unk4 * q.unk4));
+    float k = -(1.0f / ((q.unk8 * q.unk8) + (q.unkC * q.unkC) + q.unk0 * q.unk0 + q.unk4 * q.unk4));
     lbl_8037F0A0.unkC = -q.unkC * k;
-    lbl_8037F0A0.unk0 = q.unk0 * k;
+    lbl_8037F0A0.unk0 = k * q.unk0;
     lbl_8037F0A0.unk4 = q.unk4 * k;
     lbl_8037F0A0.unk8 = q.unk8 * k;
     lbl_8037F0A0.fn_8018DC18(lbl_8037F0F0);
@@ -155,9 +156,12 @@ void fn_80169F34(const Quat& q, const Vec& p)
 {
     // NON-MATCHING: first draft
     lbl_8037F094 = p;
-    lbl_8037F0A0 = q;
+    lbl_8037F0A0.unk0 = q.unk0;
+    lbl_8037F0A0.unk4 = q.unk4;
+    lbl_8037F0A0.unk8 = q.unk8;
+    lbl_8037F0A0.unkC = q.unkC;
     float k = -(1.0f / (q.unkC * q.unkC + q.unk8 * q.unk8 + q.unk0 * q.unk0 + q.unk4 * q.unk4));
-    Quat c(q.unk0 * k, q.unk4 * k, q.unk8 * k, -q.unkC * k);
+    Quat c(k * q.unk0, q.unk4 * k, k * q.unk8, k * (-q.unkC));
     c.fn_8018DC18(lbl_8037F0F0);
     fn_80195D10(lbl_8037F0F0, Vec(-p.unk0, -p.unk4, -p.unk8), *(Vec4*)lbl_8037F0F0[3]);
     fn_8016A0B0();
@@ -167,7 +171,8 @@ void fn_8016A0B0()
 {
     // NON-MATCHING: first draft
     lbl_803887D0.unk100 = 0;
-    for (int i = 0; i < lbl_803886CC.unk100; i++) {
+    int n = lbl_803886CC.unk100;
+    for (unsigned int i = 0; i < n; i++) {
         Vec4 v;
         fn_80194CF0(lbl_8037F0F0, lbl_803886CC.unk0[i], v);
         (Vec4&)lbl_803887D0.unk0[lbl_803887D0.unk100++] = v;
@@ -196,11 +201,11 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
     }
     unsigned long mask = 0;
     lbl_80388904 = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    for (int i = 0; i < n; i++) {
+    for (unsigned int i = 0; i < n; i++) {
         Struct_8016A194* l = lights[i];
         lbl_80388B14[i] = l;
         GXColor c;
-        c.r = fn_8016A194_inline(l->unk4[0] * scale.unk0);
+        c.r = fn_8016A194_inline(scale.unk0 * l->unk4[0]);
         c.g = fn_8016A194_inline(l->unk4[1] * scale.unk4);
         c.b = fn_8016A194_inline(l->unk4[2] * scale.unk8);
         c.a = fn_8016A194_inline(l->unk4[3] * scale.unkC);
@@ -215,10 +220,12 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
             continue;
         }
         if (l->unk0 == 2) {
-            float d = p.unk8 * p.unk8 + p.unk0 * p.unk0 + p.unk4 * p.unk4;
+            float d = (p.unk0 * p.unk0) + (p.unk8 * p.unk8) + p.unk4 * p.unk4;
             if (d != 0.0f) {
                 float k = fn_80194800_inline(d) * 1000.0f;
-                p = Vec(p.unk0 * k, p.unk4 * k, p.unk8 * k);
+                p.unk0 = p.unk0 * k;
+                p.unk4 = p.unk4 * k;
+                p.unk8 = p.unk8 * k;
             }
             Vec w;
             fn_80195C18(lbl_8037F0F0, p, w);
@@ -236,7 +243,7 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
         }
         mask |= 1 << i;
     }
-    lbl_80388904.unk0 = lbl_80388904.unk0 * ambScale.unk0 + ambAdd.unk0;
+    lbl_80388904.unk0 = ambScale.unk0 * lbl_80388904.unk0 + ambAdd.unk0;
     lbl_80388904.unk4 = lbl_80388904.unk4 * ambScale.unk4 + ambAdd.unk4;
     lbl_80388904.unkC = 1.0f;
     lbl_80388904.unk8 = lbl_80388904.unk8 * ambScale.unk8 + ambAdd.unk8;

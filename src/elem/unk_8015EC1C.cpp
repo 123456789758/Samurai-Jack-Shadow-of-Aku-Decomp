@@ -63,16 +63,16 @@ void fn_8015F8DC(Class_8015EC1C* l, int on);
 void fn_8015ECBC(float r, Class_8015EC1C* l)
 {
     // NON-MATCHING: first draft
-    if (r >= 0.0f) {
-        l->unk2C &= ~0x10;
-    } else {
+    if (r < 0.0f) {
         r = -r;
         l->unk2C |= 0x10;
+    } else {
+        l->unk2C &= ~0x10;
     }
-    float d = 0.0f;
     l->unk20 = 0.0f;
     l->unk28 = 0.0f;
     l->unk24 = 0.0f;
+    float d = 0.0f;
     if (r >= 0.001f) {
         switch (l->unk30) {
         case 0:
@@ -108,16 +108,16 @@ void fn_8015EE88(Class_8015EC1C* l, const Vec4& c)
     if (off) {
         l->unk2C &= ~1;
     }
-    if (!(l->unk2C & 0x10)) {
-        l->unk4 = c.unk0;
-        l->unk8 = c.unk4;
-        l->unkC = c.unk8;
-        l->unk10 = c.unkC;
-    } else {
+    if (l->unk2C & 0x10) {
         l->unk4 = -c.unk0;
         l->unk8 = -c.unk4;
         l->unkC = -c.unk8;
         l->unk10 = -c.unkC;
+    } else {
+        l->unk4 = c.unk0;
+        l->unk8 = c.unk4;
+        l->unkC = c.unk8;
+        l->unk10 = c.unkC;
     }
 }
 
@@ -131,10 +131,10 @@ Class_8015EC1C* fn_8015EF9C(int id, int hw)
     Class_8015EC1C* l = new Class_8015EC1C;
     if (l) {
         l->unk34 = id;
-        if (!hw) {
-            l->unk2C &= ~2;
-        } else {
+        if (hw) {
             l->unk2C |= 2;
+        } else {
+            l->unk2C &= ~2;
         }
         lbl_803C0310++;
         lbl_8037EAC8.push_back(l);
@@ -161,7 +161,7 @@ void fn_8015F2A8(Class_8015EC1C* l)
             }
             for (int* p = lbl_8037EAD8.begin(); p != lbl_8037EAD8.end(); p++) {
                 Class_8015EC1C* o = fn_8015F9A0(*p);
-                if (id <= o->unk34) {
+                if (o->unk34 >= id) {
                     o->unk34--;
                     (*p)--;
                 }
@@ -196,8 +196,7 @@ float fn_8015F838(Class_8015EC1C* l, const Vec& p)
 
 float fn_8015F8B4(float d, Class_8015EC1C* l)
 {
-    // NON-MATCHING: first draft
-    return 1.0f / (l->unk28 * d * d + (l->unk24 * d + l->unk20));
+    return 1.0f / ((l->unk24 * d + l->unk20) + ((l->unk28 * d) * d));
 }
 
 void fn_8015F8DC(Class_8015EC1C* l, int on)
@@ -215,10 +214,10 @@ void fn_8015F904(Class_8015EC1C* l, const Vec& p)
     if (l->unk0 != 1) {
         return;
     }
-    l->unk38 = p;
     l->unk14 = p.unk0;
     l->unk1C = p.unk8;
     l->unk18 = p.unk4;
+    l->unk38 = p;
     l->unk2C |= 0x20;
 }
 
@@ -241,9 +240,7 @@ void fn_8015F998(Class_8015EC1C* l, int kind)
 
 Class_8015EC1C* fn_8015F9A0(int id)
 {
-    // NON-MATCHING: first draft
-    unsigned long n = lbl_8037EAC8.size();
-    for (unsigned long i = 0; i < n; i++) {
+    for (unsigned long i = 0; i < (unsigned long)(lbl_8037EAC8.size()); i++) {
         if (lbl_8037EAC8[i]->unk34 == id) {
             return lbl_8037EAC8[i];
         }

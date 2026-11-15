@@ -11,7 +11,7 @@ static inline float fn_8018FD38_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
+    float r = x * ((e * lbl_803BF2F4) * (-(e * e * x - lbl_803BF300)));
     float s;
     asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
     return s;
@@ -100,7 +100,7 @@ void fn_8018FD38(const Vec& pos)
             Vec& p = (*it)->unk10;
             float dx = pos.unk0 - p.unk0;
             float dy = pos.unk4 - p.unk4;
-            float dz = pos.unk8 - p.unk8;
+            const float dz = pos.unk8 - p.unk8;
             float d = fn_8018FD38_inline(dx * dx + dy * dy + dz * dz);
             if (d <= (*it)->unk1C) {
                 m->unk10 = fn_80190CE0_inline(m->unk10, (*it)->unk0);

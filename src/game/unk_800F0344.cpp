@@ -13,8 +13,8 @@ static inline void fn_800F0344_inline()
     if (!lbl_8035A3FC[0]) {
         Class_800F04A4* b = new Class_800F04A4[5];
         lbl_8035A3FC[0] = b;
-        for (int i = 0; i < 4; i++) {
-            lbl_8035A3FC[i + 1] = &b[i + 1];
+        for (unsigned int i = 0; i < 4; i++) {
+            lbl_8035A3FC[i + 1] = (b + i + 1);
             lbl_8035A3FC[i + 1]->fn_800F04C4(lbl_8035A3FC[0]);
         }
     }
@@ -31,20 +31,19 @@ Class_800F04A4* fn_800F03EC(int bus)
 {
     // NON-MATCHING: first draft
     fn_800F0344_inline();
-    return lbl_8035A3FC[bus + 1];
+    return (*(lbl_8035A3FC + bus + 1));
 }
 
 Class_800F04A4::Class_800F04A4(Class_800F04A4* parent)
 {
     // NON-MATCHING: first draft
     unkC = 0;
-    unk4 = unk8 = 0.0f;
+    unk8 = unk4 = 0.0f;
     unk0 = parent;
 }
 
 void Class_800F04A4::fn_800F04C4(Class_800F04A4* parent)
 {
-    // NON-MATCHING: first draft
     for (Class_800F04A4* b = unk0; b; b = b->unk0) {
         b->unkC -= unkC;
     }
@@ -56,7 +55,6 @@ void Class_800F04A4::fn_800F04C4(Class_800F04A4* parent)
 
 float Class_800F04A4::fn_800F0518()
 {
-    // NON-MATCHING: first draft
     float v = 0.0f;
     for (Class_800F04A4* b = this; b; b = b->unk0) {
         v += b->unk4;
@@ -66,7 +64,6 @@ float Class_800F04A4::fn_800F0518()
 
 float Class_800F04A4::fn_800F0540()
 {
-    // NON-MATCHING: first draft
     float v = 0.0f;
     for (Class_800F04A4* b = this; b; b = b->unk0) {
         v += b->unk8;
@@ -105,14 +102,12 @@ int Class_800F04A4::fn_800F05D0()
 
 Class_800F05D8::Class_800F05D8(Class_800F04A4* bus)
 {
-    // NON-MATCHING: first draft
     unk0 = bus;
-    unk4 = unk8 = 0.0f;
+    unk8 = unk4 = 0.0f;
 }
 
 Class_800F05D8::~Class_800F05D8()
 {
-    // NON-MATCHING: first draft
     if (unk0) {
         unk0->fn_800F0568(-unk4);
         unk0->fn_800F0578(-unk8);
@@ -121,7 +116,6 @@ Class_800F05D8::~Class_800F05D8()
 
 void Class_800F05D8::fn_800F0654(Class_800F04A4* bus)
 {
-    // NON-MATCHING: first draft
     if (unk0 == bus) {
         return;
     }
@@ -168,7 +162,6 @@ float Class_800F05D8::fn_800F0728()
 
 void Class_800F05D8::fn_800F0730(float v)
 {
-    // NON-MATCHING: first draft
     if (v != unk8) {
         if (unk0) {
             unk0->fn_800F0578(v - unk8);

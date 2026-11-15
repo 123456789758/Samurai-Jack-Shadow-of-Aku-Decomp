@@ -66,23 +66,26 @@ jackmain/unk_8004EAC4.cpp:
 	.ctorsdtors start:0x802209C0 end:0x802209C4
 	.rodata     start:0x80226440 end:0x80227270
 	.bss        start:0x802CACD0 end:0x802CACE8
-	.sdata      start:0x803BE474 end:0x803BE530
+	.sdata      start:0x803BE474 end:0x803BE48C
 	.sbss       start:0x803BFA74 end:0x803BFAC0
 
 jackmain/unk_80059A88.cpp:
 	.text       start:0x80059A88 end:0x80059FAC
 	.ctorsdtors start:0x802209C4 end:0x802209C8
 	.rodata     start:0x80227270 end:0x80227390
+	.sdata      start:0x803BE48C end:0x803BE4B8
 
 jackmain/unk_80059FAC.cpp:
 	.text       start:0x80059FAC end:0x8005AC14
 	.ctorsdtors start:0x802209C8 end:0x802209CC
 	.rodata     start:0x80227390 end:0x80227540
+	.sdata      start:0x803BE4B8 end:0x803BE4E4
 
 jackmain/unk_8005AC14.cpp:
 	.text       start:0x8005AC14 end:0x800616B8
 	.ctorsdtors start:0x802209CC end:0x802209D0
 	.rodata     start:0x80227540 end:0x80227F20
+	.sdata      start:0x803BE4E4 end:0x803BE510
 
 jackmain/cardmenu.cpp:
 	.text       start:0x800616B8 end:0x80062640
@@ -582,13 +585,14 @@ elem/mud/unk_80108BA0.cpp:
 	.text       start:0x80108BA0 end:0x80108FD0
 	.ctorsdtors start:0x80220AE0 end:0x80220AE4
 	.rodata     start:0x80236F90 end:0x80237040
+	.sbss       start:0x803C00A4 end:0x803C00A8
 
 elem/mud/unk_80108FD0.cpp:
 	.text       start:0x80108FD0 end:0x801097B0
 	.ctorsdtors start:0x80220AE4 end:0x80220AE8
 	.rodata     start:0x80237040 end:0x802371B8
 	.sdata      start:0x803BF008 end:0x803BF018
-	.sbss       start:0x803C00A4 end:0x803C00C8
+	.sbss       start:0x803C00A8 end:0x803C00C8
 
 elem/mud/unk_801097B0.cpp:
 	.text       start:0x801097B0 end:0x801099C4

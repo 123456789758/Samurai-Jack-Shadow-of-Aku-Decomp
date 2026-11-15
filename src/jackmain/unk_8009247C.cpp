@@ -48,12 +48,6 @@ public:
     void* unkBC;  // its texture
 };
 
-// A point on the screen
-struct Struct_80078F5C {
-    float unk0;
-    float unk4;
-};
-
 // Draws a string with a font, returning where it ends (first copy in jackmain/frontend.cpp)
 // NON-MATCHING: this copy is emitted after the deferred functions here; the original emits it with
 // the __node_alloc pair, before the static initializer (too big to be an inline candidate there)
@@ -116,13 +110,13 @@ void Class_8009301C::fn_8009263C()
         Vec4 black(0.0f, 0.0f, 0.0f, 1.0f);
         fn_801002D4(g_font, &black);
         Struct_80078F5C p;
-        p.unk0 = at.unk0 + unk120 + shadow[0];
-        p.unk4 = at.unk4 + unk124 + shadow[1];
+        p.unk0 = at.unk0 + unk120.unk0 + shadow[0];
+        p.unk4 = at.unk4 + unk120.unk4 + shadow[1];
         fn_80078F5C(1.0f, g_font, p, line);
         Vec4 yellow(1.0f, 1.0f, 0.0f, 1.0f);
         fn_801002D4(g_font, &yellow);
-        p.unk0 = at.unk0 + unk120;
-        p.unk4 = at.unk4 + unk124;
+        p.unk0 = at.unk0 + unk120.unk0;
+        p.unk4 = at.unk4 + unk120.unk4;
         fn_80078F5C(1.0f, g_font, p, line);
         y -= 48.0f;
         if (!*e) {
@@ -160,9 +154,9 @@ ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('font', 1, 0x20);
 ELEM_RESTYPE('gshd', 9, 0x20);
 
-Class_80092EF0::Class_80092EF0()
+Class_80092EF0::Class_80092EF0() : unk0(0)
 {
-    unk0 = 0;
+    
 }
 
 int Class_80092EF0::fn_80092F44()
@@ -192,9 +186,9 @@ void Class_80092EF0::fn_80092FBC()
 
 Class_8009301C::Class_8009301C()
 {
+    unk11C = 0;
     unk8 = 1;
     unkC[0] = 0;
-    unk11C = 0;
 }
 
 int Class_8009301C::fn_80093054()
@@ -220,21 +214,19 @@ void Class_8009301C::fn_800930DC(int i)
 
 void Class_8009301C::fn_8009314C(float x, float top, float bottom)
 {
-    // NON-MATCHING: first draft
     unsigned int n = unk10C.size() - 1;
+    float step = (bottom - top) / (float)n;
     for (int k = 0; k < unk10C.size(); k++) {
-        Class_80098D7C* item = unk10C[k];
-        item->unk4 = x;
-        item->unk8 = (bottom - top) / (float)n * (float)k + top;
+        Struct_8009314C p(x, step * (float)k + top);
+        *(Struct_8009314C*)&unk10C[k]->unk4 = p;
     }
 }
 
 void Class_8009301C::fn_80093218(float x, float y, float step)
 {
     for (int k = 0; k < unk10C.size(); k++) {
-        Class_80098D7C* item = unk10C[k];
-        item->unk4 = x;
-        item->unk8 = step * (float)k + y;
+        Struct_8009314C p(x, step * (float)k + y);
+        *(Struct_8009314C*)&unk10C[k]->unk4 = p;
     }
 }
 
@@ -260,10 +252,10 @@ void Class_8009301C::fn_80093390(const char* title)
     char gc[80];
     gc[0] = 0;
     const char* s = t.fn_800FC2A4(title, title);
-    if (s) {
-        fn_80191BC0(unkC, s, 0x100);
-    } else {
+    if (!s) {
         unkC[0] = 0;
+    } else {
+        fn_80191BC0(unkC, s, 0x100);
     }
     fn_8006523C(gc, "gc_%s", title);
     s = t.fn_800FC2A4(gc, unkC);
@@ -290,10 +282,9 @@ void Class_8009301C::fn_8009345C(const char* title, int arg)
     fn_8006211C(unkC, t.fn_800FC2A4(gc, unkC), arg);
 }
 
-void Class_8009301C::fn_80093524(const float* pos)
+void Class_8009301C::fn_80093524(const Struct_80078F5C& pos)
 {
-    unk120 = pos[0];
-    unk124 = pos[1];
+    unk120 = pos;
 }
 
 Class_80093538::Class_80093538(const char* name, int frames, int rate)
@@ -322,7 +313,6 @@ void Class_80093538::fn_800616B8()
 
 void Class_80093538::fn_80062104()
 {
-    // NON-MATCHING: first draft
     fn_8006523C(unk6C, "%s%02d.tif", unk1C, unk14 / unk18);
     unkBC = fn_800625BC(unk6C, 0);
     if (++unk14 / unk18 == unk10) {

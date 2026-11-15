@@ -69,7 +69,9 @@ struct Struct_8008D468_Hit {
     {
         unk0 = 3;
         unk4 = from;
-        unk8 = p;
+        unk8.unk0 = p.unk0;
+        unk8.unk4 = p.unk4;
+        unk8.unk8 = p.unk8;
         unk14 = amount;
         unk18 = kind;
         unk1C = a;
@@ -346,8 +348,8 @@ void fn_8008D068(int yes)
 {
     // NON-MATCHING: first draft
     lbl_803BE89C = 0;
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (yes) {
         int price = g_pMissionTracker->unkF4[g_pMissionTracker->unk88 + 1];
         lbl_803BFDA4.fn_80105550(4.0f);
@@ -363,8 +365,8 @@ void fn_8008D12C(int yes)
 {
     // NON-MATCHING: first draft
     lbl_803BE89C = 0;
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (yes) {
         int price = g_pMissionTracker->unk114[g_pMissionTracker->unk90 + 1];
         lbl_803BFDAC.fn_80105550(4.0f);
@@ -380,8 +382,8 @@ void fn_8008D1F0(int yes)
 {
     // NON-MATCHING: first draft
     lbl_803BE89C = 0;
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (yes) {
         int price = g_pMissionTracker->unk104[g_pMissionTracker->unk8C + 1];
         lbl_803BFDA8.fn_80105550(4.0f);
@@ -398,8 +400,8 @@ void fn_8008B878(int yes)
     Class_80093A94* t = g_pMissionTracker;
     unsigned int element = t->m_whichRealm;
     lbl_803BE89C = 0;
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (element < 4) {
         if (t->unk58 + t->unk64 > 29) {
             t->unk124[0] = 1;
@@ -496,7 +498,7 @@ void Class_8008D024::fn_8014A464(const void* e)
     if (o != fn_8008B878_inline()) {
         return;
     }
-    if (price <= t->unk70 + t->unk78 - t->unk84) {
+    if (t->unk70 + t->unk78 - t->unk84 >= price) {
         if (fn_800D622C()->unk30) {
             return;
         }
@@ -521,14 +523,14 @@ void Class_8008D024::fn_8014A464(const void* e)
             Class_80126214::fn_8014A464(e);
             return;
         }
-        if (!unk1D4 || m->unk8 == 0.0f) {
+        if (unk1D4 && m->unk8 != 0.0f) {
+            fn_800D622C()->fn_v02(text);
+            unk1D4 = 0;
+        } else {
             if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
                 fn_800D622C()->fn_v01(text);
                 unk1D4 = 1;
             }
-        } else {
-            fn_800D622C()->fn_v02(text);
-            unk1D4 = 0;
         }
     }
     Class_80126214::fn_8014A464(e);
@@ -542,8 +544,8 @@ void Class_8008C664::fn_8014A464(const void* e)
         Class_80126214::fn_8014A464(e);
         return;
     }
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (unk1D0 != 0.0f && unk1D8.unk20 == 3) {
         unk1D8.fn_800E01F8();
         unk1D4 = 0;
@@ -568,8 +570,8 @@ void Class_8008C700::fn_8014A464(const void* e)
         Class_80126214::fn_8014A464(e);
         return;
     }
-    lbl_803BFCD0->unk18 = 1;
     lbl_803BFCD0->unk1C = 1;
+    lbl_803BFCD0->unk18 = 1;
     if (!unk1D0) {
         Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
         if (o->fn_8006B884() > 0 && o == fn_8008B878_inline()) {

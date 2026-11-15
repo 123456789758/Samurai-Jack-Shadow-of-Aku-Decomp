@@ -1,0 +1,70 @@
+{
+ "id": "L014",
+ "doc": "from elem/mud/unk_8012D558 Class_8012E604::fn_8012E708",
+ "pattern": [
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk48"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "fn_8012E604_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "this"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk44"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr"
+ },
+ "template": "unk8.unk34.fn_8015FB00_inline(\u00001\u0000, \u00000\u0000);",
+ "safe": false,
+ "created": "2026-11-13 18:56",
+ "before": "fn_8012E604_inline(this)->unk48 = b;\n    fn_8012E604_inline(this)->unk44 = a;",
+ "after": "unk8.unk34.fn_8015FB00_inline(a, b);",
+ "disabled": true
+}

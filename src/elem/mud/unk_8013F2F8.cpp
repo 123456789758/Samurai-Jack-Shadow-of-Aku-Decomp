@@ -65,12 +65,12 @@ void Class_8013F2F8::fn_v06(unsigned long flags)
     float dt = unk0->unk8->unk18;
     float v;
     bool done;
-    if (end < a[cur + 6]) {
+    if (!(end < a[cur + 6])) {
+        v = speed * dt + a[3];
+        done = v >= end;
+    } else {
         v = a[3] - speed * dt;
         done = v <= end;
-    } else {
-        v = speed * dt + a[3];
-        done = end <= v;
     }
     for (int i = 0;; i++) {
         int next = fn_8013F66C(state, done);
@@ -84,7 +84,7 @@ void Class_8013F2F8::fn_v06(unsigned long flags)
         end = a[cur + 7];
         v = a[cur + 6];
         done = v == end;
-        if (n < i) {
+        if (i > n) {
             state = 0;
             done = true;
             break;

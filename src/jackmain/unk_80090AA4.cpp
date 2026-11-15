@@ -13,6 +13,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);  // its cells
 Quat fn_80107F2C(Class_800FD498* n);  // a locator's rotation
@@ -21,7 +22,10 @@ extern unsigned short lbl_803C0364;  // a cell id
 
 // What tell_critter sends
 struct Struct_80091554_Msg {
-    Struct_80091554_Msg(const char* s) : unk0(0x27), unk4(0), unk8(s) {}
+    Struct_80091554_Msg(const char* s) {
+        unk0 = 0x27;
+        unk4 = 0;
+        unk8 = s;}
     int unk0;  // 0x27: a script message
     int unk4;
     const char* unk8;
@@ -46,11 +50,11 @@ static int fn_8009141C(lua_State* L)
     luaL_checktype(L, 1, LUA_TSTRING);
     const char* name = lua_tostring(L, 1);
     int i;
-    if (lua_type(L, 2) > 0) {
+    if (lua_type(L, 2) <= 0) {
+        i = -1;
+    } else {
         luaL_checktype(L, 2, LUA_TNUMBER);
         i = (int)lua_tonumber(L, 2);
-    } else {
-        i = -1;
     }
     Class_800683D4* c = Class_800683D4::fn_80067120(name, i);
     if (!c) {
@@ -104,8 +108,8 @@ static int fn_80090AA4(lua_State* L)
     }
     const Mat& m = l->fn_800FD588();
     const float* at = &l->unk8[1];
-    Vec local(at[0], at[1], at[2]);
     Vec pos;
+    Vec local(at[0], at[1], at[2]);
     fn_80195C18(m, local, pos);
     d.unk14 = pos;
     d.unk20 = fn_80107F2C(l);
@@ -141,13 +145,13 @@ static int fn_80090D78(lua_State* L)
         Struct_80132914_Zone* cell;
         {
             Class_80107BB0_Vec4 cells = fn_80107BB0(l);
-            unsigned short id = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
+            unsigned short id = cells.unk8 == cells.unk0 ? lbl_803C0364 : cells.unk0[0];
             cell = fn_80143410(lbl_803C020C, &id);
         }
         const Mat& m = l->fn_800FD588();
         const float* at = &l->unk8[1];
-        Vec local(at[0], at[1], at[2]);
         Vec pos;
+        Vec local(at[0], at[1], at[2]);
         fn_80195C18(m, local, pos);
         Quat q = fn_80107F2C(l);
         c->fn_800684C4(pos, q, cell);

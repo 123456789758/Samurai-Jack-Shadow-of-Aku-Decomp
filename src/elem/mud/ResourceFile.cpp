@@ -10,6 +10,7 @@
 #include "elem/bent/packablepool.h"
 #include "elem/bent/memdebug.h"
 #include "elem/bent/debug.h"
+#include "elem/bent/gamecube/disk.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE('indx', 4, 8);
@@ -21,9 +22,6 @@ void fn_8014C614(int dst, const void* src, unsigned long n);  // copies to audio
 void fn_8007B4C0();
 int fn_801976B0();
 void fn_80197864();
-void fn_801974F0(const char* name, void* cb);  // opens a file
-void fn_80197670(int fd, int offset, void* buf, unsigned long n, void* cb);  // reads
-void fn_80196F34(int fd, void* cb);  // closes it
 void* fn_80172548(unsigned long tag);  // a resource type
 extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a);
 extern "C" int fn_8013C274(int x, int align);
@@ -31,7 +29,7 @@ extern "C" int fn_8013C274(int x, int align);
 class Class_8013A414;
 
 // A callback to a member of a resource file
-class Class_8013B758 {
+class Class_8013B758 : public Class_80196DB4_Callback {
 public:
     Class_8013B758(Class_8013A414* f, void (Class_8013A414::*fn)(int)) : unk4(f), unk8(fn) {}
     virtual void fn_8013B0B0(int n);
@@ -40,10 +38,10 @@ public:
     void (Class_8013A414::*unk8)(int);
 };
 
-class Class_8013B730 {
+class Class_8013B730 : public Class_80196DB4_Callback {
 public:
     Class_8013B730(Class_8013A414* f, void (Class_8013A414::*fn)()) : unk4(f), unk8(fn) {}
-    virtual void fn_8013BDCC();
+    virtual void fn_8013B0B0(int n);  // fn_8013BDCC (ignores the result)
 
     Class_8013A414* unk4;
     void (Class_8013A414::*unk8)();
@@ -51,13 +49,9 @@ public:
 
 // What a resource type takes up
 struct Struct_8013BE60 {
-    Struct_8013BE60()
+    Struct_8013BE60() : unk10(0), unk0(0), unk4(0), unk8(0), unkC(0)
     {
-        unk10 = 0;
-        unk0 = 0;
-        unk4 = 0;
-        unk8 = 0;
-        unkC = 0;
+        
     }
 
     unsigned long unk0;  // type
@@ -202,19 +196,19 @@ void fn_8013B930(Class_8013A414* f);  // opens it
 static inline void fn_8013A414_inline2()
 {
     lbl_803BF100 = 0;
-    if (lbl_803C01C4.empty()) {
+    if (lbl_803C01C4.empty() != 0) {
         fn_8018BAD8(lbl_803BF108);
         lbl_803BF108 = 0;
     } else {
         Class_80182020* n = lbl_803C01C4.next;
-        if (!n->empty()) {
+        if ((!n->empty()) == 0) {
+            lbl_803BF100 = 0;
+        } else {
             fn_80182258(n);
             lbl_803BF100 = 0;
             if (n) {
                 lbl_803BF100 = (Class_8013A414*)((char*)n - 4);
             }
-        } else {
-            lbl_803BF100 = 0;
         }
         fn_8013B930(lbl_803BF100);
     }
@@ -258,10 +252,10 @@ void Class_8013A414::fn_8013A50C()
         break;
     }
     }
-    if (unk150 == -1) {
-        delete this;
-    } else {
+    if (unk150 != -1) {
         fn_80196F34(unk150, new Class_8013B758(this, &Class_8013A414::fn_8013BD38));
+    } else {
+        delete this;
     }
 }
 
@@ -274,7 +268,7 @@ Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Cla
         fn_8013A414_inline2();
     }
     fn_8007B4C0();
-    if (wait) {
+    if (wait != 0) {
         while (f->fn_8013B720() == 0) {
             int s = fn_801976B0();
             if (s != 5) {
@@ -294,7 +288,7 @@ Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Cla
 void Class_8013A414::fn_8013A884(int fd)
 {
     // NON-MATCHING: first draft
-    if (fd == -1) {
+    if (-1 == fd) {
         unk118 = 1;
         fn_8013A414_inline2();
     } else {
@@ -313,16 +307,18 @@ void Class_8013A414::fn_8013A978(int n)
     int size = data + fn_8013C260(lbl_803BF0FC->unk20, 0x800);
     unk120 = 0;
     char* p;
-    if (!unk11C) {
-        p = (char*)fn_8018BA84(0x20, size);
-    } else if (!unk110) {
+    if (unk11C) {
+        if (unk110) {
+        p = unk11C->fn_8018CF24(size);
+    } else {
         unk120 = unk11C->fn_8018CA40(size);
         p = 0;
         if (unk120) {
             p = (char*)unk120->unk8;
         }
+    }
     } else {
-        p = unk11C->fn_8018CF24(size);
+        p = (char*)fn_8018BA84(0x20, size);
     }
     if (!p) {
         fn_8013BD78("couldn't allocate data area");
@@ -335,10 +331,10 @@ void Class_8013A414::fn_8013A978(int n)
         }
         unk148 = lbl_803BF0FC->unk14;
     }
-    if (!unk120) {
-        unk124 = new Class_8018C5B0(p, size);
-    } else {
+    if (unk120) {
         unk124 = unk120;
+    } else {
+        unk124 = new Class_8018C5B0(p, size);
     }
     char* base = fn_8013A414_inline(unk120, 0);
     unk12C = unk120;
@@ -362,21 +358,21 @@ void Class_8013A414::fn_8013AC28(int n)
         fn_8013BD78("premature EOF while reading aux data");
     }
     fn_8014C614(lbl_803BF114, lbl_803BF108, fn_8013C274(want, 0x20));
-    if ((int)lbl_803BF110 < n) {
+    if (n > (int)lbl_803BF110) {
         n = lbl_803BF110;
     }
     lbl_803BF110 -= n;
     lbl_803BF10C += n;
     lbl_803BF114 += n;
-    if (lbl_803BF110 == 0) {
-        fn_8013BB2C();
-    } else {
-        unsigned long m = lbl_803BF110;
+    if (lbl_803BF110 != 0) {
+        long m = lbl_803BF110;
         if (m > 0x10000) {
             m = 0x10000;
         }
         fn_80197670(unk150, lbl_803BF10C, lbl_803BF108, fn_8013C274(m, 0x800),
                     new Class_8013B758(this, &Class_8013A414::fn_8013AC28));
+    } else {
+        fn_8013BB2C();
     }
 }
 
@@ -395,7 +391,8 @@ void Class_8013A414::fn_8013AD54(int n)
         audio = ((int*)unk144)[5];
     }
     fn_8013B500(lbl_803BF0FC, (int*)fn_8013A414_inline(unk13C, unk140), fn_8013A414_inline(unk12C, unk130), audio);
-    for (int i = 0; i < *(int*)fn_8013A414_inline(unk13C, unk140); i++) {
+    int i;
+    for (i = 0; i < *(int*)fn_8013A414_inline(unk13C, unk140); i++) {
         int* m = (int*)fn_8013A414_inline(unk13C, unk140);
         Struct_8013AD54* e = (Struct_8013AD54*)((char*)m + m[1] + 4) + i;
         fn_8013C178(e->unk0, fn_8013A414_inline(unk12C, unk130) + e->unk4, e->unk8);
@@ -415,16 +412,16 @@ void Class_8013A414::fn_8013AEF0(Struct_8013BE94* out)
             Struct_8013AD54* e = (Struct_8013AD54*)((char*)m + m[1] + 4);
             for (; e != (Struct_8013AD54*)((char*)m + m[1] + 4) + m[0]; e++) {
                 Struct_8013BE60* t = out->fn_8013B1D8(e->unk0, 1);
-                if (!(e->unk4 & 1)) {
-                    t->unk4++;
-                    t->unk8 += e->unk8;
-                    out->unk8++;
-                    out->unkC += e->unk8;
-                } else {
+                if (e->unk4 & 1) {
                     t->unkC++;
                     t->unk10 += e->unk8;
                     out->unk10++;
                     out->unk14 += e->unk8;
+                } else {
+                    t->unk4++;
+                    t->unk8 += e->unk8;
+                    out->unk8++;
+                    out->unkC += e->unk8;
                 }
             }
         }
@@ -434,13 +431,13 @@ void Class_8013A414::fn_8013AEF0(Struct_8013BE94* out)
 void Class_8013B758::fn_8013B0B0(int n)
 {
     // NON-MATCHING: first draft
-    if (!lbl_803BF104) {
-        (unk4->*unk8)(n);
-    } else {
+    if (!(!lbl_803BF104)) {
         Class_8013A414* f = unk4;
         lbl_803BF104 = 0;
         fn_8013A414_inline2();
         f->fn_8013A50C();
+    } else {
+        (unk4->*unk8)(n);
     }
     delete this;
 }
@@ -489,15 +486,15 @@ void fn_8013B368(const char* name, const Struct_8013B368* h)
     for (unsigned int i = 0; i < h->unk24; i++) {
         const unsigned long* t = h->unk28[i];
         unsigned long* r = (unsigned long*)fn_80172548(t[0]);
-        if (!r) {
-            fn_8017260C(t[0], ((const unsigned short*)t)[2], ((const unsigned short*)t)[3]);
-        } else {
+        if (r) {
             if (((const unsigned short*)t)[2] != r[1]) {
                 fn_801969F4("Mismatched resource versions for '%.4s' in \"%s\": expected %d but found %d", t, name);
             }
             if (((const unsigned short*)t)[3] != r[2]) {
                 fn_801969F4("Mismatched resource alignments for '%.4s' in \"%s\": expected %d but found %d", t, name);
             }
+        } else {
+            fn_8017260C(t[0], ((const unsigned short*)t)[2], ((const unsigned short*)t)[3]);
         }
     }
 }
@@ -505,7 +502,7 @@ void fn_8013B368(const char* name, const Struct_8013B368* h)
 void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
 {
     // NON-MATCHING: first draft
-    for (int i = 0; i < meta[0]; i++) {
+    for (unsigned int i = 0; i < meta[0]; i++) {
         Struct_8013AD54* e = (Struct_8013AD54*)((char*)meta + meta[1] + 4) + i;
         if (e->unkC) {
             if (e->unk4 & 1) {
@@ -514,16 +511,16 @@ void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
             char* base = data + e->unk4;
             const unsigned long* f = (const unsigned long*)((char*)&e->unk10 + e->unk10);
             for (int j = 0; j < e->unkC; j++) {
-                unsigned long x = f[j];
+                const long x = f[j];
                 unsigned long off = x & 0x7FFFFFFC;
                 if ((int)x < 0) {
                     switch (x & 3) {
-                    case 1:
-                        *(int*)(base + off) += audio;
-                        break;
                     case 0:
                     case 2:
                         *(int*)(base + off) += (int)data;
+                        break;
+                    case 1:
+                        *(int*)(base + off) += audio;
                         break;
                     case 3:
                         fn_801969F4("Can't handle extern fixups yet.");
@@ -554,21 +551,19 @@ const char* Class_8013A414::fn_8013B728()
 Class_8013A414::Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool)
 {
     // NON-MATCHING: first draft
-    if (!name) {
-        unkC[0] = 0;
-    } else {
+    if (name) {
         fn_80191BC0(unkC, name, sizeof(unkC));
+    } else {
+        unkC[0] = 0;
     }
-    unk114 = flags >> 1 & 1;
     unk110 = flags & 1;
     unk118 = 0;
-    if (!pool) {
-        unk11C = lbl_803BF118;
-    } else {
+    unk114 = flags >> 1 & 1;
+    if (pool) {
         unk11C = pool;
+    } else {
+        unk11C = lbl_803BF118;
     }
-    unk120 = 0;
-    unk124 = 0;
     unk128 = 0;
     unk12C = 0;
     unk130 = 0;
@@ -577,9 +572,11 @@ Class_8013A414::Class_8013A414(const char* name, unsigned long flags, Class_8018
     unk13C = 0;
     unk140 = 0;
     unk14C = 0;
+    unk124 = 0;
     unk150 = -1;
     unk144 = 0;
     unk148 = 0;
+    unk120 = 0;
 }
 
 char* Class_8013A414::fn_8013B86C()
@@ -597,7 +594,7 @@ Class_8018C5B0* Class_8013A414::fn_8013B8FC()
 
 void Class_8013A414::fn_8013B904(int offset, void* buf, unsigned long n, void* cb)
 {
-    fn_80197670(unk150, unk14C + offset, buf, n, cb);
+    fn_80197670(unk150, unk14C + offset, buf, n, (Class_80196DB4_Callback*)cb);
 }
 
 void fn_8013B930(Class_8013A414* f)
@@ -656,13 +653,13 @@ void Class_8013A414::fn_8013BBDC(int n)
     if ((unsigned long)n < lbl_803BF0FC->unk20) {
         fn_8013BD78("premature EOF while reading meta data");
     }
-    if (!unk114) {
+    if (unk114) {
+        unk14C = lbl_803BF0FC->unk10;
+        fn_8013AD54(0);
+    } else {
         int fd = unk150;
         unk150 = -1;
         fn_80196F34(fd, new Class_8013B758(this, &Class_8013A414::fn_8013AD54));
-    } else {
-        unk14C = lbl_803BF0FC->unk10;
-        fn_8013AD54(0);
     }
 }
 
@@ -683,7 +680,7 @@ void Class_8013A414::fn_8013BD78(const char* msg)
     fn_801969F4("load of \"%s\" failed: %s\n", fn_8013B728(), msg);
 }
 
-void Class_8013B730::fn_8013BDCC()
+void Class_8013B730::fn_8013B0B0(int n)
 {
     (unk4->*unk8)();
     delete this;
@@ -694,20 +691,13 @@ bool fn_8013BE80(const Struct_8013BE60& a, unsigned long type)
     return a.unk0 < type;
 }
 
-Struct_8013BE94::Struct_8013BE94()
+Struct_8013BE94::Struct_8013BE94() : unk18(0), unk0(0), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0)
 {
-    unk18 = 0;
-    unk0 = 0;
-    unk4 = 0;
-    unk8 = 0;
-    unkC = 0;
-    unk10 = 0;
-    unk14 = 0;
+    
 }
 
 void Struct_8013BE94::fn_8013BEE4(const Struct_8013BE94& o)
 {
-    // NON-MATCHING: first draft
     unk0 += o.unk0;
     unk4 += o.unk4;
     unk8 += o.unk8;

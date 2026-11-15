@@ -49,11 +49,9 @@ struct Struct_8006C418_Hit {
 
 // A hit message
 struct Struct_8006C418_Msg {
-    Struct_8006C418_Msg(Class_80149CAC* from, const Vec& p)
+    Struct_8006C418_Msg(Class_80149CAC* from, const Vec& p) : unk0(3), unk4(from), unk8(p)
     {
-        unk0 = 3;
-        unk4 = from;
-        unk8 = p;
+        
     }
 
     int unk0;
@@ -79,7 +77,7 @@ void fn_8006C418(const Struct_8006C418_Box* b, const Struct_8006C418_Src* s)
     if (!n) {
         return;
     }
-    for (unsigned long i = 0; i < n; i++) {
+    for (unsigned long i = 0; n > i; i++) {
         Class_80149CAC* o = (Class_80149CAC*)(Struct_80149624_Hit*)found.fn_80191A44_inline2()[i];
         if (o == self || !o->fn_8014A8AC((void*)&b->unk80, b->unk0, 0x8000, &hit)) {
             continue;

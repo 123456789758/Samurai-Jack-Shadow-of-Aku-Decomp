@@ -5,6 +5,7 @@
 #include <new>
 #include <stdarg.h>
 #include "elem/mud/unk_800FDB24.h"
+#include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/sim.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
@@ -22,8 +23,7 @@ void* fn_8000E418(const char* name, int a);
 class Class_8013EA5C;
 void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
-void* fn_8013C9B0(const char* name, unsigned long tag, int a);
-void fn_80116EF4(Class_801109DC* x, Struct_800FDADC* out);
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
 void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);
 
@@ -88,13 +88,13 @@ int Class_80158928::fn_80110F74(Struct_80110F74* ctx)
         }
         *link = unk44.unk4;
     }
-    if (!list) {
-        unk44.unk4 = 0;
-        unk44.unk0 = 0;
-    } else {
+    if (list) {
         unk44.unk0 = list;
         unk44.unk4 = list->unk0;
         list->unk0 = &unk44;
+    } else {
+        unk44.unk4 = 0;
+        unk44.unk0 = 0;
     }
     return 1;
 }
@@ -116,11 +116,7 @@ void Class_80158928::fn_v06(unsigned long flags)
         if (was == on) {
             return;
         }
-        if (!on) {
-            if (!unk30.fn_800FE5E0()) {
-                unk30.fn_800FDDC8();
-            }
-        } else {
+        if (on) {
             unsigned long f = unk8[9] != 0.0f;
             if (unk8[10] != 0.0f) {
                 f |= 2;
@@ -149,6 +145,10 @@ void Class_80158928::fn_v06(unsigned long flags)
                     unk8[8] = 1.0f;
                 }
             }
+        } else {
+            if (!unk30.fn_800FE5E0()) {
+                unk30.fn_800FDDC8();
+            }
         }
     }
     if (!unk30.fn_800FE5E0()) {
@@ -160,10 +160,10 @@ void Class_80158928::fn_v06(unsigned long flags)
         }
     }
     if (unk4C && unk8[8] != 0.0f) {
-        if (!unk30.fn_800FE5E0()) {
-            fn_80110D58(0x80000000);
-        } else {
+        if (unk30.fn_800FE5E0()) {
             unk8[8] = 0.0f;
+        } else {
+            fn_80110D58(0x80000000);
         }
     }
 }
@@ -177,7 +177,6 @@ void Class_80158928::fn_v02(Class_80107BB0_Vec4& out)
 
 void Class_80158928::fn_8010E930(std::vector<char>& out)
 {
-    // NON-MATCHING: first draft
     if (unk30.fn_800FE5E0()) {
         unk54 = 0;
     }
@@ -238,8 +237,8 @@ int Class_80158E94::fn_801109FC()
 Class_80158928::Class_80158928() : unk2C(0), unk3C(0), unk40(0), unk4C(0), unk50(0), unk54(1)
 {
     // NON-MATCHING: first draft
-    unk44.unk0 = 0;
     unk44.unk4 = 0;
+    unk44.unk0 = 0;
 }
 
 Class_80158928::~Class_80158928()
@@ -290,14 +289,13 @@ int Class_80158928::fn_800FDAD4(const char* name)
 
 void Class_80158928::fn_800FDADC(int bone, Struct_800FDADC* out)
 {
-    // NON-MATCHING: first draft
     if (bone <= 0) {
         return;
     }
     if (bone < 0x10000) {
-        Class_801109DC* x = Class_80110DEC::unk0->fn_80111374(bone - 1)->fn_801109DC();
+        Class_8011BA24* x = Class_80110DEC::unk0->fn_80111374(bone - 1)->fn_801109DC();
         if (x) {
-            fn_80116EF4(x, out);
+            x->fn_80116EF4(out);
         }
     } else {
         Class_800FDA70* p = (Class_800FDA70*)unk44.unk0;
@@ -317,14 +315,13 @@ void Class_80158928::fn_800FDAEC(Mat& m)
 
 void Class_80158928::fn_800FDAF0(float* v)
 {
-    for (int i = 0; i < 10; i++) {
-        *v++ = unk8[11 + i];
+    for (int i = 11; i < 21; i++) {
+        *v++ = unk8[i];
     }
 }
 
 void Class_80158928::fn_800FDAF4(const float* v)
 {
-    // NON-MATCHING: first draft
     for (int i = 0; i < 10; i++) {
         fn_80111008(i + 0x15, *v++);
     }
@@ -353,15 +350,18 @@ Class_80158E94::Class_80158E94()
 
 int Class_80158E94::fn_80110F74(Struct_80110F74* ctx)
 {
-    return Class_80110DEC::fn_80110F74(ctx) != 0;
+    if (!Class_80110DEC::fn_80110F74(ctx)) {
+        return 0;
+    }
+    return 1;
 }
 
-void* fn_80158F28(const char* name, int a)
+void* fn_80158F28(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'node', a);
 }
 
-void* fn_80158F54(const char* name, int a)
+void* fn_80158F54(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'wave', a);
 }

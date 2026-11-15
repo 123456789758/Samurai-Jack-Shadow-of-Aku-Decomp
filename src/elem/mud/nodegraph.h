@@ -95,7 +95,7 @@ public:
     Class_80110DEC* fn_80111554(const char* name);  // a node whose name contains that
     void fn_801115E0(unsigned long flags);  // sets flags
     Class_80110DEC* fn_80111634(const char* name);  // a named node
-    class Class_801109DC* fn_801116B4(const char* name);
+    class Class_8011BA24* fn_801116B4(const char* name);
     const struct Struct_8011175C* getDebugGraph();  // fn_8011175C: the names and source, if loaded
 
     Class_80110DEC** unk1C;  // the nodes
@@ -112,9 +112,9 @@ public:
     std::map<int, int> unk48;
 };
 
-// Something that a node's fn_801109DC returns (another base class at 0x24)
+// A node's fn_801109DC returns it as a transform node (elem/mud/unk_80116DBC.h), or null
 class Class_800FD1E0;
-class Class_801109DC;
+class Class_8011BA24;
 
 // A node. GCC 2.95 puts the vtable pointer after the data: 0x18.
 class Class_80110DEC {
@@ -130,7 +130,7 @@ public:
     virtual int fn_801109C4();
     virtual int fn_801109CC();
     virtual int fn_801109D4();
-    virtual Class_801109DC* fn_801109DC();
+    virtual Class_8011BA24* fn_801109DC();
     virtual int fn_801109E4();
     virtual int fn_801109EC();
     virtual int fn_801109F4();
@@ -153,7 +153,7 @@ public:
     const float& fn_801109B0(int i) const;
     int fn_80110A3C();
     int fn_80110A70();
-    Class_801109DC* fn_80110AA4();
+    Class_8011BA24* fn_80110AA4();
     int fn_80110AD8();
     int fn_80110B0C();
     int fn_80110B40();
@@ -203,7 +203,7 @@ inline void Class_80110DEC::fn_801109C0(const void* arg) {}
 inline int Class_80110DEC::fn_801109C4() { return 0; }
 inline int Class_80110DEC::fn_801109CC() { return 0; }
 inline int Class_80110DEC::fn_801109D4() { return 0; }
-inline Class_801109DC* Class_80110DEC::fn_801109DC() { return 0; }
+inline Class_8011BA24* Class_80110DEC::fn_801109DC() { return 0; }
 inline int Class_80110DEC::fn_801109E4() { return 0; }
 inline int Class_80110DEC::fn_801109EC() { return 0; }
 inline int Class_80110DEC::fn_801109F4() { return 0; }
@@ -217,7 +217,7 @@ inline int Class_80110DEC::fn_80110A2C() { return 0; }
 inline int Class_80110DEC::fn_80110A34() { return 0; }
 inline int Class_80110DEC::fn_80110A3C() { return fn_801109CC(); }
 inline int Class_80110DEC::fn_80110A70() { return fn_801109D4(); }
-inline Class_801109DC* Class_80110DEC::fn_80110AA4() { return fn_801109DC(); }
+inline Class_8011BA24* Class_80110DEC::fn_80110AA4() { return fn_801109DC(); }
 inline int Class_80110DEC::fn_80110AD8() { return fn_801109E4(); }
 inline int Class_80110DEC::fn_80110B0C() { return fn_801109EC(); }
 inline int Class_80110DEC::fn_80110B40() { return fn_801109F4(); }
