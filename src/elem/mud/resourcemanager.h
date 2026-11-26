@@ -13,10 +13,10 @@ class Class_8013E05C_Name {
 public:
     Class_8013E05C_Name(const char* s)
     {
-        if (!s) {
-            unk0[0] = 0;
-        } else {
+        if (s) {
             fn_80191BC0(unk0, s, sizeof(unk0));
+        } else {
+            unk0[0] = 0;
         }
     }
     Class_8013E05C_Name(const Class_8013E05C_Name& o) { fn_80191BC0(unk0, o.unk0, sizeof(unk0)); }

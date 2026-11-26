@@ -14,6 +14,22 @@ static inline Vec operator-(const Vec& a, const Vec& b)
     return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
 }
 
+static inline Vec& operator+=(Vec& a, const Vec& b)
+{
+    a.unk0 += b.unk0;
+    a.unk4 += b.unk4;
+    a.unk8 += b.unk8;
+    return a;
+}
+
+static inline Vec& operator-=(Vec& a, const Vec& b)
+{
+    a.unk0 -= b.unk0;
+    a.unk4 -= b.unk4;
+    a.unk8 -= b.unk8;
+    return a;
+}
+
 static inline float fn_vecops_inline(const Vec& a, const Vec& b)  // dot
 {
     return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
@@ -29,7 +45,10 @@ static inline void fn_vecops_inline2(Vec& v, float len)  // scales it to that le
 
 static inline float fn_vecops_inline3(const Vec& a, const Vec& b)  // distance
 {
-    return fn_80194800_inline6((a - b).fn_80194800_inline2());
+    float x = a.unk0 - b.unk0;
+    float y = a.unk4 - b.unk4;
+    float z = a.unk8 - b.unk8;
+    return fn_80194800_inline6(x * x + y * y + z * z);
 }
 
 static inline Vec fn_vecops_inline4(const Vec& a, const Vec& b)  // cross product

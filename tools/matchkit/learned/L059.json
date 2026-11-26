@@ -1,0 +1,59 @@
+{
+ "id": "L059",
+ "doc": "from jackmain/unk_800C9BB4 fn_800C9BB4_inline",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": "["
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ">"
+  },
+  {
+   "t": "0.0f"
+  },
+  {
+   "t": "&&"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr"
+ },
+ "template": "if (\u00002\u0000->fn_80199134_inline3(\u00003\u0000) && \u00001\u0000) \u00000\u0000",
+ "safe": false,
+ "created": "2026-11-25 23:01",
+ "before": "if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {\n        pad->unk64[i] = 1;\n        return 1;\n    }",
+ "after": "if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {\n        pad->unk64[i] = 1;\n        return 1;\n    }"
+}

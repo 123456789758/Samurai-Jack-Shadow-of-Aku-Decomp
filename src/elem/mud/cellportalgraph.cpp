@@ -207,6 +207,10 @@ Class_800FB764::~Class_800FB764()
     }
 }
 
+Struct_80132914_Zone::~Struct_80132914_Zone()
+{
+}
+
 void Struct_80132914_Zone::fn_800FB70C(Class_800FB764* graph, const Struct_800FB70C* rec)
 {
     // NON-MATCHING: first draft
@@ -644,8 +648,7 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
                 float ex = v.unk0 - u.unk0;
                 float ey = v.unk4 - u.unk4;
                 float ez = v.unk8 - u.unk8;
-                if ((p.unk8 - v.unk8) * (ex * n.unk4 - ey * n.unk0) + (p.unk0 - v.unk0) * (ey * n.unk8 - ez * n.unk4) +
-                        (p.unk4 - v.unk4) * (ez * n.unk0 - ex * n.unk8) >
+                if (((p.unk4 - v.unk4) * (ez * n.unk0 - ex * n.unk8)) + ((ex * n.unk4 - ey * n.unk0) * (p.unk8 - v.unk8) + (ey * n.unk8 - ez * n.unk4) * (p.unk0 - v.unk0)) >
                     0.0f) {
                     break;
                 }

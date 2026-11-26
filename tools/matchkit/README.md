@@ -79,7 +79,11 @@ on the core count minus 2. A batch that doesn't compile is halved until the bad 
 Builds skip the Python start of the fixup (it runs in-process), objects identical to an earlier
 build reuse its scores, and only the per-function numbers are read from objdiff's JSON. Sites a
 sweep rejected are remembered in `build/matchkit/cache` (keyed by the function's text, so editing
-the function forgets them), so later sweeps only try new sites; `--fresh` retries everything. The
+the function forgets them), so later sweeps only try new sites; `--fresh` retries everything.
+The planner's time per site is each unit's measured seconds per round from earlier sweeps
+(`build/matchkit/cache/timing/`, written by each worker every few rounds, so a stopped sweep keeps them), or an
+estimate from the object size; a shard that hits the 20-minute limit is listed in the summary
+(its untried sites are left for the next sweep). The
 first full sweep of the built-in rules is about 16,000 sites (estimated 3-6 minutes); a sweep for
 one newly learned rule takes seconds.
 

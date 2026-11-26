@@ -17,6 +17,9 @@ ELEM_RESTYPE('rdms', 0x22, 0x20);
 ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE('bmsh', 0x12, 0x20);
+ELEM_RESTYPE('body', 0x1B, 0x20);
+ELEM_RESTYPE('banm', 0xF, 0x20);
 
 void* fn_8006CAE0(const char* name, int a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
@@ -81,18 +84,15 @@ int Class_80154CFC::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_80154CFC::fn_80153D40()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: objdiff still flags the two moves of the "body" literal's address
+    // (std::max/std::min: their reference temporaries keep i in memory)
     int i = (int)(unk8[6] - 1.0f);
-    if (i < 0) {
-        i = 0;
-    }
-    if (i > 7) {
-        i = 7;
-    }
+    i = std::max(0, i);
+    i = std::min(7, i);
     unk48->fn_801560EC();
     std::string s(unk24);
     s = s.substr(0, s.rfind("body"));
-    s += (*(unk28 + i));
+    s += unk28[i];
     unk48->fn_80156040(s.c_str(), unk8[8] != 0.0f ? 2 : 4);
 }
 

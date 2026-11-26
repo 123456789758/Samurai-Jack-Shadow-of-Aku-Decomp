@@ -92,7 +92,11 @@ struct Struct_8010E6A4 {
 };
 
 void* fn_801708C0(const char* name);  // a type by name
-const Struct_80171D04* fn_80171D04(void* type, int attr);
+// A node type (elem/unk_801708C0.cpp)
+class Class_80170984 {
+public:
+    const Struct_80171D04* fn_80171D04(int attr) const;  // an attribute
+};
 float fn_8016EB18(const void* curve, float x, int* hint);  // evaluates a curve
 
 static std::map<Struct_8010E6A4_Key, Struct_8010E6A4> lbl_8035AA5C;
@@ -174,7 +178,7 @@ void Class_80110DEC::fn_8010E930(std::vector<char>& out)
     unsigned named = sa ? *(const unsigned short*)(sa + 8) : 0;
     int n = unk14->unk14;
     for (int i = 0; i < n; i++) {
-        if (i >= (int)(n - named) || (fn_80171D04(unk10, i)->unk8 & 0x100)) {
+        if (i >= (int)(n - named) || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
             const char* p = (const char*)&unk8[i];
             out.insert(out.end(), p, p + sizeof(float));
         }
@@ -188,7 +192,7 @@ int Class_80110DEC::fn_8010EB24(Struct_8010EB24& in)
     unsigned named = sa ? *(const unsigned short*)(8 + sa) : 0;
     int n = unk14->unk14;
     for (int i = 0; i < n; i++) {
-        if (i >= (int)(n - named) || (fn_80171D04(unk10, i)->unk8 & 0x100)) {
+        if (i >= (int)(n - named) || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
             float v = 0.0f;
             fn_8010E6A4_read(in, &v, sizeof(v));
             unk8[i] = v;
@@ -553,7 +557,7 @@ const char* Class_80110DEC::fn_801111F0(int attr)
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     int k;
     if (!sa || (k = attr + *(const unsigned short*)(sa + 8) - unk14->unk14) < 0) {
-        return fn_80171D04(unk10, attr)->unk4;
+        return ((const Class_80170984*)unk10)->fn_80171D04(attr)->unk4;
     }
     return fn_8010E6A4_rel((const int*)fn_8010E6A4_rel1(sa) + k);
 }

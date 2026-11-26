@@ -98,8 +98,8 @@ void fn_8016AD5C()
     lbl_803C091C = 0xFFFFFFFF;
     lbl_803C0910 = 0xFFFFFFFF;
     lbl_803C0914 = 0xFFFFFFFF;
-    lbl_803C0905 = 0xFF;
     lbl_803C0906 = 0xFF;
+    lbl_803C0905 = 0xFF;
     for (i = 0; i < 16; i++) {
         lbl_803B9190[i].unk0 = 0xFFFFFFFF;
         lbl_803B9190[i].unk14 = 0xFFFFFFFF;

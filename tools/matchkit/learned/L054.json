@@ -1,0 +1,93 @@
+{
+ "id": "L054",
+ "doc": "from jackmain/unk_800A4E94 Class_800A5794::fn_800B32D4",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_801960B8_inline4"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "unk2C"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_801960B8_inline3"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr",
+  "4": "expr"
+ },
+ "template": "if (\u00002\u0000) {\n        \u00001\u0000;\n        \u00004\u0000 = 0;\n        return;\n    }\n    \u00000\u0000;\n    \u00004\u0000 = \u00003\u0000;",
+ "safe": false,
+ "created": "2026-11-25 22:58",
+ "before": "if (!g->unk3C) {\n        unk5C = Struct_80149624_Mat();\n        unk2C.fn_801960B8_inline4();\n        return;\n    }\n    fn_80006350(g->unk3C, g->unk0, (int)&g->unk20);\n    unk2C.fn_801960B8_inline3(g->unk3C);",
+ "after": "if (!g->unk3C) {\n        unk5C = Struct_80149624_Mat();\n        unk2C = 0;\n        return;\n    }\n    fn_80006350(g->unk3C, g->unk0, (int)&g->unk20);\n    unk2C = g->unk3C;"
+}

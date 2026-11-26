@@ -131,6 +131,26 @@ struct Class_8016445C : public Class_80182020 {
     Struct_8016445C_Tlut* unk10;
 };
 
+extern Class_80182020 lbl_803C0320;  // all GX texture objects
+
+Class_8016445C::Class_8016445C(Struct_80160A64* t)
+{
+    // NON-MATCHING: first draft
+    unk8 = t;
+    unkC = t->unk9 ? new Struct_8016445C_Tex[t->unk9] : 0;
+    unk10 = (int*)(t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10)) ? new Struct_8016445C_Tlut : 0;
+    fn_801821CC(&lbl_803C0320, this);
+}
+
+Class_8016445C::~Class_8016445C()
+{
+    unk8->unk0 = 0;
+    if (unkC) {
+        delete[] unkC;
+    }
+    delete unk10;
+}
+
 // Drops the GX objects of textures in memory that moves
 class Class_8016099C : public Class_8018C4F8 {
 public:
@@ -159,7 +179,7 @@ struct Struct_8037EDF4 {
         unk0[2][3] = l;
         unk0[3][0] = m;
         unk0[3][1] = n;
-        unk0[3][2] = o;
+        (*(unk0 + 3))[2] = o;
         unk0[3][3] = p;
     }
 
@@ -189,13 +209,13 @@ void fn_801605F4(const Class_801641F0* m)
             src = 0;
             dst = 2;
             break;
-        case 2:
-            src = 2;
-            dst = 2;
-            break;
         case 3:
             src = 1;
             dst = 1;
+            break;
+        case 2:
+            src = 2;
+            dst = 2;
             break;
         case 4:
             src = 4;
@@ -313,7 +333,7 @@ void fn_80160A64(Class_801641F0* m, Struct_80160A64* t, int image)
             void* lut = *pal == 1 ? 0 : (char*)pal + *pal;
             GXInitTlutObj(&t->unk0->unk10->unk0, lut, fn_801648A0(((unsigned char*)pal)[6]), *(unsigned short*)(pal + 1));
         }
-        for (int i = 0; i < t->unk9; i++) {
+        for (unsigned int i = 0; i < t->unk9; i++) {
             GXTexObj* obj = &t->unk0->unkC[i].unk0;
             int* off = &t->unk14[t->unkB * (i * t->unkA)];
             void* img = *off == 1 ? 0 : (char*)off + *off;
@@ -504,7 +524,7 @@ static inline void fn_801614FC_inline(int stage, int coord, int map, int color) 
 static inline void fn_801614FC_inline2(int coord, int func, int src, int mtx)  // texture coordinates
 {
     if (lbl_803B96D0[coord].unk0 != func || lbl_803B96D0[coord].unk4 != src || lbl_803B96D0[coord].unk8 != mtx ||
-        lbl_803B96D0[coord].unkC != 0 || lbl_803B96D0[coord].unk10 != 0x3C) {
+        lbl_803B96D0[coord].unkC != 0 || 0x3C != lbl_803B96D0[coord].unk10) {
         lbl_803B96D0[coord].unk0 = func;
         lbl_803B96D0[coord].unk4 = src;
         lbl_803B96D0[coord].unk8 = mtx;
@@ -516,7 +536,7 @@ static inline void fn_801614FC_inline2(int coord, int func, int src, int mtx)  /
 
 static inline void fn_801614FC_inline3(int chan, GXColor c)  // ambient color
 {
-    if (lbl_803B9770[chan].unk0.r != c.r || lbl_803B9770[chan].unk0.g != c.g || lbl_803B9770[chan].unk0.b != c.b || lbl_803B9770[chan].unk0.a != c.a || lbl_803B9770[chan].unk4 != 0) {
+    if (lbl_803B9770[chan].unk0.r != c.r || lbl_803B9770[chan].unk0.g != c.g || lbl_803B9770[chan].unk0.b != c.b || lbl_803B9770[chan].unk0.a != c.a || 0 != lbl_803B9770[chan].unk4) {
         lbl_803B9770[chan].unk4 = 0;
         lbl_803B9770[chan].unk0 = c;
         GXSetChanAmbColor(chan, c);
@@ -525,7 +545,7 @@ static inline void fn_801614FC_inline3(int chan, GXColor c)  // ambient color
 
 static inline void fn_801614FC_inline4(int chan, GXColor c)  // material color
 {
-    if (lbl_803B9770[chan].unk6.r != c.r || lbl_803B9770[chan].unk6.g != c.g || lbl_803B9770[chan].unk6.b != c.b || lbl_803B9770[chan].unk6.a != c.a || lbl_803B9770[chan].unk5 != 0) {
+    if (lbl_803B9770[chan].unk6.r != c.r || lbl_803B9770[chan].unk6.g != c.g || lbl_803B9770[chan].unk6.b != c.b || lbl_803B9770[chan].unk6.a != c.a || 0 != lbl_803B9770[chan].unk5) {
         lbl_803B9770[chan].unk5 = 0;
         lbl_803B9770[chan].unk6 = c;
         GXSetChanMatColor(chan, c);
@@ -534,20 +554,20 @@ static inline void fn_801614FC_inline4(int chan, GXColor c)  // material color
 
 static inline void fn_801614FC_inline5(int chan, int amb)  // a channel lit by nothing
 {
-    if (lbl_803B9770[chan].unkA != 1 || amb != lbl_803B9770[chan].unkC || lbl_803B9770[chan].unk10 != 0 || lbl_803B9770[chan].unk14 != 0 || 0 != lbl_803B9770[chan].unk18 || 2 != lbl_803B9770[chan].unk1C) {
-        lbl_803B9770[chan].unk1C = 2;
+    if (lbl_803B9770[chan].unkA != 1 || lbl_803B9770[chan].unkC != amb || lbl_803B9770[chan].unk10 != 0 || lbl_803B9770[chan].unk14 != 0 || 0 != lbl_803B9770[chan].unk18 || 2 != lbl_803B9770[chan].unk1C) {
+        (*(lbl_803B9770 + chan)).unk1C = 2;
         lbl_803B9770[chan].unk14 = 0;
         lbl_803B9770[chan].unk18 = 0;
         lbl_803B9770[chan].unk10 = 0;
         lbl_803B9770[chan].unkA = 1;
-        lbl_803B9770[chan].unkC = amb;
+        (*(lbl_803B9770 + chan)).unkC = amb;
         GXSetChanCtrl(chan, 1, amb, 0, 0, 0, 2);
     }
 }
 
 static inline void fn_801614FC_inline6(int stage, int op, int bias, int scale, int reg)
 {
-    if (lbl_803B9190[stage].unk0 != op || lbl_803B9190[stage].unk4 != bias || lbl_803B9190[stage].unk8 != scale || lbl_803B9190[stage].unkC != 1 || lbl_803B9190[stage].unk10 != reg) {
+    if (lbl_803B9190[stage].unk0 != op || lbl_803B9190[stage].unk4 != bias || lbl_803B9190[stage].unk8 != scale || lbl_803B9190[stage].unkC != 1 || reg != lbl_803B9190[stage].unk10) {
         lbl_803B9190[stage].unk4 = bias;
         lbl_803B9190[stage].unk8 = scale;
         lbl_803B9190[stage].unk0 = op;
@@ -570,7 +590,7 @@ static inline void fn_801614FC_inline7(int stage, int a, int b, int c, int d)
 
 static inline void fn_801614FC_inline8(int stage, int op, int bias, int scale, int reg)
 {
-    if (op != lbl_803B9190[stage].unk24 || lbl_803B9190[stage].unk28 != bias || lbl_803B9190[stage].unk2C != scale || lbl_803B9190[stage].unk30 != 1 || lbl_803B9190[stage].unk34 != reg) {
+    if (lbl_803B9190[stage].unk24 != op || lbl_803B9190[stage].unk28 != bias || lbl_803B9190[stage].unk2C != scale || lbl_803B9190[stage].unk30 != 1 || lbl_803B9190[stage].unk34 != reg) {
         lbl_803B9190[stage].unk24 = op;
         lbl_803B9190[stage].unk28 = bias;
         lbl_803B9190[stage].unk2C = scale;
@@ -583,10 +603,10 @@ static inline void fn_801614FC_inline8(int stage, int op, int bias, int scale, i
 static inline void fn_801614FC_inline9(int stage, int a, int b, int c, int d)
 {
     if ((*(lbl_803B9190[stage].unk38 + 0)) != a || (*(lbl_803B9190[stage].unk38 + 1)) != b || lbl_803B9190[stage].unk38[2] != c || lbl_803B9190[stage].unk38[3] != d) {
-        lbl_803B9190[stage].unk38[3] = d;
         lbl_803B9190[stage].unk38[0] = a;
         lbl_803B9190[stage].unk38[1] = b;
         lbl_803B9190[stage].unk38[2] = c;
+        lbl_803B9190[stage].unk38[3] = d;
         GXSetTevAlphaIn(stage, a, b, c, d);
     }
 }
@@ -610,7 +630,7 @@ static inline void fn_801614FC_inline11(int reg, const Vec4& v)  // a TEV color 
     c.g = fn_801614FC_inline10(v.unk4);
     c.b = fn_801614FC_inline10(v.unk8);
     c.a = fn_801614FC_inline10(v.unkC);
-    if ((*(lbl_803B9890[reg].unk0 + 0)) != c.r || (*(lbl_803B9890[reg].unk0 + 1)) != c.g || lbl_803B9890[reg].unk0[2] != c.b || lbl_803B9890[reg].unk0[3] != c.a) {
+    if ((*(lbl_803B9890[reg].unk0 + 0)) != c.r || (*(lbl_803B9890[reg].unk0 + 1)) != c.g || lbl_803B9890[reg].unk0[2] != c.b || c.a != lbl_803B9890[reg].unk0[3]) {
         lbl_803B9890[reg].unk0[3] = c.a;
         lbl_803B9890[reg].unk0[0] = c.r;
         lbl_803B9890[reg].unk0[1] = c.g;
@@ -689,7 +709,7 @@ int Class_801641F0::fn_801614FC(int flag)
     lbl_803BF260 = unk104;
     for (i = 0; i < lbl_803BF260; i++) {
         if (unk64[i].unk8) {
-            Struct_80160A64* t = (Struct_80160A64*)unk64[i].unk8;
+            Struct_80160A64* t = (Struct_80160A64*)(*(unk64 + i)).unk8;
             int f = (int)floor(unk64[i].unkC);
             unsigned int images = t->unk9;
             int img;
@@ -742,7 +762,7 @@ int Class_801641F0::fn_801614FC(int flag)
             case 7: {
                 // projected in the world
                 Mat* p = (Mat*)lbl_8037EE34[i];
-                if (unk64[i].unk10) {
+                if ((*(unk64 + i)).unk10) {
                     *p = *unk64[i].unk10;
                     tm = fn_801614FC_inline15(lbl_8037F130, unk64[i].unk10->unk0);
                 } else {
@@ -895,9 +915,9 @@ int Class_801641F0::fn_801614FC(int flag)
     int calpha[8];
     int aalpha[8];
     for (i = 0; i < unk108; i++) {
-        int a = 1;
         int c = 2;
         int ca = 3;
+        int a = 1;
         if ((*(unk2CC + i))) {
             if (!used[0]) {
                 used[0] = 1;
@@ -1145,24 +1165,6 @@ int Class_801641F0::fn_8016444C()
 void Class_801641F0::fn_80164454(int n)
 {
     unk108 = n;
-}
-
-Class_8016445C::Class_8016445C(Struct_80160A64* t)
-{
-    // NON-MATCHING: first draft
-    unk8 = t;
-    unkC = t->unk9 ? new Struct_8016445C_Tex[t->unk9] : 0;
-    unk10 = (int*)(t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10)) ? new Struct_8016445C_Tlut : 0;
-    fn_801821CC(&lbl_803C0320, this);
-}
-
-Class_8016445C::~Class_8016445C()
-{
-    unk8->unk0 = 0;
-    if (unkC) {
-        delete[] unkC;
-    }
-    delete unk10;
 }
 
 void fn_80164574(Struct_80160A64* t)

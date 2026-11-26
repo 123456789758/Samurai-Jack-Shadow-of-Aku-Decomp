@@ -15,6 +15,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_80149624.h"
 #include "elem/unk_80183234.h"
+#include "elem/unk_nodealloc.h"
 #include "game/unk_800F5AE0.h"
 #include "jackmain/vecops.h"
 #include "jackmain/unk_80065CA8.h"
@@ -282,6 +283,13 @@ void Class_800A0484::fn_8014A464(const void* e)
             unk12C = -0.7853982f;
         }
         break;
+    case 0x1C:  // heading limit
+        if (m[3]) {
+            unk130 = 3.1415927f;
+        } else {
+            unk130 = f[2];
+        }
+        break;
     case 0x1A:  // a mode
         switch (m[2]) {
         case 0:
@@ -307,13 +315,6 @@ void Class_800A0484::fn_8014A464(const void* e)
             fn_800A0810(st.unk0);
             unk124 = 0x40;
             break;
-        }
-        break;
-    case 0x1C:  // heading limit
-        if (m[3]) {
-            unk130 = 3.1415927f;
-        } else {
-            unk130 = f[2];
         }
         break;
     }
@@ -393,7 +394,7 @@ int fn_800A160C(Class_80199134* pad)  // any input
     // NON-MATCHING: first draft
     for (int i = 0; i < 9; i++) {
         bool pressed;
-        if (!(pad->unk18[i] <= 0.0f || pad->unk64[i])) {
+        if (!(!pad->fn_80199134_inline3(i) || pad->unk64[i])) {
             pad->unk64[i] = 1;
             pressed = true;
         } else {
@@ -402,7 +403,7 @@ int fn_800A160C(Class_80199134* pad)  // any input
         if (pressed) {
             return 1;
         }
-        if (0.0f < pad->unk18[i]) {
+        if (pad->fn_80199134_inline3(i)) {
             return 1;
         }
     }
@@ -431,7 +432,7 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
     }
     Vec d = unk90 - at.unk0;
     unsigned int anim = ((Class_800683D4*)unkB8->fn_8014A2D8())->unk18C;
-    if (unk124 != 8 && 0.0f < pad->unk18[5]) {
+    if (unk124 != 8 && pad->fn_80199134_inline3(5)) {
         if (((Class_800683D4*)unkB8->fn_8014A2D8())->fn_8006B860()) {
             fn_800A0810(at.unk0);
             unkF0 = fn_800FCC7C(unkB8->fn_8014A354());
@@ -440,7 +441,7 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
         }
     }
     if ((anim - 0xC6) > 3 && unk124 == 8) {
-        if (pad->unk18[5] <= 0.0f || !((Class_800683D4*)unkB8->fn_8014A2D8())->fn_8006B860()) {
+        if (!pad->fn_80199134_inline3(5) || !((Class_800683D4*)unkB8->fn_8014A2D8())->fn_8006B860()) {
             unk124 = 1;
             return;
         }
@@ -531,7 +532,7 @@ void Class_800A0484::fn_800A2148(float dt, const Struct_8014A904& at, Class_8019
         Vec a = at.unk0 - hit.unk0;
         Vec b = at.unk0 - unk90;
         if (keep) {
-            if (b.fn_80194800_inline2() > a.fn_80194800_inline2()) {
+            if (a.fn_80194800_inline2() < b.fn_80194800_inline2()) {
             blocked = a.fn_80194800_inline2() < 16.0f;
             Vec from = at.unk0 + off;
             if (fn_800A4DE8(from, at.unk0, &hit, 1)) {
@@ -639,7 +640,7 @@ void Class_800A0484::fn_800A267C(float dt, const Struct_8014A904& at, Class_8019
         Vec ap = a - unk90;
         const Class_801991F8& s = pad->unk0[1];
         if (s.unk0 * s.unk0 + s.unk4 * s.unk4 == 0.0f && ap.fn_80194800_inline2() > ah.fn_80194800_inline2()) {
-            Vec from = d + a;
+            Vec from = a + d;
             if (fn_800A4DE8(from, a, &hit2, 1)) {
                 if (hit2.unkC.unk8 <= 0.6f) {
                 Vec toLast = last - at.unk0;
@@ -658,7 +659,7 @@ void Class_800A0484::fn_800A267C(float dt, const Struct_8014A904& at, Class_8019
     } else {
         last = at.unk0;
     }
-    Vec to = at.unk0 + d;
+    Vec to = d + at.unk0;
     unk90 = fn_800A3254(dt, lbl_803BEAAC, unk90, to);
     fn_800A33F0(dt, at, pad);
     unkD4 *= 0.95f;
@@ -783,8 +784,8 @@ void Class_800A0484::fn_8006F964(float dt)
         case 2:
             fn_800A2148(dt, st, pad, 0);
             break;
-        case 4:
-            fn_800A30D4(dt, st, pad);
+        case 0x40:
+            fn_800A0D10(dt, st, pad);
             break;
         case 8:
             fn_800A1C2C(dt, st, pad);
@@ -792,8 +793,8 @@ void Class_800A0484::fn_8006F964(float dt)
         case 0x10:
             fn_800A4C74(dt, st, pad);
             break;
-        case 0x40:
-            fn_800A0D10(dt, st, pad);
+        case 4:
+            fn_800A30D4(dt, st, pad);
             break;
         default:
             fn_800A24EC(dt, st, pad);

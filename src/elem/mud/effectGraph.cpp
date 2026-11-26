@@ -103,10 +103,10 @@ void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
     // calls it)
     bool same = false;
     if (unk58.unk8 - unk58.unk0 == cells.unk8 - cells.unk0) {
-        const unsigned short* a = cells.unk0;
-        const unsigned short* b = unk58.unk0;
+        const Struct_800FB90C* a = cells.unk0;
+        const Struct_800FB90C* b = unk58.unk0;
         for (; a != cells.unk8; a++, b++) {
-            if (*a != *b) {
+            if (a->unk0 != b->unk0) {
                 break;
             }
         }

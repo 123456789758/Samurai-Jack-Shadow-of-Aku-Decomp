@@ -5,8 +5,10 @@
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_80183234.h"
 #include "elem/mud/unk_80132524.h"
+#include "elem/unk_8014928C.h"
 #include "elem/mud/unk_8011FDF4.h"
 #include "elem/mud/unk_80107BB0.h"
+#include "elem/mud/cellportalgraph.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
@@ -48,7 +50,7 @@ struct Struct_803C020C {
 void fn_800FB7C0(void* cells, Class_80133938* r, const unsigned short* cell);  // adds it to a cell
 void fn_800FB868(void* cells, Class_80133938* r, const unsigned short* cell);  // removes it
 
-class Class_8011F1C0 : public Class_80149CAC, public Class_80133938 {
+class Class_8011F1C0 : public Class_8014A6C8 {
 public:
     Class_8011F1C0(Class_80130DB4* psys);
     virtual ~Class_8011F1C0();
@@ -130,9 +132,9 @@ Class_8011F1C0::~Class_8011F1C0()
 {
     // NON-MATCHING: first draft
     void* cells = lbl_803C020C->unkD8->unk60;
-    for (unsigned short* p = unk148.unk0; p != unk148.unk8; p++) {
-        unsigned short c = *p;
-        fn_800FB868(cells, this, &c);
+    for (Struct_800FB90C* p = unk148.unk0; p != unk148.unk8; p++) {
+        Struct_800FB90C c = *p;
+        ((Class_800FB764*)cells)->fn_800FB868(this, &c);
     }
     if (unk128) {
         delete unk128;
@@ -206,16 +208,16 @@ void Class_8011F1C0::fn_8011F76C(float t)
 void Class_8011F1C0::fn_8011F874(const Class_80107BB0_Vec4& cells)
 {
     // NON-MATCHING: first draft
-    void* g = lbl_803C020C->unkD8->unk60;
-    unsigned short* p;
+    Struct_803C020C_D8* r = lbl_803C020C->unkD8;
+    Struct_800FB90C* p;
     for (p = unk148.unk0; p != unk148.unk8; p++) {
-        unsigned short c = *p;
-        fn_800FB868(g, this, &c);
+        Struct_800FB90C c = *p;
+        ((Class_800FB764*)r->unk60)->fn_800FB868(this, &c);
     }
     unk148 = cells;
     for (p = unk148.unk0; p != unk148.unk8; p++) {
-        unsigned short c = *p;
-        fn_800FB7C0(g, this, &c);
+        Struct_800FB90C c = *p;
+        ((Class_800FB764*)r->unk60)->fn_800FB7C0(this, &c);
     }
 }
 

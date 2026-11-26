@@ -38,12 +38,11 @@ typedef Class_80110DEC* (*Func_8010E6A4)(const Struct_80110DEC_Type* def, Class_
 void fn_8010E6A4(const char* name, Func_8010E6A4 create);  // registers a node type
 void fn_801055C0();  // registers the engine's node types
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);  // a node's cells
-void* fn_80143410(Class_80142760* sim, const unsigned short* cell);  // a cell's zone
+void* fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell);  // a cell's zone
 float fn_8019412C(float lo, float hi);  // random in [lo, hi)
 extern std::hash_map<int, Class_800683D4*> lbl_802CB554;  // the characters (jackmain/unk_80065CA8.cpp)
 extern float lbl_803BE730;  // the distance to the farthest character (jackmain/game.cpp)
 extern const char* lbl_802D070C;  // the start spot (jackmain/game.cpp)
-extern unsigned short lbl_803C0364;  // a cell id
 
 // What makes characters (the owner a character's spawn description points to; also
 // Class_800683D4_Owner in jackmain/unk_80065CA8.h and Class_8009B8BC_Owner in jackmain/pickup.h)
@@ -240,7 +239,7 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
         d.unk20.fn_8018DD74_inline3(d.unk20.unk0 * s, d.unk20.unk4 * s, d.unk20.unk8 * s, d.unk20.unkC * s);
         {
             Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-            unsigned short cell = lbl_803C0364;
+            Struct_800FB90C cell = lbl_803C0364;
             if (cells.unk0 != cells.unk8) {
                 cell = cells.unk0[0];
             }
@@ -284,11 +283,11 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
                 d.unk28.fn_8018D9FC(fn_800FD588());
                 d.unk8 = 1;
                 Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-                unsigned short cell = lbl_803C0364;
+                Struct_800FB90C cell = lbl_803C0364;
                 if (cells.unk0 != cells.unk8) {
                     cell = cells.unk0[0];
                 }
-                d.unk18 = cell;
+                d.unk18 = cell.unk0;
                 d.unk14 = (int)fn_80143410(sim, &cell);
                 unk68 = new Class_8009B8BC(d, made);
                 return;
@@ -432,7 +431,7 @@ void Class_8009FC28::fn_v06(unsigned long flags)
         }
     }
 check:
-    if (!(mostAlive && mostAlive <= alive) && !(mostInAll && mostInAll <= total)) {
+    if (!(mostAlive && alive >= mostAlive) && !(mostInAll && total >= mostInAll)) {
         unsigned long delay = unk64 ? 0 : unk50 - Class_80191558::unk8->unk0;
         if ((int)delay >= 2) {
             fn_80191498(delay);
@@ -468,13 +467,13 @@ Struct_8009F438 Class_8009FC28::fn_8009F438(int i)
     Vec p;
     fn_80195C18(fn_800FD588(), fn_8009FC28_inline(this)->fn_8009E0B0_inline3(k), p);
     Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-    unsigned short cell = lbl_803C0364;
+    Struct_800FB90C cell = lbl_803C0364;
     if (cells.unk0 != cells.unk8) {
         cell = cells.unk0[0];
     }
     Struct_8009F438 r;
     r.unk0 = p;
-    r.unkC = cell;
+    r.unkC = cell.unk0;
     return r;
 }
 

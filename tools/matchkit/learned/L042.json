@@ -1,0 +1,198 @@
+{
+ "id": "L042",
+ "doc": "from jackmain/unk_800A4E94 Class_800A5794::fn_800A7C54",
+ "pattern": [
+  {
+   "t": "float"
+  },
+  {
+   "t": "x"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 7
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "y"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "in"
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk4C"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 8
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 9
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 10
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "Class_80199134"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "pad"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "0.0f"
+  },
+  {
+   "t": "<"
+  },
+  {
+   "v": 12
+  },
+  {
+   "t": "->"
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": "["
+  },
+  {
+   "v": 13
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": "&&"
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "int"
+  },
+  {
+   "t": "v"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 11
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "block",
+  "2": "block",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr",
+  "6": "expr",
+  "7": "expr",
+  "8": "expr",
+  "9": "expr",
+  "10": "expr",
+  "11": "expr",
+  "12": "expr",
+  "13": "expr"
+ },
+ "template": "float x = \u00007\u0000.unk0;\n        float y = \u00007\u0000.unk4;\n        if (\u00008\u0000) \u00001\u0000\n        if (\u00009\u0000) \u00000\u0000\n        if (\u000010\u0000) {\n            Class_80199134* \u000012\u0000 = \u00006\u0000;\n            if (\u000012\u0000->fn_80199134_inline3(\u000013\u0000) && \u00004\u0000) \u00002\u0000\n            int v = \u00003\u0000;\n            \u000011\u0000;\n            \u00005\u0000;\n        }",
+ "safe": false,
+ "created": "2026-11-25 22:56",
+ "before": "float x = in->unk48;\n        float y = in->unk4C;\n        if (in->unk80_27) {\n            unsigned int v = fn_800A7C54_inline(1, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }\n        if (in->unk80_25) {\n            unkCC = 2;\n            int v = fn_800A7C54_inline(2, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }\n        if (in->unk80_30) {\n            Class_80199134* pad = fn_801967A8(lbl_803BFF44);\n            if (0.0f < pad->unk18[1] && !pad->unk64[1]) {\n                pad->unk64[1] = 1;\n            }\n            int v = fn_800A7C54_inline(4, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }",
+ "after": "float x = in->unk48.unk0;\n        float y = in->unk48.unk4;\n        if (in->unk80_27) {\n            unsigned int v = fn_800A7C54_inline(1, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }\n        if (in->unk80_25) {\n            unkCC = 2;\n            int v = fn_800A7C54_inline(2, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }\n        if (in->unk80_30) {\n            Class_80199134* pad = fn_801967A8(lbl_803BFF44);\n            if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {\n                pad->unk64[1] = 1;\n            }\n            int v = fn_800A7C54_inline(4, x, y);\n            lbl_803BEBE0 = 30;\n            unkD4.push_back(v);\n        }"
+}

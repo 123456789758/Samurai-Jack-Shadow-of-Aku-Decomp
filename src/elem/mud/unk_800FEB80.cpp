@@ -6,10 +6,10 @@
 #include <hash_map>
 #include "elem/bent/unk_80191A1C.h"
 
-unsigned long fn_80193B24(const char* s, unsigned long n, unsigned long seed);  // lookup2 hash
+unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
 
 struct Struct_800FEB80_Hash {
-    unsigned long operator()(const char* s) const { return fn_80193B24(s, strlen(s), 0); }
+    unsigned long operator()(const char* s) const { return fn_80193B24((const unsigned char*)s, strlen(s), 0); }
 };
 
 struct Struct_800FEB80_Eq {

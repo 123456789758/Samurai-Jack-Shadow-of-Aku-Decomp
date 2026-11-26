@@ -291,7 +291,7 @@ jackmain/pausemenu.cpp:
 	.data       start:0x8026D848 end:0x8026D898
 	.bss        start:0x802D0F30 end:0x802D0F3C
 	.sdata      start:0x803BE9C8 end:0x803BEA14
-	.sbss       start:0x803BFDC8 end:0x803BFE04
+	.sbss       start:0x803BFDC8 end:0x803BFE00
 
 jackmain/unk_80099B2C.cpp:
 	.text       start:0x80099B2C end:0x8009AA9C
@@ -306,7 +306,7 @@ jackmain/pickup.cpp:
 	.rodata     start:0x80230108 end:0x802307F8
 	.bss        start:0x802D0F3C end:0x802D378C
 	.sdata      start:0x803BEA28 end:0x803BEA58
-	.sbss       start:0x803BFE04 end:0x803BFE14
+	.sbss       start:0x803BFE00 end:0x803BFE14
 
 jackmain/pignodes.cpp:
 	.text       start:0x8009E0B0 end:0x800A0344

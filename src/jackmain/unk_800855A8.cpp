@@ -14,10 +14,10 @@
 #include "jackmain/game.h"
 #include "jackmain/vecops.h"
 
-unsigned long fn_80193B24(const char* s, unsigned long n, unsigned long seed);  // lookup2 hash
+unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
 
 struct Struct_800855A8_Hash {
-    unsigned long operator()(const char* s) const { return fn_80193B24(s, strlen(s), 0); }
+    unsigned long operator()(const char* s) const { return fn_80193B24((const unsigned char*)s, strlen(s), 0); }
 };
 
 struct Struct_800855A8_Eq {
@@ -107,19 +107,16 @@ void Class_800855A8::fn_80085C40(const char* name)
         int damage = unk0[name];
         Class_800683D4* player = (Class_800683D4*)lbl_803C020C->playerCritter;
         if ((unsigned int)(player->unk18C - 0xE6) > 3) {
-        Struct_80085C40_Msg down(0x2A, 0);
-        player->fn_8014A464(&down);
+        player->fn_8014A464(&Struct_80085C40_Msg(0x2A, 0));
         Vec p = player->unk7C + player->fn_8014A37C();
-        Struct_80085C40_Hit hit(0, p, 4.0f, abs(damage), 0x10, 0);
-        player->fn_8014A464(&hit);
+        player->fn_8014A464(&Struct_80085C40_Hit(0, p, 4.0f, abs(damage), 0x10, 0));
     }
         if (damage < 0) {
         Quat q = player->fn_8014A354();
         Vec f = q.fn_8018EF1C();
         Vec v = -f * 1000.0f;
         v.unk8 = fn_80194800_inline6(0.0f);
-        Struct_80085C40_Push push(player, v, 0);
-        player->fn_8014A464(&push);
+        player->fn_8014A464(&Struct_80085C40_Push(player, v, 0));
     }
     }
 }

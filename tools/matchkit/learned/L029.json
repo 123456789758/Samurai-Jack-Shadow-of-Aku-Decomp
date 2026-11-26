@@ -1,0 +1,294 @@
+{
+ "id": "L029",
+ "doc": "from elem/mud/unk_80129D5C Class_80129D5C::fn_801916B8",
+ "pattern": [
+  {
+   "t": "fn_80191558_inline2"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 10
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 11
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "s"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 12
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "int"
+  },
+  {
+   "t": "n"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "for"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "long"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 7
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 9
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "unsigned"
+  },
+  {
+   "t": "long"
+  },
+  {
+   "t": "f"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "t"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "int"
+  },
+  {
+   "t": "count"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "for"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "long"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 13
+  },
+  {
+   "t": "<"
+  },
+  {
+   "t": "count"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": "++"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 2
+  },
+  {
+   "v": 8
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "block",
+  "2": "block",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr",
+  "6": "expr",
+  "7": "expr",
+  "8": "expr",
+  "9": "expr",
+  "10": "expr",
+  "11": "expr",
+  "12": "expr",
+  "13": "expr"
+ },
+ "template": "fn_801916B8_inline(\u000010\u0000);\n    \u00005\u0000;\n    \u00006\u0000;\n    if (\u000011\u0000.fn_8012A388_inline2()) {\n        float s = \u000011\u0000.fn_8012A388_inline5().unk18;\n        int n = \u000011\u0000.fn_8012A388_inline2();\n        for (int \u000013\u0000 = \u000012\u0000; \u00007\u0000; \u00009\u0000) \u00001\u0000\n    }\n    unsigned long f = \u00003\u0000;\n    if (\u00004\u0000) {\n        float t = \u00000\u0000;\n        int n = \u000011\u0000.fn_8012A388_inline2();\n        for (int \u000013\u0000 = \u000012\u0000; \u00007\u0000; \u00009\u0000) \u00002\u0000\n        \u00008\u0000;\n    }",
+ "safe": false,
+ "created": "2026-11-25 18:47",
+ "before": "fn_80191558_inline2(this);\n    fn_8012A224();\n    fn_8012D414();\n    if (unk1E8.unk8) {\n        float s = unk1E8.fn_8012A388_inline(0).unk18;\n        int n = unk1E8.unk8;\n        for (long i = 0; i < n; i++) {\n            unk1E8.fn_8012A388_inline(i).unk18 -= s;\n        }\n    }\n    unsigned long f = fn_80191558_inline5()->unk0;\n    if (f - unk23C > 0xF00) {\n        float t = (float)(f - unk23C) * (1.0f / 60.0f);\n        int count = unk1E8.unk8;\n        for (long i = 0; i < count; i++) {\n            unk1E8.fn_8012A388_inline(i).unk1C -= t;\n        }\n        unk23C = f;\n    }",
+ "after": "fn_801916B8_inline(this);\n    fn_8012A224();\n    fn_8012D414();\n    if (unk1E8.fn_8012A388_inline2()) {\n        float s = unk1E8.fn_8012A388_inline5().unk18;\n        int n = unk1E8.fn_8012A388_inline2();\n        for (int i = 0; i < n; i++) {\n            unk1E8.fn_8012A388_inline(i).unk18 -= s;\n        }\n    }\n    unsigned long f = fn_80191558_inline5()->unk0;\n    if (f - unk23C > 0xF00) {\n        float t = (float)(f - unk23C) * (1.0f / 60.0f);\n        int n = unk1E8.fn_8012A388_inline2();\n        for (int i = 0; i < n; i++) {\n            unk1E8.fn_8012A388_inline(i).unk1C -= t;\n        }\n        unk23C = f;\n    }"
+}

@@ -143,6 +143,8 @@ def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=
             break
         res["rounds"] += 1
         res["tried"] += len(picks)
+        if res["rounds"] % 3 == 0:
+            _note_rate(unit_name, time.time() - t0, res["rounds"])
         best = {}  # pick index -> (gain, variant edits)
         nvar = max(len(s.variants) for s, _, _, _ in picks)
         for vi in range(nvar):
@@ -197,6 +199,7 @@ def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=
         pool.shutdown()
     res["after"] = build.total(base)
     res["seconds"] = time.time() - t0
+    res["cut"] = time.time() - t0 > time_limit  # stopped early: sites left untried
     res["text"] = src if res["accepted"] else None
     for w in wds:
         shutil.rmtree(w, ignore_errors=True)
@@ -235,9 +238,42 @@ def _try_group(unit, src, base, picks, group, vi, best, wd, res, lock):
 # -- running a sweep ---------------------------------------------------------------------------
 
 def build_seconds(unit) -> float:
-    """Rough seconds per trial build (compile + score), calibrated on a few units."""
+    """Rough seconds per trial build (compile + score) for a unit without timing history."""
     size = os.path.getsize(unit.target_obj) if os.path.exists(unit.target_obj) else 50000
-    return 0.1 + size / 550000.0
+    return 0.2 + size / 250000.0
+
+
+TIMING = os.path.join(CACHE, "timing")  # one file per unit: measured seconds per round
+
+
+def _timing_file(unit_name):
+    return os.path.join(TIMING, unit_name.replace("/", "_") + ".txt")
+
+
+def _load_timing():
+    t = {}
+    for u in build.units():
+        try:
+            t[u] = float(open(_timing_file(u)).read())
+        except (OSError, ValueError):
+            pass
+    return t
+
+
+def _note_rate(unit_name, seconds, rounds):
+    """Each worker writes its unit's seconds per round as it goes (its own file, so a stopped
+    sweep keeps them); the slowest shard's rate wins (under load, verification included)."""
+    if rounds < 3:
+        return
+    rate = seconds / rounds
+    try:
+        old = float(open(_timing_file(unit_name)).read())
+    except (OSError, ValueError):
+        old = 0.0
+    if rate > old or rounds == 3:
+        os.makedirs(TIMING, exist_ok=True)
+        with open(_timing_file(unit_name), "w") as f:
+            f.write("%.3f" % rate)
 
 
 def plan(unit_names, rule_names, jobs, fresh):
@@ -248,12 +284,14 @@ def plan(unit_names, rule_names, jobs, fresh):
     of their own, with lanes to shorten it; the rest of the unit is one more shard."""
     rules = all_rules()
     rules = [rules[r] for r in rule_names if r in rules]
+    timing = _load_timing()
     units = {}
     for u in unit_names:
         unit = build.units()[u]
         c = Ctx(build.read_source(unit))
         bad = set() if fresh else _load_cache(u)
-        bt = build_seconds(unit)
+        # seconds per site: measured per round in earlier sweeps, else estimated
+        per_site = timing.get(u) or BUILDS_PER_SITE * build_seconds(unit)
         tasm = build.target_asm(unit)
         idx = {}
         for name in tasm:
@@ -265,7 +303,7 @@ def plan(unit_names, rule_names, jobs, fresh):
             asm = "".join(tasm[n] for n in idx.get(short, []))
             n = sum(1 for r in rules for s in r.sites(c, f) if s.key + "|" + fh not in bad and r.wants(s, asm))
             if n:
-                chains.append((n * BUILDS_PER_SITE * bt, key))
+                chains.append((n * per_site, key))
         if chains:
             units[u] = sorted(chains, reverse=True)
     if not units:
@@ -371,6 +409,7 @@ def _finish_unit(u, parts, wd, dry, undo):
           "compiles": sum(p.get("compiles", 0) for p in parts),
           "seconds": max((p.get("seconds", 0) for p in parts), default=0),
           "shards": len(parts), "error": errs[0] if errs else None,
+          "cut": any(p.get("cut") for p in parts),
           "before": next((p["before"] for p in parts if p.get("before") is not None), None)}
     ur["after"] = ur["before"]
     if len(parts) == 1:
@@ -412,6 +451,10 @@ def summary(results) -> str:
     if slow:
         lines.append("slowest: " + ", ".join("%s %ds (%d builds, %d shards)" % (
             r["unit"], r["seconds"], r["compiles"], r["shards"]) for r in slow))
+    cut = [r["unit"] for r in results if r.get("cut")]
+    if cut:
+        lines.append("hit the time limit (sites left untried; the next sweep shards them by the "
+                     "measured times): " + ", ".join(cut))
     if errs:
         lines.append("errors: " + ", ".join("%s (%s)" % (r["unit"], str(r["error"])[:40]) for r in errs[:8]))
     return "\n".join(lines)

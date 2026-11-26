@@ -20,6 +20,7 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/pickup.h"
+#include "elem/unk_8008D2AC.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -41,21 +42,25 @@ void fn_801451FC(void* sound, int a, int b, const Vec& pos);  // plays it
 void fn_801952B0(Mat& m, const Vec& t);  // a translation
 Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
 float fn_8019412C(float lo, float hi);  // random in [lo, hi)
-void fn_8014B7DC(void* sim, Class_80149CAC* obj);  // adds it to the simulation
-void fn_8014AA04(void* sim, Class_80149CAC* obj);  // removes it
+// The objects that are deleted at the end of the frame (elem/unk_8014AA04.cpp)
+class Class_8014AA04 {
+public:
+    void fn_8014AA04(Class_80149CAC* o);  // takes it out
+    void fn_8014B7DC(Class_80149CAC* o);  // puts it in
+};
 struct Struct_80188E88;
 int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out);
 
 // The names of the pickup kinds
-std::list<char*> lbl_803BFE04;
+std::list<char*> lbl_803BFE00;
 
 // A pickup kind
 struct Struct_8009DD24 {
     Struct_8009DD24(int kind, const char* name, const char* fx, int type);
 
     int unk0;  // what it is
-    char unk4[0x50];  // its name
-    char unk54[0x100];  // its effect
+    Class_8008D2AC<0x50> unk4;  // its name
+    Class_8008D2AC<0x100> unk54;  // its effect
     int unk154;  // what the mission tracker counts it as
 };
 
@@ -88,7 +93,7 @@ struct Struct_8009C488_Ask {
 // The task that moves a new pickup (a transform node: the pickup's effect is attached to it)
 class Class_8009D984 : public Class_800FDA70, public Class_80191558 {
 public:
-    Class_8009D984(Class_8009B8BC* p, const Vec& pos, const Vec& v, const Vec& a, int fly);
+    Class_8009D984(Class_8009B8BC* p, Vec pos, Vec v, Vec a, int fly);
     ~Class_8009D984();
     virtual void fn_v02(Class_80107BB0_Vec4& out);
     virtual void fn_800FDAF0(float* v);
@@ -118,7 +123,7 @@ void Class_8009D984::fn_800FDAF0(float* v)
 {
 }
 
-inline Class_8009D984::Class_8009D984(Class_8009B8BC* p, const Vec& pos, const Vec& v, const Vec& a, int fly)
+inline Class_8009D984::Class_8009D984(Class_8009B8BC* p, Vec pos, Vec v, Vec a, int fly)
     : Class_80191558(lbl_803C020C->scheduler, 5)
 {
     // NON-MATCHING: first draft
@@ -128,17 +133,15 @@ inline Class_8009D984::Class_8009D984(Class_8009B8BC* p, const Vec& pos, const V
     ref.unk0 = v.unk0;
     ref.unk4 = v.unk4;
     ref.unk8 = v.unk8;
-    Struct_800FB90C cell = fn_8014A850((Class_80149CAC*)lbl_803C020C->playerThing);
-    unk3C = pos;
+    Struct_800FB90C cell = fn_8014A850((Class_80149CAC*)lbl_803C020C->playerCritter);
+    unk3C.fn_80194800_inline4(pos.unk0, pos.unk4, pos.unk8);
     unk48 = cell.unk0;
-    unk4C.unk0 = a.unk0;
-    unk4C.unk4 = a.unk4;
-    unk4C.unk8 = a.unk8;
+    unk4C.fn_80194800_inline4(a.unk0, a.unk4, a.unk8);
     unk5C = 0.0f;
     unk58 = 0;
-    unk60 = pos;
-    unk70 = 0;
+    unk60.fn_80194800_inline4(pos.unk0, pos.unk4, pos.unk8);
     unk6C = 0;
+    unk70 = 0;
     unk20.fn_801960B8_inline3(p);
     p->unkA0 = 1;
     unkC = unk8->unk0 + 1;
@@ -184,8 +187,8 @@ void Class_8009D984::fn_v02(Class_80107BB0_Vec4& out)
     // NON-MATCHING: first draft
     Class_80107BB0_Vec4 cells;
     Struct_800FB90C id = fn_8014A850((Class_80149CAC*)lbl_803C020C->playerThing);
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     out = cells;
 }
@@ -260,7 +263,7 @@ void Class_8009D984::fn_801916B8()
         unk4C = target - from;
         l = unk4C.fn_80194800_inline2();
         if (l != 0.0) {
-            unk4C *= (a + 1.0f) * fn_80194800_inline(l);
+            unk4C *= fn_80194800_inline(l) * (a + 1.0f);
         }
         if (a > 8000.0f) {
             unk30 = unk4C * unk8->unk18;
@@ -276,7 +279,7 @@ void Class_8009D984::fn_801916B8()
         } else {
             step = unk30 * unk8->unk18;
         }
-        unk3C = unk3C + step;
+        unk3C = step + unk3C;
         fn_8009AA9C();
         if (d < 0.25f) {
             Vec e(0.0f, 0.0f, 0.0f);
@@ -295,7 +298,7 @@ const char* fn_8009B7AC(const char* name)
 {
     // NON-MATCHING: first draft
     std::list<char*>::iterator it;
-    for (it = lbl_803BFE04.begin(); it != lbl_803BFE04.end(); it++) {
+    for (it = lbl_803BFE00.begin(); it != lbl_803BFE00.end(); it++) {
         if (!strcmp(*it, name)) {
             return *it;
         }
@@ -312,7 +315,7 @@ Class_8009B83C::Class_8009B83C(const char* name)
     } else {
         unk0[0] = 0;
     }
-    lbl_803BFE04.push_back(unk0);
+    lbl_803BFE00.push_back(unk0);
 }
 
 Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
@@ -331,8 +334,8 @@ Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
     d.unk28.fn_8018EDFC(d.unk1C, m);
     const char* fx = 0;
     for (int i = 0; i < 30; i++) {
-        if (!strcmp(d.unkC, lbl_802D0F3C[i].unk4)) {
-            fx = lbl_802D0F3C[i].unk54;
+        if (!strcmp(d.unkC, lbl_802D0F3C[i].unk4.unk0)) {
+            fx = lbl_802D0F3C[i].unk54.unk0;
             unkA4 = lbl_802D0F3C[i].unk0;
             break;
         }
@@ -348,7 +351,7 @@ Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
                 Vec v = dir * 7.0f;
                 float x = fn_8019412C(-5.0f, 5.0f);
                 float y = fn_8019412C(-5.0f, 5.0f);
-                v = v + Vec(x, y, 5.0f);
+                v = Vec(x, y, 5.0f) + v;
                 t = new Class_8009D984(this, Vec(d.unk1C), v, a, 1);
             } else {
                 Vec p = ((Class_80149CAC*)lbl_803C020C->playerThing)->fn_8014A2F0();
@@ -357,13 +360,15 @@ Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
             }
         }
         Class_80107BB0_Vec4 cells;
-        if (d.unk18 != -1) {
-            new (cells.unk8++) unsigned short(d.unk18);
+        Struct_800FB90C id;
+        id.unk0 = d.unk18;
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unkAC.fn_800FE2E8(fx, &cells, 0, t, &m, -1);
     }
     unkA8 = d.unk10;
-    fn_8014B7DC(lbl_803C020C->thingsToDelete, this);
+    ((Class_8014AA04*)lbl_803C020C->thingsToDelete)->fn_8014B7DC(this);
 }
 
 int Class_8009B8BC::fn_8014A8A4(const void* p, void* q)
@@ -427,7 +432,7 @@ void Class_8009B8BC::fn_8014A464(const void* e)
     int i;
     for (i = 0; i < 30; i++) {
         if (unkA4 == lbl_802D0F3C[i].unk0) {
-            fx = lbl_802D0F3C[i].unk54;
+            fx = lbl_802D0F3C[i].unk54.unk0;
             fx += "_burst";
             break;
         }
@@ -442,8 +447,8 @@ void Class_8009B8BC::fn_8014A464(const void* e)
     Struct_800FB90C id = fn_8014A850(who);
     {
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unkB8.fn_800FE2E8(fx.c_str(), &cells, 1, 0, &m, -1);
     }
@@ -456,26 +461,15 @@ void Class_8009B8BC::fn_8014A464(const void* e)
 }
 
 Struct_8009DD24::Struct_8009DD24(int kind, const char* name, const char* fx, int type)
+    : unk0(kind), unk4(name), unk54(fx), unk154(type)
 {
-    unk0 = kind;
-    if (name) {
-        fn_80191BC0(unk4, name, 0x50);
-    } else {
-        unk4[0] = 0;
-    }
-    if (fx) {
-        fn_80191BC0(unk54, fx, 0x100);
-    } else {
-        unk54[0] = 0;
-    }
-    unk154 = type;
 }
 
 void fn_8009DD9C()  // puts every kind's name in the list
 {
     // NON-MATCHING: first draft (see the name's constructor)
     for (Struct_8009DD24* k = lbl_802D0F3C; k < lbl_802D0F3C + 30; k++) {
-        new Class_8009B83C(k->unk4);
+        new Class_8009B83C(k->unk4.unk0);
     }
 }
 
@@ -494,7 +488,7 @@ Struct_8009DE14::~Struct_8009DE14()
 
 Class_8009B8BC::~Class_8009B8BC()
 {
-    fn_8014AA04(lbl_803C020C->thingsToDelete, this);
+    ((Class_8014AA04*)lbl_803C020C->thingsToDelete)->fn_8014AA04(this);
 }
 
 void fn_8009DF34(const char* name)  // plays a sound

@@ -1,3 +1,4 @@
+#pragma implementation "unk_800FD99C.h"
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FD99C.cpp"
 // An abstract class whose methods are all small (so they all follow the static initializer). All
 // names are placeholders (see CLAUDE.md).
@@ -13,28 +14,6 @@ ELEM_RESTYPE('rdms', 0x22, 0x20);
 ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
-
-int Class_800FDA70::fn_800FDA70()
-{
-    return 0;
-}
-
-int Class_800FDA70::fn_800FDA78()
-{
-    return 0;
-}
-
-void Class_800FDA70::fn_800FDA80(Class_80133938* r)
-{
-}
-
-void Class_800FDA70::fn_800FDA84(Class_80133938* r)
-{
-}
-
-Class_800FDA70::~Class_800FDA70()
-{
-}
 
 int Class_800FDA70::fn_800FDAD4(const char* name)
 {

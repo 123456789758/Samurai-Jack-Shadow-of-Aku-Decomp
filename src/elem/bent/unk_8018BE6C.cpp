@@ -4,8 +4,6 @@
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80190F58.h"
 
-Class_8018C4F8::~Class_8018C4F8() {}
-
 // Advances the objects that are still on their way up
 class Class_8018C564 : public Class_80191558 {
 public:

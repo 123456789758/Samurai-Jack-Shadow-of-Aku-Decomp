@@ -1,0 +1,326 @@
+{
+ "id": "L022",
+ "doc": "from elem/mud/unk_80129D5C Class_80129D5C::fn_8012A224",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "&&"
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "&&"
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": ">"
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "do"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": "while"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk18"
+  },
+  {
+   "t": ">"
+  },
+  {
+   "t": "unk200"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "now"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "while"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "&&"
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_8012A388_inline"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk1C"
+  },
+  {
+   "t": "<"
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "unk1E8"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "--"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "block",
+  "2": "expr",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr",
+  "6": "expr"
+ },
+ "template": "if (\u00002\u0000 && \u00005\u0000.fn_8012A388_inline2() &&\n        \u00005\u0000.fn_8012A388_inline3().unk18 - \u00005\u0000.fn_8012A388_inline5().unk18 > \u00006\u0000) {\n        do \u00001\u0000 while (\u00005\u0000.fn_8012A388_inline3().unk18 - \u00005\u0000.fn_8012A388_inline5().unk18 > \u00006\u0000);\n    }\n    if (\u00003\u0000) {\n        float now = \u00000\u0000;\n        float oldest = \u00004\u0000;\n        while (\u00005\u0000.fn_8012A388_inline2() && \u00005\u0000.fn_8012A388_inline3().unk1C < oldest) {\n            \u00005\u0000.fn_8012A388_inline4();\n        }\n    }",
+ "safe": false,
+ "created": "2026-11-25 18:47",
+ "before": "if (unk200 > 0.0f && unk1E8.unk8 &&\n        unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk18 - unk1E8.fn_8012A388_inline(0).unk18 > unk200) {\n        do {\n            unk1E8.unk8--;\n        } while (unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk18 - unk1E8.fn_8012A388_inline(0).unk18 > unk200);\n    }\n    if (unk204 > 0.0f) {\n        float now = (float)(fn_80191558_inline5()->unk0 - unk23C) * (float)(fn_80191558_inline5()->unk18);\n        while (unk1E8.unk8 && unk1E8.fn_8012A388_inline(unk1E8.unk8 - 1).unk1C < now - unk204) {\n            unk1E8.unk8--;\n        }\n    }",
+ "after": "if (unk200 > 0.0f && unk1E8.fn_8012A388_inline2() &&\n        unk1E8.fn_8012A388_inline3().unk18 - unk1E8.fn_8012A388_inline5().unk18 > unk200) {\n        do {\n            unk1E8.unk8--;\n        } while (unk1E8.fn_8012A388_inline3().unk18 - unk1E8.fn_8012A388_inline5().unk18 > unk200);\n    }\n    if (unk204 > 0.0f) {\n        float now = (float)(fn_80191558_inline5()->unk0 - unk23C) * (float)(fn_80191558_inline5()->unk18);\n        float oldest = now - unk204;\n        while (unk1E8.fn_8012A388_inline2() && unk1E8.fn_8012A388_inline3().unk1C < oldest) {\n            unk1E8.fn_8012A388_inline4();\n        }\n    }"
+}

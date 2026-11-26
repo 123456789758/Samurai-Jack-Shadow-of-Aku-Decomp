@@ -18,13 +18,13 @@ static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i
         int first = 0;
         int second = 0;
         switch (n->unk1C | n->fn_8018079C(p)) {
-        case 2:
-        case 6:
-            i = n->unk1A;
-            continue;
         case 3:
             i = n->unk1A;
             fn_80174594(t, p, n->unk18, out);
+            continue;
+        case 2:
+        case 6:
+            i = n->unk1A;
             continue;
         case 1:
         case 9:
@@ -154,17 +154,25 @@ unsigned long fn_80174C70(const Struct_80174594* t, const Class_8017E668& b, Cla
     return out.unkC;
 }
 
+// Sets a box's corners
+static inline void fn_80174D4C_inline(Class_80039DD0& b, const Vec& lo, const Vec& hi)
+{
+    b.unk0 = lo;
+    b.unkC = hi;
+}
+
 void fn_80174D4C(const Struct_80174594* t, Class_80039DD0& out)
 {
     // NON-MATCHING: first draft
-    if (!t->unk0) {
+    if (t->unk0) {
+        const Struct_80174594_Node& n = t->unk8[0];
+        fn_80174D4C_inline(out, Vec((n.unk6[0] < n.unk0[0] ? n.unk6[0] : n.unk0[0]), (n.unk6[1] < n.unk0[1] ? n.unk6[1] : n.unk0[1]),
+                                 (n.unk6[2] < n.unk0[2] ? n.unk6[2] : n.unk0[2])),
+                           Vec((n.unkC[0] < n.unk12[0] ? n.unk12[0] : n.unkC[0]), (n.unkC[1] < n.unk12[1] ? n.unk12[1] : n.unkC[1]),
+                                 (n.unkC[2] < n.unk12[2] ? n.unk12[2] : n.unkC[2])));
+    } else {
         out.fn_80039DD0();
-        return;
     }
-    const Struct_80174594_Node& n = t->unk8[0];
-    out = Class_80039DD0(Vec(std::min(n.unk0[0], n.unk6[0]), std::min(n.unk0[1], n.unk6[1]), std::min(n.unk0[2], n.unk6[2])),
-                         Vec(std::max(n.unkC[0], n.unk12[0]), std::max(n.unkC[1], n.unk12[1]),
-                             std::max(n.unkC[2], n.unk12[2])));
 }
 
 static void fn_80174F2C(const Struct_80174594* t, const Class_8017FBE4& b, const Struct_80174594_Node* n,

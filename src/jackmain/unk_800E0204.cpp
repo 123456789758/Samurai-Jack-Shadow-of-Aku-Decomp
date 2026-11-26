@@ -26,7 +26,6 @@ void fn_801691D8(const Vec4& color, int a);
 void fn_80169674();
 extern Vec4 lbl_80389164;  // the background color
 void fn_8014B978();
-void fn_8014BA38(unsigned long align, const float* pos);
 void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
@@ -70,10 +69,7 @@ void Class_800E0204::fn_800E0410()
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
-    float pos[2];
-    pos[0] = 1.0f;
-    pos[1] = 1.0f;
-    fn_8014BA38(0, pos);
+    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     fn_800E7750();
     if (unkC) {
         unk28 = (float)unk20 / ((float)unk24 * 0.5f);

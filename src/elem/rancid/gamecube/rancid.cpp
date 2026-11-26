@@ -93,7 +93,7 @@ union Union_CC008000 {
 
 #define GX_FIFO (*(volatile Union_CC008000*)0xCC008000)
 
-int fn_801967E8(const char* expr, const char* msg, const char* file, int line);  // a failed assert
+extern "C" int fn_801967E8(const char* expr, const char* msg, const char* file, int line);  // a failed assert
 void* fn_8018BA84(unsigned long align, unsigned long size, const char* file, int line);  // aligned alloc
 void fn_8018BAD8(void* p);  // aligned free
 extern "C" int fn_8013C274(int x, int align);  // rounds up
@@ -242,10 +242,10 @@ static inline void* fn_80169464_inline(int size)  // takes scratch memory
     if (size > lbl_803C0358 && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
         OSPanic(__FILE__, 0x5C8, "");
     }
-    if (lbl_803C0358 - lbl_803C0354 < size) {
+    if (size > lbl_803C0358 - lbl_803C0354) {
         GXSetDrawSync(lbl_803BF2B2);
         GXFlush();
-        while (1 < (lbl_803BF2B2 - GXReadDrawSync())) {
+        while ((lbl_803BF2B2 - GXReadDrawSync()) > 1) {
         }
         lbl_803BF2B2++;
         lbl_803C0354 = 0;
@@ -460,8 +460,8 @@ int fn_8016569C(int clear)
         lbl_8037F474 = lbl_8037F484;
         lbl_803BF28C = 3;
     } else {
-        clear = 0;
         lbl_803BF28C = 0;
+        clear = 0;
     }
     GXCopyDisp(lbl_8037F468[lbl_803C0344], clear);
     GXDrawDone();
@@ -533,7 +533,9 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
             lbl_803BF27C = fn_80169464_inline((((n + 1) * 8 & ~0xF) + 0x1F) & ~0x1F);
             fn_80168BD0(n, v, 0);
         }
-        if (!direct) {
+        if (direct) {
+            fn_80165AD8_inline(lbl_8023E7A8);
+        } else {
             fn_80165AD8_inline(lbl_8023E748);
             GXSetArray(9, v, 0x2C);
             GXSetArray(10, (const char*)v + 0xC, 0x2C);
@@ -544,15 +546,15 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
             } else {
                 GXSetArray(14, (const char*)v + 0x24, 0x2C);
             }
-        } else {
-            fn_80165AD8_inline(lbl_8023E7A8);
         }
         fn_801659E8_inline(lbl_8023E960, 9, 1, 4, 0);
         fn_801659E8_inline(lbl_8023E960, 10, 0, 4, 0);
         fn_801659E8_inline(lbl_8023E960, 13, 1, 4, 0);
         fn_801659E8_inline(lbl_8023E960, 14, 1, 4, 0);
     } else if (kind != 1 && kind == 2) {
-        if (!direct) {
+        if (direct) {
+            fn_80165AD8_inline(lbl_8023E800);
+        } else {
             fn_80165AD8_inline(lbl_8023E7D8);
             GXSetArray(9, v, 0x30);
             GXSetArray(10, (const char*)v + 0x10, 0x30);
@@ -562,8 +564,6 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
             } else {
                 GXSetArray(14, lbl_803BF27C, 8);
             }
-        } else {
-            fn_80165AD8_inline(lbl_8023E800);
         }
     }
 }
@@ -622,10 +622,10 @@ void fn_80165E7C(int a, int b, Struct_80165E7C* m, const void* list, const void*
         }
         fn_801659E8_inline(lbl_8023E960, 10, 0, 1, 6);
         fn_801659E8_inline(lbl_8023E960, 13, 1, *(const int*)t0, t0[5]);
-        if (lbl_803BF270 == 0) {
-            fn_801659E8_inline(lbl_8023E960, 14, 1, *(const int*)t1, t1[5]);
-        } else {
+        if (lbl_803BF270 != 0) {
             fn_801659E8_inline(lbl_8023E960, 14, 1, 4, 0);
+        } else {
+            fn_801659E8_inline(lbl_8023E960, 14, 1, *(const int*)t1, t1[5]);
         }
     } else if (lbl_803BF270 == 3) {
         GXSetArray(11, lbl_803BF280, 4);
@@ -872,7 +872,7 @@ void fn_80166870(const Struct_80166870* skin)
     int size = (nv * 0xC + 0x1F) & ~0x1F;
     char* buf;
     if (!(!lbl_803BF270)) {
-        int all = size + ((nv * 8 + 0x1F) & ~0x1F);
+        int all = size + ((0x1F + (nv * 8)) & ~0x1F);
         buf = (char*)fn_80169464_inline(all);
         lbl_803BF27C = buf + size;
     } else {
@@ -881,7 +881,8 @@ void fn_80166870(const Struct_80166870* skin)
     const char* pos = fn_80166870_inline(&skin->unk1C);
     unsigned int i;
     const Struct_80166870_G1* g1 = (const Struct_80166870_G1*)fn_80166870_inline(&skin->unk4);
-    for (i = 0; i < lbl_803886A4.unk0; i++) {
+    int num = lbl_803886A4.unk0;
+    for (i = 0; i < num; i++) {
         Struct_8037F554* d = &lbl_8037F554[i];
         const char* p = fn_80166870_inline(&g1[i].unk8);
         d->unk30 = p;
@@ -1057,75 +1058,143 @@ void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
     DCFlushRangeNoSync(lbl_803BF27C, size);
 }
 
-// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp)
-extern Vec4 lbl_8037F4B4;     // the environment map's scale; the fresnel term's
-extern Vec4 lbl_8037F4C4;     // the refraction's scale; the waves' height and frequency
-extern Vec4 lbl_8037F4D4;     // the environment map's offset
-extern Vec4 lbl_8037F4E4;     // the waves' direction and phase
-extern Vec4 lbl_8037F4F4[2];  // the screen's scale; the refraction's offset
-extern Vec4 lbl_8037F514[2];  // the screen's offset
-extern Vec4 lbl_8037F544;     // the color at full depth
+// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp): the first matrix's
+// rows are the environment map's scale (and the fresnel term in z), the refraction's scale (and the
+// waves' height and frequency), the environment map's offset, and the waves' direction and phase;
+// the second's are the screen's scale (and the refraction's offset in z) and, in row 2, its offset
+extern Mat lbl_8037F4B4;
+extern Mat lbl_8037F4F4;
+extern Vec4 lbl_8037F544;  // the color at full depth
+
+void fn_80195D10(const Mat& m, const Vec& p, Vec4& out);  // transforms a point (with w)
+
+// A 2D vector (texture coordinates). The original copies it as words: a user-written copy
+// constructor makes it BLKmode.
+class Class_80167B30_Vec2 {
+public:
+    Class_80167B30_Vec2() {}
+    Class_80167B30_Vec2(float x, float y)
+    {
+        unk0 = x;
+        unk4 = y;
+    }
+    Class_80167B30_Vec2(const Class_80167B30_Vec2& o)
+    {
+        unk0 = o.unk0;
+        unk4 = o.unk4;
+    }
+    Class_80167B30_Vec2 operator*(float s) const { return Class_80167B30_Vec2(unk0 * s, s * unk4); }
+    Class_80167B30_Vec2 operator*(const Class_80167B30_Vec2& o) const
+    {
+        return Class_80167B30_Vec2(unk0 * o.unk0, unk4 * o.unk4);
+    }
+    Class_80167B30_Vec2 operator+(const Class_80167B30_Vec2& o) const
+    {
+        return Class_80167B30_Vec2(unk0 + o.unk0, unk4 + o.unk4);
+    }
+    Class_80167B30_Vec2& operator*=(float s)
+    {
+        unk0 *= s;
+        unk4 *= s;
+        return *this;
+    }
+
+    float unk0;
+    float unk4;
+};
+
+typedef Class_80167B30_Vec2 Vec2;
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, b.unk8 + a.unk8);
+}
+
+static inline Vec4 operator-(const Vec4& a, const Vec4& b)
+{
+    return Vec4(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8, a.unkC - b.unkC);
+}
+
+static inline Mat operator*(const Mat& a, const Mat& b)
+{
+    Mat r;
+    PSMTX44Concat(a.unk0, b.unk0, r.unk0);
+    return r;
+}
+
+static inline float fn_80167B30_inline3(const Vec& a, const Vec& b)  // dot
+{
+    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + b.unk8 * a.unk8;
+}
+
+static inline float fn_80167B30_inline4(float a, float b)  // the smaller
+{
+    if (a <= b) {
+        return a;
+    }
+    return b;
+}
 
 static inline unsigned long fn_80167B30_inline(float c)  // a color component as a byte
 {
     int i = (int)floor(c * 256.0f);
-    if (i < 1) {
-        return 0;
+    if (i > 0) {
+        int r = 0xFF;
+        if (i < r) {
+            r = i;
+        }
+        return r;
     }
-    if (i < 0xFF) {
-        return i;
-    }
-    return 0xFF;
+    return 0;
 }
 
 // One vertex: the refraction's and the environment map's texture coordinates and the color
-static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const Mat& cam, const Vec4& white,
-                                       const Vec4& delta, const Vec& p, float a, int i)
+static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const Vec& right, const Vec& up,
+                                       const Vec& eye, const Vec4& white, const Vec4& delta, const Vec& p,
+                                       float a, Vec2* t0, Vec2* t1, unsigned long* cl, int i)
 {
     Vec w;
-    fn_80195C18(model.unk0, p, w);
+    fn_80195C18(model, p, w);
     Vec4 c;
-    fn_80195D10((float(*)[4])mvp.unk0, (const float(*)[4]) & p, &c);
-    float iw = 1.0f / c.unkC;
-    float k = cosf(((w.unk4 * lbl_8037F4E4.unk4) + (w.unk0 * lbl_8037F4E4.unk0) + lbl_8037F4E4.unk8) * lbl_8037F4C4.unk8);
-    Vec n(k * lbl_8037F4E4.unk0 * lbl_8037F4C4.unk4 * a, lbl_8037F4E4.unk4 * k * lbl_8037F4C4.unk4 * a, 1.0f);
-    float s = fn_80194800_inline(n.unk0 * n.unk0 + n.unk4 * n.unk4 + 1.0f);
+    fn_80195D10(mvp, p, c);
+    c.unkC = 1.0f / c.unkC;
+    const Vec2& dir = *(const Vec2*)lbl_8037F4B4.unk0[3];
+    float k = cosf((w.unk0 * dir.unk0 + w.unk4 * dir.unk4 + lbl_8037F4B4.unk0[3][2]) * lbl_8037F4B4.unk0[1][2]);
+    Vec n;
+    Vec2& g = (Vec2&)n;  // the slope
+    g = dir * k;
+    g *= lbl_8037F4B4.unk0[1][1];
+    g *= a;
+    float s = fn_80194800_inline(g.unk0 * g.unk0 + g.unk4 * g.unk4 + 1.0f);
+    g *= s;
     n.unk8 = s;
-    n.unk0 *= s;
-    n.unk4 *= s;
-    Vec d(w.unk0 - cam.unk0[3][0], w.unk4 - cam.unk0[3][1], w.unk8 - cam.unk0[3][2]);
-    float l = d.unk8 * d.unk8 + d.unk0 * d.unk0 + d.unk4 * d.unk4;
+    Vec d = w - eye;
+    float l = d.fn_80194800_inline2();
     if (l != 0.0f) {
-        float q = fn_80194800_inline(l);
-        d.unk8 = d.unk8 * q;
-        d.unk0 = d.unk0 * q;
-        d.unk4 *= q;
+        d *= fn_80194800_inline(l);
     }
-    float dot = d.unk8 * n.unk8 + d.unk0 * n.unk0 + d.unk4 * n.unk4;
-    float dot2 = dot + dot;
-    Vec r(-(n.unk0 * dot2 - d.unk0), -(n.unk4 * dot2 - d.unk4), -(n.unk8 * dot2 - d.unk8));
-    float ey = cam.unk0[1][2] * r.unk8 + cam.unk0[1][0] * r.unk0 + cam.unk0[1][1] * r.unk4;
-    float ex = cam.unk0[0][2] * r.unk8 + cam.unk0[0][0] * r.unk0 + cam.unk0[0][1] * r.unk4;
-    float f = -(fabsf(dot) * lbl_8037F4B4.unk8 + -1.0f);
-    f = f * f;
-    float* t0 = (float*)lbl_803BF278 + i * 2;
-    float* t1 = (float*)lbl_803BF27C + i * 2;
-    Vec col(delta.unk0 * a + white.unk0, delta.unk4 * a + white.unk4, delta.unk8 * a + white.unk8);
-    float ry = (ey + lbl_8037F4F4[0].unk8) * lbl_8037F4C4.unk4 * iw;
-    float rx = ex * lbl_8037F4C4.unk0 * iw;
-    float sx = (c.unk0 * iw + lbl_8037F514[0].unk0) * lbl_8037F4F4[0].unk0;
-    float sy = (c.unk4 * iw + lbl_8037F514[0].unk4) * lbl_8037F4F4[0].unk4;
-    float u = sx + rx;
-    float v = sy + ry;
-    if (0.93359375f < v) {
-        v = 0.93359375f;
-    }
-    t0[0] = u;
-    t0[1] = v;
-    t1[0] = ex * lbl_8037F4B4.unk0 + lbl_8037F4D4.unk0;
-    t1[1] = ey * lbl_8037F4B4.unk4 + lbl_8037F4D4.unk4;
-    ((unsigned long*)lbl_803BF280)[i] = fn_80167B30_inline(col.unk0) << 24 | fn_80167B30_inline(col.unk4) << 16 |
-                                        fn_80167B30_inline(col.unk8) << 8 | fn_80167B30_inline(f);
+    float dot = fn_80167B30_inline3(d, n);
+    Vec r = -(n * (2.0f * dot) - d);
+    Vec2 e(fn_80167B30_inline3(right, r), fn_80167B30_inline3(up, r));
+    Vec4 col;
+    float f = -(fabsf(dot) * lbl_8037F4B4.unk0[0][2] - 1.0f);
+    col.unkC = f * f;
+    Vec2 env = e * *(const Vec2*)lbl_8037F4B4.unk0[0] + *(const Vec2*)lbl_8037F4B4.unk0[2];
+    (Vec&)col = (const Vec&)delta * a + (const Vec&)white;
+    e.unk4 += lbl_8037F4F4.unk0[0][2];
+    Vec2 refr = e * *(const Vec2*)lbl_8037F4B4.unk0[1] * c.unkC;
+    e = (const Vec2&)c * c.unkC + *(const Vec2*)lbl_8037F4F4.unk0[2];
+    e = e * *(const Vec2*)lbl_8037F4F4.unk0[0] + refr;
+    e.unk4 = fn_80167B30_inline4(e.unk4, 0.93359375f);
+    t0[i] = e;
+    t1[i] = env;
+    cl[i] = fn_80167B30_inline(col.unk0) << 24 | fn_80167B30_inline(col.unk4) << 16 |
+            fn_80167B30_inline(col.unk8) << 8 | fn_80167B30_inline(col.unkC);
 }
 
 // Environment mapping on the CPU for a list of vertices with 16-bit (format 1) or float (0) positions
@@ -1144,31 +1213,37 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
     const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->unk8);
     Mat cam;
     ((const Quat*)lbl_8037F0A0)->fn_8018EDFC(lbl_8037F094, cam);
+    Vec2* t0 = (Vec2*)lbl_803BF278;
+    Vec2* t1 = (Vec2*)lbl_803BF27C;
+    unsigned long* cl = (unsigned long*)lbl_803BF280;
+    Vec right = *(const Vec*)cam.unk0[0];
+    Vec up = *(const Vec*)cam.unk0[1];
+    Vec eye = *(const Vec*)cam.unk0[3];
     Mat model = *(const Mat*)lbl_8037F130;
-    char tmp[0x10];
-    fn_80195D10(model.unk0, lbl_8037F3B0, tmp);
-    Mat mv;
-    Mat r;
-    PSMTX44Concat(model.unk0, lbl_8037F0F0, r.unk0);
-    mv = r;
-    PSMTX44Concat(mv.unk0, lbl_8037F0B0, r.unk0);
-    Mat mvp = r;
+    fn_80195D10(model, *(const Vec*)lbl_8037F3B0, *(Vec4*)model.unk0[3]);
+    Mat mvp = model * *(const Mat*)lbl_8037F0F0 * *(const Mat*)lbl_8037F0B0;
     Vec4 white(1.0f, 1.0f, 1.0f, 1.0f);
-    Vec4 delta(lbl_8037F544.unk0 - white.unk0, lbl_8037F544.unk4 - white.unk4, lbl_8037F544.unk8 - white.unk8,
-               lbl_8037F544.unkC - white.unkC);
-    if (fmt != 1) {
-        if (fmt == 0) {
-        for (int i = 0; i < n; i++, e += 5) {
-            fn_80167B30_inline2(model, mvp, cam, white, delta, *(const Vec*)(pos + e[0] * 0xC), (float)(cols[e[2] * 4 + 3] / 255.0f), i);
+    Vec4 delta;
+    delta = lbl_8037F544 - white;
+    int i;
+    switch (fmt) {
+    case 0:
+        for (i = 0; i < n; i++, e += 5) {
+            const Vec& p = *(const Vec*)(pos + e[0] * 0xC);
+            float a = cols[e[2] * 4 + 3] / 255.0f;
+            fn_80167B30_inline2(model, mvp, right, up, eye, white, delta, p, a, t0, t1, cl, i);
         }
-    }
-    } else {
-        for (int i = 0; i < n; i++, e += 5) {
+        break;
+    case 1:
+        for (i = 0; i < n; i++, e += 5) {
             const short* s = (const short*)(pos + e[0] * 6);
             Vec p(s[0] * (1.0f / 1024.0f), s[1] * (1.0f / 1024.0f), s[2] * (1.0f / 1024.0f));
             float a = cols[e[2] * 4 + 3] / 255.0f;
-            fn_80167B30_inline2(model, mvp, cam, white, delta, p, a, i);
+            fn_80167B30_inline2(model, mvp, right, up, eye, white, delta, p, a, t0, t1, cl, i);
         }
+        break;
+    case 2:
+        break;
     }
     DCFlushRangeNoSync(lbl_803BF278, size);
 }
@@ -1393,7 +1468,7 @@ void fn_80169628(Struct_80166F34* t)
     delete t;
 }
 
-void fn_80169670()
+void fn_80169670(const char* name)  // saves a screenshot (compiled out)
 {
 }
 

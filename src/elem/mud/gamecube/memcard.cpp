@@ -109,9 +109,6 @@ enum Slot { SLOT_A, SLOT_B };
 
 // A file name
 struct Struct_8014CA14_Name {
-    Struct_8014CA14_Name() { unk0[0] = 0; }
-    Struct_8014CA14_Name(const char* s) { fn_8014CA14_inline(s); }
-    Struct_8014CA14_Name(const Struct_8014CA14_Name& o) { fn_8014CA14_inline(o.unk0); }
     void fn_8014CA14_inline(const char* s)
     {
         if (s) {
@@ -120,6 +117,9 @@ struct Struct_8014CA14_Name {
             unk0[0] = 0;
         }
     }
+    Struct_8014CA14_Name() { unk0[0] = 0; }
+    Struct_8014CA14_Name(const char* s) { fn_8014CA14_inline(s); }
+    Struct_8014CA14_Name(const Struct_8014CA14_Name& o) { fn_8014CA14_inline(o.unk0); }
 
     char unk0[0x20];
 };
@@ -181,8 +181,7 @@ struct Struct_8014D6AC_Header {
     unsigned long unk4;  // where it is
     unsigned long unk8;  // the size of the second data
     unsigned long unkC;  // where it is
-    Struct_8014CA14_Name unk10;
-    Struct_8014CA14_Name unk30;
+    Struct_8014CA14_Name unk10[2];
 };
 
 // What reading a save's header gives
@@ -195,13 +194,13 @@ struct Struct_8014CF40 {
 
 // Writes a file through a buffer
 struct Struct_8014F164 {
-    inline Struct_8014F164(CARDFileInfo* f, char* buf, unsigned long size);
-    inline long fn_8014F1BC() const;
-    inline void fn_8014F1D4(long align);
-    inline void fn_8014F27C(const void* p, unsigned long n);
-    inline void fn_8014F30C();
-    inline void fn_8014F330(unsigned char* digest);
-    inline void fn_8014F354();  // flushes
+    Struct_8014F164(CARDFileInfo* f, char* buf, unsigned long size);
+    long fn_8014F1BC() const;
+    void fn_8014F1D4(long align);
+    void fn_8014F27C(const void* p, unsigned long n);
+    void fn_8014F30C();
+    void fn_8014F330(unsigned char* digest);
+    void fn_8014F354();  // flushes
 
     CARDFileInfo* unk0;
     char* unk4;  // buffer
@@ -214,10 +213,10 @@ struct Struct_8014F164 {
 
 // Reads a file through a buffer
 struct Struct_8014F3F8 {
-    inline Struct_8014F3F8(CARDFileInfo* f, unsigned long size, char* buf, unsigned long bufSize);
+    Struct_8014F3F8(CARDFileInfo* f, unsigned long size, char* buf, unsigned long bufSize);
     void fn_8014DD54(void* p, unsigned long n);
-    inline void fn_8014F454(long offset);
-    inline void fn_8014F488(unsigned char* digest);
+    void fn_8014F454(long offset);
+    void fn_8014F488(unsigned char* digest);
 
     CARDFileInfo* unk0;
     unsigned long unk4;  // file size
@@ -350,7 +349,11 @@ int Class_8014C808::fn_v01()
             *unk8 = 2;
             return 11;
         case 0:
-            *unk8 = sector == 0x2000 ? 3 : 2;
+            if (sector == 0x2000) {
+                *unk8 = 3;
+            } else {
+                *unk8 = 2;
+            }
             return 11;
         case -1:
             OSSetAlarm(&lbl_8036CED0, (((Struct_800000F8*)0x80000000)->unkF8 / 4000) * 16, fn_8014EE58);
@@ -418,31 +421,40 @@ int Class_8014CA14::fn_v03()
     // NON-MATCHING: first draft
     for (int i = 0; i < 127; i++) {
         CARDStat st;
-        long r = CARDGetStatus(slot, i, &st);
-        if (r == -4 || r == -10) {
-            continue;
-        }
-        if (r != 0) {
+        switch (CARDGetStatus(slot, i, &st)) {
+        case 0:
+            if (fn_8014F09C(st.fileName, unk8.unk0)) {
+                unk28->push_back(Struct_8014CA14_Name(st.fileName));
+            }
+            break;
+        case -4:
+        case -10:
+            break;
+        default:
             return 12;
-        }
-        if (fn_8014F09C(st.fileName, unk8.unk0)) {
-            unk28->push_back(Struct_8014CA14_Name(st.fileName));
         }
     }
     return 11;
 }
 
 // A file name: the prefix and characters from an MD5 of n and the time
-void fn_8014CCFC(const char* prefix, int n, char* out)
+// The MD5 of n and the time
+static inline void fn_8014CCFC_inline(int n, unsigned char* d)
 {
-    // NON-MATCHING: first draft
     Struct_8018AC40 c;
-    unsigned char d[16];
     fn_8018B9A4(&c);
     fn_8018AC40(&c, &n, 4);
     long long t = OSGetTime();
     fn_8018AC40(&c, &t, 8);
     fn_8018AE10(&c, d);
+}
+
+void fn_8014CCFC(const char* prefix, int n, char* out)
+{
+    // NON-MATCHING: the code matches, but the original isn't inlinable (it is called, not inlined,
+    // in Class_8014CE30::fn_v03); ours is 72 insns, under the limit of 88
+    unsigned char d[16];
+    fn_8014CCFC_inline(n, d);
     if (prefix) {
         fn_80191BC0(out, prefix, 0x20);
     } else {
@@ -454,13 +466,12 @@ void fn_8014CCFC(const char* prefix, int n, char* out)
         k = 0x10;
     }
     for (int i = 0; i < k; i++) {
-        unsigned v = d[i] % 92;
-        char ch = v + 0x20;
-        if (v == 10) {
+        int ch = d[i] % 92 + 0x20;
+        if (ch == '*') {
             ch = '~';
-        } else if (v + 0x20 == '/') {
+        } else if (ch == '/') {
             ch = '}';
-        } else if (v + 0x20 == '?') {
+        } else if (ch == '?') {
             ch = '|';
         }
         out[len + i] = ch;
@@ -519,8 +530,8 @@ int Class_8014CF40::fn_v03()
     const Struct_8014D6AC_Header* h = (const Struct_8014D6AC_Header*)lbl_80376F00;
     unk28->unk0 = h->unk0;
     unk28->unk4 = h->unk8;
-    unk28->unk8 = h->unk10;
-    unk28->unk28 = h->unk30;
+    unk28->unk8 = h->unk10[0];
+    unk28->unk28 = h->unk10[1];
     r = CARDClose(&f);
     if (r == -3) {
         return 1;
@@ -534,7 +545,10 @@ int Class_8014CF40::fn_v03()
 // Whether a texture can be a banner or an icon of that size
 static inline int fn_8014D0E8_inline(const Struct_8014D0E8_Tex* t, unsigned long size)
 {
-    return t && 3 == t->unk8 && *((const char*)t + t->unk10 + 0x16) == 1 && t->unkC == size;
+    if (t && 3 == t->unk8 && *((const char*)t + t->unk10 + 0x16) == 1 && t->unkC == size) {
+        return 1;
+    }
+    return 0;
 }
 
 // The size of a save's file, and where its data go
@@ -561,6 +575,82 @@ static unsigned long fn_8014D0E8(const Struct_8014F978* d, unsigned long* off1, 
         *off2 = n;
     }
     return fn_8013C274(d->unk4C + n + 0x10, 0x2000);
+}
+
+Struct_8014F164::Struct_8014F164(CARDFileInfo* f, char* buf, unsigned long size) : unk0(f), unk4(buf), unk8(unk4 + size), unkC(unk4), unk10(0)
+{
+    fn_8018B9A4(&unk14);
+    unk6C = 11;
+}
+
+long Struct_8014F164::fn_8014F1BC() const
+{
+    return unkC + unk10 - unk4;
+}
+
+void Struct_8014F164::fn_8014F1D4(long align)
+{
+    if (align >= unk8 - unk4) {
+        fn_8014F354();
+        unk10 = (unk10 + align - 1) & -align;
+    } else {
+        long n = unkC - unk4;
+        long m = (n + align - 1) & -align;
+        for (; n < m; n++) {
+            *unkC++ = 0;
+        }
+    }
+}
+
+void Struct_8014F164::fn_8014F27C(const void* p, unsigned long n)
+{
+    fn_8018AC40(&unk14, p, n);
+    while (n) {
+        unsigned long avail = unk8 - unkC;
+        if (avail) {
+            unsigned long k = avail;
+            if ((long)k > (long)n) {
+                k = n;
+            }
+            memcpy(unkC, p, k);
+            p = (const char*)p + k;
+            n -= k;
+            unkC += k;
+        } else {
+            fn_8014F354();
+        }
+    }
+}
+
+void Struct_8014F164::fn_8014F30C()
+{
+    fn_8018B9A4(&unk14);
+}
+
+void Struct_8014F164::fn_8014F330(unsigned char* digest)
+{
+    fn_8018AE10(&unk14, digest);
+}
+
+void Struct_8014F164::fn_8014F354()
+{
+    if (unk6C == 11) {
+        switch (CARDWrite(unk0, unk4, unk8 - unk4, unk10)) {
+        case -3:
+            unk6C = 1;
+            break;
+        case -5:
+            unk6C = 2;
+            break;
+        case 0:
+            break;
+        default:
+            unk6C = 12;
+            break;
+        }
+    }
+    unkC = unk4;
+    unk10 += unk8 - unk4;
 }
 
 static inline const void* fn_8014D208_rel1(const int* p)
@@ -591,7 +681,7 @@ static void fn_8014D208(const Struct_8014F944* pic, Struct_8014F164* w, CARDStat
             st->iconSpeed &= m;
         }
     } else {
-        unsigned long frames = t->unk9;
+        long frames = t->unk9;
         if (frames > 8) {
             frames = 8;
         }
@@ -632,22 +722,28 @@ int Class_8014D6AC::fn_v03()
     unsigned long size = fn_8014D0E8(&unk28, &off1, &off2);
     CARDFileInfo f;
     long r = CARDOpen(slot, unk8.unk0, &f);
-    if (r == -3) {
+    switch (r) {
+    case -3:
         return 1;
-    }
-    if (r == -4) {
+    case -4:
         r = CARDCreate(slot, unk8.unk0, size, &f);
-        if (r == -5) {
+        switch (r) {
+        case -5:
             return 2;
-        }
-        if (r == -3) {
+        case -3:
             return 1;
-        }
-        if (r == -9 || r == -8) {
+        case -9:
+        case -8:
             return 6;
+        case 0:
+            break;
+        default:
+            return 12;
         }
-    }
-    if (r != 0) {
+        break;
+    case 0:
+        break;
+    default:
         return 12;
     }
     CARDStat st;
@@ -664,14 +760,14 @@ int Class_8014D6AC::fn_v03()
         CARDClose(&f);
         return 6;
     }
-    Struct_8014D6AC_Header h;
     Struct_8014F164 w(&f, lbl_80376F00, sizeof(lbl_80376F00));
+    Struct_8014D6AC_Header h;
     h.unk0 = unk28.unk44;
     h.unk8 = unk28.unk4C;
     h.unk4 = off1;
     h.unkC = off2;
-    h.unk10 = unk28.unk0;
-    h.unk30 = unk28.unk20;
+    h.unk10[0] = unk28.unk0;
+    h.unk10[1] = unk28.unk20;
     w.fn_8014F27C(&h, sizeof(h));
     fn_8014D208(&unk28.unk50, &w, &st);
     w.fn_8014F1D4(0x200);
@@ -716,40 +812,65 @@ int Class_8014D6AC::fn_v03()
     return w.unk6C;
 }
 
+Struct_8014F3F8::Struct_8014F3F8(CARDFileInfo* f, unsigned long size, char* buf, unsigned long bufSize) : unk0(f), unk4(size), unk8(buf), unkC(unk8 + bufSize), unk10(unkC), unk14(0)
+{
+    fn_8018B9A4(&unk18);
+    unk70 = 11;
+}
+
+void Struct_8014F3F8::fn_8014F454(long offset)
+{
+    unk14 = offset;
+    unk10 = unkC;
+    fn_8018B9A4(&unk18);
+}
+
+void Struct_8014F3F8::fn_8014F488(unsigned char* digest)
+{
+    fn_8018AE10(&unk18, digest);
+}
+
 void Struct_8014F3F8::fn_8014DD54(void* p, unsigned long n)
 {
-    // NON-MATCHING: first draft
+    // The copy of p is the one insn that keeps this out of line (91 insns, the limit is 88 after
+    // the three parameter copies): the original isn't inlinable
+    void* dst = p;
     while (n) {
-        unsigned long k = unkC - unk10;
-        if (k) {
-            if (((long)k) > ((long)n)) {
+        long avail = unkC - unk10;
+        if (avail) {
+            long k = avail;
+            if (k > (long)n) {
                 k = n;
             }
             fn_8018AC40(&unk18, unk10, k);
-            if (p) {
-                memcpy(p, unk10, k);
-                p = (char*)p + k;
+            if (dst) {
+                memcpy(dst, unk10, k);
+                dst = (char*)dst + k;
             }
             n -= k;
             unk10 += k;
         } else {
             if (unk70 == 11) {
                 long len = unkC - unk8;
-                if ((long)(unk4 - unk14) < len) {
+                if (len > (long)(unk4 - unk14)) {
                     len = unk4 - unk14;
                 }
-                long r = CARDRead(unk0, unk8, len, unk14);
-                if (r != -3) {
-                    if (r != -11) {
-                        if (r != 0) {
-                    unk70 = 12;
+                int e;
+                switch (CARDRead(unk0, unk8, len, unk14)) {
+                case -3:
+                    e = 1;
+                    break;
+                case -11:
+                    e = 6;
+                    break;
+                case 0:
+                    goto done;
+                default:
+                    e = 12;
+                    break;
                 }
-                    } else {
-                    unk70 = 6;
-                }
-                } else {
-                    unk70 = 1;
-                }
+                unk70 = e;
+            done:;
             }
             unk10 = unk8;
             unk14 += unkC - unk8;
@@ -761,8 +882,7 @@ int Class_8014DE78::fn_v03()
 {
     // NON-MATCHING: first draft
     CARDFileInfo f;
-    long r = CARDOpen(slot, unk8.unk0, &f);
-    switch (r) {
+    switch (CARDOpen(slot, unk8.unk0, &f)) {
     case -4:
         return 5;
     case -6:
@@ -775,7 +895,7 @@ int Class_8014DE78::fn_v03()
         return 12;
     }
     CARDStat st;
-    r = CARDGetStatus(slot, f.fileNo, &st);
+    long r = CARDGetStatus(slot, f.fileNo, &st);
     if (r == -3) {
         CARDClose(&f);
         return 1;
@@ -787,22 +907,21 @@ int Class_8014DE78::fn_v03()
     Struct_8014F3F8 rd(&f, st.length, lbl_80376F00, sizeof(lbl_80376F00));
     Struct_8014D6AC_Header h;
     rd.fn_8014DD54(&h, sizeof(h));
-    unsigned long size = unk30 ? h.unk8 : h.unk0;
-    if (unk2C != size) {
+    if (unk2C != (unk30 ? h.unk8 : h.unk0)) {
         CARDClose(&f);
         return 9;
     }
-    rd.fn_8014F454(rd.unk14);
+    rd.fn_8014F454(unk30 ? h.unkC : h.unk4);
     rd.fn_8014DD54(unk28, unk2C);
     unsigned char d[16];
     unsigned char e[16];
     rd.fn_8014F488(d);
     rd.fn_8014DD54(e, sizeof(e));
-    r = CARDClose(&f);
-    if (r == -3) {
+    long c = CARDClose(&f);
+    if (c == -3) {
         return 1;
     }
-    if (r != 0) {
+    if (c != 0) {
         return 12;
     }
     if (rd.unk70 != 11) {
@@ -1010,97 +1129,6 @@ int Class_8014F008::fn_v03()
     return 11;
 }
 
-inline Struct_8014F164::Struct_8014F164(CARDFileInfo* f, char* buf, unsigned long size) : unk10(0), unk0(f), unk8(buf + size), unkC(buf), unk4(buf)
-{
-    
-    fn_8018B9A4(&unk14);
-    unk6C = 11;
-}
-
-inline long Struct_8014F164::fn_8014F1BC() const
-{
-    return unkC + unk10 - unk4;
-}
-
-inline void Struct_8014F164::fn_8014F1D4(long align)
-{
-    if (align >= unk8 - unk4) {
-        fn_8014F354();
-        unk10 = (unk10 + align - 1) & -align;
-    } else {
-        long n = unkC - unk4;
-        long m = (n + align - 1) & -align;
-        for (; n < m; n++) {
-            *unkC++ = 0;
-        }
-    }
-}
-
-inline void Struct_8014F164::fn_8014F27C(const void* p, unsigned long n)
-{
-    // NON-MATCHING: first draft
-    fn_8018AC40(&unk14, p, n);
-    while (n) {
-        unsigned long k = unk8 - unkC;
-        if (k) {
-            if ((long)k > (long)n) {
-                k = n;
-            }
-            memcpy(unkC, p, k);
-            p = (const char*)p + k;
-            n -= k;
-            unkC += k;
-        } else {
-            fn_8014F354();
-        }
-    }
-}
-
-inline void Struct_8014F164::fn_8014F30C()
-{
-    fn_8018B9A4(&unk14);
-}
-
-inline void Struct_8014F164::fn_8014F330(unsigned char* digest)
-{
-    fn_8018AE10(&unk14, digest);
-}
-
-inline void Struct_8014F164::fn_8014F354()
-{
-    // NON-MATCHING: first draft
-    if (unk6C == 11) {
-        long r = CARDWrite(unk0, unk4, unk8 - unk4, unk10);
-        if (r == -3) {
-            unk6C = 1;
-        } else if (r == -5) {
-            unk6C = 2;
-        } else if (r != 0) {
-            unk6C = 12;
-        }
-    }
-    unkC = unk4;
-    unk10 += unk8 - unk4;
-}
-
-inline Struct_8014F3F8::Struct_8014F3F8(CARDFileInfo* f, unsigned long size, char* buf, unsigned long bufSize) : unk14(0), unk0(f), unk4(size), unk10(buf + bufSize), unk8(buf), unkC(buf + bufSize)
-{
-    
-    fn_8018B9A4(&unk18);
-    unk70 = 11;
-}
-
-inline void Struct_8014F3F8::fn_8014F454(long offset)
-{
-    unk14 = offset;
-    unk10 = unkC;
-    fn_8018B9A4(&unk18);
-}
-
-inline void Struct_8014F3F8::fn_8014F488(unsigned char* digest)
-{
-    fn_8018AE10(&unk18, digest);
-}
 
 int Class_8014F4AC::fn_v03()
 {

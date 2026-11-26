@@ -44,18 +44,22 @@ struct Struct_8016D1B0 : Struct_80188E88 {
     Struct_8016D1B0_Surface unk20;
 };
 
+// A table whose elements follow its offset (self-relative)
+template <class T>
+struct Struct_8016CF20_Table {
+    int unk0;  // count
+    int unk4;  // the elements, from here
+    const T* fn_8016CF20_Table_inline() const { return (const T*)((const char*)&unk4 + unk4); }
+};
+
 // A chunk, 0x24 bytes
 struct Struct_8016CF20_Chunk {
     char unk0[0x6];
     unsigned short unk6;  // flags
     char unk8[0x6];
-    short unkE;  // origin
-    short unk10;
-    short unk12;
-    char unk14[0x4];
-    int unk18;  // the vertices (self-relative): three shorts each
-    int unk1C;  // number of triangles
-    int unk20;  // the triangles (self-relative): three vertices and the first triangle that can reach
+    short unkE[3];  // origin
+    Struct_8016CF20_Table<short> unk14;  // the vertices: three shorts each
+    Struct_8016CF20_Table<unsigned char> unk1C;  // the triangles: three vertices and the first triangle that can reach
 };
 
 struct Struct_8016CF20 {
@@ -75,12 +79,19 @@ typedef Class_80191A44_Vec<int> Class_8016CF20_Vec;
 
 static inline const short* fn_8016CF20_inline(const Struct_8016CF20_Chunk* c, int i)  // a vertex
 {
-    return (const short*)((const char*)&c->unk18 + c->unk18 + 6 * i);
+    return c->unk14.fn_8016CF20_Table_inline() + 3 * i;
 }
 
 static inline const unsigned char* fn_8016CF20_inline2(const Struct_8016CF20_Chunk* c, int i)  // a triangle
 {
-    return (const unsigned char*)&c->unk20 + c->unk20 + 4 * i;
+    return c->unk1C.fn_8016CF20_Table_inline() + 4 * i;
+}
+
+// A vertex as a vector
+static inline Vec fn_8016CF20_inline7(const Struct_8016CF20_Chunk* c, int i)
+{
+    const short* s = fn_8016CF20_inline(c, i);
+    return Vec(s[0], s[1], s[2]);
 }
 
 static inline Vec fn_8016CF20_inline3(const Mat& m, const Vec& v)
@@ -92,17 +103,41 @@ static inline Vec fn_8016CF20_inline3(const Mat& m, const Vec& v)
 
 int fn_8016E998(const Struct_8016CF20_Chunk* c, int key, int lo, int hi);
 
+static inline const float& fn_8016CF20_inline5(const Vec& v, int i) { return (&v.unk0)[i]; }
+static inline const short& fn_8016CF20_inline6(const short* v, int i) { return v[i]; }
+
+// A point's coordinate along an axis, in a chunk's units
+static inline int fn_8016CF20_inline4(const Struct_8016CF20_Chunk* c, const Vec& p, int a)
+{
+    return (int)floor((fn_8016CF20_inline5(p, a) - fn_8016CF20_inline6(c->unkE, a)) * 256.0f);
+}
+
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
+static inline Vec fn_8016E138_inline(const Vec& a, const Vec& b)  // cross product
+{
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+}
+
 // The triangles of a chunk that can overlap a box along x
-void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec& hi, int* first, int* last)
+static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec& hi, int* first, int* last)
 {
     // NON-MATCHING: first draft
-    int h = (int)floor((hi.unk0 - c->unkE) * 256.0f);
-    int l = (int)floor((lo.unk0 - c->unkE) * 256.0f);
+    int h = fn_8016CF20_inline4(c, hi, 0) + 1;
+    int l = fn_8016CF20_inline4(c, lo, 0);
     int e;
-    if (h + 1 >= 0x7FFF) {
-        e = c->unk1C;
+    if (h >= 0x7FFF) {
+        e = c->unk1C.unk0;
     } else {
-        e = fn_8016E998(c, h + 1, 0, c->unk1C);
+        e = fn_8016E998(c, h, 0, c->unk1C.unk0);
     }
     int b;
     if (l <= -32768) {
@@ -111,7 +146,7 @@ void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec& hi, i
         b = fn_8016E998(c, l, 0, e);
     }
     if (b > 0) {
-        b = fn_8016CF20_inline2(c, b - 1)[3];
+        b = fn_8016CF20_inline2(c, b)[-1];
     }
     if (first) {
         *first = b;
@@ -126,36 +161,44 @@ void fn_8016D080(const Struct_8016CF20* t, const Class_80039DD0& b, Class_8016CF
 {
     // NON-MATCHING: first draft
     Class_8017E668 q;
-    q.unk0[0] = (int)floor(b.unk0.unk0);
-    q.unk0[1] = (int)floor(b.unk0.unk4);
+    const Vec& lo = b.unk0;
+    const Vec& hi = b.unkC;
+    q.unk0[0] = (int)floor(lo.unk0);
+    q.unk0[1] = (int)floor(lo.unk4);
+    q.unk0[2] = (int)floor(lo.unk8);
     q.unk0[3] = 0;
-    q.unk0[2] = (int)floor(b.unk0.unk8);
-    q.unk8[0] = (int)floor(b.unkC.unk0) + 1;
-    q.unk8[1] = (int)floor(b.unkC.unk4) + 1;
+    q.unk8[0] = (int)floor(hi.unk0) + 1;
+    q.unk8[1] = (int)floor(hi.unk4) + 1;
+    q.unk8[2] = (int)floor(hi.unk8) + 1;
     q.unk8[3] = 0;
-    q.unk8[2] = (int)floor(b.unkC.unk8) + 1;
-    fn_80174C70((const Struct_80174594*)((const char*)&t->unk8 + t->unk8), q, out);
+    const int* r = &t->unk8;
+    fn_80174C70((const Struct_80174594*)((const char*)r + *r), q, out);
     int n = out.unkC;
     for (int i = 0; i < n; i++) {
-        int* p = out.fn_80191A44_inline2();
-        p[i] = (int)((const char*)&t->unk4 + t->unk4 + p[i] * 0x24);
+        int* p = out.fn_80191A44_inline2() + i;
+        *p = (int)((const char*)&t->unk4 + t->unk4 + *p * 0x24);
     }
 }
+
+static inline float fn_8016D1B0_inline(float a, float b) { return a <= b ? a : b; }  // the smaller
+static inline float fn_8016D1B0_inline2(float a, float b) { return a >= b ? a : b; }  // the larger
 
 // A sphere moving from one point to another
 int fn_8016D1B0(float r, const Struct_8016CF20* t, const Vec& from, const Vec& to, const Struct_8016D1B0_Xform* xf,
                 Struct_8016D1B0* out, unsigned short mask)
 {
     // NON-MATCHING: first draft
-    if (from.unk0 == to.unk0 && from.unk4 == to.unk4 && from.unk8 == to.unk8) {
+    if (from == to) {
         return 0;
     }
     Class_8016CF20_Vec v(0);
     Class_80039DD0 lb;
     Class_80039DD0 b;
-    b.unk0.fn_80194800_inline4(std::min(from.unk0, to.unk0) - r, std::min(from.unk4, to.unk4) - r, std::min(from.unk8, to.unk8) - r);
-    b.unkC = Vec(std::max(from.unk0, to.unk0) + r, std::max(from.unk4, to.unk4) + r,
-                 std::max(from.unk8, to.unk8) + r);
+    Vec lo(fn_8016D1B0_inline(from.unk0, to.unk0) - r, fn_8016D1B0_inline(from.unk4, to.unk4) - r, fn_8016D1B0_inline(from.unk8, to.unk8) - r);
+    Vec hi(fn_8016D1B0_inline2(from.unk0, to.unk0) + r, fn_8016D1B0_inline2(from.unk4, to.unk4) + r,
+           fn_8016D1B0_inline2(from.unk8, to.unk8) + r);
+    b.unk0 = lo;
+    b.unkC = hi;
     b.fn_8017EBC0(xf->unk40, lb);
     fn_8016D080(t, lb, v);
     if (v.unkC) {
@@ -175,25 +218,19 @@ int fn_8016D1B0(float r, const Struct_8016CF20* t, const Vec& from, const Vec& t
                 continue;
             }
             Mat m = xf->unk0;
-            fn_80195D10(m, Vec(c->unkE, c->unk10, c->unk12), *(Vec4*)m[3]);
+            fn_80195D10(m, Vec(c->unkE[0], c->unkE[1], c->unkE[2]), *(Vec4*)m[3]);
             fn_801953FC(m, 1.0f / 256.0f);
             for (int i = first; i < last; i++) {
-                const unsigned char* k = fn_8016CF20_inline2(c, i);
-                Struct_80187B8C tri;
-                const short* s = fn_8016CF20_inline(c, k[0]);
-                tri.unk0[0] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                s = fn_8016CF20_inline(c, k[1]);
-                tri.unk0[1] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                s = fn_8016CF20_inline(c, k[2]);
-                tri.unk0[2] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                const Vec* w = tri.unk0;
-                if ((w[0].unk0 >= b.unk0.unk0 || b.unk0.unk0 <= w[1].unk0 || b.unk0.unk0 <= w[2].unk0) &&
-                    (w[0].unk0 <= b.unkC.unk0 || w[1].unk0 <= b.unkC.unk0 || w[2].unk0 <= b.unkC.unk0) &&
-                    (b.unk0.unk4 <= w[0].unk4 || b.unk0.unk4 <= w[1].unk4 || b.unk0.unk4 <= w[2].unk4) &&
-                    (w[0].unk4 <= b.unkC.unk4 || w[1].unk4 <= b.unkC.unk4 || w[2].unk4 <= b.unkC.unk4) &&
-                    (b.unk0.unk8 <= w[0].unk8 || b.unk0.unk8 <= w[1].unk8 || b.unk0.unk8 <= w[2].unk8) &&
-                    (w[0].unk8 <= b.unkC.unk8 || w[1].unk8 <= b.unkC.unk8 || w[2].unk8 <= b.unkC.unk8) &&
-                    fn_80189508(r, tmax, tri, from, d, out)) {
+                Vec w[3] = {fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[0])),
+                            fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[1])),
+                            fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[2]))};
+                if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
+                    !(w[0].unk0 > b.unkC.unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
+                    !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
+                    !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
+                    !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
+                    !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8) &&
+                    fn_80189508(r, tmax, *(const Struct_80187B8C*)w, from, d, out)) {
                     tmax = out->unk18;
                     r -= out->unk1C;
                     best = c;
@@ -217,50 +254,40 @@ int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_
     b.fn_8017EBC0(xf.unk40, lb);
     Class_8016CF20_Vec v(0);
     fn_8016D080(t, lb, v);
-    if (v.unkC) {
-        int* p = v.fn_80191A44_inline2();
-        for (; p != v.fn_80191A44_inline2() + v.unkC; p++) {
-            const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*p;
-            int first;
-            int last;
-            if (!(c->unk6 & mask)) {
-                continue;
-            }
-            fn_8016CF20(c, lb.unk0, lb.unkC, &first, &last);
-            if (first >= last) {
-                continue;
-            }
-            Mat m = xf.unk0;
-            fn_80195D10(m, Vec(c->unkE, c->unk10, c->unk12), *(Vec4*)m[3]);
-            fn_801953FC(m, 1.0f / 256.0f);
-            for (unsigned int i = first; i < last; i++) {
-                const unsigned char* k = fn_8016CF20_inline2(c, i);
-                Struct_80187B8C tri;
-                const short* s = fn_8016CF20_inline(c, k[0]);
-                tri.unk0[0] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                s = fn_8016CF20_inline(c, k[1]);
-                tri.unk0[1] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                s = fn_8016CF20_inline(c, k[2]);
-                tri.unk0[2] = fn_8016CF20_inline3(m, Vec(s[0], s[1], s[2]));
-                const Vec* w = tri.unk0;
-                if ((w[0].unk0 >= b.unk0.unk0 || b.unk0.unk0 <= w[1].unk0 || b.unk0.unk0 <= w[2].unk0) &&
-                    (w[0].unk0 <= b.unkC.unk0 || w[1].unk0 <= b.unkC.unk0 || w[2].unk0 <= b.unkC.unk0) &&
-                    (b.unk0.unk4 <= w[0].unk4 || b.unk0.unk4 <= w[1].unk4 || b.unk0.unk4 <= w[2].unk4) &&
-                    (w[0].unk4 <= b.unkC.unk4 || w[1].unk4 <= b.unkC.unk4 || w[2].unk4 <= b.unkC.unk4) &&
-                    (b.unk0.unk8 <= w[0].unk8 || b.unk0.unk8 <= w[1].unk8 || b.unk0.unk8 <= w[2].unk8) &&
-                    (w[0].unk8 <= b.unkC.unk8 || w[1].unk8 <= b.unkC.unk8 || w[2].unk8 <= b.unkC.unk8)) {
-                    Vec e1(w[1].unk0 - w[0].unk0, w[1].unk4 - w[0].unk4, w[1].unk8 - w[0].unk8);
-                    Vec e2(w[2].unk0 - w[0].unk0, w[2].unk4 - w[0].unk4, w[2].unk8 - w[0].unk8);
-                    out->unk20 = Struct_8016D1B0_Surface(c->unk6 | 0x8000);
-                    Vec n(e2.unk8 * e1.unk4 - e1.unk8 * e2.unk4, e1.unk8 * e2.unk0 - e1.unk0 * e2.unk8,
-                          e1.unk0 * e2.unk4 - e2.unk0 * e1.unk4);
-                    out->unkC = n.fn_80194800_inline3();
-                    out->unk0 = Vec((b.unk0.unk0 + b.unkC.unk0) * 0.5f, (b.unk0.unk4 + b.unkC.unk4) * 0.5f,
-                                    (b.unk0.unk8 + b.unkC.unk8) * 0.5f);
-                    out->unk1C = 0.0f;
-                    out->unk18 = 0.0f;
-                    return 1;
-                }
+    if (!v.unkC) {
+        return 0;
+    }
+    int* p = v.fn_80191A44_inline2();
+    for (; p != v.fn_80191A44_inline2() + v.unkC; p++) {
+        const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*p;
+        int first;
+        int last;
+        if (!(c->unk6 & mask)) {
+            continue;
+        }
+        fn_8016CF20(c, lb.unk0, lb.unkC, &first, &last);
+        if (first >= last) {
+            continue;
+        }
+        Mat m = xf.unk0;
+        fn_80195D10(m, Vec(c->unkE[0], c->unkE[1], c->unkE[2]), *(Vec4*)m[3]);
+        fn_801953FC(m, 1.0f / 256.0f);
+        for (int i = first; i < last; i++) {
+            Vec w[3] = {fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[0])),
+                        fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[1])),
+                        fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[2]))};
+            if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
+                !(b.unkC.unk0 < w[0].unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
+                !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
+                !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
+                !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
+                !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8)) {
+                out->unk20 = Struct_8016D1B0_Surface(c->unk6 | 0x8000);
+                out->unkC = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3();
+                out->unk0 = (b.unkC + b.unk0) * 0.5f;
+                out->unk1C = 0.0f;
+                out->unk18 = 0.0f;
+                return 1;
             }
         }
     }
@@ -272,57 +299,56 @@ int fn_8016E138(const Struct_8016CF20* t, const Vec& p, Struct_8016D1B0* out, un
 {
     // NON-MATCHING: first draft
     float tmax = 10000.0f;
-    Class_80039DD0 b(p, Vec(p.unk0 + 0.0f, p.unk4 + 0.0f, p.unk8 + 10000.0f));
+    Class_80039DD0 b(p, p + Vec(0.0f, 0.0f, 10000.0f));
     Class_8016CF20_Vec v(0);
     fn_8016D080(t, b, v);
-    if (v.unkC) {
-        const Struct_8016CF20_Chunk* best = 0;
-        Vec bn(0.0f, 0.0f, 0.0f);
-        int* q = v.fn_80191A44_inline2();
-        while (q != v.fn_80191A44_inline2() + v.unkC) {
-            const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*q++;
-            int first;
-            int last;
-            if (!(c->unk6 & mask)) {
-                continue;
-            }
-            fn_8016CF20(c, b.unk0, b.unkC, &first, &last);
-            Vec o(c->unkE, c->unk10, c->unk12);
-            for (unsigned int i = first; i < last; i++) {
-                Struct_80187B8C tri;
-                const unsigned char* k = fn_8016CF20_inline2(c, i);
-                for (int j = 0; j < 3; j++) {
-                    const short* s = fn_8016CF20_inline(c, k[j]);
-                    tri.unk0[j] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4,
-                                      s[2] * (1.0f / 256.0f) + o.unk8);
-                }
-                const Vec* w = tri.unk0;
-                if ((b.unk0.unk0 <= w[0].unk0 || w[1].unk0 >= b.unk0.unk0 || b.unk0.unk0 <= w[2].unk0) &&
-                    (w[0].unk0 <= b.unkC.unk0 || w[1].unk0 <= b.unkC.unk0 || w[2].unk0 <= b.unkC.unk0) &&
-                    (b.unk0.unk4 <= w[0].unk4 || b.unk0.unk4 <= w[1].unk4 || b.unk0.unk4 <= w[2].unk4) &&
-                    (w[0].unk4 <= b.unkC.unk4 || w[1].unk4 <= b.unkC.unk4 || w[2].unk4 <= b.unkC.unk4) &&
-                    (b.unk0.unk8 <= w[0].unk8 || b.unk0.unk8 <= w[1].unk8 || b.unk0.unk8 <= w[2].unk8) &&
-                    (w[0].unk8 <= b.unkC.unk8 || w[1].unk8 <= b.unkC.unk8 || w[2].unk8 <= b.unkC.unk8)) {
-                    float h;
-                    if (fn_80187D50(p, Vec(0.0f, 0.0f, 1.0f), tri, &h, 0) && 0.0f < h && h < tmax) {
-                        Vec e1(w[1].unk0 - w[0].unk0, w[1].unk4 - w[0].unk4, w[1].unk8 - w[0].unk8);
-                        Vec e2(w[2].unk0 - w[0].unk0, w[2].unk4 - w[0].unk4, w[2].unk8 - w[0].unk8);
-                        Vec n(e2.unk8 * e1.unk4 - e2.unk4 * e1.unk8, e1.unk8 * e2.unk0 - e1.unk0 * e2.unk8,
-                              e1.unk0 * e2.unk4 - e1.unk4 * e2.unk0);
-                        bn = n.fn_80194800_inline3();
-                        b.unkC.unk8 = p.unk8 + h;
-                        best = c;
+    if (!v.unkC) {
+        return 0;
+    }
+    const Struct_8016CF20_Chunk* best = 0;
+    Vec bn(0.0f, 0.0f, 0.0f);
+    int* q = v.fn_80191A44_inline2();
+    while (q != v.fn_80191A44_inline2() + v.unkC) {
+        const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*q++;
+        int first;
+        int last;
+        if (!(c->unk6 & mask)) {
+            continue;
+        }
+        fn_8016CF20(c, b.unk0, b.unkC, &first, &last);
+        Vec o(c->unkE[0], c->unkE[1], c->unkE[2]);
+        for (int i = first; i < last; i++) {
+            Struct_80187B8C tri;
+            const short* s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[0]);
+            tri.unk0[0] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
+            s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[1]);
+            tri.unk0[1] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
+            s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[2]);
+            tri.unk0[2] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
+            const Vec* w = tri.unk0;
+            if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
+                !(w[0].unk0 > b.unkC.unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
+                !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
+                !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
+                !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
+                !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8)) {
+                float h;
+                if (fn_80187D50(p, Vec(0.0f, 0.0f, 1.0f), tri, &h, 0)) {
+                    if (h > 0.0f && h < tmax) {
                         tmax = h;
+                        best = c;
+                        bn = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3();
+                        b.unkC.unk8 = p.unk8 + h;
                     }
                 }
             }
         }
-        if (best) {
-            out->unk20 = Struct_8016D1B0_Surface(best->unk6 | 0x8000);
-            out->unkC = bn;
-            out->unk18 = tmax;
-            return bn.unk8 < 0.0f ? 1 : -1;
-        }
+    }
+    if (best) {
+        out->unk20 = Struct_8016D1B0_Surface(best->unk6 | 0x8000);
+        out->unkC = bn;
+        out->unk18 = tmax;
+        return bn.unk8 < 0.0f ? 1 : -1;
     }
     return 0;
 }

@@ -10,6 +10,7 @@
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
 #include "jackmain/unk_80065CA8.h"
+#include "jackmain/unk_8006EC50.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -31,11 +32,6 @@ int lbl_803BE694 = 0;
 int lbl_803BE698 = 0;
 int lbl_803BE69C = 0;
 
-// Where a zone is: a point and its cell
-struct Struct_8006F56C {
-    Vec unk0;
-    int unkC;  // cell (0xFFFF: none)
-};
 
 // A hit message (type 3)
 struct Struct_8006EE80_Msg {
@@ -93,34 +89,6 @@ struct Struct_8006EE80_Msg2A {
     Class_800683D4* unk4;
 };
 
-class Class_8006F59C : public Class_800FDA70, public Class_80191558 {
-public:
-    Class_8006F59C(const char* fx, const Struct_8006F56C* where, const Mat& m, Class_800683D4* from, float kind,
-                   float amount, int flat, float height, float inner);
-    virtual ~Class_8006F59C();
-    virtual void fn_801916B8();
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual void fn_800FDAF4(const float* v);
-    void fn_8006EC50();  // starts it
-    void fn_8006F56C(const Struct_8006F56C& where);
-    Struct_8006F56C* fn_8006F594();
-    static Class_8006F59C* fn_8006F780(const char* fx, const Struct_8006F56C* where, Class_800683D4* from,
-                                       int flat, const Mat& m, float kind, float amount, float height,
-                                       float inner);
-    static void fn_8006F8F8(Class_8006F59C* z);
-
-    Struct_8006F56C unk20;
-    Mat unk30;
-    Class_800683D4* unk70;  // whose it is
-    float unk74;  // the kind of hit
-    float unk78;  // how much it hurts
-    int unk7C;    // it only hits within a slab
-    float unk80;  // the slab's half height
-    float unk84;  // how far inside the edge it stops hitting
-    float unk88;  // radius
-    const char* unk8C;  // its effect
-    Class_800FE1A0 unk90;
-};
 
 // Runs a task again next frame
 static inline void fn_8006EC50_inline(Class_80191558* t)
@@ -149,8 +117,10 @@ void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
     Class_80107BB0_Vec4 cells;
-    if (unk20.unkC != 0xFFFF) {
-        new (cells.unk8++) unsigned short(unk20.unkC);
+    Struct_800FB90C id;
+    id.unk0 = unk20.unkC;
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     out = cells;
 }
@@ -163,7 +133,7 @@ void Class_8006F59C::fn_801916B8()
         return;
     }
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
-    float d = fn_vecops_inline3(p->unk7C, Vec(unk20.unk0));
+    float d = fn_vecops_inline3(p->unk7C, unk20.unk0);
     if (unk88 > d - p->fn_8014A3BC()) {
         if (unk7C) {
             if (unk88 - unk84 >= d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) ||
@@ -174,10 +144,8 @@ void Class_8006F59C::fn_801916B8()
         }
         p = (Class_800683D4*)lbl_803C020C->playerCritter;
         if (p->unk18C != 99 && p->unk18C != 0x57 && !p->unk1B8) {
-            Struct_8006EE80_Msg2A m(unk70);
-            p->fn_8014A464(&m);
-            Struct_8006EE80_Msg h(0, unk20.unk0, unk78, (int)unk74, 0x40, 0);
-            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&h);
+            p->fn_8014A464(&Struct_8006EE80_Msg2A(unk70));
+            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Msg(0, unk20.unk0, unk78, (int)unk74, 0x40, 0));
             if (unk78 <= 1.75) {
                 return;
             }
@@ -190,8 +158,7 @@ void Class_8006F59C::fn_801916B8()
                 dir.unk8 *= n;
             }
             Vec k = dir * 10.0f + Vec(0.0f, 0.0f, 25.0f);
-            Struct_8006EE80_Push push(unk70, k, (int)unk74);
-            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&push);
+            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Push(unk70, k, (int)unk74));
             return;
         }
     }

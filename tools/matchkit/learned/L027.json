@@ -1,0 +1,86 @@
+{
+ "id": "L027",
+ "doc": "from elem/mud/unk_80129D5C fn_8012B9B8_inline",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ">"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "?"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "t": "0xFF"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "else"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr"
+ },
+ "template": "int r;\n    if (\u00000\u0000) {\n        r = \u00001\u0000;  // compared from a register in the original\n        if (r > \u00002\u0000) {\n            r = \u00002\u0000;\n        }\n    } else {\n        r = \u00003\u0000;\n    }\n    return r;",
+ "safe": false,
+ "created": "2026-11-25 18:47",
+ "before": "if (i > 0) {\n        return (0xFF > i ? i : 0xFF);\n    } else {\n        return 0;\n    }",
+ "after": "int r;\n    if (i > 0) {\n        r = 0xFF;  // compared from a register in the original\n        if (r > i) {\n            r = i;\n        }\n    } else {\n        r = 0;\n    }\n    return r;"
+}

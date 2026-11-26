@@ -1,0 +1,71 @@
+{
+ "id": "L060",
+ "doc": "from jackmain/unk_800C9BB4 fn_800C9D00_inline2",
+ "pattern": [
+  {
+   "t": "float"
+  },
+  {
+   "t": "w"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "/"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "h"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": "/"
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr"
+ },
+ "template": "float w = \u00000\u0000 / \u00002\u0000(lbl_803BFF40);\n    float h = \u00001\u0000 / \u00003\u0000(lbl_803BFF40);",
+ "safe": false,
+ "created": "2026-11-25 23:01",
+ "before": "float w = s.unk0 / fn_8014FE60();\n    float h = s.unk4 / fn_8014FEA8();",
+ "after": "float w = s.unk0 / fn_8014FE60(lbl_803BFF40);\n    float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);"
+}

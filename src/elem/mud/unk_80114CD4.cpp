@@ -23,7 +23,11 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
-const char* fn_80171CFC(void* type);  // a type's name
+// A node type (elem/unk_801708C0.cpp)
+class Class_80170984 {
+public:
+    const char* fn_80171CFC() const;  // its name
+};
 const char* fn_801876A4(int op);      // an opcode's name
 Class_801320B0* fn_8011CA70(Class_80110DEC* n);  // a pSystem node's particle system
 const char* fn_8011DB90(Class_80110DEC* n);  // a levelSwitch node's cut scene
@@ -128,7 +132,7 @@ static inline void fn_80114CD4_inline3(Class_80111DB8* page, const char* title,
         Class_80110DEC** p = v.fn_80191A44_inline2();
         for (; p != v.fn_80191A44_inline2() + v.fn_80191A44_inline(); p++) {
             Class_8010DED8* it = m->fn_8010A908("%-*s [%s]", w, (*p)->fn_80110E50(),
-                                                fn_80171CFC((*p)->unk10));
+                                                ((const Class_80170984*)(*p)->unk10)->fn_80171CFC());
             fn_80114CD4_inline2(it, *p);
         }
     }
@@ -172,7 +176,7 @@ void fn_80114CD4(Class_80111DB8* page)
         if (!p) {
             m->fn_8010AA38("Parent: <root>");
         } else {
-            fn_80114CD4_inline2(m->fn_8010AA38("Parent: %s [%s]", p->fn_80110E50(), fn_80171CFC(p->unk10)), p);
+            fn_80114CD4_inline2(m->fn_8010AA38("Parent: %s [%s]", p->fn_80110E50(), ((const Class_80170984*)p->unk10)->fn_80171CFC()), p);
         }
     } else {
         m->fn_8010AA38("Parent: <none>");
@@ -204,18 +208,18 @@ void fn_80115048(Class_80111DB8* page)
     const char* t = (const char*)n->unk14;
     Class_801320B0* ps = fn_8011CA70(n);
     Class_8010DED8* it;
-    if (!ps) {
-        it = page->fn_8010A908("Particles: <missing system>");
-    } else {
+    if (ps) {
         Class_80131D94* r = &ps->unk98;
         it = page->fn_8010A908("Particles: %d active, %d alloc, %d max", r->unkC - r->unk8, r->unk10 - r->unk8,
                                r->unk14);
+    } else {
+        it = page->fn_8010A908("Particles: <missing system>");
     }
     fn_80114CD4_inline7(it, 1);
     Class_80110DEC* rn = *(const int*)(t + 0x2C) == -1 ? 0 : n->unk0->fn_80111374(*(const int*)(t + 0x2C));
     Class_8010DED8* m = fn_80114CD4_inline();
     if (rn) {
-        fn_80114CD4_inline2(m->fn_8010AA38("Particle Renderer: %s [%s]", rn->fn_80110E50(), fn_80171CFC(rn->unk10)),
+        fn_80114CD4_inline2(m->fn_8010AA38("Particle Renderer: %s [%s]", rn->fn_80110E50(), ((const Class_80170984*)rn->unk10)->fn_80171CFC()),
                             rn);
     } else {
         m->fn_8010AA38("Particle Renderer: <none>");

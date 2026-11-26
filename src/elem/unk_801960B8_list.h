@@ -71,6 +71,11 @@ public:
         unk4 = 0;
         unk0 = 0;
     }
+    Class_801960B8_Ref& operator=(T* p)  // refers to p (or to nothing)
+    {
+        fn_801960B8_inline3(p);
+        return *this;
+    }
     T* fn_801960B8_inline2() const { return static_cast<T*>(unk0); }
     T* operator->() const { return static_cast<T*>(unk0); }
 };

@@ -22,6 +22,7 @@
 #include "jackmain/unk_8009247C.h"
 #include "jackmain/options.h"
 #include "jackmain/savegame.h"
+#include "jackmain/missiontracker.h"
 #include "elem/unk_8014B978.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -54,12 +55,10 @@ void fn_8014F78C(mc::Slot slot, int* out);  // a card's free blocks
 int fn_8014F8D0();
 
 void fn_80084BFC();
-void fn_80093C14(void* tracker, int difficulty, int slot);
 void fn_800E5238(const char* name);  // plays a movie
 
 
 extern int lbl_803BFF44;    // the player's pad
-extern void* g_pMissionTracker;  // the mission tracker
 extern Class_80183234 lbl_803BFFC0;  // shows the title safe area
 extern Class_80183234 lbl_803BFFBC;  // shows the action safe area
 
@@ -927,11 +926,11 @@ void fn_80071EF0()  // load game: checks the cards for loading
     case 1:
         lbl_803BFB90 = lbl_803BFBAC;
         return;
-    case 5:
-        lbl_803BFB90 = lbl_803BFBB8;
-        return;
     case 3:
         lbl_803BFB90 = lbl_803BFBA8;
+        return;
+    case 5:
+        lbl_803BFB90 = lbl_803BFBB8;
         return;
     case 4:
         lbl_803BFB90 = lbl_803BFBB0;
@@ -1242,7 +1241,7 @@ void fn_8007AA68()  // easy (saving)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 0, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1253,7 +1252,7 @@ void fn_8007AB08()  // normal (saving)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 1, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1264,7 +1263,7 @@ void fn_8007ABA8()  // hard (saving)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 2, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1275,7 +1274,7 @@ void fn_8007AC48()  // easy (no save)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 0, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1286,7 +1285,7 @@ void fn_8007ACE8()  // normal (no save)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 1, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1297,7 +1296,7 @@ void fn_8007AD88()  // hard (no save)
 {
     // NON-MATCHING: first draft
     fn_80084BFC();
-    fn_80093C14(g_pMissionTracker, 2, lbl_803BE6E4);
+    g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
     static Struct_8007AA68 start;
     fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
@@ -1672,7 +1671,7 @@ void fn_80072400()  // builds the pages
     {
         Class_80079BE0* p = new Class_80079BE0("frontend/progress/jack_load_00", 15, 5);
         float at[2] = {-20.0f, -145.0f};
-        p->unk4 = at[0];
+        p->unk4 = (*(at + 0));
         p->unk8 = at[1];
         page->fn_8007113C(p);
     }
@@ -1754,7 +1753,7 @@ void fn_80072400()  // builds the pages
     page->fn_80079EE8(-1);
     lbl_803BFB90 = lbl_803BFB94;
     page->unk0 = lbl_803BFC14;
-    (*(lbl_802CC7C4 + lbl_803BFC14)).unk4 = fn_8007AF74;
+    (lbl_802CC7C4[lbl_803BFC14]).unk4 = fn_8007AF74;
 }
 
 void fn_80078424()  // draws the safe areas

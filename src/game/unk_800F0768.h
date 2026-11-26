@@ -209,8 +209,8 @@ public:
     int unk50;    // the current channel
     float unk54;  // blend time
     int unk58;    // detail level
-    float unk5C[4];  // colours
-    float unk6C[4];
+    Vec4 unk5C;  // colours
+    Vec4 unk6C;
     unsigned long unk7C;  // the frame it was posed
     unsigned long unk80;  // the frame its attachment points were posed
     Struct_800F0768_Channel unk84[4];

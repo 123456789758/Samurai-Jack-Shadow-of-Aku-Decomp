@@ -119,7 +119,7 @@ void Class_80139D7C::fn_8013864C()
 {
     // NON-MATCHING: first draft
     Vec up(0.0f, 0.0f, 1.0f);
-    if (!unkA0) {
+    if (unkA0 == 0) {
         unkAC = unk1A4->unk7C_r;
         fn_8013864C_inline2(unkAC, 0.0f, 2.0f);
         unkA4 = 1;
@@ -402,8 +402,8 @@ void Class_80139D7C::fn_80139EA8(float a)
 void Class_80139D7C::fn_80139EB0(float h, int a)
 {
     // NON-MATCHING: first draft
-    unkC4 = h;
     unkA8 = a;
+    unkC4 = h;
 }
 
 float Class_80139D7C::fn_80139EBC()

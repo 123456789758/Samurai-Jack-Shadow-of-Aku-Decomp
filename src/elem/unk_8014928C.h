@@ -9,7 +9,7 @@ class Class_8014A6C8 : public Class_80149CAC, public Class_80133938 {
 public:
     virtual ~Class_8014A6C8();
     virtual void fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell);
-    virtual const Class_80039DD0* fn_v19() { return (const Class_80039DD0*)Struct_80149CAC::unk0; }
+    virtual const Class_80039DD0* fn_v19() { return &this->Struct_80149CAC::unk0.unk0; }
 };
 
 #endif

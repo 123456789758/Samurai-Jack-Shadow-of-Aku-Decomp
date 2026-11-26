@@ -1,0 +1,35 @@
+{
+ "id": "L061",
+ "doc": "from jackmain/unk_800C9BB4 fn_800C9D00",
+ "pattern": [
+  {
+   "t": "case"
+  },
+  {
+   "t": "0x26"
+  },
+  {
+   "t": ":"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "case"
+  },
+  {
+   "t": "0x26"
+  },
+  {
+   "t": ":"
+  }
+ ],
+ "kinds": {
+  "0": "block"
+ },
+ "template": "\u00000\u0000",
+ "safe": false,
+ "created": "2026-11-25 23:02",
+ "before": "case 0x26: {\n            bool pad = false;\n            for (int i = 0; i < 4; i++) {\n                Class_80199134* p = fn_801967A8(i);\n                if (p->unk88) {\n                    pad = true;\n                    if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {\n                        lbl_803BED7C = 2;\n                        return 0;\n                    }\n                }\n            }\n            if (!pad) {\n                lbl_803BED7C = 0x23;\n            }\n            return 0;\n        }\n        case 0x26:",
+ "after": "{\n            bool pad = false;\n            for (int i = 0; i < 4; i++) {\n                Class_80199134* p = fn_801967A8(i);\n                if (p->unk88) {\n                    pad = true;\n                    if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {\n                        lbl_803BED7C = 2;\n                        return 0;\n                    }\n                }\n            }\n            if (!pad) {\n                lbl_803BED7C = 0x23;\n            }\n            return 0;\n        }"
+}

@@ -5,6 +5,7 @@
 #include <new>
 
 #include "elem/bent/unk_80194800.h"
+#include "elem/bent/unk_8017E22C.h"
 
 // Header of a variable-length record: four bytes, then unk0 words of data
 class Class_80187B50 {
@@ -55,16 +56,6 @@ static inline Vec fn_80187B50_inline2(const Vec& a, const Vec& b)  // cross prod
     return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
 }
 
-static inline float fn_80187B50_inline3(float x)  // square root
-{
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    const float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
-}
-
 unsigned char Class_80187B50::fn_80187B50() const
 {
     return unk0;
@@ -102,26 +93,28 @@ int fn_80187B8C(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t
     Vec e2 = tri.unk0[2] - tri.unk0[0];
     Vec p = fn_80187B50_inline2(d, e2);
     float det = fn_80187B50_inline(e1, p);
-    if (det > 0.000001f) {
-        Vec s = o - tri.unk0[0];
-        float u = fn_80187B50_inline(s, p);
-        if (u >= 0.0f && u <= det) {
-            Vec q = fn_80187B50_inline2(s, e1);
-            float v = fn_80187B50_inline(d, q);
-            if (v >= 0.0f && u + v <= det) {
-                float inv = 1.0f / det;
-                if (t != 0) {
-                    *t = fn_80187B50_inline(e2, q) * inv;
-                }
-                if (uv != 0) {
-                    uv[1] = v * inv;
-                    uv[0] = u * inv;
-                }
-                return 1;
-            }
-        }
+    if (det <= 0.000001f) {
+        return 0;
     }
-    return 0;
+    Vec s = o - tri.unk0[0];
+    float u = fn_80187B50_inline(s, p);
+    if (u < 0.0f || u > det) {
+        return 0;
+    }
+    Vec q = fn_80187B50_inline2(s, e1);
+    float v = fn_80187B50_inline(d, q);
+    if (v < 0.0f || u + v > det) {
+        return 0;
+    }
+    float inv = 1.0f / det;
+    if (t != 0) {
+        *t = fn_80187B50_inline(e2, q) * inv;
+    }
+    if (uv != 0) {
+        uv[0] = u * inv;
+        uv[1] = v * inv;
+    }
+    return 1;
 }
 
 // NON-MATCHING: first draft (ray against both sides of a triangle)
@@ -131,35 +124,54 @@ int fn_80187D50(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t
     Vec e2 = tri.unk0[2] - tri.unk0[0];
     Vec p = fn_80187B50_inline2(d, e2);
     float det = fn_80187B50_inline(e1, p);
-    if (det < -0.000001f || det > 0.000001f) {
-        float inv = 1.0f / det;
-        Vec s = o - tri.unk0[0];
-        float u = inv * fn_80187B50_inline(s, p);
-        if (u >= 0.0f && u <= 1.0f) {
-            Vec q = fn_80187B50_inline2(s, e1);
-            float v = fn_80187B50_inline(d, q) * inv;
-            if (v >= 0.0f && u + v <= 1.0f) {
-                if (t != 0) {
-                    *t = fn_80187B50_inline(e2, q) * inv;
-                }
-                if (uv != 0) {
-                    uv[1] = v;
-                    uv[0] = u;
-                }
-                return 1;
-            }
-        }
+    if (det >= -0.000001f && det <= 0.000001f) {
+        return 0;
     }
-    return 0;
+    float inv = 1.0f / det;
+    Vec s = o - tri.unk0[0];
+    float u = fn_80187B50_inline(s, p) * inv;
+    if (u < 0.0f || u > 1.0f) {
+        return 0;
+    }
+    Vec q = fn_80187B50_inline2(s, e1);
+    float v = fn_80187B50_inline(d, q) * inv;
+    if (v < 0.0f || u + v > 1.0f) {
+        return 0;
+    }
+    if (t != 0) {
+        *t = fn_80187B50_inline(e2, q) * inv;
+    }
+    if (uv != 0) {
+        uv[0] = u;
+        uv[1] = v;
+    }
+    return 1;
 }
 
-// NON-MATCHING: first draft (squared distance from a point to a triangle, and the closest point's
-// parameters along the two edges from v0)
+static inline unsigned int fn_80187F40_inline(float a, float b)  // sign bit of a - b
+{
+    float x = a - b;
+    return *(unsigned int*)&x >> 31;
+}
+
+static inline void fn_80187F40_inline2(float* st, float s, float t)
+{
+    if (st != 0) {
+        st[0] = s;
+        st[1] = t;
+    }
+}
+
+// NON-MATCHING: squared distance from a point to a triangle, and the closest point's parameters
+// along the two edges from v0
 float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, float* st)
 {
-    Vec e0 = v1 - v0;
-    Vec e1 = v2 - v0;
-    Vec diff = v0 - p;
+    Vec diff;
+    Vec e0;
+    Vec e1;
+    e0 = v1 - v0;
+    e1 = v2 - v0;
+    diff = v0 - p;
     float a = fn_80187B50_inline(e0, e0);
     float b = fn_80187B50_inline(e0, e1);
     float c = fn_80187B50_inline(e1, e1);
@@ -167,261 +179,279 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
     float e = fn_80187B50_inline(e1, diff);
     float f = fn_80187B50_inline(diff, diff);
     float det = fn_80194800_inline5(a * c - b * b);
-    float s = e * b - c * d;
+    float s = b * e - c * d;
     float t = b * d - a * e;
-    float sqr;
-    unsigned int region = ((t + s - det) < 0.0f ? 1 : 0) | (s < 0.0f ? 2 : 0) | (t < 0.0f ? 4 : 0);
-    switch (region) {
+    float tmp0;
+    float tmp1;
+    float numer;
+    float denom;
+    switch (fn_80187F40_inline(s + t, det) | fn_80187F40_inline(s, 0.0f) << 1 | fn_80187F40_inline(t, 0.0f) << 2) {
+    case 7:  // vertex 0
+        if (d < 0.0f) {
+            t = 0.0f;
+            if (-d >= a) {
+                s = 1.0f;
+                fn_80187F40_inline2(st, s, t);
+                return fn_80194800_inline5(a + 2.0f * d + f);
+            }
+            s = -d / a;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(d * s + f);
+        }
+        s = 0.0f;
+        if (e >= 0.0f) {
+            t = 0.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(f);
+        }
+        if (-e >= c) {
+            t = 1.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(c + 2.0f * e + f);
+        }
+        t = -e / c;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(e * t + f);
     case 3:  // s = 0 edge
         s = 0.0f;
-        if (!(e >= 0.0f)) {
-            if (-e < c) {
-            t = -e / c;
-            sqr = e * t;
-        } else {
-            t = 1.0f;
-            sqr = c + e + e;
-        }
-        } else {
+        if (e >= 0.0f) {
             t = 0.0f;
-            sqr = f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(f);
         }
-        break;
-    case 1: {  // inside
-        float inv = 1.0f / det;
-        s *= inv;
-        t *= inv;
-        sqr = s * (a * s + b * t + d + d) + t * (b * s + c * t + e + e);
-        break;
-    }
+        if (-e >= c) {
+            t = 1.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(c + 2.0f * e + f);
+        }
+        t = -e / c;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(e * t + f);
     case 5:  // t = 0 edge
         t = 0.0f;
         if (d >= 0.0f) {
             s = 0.0f;
-            sqr = 0.0f;
-        } else if (-d >= a) {
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(f);
+        }
+        if (-d >= a) {
             s = 1.0f;
-            sqr = a + d + d;
-        } else {
-            s = -d / a;
-            sqr = d * s;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(a + 2.0f * d + f);
         }
-        break;
-    case 7:  // vertex 0
-        if (!(d < 0.0f)) {
-            s = 0.0f;
-            if (e >= 0.0f) {
-                t = 0.0f;
-                sqr = 0.0f;
-            } else if (-e >= c) {
-                t = 1.0f;
-                sqr = c + e + e;
-            } else {
-                t = -e / c;
-                sqr = e * t;
-            }
-        } else {
-            t = 0.0f;
-            if (-d >= a) {
+        s = -d / a;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(d * s + f);
+    case 1: {  // inside
+        float inv = 1.0f / det;
+        s *= inv;
+        t *= inv;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+    }
+    case 2:
+    case 6: {  // vertex 2
+        tmp0 = b + d;
+        tmp1 = c + e;
+        if (tmp1 > tmp0) {
+            numer = tmp1 - tmp0;
+            denom = a - 2.0f * b + c;
+            if (numer >= denom) {
                 s = 1.0f;
-                sqr = a + d + d;
-            } else {
-                s = -d / a;
-                sqr = d * s;
+                t = 0.0f;
+                fn_80187F40_inline2(st, s, t);
+                return fn_80194800_inline5(a + 2.0f * d + f);
             }
+            s = numer / denom;
+            t = 1.0f - s;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
         }
-        break;
+        s = 0.0f;
+        if (tmp1 <= 0.0f) {
+            t = 1.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(c + 2.0f * e + f);
+        }
+        if (e >= 0.0f) {
+            t = 0.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(f);
+        }
+        t = -e / c;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(e * t + f);
+    }
+    case 4: {  // vertex 1
+        tmp0 = b + e;
+        tmp1 = a + d;
+        if (tmp1 > tmp0) {
+            numer = tmp1 - tmp0;
+            denom = a - 2.0f * b + c;
+            if (numer >= denom) {
+                t = 1.0f;
+                s = 0.0f;
+                fn_80187F40_inline2(st, s, t);
+                return fn_80194800_inline5(c + 2.0f * e + f);
+            }
+            t = numer / denom;
+            s = 1.0f - t;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+        }
+        t = 0.0f;
+        if (tmp1 <= 0.0f) {
+            s = 1.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(a + 2.0f * d + f);
+        }
+        if (d >= 0.0f) {
+            s = 0.0f;
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(f);
+        }
+        s = -d / a;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(d * s + f);
+    }
     case 0: {  // s + t = 1 edge
-        float numer = c + e - b - d;
+        numer = c + e - b - d;
         if (numer <= 0.0f) {
             s = 0.0f;
             t = 1.0f;
-            sqr = c + e + e;
-        } else {
-            float denom = a - b - b + c;
-            if (numer >= denom) {
-                s = 1.0f;
-                t = 0.0f;
-                sqr = a + d + d;
-            } else {
-                s = numer / denom;
-                t = 1.0f - s;
-                sqr = s * (a * s + b * t + d + d) + t * (b * s + c * t + e + e);
-            }
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(c + 2.0f * e + f);
         }
-        break;
-    }
-    case 2: {  // vertex 2
-        float tmp0 = b + d;
-        float tmp1 = c + e;
-        if (tmp1 > tmp0) {
-            float numer = tmp1 - tmp0;
-            float denom = a - b - b + c;
-            if (numer >= denom) {
-                s = 1.0f;
-                t = 0.0f;
-                sqr = a + d + d;
-            } else {
-                s = numer / denom;
-                t = 1.0f - s;
-                sqr = s * (a * s + b * t + d + d) + t * (b * s + c * t + e + e);
-            }
-        } else {
-            s = 0.0f;
-            if (tmp1 <= 0.0f) {
-                t = 1.0f;
-                sqr = c + e + e;
-            } else if (e >= 0.0f) {
-                t = 0.0f;
-                sqr = 0.0f;
-            } else {
-                t = -e / c;
-                sqr = e * t;
-            }
-        }
-        break;
-    }
-    case 4:
-    case 6: {  // vertex 1
-        float tmp0 = b + e;
-        float tmp1 = a + d;
-        if (tmp1 > tmp0) {
-            float numer = tmp1 - tmp0;
-            float denom = a - b - b + c;
-            if (numer >= denom) {
-                t = 1.0f;
-                s = 0.0f;
-                sqr = c + e + e;
-            } else {
-                t = numer / denom;
-                s = 1.0f - t;
-                sqr = s * (a * s + b * t + d + d) + t * (b * s + c * t + e + e);
-            }
-        } else {
+        denom = a - 2.0f * b + c;
+        if (numer >= denom) {
+            s = 1.0f;
             t = 0.0f;
-            if (tmp1 <= 0.0f) {
-                s = 1.0f;
-                sqr = a + d + d;
-            } else if (d >= 0.0f) {
-                s = 0.0f;
-                sqr = 0.0f;
-            } else {
-                s = -d / a;
-                sqr = d * s;
-            }
+            fn_80187F40_inline2(st, s, t);
+            return fn_80194800_inline5(a + 2.0f * d + f);
         }
-        break;
+        s = numer / denom;
+        t = 1.0f - s;
+        fn_80187F40_inline2(st, s, t);
+        return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
     }
-    default:
-        return 0.0f;
     }
-    if (st != 0) {
-        st[1] = t;
-        st[0] = s;
-    }
-    return fn_80194800_inline5(sqr + f);
+    return 0.0f;
 }
 
 // NON-MATCHING: first draft (ray against a sphere: both crossing times)
 int fn_80188534(float r, const Vec& o, const Vec& d, const Vec& c, float* t)
 {
-    float a = fn_80187B50_inline(d, d);
-    a = a + a;
-    if (a >= 0.000001f) {
-        Vec m = o - c;
-        float b = fn_80187B50_inline(m, d);
-        b = b + b;
-        float disc = b * b - (a + a) * (fn_80187B50_inline(m, m) - r * r);
-        if (disc >= 0.0f) {
-            if (t != 0) {
-                float s = fn_80187B50_inline3(disc);
-                float inv = 1.0f / a;
-                t[1] = (-b + s) * inv;
-                t[0] = (-b - s) * inv;
-            }
-            return 1;
-        }
+    float a = 2.0f * fn_80187B50_inline(d, d);
+    if (a < 0.000001f) {
+        return 0;
     }
-    return 0;
+    Vec m = o - c;
+    float b = 2.0f * fn_80187B50_inline(m, d);
+    float disc = b * b - (a + a) * (fn_80187B50_inline(m, m) - r * r);
+    if (disc < 0.0f) {
+        return 0;
+    }
+    if (t != 0) {
+        float s = fn_80194800_inline6(disc);
+        float inv = 1.0f / a;
+        t[0] = (-b - s) * inv;
+        t[1] = (-b + s) * inv;
+    }
+    return 1;
 }
 
 // NON-MATCHING: first draft (ray against an infinite cylinder: crossing times and heights along
 // the axis)
 int fn_80188648(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* t, float* h)
 {
-    float inv = 1.0f / fn_80187B50_inline(axis, axis);
-    Vec an = axis * inv;
-    float dd = fn_80187B50_inline(axis, d);
-    Vec dp = d - an * dd;
     Vec m = o - c;
-    float md = fn_80187B50_inline(axis, m);
-    Vec mp = m - an * md;
+    Vec an = axis * (1.0f / fn_80187B50_inline(axis, axis));
+    Vec dp = d - an * fn_80187B50_inline(axis, d);
+    Vec mp = m - an * fn_80187B50_inline(axis, m);
     float a = fn_80187B50_inline(dp, dp);
     float b = fn_80187B50_inline(dp, mp);
-    float disc = b * b - (fn_80187B50_inline(mp, mp) - r * r) * a;
-    if (disc >= 0.0f) {
-        float ia = 1.0f / a;
-        float s = fn_80187B50_inline3(disc);
-        float t1 = (s + (-b)) * ia;
-        float t0 = (-b - s) * ia;
-        if (t != 0) {
-            t[1] = t1;
-            t[0] = t0;
-        }
-        if (h != 0) {
-            float hm = fn_80187B50_inline(an, m);
-            float hd = fn_80187B50_inline(an, d);
-            h[1] = t1 * hd + hm;
-            h[0] = t0 * hd + hm;
-        }
-        return 1;
+    float disc = b * b - a * (fn_80187B50_inline(mp, mp) - r * r);
+    if (disc < 0.0f) {
+        return 0;
     }
-    return 0;
+    float ia = 1.0f / a;
+    float s = fn_80194800_inline6(disc);
+    float t0 = (-b - s) * ia;
+    float t1 = (-b + s) * ia;
+    if (t != 0) {
+        t[0] = t0;
+        t[1] = t1;
+    }
+    if (h != 0) {
+        float hd = fn_80187B50_inline(an, d);
+        float hm = fn_80187B50_inline(an, m);
+        h[0] = t0 * hd + hm;
+        h[1] = t1 * hd + hm;
+    }
+    return 1;
 }
 
-// NON-MATCHING: first draft (distance of a box's lowest corner above a plane)
-float fn_80188878(const Vec4& plane, const float* box)
+static inline float fn_80188878_inline(const Vec4& plane, const Vec& p)  // signed distance of a point
 {
-    float x = box[3];
-    float z = box[5];
-    float y = box[4];
-    if (plane.unk0 > 0.0f) {
-        x = box[0];
-    }
-    if (plane.unk4 > 0.0f) {
-        y = box[1];
-    }
-    if (plane.unk8 > 0.0f) {
-        z = box[2];
-    }
-    return x * plane.unk0 + plane.unk4 * y + plane.unk8 * z + plane.unkC;
+    return fn_80187B50_inline(Vec(plane.unk0, plane.unk4, plane.unk8), p) + plane.unkC;
 }
 
-// NON-MATCHING: first draft (-1 if a box is behind a plane, 1 if in front, 0 if it straddles it)
-float fn_80188960(const Vec4& plane, const float* box)
+// NON-MATCHING: distance of a box's lowest corner above a plane
+float fn_80188878(const Vec4& plane, const Class_80039DD0& box)
 {
-    float lx = box[3];
-    float hz = box[2];
-    float ly = box[4];
-    float hx = box[0];
+    Vec p;
+    Vec lo(box.fn_80039DD0_inline2());
+    Vec hi(box.fn_80039DD0_inline3());
     if (plane.unk0 > 0.0f) {
-        hx = box[3];
-        lx = box[0];
+        p.unk0 = lo.unk0;
+    } else {
+        p.unk0 = hi.unk0;
     }
-    float hy = box[1];
     if (plane.unk4 > 0.0f) {
-        hy = box[4];
-        ly = box[1];
+        p.unk4 = lo.unk4;
+    } else {
+        p.unk4 = hi.unk4;
     }
-    float lz = box[5];
     if (plane.unk8 > 0.0f) {
-        lz = box[2];
-        hz = box[5];
+        p.unk8 = lo.unk8;
+    } else {
+        p.unk8 = hi.unk8;
     }
-    if ((plane.unk4 * hy) + (plane.unk0 * hx) + hz * plane.unk8 + plane.unkC < 0.0f) {
+    return fn_80188878_inline(plane, p);
+}
+
+// NON-MATCHING: -1 if a box is behind a plane, 1 if in front, 0 if it straddles it
+float fn_80188960(const Vec4& plane, const Class_80039DD0& box)
+{
+    Vec p;  // the corner farthest in front
+    Vec q;  // the corner farthest behind
+    Vec lo(box.fn_80039DD0_inline2());
+    Vec hi(box.fn_80039DD0_inline3());
+    if (plane.unk0 > 0.0f) {
+        p.unk0 = hi.unk0;
+        q.unk0 = lo.unk0;
+    } else {
+        p.unk0 = lo.unk0;
+        q.unk0 = hi.unk0;
+    }
+    if (plane.unk4 > 0.0f) {
+        p.unk4 = hi.unk4;
+        q.unk4 = lo.unk4;
+    } else {
+        p.unk4 = lo.unk4;
+        q.unk4 = hi.unk4;
+    }
+    if (plane.unk8 > 0.0f) {
+        p.unk8 = hi.unk8;
+        q.unk8 = lo.unk8;
+    } else {
+        p.unk8 = lo.unk8;
+        q.unk8 = hi.unk8;
+    }
+    if (fn_80188878_inline(plane, p) < 0.0f) {
         return -1.0f;
     }
-    if (plane.unk0 * lx + plane.unk4 * ly + lz * plane.unk8 + plane.unkC > 0.0f) {
+    if (fn_80188878_inline(plane, q) > 0.0f) {
         return 1.0f;
     }
     return 0.0f;
@@ -429,102 +459,123 @@ float fn_80188960(const Vec4& plane, const float* box)
 
 int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out);
 
+// NON-MATCHING: first draft (ray against a sphere: the first crossing ahead)
+int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
+{
+    float t[2];
+    if (fn_80188534(r, o, d, c, t)) {
+        float x = t[0];
+        if (x >= 0.0f || (x = t[1], x >= 0.0f)) {
+            if (out != 0) {
+                *out = x;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Ray against a cylinder of unit height along axis
+int fn_8018A250(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* out_t, float* out_h)
+{
+    float t[4];
+    if (fn_80188648(r, o, d, c, axis, t, t + 2) && t[0] >= 0.0f && t[2] >= 0.0f && t[2] <= 1.0f) {
+        if (out_t != 0) {
+            *out_t = t[0];
+        }
+        if (out_h != 0) {
+            *out_h = t[2];
+        }
+        return 1;
+    }
+    return 0;
+}
+
 // NON-MATCHING: first draft (moving sphere against a moving upright capsule)
 int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
                 Struct_80188E88* out)
 {
     float h = (h0 - r0) + (h1 - r1);
-    if (h > 0.0f) {
-        Vec axis(0.0f, 0.0f, h + h);
-        Vec bd = b1 - b0;
-        Vec base(b0.unk0, b0.unk4, b0.unk8 - h);
-        Vec rel = (a1 - a0) - bd;
-        float t[2];
-        float s[2];
-        bool ok = false;
-        if (fn_80188648(r0 + r1, a0, rel, base, axis, t, s) && t[0] >= 0.0f && s[0] >= 0.0f && s[0] <= 1.0f) {
-            ok = true;
-        }
-        if (ok) {
-            float tt = t[0];
-            Vec p(rel.unk0 * tt + a0.unk0, rel.unk4 * tt + a0.unk4, rel.unk8 * tt + a0.unk8);
-            Vec n(b0.unk0 - p.unk0, b0.unk4 - p.unk4, 0.0f);
-            out->unk18 = tt;
-            n = n.fn_80194800_inline3();
-            out->unkC = n;
-            out->unk0 = p - n * r0;
-            out->unk1C = 0.0f;
-            return 1;
-        }
-        Vec e = rel + a0;
-        if (fn_80188E88(r0, r1, a0, e, base, base, out)) {
-            return 1;
-        }
-        Vec top(b0.unk0, b0.unk4, b0.unk8 + h);
-        return fn_80188E88(r0, r1, a0, e, top, top, out) != 0;
+    if (h <= 0.0f) {
+        return fn_80188E88(r0, r1, a0, a1, b0, b1, out);
     }
-    return fn_80188E88(r0, r1, a0, a1, b0, b1, out);
+    Vec rel = (a1 - a0) - (b1 - b0);
+    Vec base(b0.unk0, b0.unk4, b0.unk8 - h);
+    float tt;
+    if (fn_8018A250(r0 + r1, a0, rel, base, Vec(0.0f, 0.0f, h + h), &tt, 0)) {
+        Vec p(rel.unk0 * tt + a0.unk0, rel.unk4 * tt + a0.unk4, rel.unk8 * tt + a0.unk8);
+        Vec n = b0 - p;
+        n.unk8 = 0.0f;
+        out->unk18 = tt;
+        out->unkC = n.fn_80194800_inline3();
+        out->unk0 = p - out->unkC * r0;
+        out->unk1C = 0.0f;
+        return 1;
+    }
+    if (!fn_80188E88(r0, r1, a0, a0 + rel, base, base, out)) {
+        Vec top(b0.unk0, b0.unk4, b0.unk8 + h);
+        return fn_80188E88(r0, r1, a0, a0 + rel, top, top, out) != 0;
+    }
+    return 1;
 }
-
-// NON-MATCHING: first draft (two moving spheres: the first contact)
+// NON-MATCHING: two moving spheres: the first contact
 int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out)
 {
     float rr = r0 + r1;
-    Vec m = a0 - b0;
     Vec v = (a1 - a0) - (b1 - b0);
+    Vec m = a0 - b0;
     float c = fn_80187B50_inline(m, m);
     float a = fn_80187B50_inline(v, v);
     float b = fn_80187B50_inline(v, m);
-    if (rr * rr <= c || b > 0.0f) {
-        float disc = b * b - a * (c - rr * rr);
-        if (disc > 0.0f) {
-            float t = (-b - fn_80187B50_inline3(disc)) / a;
-            if (t >= 0.0f && t < 1.0f) {
-                Vec pa = (a1 - a0) * t + a0;
-                Vec pb = b0 + (b1 - b0) * t;
-                Vec n = (pa - pb).fn_80194800_inline3();
-                float f = r0 / rr;
-                out->unkC = n;
-                out->unk1C = 0.0f;
-                out->unk18 = t;
-                out->unk0 = pa + (pb - pa) * f;
-                return 1;
-            }
+    if (c < rr * rr && b <= 0.0f) {
+        if (c > 0.00001f) {
+            out->unkC = m.fn_80194800_inline3();
+        } else {
+            out->unkC.fn_80194800_inline4(0.0f, 0.0f, 1.0f);
         }
+        float f = r0 / rr;
+        out->unk18 = 0.0f;
+        float dist = fn_80194800_inline6(c);
+        out->unk0 = a0 + (b0 - a0) * f;
+        out->unk1C = rr - dist;
+        return 1;
+    }
+    float disc = b * b - a * (c - rr * rr);
+    if (disc <= 0.0f) {
         return 0;
     }
-    if (c > 0.00001f) {
-        out->unkC = m.fn_80194800_inline3();
-    } else {
-        out->unkC.unk0 = 0.0f;
-        out->unkC.unk4 = 0.0f;
-        out->unkC.unk8 = 1.0f;
+    float t = (-b - fn_80194800_inline6(disc)) / a;
+    if (t >= 0.0f && t < 1.0f) {
+        Vec pa = a0 + (a1 - a0) * t;
+        Vec pb = b0 + (b1 - b0) * t;
+        Vec n = (pa - pb).fn_80194800_inline3();
+        float f = r0 / rr;
+        out->unkC = n;
+        out->unk1C = 0.0f;
+        out->unk18 = t;
+        out->unk0 = pa + (pb - pa) * f;
+        return 1;
     }
-    float f = r0 / rr;
-    out->unk18 = 0.0f;
-    float dist = fn_80187B50_inline3(c);
-    out->unk0 = a0 + (b0 - a0) * f;
-    out->unk1C = rr - dist;
-    return 1;
+    return 0;
 }
-
 // NON-MATCHING: first draft (whether two moving spheres meet)
 int fn_80189358(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1)
 {
     float rr = r0 + r1;
-    Vec m = a0 - b0;
     Vec v = (a1 - a0) - (b1 - b0);
+    Vec m = a0 - b0;
     float a = fn_80187B50_inline(v, v);
     if (a == 0.0f) {
         return fn_80187B50_inline(m, m) < rr * rr;
     }
     float b = fn_80187B50_inline(v, m);
     float disc = b * b - a * (fn_80187B50_inline(m, m) - rr * rr);
-    if (disc > 0.0f) {
-        float s = fn_80187B50_inline3(disc);
-        return (-b - s) / a <= 1.0f && (-b + s) / a >= 0.0f;
+    if (disc <= 0.0f) {
+        return 0;
     }
-    return 0;
+    float t0 = (-b - fn_80194800_inline6(disc)) / a;
+    float t1 = (-b + fn_80194800_inline6(disc)) / a;
+    return t0 <= 1.0f && t1 >= 0.0f;
 }
 
 // NON-MATCHING: first draft (a sphere moving along d against a triangle)
@@ -557,7 +608,7 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     float rr = r + 0.001f;
     float dsq;
     float st[2];
-    if (fn_80187B50_inline(o - v[0], n) < rr && (dsq = fn_80187F40(o, v[0], v[1], v[2], st), rr * rr > dsq)) {
+    if (fn_80187B50_inline(o - v[0], n) < rr && (dsq = fn_80187F40(o, v[0], v[1], v[2], st), dsq < (rr * rr))) {
         // already touching it
         Vec cp = ((v[2] - v[0]) * st[1]) + (v[0] + (v[1] - v[0]) * st[0]);
         Vec m = o - cp;
@@ -573,7 +624,7 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
             m.unk8 = n.unk8;
             m.unk0 = n.unk0;
         }
-        float dist = fn_80187B50_inline3(dsq);
+        float dist = fn_80194800_inline6(dsq);
         out->unkC = m;
         out->unk18 = 0.0f;
         float depth = rr - dist;
@@ -590,7 +641,7 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     float t;
     if (fn_80187B8C(o - off, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
         out->unkC = n;
-        out->unk0 = o + (d * t - off);
+        out->unk0 = (d * t - off) + o;
         if (t < 0.0f) {
             t = 0.0f;
         }
@@ -612,9 +663,9 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         if (disc > 0.0f) {
             float tt;
             if (!(b < 0.0f)) {
-                tt = (-b - fn_80187B50_inline3(disc)) / a;
+                tt = (-b - fn_80194800_inline6(disc)) / a;
             } else {
-                tt = c / (-b + fn_80187B50_inline3(disc));
+                tt = c / (-b + fn_80194800_inline6(disc));
             }
             if (tt >= 0.0f && tt < tmax) {
                 hp = v[i];
@@ -639,16 +690,16 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         if (disc > 0.0f) {
             float tt;
             if (bb >= 0.0f) {
-                tt = (-bb - fn_80187B50_inline3(disc)) / (aa + aa);
+                tt = (-bb - fn_80194800_inline6(disc)) / (aa + aa);
             } else {
-                tt = (cc + cc) / (-bb + fn_80187B50_inline3(disc));
+                tt = (cc + cc) / (-bb + fn_80194800_inline6(disc));
             }
             if (tt >= 0.0f && tt < tmax) {
                 float s = (tt * de + me) / ee;
                 if (s > 0.0f && s < 1.0f) {
                     any = 1;
                     hp = v[i] + e * s;
-                    hn = (m + (d * tt - e * s)).fn_80194800_inline3();
+                    hn = ((d * tt - e * s) + m).fn_80194800_inline3();
                     tmax = tt;
                 }
             }
@@ -668,32 +719,4 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     return 0;
 }
 
-// NON-MATCHING: first draft (ray against a sphere: the first crossing ahead)
-int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
-{
-    float t[2];
-    if (fn_80188534(r, o, d, c, t) && (t[0] >= 0.0f || (t[0] = t[1], t[1] >= 0.0f))) {
-        if (out != 0) {
-            *out = t[0];
-        }
-        return 1;
-    }
-    return 0;
-}
 
-// Ray against a cylinder of unit height along axis
-int fn_8018A250(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* out_t, float* out_h)
-{
-    float t[2];
-    float h[2];
-    if (fn_80188648(r, o, d, c, axis, t, h) && t[0] >= 0.0f && h[0] >= 0.0f && h[0] <= 1.0f) {
-        if (out_t != 0) {
-            *out_t = t[0];
-        }
-        if (out_h != 0) {
-            *out_h = h[0];
-        }
-        return 1;
-    }
-    return 0;
-}

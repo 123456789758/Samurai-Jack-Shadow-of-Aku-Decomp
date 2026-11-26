@@ -1,0 +1,91 @@
+{
+ "id": "L039",
+ "doc": "from elem/rancid/gamecube/rancid fn_80167B30_inline",
+ "pattern": [
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "<="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": "<"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "0xFF"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr"
+ },
+ "template": "if (\u00000\u0000 > \u00001\u0000) {\n        int r = \u00002\u0000;\n        if (\u00000\u0000 < r) {\n            r = \u00000\u0000;\n        }\n        return r;\n    }\n    return \u00001\u0000;",
+ "safe": false,
+ "created": "2026-11-25 22:02",
+ "before": "if (i <= 0) {\n        return 0;\n    }\n    if (i < 0xFF) {\n        return i;\n    }\n    return 0xFF;",
+ "after": "if (i > 0) {\n        int r = 0xFF;\n        if (i < r) {\n            r = i;\n        }\n        return r;\n    }\n    return 0;"
+}

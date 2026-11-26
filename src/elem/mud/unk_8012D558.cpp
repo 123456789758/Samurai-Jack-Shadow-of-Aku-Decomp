@@ -44,7 +44,7 @@ bool fn_8012D558()
     // loop (whether the fields are as far apart in consecutive particles: a layout check)
     Struct_8012D5A8 p[2];
     return ((char*)&p[0] - (char*)&p[-1].unk10) == ((char*)&p[1] - (char*)&p[0].unk10) &&
-           (char*)&p[1] - (char*)&p[0].unkC == (char*)&p[0] - (char*)&p[-1].unkC;
+           ((char*)&p[0] - (char*)&p[-1].unkC) == ((char*)&p[1] - (char*)&p[0].unkC);
 }
 
 // Sorts particles back to front

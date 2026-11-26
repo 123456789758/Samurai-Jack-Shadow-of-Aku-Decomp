@@ -91,12 +91,27 @@ public:
         unk8 = z;
         unkC = w;
     }
+    Class_80194800_Vec4(const Class_80194800_Vec& v, float w)
+    {
+        unk0 = v.unk0;
+        unk4 = v.unk4;
+        unk8 = v.unk8;
+        unkC = w;
+    }
     Class_80194800_Vec4(const Class_80194800_Vec4& o)
     {
         unk0 = o.unk0;
         unk4 = o.unk4;
         unk8 = o.unk8;
         unkC = o.unkC;
+    }
+    Class_80194800_Vec4& operator=(const Class_80194800_Vec4& o)
+    {
+        unk0 = o.unk0;
+        unk4 = o.unk4;
+        unk8 = o.unk8;
+        unkC = o.unkC;
+        return *this;
     }
     float& operator[](int i) { return (&unk0)[i]; }
     const float& operator[](int i) const { return (&unk0)[i]; }
@@ -115,6 +130,17 @@ static inline float fn_80194800_inline5(float x)
     return fabsf(x);
 }
 typedef Class_80194800_Vec4 Vec4;
+
+// x wrapped into [lo, hi). The original computes hi - lo at run time, so the bounds were this
+// inline's parameters, not literals (jackmain/unk_8003F26C.cpp's turning helpers).
+static inline float fn_80194800_inline7(float x, float lo, float hi)
+{
+    float r = fmodf(x - lo, hi - lo);
+    if (r < 0.0f) {
+        r += hi - lo;
+    }
+    return r + lo;
+}
 
 class Class_80194800_Mat {
 public:

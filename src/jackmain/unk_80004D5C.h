@@ -24,7 +24,7 @@ struct Struct_80004D5C_Msg {
 class Class_80004D5C : public Class_8006BB78, public Class_80191558 {
 public:
     Class_80004D5C();
-    virtual ~Class_80004D5C();
+    virtual ~Class_80004D5C() {}
     virtual void fn_80006220(Class_800683D4* c, const Struct_8006C170* desc);  // sets the character
     virtual Class_80149CAC* fn_80006208();         // what it stands on
 

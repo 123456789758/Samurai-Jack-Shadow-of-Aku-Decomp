@@ -45,7 +45,7 @@ public:
     virtual int fn_8018C65C(Class_8018C5B0* obj);   // may enter state 2
     virtual int fn_8018C664(Class_8018C5B0* obj);   // may enter state 3
     virtual void fn_8018C66C(Class_8018C5B0* obj);  // entered state 3
-    virtual ~Class_8018C4F8();
+    virtual ~Class_8018C4F8() {}
 };
 
 // List node that knows its owner

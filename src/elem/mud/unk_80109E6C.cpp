@@ -6,6 +6,7 @@
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
+#include "elem/bent/unk_8017CF2C.h"
 
 ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -51,9 +52,12 @@ struct Struct_80109E6C_Hit {
     float unk48;
 };
 
-void fn_8017DEF8(void* node, const Class_80039DD0& box);
-void fn_8014B7DC(void* sim, Class_80149CAC* obj);
-void fn_8014AA04(void* sim, Class_80149CAC* obj);
+// The objects that are deleted at the end of the frame (elem/unk_8014AA04.cpp)
+class Class_8014AA04 {
+public:
+    void fn_8014AA04(Class_80149CAC* o);  // takes it out
+    void fn_8014B7DC(Class_80149CAC* o);  // puts it in
+};
 int fn_8016D1B0(void* terrain, float a, const Vec& b, const Vec& c, float m[4][4], Struct_80109E6C_Hit* hit,
                 unsigned long flags);
 int fn_8016D994(void* terrain, void* a, const Mat* m, void* out, unsigned long mask);
@@ -124,13 +128,13 @@ Class_8010A38C::Class_8010A38C(void* terrain)
 {
     fn_8014A8FC(unk88 | 0x20000000);
     unk90 = terrain;
-    fn_8017DEF8(this, lbl_8035AA44);
-    fn_8014B7DC(lbl_803C020C->unkF8, this);
+    ((Class_8017DEF8*)(Struct_80149CAC*)this)->fn_8017DEF8(lbl_8035AA44);
+    ((Class_8014AA04*)lbl_803C020C->unkF8)->fn_8014B7DC(this);
 }
 
 Class_8010A38C::~Class_8010A38C()
 {
-    fn_8014AA04(lbl_803C020C->unkF8, this);
+    ((Class_8014AA04*)lbl_803C020C->unkF8)->fn_8014AA04(this);
 }
 
 void Class_8010A38C::fn_8014A464(const void* e)

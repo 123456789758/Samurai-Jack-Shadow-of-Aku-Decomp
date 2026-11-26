@@ -1,0 +1,342 @@
+{
+ "id": "L033",
+ "doc": "from elem/bent/unk_80187B50 fn_80188648",
+ "pattern": [
+  {
+   "t": "Vec"
+  },
+  {
+   "t": "an"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "Vec"
+  },
+  {
+   "t": "dp"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 14
+  },
+  {
+   "t": "-"
+  },
+  {
+   "v": 15
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "Vec"
+  },
+  {
+   "t": "m"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 9
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "Vec"
+  },
+  {
+   "t": "mp"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 16
+  },
+  {
+   "t": "-"
+  },
+  {
+   "t": "an"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "a"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 7
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "b"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 8
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "disc"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 17
+  },
+  {
+   "t": ">="
+  },
+  {
+   "v": 18
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "ia"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 10
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "s"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "fn_80187B50_inline3"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "disc"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "t0"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "t1"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 19
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 13
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "v": 20
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 11
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 12
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "return"
+  },
+  {
+   "v": 21
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "v": 22
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "expr",
+  "2": "block",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr",
+  "6": "expr",
+  "7": "expr",
+  "8": "expr",
+  "9": "expr",
+  "10": "expr",
+  "11": "expr",
+  "12": "expr",
+  "13": "expr",
+  "14": "expr",
+  "15": "expr",
+  "16": "expr",
+  "17": "expr",
+  "18": "expr",
+  "19": "expr",
+  "20": "expr",
+  "21": "expr",
+  "22": "expr"
+ },
+ "template": "Vec \u000016\u0000 = \u00009\u0000;\n    Vec \u000015\u0000 = \u00003\u0000;\n    Vec dp = \u000014\u0000 - \u000015\u0000 * \u00005\u0000;\n    Vec mp = \u000016\u0000 - \u000015\u0000 * \u00006\u0000;\n    float a = \u00007\u0000;\n    float b = \u00008\u0000;\n    float \u000017\u0000 = \u00001\u0000;\n    if (\u000017\u0000 < \u000018\u0000) {\n        return \u000022\u0000;\n    }\n    float \u000020\u0000 = \u000010\u0000;\n    float \u000019\u0000 = fn_80194800_inline6(\u000017\u0000);\n    float t0 = \u00004\u0000;\n    float t1 = (\u000013\u0000 + \u000019\u0000) * \u000020\u0000;\n    if (\u000011\u0000) \u00002\u0000\n    if (\u000012\u0000) \u00000\u0000\n    return \u000021\u0000;",
+ "safe": false,
+ "created": "2026-11-25 19:39",
+ "before": "Vec an = axis * (1.0f / fn_80187B50_inline(axis, axis));\n    Vec dp = d - an * (fn_80187B50_inline(axis, d));\n    Vec m = o - c;\n    Vec mp = m - an * (fn_80187B50_inline(axis, m));\n    float a = fn_80187B50_inline(dp, dp);\n    float b = fn_80187B50_inline(dp, mp);\n    float disc = b * b - a * (fn_80187B50_inline(mp, mp) - r * r);\n    if (disc >= 0.0f) {\n        float ia = 1.0f / a;\n        float s = fn_80187B50_inline3(disc);\n        float t0 = (-b - s) * ia;\n        float t1 = (s + (-b)) * ia;\n        if (t != 0) {\n            t[0] = t0;\n            t[1] = t1;\n        }\n        if (h != 0) {\n            float hd = fn_80187B50_inline(an, d);\n            float hm = fn_80187B50_inline(an, m);\n            h[0] = t0 * hd + hm;\n            h[1] = t1 * hd + hm;\n        }\n        return 1;\n    }\n    return 0;",
+ "after": "Vec m = o - c;\n    Vec an = axis * (1.0f / fn_80187B50_inline(axis, axis));\n    Vec dp = d - an * fn_80187B50_inline(axis, d);\n    Vec mp = m - an * fn_80187B50_inline(axis, m);\n    float a = fn_80187B50_inline(dp, dp);\n    float b = fn_80187B50_inline(dp, mp);\n    float disc = b * b - a * (fn_80187B50_inline(mp, mp) - r * r);\n    if (disc < 0.0f) {\n        return 0;\n    }\n    float ia = 1.0f / a;\n    float s = fn_80194800_inline6(disc);\n    float t0 = (-b - s) * ia;\n    float t1 = (-b + s) * ia;\n    if (t != 0) {\n        t[0] = t0;\n        t[1] = t1;\n    }\n    if (h != 0) {\n        float hd = fn_80187B50_inline(an, d);\n        float hm = fn_80187B50_inline(an, m);\n        h[0] = t0 * hd + hm;\n        h[1] = t1 * hd + hm;\n    }\n    return 1;"
+}

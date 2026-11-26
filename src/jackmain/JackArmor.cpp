@@ -71,8 +71,8 @@ void Class_80088784::fn_80088784(int armorType)
         Class_800683D4* p = unk1C.operator->();
         Struct_800FB90C id = fn_8014A850(p);
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
     }
@@ -105,8 +105,8 @@ void Class_80088784::fn_800889CC(int level)
         const char* hit = unk0->unkC;
         Class_80107BB0_Vec4 cells;
         Struct_800FB90C id = fn_8014A850(p);
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         fx.fn_800FE22C(hit, &cells, 9, 0, &m, fn_80084FB4(), 8);
     }
@@ -115,15 +115,15 @@ void Class_80088784::fn_800889CC(int level)
     if (name) {
         Struct_800FB90C id = fn_8014A850(p);
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
     } else {
         fn_800893AC();
-        unk8 = 0;
         unk4 = -1;
         unk0 = 0;
+        unk8 = 0;
     }
     unkC = 0;
 }

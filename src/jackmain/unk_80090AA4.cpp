@@ -17,8 +17,7 @@
 
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);  // its cells
 Quat fn_80107F2C(Class_800FD498* n);  // a locator's rotation
-Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const unsigned short* id);  // a cell by id
-extern unsigned short lbl_803C0364;  // a cell id
+Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const Struct_800FB90C* id);  // a cell by id
 
 // What tell_critter sends
 struct Struct_80091554_Msg {
@@ -103,7 +102,7 @@ static int fn_80090AA4(lua_State* L)
     d.unk8 = p;
     {
         Class_80107BB0_Vec4 cells = fn_80107BB0(l);
-        unsigned short id = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
+        Struct_800FB90C id = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
         d.unk10 = fn_80143410(lbl_803C020C, &id);
     }
     const Mat& m = l->fn_800FD588();
@@ -145,7 +144,7 @@ static int fn_80090D78(lua_State* L)
         Struct_80132914_Zone* cell;
         {
             Class_80107BB0_Vec4 cells = fn_80107BB0(l);
-            unsigned short id = cells.unk8 == cells.unk0 ? lbl_803C0364 : cells.unk0[0];
+            Struct_800FB90C id = cells.unk8 == cells.unk0 ? lbl_803C0364 : cells.unk0[0];
             cell = fn_80143410(lbl_803C020C, &id);
         }
         const Mat& m = l->fn_800FD588();

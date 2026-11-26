@@ -27,16 +27,16 @@ struct Struct_8015DA50_UV {
     float unk4;
 };
 
-void fn_80166620(int nIndices, const short* indices, int nVertices, const Struct_8015DA50_Vertex* v, int a,
+void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* v, int a,
                  int type, int c);  // draws (elem/rancid)
 
 Class_801641F0 lbl_80379310;  // the material
 Struct_8015DA50_Vertex lbl_80379610[200];
-short lbl_8037B870[300];
+unsigned short lbl_8037B870[300];
 float lbl_8037BAC8[256][4][3];  // the matrix palette
 int lbl_803BF240 = -1;  // the primitive type, or -1
 Struct_8015DA50_Vertex* lbl_803BF244 = lbl_80379610;
-short* lbl_803BF248 = lbl_8037B870;
+unsigned short* lbl_803BF248 = lbl_8037B870;
 int lbl_803BF24C[5] = {60, 0, 0, 0, 0};
 
 static inline void fn_8015E3B8_inline()  // draws what was added
@@ -53,7 +53,7 @@ static inline void fn_8015E3B8_inline()  // draws what was added
 static inline void fn_8015DC24_inline(int type, int nv, int ni)  // makes room
 {
     if (lbl_803BF244 + nv > (Struct_8015DA50_Vertex*)lbl_8037B870 ||
-        (short*)lbl_8037BAC8 < lbl_803BF248 + ni || lbl_803BF240 != type) {
+        (unsigned short*)lbl_8037BAC8 < lbl_803BF248 + ni || lbl_803BF240 != type) {
         fn_8015E3B8_inline();
         lbl_803BF240 = type;
     }

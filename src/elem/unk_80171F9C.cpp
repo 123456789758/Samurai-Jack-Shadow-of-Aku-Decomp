@@ -32,9 +32,9 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
     float t1 = (unsigned int)times[i];
     unsigned int n = c->unk4;
     if (!(t >= t0 && t <= t1)) {
-        if (t >= t1 && (int)(n - 1) > (int)i) {
+        if (t1 <= t && ((int)i) < (int)(n - 1)) {
             i++;
-            if ((int)times[i] < t) {
+            if (t > ((int)times[i])) {
                 goto search;
             }
             t0 = t1;

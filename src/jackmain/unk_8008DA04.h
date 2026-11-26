@@ -18,9 +18,9 @@ public:
     void fn_8008EA30();  // looks for a target
     void fn_8008F2B4()  // forgets the targets
     {
-        unk30.fn_801960B8_inline4();
-        unk38.fn_801960B8_inline4();
-        unk40.fn_801960B8_inline4();
+        unk30 = (Class_800683D4*)0;
+        unk38 = (Class_800683D4*)0;
+        unk40 = (Class_800683D4*)0;
     }
     void fn_8008F3DC(int mode)
     {

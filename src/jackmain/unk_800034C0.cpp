@@ -18,7 +18,7 @@ ELEM_RESTYPE('gshd', 9, 0x20);
 ELEM_RESTYPE('tern', 6, 0x20);
 
 extern int lbl_803BFF44;  // the player's pad
-float fn_80188960(const Vec4& plane, const float* box);  // the box's distance from the plane
+float fn_80188960(const Vec4& plane, const Class_80039DD0& box);  // which side of the plane the box is on
 unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_8017D3F8_Vec& out);
 
 static inline const Class_80039DD0& fn_800034C0_inline(const Class_80149CAC* o)  // its bounds
@@ -55,22 +55,22 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
     float co = cosf(0.5235988f);
     Vec n = x * s - z * co;
     Vec p = (z * 0.33f) + pos;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
+    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
         return 0;
     }
     n = x * s + z * co;
     p = pos - z * 0.33f;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
+    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
         return 0;
     }
     n = x * s - y * co;
     p = (y * 0.33f) + pos;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
+    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
         return 0;
     }
     n = x * s + y * co;
     p = pos - y * 0.33f;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), &box.unk0.unk0) < 0.0f) {
+    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
         return 0;
     }
     if (out) {
@@ -90,40 +90,74 @@ int Class_800034C0::fn_80003B8C()
     Vec fwd = unk24->fn_8014A354().fn_8018EF1C();
     Class_8017D3F8_Vec found(0);
     fn_8014949C(1.5f, (Class_8017D3F8*)unk20->things, pos + fwd * 1.5f, found);
-    unk28.fn_801960B8_inline3(0);
+    unk28 = 0;
     float best = 3.4028235e38f;
     for (Class_8017DEF8** it = found.fn_80191A44_inline2(); it != found.fn_80191A44_inline2() + found.fn_80191A44_inline(); it++) {
         Class_80149CAC* o = (Class_80149CAC*)*it;
         float d;
         if (o != unk24 && (o->unk8C & 3) && fn_80003578(fn_800034C0_inline(o), &d) && d < best) {
-            unk28.fn_801960B8_inline3(o);
+            unk28 = o;
             best = d;
         }
     }
     return unk28.fn_801960B8_inline2() != 0;
 }
 
+void Class_800034C0::fn_80004BB4(Class_80149CAC* player)
+{
+    unk24 = player;
+}
+
+void Class_800034C0::fn_80004BBC(int on)
+{
+    unk1C = on;
+}
+
+void Class_800034C0::fn_80004BC4()
+{
+    unk18 = 1;
+}
+
+void Class_800034C0::fn_80004BD0(float button)
+{
+    Struct_800034C0_Msg0 m(unk24, button, (unk30 != 0.0f) != (button != 0.0f));
+    unk28.fn_801960B8_inline2()->fn_8014A464(&m);
+}
+
+void Class_800034C0::fn_80004C60(float x, float y, int c)
+{
+    Struct_800034C0_Msg1 m(unk24, x, y, c);
+    unk28.fn_801960B8_inline2()->fn_8014A464(&m);
+}
+
+void Class_800034C0::fn_80004CCC(const Vec* p)
+{
+    if (p) {
+        static Struct_802CABC0 lbl_802CABC0;
+        lbl_802CABC0.unk0 = *p;
+        lbl_802CABC0.unkC = 0;
+        unk20->unkDC->unk14 = (int)&lbl_802CABC0;
+    } else {
+        unk20->unkDC->unk14 = 0;
+    }
+}
+
 void Class_800034C0::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original keeps a separate copy of the target's unlink in each case and
+    // shares only the `unk18 = 1` tails; register allocation
     if (unk1C) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        float button = 0.0f < pad->unk18[0] && !pad->unk64[0];
+        int down = 0.0f < pad->unk18[0];  // materialized in the original
+        float button = down && !pad->unk64[0];
         float y = pad->unk0[0].unk4;
         float x = pad->unk0[0].unk0;
         if (unk20->unkDC->unk0) {
-            x = 0.0f;
-            button = 0.0f;
-            y = 0.0f;
+            y = button = x = 0.0f;
         }
         bool picked = false;
         Class_80149CAC* t;
         switch (unk18) {
-        case 1:
-            if (button == 0.0f) {
-                unk18 = 0;
-            }
-            break;
         case 0:
             if (button != 0.0f) {
                 if (!fn_80003B8C()) {
@@ -135,7 +169,7 @@ void Class_800034C0::fn_801916B8()
                 if (t->unk8C & 2) {
                     fn_80004C60(x, y, 1);
                     const Class_80039DD0& b = fn_800034C0_inline(t);
-                    Vec c = (b.unk0 + b.unkC) * 0.5f;
+                    Vec c = (b.unkC + b.unk0) * 0.5f;
                     fn_80004CCC(&c);
                     unk18 = 3;
                 } else if (t->unk8C & 1) {
@@ -150,6 +184,11 @@ void Class_800034C0::fn_801916B8()
                     unk28.fn_801960B8_inline3(0);
                     unk18 = 1;
                 }
+            }
+            break;
+        case 1:
+            if (button == 0.0f) {
+                unk18 = 0;
             }
             break;
         case 2:
@@ -170,7 +209,7 @@ void Class_800034C0::fn_801916B8()
                     }
                     fn_80004BD0(0.0f);
                 }
-                unk28.fn_801960B8_inline3(0);
+                unk28 = 0;
                 unk18 = 1;
             }
             break;
@@ -209,7 +248,7 @@ void Class_800034C0::fn_801916B8()
                 unk18 = 0;
             } else {
                 fn_80004C60(0.0f, 0.0f, 0);
-                unk28.fn_801960B8_inline3(0);
+                unk28 = 0;
                 unk18 = 5;
             }
             break;

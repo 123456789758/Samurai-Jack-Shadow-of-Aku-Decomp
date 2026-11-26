@@ -30,10 +30,12 @@
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/gameshader.h"
+#include "elem/mud/unk_80133D28.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_80183234.h"
 #include "elem/unk_801435C8.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/unk_8008D2AC.h"
 #include "game/unk_800E7480.h"
 #include "game/unk_800F5AE0.h"
 #include "jackmain/unk_80065CA8.h"
@@ -75,7 +77,7 @@ void lua_rawget(lua_State* L, int index);
 void lua_pushnil(lua_State* L);
 int lua_next(lua_State* L, int index);
 const char* lua_tostring(lua_State* L, int index);
-double lua_tonumber(lua_State* L, int index);
+float lua_tonumber(lua_State* L, int index);  // lua_Number is float (src/lua/luauser.h)
 void lua_settop(lua_State* L, int index);
 int OSGetResetButtonState();
 void VISetBlack(int black);
@@ -103,12 +105,16 @@ public:
     void fn_80134678(void* a);  // gathers what is visible
     void fn_80135F48();  // shuts it down
     void fn_80135FF8();
+    // User-declared: the game's destructor inlines it, and an implicit one is compiled with the
+    // ordinary size limit (cp/decl.c finish_function), which its four vectors exceed. Renderer.cpp
+    // emits no copy of it, which Renderer.h's #pragma interface doesn't explain yet.
+    ~Class_80133C4C() {}
 
     char unk0[0x74];
-    std::vector<Vec4> unk74;
-    std::vector<Vec4> unk84;
-    std::vector<Vec4> unk94;
-    std::vector<Vec4> unkA4;
+    Vec_80133D28 unk74;
+    Vec_80133D28 unk84;
+    Vec_80133D28 unk94;
+    Vec_80133D28 unkA4;
 };
 
 // The fader (elem/mud/unk_800FE754.cpp)
@@ -140,7 +146,7 @@ public:
     char unk0[0x68];
 };
 void fn_8014A99C(Class_8014A46C* l);  // updates it
-void fn_8014928C(Class_8014A46C* l, const Class_80039DD0& box, Class_80191A44_Vec<Class_80149CAC*>& out);
+unsigned long fn_8014928C(Class_8017D3F8* tree, const Class_80039DD0& box, Class_8017D3F8_Vec& out);  // what is in the box (elem/unk_8014928C.cpp)
 
 
 
@@ -150,7 +156,7 @@ class Class_80064364 {
 public:
     Class_80064364();
     ~Class_80064364();
-    void fn_80062B34(float dt, Class_8007B584* game);  // update
+    void fn_80062B34(float dt, int game);  // update
     void fn_80064424();  // draws the menu
     char unk0[0x1C];
 };
@@ -171,7 +177,6 @@ extern int lbl_803BFAC0;  // what was chosen
 void fn_80094B7C(Class_80093A94* t);
 unsigned char fn_80095E78(Class_80093A94* t);  // percent complete
 void fn_80094F98(Class_80093A94* t, struct Struct_800C6E18* s);
-void fn_80096164(Class_80093A94* t, int mission, int a);
 
 
 extern int lbl_803BE6E4;  // the slot chosen
@@ -200,15 +205,49 @@ int fn_801976B0();  // the disc state
 void fn_80169414();
 void fn_801691D8(const Vec4& color, int a);
 void fn_8014B978();
-void fn_8014BA38(unsigned long a, const float* scale);
-void fn_8016569C(int a);  // ends the frame
+int fn_8016569C(int a);  // ends the frame
 void fn_80169340(int x, int y, int w, int h);  // the viewport
 void fn_801691D4(const Vec4& color, int a);
 int fn_801692B4();
 float* fn_801692BC();  // the screen size
 void fn_801697F4(float l, float r, float b, float t, float n, float f);  // the projection
 void fn_80169DC8(const Quat& q, const Vec& p);  // the view
-float* fn_8016ACEC();  // the view matrix
+// The view frustum's planes (elem/unk_801697F4.cpp)
+struct Struct_803886CC {
+    Vec4 unk0[16];
+    int unk100;
+};
+const Struct_803886CC* fn_8016ACEC();
+
+// A contact and the hit that holds it (as in elem/unk_8014928C.cpp)
+struct Struct_80149A1C {
+    Struct_80149A1C(unsigned long flags) : unk0(flags), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
+
+    unsigned long unk0;  // flags
+    Vec unk4;  // push
+    int unk10;
+};
+
+struct Struct_80149A1C_Hit {
+    Struct_80149A1C_Hit() : unk20(0x8000) {}
+
+    char unk0[0x20];
+    Struct_80149A1C unk20;
+};
+
+// What an object under the camera says about itself (Class_80149CAC::fn_8014A3D4)
+struct Struct_8014A3D4 {
+    int unk0;
+    float unk4;
+    float unk8;
+    Vec4 unkC;  // colour
+    float unk1C;
+    float unk20;
+    float unk24;
+    float unk28;
+    unsigned char unk2C;
+    unsigned char unk2D;
+};
 void fn_80169674();
 void fn_80169670(const char* name);  // saves a screenshot
 void fn_8015D568();
@@ -220,7 +259,7 @@ void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
 void fn_80190DFC(float* x, float* y);
 void fn_80190D44(int a, int b);
-void fn_80190D7C(void* a, void* b);
+void fn_80190D7C(float* a, float* b);
 float fn_8019412C(float lo, float hi);
 int fn_801941C0(unsigned long n);  // a random number below n
 void fn_80152498(const Vec& pos, const Quat& rot, const Vec& vel);  // where sounds are heard from
@@ -234,7 +273,6 @@ extern int lbl_803BE96C;
 extern int lbl_803BF3B4;
 extern int lbl_803BED14;
 extern int lbl_803BFF44;  // the player's pad
-extern int lbl_803C0364;  // the start cell
 extern int lbl_803BFA40;
 extern int lbl_803BFA44;  // frames
 inline void fn_8004E8B8(char* buf, const char* fmt, ...);
@@ -242,10 +280,10 @@ inline void fn_8006211C(char* buf, const char* fmt, ...);
 
 // Where the player starts when there's no start spot
 struct Struct_802CF954 {
-    Struct_802CF954() : unkC(0.0f, 0.0f, 0.0f, 1.0f), unk1C(0) {}
+    Struct_802CF954() : unk1C(-1) {}
     Vec unk0;
     Quat unkC;
-    int unk1C;
+    short unk1C;
 };
 
 // A request to go somewhere (the sim's unkDC->unk10)
@@ -341,6 +379,22 @@ Class_801053E8 lbl_803BFCA4("letterbox", 0.0f);
 Class_801053E8 lbl_803BFCA8("anamorphic", 0.0f);
 Class_801053E8 lbl_803BFCAC("NTSC", 0.0f);
 Class_8006EAC4 lbl_802D05A4;  // the music
+// Not in the original as such: something before the end of the file needed these maps' destructor,
+// which instantiates hashtable::~hashtable then and defers clear() (a non-inline template) to the
+// end, so the destructor calls clear() and is small enough to be inlined in the static destruction.
+// Instantiated only at the end of the file, clear() gets inlined into it, and the implicit
+// hash_map destructor goes over the size limit of synthesized functions. Which use it was is
+// unknown; an unused inline that destroys them does the same (not a constructor: that changes the
+// static initialization).
+inline void fn_80083F48_inline(std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq>* a,
+                               std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq>* b,
+                               std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>* c)
+{
+    delete a;
+    delete b;
+    delete c;
+}
+
 std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq> persistantFloatValues(100);
 std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq> persistantByteValues(100);
 std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq> persistantBoolValues(100);
@@ -418,23 +472,38 @@ static inline void fn_8007B584_inline(Class_80191558* t)
 // Whether a button went down this frame
 static inline int fn_80078834_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    int down = pad->unk18[i] > 0.0f;
+    if (down && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
     return 0;
 }
 
-// A rotation by a angle about an axis
+// A rotation by an angle (in radians) about an axis
 static inline Quat fn_8007F538_inline(const Vec& axis, float a)
 {
-    float l = (axis.unk0 * axis.unk0) + (axis.unk8 * axis.unk8) + axis.unk4 * axis.unk4;
-    if (1.1754944e-38f <= fabs(l * a)) {
-        float h = a * 0.017453292f;
-        float s = sinf(h) * fn_80194800_inline(l);
-        return Quat(axis.unk0 * s, s * axis.unk4, s * axis.unk8, cosf(h));
+    Quat r;
+    float l = axis.unk0 * axis.unk0 + axis.unk4 * axis.unk4 + axis.unk8 * axis.unk8;
+    if (fn_80194800_inline5(l * a) < 1.1754944e-38f) {
+        r.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+    } else {
+        float h = a * 0.5f;
+        float s = sinf(h);
+        s *= fn_80194800_inline(l);
+        r.fn_8018DD74_inline4(axis * s, cosf(h));
     }
-    return Quat(0.0f, 0.0f, 0.0f, 1.0f);
+    return r;
+}
+
+// Copies a string into a buffer of n bytes, or empties the buffer
+static inline void fn_8007F538_inline2(char* dst, const char* src, unsigned long n)
+{
+    if (src) {
+        fn_80191BC0(dst, src, n);
+    } else {
+        dst[0] = 0;
+    }
 }
 
 void fn_8007BDA0();
@@ -556,8 +625,8 @@ void fn_8007BDA0()  // reads the shared node values that persist
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        double v = lua_tonumber(L, -1);
-        persistantByteValues[name] = (unsigned char)(int)v;
+        unsigned char v = (unsigned char)(int)lua_tonumber(L, -1);
+        persistantByteValues[name] = v;
         lua_settop(L, -2);
     }
     lua_settop(L, 0);
@@ -568,7 +637,7 @@ void fn_8007BDA0()  // reads the shared node values that persist
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        double v = lua_tonumber(L, -1);
+        float v = lua_tonumber(L, -1);
         persistantFloatValues[name] = v;
         lua_settop(L, -2);
     }
@@ -580,7 +649,8 @@ void fn_8007BDA0()  // reads the shared node values that persist
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        persistantBoolValues[name] = 0.0f < (double)(lua_tonumber(L, -1));
+        bool v = 0.0f < lua_tonumber(L, -1);
+        persistantBoolValues[name] = v;
         lua_settop(L, -2);
     }
     lua_settop(L, 0);
@@ -595,9 +665,8 @@ void Class_8007B584::fn_8007C308(const char* level, const char* spot)
     // NON-MATCHING: first draft
     Class_80142760* sim = lbl_803C020C;
     if (!fn_80084B74(level)) {
-        if (fn_80084B74(0)) {
-            level = 0;
-        } else if (fn_80084B74("levels/frontend_level")) {
+        if (!fn_80084B74(0)) {
+            if (fn_80084B74("levels/frontend_level")) {
             level = "levels/frontend_level";
         } else if (fn_80084B74("levels/village/village_1")) {
             level = "levels/village/village_1";
@@ -605,6 +674,9 @@ void Class_8007B584::fn_8007C308(const char* level, const char* spot)
             level = "levels/test/mavor";
         } else {
             fn_801969F4("can't find a level to go to.");
+        }
+        } else {
+            level = 0;
         }
         spot = 0;
     }
@@ -619,6 +691,86 @@ void Class_8007B584::fn_8007C308(const char* level, const char* spot)
             }
         }
     }
+}
+
+Class_800683D4* Class_8007B584::fn_8008481C()
+{
+    return unk1C;
+}
+
+int Class_8007B584::fn_80084824(const char* level, int toShell)
+{
+    if (!fn_80084B74(level)) {
+        return 0;
+    }
+    fn_80191BC0(unk138, toShell ? "return-to-shell" : "", 0x104);
+    fn_8007D730(level, 0, 1);
+    return 1;
+}
+
+inline void fn_8004E8B8(char* buf, const char* fmt, ...)
+{
+    // NON-MATCHING: first draft
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, 0x104, fmt, ap);
+    va_end(ap);
+    buf[0x103] = 0;
+}
+
+int fn_80084A10();
+
+int fn_80084978()  // the memory card changed: asks what to do
+{
+    lbl_803BFCCC->fn_800617D4(1);
+    int r = fn_80084A10();
+    lbl_803BFCCC->fn_80062428();
+    return r;
+}
+
+int fn_800849C4()  // no memory card: asks what to do
+{
+    lbl_803BFCCC->fn_800617D4(0);
+    int r = fn_80084A10();
+    lbl_803BFCCC->fn_80062428();
+    return r;
+}
+
+int fn_80084A10()  // runs the memory card menu until something is chosen
+{
+    // NON-MATCHING: first draft
+    while (!lbl_803BFAC0) {
+        fn_80169414();
+        fn_801691D8(lbl_80389164, 3);
+        fn_8014B978();
+        fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
+        lbl_803BFCCC->fn_80061BE8();
+        lbl_803BFCCC->fn_80062468();
+        fn_8015E3B8();
+        fn_8016569C(1);
+        Class_80192DE8* m = fn_80192DE8();
+        m->fn_80191084(m->unk0 + 1, 1.0f);
+    }
+    return lbl_803BFAC0;
+}
+
+inline void fn_8006211C(char* buf, const char* fmt, ...)
+{
+    // NON-MATCHING: first draft
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, 0x100, fmt, ap);
+    va_end(ap);
+    buf[0xFF] = 0;
+}
+
+int Class_8007B584::fn_80084B74(const char* s)
+{
+    int set = 0;
+    if (s && strlen(s)) {
+        set = 1;
+    }
+    return set;
 }
 
 const char* fn_80142638(const Class_80140FD8* v);  // a shared variable's name
@@ -673,8 +825,7 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
-            float s[2] = {1.0f, 1.0f};
-            fn_8014BA38(0, s);
+            fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
             fn_800E7750();
             fn_8015E3B8();
             fn_8016569C(1);
@@ -724,8 +875,7 @@ int fn_8007D13C()  // shows the saving screen until it is saved
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
-            float s[2] = {1.0f, 1.0f};
-            fn_8014BA38(0, s);
+            fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
             fn_800E7750();
             fn_8015E3B8();
             fn_8016569C(1);
@@ -806,6 +956,12 @@ struct Struct_8007D730_Msg {
     int unk8;
     int unkC;
 };
+
+// Whether a name starts with a prefix
+static inline int fn_8007D730_inline(const char* s, const char* prefix)
+{
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
 
 void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
 {
@@ -902,38 +1058,37 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     if (fn_800C3BB0(save, levelName, sim->levelGraph, (const Struct_80133F68*)level)) {
         fn_8007D34C(save);
     } else {
-        Class_80107BB0_Vec4 cells;
-        if (lbl_803C0364 != -1) {
-            new (cells.unk8++) unsigned short(lbl_803C0364);
-        }
-        int graphLoaded = sim->levelGraph->init((const Struct_8011127C_Def*)((const char*)level + level->unk4 + 4), 0,
+        int graphLoaded;
+        {
+            Class_80107BB0_Vec4 cells;
+            Struct_800FB90C id;
+            id = lbl_803C0364;
+            if (id.fn_800FB868_inline()) {
+                cells.fn_80107BB0_inline2(id);
+            }
+            graphLoaded = sim->levelGraph->init((const Struct_8011127C_Def*)((const char*)level + level->unk4 + 4), 0,
                                                 cells, 0, (Class_80111804*)sim->unkB8);
+        }
 #line 1279
         ELEM_ASSERT(graphLoaded);
         if (strcmp(previous, "levels/frontend_level") == 0) {
             fn_8007D34C(save);
         }
     }
-    {
-        std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-        for (it = persistantBoolValues.begin(); it != persistantBoolValues.end(); ++it) {
-        }
+    for (std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantBoolValues.begin();
+         it != persistantBoolValues.end(); ++it) {
     }
-    {
-        std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-        for (it = persistantFloatValues.begin(); it != persistantFloatValues.end(); ++it) {
-        }
+    for (std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantFloatValues.begin();
+         it != persistantFloatValues.end(); ++it) {
     }
-    {
-        std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-        for (it = persistantByteValues.begin(); it != persistantByteValues.end(); ++it) {
-        }
+    for (std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantByteValues.begin();
+         it != persistantByteValues.end(); ++it) {
     }
     Class_80110DEC* timer = sim->levelGraph->fn_80111634("dayNightTimer");
-    if (!timer) {
-        unk368 = 0;
-    } else {
+    if (timer) {
         unk368 = (Class_80110DEC*)timer->fn_80110A1C();
+    } else {
+        unk368 = 0;
     }
     if (unk368) {
         float t = lbl_803BFC9C.fn_80105530();
@@ -977,25 +1132,27 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         unk340 = 0;
     }
     int world;
-    if (strncmp(levelName, "levels/grove", strlen("levels/grove")) == 0) {
-        world = 1;
-    } else if (strncmp(levelName, "levels/city", strlen("levels/city")) == 0) {
+    if (!fn_8007D730_inline(levelName, "levels/grove")) {
+        if (fn_8007D730_inline(levelName, "levels/city")) {
         world = 2;
     } else {
         world = 0;
     }
+    } else {
+        world = 1;
+    }
     lbl_803BEE8C->unk364 = world;
     for (i = 0; i < sim->levelGraph->fn_80111360();) {
         Class_8011DDA0* gs = (Class_8011DDA0*)sim->levelGraph->fn_80111374(i)->fn_80110A0C();
-        if (!gs) {
-            Class_80110DEC* n = (Class_80110DEC*)sim->levelGraph->fn_80111374(i++)->fn_80110A14();
-            if (n) {
-                fn_8007C9B0(*(Class_80140FD8**)((char*)n + 0x20));
-            }
-        } else {
+        if (gs) {
             i++;
             for (int j = 0; j < 10; j++) {
                 fn_8007C9B0((Class_80140FD8*)gs->fn_8011E03C(j));
+            }
+        } else {
+            Class_80110DEC* n = (Class_80110DEC*)sim->levelGraph->fn_80111374(i++)->fn_80110A14();
+            if (n) {
+                fn_8007C9B0(*(Class_80140FD8**)((char*)n + 0x20));
             }
         }
     }
@@ -1004,7 +1161,10 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     ELEM_ASSERT(level->collisionSection || asCutScene);
     fn_8010A528(level->collisionSection);
     unk20 = (Class_80149CAC*)fn_800A495C();
-    if (!asCutScene) {
+    if (asCutScene) {
+        unk134 = 1;
+        sim->fader->fn_v00(0.0f, lbl_80389164);
+    } else {
         unk134 = 0;
         Struct_800683D4_Params* species = fn_8006C2DC(unk34C ? "menu_chicken" : lbl_802D06FC.unk4);
         if (!species) {
@@ -1013,29 +1173,30 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         species->unk124 |= 0x1000000;
         Struct_8006C170 desc;
         desc.unk8 = species;
-        if (!unk34C) {
-            desc.unk30 = fn_800BEA0C();
-        } else {
+        if (unk34C) {
             desc.unk30 = 0;
             fn_800BEA0C();
+        } else {
+            desc.unk30 = fn_800BEA0C();
         }
         unk1C = desc.fn_8006C204(0);
         if (!unk1C || !unk1C->unk138) {
             fn_801969F4("Can't create player of species \"%s\"", lbl_802D06FC.unk4);
         }
-        sim->playerCritter = sim->playerThing = unk1C;
+        sim->playerThing = unk1C;
+        sim->playerCritter = unk1C;
         lbl_803BEE8C->fn_800E1B30();
         unk20->fn_8014A2CC((Struct_80132914_Zone*)unk1C, 0);
         lbl_803BFCD0 = new Class_800034C0(sim);
         lbl_803BFCD0->unk24 = unk1C;
         if (!lbl_803C020C->fn_80143240(spot) && !lbl_803C020C->fn_80143240("startspot")) {
             static Struct_802CF954 start;
+            start.unk0.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+            start.unkC.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+            start.unk1C = 0;
             sim->unkDC->unk8 = (int)&start;
             sim->fader->fn_v00(0.0f, lbl_80389164);
         }
-    } else {
-        unk134 = 1;
-        sim->fader->fn_v00(0.0f, lbl_80389164);
     }
     if (unk1C) {
         if (save->unk24 > 0) {
@@ -1251,11 +1412,10 @@ int Class_8007B584::fn_8007F538(float dt)
     if (fn_801692B4()) {
         return 0;
     }
-    float* screen = fn_801692BC();
-    float sw = screen[0];
-    float sh = screen[1];
+    Struct_8014BD20 screen(*(const Struct_8014BD20*)fn_801692BC());
     Class_800F5AE0* cam = (Class_800F5AE0*)sim->cameraStack->fn_800F681C();
     if (!unk28 && unk2C == 0.0f) {
+        Vec4 c1(0.0f, 1.0f, 1.0f, 1.0f);
         if (cam) {
             cam->fn_8006F964(dt);
         }
@@ -1268,51 +1428,51 @@ int Class_8007B584::fn_8007F538(float dt)
             Class_801049C8::fn_801049AC(dt);
         }
     }
-    float fov = 45.0f;
-    if (cam) {
-        fov = cam->fn_800F5BF0() * 0.5f;
+    {
+        Vec4 c2(0.0f, 0.5f, 0.0f, 1.0f);
     }
-    float t = tanf(fov * 0.017453292);
-    float tv = (sh / sw) * t * (1.0f / 1.0f);
-    fn_801697F4(-t, t, -tv, tv, 1.0f, lbl_803BE95C);
+    float fov = cam ? cam->fn_800F5BF0() * 0.017453292f : 1.0471976f;
+    float t = tanf(fov * 0.5f);
+    Struct_8014BD20 a(1.0f, 1.0f);
+    float tv = t * (screen.unk4 / screen.unk0) * (a.unk0 / a.unk4);
+    fn_801697F4(-t, t, -tv, tv, 0.11f, lbl_803BE95C);
     if (cam && cam->unk78) {
         Vec eye = cam->fn_800F59E4();
-        float shake[2];
-        fn_80190DFC(&shake[0], &shake[1]);
+        float sx, sy;
+        fn_80190DFC(&sx, &sy);
         Quat q = cam->fn_8014A354();
-        if (shake[0] != 0.0f || shake[1] != 0.0f) {
-            Vec x = q.fn_8018EECC();
-            float a = fn_8019412C(-shake[0], shake[0]);
-            q *= fn_8007F538_inline(x, a);
-            Vec z = q.fn_8018EF6C();
-            float b = fn_8019412C(-shake[1], shake[1]);
-            q *= fn_8007F538_inline(z, b);
+        if (sx != 0.0f || sy != 0.0f) {
+            q *= fn_8007F538_inline(q.fn_8018EECC(), fn_8019412C(-sx, sx));
+            q *= fn_8007F538_inline(q.fn_8018EF6C(), fn_8019412C(-sy, sy));
         }
-        Quat fix(0.70710677f, 0.0f, 0.0f, 0.70710677f);
-        float k = -(1.0f / (q.unkC * q.unkC + q.unk8 * q.unk8 + q.unk0 * q.unk0 + q.unk4 * q.unk4));
-        Quat inv(q.unk0 * k, q.unk4 * k, q.unk8 * k, -q.unkC * k);
-        Quat view = fix * inv;
-        fn_80169DC8(view, -eye);
-        float* m = fn_8016ACEC();
-        memcpy(sim->unk114, m, 0x100);
-        sim->unk214 = *(int*)(m + 0x40);
-        Class_80191A44_Vec<Class_80149CAC*> found(0);
-        Vec e1 = cam->fn_800F59E4();
-        Vec box[2];
-        Vec e2 = cam->fn_800F59E4();
-        box[0] = e1;
-        box[1] = e2;
-        fn_8014928C((Class_8014A46C*)sim->things, *(const Class_80039DD0*)&box, found);
-        for (unsigned int i = 0; i < found.fn_80191A44_inline(); i++) {
-            Class_80149CAC* o = found.fn_80191A44_inline2()[i];
-            char buf[0x20];
-            Vec p = cam->fn_800F59E4();
-            if (o->fn_8014A8B4((int)cam, &p, 0x20, buf) && o->fn_8014A3D4()) {
+        fn_80169DC8(Quat(0.70710677f, 0.0f, 0.0f, 0.70710677f) * q.fn_8018D71C_inline2(), -eye);
+        *(Struct_803886CC*)sim->unk114 = *fn_8016ACEC();
+        Struct_8014A3D4 best;
+        best.unk2D = 0;
+        best.unk0 = 0;
+        best.unk4 = 0.0f;
+        best.unk8 = 0.0f;
+        best.unkC = lbl_80389154;
+        best.unk2C = 1;
+        Class_8017D3F8_Vec found(0);
+        Class_80039DD0 box(cam->fn_800F59E4(), cam->fn_800F59E4());
+        fn_8014928C((Class_8017D3F8*)sim->things, box, found);
+        for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
+            Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
+            Struct_8014A3D4 info;
+            Struct_80149A1C_Hit h;
+            if (o->fn_8014A8B4((int)cam, (void*)&cam->fn_800F59E4(), 0x20, &h)) {
+                if (o->fn_8014A3D4(&info)) {
+                    best = info;
+                }
             }
         }
         ((Class_80133C4C*)sim->renderer)->fn_80134678(cam->unk78);
     } else {
         ((Class_80133C4C*)sim->renderer)->fn_80134678(0);
+    }
+    {
+        Vec4 c3(0.0f, 1.0f, 0.0f, 1.0f);
     }
     ((Class_80133C4C*)sim->renderer)->fn_80134530();
     if (!unk34C) {
@@ -1320,8 +1480,7 @@ int Class_8007B584::fn_8007F538(float dt)
         fn_800FD5E0();
     }
     fn_8014B978();
-    float s[2] = {1.0f, 1.0f};
-    fn_8014BA38(0, s);
+    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Struct_8014BD20 sz = fn_8014BD20();
     Class_801053E8 showUi("game_camera_show_ui");
     if (unk360) {
@@ -1354,28 +1513,17 @@ int Class_8007B584::fn_8007F538(float dt)
         fn_8015DA50(0.0f, Vec4(0.0f, 0.0f, 0.0f, 0.75f), 0, 0xC0000, 0);
         fn_8015E284(-x, -y, x + x, y + y);
         fn_8014B978();
-        float s2[2] = {1.0f, 1.0f};
-        fn_8014BA38(0, s2);
+        fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
         Class_800FBE84 cfg("frontend");
         char key[0x100];
         key[0] = 0;
         char name[0x100];
-        fn_80191BC0(name, "pulled_controller", 0x100);
+        fn_8007F538_inline2(name, "pulled_controller", 0x100);
         char msg[0x100];
         msg[0] = 0;
-        const char* m = cfg.fn_800FC2A4(name, name);
-        if (m) {
-            fn_80191BC0(msg, m, 0x100);
-        } else {
-            msg[0] = 0;
-        }
+        fn_8007F538_inline2(msg, cfg.fn_800FC2A4(name, name), 0x100);
         fn_8006211C(key, "gc_%s", name);
-        m = cfg.fn_800FC2A4(key, msg);
-        if (!m) {
-            msg[0] = 0;
-        } else {
-            fn_80191BC0(msg, m, 0x100);
-        }
+        fn_8007F538_inline2(msg, cfg.fn_800FC2A4(key, msg), 0x100);
         lbl_803BEE8C->fn_800E553C(msg);
     }
     if (!fn_80084E54()) {
@@ -1384,13 +1532,11 @@ int Class_8007B584::fn_8007F538(float dt)
     if (lbl_803BFC8C.fn_80183234_inline() && (lbl_803BE758 = lbl_803BE758 != 1) != 0) {
         char shot[0x10];
         shot[0] = 0;
-        lbl_803BE754++;
-        fn_8006211C(shot, "frame%05d.tga", (int)(lbl_803BE754));
+        fn_8006211C(shot, "frame%05d.tga", lbl_803BE754++);
         fn_80169670(shot);
     }
     lbl_803BFA44++;
-    fn_8016569C(1);
-    return 1;
+    return fn_8016569C(1);
 }
 
 void Class_8007B584::fn_801916B8()  // advances the time of day
@@ -1437,7 +1583,7 @@ int Class_8007B584::fn_80080304()
         unk2C = w;
         return 0;
     }
-    unk24->fn_80062B34(1.0f, this);
+    unk24->fn_80062B34(1.0f, (int)this);
     Struct_801431E0* req = lbl_803C020C->unkDC;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     if (!pad->unk88) {
@@ -1450,65 +1596,47 @@ int Class_8007B584::fn_80080304()
         if (fn_80078834_inline(pad, 1) || fn_80078834_inline(pad, 5) || fn_80078834_inline(pad, 2) ||
             fn_80078834_inline(pad, 0)) {
             static Struct_802CF974 next;
-            if (unk344) {
-                fn_80191BC0(next.unk208, unk344, 0x104);
-            } else {
-                next.unk208[0] = 0;
-            }
-            if (unk348) {
-                fn_80191BC0(next.unk104, unk348, 0x104);
-            } else {
-                next.unk104[0] = 0;
-            }
+            fn_8007F538_inline2(next.unk208, unk344, 0x104);
+            fn_8007F538_inline2(next.unk104, unk348, 0x104);
             req->unk10 = (int)&next;
         }
     }
-    const Vec4* fade = sim->fader->fn_v02();
-    if (!unk34C) {
-        if (!unk28 && !unk360 && lbl_803BFC88.fn_80183234_inline() && fade->unkC < 0.1f &&
-            fn_80078834_inline(pad, 7)) {
-            fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
-            Class_801053E8 showUi("game_camera_show_ui");
-            if (unk35C) {
-                goto paused;
-            }
-            if (!unk340 && !unk360 && !fn_800D622C()->unk30 &&
-                ((!unk134 && sim->cameraStack->fn_800F6838()) || showUi.fn_80105530() != 0.0f)) {
-                fn_800D622C()->fn_800D4CC8();
-                unk360 = 1;
-                lbl_803BFCC8->fn_8009786C();
-            }
-            goto menu;
-        }
-        if (unk35C) {
-            if (fn_80078834_inline(pad, 1)) {
-                fn_801437F8();
-                unk35C = 0;
-                lbl_803BEE8C->fn_800E7110();
-                unk360 = 1;
-                lbl_803BFCC8->fn_8009786C();
-            }
-            goto menu;
-        }
-    } else if (!unk28) {
+    const Vec4* fade = lbl_803C020C->fader->fn_v02();
+    if (unk34C && !unk28) {
         unk374++;
         if (fn_80078834()) {
             unk374 = 0;
         }
-    menu:
-        if (unk35C) {
-        paused:
-            lbl_803BEE8C->fn_800E5CA8();
-            if (unk28) {
-                for (int i = 0; i < 4; i++) {
-                    if (fn_80078834_inline(fn_801967A8(i), 7)) {
-                        lbl_803BFF44 = i;
-                        unk28 = 0;
-                    }
+    } else if (!unk34C && !unk28 && !unk360 && lbl_803BFC88.fn_80183234_inline() && fade->unkC < 0.1f &&
+               fn_80078834_inline(pad, 7)) {
+        fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
+        Class_801053E8 showUi("game_camera_show_ui");
+        if (!unk35C && !unk340 && !unk360 && !fn_800D622C()->unk30 &&
+            ((!unk134 && sim->cameraStack->fn_800F6838()) || showUi.fn_80105530() != 0.0f)) {
+            fn_800D622C()->fn_800D4CC8();
+            unk360 = 1;
+            lbl_803BFCC8->fn_8009786C();
+        }
+    } else if (unk35C) {
+        if (fn_80078834_inline(pad, 1)) {
+            fn_801437F8();
+            unk35C = 0;
+            lbl_803BEE8C->fn_800E7110();
+            unk360 = 1;
+            lbl_803BFCC8->fn_8009786C();
+        }
+    }
+    if (unk35C) {
+        lbl_803BEE8C->fn_800E5CA8();
+        if (unk28) {
+            for (int i = 0; i < 4; i++) {
+                if (fn_80078834_inline(fn_801967A8(i), 7)) {
+                    lbl_803BFF44 = i;
+                    unk28 = 0;
                 }
             }
-            return 0;
         }
+        return 0;
     }
     if (unk360 && !unk28) {
         lbl_803BFCC8->fn_800985BC();
@@ -1529,8 +1657,8 @@ int Class_8007B584::fn_80080304()
             lbl_803BFCC8->fn_8009971C();
             lbl_803BEE8C->unk2C8 = 0;
             static Struct_802CF974 quit;
-            fn_80191BC0(quit.unk0, "", 0x104);
-            fn_80191BC0(quit.unk104, "levels/frontend_level", 0x104);
+            fn_8007F538_inline2(quit.unk0, "", 0x104);
+            fn_8007F538_inline2(quit.unk104, "levels/frontend_level", 0x104);
             req->unk10 = (int)&quit;
             for (int i = 5; i != 0; i--) {
                 fn_80169414();
@@ -1548,7 +1676,7 @@ int Class_8007B584::fn_80080304()
     if (unk134) {
         if (fn_80078834_inline(pad, 0)) {
         static Struct_802CF974 end;
-        fn_80191BC0(end.unk104, "end-of-cut-scene", 0x104);
+        fn_8007F538_inline2(end.unk104, "end-of-cut-scene", 0x104);
         req->unk10 = (int)&end;
     }
     } else {
@@ -1576,10 +1704,10 @@ int Class_8007B584::fn_80080304()
         const char* where = to->unk208;
         const char* level = 0;
         if (strcmp(what, "levels/movies/game_outro") == 0) {
-            fn_80096164(g_pMissionTracker, g_pMissionTracker->unk4CF0, 1);
+            g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
         }
         if (strcmp(what, "roll_credits") == 0) {
-            fn_80096164(g_pMissionTracker, g_pMissionTracker->unk4CF0, 1);
+            g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
             fn_8007ECA4(0);
             fn_80169674();
             {
@@ -1604,22 +1732,8 @@ int Class_8007B584::fn_80080304()
         if (fn_80084B74(name)) {
             level = name;
             if (!unk134) {
-                if (!what) {
-                    what = "";
-                }
-                if (!what) {
-                    unk138[0] = 0;
-                } else {
-                    fn_80191BC0(unk138, what, 0x104);
-                }
-                if (!where) {
-                    where = "";
-                }
-                if (!where) {
-                    unk23C[0] = 0;
-                } else {
-                    fn_80191BC0(unk23C, where, 0x104);
-                }
+                fn_8007F538_inline2(unk138, what ? what : "", 0x104);
+                fn_8007F538_inline2(unk23C, where ? where : "", 0x104);
             }
         } else if (unk134 && what && strcmp(what, "end-of-cut-scene") == 0) {
             what = unk138;
@@ -1627,7 +1741,7 @@ int Class_8007B584::fn_80080304()
                 if (strcmp(what, "return-to-shell") == 0) {
                     return 5;
                 }
-                if (strcmp(what, "start-playing") == 0 && strlen("levels/water/w1")) {
+                if (strcmp(what, "start-playing") == 0 && fn_80084B74("levels/water/w1")) {
                     level = "levels/water/w1";
                 } else {
                     level = sim->unkC;
@@ -1714,9 +1828,8 @@ int Class_8007B584::fn_80080304()
     bool rumble = 0.0f < lbl_802D0F00.unk8;
     fn_80190D44(rumble, 1);
     if (rumble) {
-        char a[4];
-        char b[0x14];
-        fn_80190D7C(a, b);
+        float a, b;
+        fn_80190D7C(&a, &b);
     } else {
         pad->unk60[0] = 0.0f;
     }
@@ -1808,11 +1921,11 @@ int Class_8007B584::fn_80080304()
     };
     int i = fn_801941C0(65);
     static Struct_802CF974 cycle;
-    fn_80191BC0(cycle.unk208, "", 0x104);
-    if (!(*(levels + i))) {
-        cycle.unk104[0] = 0;
+    fn_8007F538_inline2(cycle.unk208, "", 0x104);
+    if (*(levels + i)) {
+        fn_8007F538_inline2(cycle.unk104, (*(levels + i)), 0x104);
     } else {
-        fn_80191BC0(cycle.unk104, levels[i], 0x104);
+        cycle.unk104[0] = 0;
     }
     req->unk10 = (int)&cycle;
     return 0;
@@ -1866,12 +1979,12 @@ void fn_80081C6C()  // the disc error messages
     switch (s) {
     case 0:
         return;
-    case 2:
-        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
-        return;
     case 3:
         fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
+        return;
+    case 2:
+        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         return;
     case 1:
         fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
@@ -1896,13 +2009,14 @@ void fn_80081D70()  // the disc error messages
     OSReport("in pdcem\n");
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     Class_800FBE84 cfg("disccovermsg");
+    Class_8008D2AC<0x180> text;  // not used (a compiled-out message?)
     switch (fn_801976B0()) {
-    case 2:
-        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
-        break;
     case 3:
         fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
+        break;
+    case 2:
+        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         break;
     case 1:
         fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
@@ -1918,87 +2032,6 @@ void fn_80081D70()  // the disc error messages
                     "Instruction\nBooklet for more information.");
         break;
     }
-}
-
-Class_800683D4* Class_8007B584::fn_8008481C()
-{
-    return unk1C;
-}
-
-int Class_8007B584::fn_80084824(const char* level, int toShell)
-{
-    if (!fn_80084B74(level)) {
-        return 0;
-    }
-    fn_80191BC0(unk138, toShell ? "return-to-shell" : "", 0x104);
-    fn_8007D730(level, 0, 1);
-    return 1;
-}
-
-inline void fn_8004E8B8(char* buf, const char* fmt, ...)
-{
-    // NON-MATCHING: first draft
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x104, fmt, ap);
-    va_end(ap);
-    buf[0x103] = 0;
-}
-
-int fn_80084A10();
-
-int fn_80084978()  // the memory card changed: asks what to do
-{
-    lbl_803BFCCC->fn_800617D4(1);
-    int r = fn_80084A10();
-    lbl_803BFCCC->fn_80062428();
-    return r;
-}
-
-int fn_800849C4()  // no memory card: asks what to do
-{
-    lbl_803BFCCC->fn_800617D4(0);
-    int r = fn_80084A10();
-    lbl_803BFCCC->fn_80062428();
-    return r;
-}
-
-int fn_80084A10()  // runs the memory card menu until something is chosen
-{
-    // NON-MATCHING: first draft
-    while (!lbl_803BFAC0) {
-        fn_80169414();
-        fn_801691D8(lbl_80389164, 3);
-        fn_8014B978();
-        float s[2] = {1.0f, 1.0f};
-        fn_8014BA38(0, s);
-        lbl_803BFCCC->fn_80061BE8();
-        lbl_803BFCCC->fn_80062468();
-        fn_8015E3B8();
-        fn_8016569C(1);
-        Class_80192DE8* m = fn_80192DE8();
-        m->fn_80191084(m->unk0 + 1, 1.0f);
-    }
-    return lbl_803BFAC0;
-}
-
-inline void fn_8006211C(char* buf, const char* fmt, ...)
-{
-    // NON-MATCHING: first draft
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
-    buf[0xFF] = 0;
-}
-
-int Class_8007B584::fn_80084B74(const char* s)
-{
-    int set = 0;
-    if (s && strlen(s)) {
-        set = 1;
-    }
-    return set;
 }
 
 void Class_8007B584::fn_80084BB8()

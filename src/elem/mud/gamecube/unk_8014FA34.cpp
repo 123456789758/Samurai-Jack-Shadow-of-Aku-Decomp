@@ -227,7 +227,7 @@ static void fn_8014FE0C(void* q)
     }
 }
 
-float fn_8014FE60()
+float fn_8014FE60(const Struct_8014FBB8* ctx)
 {
     // NON-MATCHING: first draft
     float w = 1.0f;
@@ -237,7 +237,7 @@ float fn_8014FE60()
     return w;
 }
 
-float fn_8014FEA8()
+float fn_8014FEA8(const Struct_8014FBB8* ctx)
 {
     // NON-MATCHING: first draft
     float h = 1.0f;

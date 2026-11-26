@@ -55,7 +55,7 @@ static inline float fn_8016EB18_inline3(const Struct_8016EB18_Key* k, float t)
         if (fn_8016EB18_inline2(m1)) {
             m = m0 + m1;
         }
-        return s * (s * ((d + d + m) * s + ((d * -3.0f - m) - m0)) + m0) + k[0].unk4;
+        return (((d + d + m) * s + ((d * -3.0f - m) - m0)) * s + m0) * s + k[0].unk4;
     }
     return k[0].unk4;
 }
@@ -83,7 +83,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
         return c->unk4_f;
     }
     int n = c->unk4;
-    const Struct_8016EB18_Key* k = (const Struct_8016EB18_Key*)((const char*)c + c->unk8 + 8);
+    const Struct_8016EB18_Key* k = (const Struct_8016EB18_Key*)(c->unk8 + ((const char*)c) + 8);
     float t0 = k[0].unk0;
     float t1 = k[n - 1].unk0;
     float offset = 0.0f;
@@ -172,7 +172,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
             if (f < 0.0f) {
                 f += r2;
             }
-            if (f == r) {
+            if (r == f) {
                 return k[n - 1].unk4;
             }
             if (r > f) {
@@ -187,7 +187,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
         }
     }
     int i = *hint;
-    if (!(i >= 0 && i + 1 < n && k[i].unk0 <= t && t < k[i + 1].unk0)) {
+    if (!(i >= 0 && i + 1 < n && t >= k[i].unk0 && t < k[i + 1].unk0)) {
         if (i + 2 >= n || k[i + 1].unk0 > t || t >= k[i + 2].unk0) {
             i = fn_8016EB18_inline4(k, n, t);
         } else {
@@ -208,7 +208,7 @@ float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
     }
     int i = *hint;
     if (t >= k[i + 1].unk0 || t < k[i].unk0) {
-        if (n == (i + 2) || t < k[i + 1].unk0 || k[i + 2].unk0 <= t) {
+        if (n == (i + 2) || t < k[i + 1].unk0 || t >= k[i + 2].unk0) {
             i = fn_8016EB18_inline4(k, n, t);
         } else {
             i++;

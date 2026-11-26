@@ -95,19 +95,19 @@ void fn_8016F6C4(const Struct_8016F504* j, Class_8016F7FC* parent, const Vec& t,
 static inline void fn_8016F7FC_inline(Vec& v)  // normalizes in place
 {
     float l = v.fn_80194800_inline2();
-    if (l != 0.0f) {
+    if (0.0f != l) {
         v *= fn_80194800_inline(l);
     }
 }
 
 static inline Vec fn_8016F7FC_inline2(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(b.unk0 + a.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
 }
 
 static inline Vec fn_8016F7FC_inline3(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8,
+    return Vec(b.unk8 * a.unk4 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8,
                a.unk0 * b.unk4 - a.unk4 * b.unk0);
 }
 
@@ -123,7 +123,7 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         break;
     case 1: {
         cam->fn_v01(m);
-        Vec p(j->unk38.unk0 + t.unk0, j->unk38.unk4 + t.unk4, j->unk38.unk8 + t.unk8);
+        Vec p(t.unk0 + j->unk38.unk0, t.unk4 + j->unk38.unk4, t.unk8 + j->unk38.unk8);
         Vec w;
         fn_80195C18(m, p, w);
         fn_801952B0(m, Vec(w.unk0 - p.unk0, w.unk4 - p.unk4, w.unk8 - p.unk8));

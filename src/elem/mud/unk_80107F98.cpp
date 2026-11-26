@@ -19,7 +19,6 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-extern unsigned short lbl_803C0364;  // no node
 
 void fn_801952B0(Mat& m, const Vec& pos);  // a translation
 
@@ -33,7 +32,7 @@ void Class_801089B0::fn_80107F98(const char* name, const Struct_80107F98* at, un
         unk20 = at->unkC;
     } else {
         m = lbl_8038AE7C;
-        unk20 = lbl_803C0364;
+        unk20 = lbl_803C0364.unk0;
     }
     if (unk14.unk0) {
         Class_801960B8_Child** link = (Class_801960B8_Child**)unk14.unk0;
@@ -42,12 +41,14 @@ void Class_801089B0::fn_80107F98(const char* name, const Struct_80107F98* at, un
         }
         *link = unk14.unk4;
     }
+    unk14.unk0 = 0;
     unk1C = 0;
     unk14.unk4 = 0;
-    unk14.unk0 = 0;
     Class_80107BB0_Vec4 v;
-    if (unk20 != 0xFFFF) {
-        new (v.unk8++) unsigned short(unk20);
+    Struct_800FB90C id;
+    id.unk0 = unk20;
+    if (id.fn_800FB868_inline()) {
+        v.fn_80107BB0_inline2(id);
     }
     unk8.fn_800FE2E8(name, &v, flags, this, &m, -1);
 }
@@ -79,7 +80,7 @@ void Class_801089B0::fn_80108190(const char* name, Class_800FDA70* parent, const
     unk1C = parent->fn_800FDAD4(bone);
     Class_80107BB0_Vec4 v;
     parent->fn_v02(v);
-    unk20 = v.unk0 == v.unk8 ? lbl_803C0364 : v.unk0[0];
+    unk20 = v.unk0 == v.unk8 ? lbl_803C0364.unk0 : v.unk0[0].unk0;
     unk8.fn_800FE2E8(name, &v, flags, this, 0, -1);
 }
 
@@ -89,11 +90,13 @@ void Class_801089B0::fn_v02(Class_80107BB0_Vec4& out)
     Class_800FDA70* p = unk14.fn_801089B0_inline();
     if (p) {
         p->fn_v02(out);
-        unk20 = out.unk0 == out.unk8 ? lbl_803C0364 : out.unk0[0];
+        unk20 = out.unk0 == out.unk8 ? lbl_803C0364.unk0 : out.unk0[0].unk0;
     } else {
         Class_80107BB0_Vec4 v;
-        if (unk20 != 0xFFFF) {
-            new (v.unk8++) unsigned short(unk20);
+        Struct_800FB90C id;
+        id.unk0 = unk20;
+        if (id.fn_800FB868_inline()) {
+            v.fn_80107BB0_inline2(id);
         }
         out = v;
     }

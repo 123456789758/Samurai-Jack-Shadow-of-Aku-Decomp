@@ -14,6 +14,7 @@
 #include "elem/bent/unk_801960B8.h"
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_8014B978.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -26,8 +27,6 @@ struct Struct_80078F5C {
 };
 
 Struct_80078F5C fn_80078F5C(Class_800FFE88* font, const float* pos, const char* s, float scale);  // draws text
-void fn_8014BA38(int state, const void* arg);
-void fn_8014BD20(float* size);  // the screen size
 Class_800FFE88* fn_8014BDB0();  // the debug font
 void fn_8015DA50(float a, const void* color, int b, int c, int d);
 void fn_8015E284(float x, float y, float w, float h);  // a filled rectangle
@@ -54,7 +53,7 @@ struct Struct_8010E068 {
 // Whether a button was just pressed (it is marked as seen)
 static inline bool fn_8010B454_inline(Class_80199134* pad, int b)
 {
-    if (pad->unk18[b] > 0.0f && !pad->unk64[b]) {
+    if (pad->fn_80199134_inline3(b) && !pad->unk64[b]) {
         pad->unk64[b] = 1;
         return true;
     }
@@ -483,10 +482,9 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     c[4].unk8 = 0.0f;
     c[4].unkC = 0.75f;
     c[5].unk0 = 1.0f;
-    c[5].unk8 = c[5].unk4 = 0.0f;
+    c[5].unk4 = c[5].unk8 = 0.0f;
     c[6].unk0 = c[5].unkC = 1.0f;
-    c[6].unk4 = 0.3f;
-    c[6].unk8 = 0.3f;
+    c[6].unk8 = c[6].unk4 = 0.3f;
     c[6].unkC = 1.0f;
     c[7].unk0 = 0.63f;
     c[7].unk4 = 0.47f;
@@ -503,13 +501,10 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
 void Class_8010AC9C::fn_8010AEF4()
 {
     // NON-MATCHING: first draft
-    float size[2];
-    size[0] = 1.0f;
-    size[1] = 1.0f;
-    fn_8014BA38(0, size);
-    fn_8014BD20(size);
-    float w = size[0] * 0.95f;
-    float h = size[1] * 0.5f;
+    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
+    Struct_8014BD20 size = fn_8014BD20();
+    float w = size.unk0 * 0.95f;
+    float h = size.unk4 * 0.5f;
     Class_800FFE88* font = fn_8014BDB0();
     unk98.unk88 = font;
     if (!font) {
@@ -574,16 +569,16 @@ void Class_8010AC9C::fn_8010AEF4()
     unk14C.erase(unk14C.begin(), unk14C.end());
     if (unk13C.fn_801960B8_inline2()) {
         int d = unk144;
-        if (d >= unk148) {
+        if (d < unk148) {
+            unk148 = d;
+        } else {
             if (d > (unk148 + lines - 2)) {
             unk148 = d - lines + 2;
         }
-        } else {
-            unk148 = d;
         }
     }
     int last = total - lines + 1;
-    if (last < unk148) {
+    if (unk148 > last) {
         unk148 = last;
     }
     if (unk148 < 1) {
@@ -617,7 +612,7 @@ void Class_8010AC9C::fn_8010B454(float dt)
     if (fn_8010B454_inline(pad, lbl_803BF020) || fn_8010B454_inline(pad, lbl_803BF024)) {
         back = 1;
     }
-    bool up = pad->unk18[lbl_803BF028] > 0.0f;
+    bool up = (*(pad->unk18 + lbl_803BF028)) > 0.0f;
     bool down = (*(pad->unk18 + lbl_803BF02C)) > 0.0f;
     float dx = 0.0f;
     float dy = 0.0f;
@@ -656,26 +651,14 @@ void Class_8010AC9C::fn_8010B454(float dt)
             unk134 = 0;
         }
         break;
-    case 2:
-        if (!(fabs(dy) > 0.1f)) {
-            unk134 = 0;
-        } else {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
-                fn_8010B9C8(dy < 0.0f ? 1 : -1);
-                unk138 = 0.0f;
-            }
+    case 5:
+        if (!choose) {
+            unk134 = 7;
         }
         break;
-    case 4:
-        if (!up) {
-            unk134 = 0;
-        } else {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
-                fn_8010B9C8(-unk15C);
-                unk138 = 0.0f;
-            }
+    case 6:
+        if (!back) {
+            unk134 = 8;
         }
         break;
     case 3:
@@ -689,14 +672,26 @@ void Class_8010AC9C::fn_8010B454(float dt)
             unk134 = 0;
         }
         break;
-    case 5:
-        if (!choose) {
-            unk134 = 7;
+    case 4:
+        if (!up) {
+            unk134 = 0;
+        } else {
+            unk138 += dt;
+            if (unk138 >= 0.05f) {
+                fn_8010B9C8(-unk15C);
+                unk138 = 0.0f;
+            }
         }
         break;
-    case 6:
-        if (!back) {
-            unk134 = 8;
+    case 2:
+        if (!(fabs(dy) > 0.1f)) {
+            unk134 = 0;
+        } else {
+            unk138 += dt;
+            if (unk138 >= 0.05f) {
+                fn_8010B9C8(dy < 0.0f ? 1 : -1);
+                unk138 = 0.0f;
+            }
         }
         break;
     case 7:
@@ -715,8 +710,15 @@ void Class_8010AC9C::fn_8010B454(float dt)
         break;
     case 9:
         if (unk168) {
-            float t = dt;
-            unk168(&t, unk16C);
+            Struct_8010B454_Pad s;
+            s.unk0 = dt;
+            s.unk4 = dx;
+            s.unk8 = dy;
+            s.unkC = choose;
+            s.unk10 = back;
+            s.unk14 = up;
+            s.unk18 = down;
+            unk168(&s, unk16C);
             return;
         }
         unk134 = 1;
@@ -773,7 +775,7 @@ void Class_8010AC9C::fn_8010B9C8(int n)
             unk13C.fn_801960B8_inline2()->fn_8010E328(0);
         }
         sel->fn_8010E328(1);
-        unk13C.fn_801960B8_inline3(sel);
+        unk13C = sel;
         unk144 = unk13C.fn_801960B8_inline2()->fn_8010E28C();
     }
     if (n < 0 && unk148 > 1) {

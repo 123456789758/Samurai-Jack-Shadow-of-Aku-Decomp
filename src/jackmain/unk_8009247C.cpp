@@ -111,7 +111,7 @@ void Class_8009301C::fn_8009263C()
         fn_801002D4(g_font, &black);
         Struct_80078F5C p;
         p.unk0 = at.unk0 + unk120.unk0 + shadow[0];
-        p.unk4 = at.unk4 + unk120.unk4 + shadow[1];
+        p.unk4 = unk120.unk4 + at.unk4 + shadow[1];
         fn_80078F5C(1.0f, g_font, p, line);
         Vec4 yellow(1.0f, 1.0f, 0.0f, 1.0f);
         fn_801002D4(g_font, &yellow);

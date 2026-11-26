@@ -106,8 +106,27 @@ public:
         // NON-MATCHING: first draft
     }
 
-    static void fn_801486D8(float* pad, int data);
-    static void fn_801487A4(Class_801487F0* item);
+    static void fn_801486D8(const Struct_8010B454_Pad* pad, int data)
+    {
+        // NON-MATCHING: first draft
+        Class_801487F0* item = (Class_801487F0*)data;
+        if (pad->unk10) {
+            item->fn_80148924(item->unkA0);
+        }
+        if (pad->unk10 || pad->unkC) {
+            Class_8010AC9C* page = item->fn_8010E4E0();
+            page->fn_8010E578();
+            item->fn_8010E328(item == page->unk13C.fn_801960B8_inline2());
+        } else {
+            item->fn_80148924(pad->unk4 * pad->unk0 * item->unkB0 + item->unkA4);
+        }
+    }
+    static void fn_801487A4(Class_801487F0* item)
+    {
+        item->unkA0 = item->unkA4;
+        item->fn_8010E4E0()->fn_8010E56C(fn_801486D8, (int)item);
+        item->unk84 = 6;
+    }
     float fn_801487F0_inline(float v)  // clamps or wraps a value
     {
         if (!unkB4) {
@@ -304,7 +323,7 @@ void Class_80148E4C::fn_80148420(int open)
         for (unsigned int i = 0; i < 6; i++) {
             Class_801487F0* item;
             if ((i - 3) < 3) {
-                item = new Class_801487F0("", unk9C[i], -180.0f, 180.0f, 120.0f, 1);
+                item = new Class_801487F0("", (*(unk9C + i)), -180.0f, 180.0f, 120.0f, 1);
             } else {
                 item = new Class_801487F0("", unk9C[i], -3.4028235e38f, 3.4028235e38f, 2.0f, 0);
             }
@@ -354,29 +373,6 @@ void Class_801484B8::fn_8010E378()
     Class_8010DED8::fn_8010E378();
     fn_8010B9C8(0);
     fn_8010B9C8(line - unk144);
-}
-
-void Class_801487F0::fn_801486D8(float* pad, int data)
-{
-    // NON-MATCHING: first draft
-    Class_801487F0* item = (Class_801487F0*)data;
-    if (pad[4] != 0.0f) {
-        item->fn_80148924(item->unkA0);
-    }
-    if (pad[4] == 0.0f && pad[3] == 0.0f) {
-        item->fn_80148924(pad[1] * pad[0] * item->unkB0 + item->unkA4);
-    } else {
-        Class_8010AC9C* page = item->fn_8010E4E0();
-        page->fn_8010E578();
-        item->fn_8010E328(item == page->unk13C.fn_801960B8_inline2());
-    }
-}
-
-void Class_801487F0::fn_801487A4(Class_801487F0* item)
-{
-    item->unkA0 = item->unkA4;
-    item->fn_8010E4E0()->fn_8010E56C(fn_801486D8, (int)item);
-    item->unk84 = 6;
 }
 
 static void fn_80148BB8(Class_8010DED8* item, Struct_80147104* s)

@@ -69,7 +69,6 @@ struct Struct_80116DBC_Sim {
 extern Struct_80116DBC_Sim* lbl_803C020C;
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);  // the cells a node is in (elem/mud/unk_80107BB0.cpp)
 void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
-extern unsigned short lbl_803C0364;  // no cell
 
 // The transform expressions (elem/unk_8016F4A0.cpp)
 void fn_8016F504(const Struct_80110DEC_Type* type, const float* pos, const float* rot, const float* scale, void* out);
@@ -137,10 +136,12 @@ public:
     virtual void fn_v16();
     virtual void fn_v17();  // deletes it
 };
-Class_8014458C* fn_8014458C(void* anim, unsigned long flags, int a);
+struct Struct_801500D4_Data;
+class Class_800F04A4;
+Class_8014458C* fn_8014458C(const Struct_801500D4_Data* anim, unsigned long flags, Class_800F04A4* c);
 void* fn_8006CAE0(const char* name, int a);
 
-Struct_80132914_Zone* fn_80143410(Struct_80116DBC_Sim* sim, const unsigned short* cell);
+Struct_80132914_Zone* fn_80143410(Struct_80116DBC_Sim* sim, const Struct_800FB90C* cell);
 
 // The particle system and what it draws with (elem/mud/particlething.cpp, unk_80130518.cpp)
 class Class_80130DB4;
@@ -245,6 +246,13 @@ public:
 
 // Allocates a T from a graph's allocator (templates: their copies come at the end of the file,
 // so the nodes call them)
+// The original instantiates STLport's find over a vector of pointers here (its copy at 8011ADC4,
+// unreferenced): an inline that searches one. Which element type it was is unknown.
+static inline bool fn_8011ADC4_inline(std::vector<Class_80139D7C*>& v, Class_80139D7C* p)
+{
+    return std::find(v.begin(), v.end(), p) != v.end();
+}
+
 template <class T>
 T* fn_8011E51C_alloc(Class_80111804* alloc)
 {
@@ -934,7 +942,7 @@ void Class_8011C680::fn_v06(unsigned long flags)
     float* a = unk8;
     if (a[4] != 0.0f) {
         if (!unk3C) {
-        unk3C = fn_8014458C(unk24, unk28, 0);
+        unk3C = fn_8014458C((const Struct_801500D4_Data*)unk24, unk28, 0);
         if (unk3C) {
             unk3C->fn_v04(a[5]);
             unk3C->fn_v02(a[10], a[11], a[12], a[13]);
@@ -1052,9 +1060,9 @@ void Class_8011C8F8::fn_801109C0(const void* arg)
     // NON-MATCHING: first draft
     const Class_80107BB0_Vec4& cells = *(const Class_80107BB0_Vec4*)arg;
     Struct_800FB90C id;
-    id.unk0 = lbl_803C0364;
+    id = lbl_803C0364;
     if (cells.unk0 != cells.unk8) {
-        id.unk0 = cells.unk0[0];
+        id = cells.unk0[0];
     }
     unk24->fn_800F5EAC(id);
 }
@@ -1070,18 +1078,20 @@ int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
     if (!unk24) {
         return 0;
     }
-    Class_80107BB0_Vec4 cells = fn_80107BB0(this);
     Struct_800FB90C id;
-    if (cells.unk8 == cells.unk0) {
-        id.unk0 = lbl_803C0364;
-    } else {
-        id.unk0 = cells.unk0[0];
+    {
+        Class_80107BB0_Vec4 cells = fn_80107BB0(this);
+        if (cells.unk8 == cells.unk0) {
+            id = lbl_803C0364;
+        } else {
+            id = cells.unk0[0];
+        }
     }
     const Mat& m = fn_800FD588();
     Vec p;
     fn_80195C18(m, Vec(unk8[1], unk8[2], unk8[3]), p);
     Quat q(m);
-    unk24->fn_800F5B70(p, q * Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f), fn_80143410(lbl_803C020C, &id.unk0));
+    unk24->fn_800F5B70(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q, fn_80143410(lbl_803C020C, &id));
     return 1;
 }
 
@@ -1138,7 +1148,7 @@ void Class_801183AC::fn_v06(unsigned long flags)
         } else {
             if (!(speed <= 0.0f)) {
                 v = end;
-                if (end <= t) {
+                if (t >= end) {
                     goto done;
                 }
             } else {
@@ -1284,9 +1294,9 @@ void Class_8011C9D8::fn_v06(unsigned long flags)
         Mat m = fn_800FD588();
         fn_80195D10(m, Vec(unk8[1], unk8[2], unk8[3]), p);
         unk24->fn_8011FD4C(m);
-        if (m.unk0[2][0] * (m.unk0[1][2] * m.unk0[0][1] - m.unk0[0][2] * m.unk0[1][1]) +
-                m.unk0[0][0] * (m.unk0[1][1] * m.unk0[2][2] - m.unk0[1][2] * m.unk0[2][1]) +
-                m.unk0[1][0] * (m.unk0[2][1] * m.unk0[0][2] - m.unk0[0][1] * m.unk0[2][2]) ==
+        if (m.unk0[2][0] * (m.unk0[0][1] * m.unk0[1][2] - m.unk0[0][2] * m.unk0[1][1]) +
+                m.unk0[0][0] * (m.unk0[1][1] * m.unk0[2][2] - m.unk0[2][1] * m.unk0[1][2]) +
+                m.unk0[1][0] * (m.unk0[0][2] * m.unk0[2][1] - m.unk0[0][1] * m.unk0[2][2]) ==
             0.0f) {
             PSMTX44Identity(m.unk0);
             unk24->fn_8011FD4C(m);
@@ -1316,15 +1326,24 @@ public:
     Class_80125364* unk24;
 };
 
-static inline Class_801201F0* fn_8011CAC0_inline(Class_8011B738* n, unsigned long flags, float min)
+// The larger
+static inline float fn_8011D124_inline(float a, float b)
+{
+    if (a >= b) {
+        return a;
+    }
+    return b;
+}
+
+static inline Class_801201F0* fn_8011CAC0_inline(Class_8011B738* n, unsigned long flags)
 {
     Class_801201F0* c = n->fn_v23();
-    c->unk94 = n->unk8[4] > min;
+    c->unk94 = n->unk8[4] > 0.0f;
     if (0x40000000 & flags) {
         c->fn_8012039C(n->fn_800FD588());
     }
     if (flags & 0xE) {
-        c->fn_80120374(Vec((*(n->unk8 + 1)), n->unk8[2], (*(n->unk8 + 3))));
+        c->fn_80120374(Vec(*(const Vec*)&n->unk8[1]));
     }
     return c;
 }
@@ -1332,7 +1351,7 @@ static inline Class_801201F0* fn_8011CAC0_inline(Class_8011B738* n, unsigned lon
 void Class_8011DA64::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
 }
 
 #define ELEM_PNODE(cls, comp)                                           \
@@ -1363,7 +1382,7 @@ ELEM_PNODE(Class_8011CB74, Class_801253DC)
 void Class_8011CB74::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
     unk24->unkA0 = unk8[7];
@@ -1380,7 +1399,7 @@ ELEM_PNODE(Class_8011CC70, Class_8012549C)
 void Class_8011CC70::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
 }
@@ -1396,7 +1415,7 @@ ELEM_PNODE(Class_8011CD6C, Class_80125790)
 void Class_8011CD6C::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
 }
 
@@ -1411,7 +1430,7 @@ ELEM_PNODE(Class_8011CF2C, Class_80125544)
 void Class_8011CF2C::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
 }
@@ -1427,7 +1446,7 @@ ELEM_PNODE(Class_8011D028, Class_80125650)
 void Class_8011D028::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[7];
     unk24->unk9C = unk8[5];
     unk24->unkA0 = unk8[6];
@@ -1444,18 +1463,13 @@ ELEM_PNODE(Class_8011D124, Class_80124E80)
 void Class_8011D124::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
-    float rate = unk8[5];
-    if (rate < 0.0f) {
-        rate = 0.0f;
-    }
-    unk24->unkD8 = rate;
-    unk24->unkE0 = Vec(unk8[6], unk8[7], unk8[8]);
-    unk24->unkEC.fn_80194800_inline4(unk8[9], unk8[10], unk8[11]);
-    unk24->unkF8.fn_80194800_inline4(unk8[12], unk8[13], unk8[14]);
-    unk24->unk104.unk0 = unk8[15];
-    unk24->unk104.unk4 = unk8[16];
-    unk24->unk10C = *(Class_801320B0**)&unk8[17];
+    fn_8011CAC0_inline(this, flags);
+    unk24->unkD8 = fn_8011D124_inline(unk8[5], 0.0f);
+    unk24->unkE0 = *(const Vec*)&unk8[6];
+    unk24->unkEC = *(const Vec*)&unk8[9];
+    unk24->unkF8 = *(const Vec*)&unk8[12];
+    unk24->unk104 = *(const Struct_80124E80_Range*)&unk8[15];
+    unk24->unk110 = unk8[17];
 }
 
 Class_801201F0* Class_8011D124::fn_v23()
@@ -1496,15 +1510,12 @@ int Class_8011D220::fn_80110F74(Struct_80110F74* ctx)
 void Class_8011D220::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
-    float rate = unk8[5];
-    if (rate < 0.0f) {
-        rate = 0.0f;
-    }
+    fn_8011CAC0_inline(this, flags);
+    float rate = fn_8011D124_inline(unk8[5], 0.0f);
     unk24->unkDC = rate;
-    unk24->unkE4.fn_80194800_inline4(unk8[6], unk8[7], unk8[8]);
-    unk24->unkF0 = Vec(unk8[9], unk8[10], unk8[11]);
-    unk24->unkFC = Vec(unk8[12], unk8[13], unk8[14]);
+    unk24->unkE4 = *(const Vec*)&unk8[6];
+    unk24->unkF0 = *(const Vec*)&unk8[9];
+    unk24->unkFC = *(const Vec*)&unk8[12];
     *(float*)((char*)unk24 + 0x108) = unk8[15];
     *(float*)((char*)unk24 + 0x10C) = unk8[16];
     unk24->unk114 = *(int*)&unk8[17];
@@ -1567,15 +1578,12 @@ int Class_8011D320::fn_80110F7C(Struct_80110F74* ctx)
 void Class_8011D320::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
-    float rate = unk8[5];
-    if (rate < 0.0f) {
-        rate = 0.0f;
-    }
+    fn_8011CAC0_inline(this, flags);
+    float rate = fn_8011D124_inline(unk8[5], 0.0f);
     unk24->unk98 = rate;
     unk24->unkA0 = unk8[6];
     unk24->unkA4 = (int)unk8[7];
-    unk24->unkA8 = Vec(unk8[8], unk8[9], unk8[10]);
+    unk24->unkA8 = *(const Vec*)&unk8[8];
     unk24->unkB4.unk0 = unk8[11];
     unk24->unkB4.unk4 = unk8[12];
     unk24->unkB4.unk8 = unk8[13];
@@ -1632,7 +1640,7 @@ int Class_8011D4DC::fn_80110F7C(Struct_80110F74* ctx)
 void Class_8011D4DC::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
+    fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
     fn_80111008(7, (float)unk24->unkA0);
@@ -1693,8 +1701,8 @@ int Class_8011D648::fn_80110F7C(Struct_80110F74* ctx)
 void Class_8011D648::fn_v06(unsigned long flags)
 {
     // NON-MATCHING: first draft
-    fn_8011CAC0_inline(this, flags, 0.0f);
-    unk24->unk98.fn_80194800_inline4(unk8[5], unk8[6], unk8[7]);
+    fn_8011CAC0_inline(this, flags);
+    unk24->unk98 = *(const Vec*)&unk8[5];
     fn_80111008(8, (float)unk24->unkA4);
     fn_80111008(9, (float)unk24->unkA8);
     if (unk28) {
@@ -1924,9 +1932,9 @@ void Class_80119924::fn_v23()
     fn_8018D9FC(lbl_8035AB20.unkC, m);
     Class_80107BB0_Vec4 cells = fn_80107BB0(this);
     if (cells.unk0 == cells.unk8) {
-        lbl_8035AB20.unk1C = lbl_803C0364;
+        lbl_8035AB20.unk1C = lbl_803C0364.unk0;
     } else {
-        lbl_8035AB20.unk1C = cells.unk0[0];
+        lbl_8035AB20.unk1C = cells.unk0[0].unk0;
     }
     lbl_803C020C->unkDC->unk8 = &lbl_8035AB20;
     fn_80111008(5, 1.0f);
@@ -2240,13 +2248,17 @@ int Class_8011E05C::fn_80110F74(Struct_80110F74* ctx)
     }
     Class_80107BB0_Vec4 cells;
     for (unsigned short* p = ctx->unk8; p != ctx->unk10; p++) {
-        cells.fn_80107BB0_inline2(*p);
+        Struct_800FB90C id;
+        id.unk0 = *p;
+        cells.fn_80107BB0_inline2(id);
     }
     if (cells.unk0 == cells.unk8) {
         const char* t = (const char*)unk14;
         const unsigned short* ids = (const unsigned short*)(t + 0x28 + *(const int*)(t + 0x28));
         for (int i = 0; i < *(const int*)(t + 0x24); i++) {
-            cells.fn_80107BB0_inline2(ids[i]);
+            Struct_800FB90C id;
+            id.unk0 = ids[i];
+            cells.fn_80107BB0_inline2(id);
         }
     }
     unk24->fn_8012B8D0(cells);
@@ -2264,7 +2276,7 @@ void Class_8011E05C::fn_v06(unsigned long flags)
         unk24->unk1FC = unk8[2] * 30.0f;
         unk24->unk200 = unk8[3];
         unk24->unk204 = unk8[4];
-        unk24->unk208.fn_80194800_inline4(unk8[5], unk8[6], unk8[7]);
+        unk24->unk208 = *(const Vec*)&unk8[5];
         unk24->unk214.unk0 = unk8[8];
         unk24->unk214.unk4 = unk8[9];
         unk24->unk214.unk8 = unk8[10];
@@ -2472,3 +2484,12 @@ void Class_8011A4F0::fn_v06(unsigned long flags)
 }
 
 #include "elem/unk_static48.h"
+
+Vec fn_8011B99C(const Mat& m, const Vec& p)
+{
+    // NON-MATCHING: its callers call it, as here, but the original emits it among the header's
+    // inline functions (after the puppet master's destructor), not last
+    Vec r;
+    fn_80195C18(m, p, r);
+    return r;
+}

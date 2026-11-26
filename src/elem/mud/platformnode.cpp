@@ -320,9 +320,9 @@ void Class_80129BB0::fn_801294D8()
     if (Class_80110DEC::unk8[20] != 0.0f) {
         p.unk0 |= 8;
     }
-    p.unk4 = Class_80110DEC::unk8[21];
-    p.unk8 = Class_80110DEC::unk8[22];
-    p.unkC = Class_80110DEC::unk8[23];
+    p.unk4.unk0 = Class_80110DEC::unk8[21];
+    p.unk4.unk4 = Class_80110DEC::unk8[22];
+    p.unk4.unk8 = Class_80110DEC::unk8[23];
     if (!(p.unk0 & 0x10)) {
         if ((p.unk0 & 8) || (unk50 & 4) || *p.unk10) {
             p.unk0 |= 0x20;
@@ -395,21 +395,20 @@ void Class_80129BB0::fn_v01(const Struct_8012988C* e)
         }
         fn_80111008(1, 1.0f);
         unk5C = fn_80129BB0_inline5(this) + 1;
-        break;
+        fn_80191558_inline2(this);
+        return;
+    case 3:
+        fn_80111008(2, 1.0f);
+        unk58 = fn_80129BB0_inline5(this) + 1;
+        fn_80191558_inline2(this);
+        return;
     case 12:
         fn_80111008(0x10, e->unk8);
         fn_80111008(0x11, e->unkC.f);
         fn_80111008(0x12, e->unk10.f);
         fn_80111008(0xF, e->unk14);
         return;
-    case 3:
-        fn_80111008(2, 1.0f);
-        unk58 = fn_80129BB0_inline5(this) + 1;
-        break;
-    default:
-        return;
     }
-    fn_80191558_inline2(this);
 }
 
 int Class_80129BB0::fn_801109EC()

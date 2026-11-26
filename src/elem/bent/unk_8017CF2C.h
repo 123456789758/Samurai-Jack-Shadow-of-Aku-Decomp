@@ -3,7 +3,8 @@
 // A bounding box tree: the leaves are ordered by the Morton code of their center, and every leaf
 // brings the internal node that joins it to the tree. Queries collect leaves into a scratch
 // vector. The inline functions are emitted by elem/bent/unk_8017E22C.cpp (#pragma
-// implementation); elem/bent/unk_8017CF2C.cpp has the rest. All names are placeholders (see
+// implementation); elem/bent/unk_8017CF2C.cpp has the rest. The leaf removal and the refit are in
+// unk_8017CF2C_inl.h (other files call them). All names are placeholders (see
 // CLAUDE.md).
 #pragma interface
 #include "elem/bent/unk_8017E22C.h"
@@ -193,32 +194,6 @@ inline void Class_8017D3F8::fn_8017E2C0(Class_8017D084_Node* from, Class_8017D08
     from->unk28[0]->unk20 = to;
     from->unk28[1]->unk20 = to;
     fn_8017E22C(from->unk20, from, to);
-}
-
-// Takes a leaf out: its sibling replaces their parent, which then takes the place of the leaf's
-// own node
-inline void Class_8017D3F8::fn_8017E354(Class_8017DEF8* leaf)
-{
-    Class_8017D084_Node* node = leaf->unk20;
-    if (node == 0) {
-        leaf->unk24 = 0;
-        return;
-    }
-    Class_8017D084_Node* p = node->unk20;
-    Class_8017D084* s = node->unk28[leaf == node->unk28[0]];
-    s->unk20 = p;
-    fn_8017E22C(p, node, s);
-    fn_8017E484(p);
-    fn_8017E2C0(&leaf->unk28, node);
-    leaf->unk24 = 0;
-}
-
-// Refits node and its ancestors
-inline void Class_8017D3F8::fn_8017E484(Class_8017D084_Node* node)
-{
-    for (; node != 0; node = node->unk20) {
-        node->fn_8017D084_inline2();
-    }
 }
 
 Vec fn_8017CF2C(long long key);  // the center a key stands for

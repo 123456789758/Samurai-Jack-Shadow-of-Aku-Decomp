@@ -1,0 +1,60 @@
+{
+ "id": "L020",
+ "doc": "from elem/mud/unk_80129D5C T::~Class_8012A388_Ring",
+ "pattern": [
+  {
+   "t": "long"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "for"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ">"
+  },
+  {
+   "t": "i"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "}"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr"
+ },
+ "template": "for (unsigned long \u00000\u0000; i < unk8; \u00001\u0000) {\n            fn_8012A388_inline(i).~T();\n        }",
+ "safe": false,
+ "created": "2026-11-25 18:46",
+ "before": "long i;\n        for (i = 0; unk8 > i; i++) {\n        }",
+ "after": "for (unsigned long i = 0; i < unk8; i++) {\n            fn_8012A388_inline(i).~T();\n        }"
+}

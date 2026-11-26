@@ -317,12 +317,6 @@ public:
     Vec unk2C;  // its position
 };
 
-// A point through a matrix
-inline Vec fn_8011B99C(const Mat& m, const Vec& p)
-{
-    Vec r;
-    fn_80195C18(m, p, r);
-    return r;
-}
+Vec fn_8011B99C(const Mat& m, const Vec& p);  // a point through a matrix
 
 #endif

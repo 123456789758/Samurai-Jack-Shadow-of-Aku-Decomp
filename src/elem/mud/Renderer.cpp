@@ -23,7 +23,6 @@ Class_80183234 lbl_803C0188("render/sky cube", 1, 0, 2, 0);
 Class_80183234 lbl_803C018C("render/force color clear", 0, 0, 2, 0);
 int lbl_803C0190;  // the item has the previous one's material
 extern Class_80183234 lbl_803C0300;
-extern unsigned short lbl_803C0364;  // no index
 extern Vec lbl_8037F094;  // the camera's position
 extern Mat lbl_8037F0F0;  // view
 extern float lbl_803BEFB4;
@@ -35,9 +34,9 @@ void fn_800F70E0(void* scene, const Struct_80133F68* level, void* a);
 void* fn_800FB8C4(void* scene);  // the sky
 void fn_800F9608(void* scene, unsigned long frame, const Vec* eye, const void* frustum, void* a,
                  Vec_80133D28* opaque, Vec_80133D28* transparent);
-void fn_801691D8(const float* color, int mode);  // clears the screen
+void fn_801691D8(const Vec4& color, int mode);  // clears the screen
 void fn_80164910();  // fog off
-void fn_80164A84(float start, const float* color);
+void fn_80164A84(float start, float end, const Vec4& color);  // fog
 void fn_80168E78();
 void fn_8016AA54(const Mat& m);  // sets the view
 void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
@@ -84,20 +83,63 @@ Class_80133C4C::Class_80133C4C()
     unk64.unk0 = 0.0f;
     unk64.unk8 = 0.0f;
     unk64.unk4 = 0.0f;
-    unk70 = lbl_803C0364;
+    unk70 = lbl_803C0364.unk0;
     unk38 = 0.0f;
 }
 
 void Class_80133C4C::fn_80133D28(unsigned long mask, Vec_80133D28& items)
 {
-    // NON-MATCHING: first draft (the original loop is unrolled four times)
+    // NON-MATCHING: first draft (unrolled four times by hand)
     int prev = 0;
-    for (int i = 0; i < (int)(items.size()); i++) {
-        Struct_80133D28* it = &items[i];
-        Class_80133938* r = it->unk0;
-        if (r->unk78_r & mask) {
-            lbl_803C0190 = it->unk4 == prev;
-            r->fn_801338EC(mask, it);
+    int n = items.size();
+    int rem = n % 4;
+    n -= rem;
+    for (int i = 0; i < n; i += 4) {
+        {
+            Struct_80133D28* it = &items[i];
+            Class_80133938* r = it->unk0;
+            if (r->unk78_r & mask) {
+                lbl_803C0190 = it->unk4 == prev;
+                r->fn_801338EC(mask, it);
+            }
+            prev = it->unk4;
+        }
+        {
+            Struct_80133D28* it = &items[i + 1];
+            Class_80133938* r = it->unk0;
+            if (r->unk78_r & mask) {
+                lbl_803C0190 = it->unk4 == prev;
+                r->fn_801338EC(mask, it);
+            }
+            prev = it->unk4;
+        }
+        {
+            Struct_80133D28* it = &items[i + 2];
+            Class_80133938* r = it->unk0;
+            if (r->unk78_r & mask) {
+                lbl_803C0190 = it->unk4 == prev;
+                r->fn_801338EC(mask, it);
+            }
+            prev = it->unk4;
+        }
+        {
+            Struct_80133D28* it = &items[i + 3];
+            Class_80133938* r = it->unk0;
+            if (r->unk78_r & mask) {
+                lbl_803C0190 = it->unk4 == prev;
+                r->fn_801338EC(mask, it);
+            }
+            prev = it->unk4;
+        }
+    }
+    for (int j = 0; j < rem; j++) {
+        {
+            Struct_80133D28* it = &items[n + j];
+            Class_80133938* r = it->unk0;
+            if (r->unk78_r & mask) {
+                lbl_803C0190 = it->unk4 == prev;
+                r->fn_801338EC(mask, it);
+            }
             prev = it->unk4;
         }
     }
@@ -160,7 +202,7 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
             break;
         }
     }
-    if (p == end) {
+    if (end == p) {
         std::sort(begin, end, Struct_8013601C());
         return;
     }
@@ -172,7 +214,7 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
     Struct_80133D28* lo = begin + 1;
     Struct_80133D28* hi = end;
     for (;;) {
-        while (lo != hi && (fn_801341B4_inline(lo->unk0).unk8 < box.unkC.unk8) == above) {
+        while (lo != hi && above == (box.unkC.unk8 > fn_801341B4_inline(lo->unk0).unk8)) {
             lo++;
         }
         if (lo == hi) {
@@ -207,11 +249,11 @@ void Class_80133C4C::fn_80134530()
     if (lbl_803C018C.fn_80183234_inline() || lbl_803C0300.fn_80183234_inline()) {
         clear = 1;
     }
-    fn_801691D8(unk20, clear ? 3 : 2);
-    if (unk38 <= 0.0f) {
-        fn_80164910();
+    fn_801691D8(*(const Vec4*)unk20, clear ? 3 : 2);
+    if (unk38 > 0.0f) {
+        fn_80164A84(unk34, unk38, *(const Vec4*)unk3C);
     } else {
-        fn_80164A84(unk34, unk3C);
+        fn_80164910();
     }
     if (lbl_803C0188.fn_80183234_inline()) {
         fn_801348B0();

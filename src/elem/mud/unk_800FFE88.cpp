@@ -60,8 +60,8 @@ void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const 
     Vec u1 = up * y1;
     Vec p0(a.unk0 + u0.unk0, u0.unk4 + a.unk4, a.unk8 + u0.unk8);
     Vec p1(u0.unk0 + b.unk0, b.unk4 + u0.unk4, b.unk8 + u0.unk8);
-    Vec p2(b.unk0 + u1.unk0, b.unk4 + u1.unk4, b.unk8 + u1.unk8);
-    Vec p3(a.unk0 + u1.unk0, a.unk4 + u1.unk4, a.unk8 + u1.unk8);
+    Vec p2(b.unk0 + u1.unk0, u1.unk4 + b.unk4, b.unk8 + u1.unk8);
+    Vec p3(u1.unk0 + a.unk0, a.unk4 + u1.unk4, a.unk8 + u1.unk8);
     Struct_80100058_UV t0 = {g.unk0, g.unk4};
     Struct_80100058_UV t1 = {g.unk8, g.unk4};
     Struct_80100058_UV t2 = {g.unk8, g.unkC};

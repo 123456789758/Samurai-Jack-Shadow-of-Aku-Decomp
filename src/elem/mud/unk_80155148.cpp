@@ -6,22 +6,26 @@
 #include <string.h>
 #include "elem/unk_80149CAC.h"
 #include "elem/mud/unk_80132524.h"
+#include "elem/unk_8014928C.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
 ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE('bmsh', 0x12, 0x20);
+ELEM_RESTYPE('body', 0x1B, 0x20);
+ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE('wave', 5, 0x20);
+ELEM_RESTYPE('sdta', 1, 0x20);
+ELEM_RESTYPE('rdms', 0x22, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE('minf', 1, 8);
 
-extern unsigned short lbl_803C0364;  // no cell
 class Class_8013EA5C;
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
 
@@ -43,10 +47,10 @@ class Class_8013EA5C;
 void* fn_800BF22C(const char* name, Class_8013EA5C* a);  // a 'body' resource (jackmain/unk_800A4E94.cpp)
 void* fn_8005AB8C(const char* name, int a);
 void fn_8016A9DC(const Mat& m, int a);
-void* fn_80143410(Class_80142760* sim, const unsigned short* cell);
-void fn_8014A62C(Class_80149CAC* obj, const Vec& pos, void* cell);
+Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell);
+void fn_8014A62C(Class_80149CAC* obj, const Vec& pos, Struct_80132914_Zone* cell);
 
-class Class_80155148 : public Class_80149CAC, public Class_80133938 {
+class Class_80155148 : public Class_8014A6C8 {
 public:
     Class_80155148();
     virtual ~Class_80155148();
@@ -146,7 +150,7 @@ void Class_80155148::fn_80155F4C(const Mat& m, const Class_80107BB0_Vec4& cells)
     // NON-MATCHING: first draft
     unk128 = m;
     Vec pos(unk128.unk0[3][0], unk128.unk0[3][1], unk128.unk0[3][2]);
-    unsigned short c = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
+    Struct_800FB90C c = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
     fn_8014A62C(this, pos, fn_80143410(lbl_803C020C, &c));
     fn_80155254();
 }

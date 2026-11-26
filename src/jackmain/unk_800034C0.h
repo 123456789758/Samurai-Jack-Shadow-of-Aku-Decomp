@@ -53,30 +53,13 @@ public:
     Class_800034C0(Class_80142760* sim);
     virtual void fn_801916B8();  // fn_80003E38
 
-    void fn_80004BB4(Class_80149CAC* player) { unk24 = player; }
-    void fn_80004BBC(int on) { unk1C = on; }
-    void fn_80004BC4() { unk18 = 1; }
-    void fn_80004BD0(float button)
-    {
-        Struct_800034C0_Msg0 m(unk24, button, (button != 0.0f) != (unk30 != 0.0f));
-        unk28.fn_801960B8_inline2()->fn_8014A464(&m);
-    }
-    void fn_80004C60(float x, float y, int c)
-    {
-        Struct_800034C0_Msg1 m(unk24, x, y, c);
-        unk28.fn_801960B8_inline2()->fn_8014A464(&m);
-    }
-    void fn_80004CCC(const Vec* p)
-    {
-        if (p) {
-            static Struct_802CABC0 lbl_802CABC0;
-            lbl_802CABC0.unk0 = *p;
-            lbl_802CABC0.unkC = 0;
-            unk20->unkDC->unk14 = (int)&lbl_802CABC0;
-        } else {
-            unk20->unkDC->unk14 = 0;
-        }
-    }
+    // ordinary functions, defined before the update so that it inlines them
+    void fn_80004BB4(Class_80149CAC* player);
+    void fn_80004BBC(int on);
+    void fn_80004BC4();
+    void fn_80004BD0(float button);
+    void fn_80004C60(float x, float y, int c);
+    void fn_80004CCC(const Vec* p);
 
     int fn_80003578(const Class_80039DD0& box, float* out);  // in front of the player
     int fn_80003B8C();  // picks the target

@@ -38,7 +38,7 @@ int fn_8016D1B0(const void* mesh, float r, const Vec& a, const Vec& b, float m[4
 int fn_8016D994(const void* mesh, void* a, const Struct_80126214_Pair* m, void* out, unsigned long flags);
 int fn_8016E138(const void* mesh, const Vec* p, Struct_80126684_Hit* hit, unsigned long flags);
 void fn_8016EA34(const void* mesh, Class_80039DD0& box);  // its bounds
-Class_8012653C_Zone* fn_80143410(Class_80142760* sim, const unsigned short* id);
+Class_8012653C_Zone* fn_80143410(Class_80142760* sim, const Struct_800FB90C* id);
 
 // The name of a kind of platform
 struct Struct_80126064_Name {
@@ -100,19 +100,16 @@ template <class T>
 void fn_80128B0C(Class_80194548* a, T* p, int n);
 
 Class_80126214::Class_80126214(const Struct_8012742C* p)
-    : unk90(lbl_8038AE7C, lbl_8038AE7C), unk110(lbl_8038AE7C, lbl_8038AE7C)
+    : unk90(lbl_8038AE7C, lbl_8038AE7C), unk110(lbl_8038AE7C, lbl_8038AE7C), unk198(0x8000)
 {
     // NON-MATCHING: first draft
-    unk198.unk0 = 0x8000;
+    unk1C0 = 0;
     unk190 = 0;
-    unk198.unk4 = unk198.unkC = unk198.unk8 = 0.0f;
-    unk198.unk10 = 0;
     unk1B0 = 0.0f;
     unk1B4 = 0;
     unk1BC = 0;
     unk1AC = 0;
     unk1B8 = p->unk1C;
-    unk1C0 = 0;
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/platform.cpp", 75, "Platform");
     fn_801913F0(5);
     unk194 = p->unk10;
@@ -243,7 +240,7 @@ int Class_80126214::fn_8014A8A4(const void* s, void* h)
     hit->unk0.unk8 *= seg->unk10;
     hit->unk40.unk8 *= seg->unk10;
     hit->unkC.unk8 *= seg->unk14;
-    float l = hit->unkC.unk8 * hit->unkC.unk8 + hit->unkC.unk0 * hit->unkC.unk0 + hit->unkC.unk4 * hit->unkC.unk4;
+    float l = (hit->unkC.unk0 * hit->unkC.unk0) + (hit->unkC.unk8 * hit->unkC.unk8) + hit->unkC.unk4 * hit->unkC.unk4;
     if (l != 0.0f) {
         float k = fn_80126214_inline2(l);
         hit->unkC.unk0 *= k;
@@ -260,14 +257,14 @@ int Class_80126214::fn_8014A8A4(const void* s, void* h)
                 d.unk0 *= k;
                 d.unk4 *= k;
             }
-            *(Vec*)&hit->unk20.unk4 = d;
+            hit->unk20.unk4 = d;
         } else {
             Vec v;
-            fn_80195E54(unk90.unk0, *(const Vec*)&unk198.unk4, v);
-            *(Vec*)&hit->unk20.unk4 = v;
+            fn_80195E54(unk90.unk0, Vec(unk198.unk4), v);
+            hit->unk20.unk4 = v;
             const Vec& n = hit->unkC;
-            Vec& w = *(Vec*)&hit->unk20.unk4;
-            float d = (w.unk8 * n.unk8 + w.unk0 * n.unk0 + w.unk4 * n.unk4) /
+            Vec& w = hit->unk20.unk4;
+            float d = ((w.unk0 * n.unk0) + (w.unk8 * n.unk8) + w.unk4 * n.unk4) /
                       (n.unk8 * n.unk8 + n.unk0 * n.unk0 + n.unk4 * n.unk4);
             hit->unk40.unk0 += w.unk0 - n.unk0 * d;
             hit->unk40.unk4 += w.unk4 - n.unk4 * d;
@@ -290,7 +287,7 @@ int Class_80126214::fn_8014A8B4(int a, void* b, int c, void* d)
     fn_80195C18(unk90.unk40, p, q);
     Struct_80126684_Hit h;
     h.unk20.unk0 = 0x8000;
-    h.unk20.unk4 = h.unk20.unk8 = h.unk20.unkC = 0.0f;
+    h.unk20.unk4.unk0 = h.unk20.unk4.unk4 = h.unk20.unk4.unk8 = 0.0f;
     h.unk20.unk10 = 0;
     if (fn_8016E138(unk1B4, &q, &h, 0x8000) <= 0) {
         return 0;
@@ -313,10 +310,10 @@ int Class_80126214::fn_8014A8B4(int a, void* b, int c, void* d)
                 v.unk0 *= k;
                 v.unk4 *= k;
             }
-            *(Vec*)&out->unk20.unk4 = v;
+            out->unk20.unk4 = v;
         } else {
-            fn_80195E54(unk90.unk0, *(const Vec*)&unk198.unk4, t);
-            *(Vec*)&out->unk20.unk4 = t;
+            fn_80195E54(unk90.unk0, unk198.unk4, t);
+            out->unk20.unk4 = t;
         }
     }
     return 1;
@@ -361,7 +358,7 @@ Vec Class_80126214::fn_8014A398(const Vec& p) const
     Vec v(0.0f, 0.0f, 0.0f);
     if (unk198.unk0 & 8) {
         Vec t;
-        fn_80195E54(unk90.unk0, *(const Vec*)&unk198.unk4, t);
+        fn_80195E54(unk90.unk0, unk198.unk4, t);
         v.unk0 = t.unk0;
         v.unk4 = t.unk4;
         v.unk8 = t.unk8;
@@ -473,12 +470,12 @@ void Class_80126214::fn_8014A464(const void* e)
 void Class_80126214::fn_80128690(const void* z)
 {
     // NON-MATCHING: first draft
-    const Class_80107BB0_Vec<unsigned short, 4>& ids = *(const Class_80107BB0_Vec<unsigned short, 4>*)z;
+    const Class_80107BB0_Vec4& ids = *(const Class_80107BB0_Vec4*)z;
     Class_8012653C_Zone* zones[4];
     int n = 0;
-    for (const unsigned short* p = ids.unk0; p != ids.unk8; p++) {
-        if (*p != 0xFFFF) {
-            unsigned short id = *p;
+    for (const Struct_800FB90C* p = ids.unk0; p != ids.unk8; p++) {
+        if (p->fn_800FB868_inline()) {
+            Struct_800FB90C id = *p;
             zones[n++] = fn_80143410(lbl_803C020C, &id);
         }
     }

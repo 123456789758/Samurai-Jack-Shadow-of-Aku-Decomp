@@ -235,86 +235,105 @@ void Class_8012518C::fn_v03(void* h, void* ps)
     fn_80120270(end - made, end, m);
 }
 
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
+static inline Vec& operator+=(Vec& a, const Vec& b)
+{
+    a.unk0 += b.unk0;
+    a.unk4 += b.unk4;
+    a.unk8 += b.unk8;
+    return a;
+}
+
+static inline Vec fn_80121594_inline(const Mat& m, const Vec& v)  // transformed
+{
+    Vec r;
+    fn_80195C18(m, v, r);
+    return r;
+}
+
 // Emits a line from `from` to the middle of the targets; branches to groups of them from there
 bool Class_8012518C::fn_80121594(float carry, Class_80131D94* r, int* budget, const Vec& from,
                                  Class_8011FDF4** targets, int n, int segments)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation and spills; the original also keeps the 16-byte slot at
+    // 0x28 in use through the lerp, so its tangent arrays sit 0x10 higher
     float c = carry;
     Vec sum(0.0f, 0.0f, 0.0f);
     for (int i = 0; i < n; i++) {
         Vec p = targets[i]->fn_80120394();
-        Vec q;
-        fn_80195C18(targets[i]->fn_801204C4(), p, q);
-        sum.unk0 += q.unk0;
-        sum.unk4 += q.unk4;
-        sum.unk8 += q.unk8;
+        p = fn_80121594_inline(targets[i]->fn_801204C4(), p);
+        sum += p;
     }
-    float inv = 1.0f / n;
-    bool split = n > 1;
-    sum.unk8 *= inv;
-    sum.unk0 *= inv;
-    sum.unk4 *= inv;
-    Vec to;
-    fn_80195C18(fn_801204C8(), sum, to);
-    sum = to;
-    int s = segments;
-    if (split) {
+    sum *= 1.0f / n;
+    sum = fn_80121594_inline(fn_801204C8(), sum);
+    unsigned int s;
+    if (n > 1) {
         float f = fn_8019412C(unkE0.unk0, unkE0.unk4);
         s = (int)floor(f * segments + 0.5);
-        sum = Vec(from.unk0 + (sum.unk0 - from.unk0) * f, from.unk4 + (sum.unk4 - from.unk4) * f,
-                  from.unk8 + f * (sum.unk8 - from.unk8));
+        sum = from + (sum - from) * f;
+    } else {
+        s = segments;
     }
-    if (s >= 1) {
-        Vec p0 = from;
-        Vec p1 = fn_80121F50(0, s, from, sum);
-        Vec tin(p1.unk0 - p0.unk0, p1.unk4 - p0.unk4, p1.unk8 - p0.unk8);
-        Vec tout = tin;
-        for (int i = 1; i < s; i++) {
-            Vec p2 = fn_80121F50(i, s, from, sum);
-            Vec d(p2.unk0 - p1.unk0, p2.unk4 - p1.unk4, p2.unk8 - p1.unk8);
-            float k = fn_8019412C(unkD8.unk0, unkD8.unk4);
-            Vec avg((tout.unk0 + d.unk0) * 0.5f, (tout.unk4 + d.unk4) * 0.5f,
-                    (tout.unk8 + d.unk8) * 0.5f);
-            tout = Vec(tout.unk0 + (avg.unk0 - tout.unk0) * k, tout.unk4 + (avg.unk4 - tout.unk4) * k,
-                       tout.unk8 + (avg.unk8 - tout.unk8) * k);
-            Vec tn(d.unk0 + (avg.unk0 - d.unk0) * k, d.unk4 + (avg.unk4 - d.unk4) * k,
-                   d.unk8 + (avg.unk8 - d.unk8) * k);
-            if (!fn_80122240(r, budget, p0, tin, p1, tout, &c)) {
+    if (s > 0) {
+        const Struct_80124E80_Range& jitter = unkD8;
+        Vec p[3];  // points
+        Vec t[3];  // tangents out of them
+        Vec u[3];  // tangents into the next
+        p[0] = from;
+        p[1] = fn_80121F50(0, s, from, sum);
+        u[0] = p[1] - p[0];
+        t[1] = u[0];
+        for (int i = 1; s > i; i++) {
+            p[2] = fn_80121F50(i, s, from, sum);
+            u[1] = p[2] - p[1];
+            t[2] = u[1];
+            float k = fn_8019412C(jitter.unk0, jitter.unk4);
+            Vec m((t[1].unk0 + u[1].unk0) * 0.5f, (t[1].unk4 + u[1].unk4) * 0.5f, (t[1].unk8 + u[1].unk8) * 0.5f);
+            t[1] = t[1] + (m - t[1]) * k;
+            u[1] = u[1] + (m - u[1]) * k;
+            if (!fn_80122240(r, budget, p[0], u[0], p[1], t[1], &c)) {
                 return false;
             }
-            p0 = p1;
-            p1 = p2;
-            tin = tn;
-            tout = d;
+            p[0] = p[1];
+            p[1] = p[2];
+            u[0] = u[1];
+            t[1] = t[2];
         }
-        Vec d(sum.unk0 - p1.unk0, sum.unk4 - p1.unk4, sum.unk8 - p1.unk8);
-        float k = fn_8019412C(unkD8.unk0, unkD8.unk4);
-        Vec avg((tout.unk0 + d.unk0) * 0.5f, (tout.unk4 + d.unk4) * 0.5f,
-                (tout.unk8 + d.unk8) * 0.5f);
-        tout = Vec(tout.unk0 + (avg.unk0 - tout.unk0) * k, tout.unk4 + (avg.unk4 - tout.unk4) * k,
-                   tout.unk8 + (avg.unk8 - tout.unk8) * k);
-        Vec tn(d.unk0 + (avg.unk0 - d.unk0) * k, d.unk4 + k * (avg.unk4 - d.unk4),
-               d.unk8 + (avg.unk8 - d.unk8) * k);
-        if (!fn_80122240(r, budget, p0, tin, p1, tout, &c)) {
+        p[2] = sum;
+        u[1] = p[2] - p[1];
+        t[2] = u[1];
+        float k = fn_8019412C(jitter.unk0, jitter.unk4);
+        Vec m((t[1].unk0 + u[1].unk0) * 0.5f, (t[1].unk4 + u[1].unk4) * 0.5f, (t[1].unk8 + u[1].unk8) * 0.5f);
+        t[1] = t[1] + (m - t[1]) * k;
+        u[1] = u[1] + (m - u[1]) * k;
+        if (!fn_80122240(r, budget, p[0], u[0], p[1], t[1], &c)) {
             return false;
         }
-        fn_80122240(r, budget, p1, tn, sum, d, &c);
+        fn_80122240(r, budget, p[1], u[1], p[2], t[2], &c);
     } else {
-        Vec d(sum.unk0 - from.unk0, sum.unk4 - from.unk4, sum.unk8 - from.unk8);
+        Vec d = sum - from;
         fn_80122240(r, budget, from, d, sum, d, &c);
     }
-    if (split && *budget > 0) {
+    if (n > 1 && *budget > 0) {
         Struct_80125F18 rng;
         std::random_shuffle(targets, targets + n, rng);
-        int k = (int)floor(fn_8019412C(unkE8.unk0, unkE8.unk4) + 0.5f);
+        int k = (int)floor(fn_8019412C(unkE8.unk0, unkE8.unk4) + 0.5);
         if (k > n) {
             k = n;
         }
         int j = 0;
         int rest = segments - s;
         for (int b = 1; b < k; b++) {
-            int e = fn_801941FC(j + 1, n - k + b + 1);
+            const int e = fn_801941FC(j + 1, n - k + b + 1);
             if (!fn_80121594(c, r, budget, sum, targets + j, e - j, rest)) {
                 return false;
             }
@@ -355,7 +374,7 @@ Vec Class_8012518C::fn_80121F50(int i, int n, const Vec& a, const Vec& b)
         o.unk0 *= s;
         o.unk4 *= s;
     }
-    return Vec(p.unk0 + a.unk0 + o.unk0, p.unk4 + a.unk4 + o.unk4, p.unk8 + a.unk8 + o.unk8);
+    return Vec(a.unk0 + p.unk0 + o.unk0, a.unk4 + p.unk4 + o.unk4, p.unk8 + a.unk8 + o.unk8);
 }
 
 // Emits particles along the Hermite curve from p0 to p1, from where the last curve left off
@@ -391,8 +410,7 @@ bool Class_8012518C::fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, 
                   unkA8.unk4 + fn_8019412C(-unkB4.unk4, unkB4.unk4),
                   unkA8.unk8 + fn_8019412C(-unkB4.unk8, unkB4.unk8));
             p->unk0.unk0 = ((dx * 3.0f - (t0.unk0 + t0.unk0) - t1.unk0) * u2) + ((t1.unk0 + (-dx + -dx + t0.unk0)) * u3) + t0.unk0 * u + p0.unk0;
-            p->unk0.unk4 = (-dy + -dy + t0.unk4 + t1.unk4) * u3 +
-                           (dy * 3.0f - (t0.unk4 + t0.unk4) - t1.unk4) * u2 + t0.unk4 * u + p0.unk4;
+            p->unk0.unk4 = ((dy * 3.0f - (t0.unk4 + t0.unk4) - t1.unk4) * u2) + ((t1.unk4 + (-dy + -dy + t0.unk4)) * u3) + t0.unk4 * u + p0.unk4;
             p->unk0.unk8 = (-dz + -dz + t0.unk8 + t1.unk8) * u3 +
                            (dz * 3.0f - (t0.unk8 + t0.unk8) - t1.unk8) * u2 + t0.unk8 * u + p0.unk8;
             p->unk10 = v;
@@ -540,8 +558,8 @@ void Class_80125544::fn_v02(void* h, void* ps)
                 float vx = n.unk0 * vd;
                 float vz = n.unk8 * vd;
                 float vy = vd * n.unk4;
-                p->unk10.unk0 = (p->unk10.unk0 - vx) * unk9C + -vx * unk98;
-                p->unk10.unk4 = unk9C * (p->unk10.unk4 - vy) + -vy * unk98;
+                p->unk10.unk0 = unk9C * (p->unk10.unk0 - vx) + -vx * unk98;
+                p->unk10.unk4 = (-vy * unk98) + (unk9C * (p->unk10.unk4 - vy));
                 p->unk10.unk8 = (p->unk10.unk8 - vz) * unk9C + -vz * unk98;
             }
         }
@@ -609,14 +627,14 @@ void Class_80125790::fn_v02(void* h, void* ps)
     }
     do {
         Vec d(p->unk0.unk0 - c.unk0, p->unk0.unk4 - c.unk4, p->unk0.unk8 - c.unk8);
-        float a = (d.unk0 * axis.unk0) + (axis.unk8 * d.unk8) + axis.unk4 * d.unk4;
+        float a = (axis.unk0 * d.unk0) + (axis.unk8 * d.unk8) + axis.unk4 * d.unk4;
         Vec rad(d.unk0 - axis.unk0 * a, d.unk4 - axis.unk4 * a, d.unk8 - axis.unk8 * a);
         float l2 = rad.unk8 * rad.unk8 + rad.unk0 * rad.unk0 + rad.unk4 * rad.unk4;
         if (1e-06f < l2 && l2 <= r2) {
             Vec t(axis.unk4 * rad.unk8 - axis.unk8 * rad.unk4, axis.unk8 * rad.unk0 - axis.unk0 * rad.unk8,
                   axis.unk0 * rad.unk4 - axis.unk4 * rad.unk0);
             float w = (p->unk10.unk8 * t.unk8 + (p->unk10.unk0 * t.unk0 + t.unk4 * p->unk10.unk4)) / l2;
-            Vec vr(p->unk10.unk0 - t.unk0 * w, p->unk10.unk4 - t.unk4 * w, p->unk10.unk8 - t.unk8 * w);
+            Vec vr(p->unk10.unk0 - t.unk0 * w, p->unk10.unk4 - t.unk4 * w, p->unk10.unk8 - w * t.unk8);
             d.unk0 += vr.unk0 * dt;
             d.unk8 += vr.unk8 * dt;
             d.unk4 += vr.unk4 * dt;

@@ -176,10 +176,10 @@ void Class_800CC4F4::fn_v00(const Struct_8006C170* d)
     r->unk6C = d->unk4;
     r->unk78 = d->unk14;
     if (d->unk34 && d->unk34->fn_8014A3C8()) {
-        r->unk70.fn_801960B8_inline3(d->unk34);
+        r->unk70 = d->unk34;
         r->unk84 = r->unk70->fn_8014A8BC(r->unk78);
     } else {
-        r->unk70.fn_801960B8_inline4();
+        r->unk70 = 0;
         r->unk84 = r->unk78;
     }
     r->unk90 = d->unk20;

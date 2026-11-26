@@ -651,6 +651,7 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     if (loop) {
         f |= 0x20000;
     }
+    unk18 = -1.0f;
     Struct_801452DC& ref = unk1C;
     ref.unk0 = 0.0f;
     ref.unkC = 0.0f;
@@ -673,7 +674,6 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     unk64 = 0;
     unk5C = 1.0f;
     unk14 = f;
-    unk18 = -1.0f;
     return 1;
 }
 

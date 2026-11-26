@@ -47,10 +47,11 @@ struct Struct_8012742C {
 
 // Its collision settings
 struct Struct_8012883C {
+    Struct_8012883C() {}
+    Struct_8012883C(unsigned long flags) : unk0(flags), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
+
     unsigned long unk0;  // flags (8: it moves what stands on it)
-    float unk4;  // the speed it moves them with
-    float unk8;
-    float unkC;
+    Vec unk4;  // the speed it moves them with
     const char* unk10;  // the surface's name
 };
 

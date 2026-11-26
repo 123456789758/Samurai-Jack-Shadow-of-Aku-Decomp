@@ -1,0 +1,549 @@
+{
+ "id": "L035",
+ "doc": "from elem/bent/unk_80187B50 fn_80188960",
+ "pattern": [
+  {
+   "t": "float"
+  },
+  {
+   "t": "lx"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "3"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "hz"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "2"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "ly"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "4"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "hx"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "hx"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "3"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "lx"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "0"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "hy"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "hy"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "4"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "ly"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "1"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "lz"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "5"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "{"
+  },
+  {
+   "t": "lz"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "2"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "hz"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "box"
+  },
+  {
+   "t": "["
+  },
+  {
+   "t": "5"
+  },
+  {
+   "t": "]"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "}"
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk4"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "hy"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk0"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "hx"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "hz"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unkC"
+  },
+  {
+   "t": "<"
+  },
+  {
+   "v": 7
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": "if"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unkC"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk0"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "lx"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk4"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "ly"
+  },
+  {
+   "t": "+"
+  },
+  {
+   "t": "lz"
+  },
+  {
+   "t": "*"
+  },
+  {
+   "t": "plane"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ">"
+  },
+  {
+   "t": "0.0f"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 4
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr",
+  "4": "block",
+  "5": "expr",
+  "6": "expr",
+  "7": "expr"
+ },
+ "template": "Vec p;  // the corner farthest in front\n    Vec q;  // the corner farthest behind\n    Vec lo(\u00005\u0000.fn_80039DD0_inline2());\n    Vec hi(\u00005\u0000.fn_80039DD0_inline3());\n    if (\u00001\u0000) {\n        p.unk0 = hi.unk0;\n        q.unk0 = lo.unk0;\n    } else {\n        p.unk0 = lo.unk0;\n        q.unk0 = hi.unk0;\n    }\n    if (\u00002\u0000) {\n        p.unk4 = hi.unk4;\n        q.unk4 = lo.unk4;\n    } else {\n        p.unk4 = lo.unk4;\n        q.unk4 = hi.unk4;\n    }\n    if (\u00003\u0000) {\n        p.unk8 = hi.unk8;\n        q.unk8 = lo.unk8;\n    } else {\n        p.unk8 = lo.unk8;\n        q.unk8 = hi.unk8;\n    }\n    if (fn_80188878_inline(\u00006\u0000, p) < \u00007\u0000) \u00000\u0000\n    if (fn_80188878_inline(\u00006\u0000, q) > \u00007\u0000) \u00004\u0000",
+ "safe": false,
+ "created": "2026-11-25 19:39",
+ "before": "float lx = box[3];\n    float hz = box[2];\n    float ly = (*(box + 4));\n    float hx = (*(box + 0));\n    if (plane.unk0 > 0.0f) {\n        hx = box[3];\n        lx = box[0];\n    }\n    float hy = box[1];\n    if (plane.unk4 > 0.0f) {\n        hy = box[4];\n        ly = box[1];\n    }\n    float lz = box[5];\n    if (plane.unk8 > 0.0f) {\n        lz = box[2];\n        hz = box[5];\n    }\n    if ((plane.unk4 * hy) + (plane.unk0 * hx) + hz * plane.unk8 + plane.unkC < 0.0f) {\n        return -1.0f;\n    }\n    if (plane.unkC + (plane.unk0 * lx + plane.unk4 * ly + lz * plane.unk8) > 0.0f) {\n        return 1.0f;\n    }",
+ "after": "Vec p;  // the corner farthest in front\n    Vec q;  // the corner farthest behind\n    Vec lo(box.fn_80039DD0_inline2());\n    Vec hi(box.fn_80039DD0_inline3());\n    if (plane.unk0 > 0.0f) {\n        p.unk0 = hi.unk0;\n        q.unk0 = lo.unk0;\n    } else {\n        p.unk0 = lo.unk0;\n        q.unk0 = hi.unk0;\n    }\n    if (plane.unk4 > 0.0f) {\n        p.unk4 = hi.unk4;\n        q.unk4 = lo.unk4;\n    } else {\n        p.unk4 = lo.unk4;\n        q.unk4 = hi.unk4;\n    }\n    if (plane.unk8 > 0.0f) {\n        p.unk8 = hi.unk8;\n        q.unk8 = lo.unk8;\n    } else {\n        p.unk8 = lo.unk8;\n        q.unk8 = hi.unk8;\n    }\n    if (fn_80188878_inline(plane, p) < 0.0f) {\n        return -1.0f;\n    }\n    if (fn_80188878_inline(plane, q) > 0.0f) {\n        return 1.0f;\n    }"
+}

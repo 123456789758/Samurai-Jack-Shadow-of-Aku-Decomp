@@ -154,11 +154,11 @@ void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
         }
         Class_80131D94* o = static_cast<Class_80131D94*>(it);
         unsigned int r = hi - o->unk10;
-        if (room < r) {
+        if (r > room) {
             where = it->next;
             at = o->unk10;
             room = r;
-            if (n <= r) {
+            if (r >= n) {
                 // leave the range before room to grow to its maximum
                 room = hi - (o->unk8 + o->unk14);
                 if (room < n) {
@@ -170,7 +170,7 @@ void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
         }
         hi = o->unk8;
     }
-    if (cap < room) {
+    if (room > cap) {
         int size = h->unkC - h->unk8;
         memmove(at, h->unk8, size * sizeof(Struct_80130518));
         h->unkC = at + size;

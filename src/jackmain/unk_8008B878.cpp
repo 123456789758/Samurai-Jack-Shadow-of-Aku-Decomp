@@ -2,8 +2,9 @@
 // The game's platform types, made by name from the level's surfaces: shrines (buying health, zen,
 // power and sword levels with essence), essence locks and locks (opened with a key), switches,
 // ladders, relics, traps, respawn points and water. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: the original also has a copy of the map<string, 4-byte> erase (first copy
-// fn_8004C604) from a header not identified yet, and 0x68 more .sbss bytes after lbl_803BFCD0.
+// NON-MATCHING: the original also has a copy of the overlay map's erase (first copy
+// fn_8004C604, this one at 8008C258) from a header not identified yet, and 0x68 more .sbss bytes
+// after lbl_803BFCD0.
 #include <new>
 #include "elem/bent/unk_80194800.h"
 #include "elem/mud/sim.h"
@@ -17,21 +18,9 @@
 #include "jackmain/unk_800034C0.h"
 #include "jackmain/unk_800DFF98.h"
 #include "jackmain/missiontracker.h"
+#include "jackmain/unk_800D46E4.h"
 
-// The dialog box (jackmain/unk_800D46E4.cpp)
-class Class_800D622C {
-public:
-    virtual void fn_v00();
-    virtual void fn_v01(const char* text);  // shows a message
-    virtual void fn_v02(const char* text);  // takes it away
-    void fn_800D4790(const char* text, void (*answer)(int yes));  // asks a question
 
-    char unk4[0x2C];
-    int unk30;  // busy
-};
-
-Class_800D622C* fn_800D622C();
-int fn_80095838(Class_80093A94* t);  // the sword's next level
 extern Class_801053E8 lbl_803BFDA4;  // health bought (jackmain/missiontracker.cpp)
 extern Class_801053E8 lbl_803BFDA8;  // power bought
 extern Class_801053E8 lbl_803BFDAC;  // zen bought
@@ -175,9 +164,7 @@ public:
     virtual ~Class_8008D944() {}
     virtual void fn_8012883C(const Struct_8012883C* p)
     {
-        unk198.unk0 = 0x8100;
-        unk198.unk10 = 0;
-        unk198.unk4 = unk198.unk8 = unk198.unkC = 0.0f;
+        unk198 = Struct_8012883C(0x8100);
     }
 };
 
@@ -324,17 +311,17 @@ void Class_8008CF1C::fn_8014A464(const void* e)
 {
     // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
-    if (m->unk0 != 0) {
-        Class_80126214::fn_8014A464(e);
-        return;
-    }
-    if (unk1D4) {
-        Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
-        if (o == fn_8008B878_inline() && o->fn_8006B884() > 0) {
-            o->fn_8006B868(-1);
-            unk1D4 = 0;
-            Class_80126214::fn_8014A464(e);
+    if (m->unk0 == 0) {
+        if (unk1D4) {
+            Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
+            if (o == fn_8008B878_inline() && o->fn_8006B884() > 0) {
+                o->fn_8006B868(-1);
+                unk1D4 = 0;
+                Class_80126214::fn_8014A464(e);
+            }
         }
+    } else {
+        Class_80126214::fn_8014A464(e);
     }
 }
 
@@ -355,8 +342,7 @@ void fn_8008D068(int yes)
         lbl_803BFDA4.fn_80105550(4.0f);
         fn_8008B878_inline()->fn_8006B668();
         g_pMissionTracker->unk84 += price;
-        Struct_8008B878_Msg m(0x26, lbl_803BE8A0, 0);
-        fn_8008B878_inline()->fn_8014A464(&m);
+        fn_8008B878_inline()->fn_8014A464(&Struct_8008B878_Msg(0x26, lbl_803BE8A0, 0));
     }
 }
 
@@ -372,8 +358,7 @@ void fn_8008D12C(int yes)
         lbl_803BFDAC.fn_80105550(4.0f);
         fn_8008B878_inline()->fn_8006B784();
         g_pMissionTracker->unk84 += price;
-        Struct_8008B878_Msg m(0x26, lbl_803BE8A0, 1);
-        fn_8008B878_inline()->fn_8014A464(&m);
+        fn_8008B878_inline()->fn_8014A464(&Struct_8008B878_Msg(0x26, lbl_803BE8A0, 1));
     }
 }
 
@@ -388,8 +373,7 @@ void fn_8008D1F0(int yes)
         int price = g_pMissionTracker->unk104[g_pMissionTracker->unk8C + 1];
         lbl_803BFDA8.fn_80105550(4.0f);
         g_pMissionTracker->unk84 += price;
-        Struct_8008B878_Msg m(0x26, lbl_803BE8A0, 2);
-        fn_8008B878_inline()->fn_8014A464(&m);
+        fn_8008B878_inline()->fn_8014A464(&Struct_8008B878_Msg(0x26, lbl_803BE8A0, 2));
     }
 }
 
@@ -408,7 +392,7 @@ void fn_8008B878(int yes)
             fn_8008B878_inline()->fn_8006B784();
             const char* names[4] = {"get_fire_sword_1", "get_crystal_sword_1", "get_ice_sword_1",
                                     "get_electric_sword_1"};
-            fn_800D622C()->fn_v01(names[element]);
+            fn_800D622C()->fn_800D60F0(names[element]);
             Struct_8008B878_Msg m(0x20, 0, 0);
             fn_8008B878_inline()->fn_8014A464(&m);
         }
@@ -417,7 +401,7 @@ void fn_8008B878(int yes)
             fn_8008B878_inline()->fn_8006B784();
             const char* names[4] = {"get_fire_sword_2", "get_crystal_sword_2", "get_ice_sword_2",
                                     "get_electric_sword_2"};
-            fn_800D622C()->fn_v01(names[element]);
+            fn_800D622C()->fn_800D60F0(names[element]);
             Struct_8008B878_Msg m(0x20, 0, 0);
             fn_8008B878_inline()->fn_8014A464(&m);
         }
@@ -462,103 +446,112 @@ void Class_8008D024::fn_8014A464(const void* e)
     if (lbl_803BE89C) {
         return;
     }
-    if (m->unk0 != 0) {
-        Class_80126214::fn_8014A464(e);
-        return;
-    }
-    Class_80093A94* t = g_pMissionTracker;
-    int price = 0;
-    switch (unk1D0) {
-    case 0:
-        if (t->unk88 == 3) {
-            return;
-        }
-        price = t->unkF4[t->unk88 + 1];
-        break;
-    case 1:
-        if (t->unk90 == 3) {
-            return;
-        }
-        price = t->unk114[t->unk90 + 1];
-        break;
-    case 2:
-        if (t->unk8C == 3) {
-            return;
-        }
-        price = t->unk104[t->unk8C + 1];
-        break;
-    case 3:
-        if (fn_80095838(t) > 1) {
-            return;
-        }
-        price = t->unk104[t->unk8C + 1];
-        break;
-    }
-    Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
-    if (o != fn_8008B878_inline()) {
-        return;
-    }
-    if (t->unk70 + t->unk78 - t->unk84 >= price) {
-        if (fn_800D622C()->unk30) {
-            return;
-        }
-        fn_8008BA24();
-    } else {
-        lbl_803C020C->unkDC->unk14 = 0;
-        const char* text;
+    if (m->unk0 == 0) {
+        int price = 0;
         switch (unk1D0) {
         case 0:
-            text = "health_shrine_declined";
+            if (g_pMissionTracker->unk88 == 3) {
+                return;
+            }
+            price = g_pMissionTracker->unkF4[g_pMissionTracker->unk88 + 1];
             break;
         case 1:
-            text = "zen_shrine_declined";
+            if (g_pMissionTracker->unk90 == 3) {
+                return;
+            }
+            price = g_pMissionTracker->unk114[g_pMissionTracker->unk90 + 1];
             break;
         case 2:
-            text = "power_shrine_declined";
+            if (g_pMissionTracker->unk8C == 3) {
+                return;
+            }
+            price = g_pMissionTracker->unk104[g_pMissionTracker->unk8C + 1];
             break;
         case 3:
-            text = "sword_shrine_declined";
+            if (g_pMissionTracker->fn_80095838() > 1) {
+                return;
+            }
+            price = g_pMissionTracker->unk104[g_pMissionTracker->unk8C + 1];
             break;
-        default:
-            Class_80126214::fn_8014A464(e);
+        }
+        Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
+        if (o != fn_8008B878_inline()) {
             return;
         }
-        if (unk1D4 && m->unk8 != 0.0f) {
-            fn_800D622C()->fn_v02(text);
-            unk1D4 = 0;
+        if (g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84 >= price) {
+            if (fn_800D622C()->unk30) {
+                return;
+            }
+            fn_8008BA24();
         } else {
-            if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
-                fn_800D622C()->fn_v01(text);
+            lbl_803C020C->unkDC->unk14 = 0;
+            switch (unk1D0) {
+        case 0:
+            if (unk1D4 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F4("health_shrine_declined");
+                unk1D4 = 0;
+            } else if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F0("health_shrine_declined");
                 unk1D4 = 1;
             }
+            break;
+        case 1:
+            if (unk1D4 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F4("zen_shrine_declined");
+                unk1D4 = 0;
+            } else if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F0("zen_shrine_declined");
+                unk1D4 = 1;
+            }
+            break;
+        case 2:
+            if (unk1D4 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F4("power_shrine_declined");
+                unk1D4 = 0;
+            } else if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F0("power_shrine_declined");
+                unk1D4 = 1;
+            }
+            break;
+        case 3:
+            if (unk1D4 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F4("sword_shrine_declined");
+                unk1D4 = 0;
+            } else if (!fn_800D622C()->unk30 && m->unk8 != 0.0f) {
+                fn_800D622C()->fn_800D60F0("sword_shrine_declined");
+                unk1D4 = 1;
+            }
+            break;
+            }
         }
+        Class_80126214::fn_8014A464(e);
+    } else {
+        Class_80126214::fn_8014A464(e);
     }
-    Class_80126214::fn_8014A464(e);
 }
 
 void Class_8008C664::fn_8014A464(const void* e)
 {
     // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
-    if (m->unk0 != 0) {
-        Class_80126214::fn_8014A464(e);
-        return;
-    }
-    lbl_803BFCD0->unk1C = 1;
-    lbl_803BFCD0->unk18 = 1;
-    if (unk1D0 != 0.0f && unk1D8.unk20 == 3) {
-        unk1D8.fn_800E01F8();
-        unk1D4 = 0;
-    }
-    Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
-    if (!unk1D4 && o == fn_8008B878_inline()) {
-        Struct_8008B878_Msg u(0x25, this, 0xDD);
-        o->fn_8014A464(&u);
-        Class_80126214::fn_8014A464(e);
-        if (unk1D0 != 0.0f) {
-            unk1D8.fn_800E0068(unk1D0);
+    if (m->unk0 == 0) {
+        lbl_803BFCD0->unk1C = 1;
+        lbl_803BFCD0->unk18 = 1;
+        if (unk1D0 != 0.0f && unk1D8.unk20 == 3) {
+            unk1D8.fn_800E01F8();
+            unk1D4 = 0;
         }
-        unk1D4 = 1;
+        Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
+        if (!unk1D4 && o == fn_8008B878_inline()) {
+            o->fn_8014A464(&Struct_8008B878_Msg(0x25, this, 0xDD));
+            Class_80126214::fn_8014A464(e);
+            if (unk1D0 != 0.0f) {
+                unk1D8.fn_800E0068(unk1D0);
+            }
+            unk1D4 = 1;
+        }
+    } else {
+        Class_80126214::fn_8014A464(e);
     }
 }
 
@@ -566,21 +559,20 @@ void Class_8008C700::fn_8014A464(const void* e)
 {
     // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
-    if (m->unk0 != 0) {
-        Class_80126214::fn_8014A464(e);
-        return;
-    }
-    lbl_803BFCD0->unk1C = 1;
-    lbl_803BFCD0->unk18 = 1;
-    if (!unk1D0) {
-        Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
-        if (o->fn_8006B884() > 0 && o == fn_8008B878_inline()) {
-            o->fn_8006B868(-1);
-            Struct_8008B878_Msg u(0x25, this, 0xDE);
-            o->fn_8014A464(&u);
-            Class_80126214::fn_8014A464(e);
-            unk1D0 = 1;
+    if (m->unk0 == 0) {
+        lbl_803BFCD0->unk1C = 1;
+        lbl_803BFCD0->unk18 = 1;
+        if (!unk1D0) {
+            Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
+            if (o->fn_8006B884() > 0 && o == fn_8008B878_inline()) {
+                o->fn_8006B868(-1);
+                o->fn_8014A464(&Struct_8008B878_Msg(0x25, this, 0xDE));
+                Class_80126214::fn_8014A464(e);
+                unk1D0 = 1;
+            }
         }
+    } else {
+        Class_80126214::fn_8014A464(e);
     }
 }
 
@@ -593,8 +585,7 @@ void Class_8008C784::fn_8014A464(const void* e)
     }
     Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
     if (o == fn_8008B878_inline() && !unk1D0) {
-        Struct_8008D468_Hit h(this, unk7C, 0.0f, 0x19, 0, 0);
-        o->fn_8014A464(&h);
+        o->fn_8014A464(&Struct_8008D468_Hit(this, unk7C, 0.0f, 0x19, 0, 0));
         unk1D0 = 1;
     }
 }
@@ -608,8 +599,7 @@ void Class_8008C808::fn_8014A464(const void* e)
     }
     Class_800683D4* o = m->unk4 ? (Class_800683D4*)m->unk4->fn_8014A2D8() : 0;
     if (o == fn_8008B878_inline()) {
-        Struct_8008D558_Msg u(0x2F, 0);
-        o->fn_8014A464(&u);
+        o->fn_8014A464(&Struct_8008D558_Msg(0x2F, 0));
     }
 }
 

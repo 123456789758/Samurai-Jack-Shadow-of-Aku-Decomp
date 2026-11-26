@@ -25,7 +25,7 @@ typedef int (*Func_803BF3AC)(const char* expr, const char* msg, const char* file
 typedef void (*Func_803BF3B0)(const char* msg);
 
 void fn_8019695C(const char* fmt, ...);
-void fn_801969F4(const char* fmt, ...);
+void fn_801969F4(const char* fmt, ...) __attribute__((noreturn));  // a fatal error
 void fn_80196A7C(const char* fmt, ...);
 void fn_80196BA4();
 void fn_80196BA8(Func_803BF3AC func);

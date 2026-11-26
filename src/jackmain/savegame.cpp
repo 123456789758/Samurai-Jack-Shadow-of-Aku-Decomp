@@ -105,7 +105,6 @@ void fn_8013CFF4(Set_8035C6C0& out);  // the files that are loaded
 void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture by name
 void fn_80084BFC();  // a new set of missions (jackmain/game.cpp)
 void fn_80084DF4();  // waits for the files to load (jackmain/game.cpp)
-extern unsigned short lbl_803C0364;  // no cell
 
 class Class_8008A768 {
 public:
@@ -210,8 +209,8 @@ Struct_800C6E18::Struct_800C6E18()
     unk1AC = 0;
     unk1B0 = 0;
     unk0 = 0;
-    unk24 = -1;
     unk28 = -1;
+    unk24 = -1;
     unk2C = 0;
     unk34 = 0;
     unk44 = 0;
@@ -404,8 +403,10 @@ int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, co
     state.unk0 = s->unk1924 + s->unk10384[i];
     state.unk4 = state.unk0 + (s->unk10384[i + 1] - s->unk10384[i]);
     Class_80107BB0_Vec4 cells;
-    if (lbl_803C0364 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(lbl_803C0364);
+    Struct_800FB90C id;
+    id = lbl_803C0364;
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     const int* def = (const int*)((const char*)res + 4);
     int graphLoaded = graph->init((const Struct_8011127C_Def*)((const char*)def + *def), &state, cells, 0,
@@ -473,11 +474,11 @@ int fn_800C3FA0(int a)
         unsigned int r = fn_8014F8D0();
         fn_800C6ED4();
         switch (r) {
-        case 4:
-            return 7;
         case 3:
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
             break;
+        case 4:
+            return 7;
         case 2:
             return 10;
         case 8:
@@ -497,7 +498,7 @@ int fn_800C3FA0(int a)
     if (lbl_802D40C4.size()) {
         return 5;
     }
-    if (lbl_802D40D4.size() == 0) {
+    if (0 == lbl_802D40D4.size()) {
         lbl_802D40E4.clear();
         for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
             Struct_8014F978 save;

@@ -80,6 +80,7 @@ public:
         unk88 = 0;
         unk8C = 0;
     }
+    int fn_80199134_inline3(int i) const { return 0.0f < unk18[i]; }  // a button is down
 
     Class_801991F8 unk0[3];  // sticks, d-pad
     float unk18[9];  // buttons: A, B, X, Y, Z, L, R, Start

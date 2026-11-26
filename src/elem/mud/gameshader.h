@@ -2,9 +2,9 @@
 #define ELEM_MUD_GAMESHADER_H
 #pragma interface
 // The game's materials (elem/mud/gameshader.cpp): a material description (a type and up to four
-// texture layers) turned into a TEV setup, and the shadows drawn on what uses it. gameshader.cpp
-// implements this header, so it emits all the inline functions. All names are placeholders (see
-// CLAUDE.md).
+// texture layers) turned into a TEV setup, and the shadows drawn on what uses it. The small
+// members are ordinary functions defined first in gameshader.cpp (other files call them, and
+// gameshader.cpp's large functions inline them). All names are placeholders (see CLAUDE.md).
 #include "elem/bent/unk_80194800.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/unk_801641F0.h"
@@ -55,6 +55,8 @@ struct Struct_801049C8_Layer {
 
 // A material description
 struct Struct_801049C8_Def {
+    int fn_801049C8_inline() const;  // flag 0x10
+
     int unk0;     // it moves (it needs its texture matrices every frame)
     int unk4;     // type
     Vec unk8;     // colors
@@ -89,192 +91,31 @@ extern Class_80183234 lbl_803C0070;  // render/shadows/force fallback mode
 
 class Class_801049C8 {
 public:
-    static void fn_801049AC(float dt)
-    {
-        lbl_803BEFB4 = dt;
-        lbl_803BEFB0 += dt;
-    }
-    static float fn_801049C0() { return lbl_803BEFB0; }
-    Class_801049C8()
-    {
-        // NON-MATCHING: first draft
-        unk100 = 0;
-        unk104 = 1.0f;
-        unk464 = Vec(0.0f, 0.0f, 0.0f);
-        unk10C = 0;
-        unk148 = 0;
-        unk108 = 1.0f;
-    }
-    void fn_80104A64(float a)
-    {
-        if (unk104 == a) {
-            return;
-        }
-        unk104 = a;
-        unk10C = 0;
-    }
-    void fn_80104A80(float a)
-    {
-        if (unk108 == a) {
-            return;
-        }
-        unk108 = a;
-        unk10C = 0;
-    }
+    static void fn_801049AC(float dt);
+    static float fn_801049C0();
+    Class_801049C8();
+    void fn_80104A64(float a);
+    void fn_80104A80(float a);
     // Whether it is translucent, given its first n layers
-    void fn_80104A9C(int n)
-    {
-        // NON-MATCHING: first draft
-        unk45C = 0;
-        unk458 = 0;
-        if (unk104 * unk100->unk40 < 1.0f) {
-            unk458 = 1;
-        }
-        for (int i = 0; i < n; i++) {
-            if (unk100->unk58[i].unk14 & 0x20000000) {
-                unk458 = 1;
-            }
-        }
-        if (unk108 < 1.0f) {
-            unk45C = 1;
-        }
-        bool opaque;
-        if (unk100->unk4C == 0) {
-            opaque = unk458 == 0;
-        } else {
-            opaque = unk100->unk4C == 1;
-        }
-        if (opaque) {
-            unk158.unkC |= 1;
-            return;
-        }
-        unk158.unkC &= ~1;
-    }
-    int fn_80104B60() { return 0; }
+    void fn_80104A9C(int n);
+    int fn_80104B60();
     // The TEV blend mode for a description's
-    int fn_80104B68(int mode)
-    {
-        // NON-MATCHING: first draft
-        if (mode != 500) {
-            if (mode != 0) {
-                unk458 = 1;
-            }
-            if (mode == 3) {
-                mode = 5;
-            }
-            return mode;
-        }
-        if (unk458 == 0 && unk45C == 0) {
-            return 0;
-        }
-        return 4;
-    }
-    void fn_80104BBC(int stage, int layer) { fn_80100640(stage, &unk100->unk58[layer]); }
-    void fn_80104BEC(int stage) { unk158.fn_80164744(stage, 0, 0, 0); }
-    void fn_80104C1C() {}
-    void fn_80104C20()  // type 16
-    {
-        // NON-MATCHING: first draft
-        void* t = fn_801696B4();
-        if (t) {
-            Struct_801049C8_Layer* l = &unk100->unk58[0];
-            l->unk0 = 0;
-            l->unk4 = (char*)t - (char*)&l->unk4;
-        }
-        if (unk100->unk54 < 2) {
-            fn_80101124(0);
-        } else {
-            fn_80102C7C();
-        }
-        PSMTX44Identity(unk0[0].unk0);
-        fn_801952B0(unk0[0], Vec(0.0f, -0.1f, 0.0f));
-        fn_80195368(unk0[0], Vec(1.0f, -0.9f, 1.0f));
-        unk158.unk64[0].unk10 = &unk0[0];
-    }
-    Vec4 fn_80104CF8(const Vec& c)  // sets the first color, returns the old one
-    {
-        // NON-MATCHING: first draft
-        Vec old = unk100->unk14;
-        unk100->unk14 = c;
-        fn_80100558();
-        return Vec4(old.unk0, old.unk4, old.unk8, 1.0f);
-    }
-    Vec4 fn_80104DB0(const Vec& c)  // the third
-    {
-        // NON-MATCHING: first draft
-        Vec old = unk100->unk2C;
-        unk100->unk2C = c;
-        fn_80100558();
-        return Vec4(old.unk0, old.unk4, old.unk8, 1.0f);
-    }
-    Vec4 fn_80104E68(const Vec& c)  // the second
-    {
-        // NON-MATCHING: first draft
-        Vec old = unk100->unk8;
-        unk100->unk8 = c;
-        fn_80100558();
-        return Vec4(old.unk0, old.unk4, old.unk8, 1.0f);
-    }
-    int fn_80104F20()  // whether it is translucent
-    {
-        fn_80103724();
-        return unk458;
-    }
-    static void fn_80104F50(Class_80139D7C* s, Struct_80166508* m)  // queues a shadow on m
-    {
-        if (lbl_803BEFC4 == 0) {
-            return;
-        }
-        if (!s->unk1BC) {
-            s->unk1B8 = lbl_803BEFC8;
-            lbl_803BEFC8 = s;
-        }
-        lbl_803BEFC4--;
-        Struct_80104F50* e = &lbl_803B4DD0[lbl_803BEFC4];
-        e->unk4 = m;
-        e->unk0 = s->unk1BC;
-        s->unk1BC = e;
-    }
-    void fn_80104FA4() {}
-    void fn_80104FA8(Struct_80166508* m)  // queues the shadows that need a pass of their own
-    {
-        // NON-MATCHING: first draft
-        if (!lbl_803C006C.fn_80183234_inline() || unk458 || !(unk158.unkC & 1) || !unk148) {
-            return;
-        }
-        for (Class_80139D7C** p = unk118.unk0; p != unk118.unk8; p++) {
-            if (unk148 >> (p - unk118.unk0) & 1) {
-                fn_80104F50(*p, m);
-            }
-        }
-    }
-    void fn_80105074() { unk10C = 0; }
-    bool fn_80105080(const Struct_801049C8_Def* d)
-    {
-        return memcmp(unk100, d, sizeof(Struct_801049C8_Def) -
-                                     (4 - d->unk54) * sizeof(Struct_801049C8_Layer)) == 0;
-    }
-    void fn_801050BC()
-    {
-        // NON-MATCHING: first draft
-        if (unk100->unk0 == 0) {
-            for (int i = 0; i < unk100->unk54; i++) {
-                bool scrolls = false;
-                if (unk100->unk58[i].unk28 != 0.0f || unk100->unk58[i].unk2C != 0.0f) {
-                    scrolls = true;
-                }
-                if (scrolls) {
-                    unk100->unk0 = 1;
-                    return;
-                }
-                if (unk100->unk58[i].unk8 != 0.0f) {
-                    unk100->unk0 = 1;
-                    return;
-                }
-            }
-        }
-    }
-    static void* fn_8010517C(void* m, const char* name) { return fn_8013C9B0(m, 'surf', name); }
+    int fn_80104B68(int mode);
+    void fn_80104BBC(int stage, int layer);
+    void fn_80104BEC(int stage);
+    void fn_80104C1C();
+    void fn_80104C20();  // type 16
+    Vec4 fn_80104CF8(const Vec& c);  // sets the first color, returns the old one
+    Vec4 fn_80104DB0(const Vec& c);  // the third
+    Vec4 fn_80104E68(const Vec& c);  // the second
+    int fn_80104F20();  // whether it is translucent
+    static void fn_80104F50(Class_80139D7C* s, Struct_80166508* m);  // queues a shadow on m
+    void fn_80104FA4();
+    void fn_80104FA8(Struct_80166508* m);  // queues the shadows that need a pass of their own
+    void fn_80105074();
+    bool fn_80105080(const Struct_801049C8_Def* d);
+    void fn_801050BC();
+    static void* fn_8010517C(void* m, const char* name);
 
     void fn_80100558();  // sets the colors
     void fn_80100640(int stage, const Struct_801049C8_Layer* l);  // sets up a stage for a layer

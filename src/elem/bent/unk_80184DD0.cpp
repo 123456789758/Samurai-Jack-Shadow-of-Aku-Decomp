@@ -268,11 +268,11 @@ void fn_80185AF4(const Vec& e, int order, Mat& m)
     m.unk0[i][i] = cj * ck;
     m.unk0[i][j] = sk * cj;
     (*(m.unk0 + i))[k] = -sj;
-    m.unk0[j][i] = -ci * sk + si * sj * ck;
+    (*(m.unk0 + j))[i] = -ci * sk + si * sj * ck;
     m.unk0[j][j] = (si * sj * sk) + (ci * ck);
     (*(m.unk0 + j))[k] = si * cj;
-    m.unk0[k][i] = si * sk + ci * sj * ck;
-    m.unk0[k][j] = -si * ck + ci * sj * sk;
+    (*(m.unk0 + k))[i] = si * sk + ci * sj * ck;
+    m.unk0[k][j] = ck * (-si) + ci * sj * sk;
     m.unk0[k][k] = ci * cj;
 }
 
@@ -375,22 +375,22 @@ Vec4 fn_80185EF4(const Vec& e, int order)
         q.unk4 = -cy * sx * sz + sy * cx * cz;
         return q;
     case 1:
-        q.unk8 = cz * sx * sy + cx * sz * cy;
-        q.unkC = sx * sz * sy + cx * cz * cy;
+        q.unk8 = cz * sx * sy + sz * cx * cy;
+        q.unkC = sx * sz * sy + cz * cx * cy;
         q.unk4 = -sx * sz * cy + cx * cz * sy;
         q.unk0 = sx * cz * cy - cx * sz * sy;
-        return q;
-    case 3:
-        q.unkC = -sx * sy * sz + cx * cy * cz;
-        q.unk0 = sx * cy * cz + cx * sy * sz;
-        q.unk4 = -sx * cy * sz + cx * sy * cz;
-        q.unk8 = sx * sy * cz + cx * cy * sz;
         return q;
     case 4:
         q.unk8 = cz * sx * sy + sz * cx * cy;
         q.unkC = -sz * sx * sy + cz * cx * cy;
         q.unk4 = sz * sx * cy + cz * cx * sy;
         q.unk0 = cz * sx * cy - sz * cx * sy;
+        return q;
+    case 3:
+        q.unkC = -sx * sy * sz + cx * cy * cz;
+        q.unk0 = sx * cy * cz + cx * sy * sz;
+        q.unk4 = -sx * cy * sz + cx * sy * cz;
+        q.unk8 = sx * sy * cz + cx * cy * sz;
         return q;
     case 5:
         q.unkC = -sy * sz * sx + cy * cz * cx;
@@ -548,7 +548,7 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
         break;
     case 4:  // max
         r = v[idx];
-        for (k = 0; k < n; k++) {
+        for (k = 0; n > k; k++) {
             if (v[k] > r) {
                 res = k;
                 r = v[k];
@@ -617,22 +617,22 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
             }
         }
         break;
-    case 13:  // nor: 0 at the first nonzero input
-        res = 0;
-        r = 1.0f;
-        for (k = 0; k < n; k++) {
-            if (v[k] != 0.0f) {
-                res = k;
-                r = 0.0f;
-                break;
-            }
-        }
-        break;
     case 14:  // xnor
         r = 1.0f;
         for (k = 0; k < n; k++) {
             if (v[k] != 0.0f) {
                 r = 1.0f - r;
+            }
+        }
+        break;
+    case 13:  // nor: 0 at the first nonzero input
+        res = 0;
+        r = 1.0f;
+        for (k = 0; n > k; k++) {
+            if (v[k] != 0.0f) {
+                res = k;
+                r = 0.0f;
+                break;
             }
         }
         break;

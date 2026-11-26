@@ -34,6 +34,11 @@ public:
     void fn_80164454(int n);                    // sets it
     int fn_801646C8();                          // applies it again
     void fn_80164744(int i, void* tex, int a, int b);  // sets a texture stage
+    void fn_801641F0_inline(int a, float b)
+    {
+        unk4 = a;
+        unk8 = b;
+    }
 
     int unk0;   // blend mode
     int unk4;

@@ -72,7 +72,11 @@ struct Struct_80111DB8_Name {
     char unk0[0x64];
 };
 
-const char* fn_80171CFC(void* type);  // a type's name
+// A node type (elem/unk_801708C0.cpp)
+class Class_80170984 {
+public:
+    const char* fn_80171CFC() const;  // its name
+};
 Struct_800FB8C4* fn_800FB8C4(void* graph, unsigned short id);  // a cell by its id
 void fn_80116BB8();  // registers the node types' pages (elem/mud/unk_80114CD4.cpp)
 
@@ -218,7 +222,7 @@ void Class_80111DB8::fn_80111B78(Struct_80111B78* type)
     // NON-MATCHING: first draft
     if (type) {
         fn_80111B78(type->unk0);
-        Func_80111DB8& f = fn_80111AC4()[fn_80171CFC(type)];
+        Func_80111DB8& f = fn_80111AC4()[((const Class_80170984*)type)->fn_80171CFC()];
         if (f) {
             f(this);
         }
@@ -243,7 +247,7 @@ Class_80111DB8::Class_80111DB8(Class_8011127C* g, Class_80110DEC* node) : graph(
     fn_8010E548(unk180->fn_80110E50());
     unk164 = 0;
     unk160 = fn_80114578;
-    Class_8010DED8* it = fn_8010A908("Node type: %s", fn_80171CFC(unk180->unk10));
+    Class_8010DED8* it = fn_8010A908("Node type: %s", ((const Class_80170984*)unk180->unk10)->fn_80171CFC());
     it->unk84 = it->unk88 = 1;
     it = fn_8010A908("Node index: %d", (unsigned short)unk180->unk4);
     it->unk88 = it->unk84 = 1;
@@ -290,7 +294,7 @@ void Class_80111DB8::fn_80111F54()
     fn_8010A660(m);
 
     m = new Class_8010DED8;
-    m->unk84 = m->unk88 = 1;
+    m->unk88 = m->unk84 = 1;
     if (ns != 0) {
         m->fn_8010AA38("String Attributes:");
         for (j = 0; j < ns; j++) {
@@ -391,9 +395,9 @@ int Class_801147F4::fn_801125F4()
                 fn_80191BC0(cells, "<none>", sizeof(cells));
             } else {
                 fn_80191BC0(cells, "", sizeof(cells));
-                const unsigned short* p = ids.unk0;
+                const Struct_800FB90C* p = ids.unk0;
                 for (unsigned i = 0; i < ids.fn_80107BB0_inline4(); i++, p++) {
-                    Struct_800FB8C4* c = fn_800FB8C4(lbl_803C020C->renderer->unk60, *p);
+                    Struct_800FB8C4* c = fn_800FB8C4(lbl_803C020C->renderer->unk60, p->unk0);
                     if (c) {
                         if (c->unkD8) {
                             fn_80191B14(cells, c->unkD8, sizeof(cells));
@@ -426,7 +430,7 @@ int Class_801147F4::fn_801125F4()
             nodeStack.push_back(0);
             int i;
             int count = dbg->unk4;
-            for (i = 0; i < count; i++) {
+            for (i = 0; count > i; i++) {
                 short id = ((const unsigned short*)fn_80111DB8_rel(&dbg->unk8))[i];
                 Class_800FD498* node =
                     (Class_800FD498*)unk98.fn_801960B8_inline2()->fn_80111374(id)->fn_801109CC();

@@ -432,10 +432,10 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
         const Struct_8016CC7C_Joint* j = fn_800F0768_inline2(unk40, i);
         int p = j->unk8;
         unk48[i].unkB0 = j;
-        if (p < 0) {
-            unk48[i].unkB4 = 0;
-        } else {
+        if (p >= 0) {
             unk48[i].unkB4 = &unk48[p];
+        } else {
+            unk48[i].unkB4 = 0;
         }
     }
     n = unk40->unk10;
@@ -509,9 +509,9 @@ void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
         move->unk4 = 0.0f;
         move->unk8 = 0.0f;
         turn->unkC = 1.0f;
-        turn->unk8 = 0.0f;
         turn->unk0 = 0.0f;
         turn->unk4 = 0.0f;
+        turn->unk8 = 0.0f;
         return;
     }
     fn_800F1B94(c);
@@ -551,7 +551,7 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
     if (!(flags & 8)) {
         for (int i = 0; i < 4; i++) {
             if (unk84[i].unk4) {
-                unk84[i].unk4 = (unk84[i].unk4 & ~0x2000) | 0x4000;
+                (*(unk84 + i)).unk4 = (unk84[i].unk4 & ~0x2000) | 0x4000;
             }
         }
     }
@@ -644,11 +644,11 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
     }
     if (flags & 1) {
         for (Struct_800F0768_Channel* p = unk84; (unk84 + 4) != p; p++) {
-            if (!(p->unk4 & 0x2000)) {
+            if (p->unk4 & 0x2000) {
+                p->unk14 = p->unk18;
+            } else {
                 p->unk4 = 0;
                 p->unk14 = 0.0f;
-            } else {
-                p->unk14 = p->unk18;
             }
         }
     }
@@ -767,7 +767,8 @@ void Class_800F0F28::fn_800F1D78()
     for (int i = 0; i < l->unk0; i++) {
         const Struct_800F32A0_Mesh* m =
             (const Struct_800F32A0_Mesh*)((const char*)&l->unk4 + l->unk4 + i * sizeof(Struct_800F32A0_Mesh));
-        for (int j = 0; j < m->unk4; j++) {
+        int count = m->unk4;
+        for (int j = 0; j < count; j++) {
             int k = ((const int*)((const char*)&m->unk8 + m->unk8))[j];
             if (k >= 0) {
                 while (!unk48[k].unkB9) {
@@ -784,19 +785,55 @@ void Class_800F0F28::fn_800F1D78()
 
 void Class_800F0F28::fn_800F1EB0()
 {
-    // NON-MATCHING: first draft
-    int n = unk40->unk0;
-    for (int i = 0; n> i; i++) {
+    // Matches, but at 69 RTL insns it is inlinable (the limit is 72), so fn_800F1F80 and
+    // fn_800F2A58 inline it where the original calls it
+    int n = fn_800F5360();
+    for (int i = 0; i < n; i++) {
         for (int j = 0; j < 12; j++) {
             unk48[i].unk80.unk0[j] = unk48[i].unkB0->unk30.unk0[j];
         }
     }
-    for (int i = 0; i < unk40->unk10; i++) {
+    int m = fn_800F536C();
+    for (int i = 0; i < m; i++) {
         for (int j = 0; j < 12; j++) {
             unk4C[i].unk4.unk0[j] = unk4C[i].unk0->unk4.unk0[j];
         }
     }
     fn_800F28D4();
+}
+
+// The larger
+static inline float fn_800F1F80_inline(float a, float b)
+{
+    if (a >= b) {
+        return a;
+    }
+    return b;
+}
+
+static inline Vec4 operator+(const Vec4& a, const Vec4& b)
+{
+    return Vec4(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8, a.unkC + b.unkC);
+}
+
+static inline Vec4 operator-(const Vec4& a, const Vec4& b)
+{
+    return Vec4(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8, a.unkC - b.unkC);
+}
+
+static inline Vec4 operator*(const Vec4& a, float s)
+{
+    return Vec4(a.unk0 * s, a.unk4 * s, a.unk8 * s, a.unkC * s);
+}
+
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
 }
 
 void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
@@ -860,15 +897,12 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
             }
             float* s = buf[i].unk0.unk0;
             float* acc = buf[i].unk30.unk0;
-            float wi = w * s[7];
-            if (wi < 0.0f) {
-                wi = 0.0f;
-            }
+            float wi = fn_800F1F80_inline(w * s[7], 0.0f);
             acc[7] += wi;
-            float p[4] = {s[8], s[9], s[10], s[11]};
-            float sc[3] = {s[4], s[5], s[6]};
             float f = wi / acc[7];
-            Quat q(s[0], s[1], s[2], s[3]);
+            Vec4 p(*(const Vec4*)&s[8]);
+            Vec sc(*(const Vec*)&s[4]);
+            Quat q(*(const Quat*)&s[0]);
             float r = fn_80194800_inline(q.fn_8018D71C_inline());
             if (q.unkC < 0.0f) {
                 r = -r;
@@ -877,43 +911,30 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
             q.unk0 *= r;
             q.unk8 *= r;
             q.unk4 *= r;
+            Vec4& ap = *(Vec4*)&acc[8];
+            Vec& asc = *(Vec*)&acc[4];
+            Quat& aq = *(Quat*)&acc[0];
             if (acc[7] != wi) {
                 if (!unk48[i].unkB0->unkA) {
-                    for (int j = 0; j < 4; j++) {
-                        p[j] = acc[8 + j] + (p[j] - acc[8 + j]) * f;
-                    }
-                    for (int j = 0; j < 3; j++) {
-                        sc[j] = acc[4 + j] + (sc[j] - acc[4 + j]) * f;
-                    }
-                    q = fn_8018DF30(Quat(acc[0], acc[1], acc[2], acc[3]), q, 0, f);
+                    p = ap + (p - ap) * f;
+                    sc = asc + (sc - asc) * f;
+                    q = fn_8018DF30(aq, q, 0, f);
                 } else if (k == unk50) {
-                    for (int j = 0; j < 4; j++) {
-                        p[j] = acc[8 + j];
-                    }
-                    for (int j = 0; j < 3; j++) {
-                        sc[j] = acc[4 + j];
-                    }
-                    q = Quat(acc[0], acc[1], acc[2], acc[3]);
+                    p = ap;
+                    sc = asc;
+                    q = aq;
                 }
             }
-            for (int j = 0; j < 4; j++) {
-                acc[8 + j] = p[j];
-            }
-            for (int j = 0; j < 3; j++) {
-                acc[4 + j] = sc[j];
-            }
-            acc[0] = q.unk0;
-            acc[1] = q.unk4;
-            acc[2] = q.unk8;
-            acc[3] = q.unkC;
+            ap = p;
+            asc = sc;
+            aq = q;
         }
     }
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; n > i; i++) {
         unsigned long* a = (unsigned long*)buf[i].unk30.unk0;
         unsigned long* b = (unsigned long*)unk48[i].unk80.unk0;
         unsigned long ds = (b[5] ^ a[5]) | (b[4] ^ a[4]) | (b[6] ^ a[6]);
-        if ((b[0] ^ a[0]) | (b[1] ^ a[1]) | (b[2] ^ a[2]) | (b[3] ^ a[3]) | ds | (b[8] ^ a[8]) |
-              (b[9] ^ a[9]) | (b[10] ^ a[10]) | (b[11] ^ a[11])) {
+        if ((b[10] ^ a[10]) | ((b[9] ^ a[9]) | ((b[0] ^ a[0]) | (b[1] ^ a[1]) | (b[2] ^ a[2]) | (b[3] ^ a[3]) | ds | (b[8] ^ a[8]))) | (b[11] ^ a[11])) {
             for (int j = 0; j < 12; j++) {
                 if (j != 7) {
                     b[j] = a[j];
@@ -989,7 +1010,7 @@ void Class_800F0F28::fn_800F2A58()
         }
     }
     float sum = 0.0f;
-    for (unsigned int k = 0; k < 4; k++) {
+    for (int k = 0; k < 4; k++) {
         Struct_800F0768_Channel* c = &unk84[k];
         if (!c->unk4) {
             continue;
@@ -1137,7 +1158,7 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
     if (!lod) {
         return;
     }
-    for (int i = 0; i < lod->unk0; i++) {
+    for (int i = 0; lod->unk0 > i; i++) {
         const Struct_800F32A0_Mesh* m =
             (const Struct_800F32A0_Mesh*)((const char*)&lod->unk4 + lod->unk4 + i * sizeof(Struct_800F32A0_Mesh));
         Class_801049C8* sh = &unk194[i];
@@ -1157,12 +1178,12 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
             if (!draw) {
                 sh->fn_80103608(Vec4(0.6f, 0.6f, 0.6f, 0.6f));
             } else {
-                if (unk6C[3] != 0.0f) {
-                    c0 = sh->fn_80104DB0(*(const Vec*)unk6C);
+                if (unk6C.unkC != 0.0f) {
+                    c0 = sh->fn_80104DB0(*(const Vec*)&unk6C);
                 }
-                if (unk5C[3] != 0.0f) {
-                    c1 = sh->fn_80104E68(*(const Vec*)unk5C);
-                    c2 = sh->fn_80104CF8(*(const Vec*)unk5C);
+                if (unk5C.unkC != 0.0f) {
+                    c1 = sh->fn_80104E68(*(const Vec*)&unk5C);
+                    c2 = sh->fn_80104CF8(*(const Vec*)&unk5C);
                 }
             }
             Struct_800F32A0_Draw dr;
@@ -1178,10 +1199,10 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
             if (!draw) {
                 sh->unk10C = 0;
             } else {
-                if (unk6C[3] != 0.0f) {
+                if (unk6C.unkC != 0.0f) {
                     sh->fn_80104DB0(*(const Vec*)&c0);
                 }
-                if (unk5C[3] != 0.0f) {
+                if (unk5C.unkC != 0.0f) {
                     sh->fn_80104E68(*(const Vec*)&c1);
                     sh->fn_80104CF8(*(const Vec*)&c2);
                 }
@@ -1196,7 +1217,8 @@ void Class_800F0F28::fn_800F36FC(float alpha, Class_80133938* r, const Struct_80
     if (!lod) {
         return;
     }
-    for (int i = 0; i < lod->unk0; i++) {
+    int n = lod->unk0;
+    for (int i = 0; i < n; i++) {
         const Struct_800F32A0_Mesh* m =
             (const Struct_800F32A0_Mesh*)((const char*)&lod->unk4 + lod->unk4 + i * sizeof(Struct_800F32A0_Mesh));
         Class_801049C8* sh = &unk194[i];
@@ -1216,12 +1238,12 @@ void Class_800F0F28::fn_800F36FC(float alpha, Class_80133938* r, const Struct_80
             if (!draw) {
                 sh->fn_80103608(Vec4(0.6f, 0.6f, 0.6f, 0.6f));
             } else {
-                if (unk6C[3] != 0.0f) {
-                    c0 = sh->fn_80104DB0(*(const Vec*)unk6C);
+                if (unk6C.unkC != 0.0f) {
+                    c0 = sh->fn_80104DB0(*(const Vec*)&unk6C);
                 }
-                if (unk5C[3] != 0.0f) {
-                    c1 = sh->fn_80104E68(*(const Vec*)unk5C);
-                    c2 = sh->fn_80104CF8(*(const Vec*)unk5C);
+                if (unk5C.unkC != 0.0f) {
+                    c1 = sh->fn_80104E68(*(const Vec*)&unk5C);
+                    c2 = sh->fn_80104CF8(*(const Vec*)&unk5C);
                 }
             }
             Struct_800F32A0_Draw dr;
@@ -1249,10 +1271,10 @@ void Class_800F0F28::fn_800F36FC(float alpha, Class_80133938* r, const Struct_80
             if (!draw) {
                 sh->unk10C = 0;
             } else {
-                if (unk6C[3] != 0.0f) {
+                if (unk6C.unkC != 0.0f) {
                     sh->fn_80104DB0(*(const Vec*)&c0);
                 }
-                if (unk5C[3] != 0.0f) {
+                if (unk5C.unkC != 0.0f) {
                     sh->fn_80104E68(*(const Vec*)&c1);
                     sh->fn_80104CF8(*(const Vec*)&c1);
                 }
@@ -1310,8 +1332,8 @@ int Class_800F0F28::fn_800F3BB4(float scale, const Mat& m, const void* b, const 
 void Class_800F0F28::fn_800F3E54(float scale, Class_80039DD0& out)
 {
     // NON-MATCHING: first draft
-    out.unk0.unk0 = 3.4028235e38f;
     out.unk0.unk4 = 3.4028235e38f;
+    out.unk0.unk0 = 3.4028235e38f;
     out.unkC.unk0 = -3.4028235e38f;
     out.unkC.unk8 = -3.4028235e38f;
     out.unkC.unk4 = -3.4028235e38f;
@@ -1349,9 +1371,10 @@ Class_800F0F28::~Class_800F0F28()
 void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
 {
     // NON-MATCHING: first draft
-    unsigned long t = bone & 0xC000;
-    if (t == 0x4000) {
-        Struct_800F5360* b = &unk48[bone & 0x3FFF];
+    int i = bone & 0x3FFF;
+    switch (bone & 0xC000) {
+    case 0x4000: {
+        Struct_800F5360* b = &unk48[i];
         const float* p = b->unk80.unk0;
         out->unk40 = Quat(p[0], p[1], p[2], p[3]);
         out->unk60 = Vec(p[4], p[5], p[6]);
@@ -1368,8 +1391,14 @@ void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
             out->unk0.unk0[2][0] = -out->unk0.unk0[2][0];
             out->unk0.unk0[3][0] = -out->unk0.unk0[3][0];
         }
-    } else if (t == 0x8000) {
-        Struct_800F4A60* a = &unk4C[bone & 0x3FFF];
+        break;
+    }
+    default:
+        out->unk70 = 0;
+        out->unk6C = 0;
+        return;
+    case 0x8000: {
+        Struct_800F4A60* a = &unk4C[i];
         const float* p = a->unk4.unk0;
         Quat q(p[0], p[1], p[2], p[3]);
         q.fn_8018DC18(out->unk0);
@@ -1381,13 +1410,11 @@ void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
         out->unk60 = Vec(p[4], p[5], p[6]);
         out->unk50 = Vec(p[8], p[9], p[10]);
         out->unk5C = p[11];
-    } else {
-        out->unk70 = 0;
-        out->unk6C = 0;
-        return;
+        break;
     }
-    out->unk6C = 1;
+    }
     out->unk70 = 1;
+    out->unk6C = 1;
 }
 
 #include "elem/unk_static48.h"

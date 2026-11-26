@@ -7,7 +7,7 @@
 
 // What the mover works on (jackmain/unk_80099B2C.cpp)
 struct Struct_80099B2C {
-    Struct_80099B2C() {}
+    Struct_80099B2C();  // (jackmain/unk_80004D5C.cpp)
     void fn_80099B2C();  // moves it
 
     Class_800683D4* unk0;
@@ -25,7 +25,9 @@ struct Struct_80099B2C {
     Vec unk58;  // the new position
     Vec unk64;  // the new velocity
     Struct_80149624_Mat unk70;
-    Struct_80149624_Hit unk84[3];
+    Struct_80149624_Hit unk84;  // the hits below, beside and above it
+    Struct_80149624_Hit unkD0;
+    Struct_80149624_Hit unk11C;
     int unk168;
 };
 

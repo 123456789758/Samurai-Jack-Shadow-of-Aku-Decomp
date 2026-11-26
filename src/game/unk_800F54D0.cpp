@@ -39,7 +39,7 @@ struct Struct_8014A904 {
 
 void fn_8014A5B8(Class_80149CAC* o, const Vec& to);  // moves it
 void fn_8014A62C(Class_80149CAC* o, const Vec& p, Struct_80132914_Zone* cell);  // places it
-Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const unsigned short* id);  // a cell by id
+Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const Struct_800FB90C* id);  // a cell by id
 
 float lbl_803C000C = fn_800F5AE0_inline(70.0f);  // the near plane's half width
 
@@ -139,7 +139,7 @@ void Class_800F5DFC::fn_800F5EAC(const Struct_800FB90C& cell)
     Struct_80132914_Zone* z = 0;
     if (cell.fn_800FB868_inline()) {
         Struct_800FB90C id = cell;
-        z = fn_80143410(lbl_803C020C, &id.unk0);
+        z = fn_80143410(lbl_803C020C, &id);
     }
     fn_8014A62C(this, unk7C, z);
 }

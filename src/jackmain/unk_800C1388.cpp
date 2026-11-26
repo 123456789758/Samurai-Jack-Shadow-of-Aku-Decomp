@@ -15,6 +15,7 @@
 #include "elem/unk_80149624.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/unk_80065CA8.h"
+#include "jackmain/unk_8006EC50.h"
 #include "jackmain/unk_800C1388.h"
 #include "jackmain/vecops.h"
 
@@ -24,9 +25,6 @@ Quat fn_800FCBB8(const Vec& dir, float roll);
 float fn_8019412C(float lo, float hi);
 unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_8017D3F8_Vec& out);
 Class_80192DE8* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
-void fn_8006EC50();
-void fn_8006F780(float a, float b, float c, float d, const char* name, const void* p, Class_800683D4* c2,
-                 int e, const Mat* m);  // a blast
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -97,7 +95,7 @@ int Class_800C1388::fn_800C308C(Class_800683D4* c)
         return 0;
     }
     unk88 = 1;
-    unk8C.fn_801960B8_inline3(c);
+    unk8C = c;
     unk94 = c->unk7C;
     return 1;
 }
@@ -120,8 +118,10 @@ void Class_800C1388::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
     Class_80107BB0_Vec4 cells;
-    if (unk60.unkC != 0xFFFF) {
-        new (cells.unk8++) unsigned short(unk60.unkC);
+    Struct_800FB90C id;
+    id.unk0 = unk60.unkC;
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     out = cells;
 }
@@ -154,7 +154,7 @@ int Class_800C1388::fn_800C17CC(float r)
             Class_800683D4* c = (Class_800683D4*)found.fn_80191A44_inline2()[i];
             if (c->fn_8014A2D8() && c != unk4C.operator->()) {
                 unk88 = 1;
-                unk8C.fn_801960B8_inline3(c);
+                unk8C = c;
                 unk94 = c->unk7C;
                 return 1;
             }
@@ -269,8 +269,7 @@ int Class_800C1388::fn_800C1C2C(Struct_80149624_Hit* hit)
             Struct_800C1388_Hit m(unk4C.operator->(), hit->unk0, unk20.unk1C, (int)damage, 0x20, 0);
             ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
             if (unk20.unk28) {
-                Struct_800C1388_Msg m2(0x2B, 0);
-                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m2);
+                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_800C1388_Msg(0x2B, 0));
             }
             if (back) {
                 return 0;
@@ -279,8 +278,8 @@ int Class_800C1388::fn_800C1C2C(Struct_80149624_Hit* hit)
             if (c->unk134->unk22C && c->fn_8006B860()) {
                 Vec v = -unk70 * 0.25f;
                 Vec r(fn_8019412C(-50.0f, 50.0f), fn_8019412C(-50.0f, 50.0f), fn_8019412C(-50.0f, 50.0f));
-                unk70 = v + r;
-                unk4C.fn_801960B8_inline3(c);
+                unk70 = r + v;
+                unk4C = c;
                 Struct_800C1388_Hit m(unk4C.operator->(), hit->unk0, unk20.unk1C, 0, 0x20, 0);
                 c->fn_8014A464(&m);
                 return 0;
@@ -334,8 +333,7 @@ void Class_800C1388::fn_800C2528(const Vec& n)
         fn_800FCBB8(n, 0.0f).fn_8018ED5C(m);
     }
     if (unk20.unk8) {
-        fn_8006F780(unk20.unk18, unk20.unk1C, 1.0f, 1.0f, unk20.unk8, &unk60, unk4C.operator->(), 0, &m);
-        fn_8006EC50();
+        Class_8006F59C::fn_8006F780(unk20.unk8, (const Struct_8006F56C*)&unk60, unk4C.operator->(), 0, m, unk20.unk18, unk20.unk1C, 1.0f, 1.0f)->fn_8006EC50();
     }
 }
 
@@ -347,8 +345,10 @@ void Class_800C1388::fn_800C2620()
     fn_800C3278(m);
     const char* fx = unk20.unk4;
     Class_80107BB0_Vec4 cells;
-    if ((unsigned short)unk60.unkC != 0xFFFF) {
-        new (cells.unk8++) unsigned short(unk60.unkC);
+    Struct_800FB90C id;
+    id.unk0 = unk60.unkC;
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     e.fn_800FE22C(fx, &cells, 3, 0, &m, fn_80084FBC(), 5);
 }
@@ -361,8 +361,10 @@ void Class_800C1388::fn_800C2730()
     fn_800C3278(m);
     const char* fx = unk20.unk10;
     Class_80107BB0_Vec4 cells;
-    if ((unsigned short)unk60.unkC != 0xFFFF) {
-        new (cells.unk8++) unsigned short(unk60.unkC);
+    Struct_800FB90C id;
+    id.unk0 = unk60.unkC;
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     e.fn_800FE22C(fx, &cells, 3, 0, &m, fn_80084FBC(), 5);
 }
@@ -425,9 +427,7 @@ void Class_800C1388::fn_800C31E0()
     Mat m;
     fn_801952B0(m, unk60.unk0);
     if (unk20.unkC) {
-        fn_8006F780(unk20.unk18, unk20.unk1C, 1.0f, 1.0f, unk20.unkC, &unk60, unk4C.operator->(), 0,
-                    &lbl_8038AE7C);
-        fn_8006EC50();
+        Class_8006F59C::fn_8006F780(unk20.unkC, (const Struct_8006F56C*)&unk60, unk4C.operator->(), 0, lbl_8038AE7C, unk20.unk18, unk20.unk1C, 1.0f, 1.0f)->fn_8006EC50();
     }
 }
 

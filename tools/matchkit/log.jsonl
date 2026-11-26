@@ -2387,3 +2387,418 @@
 {"rule": "member-ref", "func": "Class_800E0E98::fn_800E1B30", "before": [93.08], "after": [93.4], "kind": "sweep", "unit": "jackmain/ui", "time": "20261114-131221"}
 {"rule": "member-ref", "func": "Class_800E0E98::Class_800E0E98", "before": [69.59], "after": [70.32], "kind": "sweep", "unit": "jackmain/ui", "time": "20261114-131221"}
 {"rule": "member-ref", "func": "Class_800A5794::Class_800A5794", "before": [85.63], "after": [86.43], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261114-131221"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::~Class_8012A388_Ring", "before": "?", "after": "?", "rules": ["signedness"], "learned": "L020"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline3", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline4", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline5", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline6", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "T::fn_8012A388_inline7", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_801916B8_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::Class_80129D5C", "before": "68.9", "after": "93.6", "rules": ["assign-chain", "assign-chain", "assign-chain"], "learned": "L021"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_8012A224", "before": "55.8", "after": "83.9", "rules": ["cond-form"], "learned": "L022"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_8012A388_inline", "before": "?", "after": "?", "rules": ["store-rotate"], "learned": "L023"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_8012A388", "before": "39.3", "after": "99.0", "rules": ["store-rotate", "int-bound", "inline-temp", "if-swap", "signedness", "signedness"], "learned": "L024"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_8012A80C", "before": "0.0", "after": "87.9", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_8012B4C8_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_8012B4C8_inline2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_8012B4C8", "before": "59.7", "after": "97.5", "rules": ["swap-stmts", "swap-stmts", "swap-stmts", "arg-copy", "cond-form", "if-swap", "swap-stmts", "swap-stmts"], "learned": "L025"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_8012B8D0", "before": "78.3", "after": "92.5", "rules": [], "learned": "L026"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_8012B9B8_inline", "before": "?", "after": "?", "rules": ["ternary-if", "commute"], "learned": "L027"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "fn_80133920_inline2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_80133920", "before": "19.5", "after": "81.0", "rules": ["swap-stmts", "swap-stmts", "store-rotate", "swap-stmts", "signedness", "arg-copy"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_8012D414", "before": "94.2", "after": "100.0", "rules": ["signedness"], "learned": "L028"}
+{"kind": "manual", "time": "2026-11-25 18:46", "unit": "elem/mud/unk_80129D5C", "func": "Class_80129D5C::fn_801916B8", "before": "76.5", "after": "100.0", "rules": ["loop-bound", "signedness", "signedness"], "learned": "L029"}
+{"rule": "commute", "func": "fn_801614FC_inline8", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_801614FC_inline3", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_801614FC_inline4", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_801614FC_inline5", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_801614FC_inline6", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_801614FC_inline11", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_80160A64", "before": [75.27], "after": [75.41], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_801614FC_inline2", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "fn_801614FC_inline9", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801641F0::fn_801614FC", "before": [71.2], "after": [71.2], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8018F5CC", "before": [66.3], "after": [66.34], "kind": "sweep", "unit": "elem/bent/unk_8018D6C8", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8018F144", "before": [52.32], "after": [52.87], "kind": "sweep", "unit": "elem/bent/unk_8018D6C8", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80189508", "before": [78.32], "after": [78.34], "kind": "sweep", "unit": "elem/bent/unk_80187B50", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80187F40", "before": [32.63], "after": [32.88], "kind": "sweep", "unit": "elem/bent/unk_80187B50", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_800C9D00", "before": [76.64], "after": [76.69], "kind": "sweep", "unit": "jackmain/unk_800C9BB4", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800D63C0::fn_800D879C", "before": [92.32], "after": [92.37], "kind": "sweep", "unit": "jackmain/unk_800D63C0", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016F7FC_inline", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8016F504", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016F7FC_inline2", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8016F504", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016F7FC_inline3", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8016F504", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016F7FC", "before": [69.98], "after": [69.99], "kind": "sweep", "unit": "elem/unk_8016F504", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800C9990::fn_800C7334", "before": [81.8], "after": [81.85], "kind": "sweep", "unit": "jackmain/savegamemenu", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800E0E98::fn_800E2304", "before": [75.2], "after": [75.21], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_800E0E98::fn_800E2544", "before": [82.64], "after": [83.0], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800E0E98::Class_800E0E98", "before": [77.12], "after": [77.13], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800E0E98::fn_800E1B30", "before": [93.4], "after": [93.41], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_800E0E98::fn_800E2088", "before": [88.33], "after": [88.7], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_800E0E98::fn_800E2D44", "before": [77.41], "after": [77.41], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_800F0F28::Class_800F0F28", "before": [74.29], "after": [76.28], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800F0F28::fn_800F32A0", "before": [73.9], "after": [74.03], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800F0F28::fn_800F40F0", "before": [47.61], "after": [47.68], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800F0F28::fn_800F3E54", "before": [58.89], "after": [58.9], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800F0F28::fn_800F109C", "before": [58.21], "after": [58.22], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "loop-bound", "func": "Class_800F0F28::fn_800F1D78", "before": [68.87], "after": [69.83], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "loop-bound", "func": "Class_800F0F28::fn_800F36FC", "before": [73.93], "after": [76.22], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800F0F28::fn_800F1F80", "before": [49.91], "after": [50.02], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_800F0F28::fn_800F2A58", "before": [82.87], "after": [83.06], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_800F0F28::fn_800F13A0", "before": [67.32], "after": [67.81], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80167B30_inline2", "before": [], "after": [], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_80169464_inline", "before": [], "after": [], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "fn_80165AD8", "before": [52.85], "after": [54.46], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "fn_80165E7C", "before": [56.59], "after": [56.87], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "fn_8016569C", "before": [81.18], "after": [83.09], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "loop-bound", "func": "fn_80166870", "before": [68.56], "after": [68.86], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80185AF4", "before": [80.68], "after": [80.89], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80186864", "before": [60.58], "after": [60.92], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80185EF4", "before": [62.83], "after": [62.88], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_8007B584::fn_8007C308", "before": [74.0], "after": [74.35], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_8007B584::fn_8007F538", "before": [84.61], "after": [85.01], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_8007B584::fn_8007D730", "before": [88.16], "after": [88.44], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_8007B584::fn_80080304", "before": [89.7], "after": [89.86], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8017FBE4::fn_8017F5A8", "before": [54.4], "after": [54.4], "kind": "sweep", "unit": "elem/bent/unk_8017E22C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8017FBE4::fn_8017FBE4", "before": [45.24], "after": [45.26], "kind": "sweep", "unit": "elem/bent/unk_8017E22C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80007EC0::fn_801849B8", "before": [90.2], "after": [90.22], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_80009C40::fn_801849B8", "before": [76.82], "after": [76.84], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_8000B5C0::fn_801849B8", "before": [88.44], "after": [88.45], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_8000A758::fn_801849B8", "before": [74.82], "after": [74.83], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "Class_801049C8::fn_80102C7C", "before": [83.71], "after": [85.51], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_801049C8::fn_80101684", "before": [72.12], "after": [72.12], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "Class_801049C8::fn_801027CC", "before": [75.18], "after": [75.91], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "Class_801049C8::fn_80103608", "before": [79.28], "after": [84.99], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_801049C8::fn_80103334", "before": [82.82], "after": [83.07], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "Class_801049C8::fn_80104FA8", "before": [88.29], "after": [90.47], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_80101914", "before": [92.88], "after": [92.92], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_80101B40", "before": [91.35], "after": [91.48], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_801049C8::fn_80101D94", "before": [68.92], "after": [69.28], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_801030D4", "before": [88.38], "after": [88.41], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801049C8::fn_80102ED4", "before": [87.61], "after": [88.33], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_80101124", "before": [79.18], "after": [79.23], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_801024E4", "before": [79.55], "after": [79.6], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_801049C8::fn_80100640", "before": [78.13], "after": [79.9], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801049C8::fn_80100964", "before": [76.65], "after": [76.7], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801049C8::fn_801013BC", "before": [81.07], "after": [81.12], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801049C8::fn_80102070", "before": [71.42], "after": [71.83], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "fn_80115048", "before": [80.12], "after": [84.54], "kind": "sweep", "unit": "elem/mud/unk_80114CD4", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_8005AFE8::fn_801849B8", "before": [84.1], "after": [84.28], "kind": "sweep", "unit": "jackmain/unk_8005AC14", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_8005E540::fn_801849B8", "before": [72.71], "after": [72.94], "kind": "sweep", "unit": "jackmain/unk_8005AC14", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "Class_8010AC9C::Class_8010AC9C", "before": [70.67], "after": [70.68], "kind": "sweep", "unit": "elem/mud/unk_8010A5D0", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8010AC9C::fn_8010AEF4", "before": [76.96], "after": [77.0], "kind": "sweep", "unit": "elem/mud/unk_8010A5D0", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8009B8BC::Class_8009B8BC", "before": [79.74], "after": [80.03], "kind": "sweep", "unit": "jackmain/pickup", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_8009D984::Class_8009D984", "before": [61.26], "after": [61.27], "kind": "sweep", "unit": "jackmain/pickup", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8009D984::fn_801916B8", "before": [66.42], "after": [66.42], "kind": "sweep", "unit": "jackmain/pickup", "time": "20261125-184726"}
+{"rule": "commute", "func": "Struct_80099B2C::fn_80099B2C", "before": [92.72], "after": [92.8], "kind": "sweep", "unit": "jackmain/unk_80099B2C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800683D4::fn_v21", "before": [63.76], "after": [63.78], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800683D4::fn_801338EC", "before": [89.36], "after": [89.42], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800683D4::fn_8014A8AC", "before": [58.11], "after": [58.11], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80151A6C::fn_801504C8", "before": [70.08], "after": [70.64], "kind": "sweep", "unit": "elem/mud/gamecube/soundchan", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_80151A6C::fn_801500D4", "before": [87.94], "after": [88.85], "kind": "sweep", "unit": "elem/mud/gamecube/soundchan", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_80126214::Class_80126214", "before": [97.59], "after": [97.61], "kind": "sweep", "unit": "elem/mud/platform", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_80126214::fn_8014A8A4", "before": [61.73], "after": [61.81], "kind": "sweep", "unit": "elem/mud/platform", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "Class_800A0484::fn_800A2148", "before": [71.33], "after": [71.8], "kind": "sweep", "unit": "jackmain/unk_800A0344", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800A0484::fn_800A267C", "before": [77.68], "after": [77.73], "kind": "sweep", "unit": "jackmain/unk_800A0344", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80125790::fn_v02", "before": [58.93], "after": [58.95], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80125544::fn_v02", "before": [43.24], "after": [43.76], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8012518C::fn_80121F50", "before": [63.33], "after": [63.36], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8012518C::fn_80122240", "before": [42.32], "after": [42.82], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_8012518C::fn_80121594", "before": [92.18], "after": [92.26], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8011C9D8::fn_v06", "before": [90.6], "after": [90.69], "kind": "sweep", "unit": "elem/mud/unk_80116DBC", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8011C8F8::fn_80110F74", "before": [77.91], "after": [77.96], "kind": "sweep", "unit": "elem/mud/unk_80116DBC", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_801183AC::fn_v06", "before": [76.45], "after": [77.76], "kind": "sweep", "unit": "elem/mud/unk_80116DBC", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8006F964_inline", "before": [], "after": [], "kind": "sweep", "unit": "jackmain/unk_8006F964", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800704C4::fn_8006F964", "before": [52.45], "after": [52.45], "kind": "sweep", "unit": "jackmain/unk_8006F964", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8009FC28::fn_v06", "before": [71.87], "after": [71.89], "kind": "sweep", "unit": "jackmain/pignodes", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80131EE4::fn_801306A4", "before": [57.6], "after": [57.62], "kind": "sweep", "unit": "elem/mud/unk_80130518", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800034C0::fn_80004BD0", "before": [99.03], "after": [99.72], "kind": "sweep", "unit": "jackmain/unk_800034C0", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800034C0::fn_801916B8", "before": [58.44], "after": [58.47], "kind": "sweep", "unit": "jackmain/unk_800034C0", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800C1388::fn_800C1C2C", "before": [71.63], "after": [71.63], "kind": "sweep", "unit": "jackmain/unk_800C1388", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016D994", "before": [56.91], "after": [56.92], "kind": "sweep", "unit": "elem/unk_8016CF20", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016E138", "before": [45.93], "after": [45.95], "kind": "sweep", "unit": "elem/unk_8016CF20", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016D1B0", "before": [56.22], "after": [56.24], "kind": "sweep", "unit": "elem/unk_8016CF20", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "fn_8016AD5C", "before": [88.08], "after": [88.12], "kind": "sweep", "unit": "elem/unk_8016AD5C", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80171F9C", "before": [55.54], "after": [55.57], "kind": "sweep", "unit": "elem/unk_80171F9C", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8012A80C_inline6", "before": [], "after": [], "kind": "sweep", "unit": "elem/mud/unk_80129D5C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80129D5C::fn_8012B4C8", "before": [97.52], "after": [97.58], "kind": "sweep", "unit": "elem/mud/unk_80129D5C", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_80129D5C::fn_80133920", "before": [81.01], "after": [81.04], "kind": "sweep", "unit": "elem/mud/unk_80129D5C", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "Class_80111DB8::fn_80111F54", "before": [75.39], "after": [75.4], "kind": "sweep", "unit": "elem/mud/nodemenu", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_801147F4::fn_801125F4", "before": [87.03], "after": [87.36], "kind": "sweep", "unit": "elem/mud/nodemenu", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016EB18_inline3", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016F004", "before": [48.83], "after": [48.88], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016EB18", "before": [71.2], "after": [73.3], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8012FCD0::fn_801338EC", "before": [96.29], "after": [96.35], "kind": "sweep", "unit": "elem/mud/unk_8012E958", "time": "20261125-184726"}
+{"rule": "assign-chain", "func": "fn_8015FB00_inline3", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8015FB00", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_8015FB00", "before": [79.66], "after": [80.36], "kind": "sweep", "unit": "elem/unk_8015FB00", "time": "20261125-184726"}
+{"rule": "inline-temp", "func": "fn_8016A0B0", "before": [64.23], "after": [68.88], "kind": "sweep", "unit": "elem/unk_801697F4", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8016A194", "before": [47.07], "after": [47.1], "kind": "sweep", "unit": "elem/unk_801697F4", "time": "20261125-184726"}
+{"rule": "swap-stmts", "func": "Class_80149CAC::fn_8014A904", "before": [99.95], "after": [100.0], "kind": "sweep", "unit": "elem/unk_8014928C", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80149624", "before": [51.02], "after": [51.04], "kind": "sweep", "unit": "elem/unk_8014928C", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8018FD38_inline", "before": [], "after": [], "kind": "sweep", "unit": "elem/bent/unk_8018F7D0", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8018FD38", "before": [84.42], "after": [84.49], "kind": "sweep", "unit": "elem/bent/unk_8018F7D0", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800FB5C8::fn_800F8FC0", "before": [56.42], "after": [56.46], "kind": "sweep", "unit": "elem/mud/cellportalgraph", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_80100058", "before": [50.26], "after": [50.49], "kind": "sweep", "unit": "elem/mud/unk_800FFE88", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "fn_8015BC74", "before": [89.06], "after": [90.19], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-184726"}
+{"rule": "commute", "func": "operator+", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-184726"}
+{"rule": "commute", "func": "operator*", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8015B408", "before": [57.58], "after": [57.73], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8015CE80", "before": [54.09], "after": [54.13], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-184726"}
+{"rule": "ternary-if", "func": "Class_8014C808::fn_v01", "before": [88.45], "after": [99.98], "kind": "sweep", "unit": "elem/mud/gamecube/memcard", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8014D0E8", "before": [70.25], "after": [70.32], "kind": "sweep", "unit": "elem/mud/gamecube/memcard", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_8014D208", "before": [84.66], "after": [84.82], "kind": "sweep", "unit": "elem/mud/gamecube/memcard", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80133C4C::fn_801341B4", "before": [61.18], "after": [61.2], "kind": "sweep", "unit": "elem/mud/Renderer", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "Class_80139D7C::fn_8013864C", "before": [72.14], "after": [72.14], "kind": "sweep", "unit": "elem/mud/unk_8013864C", "time": "20261125-184726"}
+{"rule": "swap-stmts", "func": "Class_80139D7C::fn_80139EB0", "before": [33.33], "after": [100.0], "kind": "sweep", "unit": "elem/mud/unk_8013864C", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_80004D5C::fn_80005A98", "before": [88.16], "after": [88.84], "kind": "sweep", "unit": "jackmain/unk_80004D5C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8009301C::fn_8009263C", "before": [74.08], "after": [74.11], "kind": "sweep", "unit": "jackmain/unk_8009247C", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_80143BA0::fn_80144FC0", "before": [64.2], "after": [68.41], "kind": "sweep", "unit": "elem/unk_801435C8", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Struct_800C6E18::Struct_800C6E18", "before": [74.56], "after": [74.59], "kind": "sweep", "unit": "jackmain/savegame", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_800C3FA0", "before": [74.58], "after": [74.58], "kind": "sweep", "unit": "jackmain/savegame", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_8006F59C::fn_801916B8", "before": [64.14], "after": [68.45], "kind": "sweep", "unit": "jackmain/unk_8006EC50", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_8013B500", "before": [77.58], "after": [78.91], "kind": "sweep", "unit": "elem/mud/ResourceFile", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_80088784::fn_800889CC", "before": [91.53], "after": [91.55], "kind": "sweep", "unit": "jackmain/JackArmor", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_8005117C::fn_801849B8", "before": [80.23], "after": [82.45], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "fn_80053DBC_inline", "before": [], "after": [], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_800524C0::fn_801849B8", "before": [71.45], "after": [74.07], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_80053DBC::fn_801849B8", "before": [63.49], "after": [63.52], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80050BBC::fn_801849B8", "before": [80.54], "after": [81.05], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "cond-form", "func": "Class_80053604::fn_801849B8", "before": [78.05], "after": [78.98], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_8004EC18::fn_801849B8", "before": [76.45], "after": [76.46], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_801089B0::fn_80107F98", "before": [75.09], "after": [75.1], "kind": "sweep", "unit": "elem/mud/unk_80107F98", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8012D558", "before": [62.05], "after": [63.1], "kind": "sweep", "unit": "elem/mud/unk_8012D558", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_800197E8::fn_801849B8", "before": [66.64], "after": [69.5], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_8001113C::fn_801849B8", "before": [81.0], "after": [81.65], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "commute", "func": "fn_8000EBC8", "before": [85.57], "after": [85.58], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_800125F0::fn_801849B8", "before": [67.22], "after": [67.77], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80015B20::fn_801849B8", "before": [64.08], "after": [64.26], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_80019E60::fn_801849B8", "before": [81.77], "after": [81.8], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_8000F420::fn_801849B8", "before": [91.37], "after": [91.48], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80013644::fn_801849B8", "before": [83.68], "after": [83.69], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "signedness", "func": "fn_80014280", "before": [83.66], "after": [83.96], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800467F0::fn_801849B8", "before": [73.41], "after": [73.44], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_8004613C::fn_801849B8", "before": [77.0], "after": [77.73], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-184726"}
+{"rule": "ternary-if", "func": "Class_8003FC88::fn_801849B8", "before": [71.41], "after": [75.83], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800A5794::fn_800ABAD4", "before": [78.06], "after": [78.4], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800A5794::fn_800B40AC", "before": [68.08], "after": [68.08], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800A5794::fn_800AF8D8", "before": [67.45], "after": [67.48], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_800A5794::fn_800A9DB8", "before": [71.88], "after": [72.67], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "if-swap", "func": "Class_800A5794::fn_800B0098", "before": [76.88], "after": [76.97], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800A5794::fn_8006A7FC", "before": [92.26], "after": [92.29], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "store-rotate", "func": "Class_800A5794::fn_800B1BE4", "before": [58.43], "after": [58.45], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80025398::fn_801849B8", "before": [68.63], "after": [68.63], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"rule": "signedness", "func": "Class_8002A770::fn_801849B8", "before": [92.79], "after": [93.08], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "Class_8002F114::fn_801849B8", "before": [75.68], "after": [76.04], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "fn_8001E2D0", "before": [37.65], "after": [37.99], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"rule": "commute", "func": "Class_80030A2C::fn_801916B8", "before": [54.75], "after": [55.82], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"rule": "arg-copy", "func": "fn_8002D850", "before": [58.56], "after": [59.95], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-184726"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80187B8C", "before": "91.5", "after": "100.0", "rules": ["swap-stmts"], "learned": "L030"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80187D50", "before": "33.4", "after": "100.0", "rules": ["swap-stmts", "commute"], "learned": "L031"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80187F40_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80187F40_inline2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80187F40", "before": "32.9", "after": "100.0", "rules": ["case-order", "case-order", "case-order", "if-swap", "commute", "commute", "inline-temp", "commute"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188534", "before": "82.1", "after": "96.7", "rules": ["swap-stmts", "compound-assign", "compound-assign"], "learned": "L032"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188648", "before": "65.2", "after": "100.0", "rules": ["swap-stmts", "swap-stmts", "swap-stmts", "inline-temp", "swap-stmts", "inline-temp", "inline-temp", "commute"], "learned": "L033"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188878_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188878", "before": "0.0", "after": "94.5", "rules": ["index-form", "index-form"], "learned": "L034"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188960", "before": "0.0", "after": "92.9", "rules": ["index-form", "index-form", "commute"], "learned": "L035"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80188E88", "before": "18.6", "after": "77.8", "rules": ["swap-stmts", "cond-form", "assign-chain", "commute"], "learned": "L036"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80189358", "before": "45.9", "after": "80.5", "rules": ["swap-stmts"], "learned": "L037"}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_80189508", "before": "78.3", "after": "79.8", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 19:38", "unit": "elem/bent/unk_80187B50", "func": "fn_8018A1D8", "before": "74.6", "after": "85.3", "rules": [], "learned": "L038"}
+{"rule": "commute", "func": "fn_8018F5CC", "before": [66.34], "after": [66.47], "kind": "sweep", "unit": "elem/bent/unk_8018D6C8", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Quat::fn_8018D9FC", "before": [], "after": [], "kind": "sweep", "unit": "elem/bent/unk_8018D6C8", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8018F144", "before": [52.87], "after": [53.37], "kind": "sweep", "unit": "elem/bent/unk_8018D6C8", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80039DD0::fn_8017EF0C", "before": [77.42], "after": [77.48], "kind": "sweep", "unit": "elem/bent/unk_8017E22C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8017FBE4::fn_8017F5A8", "before": [54.4], "after": [54.41], "kind": "sweep", "unit": "elem/bent/unk_8017E22C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8017FBE4::fn_8017FBE4", "before": [45.26], "after": [45.27], "kind": "sweep", "unit": "elem/bent/unk_8017E22C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_801605F4", "before": [82.1], "after": [82.29], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Struct_8037EDF4::Struct_8037EDF4", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-193915"}
+{"rule": "index-form", "func": "fn_801614FC_inline5", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801641F0::fn_801614FC", "before": [71.34], "after": [71.41], "kind": "sweep", "unit": "elem/unk_801605F4", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800E0E98::fn_800E2304", "before": [75.21], "after": [75.22], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_800E0E98::fn_800E2544", "before": [83.0], "after": [83.16], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_800E0E98::fn_800E2D44", "before": [77.41], "after": [78.4], "kind": "sweep", "unit": "jackmain/ui", "time": "20261125-193915"}
+{"rule": "cond-form", "func": "Class_800D63C0::fn_800D879C", "before": [92.37], "after": [92.37], "kind": "sweep", "unit": "jackmain/unk_800D63C0", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8016F7FC", "before": [69.99], "after": [69.99], "kind": "sweep", "unit": "elem/unk_8016F504", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_800C9D00", "before": [76.69], "after": [76.79], "kind": "sweep", "unit": "jackmain/unk_800C9BB4", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800F0F28::fn_800F40F0", "before": [47.68], "after": [47.81], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_800F0F28::fn_800F13A0", "before": [67.81], "after": [68.79], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800F0F28::fn_800F1F80", "before": [50.02], "after": [50.03], "kind": "sweep", "unit": "game/unk_800F0768", "time": "20261125-193915"}
+{"rule": "assign-chain", "func": "Class_801049C8::fn_80102C7C", "before": [85.51], "after": [85.57], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80100F44", "before": [79.36], "after": [81.53], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80101684", "before": [72.12], "after": [72.76], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80103334", "before": [83.07], "after": [83.59], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_801049C8::fn_801027CC", "before": [75.91], "after": [75.91], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_801030D4", "before": [88.41], "after": [88.61], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_801013BC", "before": [81.12], "after": [81.96], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80100964", "before": [76.7], "after": [78.17], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80100640", "before": [79.9], "after": [81.34], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_801049C8::fn_80102070", "before": [71.83], "after": [71.85], "kind": "sweep", "unit": "elem/mud/gameshader", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_80189508", "before": [79.79], "after": [79.8], "kind": "sweep", "unit": "elem/bent/unk_80187B50", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8012518C::fn_80121594", "before": [92.26], "after": [92.29], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80125544::fn_v02", "before": [43.76], "after": [43.83], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8012518C::fn_80121F50", "before": [63.36], "after": [63.41], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80125790::fn_v02", "before": [58.95], "after": [58.97], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8012518C::fn_80122240", "before": [42.82], "after": [43.28], "kind": "sweep", "unit": "elem/mud/pcomponents", "time": "20261125-193915"}
+{"rule": "cond-form", "func": "fn_80169464_inline", "before": [], "after": [], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_80166870", "before": [68.86], "after": [68.91], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_80167B30_inline2", "before": [], "after": [], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "fn_80165AD8", "before": [54.46], "after": [63.77], "kind": "sweep", "unit": "elem/rancid/gamecube/rancid", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80081D70", "before": [96.58], "after": [96.67], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80081C6C", "before": [27.05], "after": [27.12], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_8007B584::fn_8007D730", "before": [88.44], "after": [88.5], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_8007B584::fn_80080304", "before": [89.86], "after": [90.31], "kind": "sweep", "unit": "jackmain/game", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80185EF4", "before": [62.88], "after": [63.36], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80186864", "before": [60.92], "after": [62.14], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-193915"}
+{"rule": "index-form", "func": "fn_80185AF4", "before": [80.89], "after": [81.98], "kind": "sweep", "unit": "elem/bent/unk_80184DD0", "time": "20261125-193915"}
+{"rule": "assign-chain", "func": "Class_8010AC9C::Class_8010AC9C", "before": [70.68], "after": [70.69], "kind": "sweep", "unit": "elem/mud/unk_8010A5D0", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_8010AC9C::fn_8010B454", "before": [89.56], "after": [89.87], "kind": "sweep", "unit": "elem/mud/unk_8010A5D0", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_8010AC9C::fn_8010AEF4", "before": [77.0], "after": [78.98], "kind": "sweep", "unit": "elem/mud/unk_8010A5D0", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800A0484::fn_8014A464", "before": [80.11], "after": [84.88], "kind": "sweep", "unit": "jackmain/unk_800A0344", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A0484::fn_800A267C", "before": [77.73], "after": [77.83], "kind": "sweep", "unit": "jackmain/unk_800A0344", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80019E60::fn_801849B8", "before": [81.8], "after": [81.86], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800125F0::fn_801849B8", "before": [67.77], "after": [67.84], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8001113C::fn_801849B8", "before": [81.65], "after": [81.66], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80013644::fn_801849B8", "before": [83.69], "after": [83.71], "kind": "sweep", "unit": "jackmain/unk_8000E52C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800683D4::fn_800FDADC", "before": [52.78], "after": [54.46], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800683D4::fn_800685B8", "before": [85.07], "after": [85.13], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800683D4::fn_801338EC", "before": [89.42], "after": [89.46], "kind": "sweep", "unit": "jackmain/unk_80065CA8", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80009610", "before": [83.65], "after": [99.7], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_8000A758::fn_801849B8", "before": [74.83], "after": [74.83], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800084EC::fn_801849B8", "before": [81.16], "after": [81.79], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80006514::fn_801849B8", "before": [85.62], "after": [85.87], "kind": "sweep", "unit": "jackmain/unk_80006514", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8006F964_inline", "before": [], "after": [], "kind": "sweep", "unit": "jackmain/unk_8006F964", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800704C4::fn_8006F964", "before": [52.45], "after": [52.48], "kind": "sweep", "unit": "jackmain/unk_8006F964", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80126214::fn_8014A8A4", "before": [61.81], "after": [62.05], "kind": "sweep", "unit": "elem/mud/platform", "time": "20261125-193915"}
+{"rule": "commute", "func": "Struct_80099B2C::fn_80099B2C", "before": [92.8], "after": [92.8], "kind": "sweep", "unit": "jackmain/unk_80099B2C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8011C9D8::fn_v06", "before": [90.69], "after": [90.77], "kind": "sweep", "unit": "elem/mud/unk_80116DBC", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_8005C95C::fn_801849B8", "before": [87.62], "after": [89.8], "kind": "sweep", "unit": "jackmain/unk_8005AC14", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_8005D1B4::fn_801849B8", "before": [78.58], "after": [78.89], "kind": "sweep", "unit": "jackmain/unk_8005AC14", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_8005F970::fn_801849B8", "before": [75.88], "after": [76.23], "kind": "sweep", "unit": "jackmain/unk_8005AC14", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8016EB18_inline3", "before": [], "after": [], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8016EB18", "before": [73.3], "after": [73.31], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8016F004", "before": [48.88], "after": [48.92], "kind": "sweep", "unit": "elem/unk_8016EB18", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8009D984::fn_801916B8", "before": [66.42], "after": [66.44], "kind": "sweep", "unit": "jackmain/pickup", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8016D994", "before": [95.53], "after": [95.54], "kind": "sweep", "unit": "elem/unk_8016CF20", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8009FC28::fn_v06", "before": [71.89], "after": [71.9], "kind": "sweep", "unit": "jackmain/pignodes", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_80171F9C", "before": [55.57], "after": [55.61], "kind": "sweep", "unit": "elem/unk_80171F9C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80071EF0", "before": [99.55], "after": [99.64], "kind": "sweep", "unit": "jackmain/frontend", "time": "20261125-193915"}
+{"rule": "index-form", "func": "fn_80072400", "before": [80.57], "after": [80.62], "kind": "sweep", "unit": "jackmain/frontend", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8012A80C_inline6", "before": [], "after": [], "kind": "sweep", "unit": "elem/mud/unk_80129D5C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80131EE4::fn_801306A4", "before": [57.62], "after": [57.65], "kind": "sweep", "unit": "elem/mud/unk_80130518", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_800C3FA0", "before": [74.58], "after": [78.59], "kind": "sweep", "unit": "jackmain/savegame", "time": "20261125-193915"}
+{"rule": "index-form", "func": "fn_800437A0", "before": [85.72], "after": [87.04], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_8003FC88::fn_801849B8", "before": [75.83], "after": [75.99], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80040C0C::fn_801849B8", "before": [69.14], "after": [69.2], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80041E28::fn_801849B8", "before": [65.36], "after": [65.97], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80041FD4::fn_801849B8", "before": [71.35], "after": [71.98], "kind": "sweep", "unit": "jackmain/unk_8003F26C", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_8004EC18::fn_801849B8", "before": [76.46], "after": [77.02], "kind": "sweep", "unit": "jackmain/unk_8004EAC4", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_80004D5C::fn_80005A98", "before": [88.84], "after": [91.86], "kind": "sweep", "unit": "jackmain/unk_80004D5C", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800FB5C8::fn_800F8FC0", "before": [56.46], "after": [56.49], "kind": "sweep", "unit": "elem/mud/cellportalgraph", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8018FD38_inline", "before": [], "after": [], "kind": "sweep", "unit": "elem/bent/unk_8018F7D0", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8018FD38", "before": [84.49], "after": [84.52], "kind": "sweep", "unit": "elem/bent/unk_8018F7D0", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_80133C4C::fn_801341B4", "before": [61.2], "after": [61.22], "kind": "sweep", "unit": "elem/mud/Renderer", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_8014D0E8", "before": [70.32], "after": [70.39], "kind": "sweep", "unit": "elem/mud/gamecube/memcard", "time": "20261125-193915"}
+{"rule": "index-form", "func": "fn_8015B408", "before": [57.73], "after": [58.11], "kind": "sweep", "unit": "elem/unk_8015AE30", "time": "20261125-193915"}
+{"rule": "commute", "func": "fn_80100058", "before": [50.49], "after": [50.53], "kind": "sweep", "unit": "elem/mud/unk_800FFE88", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_80174594", "before": [85.82], "after": [86.59], "kind": "sweep", "unit": "elem/unk_80174594", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_800996E4::fn_8009786C", "before": [76.54], "after": [77.48], "kind": "sweep", "unit": "jackmain/pausemenu", "time": "20261125-193915"}
+{"rule": "case-order", "func": "Class_800A5794::fn_800B40AC", "before": [68.08], "after": [68.44], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800ABAD4", "before": [78.4], "after": [78.42], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800A9DB8", "before": [72.67], "after": [72.68], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "compound-assign", "func": "Class_800A5794::fn_800AF8D8", "before": [67.48], "after": [68.28], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800ACEB0", "before": [86.42], "after": [87.15], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_800A5794::fn_800B12D4", "before": [83.52], "after": [84.99], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800B1620", "before": [68.14], "after": [68.17], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "compound-assign", "func": "Class_800A5794::fn_800B8304", "before": [69.73], "after": [74.03], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800B8924", "before": [36.3], "after": [36.35], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800BA4CC", "before": [54.94], "after": [56.69], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_800A5794::fn_800BABCC", "before": [69.09], "after": [69.66], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_800A5794::fn_800ADEE0", "before": [80.52], "after": [80.79], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "if-swap", "func": "Class_800A5794::fn_800B2654", "before": [46.44], "after": [52.56], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_800A5794::fn_801916B8", "before": [74.52], "after": [77.25], "kind": "sweep", "unit": "jackmain/unk_800A4E94", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_8014BA38", "before": [74.81], "after": [74.84], "kind": "sweep", "unit": "elem/unk_8014B978", "time": "20261125-193915"}
+{"rule": "index-form", "func": "Class_80148E4C::fn_80148420", "before": [47.78], "after": [49.97], "kind": "sweep", "unit": "elem/unk_80147104", "time": "20261125-193915"}
+{"rule": "case-order", "func": "fn_8002706C", "before": [78.36], "after": [78.37], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8001C964::fn_801916B8", "before": [89.49], "after": [89.5], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-193915"}
+{"rule": "commute", "func": "Class_8001F2A8::fn_801849B8", "before": [83.81], "after": [83.83], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-193915"}
+{"rule": "compound-assign", "func": "Class_80030A2C::fn_801916B8", "before": [55.82], "after": [56.65], "kind": "sweep", "unit": "jackmain/aicombat", "time": "20261125-193915"}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::Class_80167B30_Vec2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::Class_80167B30_Vec2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::operator*", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::operator*", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::operator+", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "Class_80167B30_Vec2::operator*=", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "operator-", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "operator+", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "operator-", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "operator*", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "fn_80167B30_inline3", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "fn_80167B30_inline4", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "fn_80167B30_inline", "before": "?", "after": "?", "rules": ["int-bound"], "learned": "L039"}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "fn_80167B30_inline2", "before": "?", "after": "?", "rules": ["swap-stmts", "commute", "commute", "index-form", "compound-assign", "compound-assign", "swap-stmts", "index-form"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:02", "unit": "elem/rancid/gamecube/rancid", "func": "fn_80167B30", "before": "51.9", "after": "66.3", "rules": ["swap-stmts", "swap-stmts", "const-local", "drop-cast", "arg-copy"], "learned": "L040"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800A4FAC", "before": "71.5", "after": "71.5", "rules": [], "learned": "L041"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800A7C54", "before": "83.1", "after": "83.7", "rules": [], "learned": "L042"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800A84F4_inline", "before": "?", "after": "?", "rules": [], "learned": "L043"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800A84F4_inline2", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800A84F4", "before": "60.6", "after": "77.9", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800A9DB8_inline", "before": "?", "after": "?", "rules": [], "learned": "L044"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800A9DB8_inline2", "before": "?", "after": "?", "rules": [], "learned": "L045"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800A9DB8", "before": "72.7", "after": "78.2", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800BE11C", "before": "74.6", "after": "85.2", "rules": [], "learned": "L046"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800BE190", "before": "85.5", "after": "91.8", "rules": [], "learned": "L047"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800AB9AC", "before": "92.4", "after": "98.8", "rules": [], "learned": "L048"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800AC850", "before": "60.9", "after": "62.5", "rules": [], "learned": "L049"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800ACC48", "before": "66.2", "after": "70.2", "rules": [], "learned": "L050"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B0098", "before": "77.0", "after": "77.0", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B10C4", "before": "78.8", "after": "80.8", "rules": [], "learned": "L051"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B1BE4", "before": "58.4", "after": "77.1", "rules": ["if-swap"], "learned": "L052"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800BE394", "before": "84.0", "after": "99.8", "rules": [], "learned": "L053"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B32D4", "before": "88.9", "after": "96.5", "rules": [], "learned": "L054"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B3538", "before": "72.5", "after": "89.8", "rules": [], "learned": "L055"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B3C94", "before": "77.8", "after": "92.3", "rules": ["swap-stmts"], "learned": "L056"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "fn_800B40AC_inline3", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800B40AC", "before": "75.2", "after": "82.1", "rules": ["case-order", "swap-stmts", "cond-form"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800BEA34", "before": "86.4", "after": "91.3", "rules": [], "learned": "L057"}
+{"kind": "manual", "time": "2026-11-25 22:56", "unit": "jackmain/unk_800A4E94", "func": "Class_800A5794::fn_800BB824", "before": "74.0", "after": "75.7", "rules": [], "learned": "L058"}
+{"kind": "manual", "time": "2026-11-25 23:01", "unit": "jackmain/unk_800C9BB4", "func": "fn_800C9BB4_inline", "before": "?", "after": "?", "rules": [], "learned": "L059"}
+{"kind": "manual", "time": "2026-11-25 23:01", "unit": "jackmain/unk_800C9BB4", "func": "fn_800C9D00_inline2", "before": "?", "after": "?", "rules": [], "learned": "L060"}
+{"kind": "manual", "time": "2026-11-25 23:01", "unit": "jackmain/unk_800C9BB4", "func": "fn_800C9D00", "before": "76.7", "after": "85.7", "rules": ["case-split"], "learned": "L061"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline3", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline4", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline5", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline6", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline7", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194_inline8", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/unk_801697F4", "func": "fn_8016A194", "before": "47.1", "after": "81.5", "rules": ["swap-stmts"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "fn_800F1F80_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "operator+", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "operator-", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "operator*", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "operator+", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "operator-", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800F0768", "func": "Class_800F0F28::fn_800F1F80", "before": "50.3", "after": "68.3", "rules": ["store-rotate"], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "jackmain/unk_8006F964", "func": "fn_8006F964_inline3", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "jackmain/unk_8006F964", "func": "fn_8006F964_inline2", "before": "?", "after": "?", "rules": [], "learned": "L062"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "jackmain/unk_8006F964", "func": "Class_800704C4::fn_8006F964", "before": "55.0", "after": "68.6", "rules": ["swap-stmts"], "learned": "L063"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "fn_8011ADC4_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "fn_8011D124_inline", "before": "?", "after": "?", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "fn_8011CAC0_inline", "before": "?", "after": "?", "rules": ["index-form"], "learned": "L064"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011DA64::fn_v06", "before": "69.9", "after": "99.8", "rules": [], "learned": "L065"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011CB74::fn_v06", "before": "76.2", "after": "99.8", "rules": [], "learned": "L066"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011CC70::fn_v06", "before": "74.4", "after": "99.8", "rules": [], "learned": "L067"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011CD6C::fn_v06", "before": "72.3", "after": "99.8", "rules": [], "learned": "L068"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011CF2C::fn_v06", "before": "74.4", "after": "99.8", "rules": [], "learned": "L069"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D028::fn_v06", "before": "76.2", "after": "99.8", "rules": [], "learned": "L070"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D124::fn_v06", "before": "48.8", "after": "97.3", "rules": ["ctor-assign", "ctor-assign"], "learned": "L071"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D220::fn_v06", "before": "48.1", "after": "83.8", "rules": ["ctor-assign"], "learned": "L072"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D320::fn_v06", "before": "53.5", "after": "65.0", "rules": [], "learned": "L073"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D4DC::fn_v06", "before": "86.0", "after": "97.7", "rules": [], "learned": "L074"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011D648::fn_v06", "before": "81.5", "after": "97.8", "rules": ["ctor-assign"], "learned": "L075"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/unk_80116DBC", "func": "Class_8011E05C::fn_v06", "before": "82.8", "after": "90.9", "rules": ["ctor-assign"], "learned": "L076"}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "elem/mud/cellportalgraph", "func": "Struct_80132914_Zone::~Struct_80132914_Zone", "before": "0.0", "after": "100.0", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800EE050", "func": "Class_800EFCE4::Class_800EFCE4", "before": "0.0", "after": "100.0", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800EE050", "func": "Class_800EFCE4::fn_800EFE54", "before": "0.0", "after": "100.0", "rules": [], "learned": null}
+{"kind": "manual", "time": "2026-11-25 23:02", "unit": "game/unk_800EE050", "func": "Class_800EFF2C::Class_800EFF2C", "before": "0.0", "after": "100.0", "rules": [], "learned": null}

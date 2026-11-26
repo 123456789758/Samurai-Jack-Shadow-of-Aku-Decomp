@@ -4,6 +4,7 @@
 // is gathered by clipping the view frustum through the portals, cell by cell. All names are
 // placeholders (see CLAUDE.md); initializeGraph and the parameter names in asserts are real.
 #include "elem/mud/unk_8013864C.h"
+#include "elem/mud/unk_800FB90C.h"
 #include "elem/mud/unk_80133D28.h"
 #include "elem/mud/unk_800F9224.h"
 
@@ -107,14 +108,9 @@ public:
     float unk18C;  // where it is opaque
     float unk190;  // where it starts to fade
     Class_80039DD0 unk194;  // bounds
+    int unk1AC;
 };
 
-// The id of a cell (0xFFFF: none)
-struct Struct_800FB90C {
-    bool fn_800FB868_inline() const { return unk0 != 0xFFFF; }  // valid
-
-    unsigned short unk0;
-};
 
 class Class_800FB764 {
 public:

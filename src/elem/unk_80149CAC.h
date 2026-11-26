@@ -8,11 +8,28 @@
 #include "elem/bent/unk_801960B8.h"
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
+#include "elem/bent/unk_8017E22C.h"
 
 struct Struct_80132914_Zone;
 
+// Its first 0x58 bytes have the layout of a leaf of the sim's bounding box tree
+// (Class_8017DEF8, elem/bent/unk_8017CF2C.h: a node and the node joining it to the tree), whose
+// constructors build each box (a call of fn_80039DD0) and clear the parent and tree pointers.
+// The tree's classes are 8-aligned (a long long key), which would move every field after this
+// base; the original's offsets show a 4-aligned base.
+struct Struct_80149CAC_Node {
+    Struct_80149CAC_Node() : unk20(0), unk24(0) {}
+
+    Class_80039DD0 unk0;    // bounds
+    unsigned long unk18[2];  // key
+    void* unk20;            // parent
+    void* unk24;            // tree
+};
+
 struct Struct_80149CAC {
-    char unk0[0x58];
+    Struct_80149CAC_Node unk0;   // the leaf
+    Struct_80149CAC_Node unk28;  // the node joining it to the tree
+    void* unk50[2];
 };
 
 class Class_80149CAC : public Struct_80149CAC, public Class_80191558, public Class_801960B8 {
@@ -34,7 +51,7 @@ public:
     virtual int fn_8014A8A4(const void* seg, void* hit);  // raycast
     virtual int fn_8014A8B4(int a, void* b, int c, void* d);
     virtual int fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out);  // swept test
-    virtual int fn_8014A3D4();
+    virtual int fn_8014A3D4(void* out);  // what to show about it under the camera (jackmain/game.cpp)
     virtual void fn_8014A904(struct Struct_8014A904* out);  // its state
     virtual void fn_8014A464(const void* e);  // tells it about a contact
     virtual void fn_80149D58();  // asks for an update

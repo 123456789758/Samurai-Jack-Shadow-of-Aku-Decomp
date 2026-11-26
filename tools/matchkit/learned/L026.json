@@ -1,0 +1,119 @@
+{
+ "id": "L026",
+ "doc": "from elem/mud/unk_80129D5C Class_80129D5C::fn_8012B8D0",
+ "pattern": [
+  {
+   "t": "for"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": "!="
+  },
+  {
+   "v": 6
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 0
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "for"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": "p"
+  },
+  {
+   "t": "="
+  },
+  {
+   "t": "unk228"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk0"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "p"
+  },
+  {
+   "t": "!="
+  },
+  {
+   "t": "unk228"
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "unk8"
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "p"
+  },
+  {
+   "t": "++"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "v": 1
+  }
+ ],
+ "kinds": {
+  "0": "block",
+  "1": "block",
+  "2": "expr",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr",
+  "6": "expr"
+ },
+ "template": "for (\u00002\u0000; \u00005\u0000 != \u00006\u0000.fn_80107BB0_inline5(); \u00004\u0000) \u00000\u0000\n    \u00003\u0000;\n    for (\u00002\u0000; \u00005\u0000 != \u00006\u0000.fn_80107BB0_inline5(); \u00004\u0000) \u00001\u0000",
+ "safe": false,
+ "created": "2026-11-25 18:47",
+ "before": "for (p = unk228.unk0; p != unk228.unk8; p++) {\n        Struct_800FB90C c = *p;\n        ((Class_800FB764*)r->unk60)->fn_800FB868(this, &c);\n    }\n    unk228 = cells;\n    for (p = unk228.unk0; p != unk228.unk8; p++) {\n        Struct_800FB90C c = *p;\n        ((Class_800FB764*)r->unk60)->fn_800FB7C0(this, &c);\n    }",
+ "after": "for (p = unk228.unk0; p != unk228.fn_80107BB0_inline5(); p++) {\n        Struct_800FB90C c = *p;\n        ((Class_800FB764*)r->unk60)->fn_800FB868(this, &c);\n    }\n    unk228 = cells;\n    for (p = unk228.unk0; p != unk228.fn_80107BB0_inline5(); p++) {\n        Struct_800FB90C c = *p;\n        ((Class_800FB764*)r->unk60)->fn_800FB7C0(this, &c);\n    }"
+}

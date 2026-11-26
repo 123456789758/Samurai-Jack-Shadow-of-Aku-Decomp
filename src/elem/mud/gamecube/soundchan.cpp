@@ -15,6 +15,7 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_8014B978.h"
 
 // The AX voice and articulation library (declared here: the SDK headers are MWCC-only)
 struct AXVPB {
@@ -316,12 +317,12 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
     long rate = unkC->unk8;
     AXPBADDR addr;
     addr.loopFlag = (unsigned short)unk18;
-    if (!unk18) {
-        addr.endAddress = unk28;
-        addr.loopAddress = zero;
-    } else {
+    if (unk18) {
         addr.endAddress = unk24;
         addr.loopAddress = unk20;
+    } else {
+        addr.endAddress = unk28;
+        addr.loopAddress = zero;
     }
     addr.currentAddress = unk1C;
     addr.format = format;
@@ -375,11 +376,8 @@ void Class_80151A6C::fn_801504C8()
         return;
     }
     Vec d(unk4C.unk0 - lbl_80378F10.unk0, unk4C.unk4 - lbl_80378F10.unk4, unk4C.unk8 - lbl_80378F10.unk8);
-    float a = fmodf(fn_800FCC7C(lbl_80378F1C) - fn_800FCC50(d) - -3.1415927f, 3.1415927f - -3.1415927f);
-    if (a < 0.0f) {
-        a += 3.1415927f - -3.1415927f;
-    }
-    unk88.art3d.unk8 = a + -3.1415927f;
+    float a = fn_80194800_inline7(fn_800FCC7C(lbl_80378F1C) - fn_800FCC50(d), -3.1415927f, 3.1415927f);
+    unk88.art3d.unk8 = a;
     unk88.art3d.unkC = 0.0f;
     float l2 = (d.unk0 * d.unk0) + (d.unk8 * d.unk8) + d.unk4 * d.unk4;
     float dist = sqrtf(l2);
@@ -391,7 +389,7 @@ void Class_80151A6C::fn_801504C8()
             if (lbl_803C0290.fn_80183234_inline() == 0) {
                 db = (dist - unk58) / (unk5C - unk58) * (final - 0.0f) + 0.0f;
             } else if (lbl_803C0290.fn_80183234_inline() == 1) {
-                db = final * (logf(dist / unk58) / logf(unk5C / unk58));
+                db = (logf(dist / unk58) / logf(unk5C / unk58)) * final;
             }
         }
     }
@@ -626,7 +624,6 @@ void Class_8015253C::fn_801916B8()
 // The debug display (elem/mud: drawing and fonts)
 class Class_800FFE88;
 struct Struct_801564CC;
-void fn_8014BA38(int state, const void* arg);
 Class_800FFE88* fn_8014BDB0();
 float fn_801003C8(Class_800FFE88* f, const char* s);
 void fn_801002D4(Class_800FFE88* f, const void* color);
@@ -641,8 +638,7 @@ extern float lbl_80389154[4];  // white
 void fn_80151240()
 {
     // NON-MATCHING: first draft
-    float args[2] = {1.0f, 1.0f};
-    fn_8014BA38(0x21, args);
+    fn_8014BA38(0x21, Struct_8014BD20(1.0f, 1.0f));
     Class_800FFE88* font = fn_8014BDB0();
     float w = 200.0;
     int n = 0;

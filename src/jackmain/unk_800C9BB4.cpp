@@ -51,7 +51,6 @@ void fn_801691D8(const Vec4& color, int a);
 void fn_8016569C(int a);  // ends the frame
 extern Vec4 lbl_80389164;  // the background color
 void fn_8014B978();
-void fn_8014BA38(unsigned long align, const float* pos);
 void fn_8013F118(const char* name, int wait);  // a permanent file
 Set_8035C6C0& fn_8007B3E8();  // the permanent files (jackmain/game.cpp)
 void fn_8007B4C0();  // resets the console when the reset button goes up (jackmain/game.cpp)
@@ -67,7 +66,7 @@ int fn_80084E54();  // whether the disc is fine
 int fn_80084F28();  // how the game ended
 void fn_80084F4C();  // deletes the game
 void fn_80084EB4();  // back to the front end
-int fn_80084F04(float dt);  // draws the game
+long long fn_80084F04(float dt);  // draws the game
 void fn_80081D70();  // the disc error messages
 int fn_801976B0();  // the disc state
 extern void (*lbl_803C01CC)();  // resets the console
@@ -84,8 +83,8 @@ struct Struct_8014FBB8 {
     void* unk10;  // its memory
 };
 int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name);  // opens a movie
-float fn_8014FE60();  // its width
-float fn_8014FEA8();  // its height
+float fn_8014FE60(const Struct_8014FBB8* ctx);  // its width
+float fn_8014FEA8(const Struct_8014FBB8* ctx);  // its height
 void fn_8014FFA4();  // stops it
 bool fn_8014FFD0();  // whether it is playing
 void fn_8014FFFC(const Struct_8014FBB8* ctx);  // shows its next frame
@@ -125,7 +124,7 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 // Whether a button went down this frame
 static inline int fn_800C9BB4_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] > 0.0f && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -175,8 +174,8 @@ static inline int fn_800C9D00_inline2(const char* name)
         return 0;
     }
     Struct_8014BD20 s = fn_8014BD20();
-    float w = s.unk0 / fn_8014FE60();
-    float h = s.unk4 / fn_8014FEA8();
+    float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+    float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
     lbl_803BFF40->unk8 = w;
     lbl_803BFF40->unkC = h;
     return 1;
@@ -362,7 +361,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
         case 13: {
             lbl_803BFF48 += dt;
             lbl_803BED80->fn_800E0410();
-            unsigned int i;
+            int i;
             for (i = 0; i < 4; i++) {
                 Class_80199134* p = fn_801967A8(i);
                 if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
@@ -462,8 +461,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
-            float pos[2] = {1.0f, 1.0f};
-            fn_8014BA38(0, pos);
+            fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
             char buf[0x100];
             fn_8006211C(buf, "Villagers saved: %d/%d\nRelics: %d/%d\n\nStart - Resume Game\n\nSelect - Reset Game",
                         g_pMissionTracker->unk58 + g_pMissionTracker->unk60, g_pMissionTracker->unk6C,
@@ -493,8 +491,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
-            float pos[2] = {1.0f, 1.0f};
-            fn_8014BA38(0, pos);
+            fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
             lbl_803BED80->fn_800E0410();
             fn_8016569C(1);
             for (int i = 0; i < 4; i++) {
@@ -559,6 +556,9 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             }
             return 0;
         }
+        case 0x24:
+            lbl_803BED7C = 2;
+            return 0;
         case 0x23: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
@@ -570,10 +570,23 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             lbl_803BED7C = pad ? 0x24 : 0x23;
             return 0;
         }
-        case 0x24:
-            lbl_803BED7C = 2;
+        case 0x25: {
+            bool pad = false;
+            for (int i = 0; i < 4; i++) {
+                Class_80199134* p = fn_801967A8(i);
+                if (p->unk88) {
+                    pad = true;
+                    if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                        lbl_803BED7C = 2;
+                        return 0;
+                    }
+                }
+            }
+            if (!pad) {
+                lbl_803BED7C = 0x23;
+            }
             return 0;
-        case 0x25:
+        }
         case 0x26: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
@@ -605,8 +618,7 @@ void fn_800CB1C0(const char* key)
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
-    float pos[2] = {1.0f, 1.0f};
-    fn_8014BA38(0, pos);
+    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Class_800FBE84 cfg("frontend");
     Class_8008D2AC<0xFC> gcKey;
     const char* d = cfg.fn_800FC2A4(key, key);
@@ -658,8 +670,7 @@ void fn_800CB450(const char* text)
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
-    float pos[2] = {1.0f, 1.0f};
-    fn_8014BA38(0, pos);
+    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Class_800FFE88* font = lbl_803BEF24;
     float color[4] = {1.0f, 1.0f, 0.0f, 1.0f};
     fn_801002D4(font, color);
@@ -692,10 +703,22 @@ void fn_800CB450(const char* text)
     fn_8016569C(1);
 }
 
-int fn_800CB620(float dt)  // draws the step
+// Draws the step; returns the game's result (the time is unused)
+long long fn_800CB620(float dt, long long now)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's decision tree also tests 0x1E (a node whose branches both go
+    // to the end); GCC drops our empty case 0x1E, whatever its position or body
+    long long r = 0;
     switch (lbl_803BED7C) {
+    case 2:
+    case 4:
+    case 9:
+    case 0xA:
+    case 0xB:
+    case 0xC:
+    case 0xD:
+    case 0x1E:
+        break;
     case 3:
     case 5:
     case 6:
@@ -705,13 +728,11 @@ int fn_800CB620(float dt)  // draws the step
         }
         break;
     case 0x17:
-        if (!fn_80084E54()) {
+        if (fn_80084E54()) {
+            r = fn_80084F04(dt);
+        } else {
             fn_80081D70();
-            return 0;
         }
-        return fn_80084F04(dt);
-    case 0x25:
-        fn_800CB1C0("never_mem_card");
         break;
     case 0x21:
     case 0x22:
@@ -722,11 +743,14 @@ int fn_800CB620(float dt)  // draws the step
             fn_800CB1C0("never_controller");
         }
         break;
+    case 0x25:
+        fn_800CB1C0("never_mem_card");
+        break;
     case 0x26:
         fn_800CB1C0("never_space");
         break;
     }
-    return 0;
+    return r;
 }
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)

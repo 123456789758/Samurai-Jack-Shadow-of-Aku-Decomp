@@ -43,25 +43,33 @@ public:
     int unkC0;  // on the camera stack
 };
 
+static inline Vec& fn_8006F964_inline3(Vec& a, const Vec& b)  // a += b
+{
+    a.unk0 += b.unk0;
+    a.unk4 += b.unk4;
+    a.unk8 += b.unk8;
+    return a;
+}
+
 // A rotation by a angle about an axis
 static inline Quat fn_8006F964_inline(const Vec& axis, float a)
 {
-    const float l = (axis.unk0 * axis.unk0) + (axis.unk8 * axis.unk8) + axis.unk4 * axis.unk4;
+    const float l = (axis.unk8 * axis.unk8) + (axis.unk0 * axis.unk0) + axis.unk4 * axis.unk4;
     if (1.1754944e-38f <= fabs(a * l)) {
         float h = a * 0.5f;
         float s = sinf(h) * fn_80194800_inline(l);
-        return Quat(axis.unk0 * s, axis.unk4 * s, axis.unk8 * s, cosf(h));
+        return Quat(axis.unk0 * s, s * axis.unk4, s * axis.unk8, cosf(h));
     }
     return Quat(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
 static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sign
 {
-    float a = v;
     if (v < 0.0f) {
-        a = -v;
+        v = -v * v;
+    } else {
+        v = v * v;
     }
-    v = v * a;
 }
 
 void Class_800704C4::fn_8006F964(float dt)
@@ -70,7 +78,7 @@ void Class_800704C4::fn_8006F964(float dt)
     Vec move;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     move.unk0 = pad->unk0[0].unk0;
-    bool shift = 0.0f < pad->unk18[5];
+    bool shift = pad->unk18[5] > 0.0f;
     if (shift) {
         move.unk4 = 0.0f;
         move.unk8 = pad->unk0[0].unk4 + pad->unk0[2].unk4;
@@ -86,13 +94,13 @@ void Class_800704C4::fn_8006F964(float dt)
     fn_8006F964_inline2(turn.unk0);
     fn_8006F964_inline2(turn.unk4);
     fn_8006F964_inline2(turn.unk8);
-    if (0.0f < pad->unk18[6]) {
+    if (pad->fn_80199134_inline3(6)) {
         move.unk0 *= 8.0f;
         move.unk4 *= 8.0f;
         move.unk8 *= 8.0f;
     }
     bool toggle;
-    if (pad->unk18[0] > 0.0f && !pad->unk64[0]) {
+    if (pad->fn_80199134_inline3(0) && !pad->unk64[0]) {
         toggle = true;
         pad->unk64[0] = 1;
     } else {
@@ -102,7 +110,7 @@ void Class_800704C4::fn_8006F964(float dt)
         unkBC ^= 1;
     }
     bool reset = false;
-    if (0.0f < pad->unk18[1]) {
+    if (pad->fn_80199134_inline3(1)) {
         reset = !pad->unk64[1];
     }
     if (reset) {
@@ -113,19 +121,10 @@ void Class_800704C4::fn_8006F964(float dt)
     move.unk0 = move.unk0 * s;
     move.unk4 *= s;
     move.unk8 *= s;
-    if (move.unk8 * move.unk8 + move.unk0 * move.unk0 + move.unk4 * move.unk4 != 0.0f) {
-        Vec d = unk9C.fn_8018EECC() * move.unk0;
-        unk90.unk0 += d.unk0;
-        unk90.unk4 += d.unk4;
-        unk90.unk8 += d.unk8;
-        d = unk9C.fn_8018EF1C() * move.unk4;
-        unk90.unk0 += d.unk0;
-        unk90.unk4 += d.unk4;
-        unk90.unk8 += d.unk8;
-        d = unk9C.fn_8018EF6C() * move.unk8;
-        unk90.unk0 += d.unk0;
-        unk90.unk4 += d.unk4;
-        unk90.unk8 += d.unk8;
+    if ((move.unk0 * move.unk0) + (move.unk8 * move.unk8) + move.unk4 * move.unk4 != 0.0f) {
+        fn_8006F964_inline3(unk90, unk9C.fn_8018EECC() * move.unk0);
+        fn_8006F964_inline3(unk90, unk9C.fn_8018EF1C() * move.unk4);
+        fn_8006F964_inline3(unk90, unk9C.fn_8018EF6C() * move.unk8);
         fn_8014A5B8(this, unk90);
         fn_800F54D0();
     }
@@ -133,7 +132,7 @@ void Class_800704C4::fn_8006F964(float dt)
     turn.unk0 *= k;
     turn.unk4 *= k;
     turn.unk8 *= k;
-    if (turn.unk8 * turn.unk8 + turn.unk0 * turn.unk0 + turn.unk4 * turn.unk4 != 0.0f) {
+    if ((turn.unk0 * turn.unk0) + (turn.unk8 * turn.unk8) + turn.unk4 * turn.unk4 != 0.0f) {
         unk9C = fn_8006F964_inline(unk9C.fn_8018EECC(), turn.unk0) * unk9C;
         unk9C = fn_8006F964_inline(unk9C.fn_8018EF1C(), turn.unk4) * unk9C;
         unk9C = fn_8006F964_inline(Vec(0.0f, 0.0f, 1.0f), turn.unk8) * unk9C;

@@ -1,4 +1,5 @@
 #pragma implementation "unk_8017CF2C.h"
+#pragma implementation "unk_8017CF2C_inl.h"
 #line 2 "c:/ad/jack/src/elem/bent/unk_8017E22C.cpp"
 // The bounding box tree's helpers (the inline functions of unk_8017CF2C.h), axis-aligned and
 // oriented boxes. Built at -O2: the calls between its functions aren't inlined. All names are
@@ -6,6 +7,7 @@
 #include <new>
 
 #include "elem/bent/unk_8017CF2C.h"
+#include "elem/bent/unk_8017CF2C_inl.h"
 
 float fn_8019412C(float lo, float hi);  // random in [lo, hi) (elem/bent/unk_80194040.cpp)
 void fn_801952B0(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
@@ -289,10 +291,10 @@ Vec Class_80039DD0::fn_8017EF0C(int i) const
         return Vec(unkC.unk0, unk0.unk4, unk0.unk8);
     case 3:
         return Vec(unk0.unk0, unkC.unk4, unk0.unk8);
-    case 4:
-        return Vec(unk0.unk0, unk0.unk4, unkC.unk8);
     case 5:
         return Vec(unkC.unk0, unk0.unk4, unkC.unk8);
+    case 4:
+        return Vec(unk0.unk0, unk0.unk4, unkC.unk8);
     case 7:
         return Vec(unk0.unk0, unkC.unk4, unkC.unk8);
     case 6:
@@ -386,18 +388,18 @@ int Class_8017FBE4::fn_8017F5A8(const Class_8017FBE4& b) const
     }
     fn_8017F5A8_inline(fn_8017E22C_inline8(unk0, 2), b.unk0, R[2], AR[2], parallel);
     float t2 = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 2), t);
-    if (fn_80194800_inline5(t2) > ea[2] + eb[0] * AR[2][0] + eb[1] * AR[2][1] + eb[2] * AR[2][2]) {
+    if (fn_80194800_inline5(t2) > ea[2] + eb[0] * AR[2][0] + eb[1] * AR[2][1] + AR[2][2] * eb[2]) {
         return 0;
     }
     for (int j = 0; j < 3; j++) {
-        if (ea[0] * AR[0][j] + ea[1] * AR[1][j] + ea[2] * AR[2][j] + eb[j] < fn_80194800_inline5(fn_8017E22C_inline9(fn_8017E22C_inline8(b.unk0, j), t))) {
+        if (ea[0] * AR[0][j] + AR[1][j] * ea[1] + ea[2] * AR[2][j] + eb[j] < fn_80194800_inline5(fn_8017E22C_inline9(fn_8017E22C_inline8(b.unk0, j), t))) {
             return 0;
         }
     }
     if (parallel) {
         return 1;
     }
-    if (fn_80194800_inline5(t2 * R[1][0] - t1 * R[2][0]) > ea[1] * AR[2][0] + ea[2] * AR[1][0] + eb[1] * AR[0][2] + eb[2] * AR[0][1]) {
+    if (fn_80194800_inline5(t2 * R[1][0] - R[2][0] * t1) > ea[1] * AR[2][0] + ea[2] * AR[1][0] + eb[1] * AR[0][2] + eb[2] * AR[0][1]) {
         return 0;
     }
     if (ea[1] * AR[2][1] + ea[2] * AR[1][1] + eb[0] * AR[0][2] + eb[2] * AR[0][0] < fn_80194800_inline5(t2 * R[1][1] - t1 * R[2][1])) {
@@ -481,13 +483,13 @@ int Class_8017FBE4::fn_8017FBE4(const Class_80039DD0& b) const
     if (fn_80194800_inline5(d.unk0 * r1.unk8 + d.unk8 * r1.unk0) > e.unk0 * az1 + e.unk8 * ax1 + x[0] * ay2 + x[2] * ay0) {
         return 0;
     }
-    if (fn_80194800_inline5(d.unk0 * r2.unk8 - d.unk8 * r2.unk0) > e.unk0 * az2 + e.unk8 * ax2 + x[0] * ay1 + x[1] * ay0) {
+    if (fn_80194800_inline5(d.unk0 * r2.unk8 - d.unk8 * r2.unk0) > e.unk0 * az2 + ax2 * e.unk8 + x[0] * ay1 + x[1] * ay0) {
         return 0;
     }
     if (fn_80194800_inline5(d.unk4 * r0.unk0 - d.unk0 * r0.unk4) > e.unk0 * ay0 + e.unk4 * ax0 + x[1] * az2 + x[2] * az1) {
         return 0;
     }
-    if (fn_80194800_inline5(d.unk4 * r1.unk0 - d.unk0 * r1.unk4) > e.unk0 * ay1 + e.unk4 * ax1 + x[0] * az2 + x[2] * az0) {
+    if (fn_80194800_inline5(d.unk4 * r1.unk0 - d.unk0 * r1.unk4) > e.unk0 * ay1 + ax1 * e.unk4 + x[0] * az2 + x[2] * az0) {
         return 0;
     }
     if (fn_80194800_inline5(d.unk4 * r2.unk0 - d.unk0 * r2.unk4) > e.unk0 * ay2 + e.unk4 * ax2 + x[0] * az1 + x[1] * az0) {

@@ -171,11 +171,57 @@ void fn_8016A0B0()
 {
     // NON-MATCHING: first draft
     lbl_803887D0.unk100 = 0;
-    int n = lbl_803886CC.unk100;
-    for (unsigned int i = 0; i < n; i++) {
+    for (unsigned int i = 0; i < (int)(lbl_803886CC.unk100); i++) {
         Vec4 v;
         fn_80194CF0(lbl_8037F0F0, lbl_803886CC.unk0[i], v);
         (Vec4&)lbl_803887D0.unk0[lbl_803887D0.unk100++] = v;
+    }
+}
+
+// The GX color channel shadows (the same inlines as elem/unk_801605F4.cpp's: a shared header in
+// the original)
+struct Struct_803B9770 {  // a color channel
+    GXColor unk0;  // ambient
+    unsigned char unk4;  // the ambient color is stale
+    unsigned char unk5;  // the material color is
+    GXColor unk6;  // material
+    unsigned char unkA;  // enabled
+    int unkC;   // ambient source
+    int unk10;  // material source
+    int unk14;  // lights
+    int unk18;  // diffuse function
+    int unk1C;  // attenuation function
+};
+extern Struct_803B9770 lbl_803B9770[9];
+
+static inline void fn_8016A194_inline3(int chan, GXColor c)  // ambient color
+{
+    if (lbl_803B9770[chan].unk0.r != c.r || lbl_803B9770[chan].unk0.g != c.g || lbl_803B9770[chan].unk0.b != c.b || lbl_803B9770[chan].unk0.a != c.a || 0 != lbl_803B9770[chan].unk4) {
+        lbl_803B9770[chan].unk4 = 0;
+        lbl_803B9770[chan].unk0 = c;
+        GXSetChanAmbColor(chan, c);
+    }
+}
+
+static inline void fn_8016A194_inline4(int chan, GXColor c)  // material color
+{
+    if (lbl_803B9770[chan].unk6.r != c.r || lbl_803B9770[chan].unk6.g != c.g || lbl_803B9770[chan].unk6.b != c.b || lbl_803B9770[chan].unk6.a != c.a || 0 != lbl_803B9770[chan].unk5) {
+        lbl_803B9770[chan].unk5 = 0;
+        lbl_803B9770[chan].unk6 = c;
+        GXSetChanMatColor(chan, c);
+    }
+}
+
+static inline void fn_8016A194_inline5(int chan, int amb, unsigned long mask)  // a lit channel
+{
+    if (lbl_803B9770[chan].unkA != 1 || lbl_803B9770[chan].unkC != amb || lbl_803B9770[chan].unk10 != 0 || lbl_803B9770[chan].unk14 != mask || 2 != lbl_803B9770[chan].unk18 || 1 != lbl_803B9770[chan].unk1C) {
+        (*(lbl_803B9770 + chan)).unk1C = 1;
+        lbl_803B9770[chan].unk10 = 0;
+        (*(lbl_803B9770 + chan)).unk18 = 2;
+        lbl_803B9770[chan].unkA = 1;
+        lbl_803B9770[chan].unkC = amb;
+        lbl_803B9770[chan].unk14 = mask;
+        GXSetChanCtrl(chan, 1, amb, 0, mask, 2, 1);
     }
 }
 
@@ -191,6 +237,29 @@ static inline unsigned char fn_8016A194_inline(float c)  // a color component as
     return 0xFF;
 }
 
+// A color as bytes
+static inline GXColor fn_8016A194_inline6(Vec4 v)
+{
+    GXColor c;
+    c.r = fn_8016A194_inline(v.unk0);
+    c.g = fn_8016A194_inline(v.unk4);
+    c.b = fn_8016A194_inline(v.unk8);
+    c.a = fn_8016A194_inline(v.unkC);
+    return c;
+}
+
+static inline Vec4 fn_8016A194_inline7(const Vec4& a, const Vec4& b)  // component products
+{
+    return Vec4(a.unk0 * b.unk0, a.unk4 * b.unk4, a.unk8 * b.unk8, a.unkC * b.unkC);
+}
+
+static inline Vec fn_8016A194_inline8(const Mat& m, const Vec& p)  // a point transformed
+{
+    Vec w;
+    fn_80195C18(m, p, w);
+    return w;
+}
+
 Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale, const Vec4& ambScale,
                   const Vec4& ambAdd, int vtxColor)
 {
@@ -200,17 +269,12 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
         GXSetNumChans(1);
     }
     unsigned long mask = 0;
-    lbl_80388904 = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    fn_801697F4_inline(lbl_80388904, 0.0f, 0.0f, 0.0f, 0.0f);
     for (unsigned int i = 0; i < n; i++) {
         Struct_8016A194* l = lights[i];
         lbl_80388B14[i] = l;
-        GXColor c;
-        c.r = fn_8016A194_inline(scale.unk0 * l->unk4[0]);
-        c.g = fn_8016A194_inline(l->unk4[1] * scale.unk4);
-        c.b = fn_8016A194_inline(l->unk4[2] * scale.unk8);
-        c.a = fn_8016A194_inline(l->unk4[3] * scale.unkC);
         GXLightObj* o = &lbl_80388914[i];
-        GXInitLightColor(o, c);
+        GXInitLightColor(o, fn_8016A194_inline6(fn_8016A194_inline7(*(const Vec4*)l->unk4, scale)));
         Vec p(l->unk14[0], l->unk14[1], l->unk14[2]);
         if (l->unk0 == 0) {
             lbl_80388904.unk0 += l->unk4[0];
@@ -228,12 +292,12 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
                 p.unk8 = p.unk8 * k;
             }
             Vec w;
-            fn_80195C18(lbl_8037F0F0, p, w);
+            w = fn_8016A194_inline8(lbl_8037F0F0, p);
             GXInitLightPos(o, w.unk0, w.unk4, w.unk8);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
         } else {
             Vec w;
-            fn_80195C18(lbl_8037F0F0, p, w);
+            w = fn_8016A194_inline8(lbl_8037F0F0, p);
             GXInitLightPos(o, w.unk0, w.unk4, w.unk8);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, l->unk20[2]);
         }
@@ -243,13 +307,17 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
         }
         mask |= 1 << i;
     }
-    lbl_80388904.unk0 = ambScale.unk0 * lbl_80388904.unk0 + ambAdd.unk0;
-    lbl_80388904.unk4 = lbl_80388904.unk4 * ambScale.unk4 + ambAdd.unk4;
+    lbl_80388904.unk0 *= ambScale.unk0;
+    lbl_80388904.unk4 *= ambScale.unk4;
+    lbl_80388904.unk8 *= ambScale.unk8;
+    lbl_80388904.unkC *= ambScale.unkC;
+    lbl_80388904.unk0 += ambAdd.unk0;
+    lbl_80388904.unk4 += ambAdd.unk4;
+    lbl_80388904.unk8 += ambAdd.unk8;
     lbl_80388904.unkC = 1.0f;
-    lbl_80388904.unk8 = lbl_80388904.unk8 * ambScale.unk8 + ambAdd.unk8;
-    GXSetChanMatColor(4, *(GXColor*)&lbl_803C2C20);
-    GXSetChanAmbColor(4, *(GXColor*)&lbl_803C2C24);
-    GXSetChanCtrl(4, 1, vtxColor == 0 ? 0 : 1, 0, mask, 2, 1);
+    fn_8016A194_inline4(4, *(GXColor*)&lbl_803C2C20);
+    fn_8016A194_inline3(4, *(GXColor*)&lbl_803C2C24);
+    fn_8016A194_inline5(4, vtxColor != 0, mask);
     *out = lbl_80388904;
     return out;
 }

@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "elem/bent/unk_8017CF2C.h"
+#include "elem/bent/unk_8017CF2C_inl.h"
 
 // Spreads the 8 bits of the index to every third bit
 static const unsigned long lbl_80242F50[256] = {

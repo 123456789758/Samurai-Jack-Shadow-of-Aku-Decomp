@@ -1,0 +1,97 @@
+{
+ "id": "L023",
+ "doc": "from elem/mud/unk_80129D5C fn_8012A388_inline",
+ "pattern": [
+  {
+   "t": "const"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "x"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 0
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "y"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "float"
+  },
+  {
+   "t": "z"
+  },
+  {
+   "t": "="
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ";"
+  },
+  {
+   "t": "return"
+  },
+  {
+   "t": "sqrtf"
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 3
+  },
+  {
+   "t": "+"
+  },
+  {
+   "v": 4
+  },
+  {
+   "t": "+"
+  },
+  {
+   "v": 5
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr",
+  "3": "expr",
+  "4": "expr",
+  "5": "expr"
+ },
+ "template": "float x = \u00000\u0000;\n    float y = \u00001\u0000;\n    float z = \u00002\u0000;\n    return fn_80194800_inline6(\u00004\u0000 + \u00005\u0000 + \u00003\u0000);",
+ "safe": false,
+ "created": "2026-11-25 18:47",
+ "before": "const float x = a.unk0 - b.unk0;\n    float y = a.unk4 - b.unk4;\n    float z = a.unk8 - b.unk8;\n    return sqrtf(z * z + x * x + y * y);",
+ "after": "float x = a.unk0 - b.unk0;\n    float y = a.unk4 - b.unk4;\n    float z = a.unk8 - b.unk8;\n    return fn_80194800_inline6(x * x + y * y + z * z);"
+}

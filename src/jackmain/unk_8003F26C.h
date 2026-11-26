@@ -104,6 +104,18 @@ public:
     unsigned long unkAC;  // what pauses it
 };
 
+// Makes the controller answer a message (if it doesn't already)
+static inline void fn_80022380_inline(Class_80044144* ai, int msg)
+{
+    unsigned long i;
+    for (i = 0; i < ai->unk90.size(); i++) {
+        if (ai->unk90[i] == msg) {
+            return;
+        }
+    }
+    ai->unk90.push_back(msg);
+}
+
 void fn_8004E16C(unsigned long flags);  // pauses the AI for these
 void fn_8004E17C(unsigned long flags);
 

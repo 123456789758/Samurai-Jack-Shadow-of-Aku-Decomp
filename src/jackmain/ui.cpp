@@ -57,8 +57,8 @@ struct Struct_8014FBB8 {
     void* unk10;  // its memory
 };
 int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name);  // opens a movie
-float fn_8014FE60();  // its width
-float fn_8014FEA8();  // its height
+float fn_8014FE60(const Struct_8014FBB8* ctx);  // its width
+float fn_8014FEA8(const Struct_8014FBB8* ctx);  // its height
 void fn_8014FFA4();  // stops it
 bool fn_8014FFD0();  // whether it is playing
 void fn_8014FFFC(const Struct_8014FBB8* ctx);  // shows its next frame
@@ -166,13 +166,13 @@ Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3)
     unk1DC[1].unk10 = 1.0f;
     unk1DC[2].unk0 = c;
     fn_800E1240();
-    unk364 = 0;
     unk368 = 0;
     unk374 = 0;
     unk378 = 0;
     unk2E0.unk0 = 0;
     unk2E0.unk8 = 0;
     unk2E0.unk4 = 0;
+    unk364 = 0;
     unk2EC.unk0 = 50;
     unk2EC.unk8 = 0;
     unk2EC.unk4 = 50;
@@ -459,13 +459,13 @@ void Class_800E0E98::fn_800E1B30()
     unk310.unk0 = villagers;
     unk310.unk4 = villagers;
     Struct_800E0E98_Count& ref = unk2E0;
-    ref.unk0 = 0;
     ref.unk8 = 0;
     ref.unk4 = 0;
     unk2F8.unk0 = 0;
     unk2F8.unk8 = 0;
     unk2F8.unk4 = 0;
     unk310.unk8 = 0;
+    ref.unk0 = 0;
     fn_800E168C();
 }
 
@@ -529,7 +529,7 @@ void Class_800E0E98::fn_800E2088()
     int max = g_pMissionTracker->unk68;
     int n = g_pMissionTracker->unk5C + g_pMissionTracker->unk58;
     if (max) {
-        unsigned int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
+        int pct = (int)floorf((float)n / (float)max * 100.0f + 0.5f);
         if (pct > 100) {
             pct = 100;
             n = max;
@@ -583,8 +583,8 @@ void Class_800E0E98::fn_800E2304(void* tex, const float* at, const Vec4& color, 
     }
     Class_800FFE88* font = mStarFont;
     Struct_80078F5C p;
-    p.unk0 = unk278 + at[0];
-    p.unk4 = unk27C + at[1];
+    p.unk0 = at[0] + unk278;
+    p.unk4 = at[1] + unk27C;
     float w = font->fn_801003C8(buf);
     Struct_80078F5C q;
     q.unk0 = p.unk0 + (2.0f - w);
@@ -614,7 +614,7 @@ void Class_800E0E98::fn_800E2544()
     memset(has, 0, sizeof(has));
     int i;
     for (i = 0; i < 4; i++) {
-        for (int j = 0; j < 5; j++) {
+        for (unsigned int j = 0; j < 5; j++) {
             if ((*(g_pMissionTracker->unk0 + i))[j]) {
                 (*(has + i)) = 1;
                 break;
@@ -646,8 +646,8 @@ void Class_800E0E98::fn_800E2544()
     float f = unk3B4 - k;
     fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk114, 0xC0000, 0);
     float g = 1.0f - f;
-    fn_8015E284(rects[k + 1][0] * f + rects[k][0] * g, rects[k + 1][1] * f + rects[k][1] * g,
-                rects[k + 1][2] * f + rects[k][2] * g, rects[k + 1][3] * f + rects[k][3] * g);
+    fn_8015E284(rects[k + 1][0] * f + (*(rects + k))[0] * g, rects[k + 1][1] * f + rects[k][1] * g,
+                rects[k + 1][2] * f + g * rects[k][2], rects[k + 1][3] * f + rects[k][3] * g);
     int villagers, maxVillagers, relics, maxRelics;
     g_pMissionTracker->fn_800951B0(unk3AC, unk3B0, &villagers, &maxVillagers, &relics, &maxRelics);
     fn_800E2AD0(g_pMissionTracker->fn_80095F28(unk3AC, unk3B0), villagers, maxVillagers, relics, maxRelics,
@@ -655,25 +655,21 @@ void Class_800E0E98::fn_800E2544()
     fn_8015E3B8();
 }
 
+// A screen point moved by another
+static inline Struct_80078F5C operator+(const Struct_80078F5C& a, const Struct_80078F5C& b)
+{
+    return Struct_80078F5C(a.unk0 + b.unk0, a.unk4 + b.unk4);
+}
+
 void Class_800E0E98::fn_800E2980(Vec4 color, Struct_80078F5C at, const char* s)
 {
     // NON-MATCHING: first draft
-    {
-        Vec4 c(0.0f, 0.0f, 0.0f, 1.0f);
-        fn_801002D4(mStarFont, &c);
-    }
-    float w = mStarFont->fn_801003C8(s);
-    Struct_80078F5C off;
-    off.unk0 = -w * 0.5f;
-    off.unk4 = 0.0f;
-    Struct_80078F5C p;
-    p.unk0 = at.unk0 + 2.0f + off.unk0;
-    p.unk4 = at.unk4 + -2.0f + off.unk4;
-    fn_80078F5C(1.0f, mStarFont, p, s);
+    Struct_80078F5C shadow(2.0f, -2.0f);
+    fn_801002D4(mStarFont, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    Struct_80078F5C off(-mStarFont->fn_801003C8(s) * 0.5f, 0.0f);
+    fn_80078F5C(1.0f, mStarFont, at + shadow + off, s);
     fn_801002D4(mStarFont, &color);
-    p.unk0 = at.unk0 + off.unk0;
-    p.unk4 = at.unk4 + off.unk4;
-    fn_80078F5C(1.0f, mStarFont, p, s);
+    fn_80078F5C(1.0f, mStarFont, at + off, s);
 }
 
 void Class_800E0E98::fn_800E2AD0(const char* name, int villagers, int maxVillagers, int relics,
@@ -681,29 +677,24 @@ void Class_800E0E98::fn_800E2AD0(const char* name, int villagers, int maxVillage
 {
     // NON-MATCHING: first draft
     Vec4 c = unk1DC[0].unk0;
-    Struct_80078F5C at;
-    if (!done) {
-        c = Vec4(0.5f, 0.5f, 0.0f, 1.0f);
-    } else if (villagers != -1) {
+    if (done && villagers != -1) {
         char rescues[40];
         char relicsText[40];
         sprintf(rescues, "Rescues: %d/%d", villagers, maxVillagers);
         sprintf(relicsText, "Relics: %d/%d", relics, maxRelics);
-        at.unk0 = 0.0f;
-        at.unk4 = -50.0f;
+        Struct_80078F5C at(0.0f, -50.0f);
         fn_800E2980(c, at, name);
-        at.unk0 = 0.0f;
-        at.unk4 = -85.0f;
-        fn_800E2980(c, at, rescues);
-        at.unk0 = 0.0f;
-        at.unk4 = -120.0f;
-        fn_800E2980(c, at, relicsText);
-        fn_8015E3B8();
-        return;
+        Struct_80078F5C at2(0.0f, -85.0f);
+        fn_800E2980(c, at2, rescues);
+        Struct_80078F5C at3(0.0f, -120.0f);
+        fn_800E2980(c, at3, relicsText);
+    } else {
+        if (!done) {
+            c = Vec4(0.5f, 0.5f, 0.0f, 1.0f);
+        }
+        Struct_80078F5C at(0.0f, -85.0f);
+        fn_800E2980(c, at, name);
     }
-    at.unk0 = 0.0f;
-    at.unk4 = -85.0f;
-    fn_800E2980(c, at, name);
     fn_8015E3B8();
 }
 
@@ -751,14 +742,14 @@ void Class_800E0E98::fn_800E2D44()
     fn_800E168C();
     if (lbl_803BFFB8.fn_80183234_inline()) {
         Vec4 c;
-        if (lbl_803BE958 >= 59.0f) {
-            c.unk8 = 0.5f;
-            c.unk0 = 0.5f;
-            c.unk4 = 1.0f;
-        } else {
+        if (!(lbl_803BE958 >= 59.0f)) {
             c.unk8 = 0.25f;
             c.unk0 = 1.0f;
             c.unk4 = 0.25f;
+        } else {
+            c.unk8 = 0.5f;
+            c.unk0 = 0.5f;
+            c.unk4 = 1.0f;
         }
         c.unkC = 1.0f;
         fn_801002D4(mStarFont, &c);
@@ -846,12 +837,12 @@ void Class_800E0E98::fn_800E2D44()
     if (!lbl_803BEE9C) {
         alpha = 1.0f;
     }
-    if (!lbl_803BEEA0) {
-        off[0] = 0.0f;
-        off[1] = 0.0f;
-    } else {
+    if (lbl_803BEEA0) {
         off[1] = unk274 * (float)(1.0 - a);
         off[0] = unk270 * (float)(1.0 - a);
+    } else {
+        off[0] = 0.0f;
+        off[1] = 0.0f;
     }
     at[1] = unk254 + off[1];
     at[0] = unk250 + off[0];
@@ -1034,7 +1025,7 @@ void fn_800E4F10()
 // Whether a button went down this frame
 static inline int fn_800E5238_inline(Class_80199134* pad, int i)
 {
-    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -1068,8 +1059,8 @@ void fn_800E5238(const char* name)
         return;
     }
     float aspect = sw / sh;
-    float w = fn_8014FE60();
-    float h = fn_8014FEA8();
+    float w = fn_8014FE60(&ctx);
+    float h = fn_8014FEA8(&ctx);
     if (h < 1.0f) {
         return;
     }

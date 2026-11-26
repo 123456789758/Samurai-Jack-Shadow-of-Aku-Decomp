@@ -95,8 +95,7 @@ void Class_80088214::fn_800880C0()
     fn_8015E284(fn_800E7840(unk0.unk0, unk60), fn_800E7908(unk0.unk4 - unk0.unkC, unk60), unk0.unk8, unk0.unkC);
     fn_80087E38((unk74 - unk6C) / (unk70 - unk6C), unk18);
     fn_80087E38((unk80 - unk78) / (unk7C - unk78), unk30);
-    c = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
-    fn_8015DA50(0.0f, c, unk48.unk14, 0xC0000, 0);
+    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk48.unk14, 0xC0000, 0);
     fn_8015E284(fn_800E7840(unk48.unk0, unk60), fn_800E7908(unk48.unk4 - unk48.unkC, unk60), unk48.unk8,
                 unk48.unkC);
 }

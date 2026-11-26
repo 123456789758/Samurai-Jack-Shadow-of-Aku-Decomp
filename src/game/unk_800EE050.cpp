@@ -102,28 +102,30 @@ public:
 // An animation (or a model): its name and the numbers it was started as
 class Class_800EFCE4 : public Class_8010DED8 {
 public:
-    Class_800EFCE4(const char* name) : unk98(name) { *(Class_8008D2AC<100>*)unk20 = unk98; }
+    Class_800EFCE4(const char* name);
 
     void fn_800EE050(int n);  // adds a number to the label
-    void fn_800EFE54()        // clears them
-    {
-        unkFC.unk0[0] = 0;
-        *(Class_8008D2AC<100>*)unk20 = unk98;
-    }
+    void fn_800EFE54();  // clears them
 
     Class_8008D2AC<100> unk98;  // name
     Class_8008D2AC<100> unkFC;  // numbers
 };
 
+Class_800EFCE4::Class_800EFCE4(const char* name) : unk98(name)
+{
+    *(Class_8008D2AC<100>*)unk20 = unk98;
+}
+
+void Class_800EFCE4::fn_800EFE54()
+{
+    unkFC.unk0[0] = 0;
+    *(Class_8008D2AC<100>*)unk20 = unk98;
+}
+
 // A model: a submenu of its animations
 class Class_800EFF2C : public Class_800EFCE4 {
 public:
-    Class_800EFF2C(const char* name, Class_800EE768* owner) : Class_800EFCE4(name)
-    {
-        unk160 = owner;
-        unk8C = fn_8010E3FC;
-        unk90 = 0;
-    }
+    Class_800EFF2C(const char* name, Class_800EE768* owner);
     virtual ~Class_800EFF2C() {}
     virtual int fn_v07(int open)
     {
@@ -145,6 +147,13 @@ public:
 
     Class_800EE768* unk160;
 };
+
+Class_800EFF2C::Class_800EFF2C(const char* name, Class_800EE768* owner) : Class_800EFCE4(name)
+{
+    unk160 = owner;
+    unk8C = fn_8010E3FC;
+    unk90 = 0;
+}
 
 static void fn_800EFCC0(Class_8010DED8* item, Class_800EE768* p);
 static void fn_800EFEB4(Class_8010DED8* item, Class_800EFF2C* body);

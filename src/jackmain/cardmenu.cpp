@@ -184,7 +184,7 @@ void Class_8006232C::fn_800617D4(int changed)
 // Whether a button went down this frame
 static inline int fn_80061BE8_inline(Class_80199134* pad, int i)
 {
-    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }

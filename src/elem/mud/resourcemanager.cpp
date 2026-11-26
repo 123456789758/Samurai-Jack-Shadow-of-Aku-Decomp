@@ -79,8 +79,8 @@ public:
     void fn_8013ED70(Struct_8013C620* b, Struct_8013C620* e, int release);
     void fn_8013EECC(int on);
     void fn_8013EF20(const char* name, int on);
-    Struct_8013C620* fn_8013EF8C() { return unk4.begin(); }
-    Struct_8013C620* fn_8013EF94() { return unk4.end(); }
+    Struct_8013C620* fn_8013EF8C();  // the first file
+    Struct_8013C620* fn_8013EF94();  // the end
 
     Class_8018D108* unk0;
     std::vector<Struct_8013C620> unk4;
@@ -393,6 +393,16 @@ void Class_8013EA5C::fn_8013EF20(const char* name, int on)
     if (fn_8013EF94() != e) {
         e->unk10C = on;
     }
+}
+
+Struct_8013C620* Class_8013EA5C::fn_8013EF8C()
+{
+    return unk4.begin();
+}
+
+Struct_8013C620* Class_8013EA5C::fn_8013EF94()
+{
+    return unk4.end();
 }
 
 Class_8013EA5C* fn_8013EF9C()

@@ -111,8 +111,7 @@ static inline void fn_800D63C0_inline(int type)  // tells the player
     if (lbl_803C020C != 0) {
         Class_80149CAC* p = (Class_80149CAC*)lbl_803C020C->playerCritter;
         if (p) {
-            Struct_800D63C0_Msg m(type);
-            p->fn_8014A464(&m);
+            p->fn_8014A464(&Struct_800D63C0_Msg(type));
         }
     }
 }
@@ -120,7 +119,7 @@ static inline void fn_800D63C0_inline(int type)  // tells the player
 // Whether a button went down this frame
 static inline int fn_800D7FE8_inline(Class_80199134* pad, int i)
 {
-    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }
@@ -449,7 +448,7 @@ int Class_800D63C0::fn_800D7FE8()
         if (fn_800D7FE8_inline(pad, 1)) {
             unk2C = 0;
             pressed = 1;
-            pad->unk64[1] = pad->unk18[1] > 0.0f;
+            pad->unk64[1] = pad->fn_80199134_inline3(1);
         }
     }
     if (unk10 >= unkB8->unk24 && !unk70 && !unkBC && pressed) {
@@ -612,8 +611,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
     while (!done) {
         int lt = cur.unk0.find('<', 0);
         if (lt >= 0) {
-            float w = cur.unk10->fn_801003C8(cur.unk0.substr(0, lt).c_str());
-            if ((x + w) < ((float)width)) {
+            if (x + cur.unk10->fn_801003C8(cur.unk0.substr(0, lt).c_str()) < (float)width) {
                 int gt = cur.unk0.find(">", lt);
                 if (gt == -1) {
                     gt = cur.unk0.size();
@@ -645,13 +643,12 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     cur.unk0.erase(lt, gt - lt + 1);
                 } else if (cur.unk0.compare(lt, 5, "<tab>") == 0) {
                     fn_800D879C_inline(page, cur, x, lt, gt);
-                    float t = x;
-                    if (cur.unk28 == 0) {
-                        t = x + 1.0f;
+                    if (cur.unk28) {
+                        x = ceilf(x / (float)tab) * (float)tab;
+                    } else {
+                        x = ceilf((x + 1.0f) / (float)tab) * (float)tab;
                     }
-                    t = ceilf(t / (float)tab);
-                    x = t * (float)tab;
-                    cur.unk28 += (t * (float)tab);
+                    cur.unk28 += (int)x;
                 } else if (cur.unk0.compare(lt, 5, "<font") == 0) {
                     std::string name = cur.unk0.substr(lt + 5, gt - (lt + 5));
                     fn_800D879C_inline2(name);
@@ -695,7 +692,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                         fn_800D879C_inline(page, cur, x, lt, gt);
                         Struct_800D63C0_Icon icon;
                         icon.unk0 = tex;
-                        icon.unk4 = unk74 + x;
+                        icon.unk4 = x + unk74;
                         icon.unk8 = y;
                         icon.unkC = w;
                         icon.unk10 = h;
@@ -720,13 +717,13 @@ void Class_800D63C0::fn_800D879C(std::string& text)
             std::string rest(cur.unk0);
             int sp = 0;
             int wrapped = 0;
-            while (cur.unk0.begin() != cur.unk0.end()) {
+            while (cur.unk0.end() != cur.unk0.begin()) {
                 if (x + cur.unk10->fn_801003C8(cur.unk0.c_str()) <= (float)width) {
                     break;
                 }
                 wrapped = 1;
                 sp = cur.unk0.rfind(' ');
-                if (sp >= 0) {
+                if (sp > -1) {
                     cur.unk0.erase(sp);
                 } else {
                     cur.unk0.erase(0, std::string::npos);

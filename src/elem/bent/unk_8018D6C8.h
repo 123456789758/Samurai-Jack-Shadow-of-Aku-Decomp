@@ -20,6 +20,14 @@ public:
         unk8 = o.unk8;
         unkC = o.unkC;
     }
+    Class_8018D71C& operator=(const Class_8018D71C& o)
+    {
+        unk0 = o.unk0;
+        unk4 = o.unk4;
+        unk8 = o.unk8;
+        unkC = o.unkC;
+        return *this;
+    }
     explicit Class_8018D71C(const Mat& m) { fn_8018D824(m); }  // from a rotation matrix
     float& operator[](int i) { return (&unk0)[i]; }
     void fn_8018DD74_inline3(float x, float y, float z, float w)

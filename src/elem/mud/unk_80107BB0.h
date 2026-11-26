@@ -1,9 +1,11 @@
 #ifndef ELEM_MUD_UNK_80107BB0_H
 #define ELEM_MUD_UNK_80107BB0_H
-// A vector with room for N elements in place (used for lists of up to four node indices). All
+// A vector with room for N elements in place (the cells an object is in, its shadows, lights...). All
 // names are placeholders (see CLAUDE.md).
 #include <new>
 #include <string.h>
+#include <algorithm>
+#include "elem/mud/unk_800FB90C.h"
 
 template <class T, int N>
 class Class_80107BB0_Vec {
@@ -19,8 +21,10 @@ public:
     Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
     {
         T* p = unk0;
-        for (const T* q = o.unk0; q != o.unk8; q++) {
-            new (p++) T(*q);
+        const T* q = o.unk0;
+        const T* e = o.unk8;
+        while (q != e) {
+            new (p++) T(*q++);
         }
         unk8 = p;
         return *this;
@@ -51,18 +55,17 @@ public:
     {
         for (T* p = first; p != last; p++) {
         }
-        if (unk8 != last) {
-            memmove(first, last, (char*)unk8 - (char*)last);
-        }
+        std::copy(last, unk8, first);
         unk8 -= last - first;
         return first;
     }
     unsigned long fn_80107BB0_inline4() const { return unk8 - unk0; }  // size
+    const T* fn_80107BB0_inline5() const { return unk8; }  // end
 
     T unk0[N];
     T* unk8;  // end
 };
 
-typedef Class_80107BB0_Vec<unsigned short, 4> Class_80107BB0_Vec4;
+typedef Class_80107BB0_Vec<Struct_800FB90C, 4> Class_80107BB0_Vec4;  // the cells an object is in
 
 #endif

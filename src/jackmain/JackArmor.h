@@ -7,6 +7,7 @@
 #include "elem/unk_801960B8_list.h"
 #include "elem/unk_8014928C.h"
 #include "jackmain/unk_800DFF98.h"
+#include "jackmain/unk_80065CA8.h"
 
 class Class_800683D4;
 
@@ -22,12 +23,9 @@ struct Struct_802622F0 {
 
 class Class_80088784 {
 public:
-    Class_80088784(Class_800683D4* player) : unk1C(player), unk24(((Class_80191558*)player)->unk8, 5)
+    Class_80088784(Class_800683D4* player)
+        : unk0(0), unk4(-1), unk8(0), unkC(0), unk1C(player), unk24(player->fn_80191558_inline5(), 5)
     {
-        unkC = 0;
-        unk4 = -1;
-        unk0 = 0;
-        unk8 = 0;
     }
     void fn_80088784(int armorType);  // puts it on (-1: takes it off)
     void fn_800889CC(int level);

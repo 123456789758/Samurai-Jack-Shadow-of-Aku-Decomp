@@ -47,7 +47,7 @@ void Class_80004D5C::fn_80004E38()
     float r = c->fn_8014A3BC();
     Struct_80149624_Hit hit;
     if (fn_80149624(0.0f, r, r * p->unkF8, (Class_8017D3F8*)lbl_803C020C->things, c, from, to, 0x2010, &hit)) {
-        unk2C.fn_801960B8_inline3(hit.unk3C);
+        unk2C = hit.unk3C;
         unk40 = hit.unk0;
         unk34 = unk2C.fn_801960B8_inline2()->fn_8014A8BC(unk40);
         unk70 = hit.unkC;
@@ -130,18 +130,17 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
         }
     }
     Class_8006BB78::unk0 = m.unk64;
-    unk2C.fn_801960B8_inline3(m.unk3C);
+    unk2C = m.unk3C;
     unk34 = m.unk4C;
     unk40 = m.unk40;
-    unk70 = m.unk84[0].unkC;
+    unk70 = m.unk84.unkC;
     unk5C = m.unk70;
     if (!a) {
         t = 0.0f;
     }
     c->fn_800683D4(t, m.unk58, q);
     if (unk2C.fn_801960B8_inline2()) {
-        Struct_80004D5C_Msg msg(unk28, unk40, &unk5C);
-        unk2C.fn_801960B8_inline2()->fn_8014A464(&msg);
+        unk2C.fn_801960B8_inline2()->fn_8014A464(&Struct_80004D5C_Msg(unk28, unk40, &unk5C));
     }
     return m.unk168 ^ 1;
 }
@@ -169,7 +168,7 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
 {
     // NON-MATCHING: first draft
     Struct_800683D4_Params* p = unk28->unk134;
-    int lo;
+    unsigned int lo;
     int hi;
     switch (anim) {
     case 1:
@@ -188,12 +187,12 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         lo = 0x52;
         hi = 0x54;
         break;
-    case 0x2A:
-        return p->unk254[0x2A] ? 0x2A : 0x28;
     case 99:
         lo = 99;
         hi = 0x66;
         break;
+    case 0x2A:
+        return p->unk254[0x2A] ? 0x2A : 0x28;
     case 0x70:
         lo = 0x70;
         hi = 0x79;
@@ -233,7 +232,9 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
     return anim;
 }
 
-Class_80004D5C::~Class_80004D5C() {}
+Struct_80099B2C::Struct_80099B2C()
+{
+}
 
 void Class_80004D5C::fn_8000610C(int a)
 {
@@ -319,8 +320,7 @@ int Class_80004D5C::fn_80006310(const Quat& rot, const Vec& v, int a, int b)
 void Class_80004D5C::fn_80006350(Class_80149CAC* o, const Vec& p, int x)
 {
     if (o) {
-        Struct_80004D5C_Msg m(unk28, p, (const void*)x);
-        o->fn_8014A464(&m);
+        o->fn_8014A464(&Struct_80004D5C_Msg(unk28, p, (const void*)x));
     }
 }
 

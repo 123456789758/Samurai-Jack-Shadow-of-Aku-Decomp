@@ -11,7 +11,7 @@ static inline float fn_8018FD38_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * ((e * lbl_803BF2F4) * (-(e * e * x - lbl_803BF300)));
+    float r = ((e * lbl_803BF2F4) * (-(x * (e * e) - lbl_803BF300))) * x;
     float s;
     asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
     return s;
@@ -96,7 +96,7 @@ void fn_8018FD38(const Vec& pos)
         return;
     }
     for (std::set<Class_80190C40*>::iterator it = m->unk0.begin(); it != m->unk0.end(); ++it) {
-        if ((*it)->unk1C >= 0.0f) {
+        if (0.0f <= (*it)->unk1C) {
             Vec& p = (*it)->unk10;
             float dx = pos.unk0 - p.unk0;
             float dy = pos.unk4 - p.unk4;
@@ -109,7 +109,7 @@ void fn_8018FD38(const Vec& pos)
                 m->unk1C = fn_80190CE0_inline(m->unk1C, (*it)->unkC);
             } else if (d < (*it)->unk20) {
                 float t = (d - (*it)->unk20) / ((*it)->unk1C - (*it)->unk20);
-                m->unk10 = fn_80190CE0_inline(m->unk10, (*it)->unk0 * t);
+                m->unk10 = fn_80190CE0_inline(m->unk10, t * (*it)->unk0);
                 m->unk14 = fn_80190CE0_inline(m->unk14, (*it)->unk4 * t);
                 m->unk18 = fn_80190CE0_inline(m->unk18, (*it)->unk8 * t);
                 m->unk1C = fn_80190CE0_inline(m->unk1C, (*it)->unkC * t);

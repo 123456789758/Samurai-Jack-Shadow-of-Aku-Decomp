@@ -177,7 +177,18 @@ struct Struct_8010AC9C_Style {
 };
 
 class Class_8010C294;  // the stack of open pages
-typedef void (*Func_8010E56C)(float* dt, int data);
+// What a page's pad handler gets each frame (Class_8010AC9C::fn_8010B454)
+struct Struct_8010B454_Pad {
+    float unk0;  // the frame time
+    float unk4;  // stick x
+    float unk8;  // stick y
+    int unkC;    // choose pressed
+    int unk10;   // back pressed
+    int unk14;   // up held
+    int unk18;   // down held
+};
+
+typedef void (*Func_8010E56C)(const Struct_8010B454_Pad* pad, int data);
 
 // A page: a menu shown in a window of its own
 class Class_8010AC9C : public Class_8010DED8 {

@@ -26,7 +26,6 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 
 extern "C" void PSMTX44Identity(float m[4][4]);
 Struct_800FB90C fn_801433D4(Class_80142760* sim, Struct_80132914_Zone* zone);  // a cell's id
-extern Struct_800FB90C lbl_803C0364;  // no cell
 
 // What fn_8014A904 gives
 struct Struct_8014A904 {
@@ -183,7 +182,7 @@ int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC*
     s.unk28 = to;
     s.unk34.unk0 = from.unk0;
     s.unk34.unk4 = from.unk4;
-    s.unk34.unk8 = s.unk14 * from.unk8;
+    s.unk34.unk8 = from.unk8 * s.unk14;
     s.unk40 = Vec(to.unk0, to.unk4, s.unk14 * to.unk8);
     int ret = 0;
     float best = 1.0f;
@@ -333,7 +332,7 @@ void Class_80149CAC::fn_801916B8()
 {
 }
 
-int Class_80149CAC::fn_8014A3D4()
+int Class_80149CAC::fn_8014A3D4(void* out)
 {
     return 0;
 }
@@ -486,8 +485,8 @@ void Class_80149CAC::fn_8014A904(Struct_8014A904* out)
     // NON-MATCHING: first draft
     out->unk0 = unk7C;
     out->unkC = fn_8014A354();
-    out->unk1C = 0;
     out->unk20 = 0;
+    out->unk1C = 0;
 }
 
 void fn_8014A99C()

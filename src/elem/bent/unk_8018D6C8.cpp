@@ -137,7 +137,7 @@ void Quat::fn_8018D9FC(const Mat& m)
     if (tr > 0.0f) {
         float s = fn_8018D6C8_inline(tr + 1.0f);
         float t = scale * 0.5f / s;
-        unk0 = (m.unk0[1][2] - m.unk0[2][1]) * t;
+        unk0 = (m.unk0[1][2] - (*(m.unk0 + 2))[1]) * t;
         unk4 = (m.unk0[2][0] - m.unk0[0][2]) * t;
         unk8 = (m.unk0[0][1] - m.unk0[1][0]) * t;
         unkC = s * 0.5f;
@@ -155,7 +155,7 @@ void Quat::fn_8018D9FC(const Mat& m)
             j = 0;
             k = 1;
         }
-        float s = fn_8018D6C8_inline((m.unk0[i][i] - m.unk0[j][j] - m.unk0[k][k]) * scale + 1.0f);
+        float s = fn_8018D6C8_inline(scale * (m.unk0[i][i] - m.unk0[j][j] - m.unk0[k][k]) + 1.0f);
         float t = scale * 0.5f / s;
         (*this)[i] = s * 0.5f;
         (*this)[j] = ((*(m.unk0 + i))[j] + m.unk0[j][i]) * t;
@@ -557,8 +557,8 @@ void fn_8018F144(const Mat& m, Mat& out)
         src[i + 12] = mat[i * 4 + 3];
     }
     tmp[0] = src[15] * src[10];
-    tmp[1] = src[11] * src[14];
-    tmp[2] = src[9] * src[15];
+    tmp[1] = src[14] * src[11];
+    tmp[2] = src[15] * src[9];
     tmp[3] = src[11] * src[13];
     tmp[4] = src[9] * src[14];
     tmp[5] = src[13] * src[10];
@@ -623,30 +623,42 @@ void fn_8018F144(const Mat& m, Mat& out)
 void fn_8018F5CC(const Mat& m, Mat& out)
 {
     // NON-MATCHING: the translation row is written differently
-    float c00 = m[2][2] * m[1][1] - m[1][2] * m[2][1];
-    float c01 = m[0][2] * m[2][1] - m[2][2] * m[0][1];
-    float c02 = m[1][2] * m[0][1] - m[0][2] * m[1][1];
-    float det = 1.0f / (m[0][0] * c00 + m[1][0] * c01 + m[2][0] * c02);
-    out[3][3] = 1.0f;
-    out[2][3] = 0.0f;
-    out[0][3] = 0.0f;
-    out[1][3] = 0.0f;
-    out[0][0] = c00 * det;
-    out[0][1] = c01 * det;
-    out[0][2] = c02 * det;
-    out[1][0] = (m[1][2] * m[2][0] - m[2][2] * m[1][0]) * det;
-    out[1][1] = (m[2][2] * m[0][0] - m[0][2] * m[2][0]) * det;
-    out[1][2] = (m[0][2] * m[1][0] - m[1][2] * m[0][0]) * det;
-    out[2][0] = (m[1][0] * m[2][1] - m[2][0] * m[1][1]) * det;
-    out[2][1] = (m[2][0] * m[0][1] - m[0][0] * m[2][1]) * det;
-    out[2][2] = (m[0][0] * m[1][1] - m[1][0] * m[0][1]) * det;
-    out[3][0] = (m[1][0] * m[2][2] * m[3][1] + m[2][0] * m[1][1] * m[3][2] + m[3][0] * m[1][2] * m[2][1] -
-                 m[1][0] * m[2][1] * m[3][2] - m[2][0] * m[1][2] * m[3][1] - m[3][0] * m[1][1] * m[2][2]) *
+    float m00 = m.unk0[0][0];
+    float m01 = m.unk0[0][1];
+    float m02 = m.unk0[0][2];
+    float m10 = m.unk0[1][0];
+    float m11 = m.unk0[1][1];
+    float m12 = m.unk0[1][2];
+    float m20 = m.unk0[2][0];
+    float m21 = m.unk0[2][1];
+    float m22 = m.unk0[2][2];
+    float m30 = m.unk0[3][0];
+    float m31 = m.unk0[3][1];
+    float m32 = m.unk0[3][2];
+    float c00 = m22 * m11 - m12 * m21;
+    float c01 = m02 * m21 - m22 * m01;
+    float c02 = m12 * m01 - m02 * m11;
+    float det = 1.0f / ((c01 * m10) + (m00 * c00) + m20 * c02);
+    out.unk0[3][3] = 1.0f;
+    out.unk0[2][3] = 0.0f;
+    out.unk0[0][3] = 0.0f;
+    out.unk0[1][3] = 0.0f;
+    out.unk0[0][0] = c00 * det;
+    out.unk0[0][1] = c01 * det;
+    out.unk0[0][2] = c02 * det;
+    out.unk0[1][0] = (m20 * m12 - m22 * m10) * det;
+    out.unk0[1][1] = (m22 * m00 - m02 * m20) * det;
+    out.unk0[1][2] = (m02 * m10 - m12 * m00) * det;
+    out.unk0[2][0] = (m10 * m21 - m20 * m11) * det;
+    out.unk0[2][1] = (m20 * m01 - m00 * m21) * det;
+    out.unk0[2][2] = (m00 * m11 - m10 * m01) * det;
+    out.unk0[3][0] = (m10 * m22 * m31 + m20 * m11 * m32 + m30 * m12 * m21 -
+                 m10 * m21 * m32 - m20 * m12 * m31 - m30 * m11 * m22) *
                 det;
-    out[3][1] = (m[0][0] * m[2][1] * m[3][2] + m[2][0] * m[0][2] * m[3][1] + m[3][0] * m[0][1] * m[2][2] -
-                 m[0][0] * m[2][2] * m[3][1] - m[2][0] * m[0][1] * m[3][2] - m[3][0] * m[0][2] * m[2][1]) *
+    out.unk0[3][1] = (m00 * m21 * m32 + m20 * m02 * m31 + m30 * m01 * m22 -
+                 m00 * m22 * m31 - m20 * m01 * m32 - m30 * m02 * m21) *
                 det;
-    out[3][2] = (m[0][0] * m[1][2] * m[3][1] + m[1][0] * m[0][1] * m[3][2] + m[3][0] * m[0][2] * m[1][1] -
-                 m[0][0] * m[1][1] * m[3][2] - m[1][0] * m[0][2] * m[3][1] - m[3][0] * m[0][1] * m[1][2]) *
+    out.unk0[3][2] = (m00 * m12 * m31 + m10 * m01 * m32 + m30 * m02 * m11 -
+                 m00 * m11 * m32 - m10 * m02 * m31 - m30 * m01 * m12) *
                 det;
 }

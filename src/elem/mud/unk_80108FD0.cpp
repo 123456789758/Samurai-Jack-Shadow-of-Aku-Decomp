@@ -16,7 +16,11 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 ELEM_RESTYPE('lua!', 0, 4);
 
-int* fn_80171D68(void* table, const char* name);
+// A node type (elem/unk_801708C0.cpp)
+class Class_80170984 {
+public:
+    int* fn_80171D68(const char* name) const;  // an attribute by name
+};
 void fn_80109AF4(Class_80192DE8* mgr, unsigned char priority, int ref);
 
 // A node's Lua handle: it is in the graph's list until the graph goes away
@@ -88,7 +92,7 @@ static inline int fn_8010918C_inline(Class_80110DEC* n, const char* key)
 {
     int i = n->fn_80111124(key);
     if (i < 0) {
-        int* p = fn_80171D68(n->unk10, key);
+        int* p = ((const Class_80170984*)n->unk10)->fn_80171D68(key);
         if (p) {
             i = *p;
         }

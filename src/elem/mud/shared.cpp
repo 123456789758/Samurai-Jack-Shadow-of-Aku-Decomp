@@ -11,7 +11,7 @@
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/bent/debug.h"
 
-unsigned long fn_80193B24(const char* s, unsigned long n, unsigned long seed);  // lookup2 hash
+unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
 
 // A name (the key)
 class Class_80142460_Name {
@@ -31,7 +31,7 @@ public:
 };
 
 struct Struct_80142460_Hash {
-    unsigned long operator()(const Class_80142460_Name& n) const { return fn_80193B24(n.unk0, strlen(n.unk0), 0); }
+    unsigned long operator()(const Class_80142460_Name& n) const { return fn_80193B24((const unsigned char*)n.unk0, strlen(n.unk0), 0); }
 };
 
 struct Struct_80142460_Eq {

@@ -56,8 +56,8 @@ void Class_80089A78::fn_v02(Class_80107BB0_Vec4& out)
     }
     Struct_800FB90C id = fn_8014A850(unk20.operator->());
     Class_80107BB0_Vec4 cells;
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     out = cells;
 }
@@ -111,8 +111,8 @@ void Class_80089A78::fn_80089FFC()
     if (unk28.fn_800FE5E0()) {
         Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unk28.fn_800FE2E8("characters/jack3/fx/fx_bow", &cells, 8, this, 0, -1);
     }
@@ -125,8 +125,8 @@ void Class_80089A78::fn_8008A10C(int kind)
         const char* name = lbl_80262390[kind];
         Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unk34.fn_800FE2E8(name, &cells, 8, this, 0, -1);
     }

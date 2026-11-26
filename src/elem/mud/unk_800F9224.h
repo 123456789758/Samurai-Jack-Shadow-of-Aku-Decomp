@@ -51,7 +51,7 @@ struct Struct_800FB70C {
 
 struct Struct_80132914_Zone {
     Struct_80132914_Zone();  // inline, in elem/mud/cellportalgraph.cpp
-    ~Struct_80132914_Zone() {}  // NON-MATCHING: first draft (out of line in the original, at 800FB40C)
+    ~Struct_80132914_Zone();  // elem/mud/cellportalgraph.cpp
     void fn_800F9224(Class_80133938* addItem);  // the names are from asserts
     void fn_800F945C(Class_80133938* r);
     void fn_800F9558(Class_80139D7C* s);  // takes the shadow out

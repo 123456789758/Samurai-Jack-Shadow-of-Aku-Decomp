@@ -64,6 +64,9 @@ public:
 class Class_80092EF0 {
 public:
     Class_80092EF0();
+    // User-declared (savegamemenu.cpp's static destruction inlines it; an implicit one is over the
+    // size limit of synthesized functions). An inline ~Class_8009301C() {} does the same.
+    ~Class_80092EF0() {}
     int fn_80092F44();  // adds a page
     void fn_80092F5C();  // resets the pages
     Class_8009301C* fn_80092FAC(int i);  // a page

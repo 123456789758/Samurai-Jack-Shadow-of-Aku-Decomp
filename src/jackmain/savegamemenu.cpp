@@ -540,9 +540,9 @@ void Class_800C9990::fn_800C7334(int fromMenu)
         page->fn_800924E4(a);
         page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
     }
-    page->unk0 = fn_800C98F8;
     unk1730 = 19;
     page->unk4 = 2;
+    page->unk0 = fn_800C98F8;
 }
 
 void Class_800C9990::fn_800C8CCC()
@@ -571,7 +571,7 @@ void Class_800C9990::fn_800C8CCC()
 // Whether a button went down this frame
 static inline int fn_800C8E20_inline(Class_80199134* pad, int i)
 {
-    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }

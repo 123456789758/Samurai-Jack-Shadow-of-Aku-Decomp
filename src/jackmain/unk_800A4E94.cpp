@@ -138,7 +138,7 @@ extern Class_801053E8 lbl_803BFEC8;
 extern Class_801053E8 lbl_803BFECC;
 extern Class_801053E8 lbl_803BFED0;
 extern Class_801053E8 lbl_803BFED4;
-void* fn_80143410(Class_80142760* sim, const unsigned short* cell);  // a cell's zone
+void* fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell);  // a cell's zone
 
 
 // The fader (elem/mud)
@@ -184,16 +184,13 @@ struct Struct_800A4FAC {
     Mat unk0;  // the rotation
     Class_800683D4* unk40;  // the character
     float unk44;  // frame time
-    float unk48;  // stick
-    float unk4C;
+    Class_801991F8 unk48;  // stick
     float unk50;  // how far the stick is pushed
     float unk54;  // which way
-    float unk58;  // the other stick
-    float unk5C;
+    Class_801991F8 unk58;  // the other stick
     float unk60;
     float unk64;
-    float unk68;  // the triggers
-    float unk6C;
+    Class_801991F8 unk68;  // the triggers
     char unk70[0x8];
     float unk78;  // the camera's heading
     float unk7C;  // the character's heading
@@ -575,15 +572,15 @@ int Class_800A5794::fn_800A4E94(const Vec& from, const Vec& to, Struct_80149624_
     float r = 0.0f;
     int n = 0;
     int h = fn_80149624(r, r, r, (Class_8017D3F8*)lbl_803C020C->things, unk28, from, to, 0x20, hit);
-    while (h && !(hit->unk3C->unk88 & 0x10)) {
+    do {
+        if (!h || (hit->unk3C->unk88 & 0x10)) {
+            break;
+        }
         Vec p = from + (to - from) * hit->unk18;
         Vec q = to;
         n++;
         h = fn_80149624(r, r, r, (Class_8017D3F8*)lbl_803C020C->things, hit->unk3C, p, q, 0x20, hit);
-        if (15 < n) {
-            break;
-        }
-    }
+    } while (n <= 15);
     return h;
 }
 
@@ -643,10 +640,10 @@ void fn_800A4FAC(Struct_800A4FAC* in)  // turns the character
             target.fn_801960B8_inline3(boss);
         }
         if (in->unk144) {
-            float ay = fabsf(in->unk4C);
+            float ay = fabsf(in->unk48.unk4);
             float fx = 0.0f;
-            if (0.25f < fabsf(in->unk48)) {
-                fx = (fabsf(in->unk48) - 0.25f) / 0.75f;
+            if (0.25f < fabsf(in->unk48.unk0)) {
+                fx = (fabsf(in->unk48.unk0) - 0.25f) / 0.75f;
             }
             float fy = 0.0f;
             if (0.25f < ay) {
@@ -654,7 +651,7 @@ void fn_800A4FAC(Struct_800A4FAC* in)  // turns the character
             }
             float s = 0.0f;
             if (ay != 0.0f) {
-                s = in->unk4C / ay;
+                s = in->unk48.unk4 / ay;
             }
             Class_800683D4* boss = lbl_803BEB9C->unk40.fn_801960B8_inline2();
             if (!boss || 0.125f <= fx + fy) {
@@ -997,7 +994,8 @@ void Class_800A5794::fn_800A6868()
 void Class_800A5794::fn_800A7BC4()
 {
     // NON-MATCHING: first draft
-    for (std::list<Struct_800A6868*>::iterator it = unkBC.begin(); it != unkBC.end(); ++it) {
+    std::list<Struct_800A6868*>::iterator it;
+    for (it = unkBC.begin(); it != unkBC.end(); ++it) {
         delete *it;
     }
     unkBC.clear();
@@ -1039,8 +1037,8 @@ int Class_800A5794::fn_800A7C54(Struct_800A4FAC* in)
             lbl_803BEBE0 = busy;
             unkD4.erase(unkD4.begin(), unkD4.end());
         }
-        float x = in->unk48;
-        float y = in->unk4C;
+        float x = in->unk48.unk0;
+        float y = in->unk48.unk4;
         if (in->unk80_27) {
             unsigned int v = fn_800A7C54_inline(1, x, y);
             lbl_803BEBE0 = 30;
@@ -1054,7 +1052,7 @@ int Class_800A5794::fn_800A7C54(Struct_800A4FAC* in)
         }
         if (in->unk80_30) {
             Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-            if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+            if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
                 pad->unk64[1] = 1;
             }
             int v = fn_800A7C54_inline(4, x, y);
@@ -1110,12 +1108,12 @@ int Class_800A5794::fn_800A7C54(Struct_800A4FAC* in)
 
 int lbl_803BEBE4 = 0;  // frames before the next combo input counts
 
-// Whether something is in the way of a move in a direction (and draws the test)
-static inline int fn_800A84F4_inline(Class_800A5794* self, Struct_800A4FAC* in, const Vec& d)
+// Whether something is in the way of a move in a direction (r: whether the sweep hit)
+static inline int fn_800A84F4_inline(Class_800A5794* self, Struct_800A4FAC* in, const Vec& d, int& r)
 {
     Struct_80149624_Hit h;
     Vec to = d + in->unkAC;
-    int r = self->fn_800BDE64(0.125f, in->unkAC, to, &h, 0x10);
+    r = self->fn_800BDE64(0.125f, in->unkAC, to, &h, 0x10);
     int blocked = 0;
     if (r) {
         Class_800683D4* c = (Class_800683D4*)h.unk3C->fn_8014A2D8();
@@ -1123,13 +1121,18 @@ static inline int fn_800A84F4_inline(Class_800A5794* self, Struct_800A4FAC* in, 
             blocked = 1;
         }
     }
+    return blocked;
+}
+
+// Draws that test
+static inline void fn_800A84F4_inline2(Struct_800A4FAC* in, const Vec& d, int r)
+{
     if (lbl_803BFEB0.fn_80183234_inline()) {
         Vec t = in->unkAC + d;
         fn_8015BC74(in->unkAC, t, r ? lbl_80389174 : lbl_80389184, 1);
         Vec u = in->unkAC + d;
         fn_8015C014(0.125f, u, r ? lbl_80389174 : lbl_80389184);
     }
-    return blocked;
 }
 
 int Class_800A5794::fn_800A84F4(Struct_800A4FAC* in)
@@ -1163,7 +1166,7 @@ int Class_800A5794::fn_800A84F4(Struct_800A4FAC* in)
                 unkCC = 0;
                 int k = in->unk80_27;
                 Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-                if (0.0f < pad->unk18[k] && !(*(pad->unk64 + k))) {
+                if (pad->fn_80199134_inline3(k) && !(*(pad->unk64 + k))) {
                     (*(pad->unk64 + k)) = 1;
                 }
                 c &= ~1;
@@ -1172,7 +1175,7 @@ int Class_800A5794::fn_800A84F4(Struct_800A4FAC* in)
                 unkCC = 2;
                 int k = in->unk80_25;
                 Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-                if (0.0f < pad->unk18[k] && !pad->unk64[k]) {
+                if (pad->fn_80199134_inline3(k) && !pad->unk64[k]) {
                     pad->unk64[k] = 1;
                 }
                 c &= ~2;
@@ -1186,78 +1189,95 @@ int Class_800A5794::fn_800A84F4(Struct_800A4FAC* in)
             if ((c & 0x10) && in->unk80_21) {
                 c &= ~0x10;
             }
-            float x = in->unk48;
-            float y = in->unk4C;
+            Class_801991F8 st(in->unk48);
             if (c & 0x2000) {
-                if (fabsf(y) < fabsf(x) && x < -0.5f) {
+                if (fabsf(st.unk4) < fabsf(st.unk0) && st.unk0 < -0.5f) {
                     c &= ~0x2000;
                 }
             } else if (c & 0x4000) {
-                if (fabsf(y) < fabsf(x) && 0.5f < x) {
+                if (fabsf(st.unk4) < fabsf(st.unk0) && 0.5f < st.unk0) {
                     c &= ~0x4000;
                 }
             } else if (c & 0x8000) {
-                if (fabsf(x) < fabsf(y) && 0.5f < y) {
+                if (fabsf(st.unk0) < fabsf(st.unk4) && 0.5f < st.unk4) {
                     c &= ~0x8000;
                 }
-            } else if ((c & 0x10000) && fabsf(x) < fabsf(y) && y < -0.5f) {
+            } else if ((c & 0x10000) && fabsf(st.unk0) < fabsf(st.unk4) && st.unk4 < -0.5f) {
                 c &= ~0x10000;
             }
             if (lbl_803BFEB0.fn_80183234_inline()) {
                 fn_8015C014(1.5f, in->unkAC, lbl_803891C4);
             }
             if (c & 0x20) {
-                if (fn_800A84F4_inline(this, in, in->unkE0.fn_8018EF1C() * 1.5f)) {
+                int r;
+                Vec d = in->unkE0.fn_8018EF1C() * 1.5f;
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x20;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x40) {
-                if (fn_800A84F4_inline(this, in, -in->unkE0.fn_8018EF1C() * 1.5f)) {
+                int r;
+                Vec d = -in->unkE0.fn_8018EF1C() * 1.5f;
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x40;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x100) {
+                int r;
                 Vec d = in->unkE0.fn_8018EECC() * 1.5f;
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x100;
                     unk128 = fn_800A4E94_inline(fn_800FCC50(d) + 1.5707964f, -3.1415927f, 3.1415927f);
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x80) {
+                int r;
                 Vec d = -in->unkE0.fn_8018EECC() * 1.5f;
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x80;
                     unk128 = fn_800A4E94_inline(fn_800FCC50(d) - 1.5707964f, -3.1415927f, 3.1415927f);
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             // The diagonals clear the right-hand bit (0x100), not their own
             if (c & 0x200) {
+                int r;
                 Vec d = in->unkE0.fn_8018EF1C() + -in->unkE0.fn_8018EECC();
                 fn_vecops_inline2(d, 1.5f);
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x100;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x800) {
+                int r;
                 Vec d = in->unkE0.fn_8018EF1C() + in->unkE0.fn_8018EECC();
                 fn_vecops_inline2(d, 1.5f);
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x100;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x400) {
+                int r;
                 Vec d = -in->unkE0.fn_8018EF1C() + -in->unkE0.fn_8018EECC();
                 fn_vecops_inline2(d, 1.5f);
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x100;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c & 0x1000) {
+                int r;
                 Vec d = -in->unkE0.fn_8018EF1C() + in->unkE0.fn_8018EECC();
                 fn_vecops_inline2(d, 1.5f);
-                if (fn_800A84F4_inline(this, in, d)) {
+                if (fn_800A84F4_inline(this, in, d, r)) {
                     c &= ~0x100;
                 }
+                fn_800A84F4_inline2(in, d, r);
             }
             if (c == 0) {
                 Struct_800A6868* best = fn_800A6788(std::string(l.unk14[0].c_str()));
@@ -1332,7 +1352,7 @@ static inline unsigned long& fn_800A9DB8_inline3(Struct_800A4FAC* in)
 // A button press that is used up (it doesn't count again until it is let go)
 static inline int fn_800A9DB8_inline(Class_80199134* pad, int i)
 {
-    if (pad->unk18[i] <= 0.0f || pad->unk64[i]) {
+    if (!pad->fn_80199134_inline3(i) || pad->unk64[i]) {
         return 0;
     }
     pad->unk64[i] = 1;
@@ -1340,15 +1360,13 @@ static inline int fn_800A9DB8_inline(Class_80199134* pad, int i)
 }
 
 // A stick's position, unless it is still held from before
-static inline void fn_800A9DB8_inline2(int& held, const Class_801991F8& s, float& x, float& y)
+static inline void fn_800A9DB8_inline2(int& held, const Class_801991F8& s, Class_801991F8& out)
 {
     if (held && fn_80194800_inline6(s.unk0 * s.unk0 + s.unk4 * s.unk4) > 0.1f) {
-        x = 0.0f;
-        y = 0.0f;
+        out.fn_80199134_inline2(0.0f, 0.0f);
     } else {
         held = 0;
-        x = s.unk0;
-        y = s.unk4;
+        out = s;
     }
 }
 
@@ -1378,10 +1396,8 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         in->unk88_29 = 0;
         fn_800A9DB8_inline3(in) &= 0x18007FF;
         in->unk8C = 0;
-        in->unk48 = 0.0f;
-        in->unk4C = 0.0f;
-        in->unk58 = 0.0f;
-        in->unk5C = 0.0f;
+        in->unk48.fn_80199134_inline2(0.0f, 0.0f);
+        in->unk58.fn_80199134_inline2(0.0f, 0.0f);
         in->unk12C = 0;
         lbl_803BFEB8.fn_80105550(0.0f);
         lbl_803BFEBC.fn_80105550(0.0f);
@@ -1393,8 +1409,7 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         lbl_803BFED4.fn_80105550(0.0f);
         if (rand() % 10 == 0) {
             if (rand() % 4 == 0) {
-                in->unk48 = 1.0f;
-                in->unk4C = 1.0f;
+                in->unk48.fn_80199134_inline2(1.0f, 1.0f);
             } else {
                 fn_800A9DB8_inline3(in) |= 0x18000;
             }
@@ -1405,10 +1420,8 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         in->unk88_29 = 0;
         in->unk8C = 0;
         fn_800A9DB8_inline3(in) &= 0x1801FFF;
-        in->unk48 = 0.0f;
-        in->unk4C = 0.0f;
-        in->unk58 = 0.0f;
-        in->unk5C = 0.0f;
+        in->unk48.fn_80199134_inline2(0.0f, 0.0f);
+        in->unk58.fn_80199134_inline2(0.0f, 0.0f);
         in->unk130 = 0;
         in->unk12C = 0;
         fn_800A9DB8_inline3(in) &= ~0x1800;
@@ -1423,7 +1436,7 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
     } else {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
         in->unk80_24 = 0.0f < pad->unk18[0];
-        in->unk80_23 = 0.0f < pad->unk18[0] ? !pad->unk64[0] : 0;
+        in->unk80_23 = pad->fn_80199134_inline3(0) ? !pad->unk64[0] : 0;
         in->unk80_14 = 0.0f < pad->unk18[4];
         in->unk80_13 = 0.0f < pad->unk18[4] ? !pad->unk64[4] : 0;
         in->unk80_31 = 0.0f < pad->unk18[1];
@@ -1433,11 +1446,11 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         in->unk80_26 = 0.0f < pad->unk18[2];
         in->unk80_25 = fn_800A9DB8_inline(pad, 2);
         in->unk80_22 = 0.0f < pad->unk18[5];
-        in->unk80_21 = 0.0f < pad->unk18[5] ? !pad->unk64[5] : 0;
+        in->unk80_21 = pad->fn_80199134_inline3(5) ? !pad->unk64[5] : 0;
         in->unk80_16 = 0.0f < pad->unk18[3];
-        in->unk80_15 = 0.0f < pad->unk18[3] ? !pad->unk64[3] : 0;
+        in->unk80_15 = pad->fn_80199134_inline3(3) ? !pad->unk64[3] : 0;
         in->unk80_18 = 0.0f < pad->unk18[6];
-        in->unk80_17 = 0.0f < pad->unk18[6] ? !pad->unk64[6] : 0;
+        in->unk80_17 = pad->fn_80199134_inline3(6) ? !pad->unk64[6] : 0;
         in->unk80_12 = pad->unk0[2].unk4 < -0.5f;
         if (lbl_803BFC88.fn_80183234_inline() && lbl_803C020C->fader->fn_v02()->unkC != 0.0f) {
             in->unk80_18 = 0;
@@ -1446,11 +1459,10 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         in->unk80_29 = 0;
         in->unk88_29 = unkC4 != 0;
         in->unk8C = unkC4 && unkC4->unk4C ? 1 : 0;
-        fn_800A9DB8_inline2(lbl_803BEBC8, pad->unk0[0], in->unk48, in->unk4C);
-        fn_800A9DB8_inline2(lbl_803BEBCC, pad->unk0[1], in->unk58, in->unk5C);
+        fn_800A9DB8_inline2(lbl_803BEBC8, pad->unk0[0], in->unk48);
+        fn_800A9DB8_inline2(lbl_803BEBCC, pad->unk0[1], in->unk58);
         float sens = lbl_803BEB88;
-        in->unk68 = pad->unk0[2].unk0;
-        in->unk6C = pad->unk0[2].unk4;
+        in->unk68 = pad->unk0[2];
         in->unk144 = unk1A0;
         if (!lbl_803BEBC0) {
             if (pad->unk0[2].unk0 > sens) {
@@ -1480,23 +1492,23 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
         lbl_803BFEC4.fn_80105550(in->unk80_22);
         lbl_803BFEC8.fn_80105550(in->unk80_20);
         lbl_803BFECC.fn_80105550(in->unk80_18);
-        lbl_803BFED0.fn_80105550(in->unk48);
-        lbl_803BFED4.fn_80105550(in->unk4C);
+        lbl_803BFED0.fn_80105550(in->unk48.unk0);
+        lbl_803BFED4.fn_80105550(in->unk48.unk4);
         in->unk12C = unk12C == 1 || (unk12C == 19 && unk28->unk18C == 0xDB) ? 1 : 0;
     }
     Class_80149CAC* cam = (Class_80149CAC*)lbl_803C020C->cameraStack->fn_800F681C();
     in->unk78 = fn_800FCC7C(cam->fn_8014A354());
-    in->unk50 = fn_80194800_inline6(in->unk48 * in->unk48 + in->unk4C * in->unk4C);
-    in->unk54 = fn_800FCC24(*(const Vec*)&in->unk48) + in->unk78;
-    in->unk60 = fn_80194800_inline6(in->unk58 * in->unk58 + in->unk5C * in->unk5C);
-    in->unk64 = fn_800FCC24(*(const Vec*)&in->unk58) + in->unk78;
+    in->unk50 = fn_80194800_inline6(in->unk48.unk0 * in->unk48.unk0 + in->unk48.unk4 * in->unk48.unk4);
+    in->unk54 = fn_800FCC24(*(const Vec*)&in->unk48.unk0) + in->unk78;
+    in->unk60 = fn_80194800_inline6(in->unk58.unk0 * in->unk58.unk0 + in->unk58.unk4 * in->unk58.unk4);
+    in->unk64 = fn_800FCC24(*(const Vec*)&in->unk58.unk0) + in->unk78;
     in->unk98 = c->unk134;
     in->unk9C = unk128;
     in->unkF0 = c->fn_8014A354();
     Class_80149CAC* on = unk2C.fn_801960B8_inline2();
     if (on && (on->unk88 & 0x20000000)) {
         Quat r = on->fn_8014A354();
-        Quat d = r * unk1C0.fn_8018D71C_inline2();
+        Quat d = unk1C0.fn_8018D71C_inline2() * r;
         float l = d.fn_8018D71C_inline();
         float k = fn_80194800_inline(l);
         if (d.unkC < 0.0f) {
@@ -1540,7 +1552,7 @@ void Class_800A5794::fn_800A9DB8(Struct_800A4FAC* in)
     }
     if (lbl_803BEBB4) {
         lbl_803BEBB4--;
-        if (rumble < lbl_803BEB5C) {
+        if (lbl_803BEB5C > rumble) {
             rumble = lbl_803BEB5C;
         }
     }
@@ -1571,7 +1583,8 @@ int Class_800A5794::fn_800AAC28()
         p = hit.unk0;
     }
     Vec up = p + Vec(0.0f, 0.0f, lbl_803BEB0C);
-    unsigned short cell = r->unk1C;
+    Struct_800FB90C cell;
+    cell.unk0 = r->unk1C;
     c->fn_8006B0C8(up, 0, p, r->unkC, (Struct_80132914_Zone*)fn_80143410(lbl_803C020C, &cell));
     lbl_803C020C->unkDC->unk8 = 0;
     lbl_803C020C->unkDC->unkC = (int)r;
@@ -1804,7 +1817,7 @@ int Class_800A5794::fn_800BE11C(Struct_800A4FAC* in)  // B was pressed
         return 0;
     }
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+    if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
         pad->unk64[1] = 1;
     }
     return 1;
@@ -1819,7 +1832,7 @@ int Class_800A5794::fn_800BE190(Struct_800A4FAC* in)  // a slash
         }
     } else if (!lbl_803BEBF8) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        if (0.0f < pad->unk18[0] && !pad->unk64[0]) {
+        if (pad->fn_80199134_inline3(0) && !pad->unk64[0]) {
             pad->unk64[0] = 1;
         }
     }
@@ -1940,8 +1953,8 @@ void Class_800A5794::fn_800AB7D4(const Vec& at)  // the sparks of a hit
     }
     Struct_800FB90C id = fn_8014A850(unk28);
     Class_80107BB0_Vec4 cells;
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     fx.fn_800FE2E8(name, &cells, 1, 0, &m, -1);
 }
@@ -1953,7 +1966,7 @@ void Class_800A5794::fn_800AB9AC()  // the sword swing's sound
     if (unk12C != 1) {
         return;
     }
-    if (pad->unk18[0] <= 0.0f && pad->unk18[2] <= 0.0f) {
+    if (!pad->fn_80199134_inline3(0) && !pad->fn_80199134_inline3(2)) {
         return;
     }
     fn_800BE018();
@@ -2005,7 +2018,7 @@ void Class_800A5794::fn_800ABAD4(Struct_800A4FAC* in)  // on the ground
     if (fn_80149624(0.0f, lbl_803BEB08, unk1F0, (Class_8017D3F8*)lbl_803C020C->things, unk28, top, bottom, 0x10,
                      &g)) {
         float inv = 1.0f / in->unk44;
-        foot = top + (bottom - top) * g.unk18;
+        foot = ((bottom - top) * g.unk18) + top;
         Class_8006BB78::unk0 = (bottom - in->unkA0) * inv;
         float z = Class_8006BB78::unk0.unk8;
         if (in->unkC4.unk8 < z) {
@@ -2015,8 +2028,8 @@ void Class_800A5794::fn_800ABAD4(Struct_800A4FAC* in)  // on the ground
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (z > m.unk84[0].unk40.unk8) {
-                z = m.unk84[0].unk40.unk8;
+            if (z > m.unk84.unk40.unk8) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -2039,7 +2052,7 @@ void Class_800A5794::fn_800ABAD4(Struct_800A4FAC* in)  // on the ground
     if (!(a == 0x7B || a == 0x49 || a == 0x2C || a == 0x2D || a == 0x2E || a == 0xDC || a == 0xEA || a == 0xEB) || busy) {
         int n = -1;
         int mode = 2;
-        if (0.5f > in->unk50 && params->unk110 / 10.0f > speed) {
+        if (0.5f > in->unk50 && speed < (params->unk110 / 10.0f)) {
             if (a != 0x2C || busy) {
             n = fn_800AB654();
             if (n == 1 || n == 9 || n == 10) {
@@ -2163,8 +2176,8 @@ void Class_800A5794::fn_800ABAD4(Struct_800A4FAC* in)  // on the ground
     }
     in->unk40->fn_8006B21C(0.0f, foot, 0, below, in->unkE0);
     Struct_80149624_Hit* under = &g;
-    if (m.unk84[0].unk3C && (!g.unk3C || g.unkC.unk8 < m.unk84[0].unkC.unk8)) {
-        under = &m.unk84[0];
+    if (m.unk84.unk3C && (!g.unk3C || g.unkC.unk8 < m.unk84.unkC.unk8)) {
+        under = &m.unk84;
     }
     fn_800AAFA4(in, &m, under);
     if (m.unk3C) {
@@ -2190,7 +2203,7 @@ int Class_800A5794::fn_800AC850(Struct_800A4FAC* in)  // jumps
         return 0;
     }
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+    if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
         pad->unk64[1] = 1;
     }
     float up = fn_80194800_inline6((lbl_803BEB2C + lbl_803BEB2C) * 50.0f);
@@ -2259,13 +2272,13 @@ int Class_800A5794::fn_800ACC48(Struct_800A4FAC* in)  // the bow
     }
     if (in->unk80_27 && !lbl_803BEC04) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        if (0.0f < pad->unk18[0] && !pad->unk64[0]) {
+        if (pad->fn_80199134_inline3(0) && !pad->unk64[0]) {
             pad->unk64[0] = 1;
         }
         lbl_803BEC04 = 1;
     } else if (in->unk80_25 && !lbl_803BEC04) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        if (0.0f < pad->unk18[2] && !pad->unk64[2]) {
+        if (pad->fn_80199134_inline3(2) && !pad->unk64[2]) {
             pad->unk64[2] = 1;
         }
         lbl_803BEC04 = 1;
@@ -2308,18 +2321,33 @@ int Class_800A5794::fn_800ACC48(Struct_800A4FAC* in)  // the bow
 int Class_800A5794::fn_800ACEB0(Struct_800A4FAC* in)  // guards
 {
     // NON-MATCHING: first draft
-    if (!unk28->fn_8006B860()) {
-        if (!in->unk80_21 && (!in->unk80_22 || unk130 != 7)) {
-            if (unk12C == 12) {
-                unk28->fn_8006B858(0);
-                lbl_803BEBBC = 0.0f;
-                unkD4.clear();
-                unk12C = 0;
+    if (unk28->fn_8006B860()) {
+        if (0.25f < in->unk60) {
+            unk9C = 0;
+        }
+        unk128 = in->unkDC;
+        fn_800BA4CC(in, 0);
+        unk9C++;
+        if (fn_800063C4()) {
+            fn_80006428(fn_80005A98(0x52, 1), 2);
+            unk28->unk138->unk54 = in->unk44 * 5.0f;
+        }
+        if (!in->unk80_22 || (!lbl_803BFE9C.fn_80183234_inline() && unk9C > lbl_803BEC08)) {
+            if (unk28->unk18C == 0x56 && !fn_800063C4()) {
+                return 1;
             }
+            unk28->fn_8006B858(0);
+            lbl_803BEBBC = 0.0f;
+            unkD4.clear();
+            unk12C = 0;
             return 0;
         }
+        return 1;
+    }
+    if (in->unk80_21 || (in->unk80_22 && unk130 == 7)) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        if (0.0f < pad->unk18[5] && !pad->unk64[5]) {
+        int down = pad->unk18[5] > 0.0f;
+        if (down && !pad->unk64[5]) {
             pad->unk64[5] = 1;
         }
         lbl_803BEB90->unk54 = g_pMissionTracker->unk8C;
@@ -2339,27 +2367,13 @@ int Class_800A5794::fn_800ACEB0(Struct_800A4FAC* in)  // guards
         unk9C = 0;
         return 1;
     }
-    if (0.25f < in->unk60) {
-        unk9C = 0;
-    }
-    unk128 = in->unkDC;
-    fn_800BA4CC(in, 0);
-    unk9C++;
-    if (fn_800063C4()) {
-        fn_80006428(fn_80005A98(0x52, 1), 2);
-        unk28->unk138->unk54 = in->unk44 * 5.0f;
-    }
-    if (!in->unk80_22 || (!lbl_803BFE9C.fn_80183234_inline() && lbl_803BEC08 < unk9C)) {
-        if (unk28->unk18C == 0x56 && !fn_800063C4()) {
-            return 1;
-        }
+    if (unk12C == 12) {
         unk28->fn_8006B858(0);
         lbl_803BEBBC = 0.0f;
         unkD4.clear();
         unk12C = 0;
-        return 0;
     }
-    return 1;
+    return 0;
 }
 
 Struct_800AD160 Class_800A5794::fn_800AD160(const char* bone)  // a bone's sphere
@@ -2469,8 +2483,8 @@ void Class_800A5794::fn_800AD574(const Vec& at)  // a monster hit's effect (disa
     fn_801952B0(t, at);
     Struct_800FB90C id = fn_8014A850(unk28);
     Class_80107BB0_Vec4 cells;
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     Mat m = r * t;
     fx.fn_800FE22C("characters/jack3/fx/fx_monster_hit", &cells, 1, 0, &m, fn_80084FC4(), 9);
@@ -2494,12 +2508,14 @@ void Class_800A5794::fn_800AD580(const Vec& at)  // a sword hit's effect
     fn_801948A8(spin, axis, fn_8019412C(-360.0f, 360.0f));
     r = r * spin;
     Mat m = r * s * t;
-    Class_80107BB0_Vec4 cells;
-    Struct_800FB90C id = fn_8014A850(unk28);
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    {
+        Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(unk28);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
+        }
+        fx.fn_800FE22C("characters/jack3/fx/fx_sword_hit", &cells, 1, 0, &m, fn_80084FC4(), 9);
     }
-    fx.fn_800FE22C("characters/jack3/fx/fx_sword_hit", &cells, 1, 0, &m, fn_80084FC4(), 9);
     fn_800AB7D4(at);
 }
 
@@ -2520,12 +2536,14 @@ void Class_800A5794::fn_800ADA30(const Vec& at)  // a sword miss's effect
     fn_801948A8(spin, axis, fn_8019412C(-360.0f, 360.0f));
     r = r * spin;
     Mat m = r * s * t;
-    Class_80107BB0_Vec4 cells;
-    Struct_800FB90C id = fn_8014A850(unk28);
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    {
+        Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id = fn_8014A850(unk28);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
+        }
+        fx.fn_800FE22C("characters/jack3/fx/fx_sword_miss", &cells, 1, 0, &m, fn_80084FC4(), 9);
     }
-    fx.fn_800FE22C("characters/jack3/fx/fx_sword_miss", &cells, 1, 0, &m, fn_80084FC4(), 9);
     fn_800AB7D4(at);
 }
 
@@ -2584,7 +2602,7 @@ int Class_800A5794::fn_800ADEE0(Struct_800A4FAC* in)  // kicks and punches
     Struct_800AD160 lHand;
     Struct_800AD160 rHand;
     if (unk28->unk138 && unkC4) {
-        rToe = fn_800AD160((*(lbl_8026D9B4 + 1)));
+        rToe = fn_800AD160((lbl_8026D9B4[1]));
         lToe = fn_800AD160(lbl_8026D9B4[0]);
         rHand = fn_800AD160(lbl_8026D9B4[3]);
         lHand = fn_800AD160(lbl_8026D9B4[2]);
@@ -2770,11 +2788,11 @@ void Class_800A5794::fn_800AF8D8(Struct_800A4FAC* in)  // attacking
     Vec d = v.fn_80194800_inline3();
     // No moving off a ledge while attacking
     Struct_80149624_Hit h;
-    Vec from = in->unkA0 + d;
+    Vec from = d + in->unkA0;
     Vec down(0.0f, 0.0f, -1.0f);
     Vec to = from + (down + down);
     if (fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk28, from, to, 0x10, &h) != 1) {
-        move = move * 0.0f;
+        move *= 0.0f;
     }
     Struct_80099B2C m;
     fn_800AAE34(50.0f, &m, in, move, 0);
@@ -2796,8 +2814,8 @@ void Class_800A5794::fn_800AF8D8(Struct_800A4FAC* in)  // attacking
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (m.unk84[0].unk40.unk8 < z) {
-                z = m.unk84[0].unk40.unk8;
+            if (m.unk84.unk40.unk8 < z) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -2956,17 +2974,28 @@ void Class_800A5794::fn_800B0098(Struct_800A4FAC* in)  // on a ladder
     if (unk98 == 4) {
         if (in->unk80_30) {
             Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-            if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+            if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
                 pad->unk64[1] = 1;
             }
             unk98 = 7;
         }
         if (unk98 == 4) {
-            float y = in->unk4C;
+            float y = in->unk48.unk4;
             int mode = 4;
             int anim;
-            if (fabsf(y) > fabsf(in->unk48)) {
-                if (!(0.0f < y)) {
+            if (fabsf(y) > fabsf(in->unk48.unk0)) {
+                if (0.0f < y) {
+                unk98 = 5;
+                anim = 0xB3;
+                if (!unk118) {
+                    unk118 = unk110;
+                }
+                fn_800B0098_inline(this, unk118, 1.0f, unk114);
+                if (!unk114) {
+                    anim = 0xB5;
+                    unk98 = 6;
+                }
+            } else {
                     if (y < 0.0f) {
                 unk98 = 5;
                 anim = 0xB7;
@@ -2979,18 +3008,7 @@ void Class_800A5794::fn_800B0098(Struct_800A4FAC* in)  // on a ladder
                     unk98 = 6;
                 }
             }
-                } else {
-                unk98 = 5;
-                anim = 0xB3;
-                if (!unk118) {
-                    unk118 = unk110;
                 }
-                fn_800B0098_inline(this, unk118, 1.0f, unk114);
-                if (!unk114) {
-                    anim = 0xB5;
-                    unk98 = 6;
-                }
-            }
             } else {
                 mode = 2;
                 anim = 0xB6;
@@ -3025,7 +3043,7 @@ void Class_800A5794::fn_800B0098(Struct_800A4FAC* in)  // on a ladder
         if (a != 0xBA) {
             fn_80006428(0xBA, 2);
         }
-        if (0.5f < in->unk48) {
+        if (0.5f < in->unk48.unk0) {
             unk98 = 8;
         }
         if (1.0f <= lbl_803BEC0C) {
@@ -3061,7 +3079,7 @@ int Class_800A5794::fn_800B10C4(Struct_800A4FAC* in)  // starts a roll
     int r = 0;
     if (in->unk88_31) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        if (0.0f < pad->unk18[8] && !pad->unk64[8]) {
+        if (pad->fn_80199134_inline3(8) && !pad->unk64[8]) {
             pad->unk64[8] = 1;
         }
         unk12C = 11;
@@ -3100,8 +3118,8 @@ void Class_800A5794::fn_800B12D4(Struct_800A4FAC* in)  // rolling
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (m.unk84[0].unk40.unk8 < z) {
-                z = m.unk84[0].unk40.unk8;
+            if (m.unk84.unk40.unk8 < z) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -3109,10 +3127,10 @@ void Class_800A5794::fn_800B12D4(Struct_800A4FAC* in)  // rolling
     Vec at = bottom;
     Vec below = at - Vec(0.0f, 0.0f, unk1F0);
     in->unk40->fn_8006B21C(0.0f, at, 0, below, unk17C);
-    if (!m.unk3C) {
-        fn_800B32D4(in, &g);
-    } else {
+    if (m.unk3C) {
         fn_800BE458(in, &m);
+    } else {
+        fn_800B32D4(in, &g);
     }
     if (0.7f < unk28->unk138->fn_800F4FBC()) {
         unk12C = 0;
@@ -3133,7 +3151,7 @@ void Class_800A5794::fn_800B1620(Struct_800A4FAC* in)  // knocked back
     Vec d = v.fn_80194800_inline3();
     // No moving off a ledge
     Struct_80149624_Hit h;
-    Vec from = in->unkA0 + d;
+    Vec from = d + in->unkA0;
     Vec down(0.0f, 0.0f, -1.0f);
     Vec to = from + (down + down);
     if (fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk28, from, to, 0x10, &h) != 1) {
@@ -3159,8 +3177,8 @@ void Class_800A5794::fn_800B1620(Struct_800A4FAC* in)  // knocked back
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (m.unk84[0].unk40.unk8 < z) {
-                z = m.unk84[0].unk40.unk8;
+            if (m.unk84.unk40.unk8 < z) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -3206,22 +3224,21 @@ void Class_800A5794::fn_800B1BE4(Struct_800A4FAC* in)  // in the air
     float wx = in->unk108.unk0 * s;
     float wy = in->unk108.unk4 * s;
     float g = 50.0f - vel.unk8 * 0.025f;
+    Vec want(wx, wy, vel.unk8);
     Vec v;
-    if (!(in->unk114.unk0 & 8)) {
-        float k = powf(0.05f, in->unk44);
-        Vec want(wx, wy, vel.unk8);
-        v = want + (vel - want) * k;
-    } else {
+    if (in->unk114.unk0 & 8) {
         // An updraft
-        Vec t = (Vec(wx, wy, vel.unk8) * 0.1f) + in->unk114.unk4;
-        float tz = vel.unk8;
-        lifted = in->unk114.unk4.unk8 != 0.0f;
-        if (lifted) {
+        want = want * 0.1f + in->unk114.unk4;
+        if (in->unk114.unk4.unk8 != 0.0f) {
             g = 0.0f;
-            tz = t.unk8;
+            lifted = true;
+        } else {
+            want.unk8 = vel.unk8;
         }
         float k = powf(0.3f, in->unk44);
-        Vec want(t.unk0, t.unk4, tz);
+        v = want + (vel - want) * k;
+    } else {
+        float k = powf(0.05f, in->unk44);
         v = want + (vel - want) * k;
     }
     if (in->unk80_29) {
@@ -3231,7 +3248,7 @@ void Class_800A5794::fn_800B1BE4(Struct_800A4FAC* in)  // in the air
         }
         if (in->unk80_30) {
             Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-            if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+            if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
                 pad->unk64[1] = 1;
             }
             v.unk0 = in->unk108.unk0 * s * 0.5f + v.unk0;
@@ -3270,8 +3287,8 @@ void Class_800A5794::fn_800B1BE4(Struct_800A4FAC* in)  // in the air
             fn_800AF188(in);
         } else if (a == 0xDB || a == 0xBE || a == 0x48) {
         } else if (a == 0x47) {
-            Class_8006BB78::unk0.unk4 = 0.0f;
             Class_8006BB78::unk0.unk0 = 0.0f;
+            Class_8006BB78::unk0.unk4 = 0.0f;
             m.unk64 = Class_8006BB78::unk0;
             if (fn_800063C4()) {
                 fn_80006428(0x48, 3);
@@ -3338,7 +3355,7 @@ void Class_800A5794::fn_800B1BE4(Struct_800A4FAC* in)  // in the air
     } else {
         unk28->fn_8006B21C(0.0f, m.unk58, 0, below, rot);
     }
-    fn_800AAFA4(in, &m, &m.unk84[0]);
+    fn_800AAFA4(in, &m, &m.unk84);
     fn_800BE458(in, &m);
 }
 
@@ -3355,11 +3372,11 @@ void Class_800A5794::fn_800B2654(Struct_800A4FAC* in)  // sliding down a slope
     Vec up(0.0f, 0.0f, 1.0f);
     int anim;
     float speed = 1.0f;
-    if (in->unk50 == 0.0f) {
-        anim = 1;
-    } else {
+    if (in->unk50 != 0.0f) {
         anim = 0x28;
         speed = fn_8000647C(in->unk104 * unk28->unk134->unk118, 0x28);
+    } else {
+        anim = 1;
     }
     Quat rot = in->unkE0;
     if (in->unk80_31 && in->unk80_29) {
@@ -3372,7 +3389,7 @@ void Class_800A5794::fn_800B2654(Struct_800A4FAC* in)  // sliding down a slope
     fn_8000644C(speed);
     Vec below = m.unk58 - Vec(0.0f, 0.0f, lbl_803BEB0C);
     unk28->fn_8006B21C(0.0f, Vec(m.unk58), 0, below, rot);
-    fn_800AAFA4(in, &m, &m.unk84[0]);
+    fn_800AAFA4(in, &m, &m.unk84);
     fn_800BE458(in, &m);
 }
 
@@ -3394,17 +3411,17 @@ void Class_800A5794::fn_800BE394()  // forgets what it stands on
 {
     // NON-MATCHING: first draft
     unk5C = Struct_80149624_Mat();
-    unk2C.fn_801960B8_inline4();
+    unk2C = 0;
 }
 
 void Class_800A5794::fn_800BE458(Struct_800A4FAC* in, Struct_80099B2C* m)  // what it stands on after a move
 {
     // NON-MATCHING: first draft
-    Class_80149CAC* o = m->unk84[1].unk3C;
-    if (o && o != m->unk84[0].unk3C) {
-        fn_80006350(o, m->unk84[1].unk0, (int)&m->unk84[1].unk20);
+    Class_80149CAC* o = m->unkD0.unk3C;
+    if (o && o != m->unk84.unk3C) {
+        fn_80006350(o, m->unkD0.unk0, (int)&m->unkD0.unk20);
     }
-    fn_800B32D4(in, &m->unk84[0]);
+    fn_800B32D4(in, &m->unk84);
 }
 
 
@@ -3447,7 +3464,7 @@ void Class_800A5794::fn_800B2924(Struct_800A4FAC* in, Struct_80099B2C* m)  // la
         }
         fn_800BE6BC("characters/jack3/sounds/damage_01", 0);
     }
-    Class_8006BB78::unk0 = m->unk84[0].unk40;
+    Class_8006BB78::unk0 = m->unk84.unk40;
     in->unk40->fn_8006B21C(0.0f, m->unk58, 0, below, in->unkE0);
     int a = unk28->unk18C;
     if (a == 0x4B || a == 0x4C) {
@@ -3488,8 +3505,8 @@ void Class_800A5794::fn_800B2924(Struct_800A4FAC* in, Struct_80099B2C* m)  // la
                 Class_800FE1A0 e;
                 Class_80107BB0_Vec4 cells;
                 Struct_800FB90C id = fn_8014A850(unk28);
-                if (id.unk0 != 0xFFFF) {
-                    new (cells.unk8++) unsigned short(id.unk0);
+                if (id.fn_800FB868_inline()) {
+                    cells.fn_80107BB0_inline2(id);
                 }
                 e.fn_800FE2E8(fx, &cells, 0, 0, &mt, -1);
             }
@@ -3554,11 +3571,11 @@ void Class_800A5794::fn_800B32D4(Struct_800A4FAC* in, Struct_80149624_Hit* g)  /
     // NON-MATCHING: first draft
     if (!g->unk3C) {
         unk5C = Struct_80149624_Mat();
-        unk2C.fn_801960B8_inline4();
+        unk2C = 0;
         return;
     }
     fn_80006350(g->unk3C, g->unk0, (int)&g->unk20);
-    unk2C.fn_801960B8_inline3(g->unk3C);
+    unk2C = g->unk3C;
     unk40 = g->unk0;
     unk34 = unk2C.fn_801960B8_inline2()->fn_8014A8BC(g->unk0);
     unk1C0 = unk2C.fn_801960B8_inline2()->fn_8014A354();
@@ -3570,8 +3587,8 @@ void Class_800A5794::fn_800B3538()  // how long the pad has been left alone
     // NON-MATCHING: first draft
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     float t = 0.0f;
-    if (pad->unk18[1] <= 0.0f && pad->unk18[5] <= 0.0f && pad->unk18[0] <= 0.0f && pad->unk18[2] <= 0.0f &&
-        pad->unk18[8] <= 0.0f && pad->unk18[6] <= 0.0f && pad->unk18[6] <= 0.0f) {
+    if (!pad->fn_80199134_inline3(1) && !pad->fn_80199134_inline3(5) && !pad->fn_80199134_inline3(0) && !pad->fn_80199134_inline3(2) &&
+        !pad->fn_80199134_inline3(8) && !pad->fn_80199134_inline3(6) && !pad->fn_80199134_inline3(6)) {
         if (fn_80194800_inline6(pad->unk0[0].unk0 * pad->unk0[0].unk0 + pad->unk0[0].unk4 * pad->unk0[0].unk4) ==
             0.0f) {
             t = Class_80191558::unk8->unk18 + unk11C;
@@ -3673,7 +3690,7 @@ void Class_800A5794::fn_801916B8()  // update
         // Shows the sword and the limbs
         Vec tip = fn_800AD160("m_swordtip").unk0;
         Vec hilt = fn_800AD160("m_gun").unk0;
-        Struct_800AD160 rToe = fn_800AD160((*(lbl_8026D9B4 + 1)));
+        Struct_800AD160 rToe = fn_800AD160((lbl_8026D9B4[1]));
         Struct_800AD160 lToe = fn_800AD160(lbl_8026D9B4[0]);
         Struct_800AD160 rHand = fn_800AD160(lbl_8026D9B4[3]);
         Struct_800AD160 lHand = fn_800AD160(lbl_8026D9B4[2]);
@@ -3706,8 +3723,7 @@ void Class_800A5794::fn_800B3B84()  // touches what it stands in
     Vec p = unk28->unk7C;
     Struct_80149624_Hit h;
     if (fn_80149624(0.0f, 1.5f, 1.5f, (Class_8017D3F8*)lbl_803C020C->things, unk28, p, p, 0x80, &h)) {
-        Struct_80004D5C_Msg m(unk28, p, &h.unk20);
-        h.unk3C->fn_8014A464(&m);
+        h.unk3C->fn_8014A464(&Struct_80004D5C_Msg(unk28, p, &h.unk20));
     }
 }
 
@@ -3715,8 +3731,7 @@ void Class_800A5794::fn_800B3C94(Struct_800A4FAC* in)  // carried
 {
     // NON-MATCHING: first draft
     Struct_80099B2C m;
-    Vec zero(0.0f, 0.0f, 0.0f);
-    fn_800AAE34(50.0f, &m, in, zero, 0);
+    fn_800AAE34(50.0f, &m, in, Vec(0.0f, 0.0f, 0.0f), 0);
     Class_8006BB78::unk0 = m.unk64;
     in->unk40->fn_8006B390(m.unk58 - m.unk10);
     fn_800BE458(in, &m);
@@ -3800,14 +3815,20 @@ static inline void fn_800B40AC_inline2(Class_800A5794* self, Class_800FE1A0& fx,
 {
     const Struct_800FB90C id = fn_8014A850(self->unk28);
     Class_80107BB0_Vec4 cells;
-    if (id.unk0 != 0xFFFF) {
-        new (cells.unk8++) unsigned short(id.unk0);
+    if (id.fn_800FB868_inline()) {
+        cells.fn_80107BB0_inline2(id);
     }
     Class_800FDA70* parent = 0;
     if (self->unk28) {
         parent = self->unk28;
     }
     fx.fn_800FE2E8(name, &cells, 0, parent, m, -1);
+}
+
+// A colour scaled
+static inline Vec4 fn_800B40AC_inline3(const Vec4& c, float k)
+{
+    return Vec4(c.unk0 * k, c.unk4 * k, c.unk8 * k, c.unkC * k);
 }
 
 void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
@@ -3819,17 +3840,8 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
         void* body;
         if (lbl_803BEBC4 && (body = fn_800BF22C("characters/madjack_body", 0))) {
             float k = 0.75f;
-            Vec4 col;
-            col.unk4 = lbl_80389174.unk4 * k;
-            col.unk8 = lbl_80389174.unk8 * k;
-            col.unkC = lbl_80389174.unkC * k;
-            col.unk0 = lbl_80389174.unk0 * k;
-            lbl_803C020C->fader->fn_v01(0.0f, col);
-            col.unk4 = lbl_80389174.unk4 * k;
-            col.unk8 = lbl_80389174.unk8 * k;
-            col.unk0 = lbl_80389174.unk0 * k;
-            col.unkC = lbl_80389174.unkC * k;
-            lbl_803C020C->fader->fn_v00(2.0f, col);
+            lbl_803C020C->fader->fn_v01(0.0f, Vec4(fn_800B40AC_inline3(lbl_80389174, k)));
+            lbl_803C020C->fader->fn_v00(2.0f, Vec4(fn_800B40AC_inline3(lbl_80389174, k)));
             unk1FC = fn_800BF22C(lbl_803BEBC4 ? "characters/madjack_shirtless" : "characters/jack3_shirtless", 0);
             unk28->fn_8006AC28(body);
             lbl_803BEB98->fn_800899F8();
@@ -3967,7 +3979,7 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
     if (fn_800AAC28()) {
         return;
     }
-    if ((unk12C & 0x100) && (fn_800063C4() || unk140 <= unk134)) {
+    if ((unk12C & 0x100) && (fn_800063C4() || unk134 >= unk140)) {
         unk12C &= ~0x100;
         unk140 = 3.4028235e+38f;
     }
@@ -4089,7 +4101,7 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
             bool jump;
             if (in->unk80_30) {
                 Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-                if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+                if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
                     pad->unk64[1] = 1;
                 }
                 jump = true;
@@ -4219,8 +4231,29 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
             if (!fn_800063C4()) {
                 return;
             }
-            int a = unk28->unk18C;
-            if (a == 0xE0) {
+            switch (unk28->unk18C) {
+            case 0xDF: {
+                fn_80006428(0xE0, 2);
+                Mat m;
+                PSMTX44Identity(m.unk0);
+                char name[256];
+                switch (unk16C) {
+                case 0:
+                    sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light_red");
+                    break;
+                case 1:
+                    sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light");
+                    break;
+                case 2:
+                    sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light_yellow");
+                    break;
+                }
+                fn_800B40AC_inline2(this, unk104, name, &m);
+                unk104.fn_800FE4EC("m_anchor");
+                unk168 = 0.0f;
+                return;
+            }
+            case 0xE0:
                 if (unk168 <= 3.0f) {
                     return;
                 }
@@ -4228,8 +4261,7 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
                 unk104.fn_800FDDC8();
                 fn_80006428(0xE1, 4);
                 return;
-            }
-            if (a == 0xE1) {
+            case 0xE1: {
                 int k = unk16C;
                 lbl_803BE43C &= ~1;
                 unk12C = 0;
@@ -4248,27 +4280,7 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
                 }
                 return;
             }
-            if (a != 0xDF) {
-                return;
             }
-            fn_80006428(0xE0, 2);
-            Mat m;
-            PSMTX44Identity(m.unk0);
-            char name[256];
-            switch (unk16C) {
-            case 0:
-                sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light_red");
-                break;
-            case 1:
-                sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light");
-                break;
-            case 2:
-                sprintf(name, "hub_effect/heavenly_light/fx_heavenly_light_yellow");
-                break;
-            }
-            fn_800B40AC_inline2(this, unk104, name, &m);
-            unk104.fn_800FE4EC("m_anchor");
-            unk168 = 0.0f;
             return;
         }
         case 10:
@@ -4291,8 +4303,8 @@ void Class_800A5794::fn_800B40AC(Struct_800A4FAC* in)  // the states
             }
             Class_80199134* pad = fn_801967A8(lbl_803BFF44);
             bool touched;
-            if (0.0f < pad->unk18[1] || 0.0f < pad->unk18[5] || 0.0f < pad->unk18[0] || 0.0f < pad->unk18[2] ||
-                0.0f < pad->unk18[8] || 0.0f < pad->unk18[6] || 0.0f < pad->unk18[6]) {
+            if (pad->fn_80199134_inline3(1) || pad->fn_80199134_inline3(5) || 0.0f < pad->unk18[0] || pad->fn_80199134_inline3(2) ||
+                pad->fn_80199134_inline3(8) || pad->fn_80199134_inline3(6) || pad->fn_80199134_inline3(6)) {
                 touched = true;
             } else {
                 touched = fn_80194800_inline6(pad->unk0[0].unk0 * pad->unk0[0].unk0 +
@@ -4434,9 +4446,6 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
     case 0x2D:
         *(int*)msg[2] = lbl_803BEB9C->unk40.fn_801960B8_inline2() == (Class_800683D4*)msg[1];
         return;
-    case 0x2F:
-        unk12C = 5;
-        return;
     case 0x26: {  // a shrine
         if (unk12C == 21) {
             return;
@@ -4469,9 +4478,6 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
         unk12C = 21;
         return;
     }
-    case 0x15:
-        *(int*)msg[2] = unk28->fn_8006B884();
-        return;
     case 0x25: {  // uses a key
         if (unk12C == 20) {
             return;
@@ -4535,8 +4541,8 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
         unk128 = fn_800FCC50(-v);
         Class_8006BB78::unk0 = v;
         fn_80006428(0xDB, 4);
-        unk28->unk254 = 150;
         unk12C = 19;
+        unk28->unk254 = 150;
         return;
     }
     case 3: {  // a hit
@@ -4617,8 +4623,8 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
         fn_800B40AC_inline2(this, fx, "fx/fx_honor_hit", &m);
         Struct_800FB90C id = fn_8014A850(unk28);
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         fx.fn_800FE4A0(cells);
         return;
@@ -4880,6 +4886,9 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
     case 0x14:
         unkF0 = msg[2];
         return;
+    case 0x15:
+        *(int*)msg[2] = unk28->fn_8006B884();
+        return;
     case 0x20:
         lbl_803BEB90->fn_8008B690(msg[2]);
         return;
@@ -4908,6 +4917,9 @@ void Class_800A5794::fn_8006A7FC(const int* msg)  // a message
         return;
     case 0x2C:  // its health changed
         fn_8006A7FC_inline4(this);
+        return;
+    case 0x2F:
+        unk12C = 5;
         return;
     default:
         return;
@@ -4956,7 +4968,7 @@ void Class_800A5794::fn_800B8304(float r, float h, float kb, Class_800683D4* c, 
     Class_8017D3F8_Vec found(0);
     Class_80039DD0 box;
     box.fn_8017EA60(c->fn_8014A2F0());
-    box.unk0 = box.unk0 - Vec(r, r, h);
+    box.unk0 -= Vec(r, r, h);
     box.unkC = box.unkC + Vec(r, r, h);
     fn_8014928C((Class_8017D3F8*)lbl_803C020C->things, box, found);
     if (found.unkC != 0) {
@@ -5010,9 +5022,8 @@ void Class_800A5794::fn_800B8304(float r, float h, float kb, Class_800683D4* c, 
                 amount = d / f;
             }
             int hp = t->unk22C;
-            Struct_80006514_Msg msg(unk28, hit.unk0, kb, (int)amount, lbl_803BEB90->unk50,
-                                    (int)"double_jump_attack");
-            t->fn_8014A464(&msg);
+            t->fn_8014A464(&Struct_80006514_Msg(unk28, hit.unk0, kb, (int)amount, lbl_803BEB90->unk50,
+                                    (int)"double_jump_attack"));
             if (hp != t->unk22C) {
                 fn_800AD580(hit.unk0);
                 unkA0 = 1;
@@ -5038,7 +5049,7 @@ void Class_800A5794::fn_800B8924(Struct_800A4FAC* in, int a)  // moved by the an
     in->unkE0.fn_8018E92C(move, v);
     move = v;
     if (a) {
-        Vec to = move + unk28->fn_8014A2F0();
+        Vec to = unk28->fn_8014A2F0() + move;
         Vec below = to - Vec(0.0f, 0.0f, lbl_803BEB0C);
         in->unk40->fn_8006B21C(0.0f, to, 0, below, unk28->fn_8014A354() * turn);
         return;
@@ -5063,8 +5074,8 @@ void Class_800A5794::fn_800B8924(Struct_800A4FAC* in, int a)  // moved by the an
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (m.unk84[0].unk40.unk8 < z) {
-                z = m.unk84[0].unk40.unk8;
+            if (m.unk84.unk40.unk8 < z) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -5383,7 +5394,7 @@ void Class_800A5794::fn_800BA4CC(Struct_800A4FAC* in, int a)  // stands, turned 
     if (fn_80149624(0.0f, lbl_803BEB08, unk1F0, (Class_8017D3F8*)lbl_803C020C->things, unk28, foot, bottom, 0x10,
                      &g)) {
         float inv = 1.0f / in->unk44;
-        bottom = ((bottom - foot) * g.unk18) + foot;
+        bottom = foot + ((bottom - foot) * g.unk18);
         Class_8006BB78::unk0 = (bottom - in->unkA0) * inv;
         float z = Class_8006BB78::unk0.unk8;
         if (z > in->unkC4.unk8) {
@@ -5393,8 +5404,8 @@ void Class_800A5794::fn_800BA4CC(Struct_800A4FAC* in, int a)  // stands, turned 
     } else {
         if (m.unk168) {
             float z = Class_8006BB78::unk0.unk8;
-            if (m.unk84[0].unk40.unk8 < z) {
-                z = m.unk84[0].unk40.unk8;
+            if (m.unk84.unk40.unk8 < z) {
+                z = m.unk84.unk40.unk8;
             }
             Class_8006BB78::unk0.unk8 = z;
         }
@@ -5434,16 +5445,16 @@ void Class_800A5794::fn_800BA8F8(Struct_800A4FAC* in)  // pushed back
         Class_8006BB78::unk0 = m.unk64;
         Vec back(-Class_8006BB78::unk0.unk0, -Class_8006BB78::unk0.unk4, 0.0f);
         unk28->fn_8006B21C(0.0f, m.unk58, 0, below, fn_800FC630(fn_800FCC24(back), 0.0f, 0.0f));
-        if (m.unk84[1].unk3C && m.unk84[1].unk3C != m.unk84[0].unk3C) {
-            fn_80006350(m.unk84[1].unk3C, m.unk84[1].unk0, (int)&m.unk84[1].unk20);
+        if (m.unkD0.unk3C && m.unkD0.unk3C != m.unk84.unk3C) {
+            fn_80006350(m.unkD0.unk3C, m.unkD0.unk0, (int)&m.unkD0.unk20);
         }
-        fn_800B32D4(in, &m.unk84[0]);
+        fn_800B32D4(in, &m.unk84);
         bool wall = false;
-        if (m.unk168 && 0.7071f < m.unk84[0].unkC.unk8) {
+        if (m.unk168 && 0.7071f < m.unk84.unkC.unk8) {
             wall = true;
         }
-        if ((wall || m.unk3C) && 0.6f < m.unk84[0].unkC.unk8) {
-            Class_8006BB78::unk0 = m.unk84[0].unk40;
+        if ((wall || m.unk3C) && 0.6f < m.unk84.unkC.unk8) {
+            Class_8006BB78::unk0 = m.unk84.unk40;
             in->unk40->fn_8006B21C(0.0f, m.unk58, 0, below, in->unkF0);
             fn_80006428(0xDC, 4);
         }
@@ -5496,7 +5507,7 @@ void Class_800A5794::fn_800BABCC(Struct_800A4FAC* in)  // ripples and splashes i
         lbl_803BEC50++;
         float max = unk28->unk134->unk118;
         float s = fn_800A4E94_inline2(speed, 0.0f, max) / max;
-        if ((float)lbl_803BEC50 > (1.0f - s) * 30.0f + s * 5.0f) {
+        if ((float)lbl_803BEC50 > (s * 5.0f) + ((1.0f - s) * 30.0f)) {
             lbl_803BEC50 = 0;
             Mat m;
             fn_801952B0(m, at);
@@ -5507,16 +5518,16 @@ void Class_800A5794::fn_800BABCC(Struct_800A4FAC* in)  // ripples and splashes i
             {
                 Struct_800FB90C id = fn_8014A850(unk28);
                 Class_80107BB0_Vec4 cells;
-                if (id.unk0 != 0xFFFF) {
-                    new (cells.unk8++) unsigned short(id.unk0);
+                if (id.fn_800FB868_inline()) {
+                    cells.fn_80107BB0_inline2(id);
                 }
                 fx.fn_800FE2E8("fx/fx_ripple", &cells, 1, 0, &m, -1);
             }
             fx.fn_800FE3B8(0);
             Struct_800FB90C id = fn_8014A850(unk28);
             Class_80107BB0_Vec4 cells;
-            if (id.unk0 != 0xFFFF) {
-                new (cells.unk8++) unsigned short(id.unk0);
+            if (id.fn_800FB868_inline()) {
+                cells.fn_80107BB0_inline2(id);
             }
             fx.fn_800FE4A0(cells);
         }
@@ -5532,16 +5543,16 @@ void Class_800A5794::fn_800BABCC(Struct_800A4FAC* in)  // ripples and splashes i
             {
                 Struct_800FB90C id = fn_8014A850(unk28);
                 Class_80107BB0_Vec4 cells;
-                if (id.unk0 != 0xFFFF) {
-                    new (cells.unk8++) unsigned short(id.unk0);
+                if (id.fn_800FB868_inline()) {
+                    cells.fn_80107BB0_inline2(id);
                 }
                 fx.fn_800FE2E8("fx/fx_splash", &cells, 1, 0, &m, -1);
             }
             fx.fn_800FE3B8(0);
             Class_80107BB0_Vec4 cells;
             Struct_800FB90C id = fn_8014A850(unk28);
-            if (id.unk0 != 0xFFFF) {
-                new (cells.unk8++) unsigned short(id.unk0);
+            if (id.fn_800FB868_inline()) {
+                cells.fn_80107BB0_inline2(id);
             }
             fx.fn_800FE4A0(cells);
         }
@@ -5677,7 +5688,7 @@ int Class_800A5794::fn_800BEA34(Struct_800A4FAC* in)  // throws a shuriken
     }
     unk12C = 17;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    if (0.0f < pad->unk18[3] && !pad->unk64[3]) {
+    if (pad->fn_80199134_inline3(3) && !pad->unk64[3]) {
         pad->unk64[3] = 1;
     }
     return 1;
@@ -5836,10 +5847,10 @@ int Class_800A5794::fn_800BB824(Struct_800A4FAC* in)  // a sidestep
     }
     int anim = -1;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    if (0.0f < pad->unk18[1] && !pad->unk64[1]) {
+    if (pad->fn_80199134_inline3(1) && !pad->unk64[1]) {
         pad->unk64[1] = 1;
     }
-    Vec s(in->unk48, in->unk4C, 0.0f);
+    Vec s(in->unk48.unk0, in->unk48.unk4, 0.0f);
     Vec w;
     ((Class_80149CAC*)lbl_803C020C->cameraStack->fn_800F681C())->fn_8014A354().fn_8018E92C(s, w);
     s.unk0 = w.unk0;

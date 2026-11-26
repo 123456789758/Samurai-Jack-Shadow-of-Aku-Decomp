@@ -11,6 +11,7 @@ struct Struct_8015FB00_Color {
         unk18 = a;
         unk1C = b;
     }
+    Vec fn_8015FB00_inline2(float t) const;  // at age t (elem/unk_8015FB00.cpp)
 
     Vec unk0[2];  // from, to
     float unk18;  // over these ages
@@ -24,6 +25,7 @@ struct Struct_8015FB00_Ramp {
         unk8 = a;
         unkC = b;
     }
+    float fn_8015FB00_inline2(float t) const;  // at age t (elem/unk_8015FB00.cpp)
 
     float unk0;  // from
     float unk4;  // to

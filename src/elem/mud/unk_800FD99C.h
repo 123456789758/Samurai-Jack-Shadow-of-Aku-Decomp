@@ -1,6 +1,9 @@
 #ifndef ELEM_MUD_UNK_800FD99C_H
 #define ELEM_MUD_UNK_800FD99C_H
-// An abstract class with a list of children (elem/mud/unk_800FD99C.cpp). All names are
+#pragma interface
+// An abstract class with a list of children (elem/mud/unk_800FD99C.cpp, which implements this
+// header). The members before the destructor and the destructor are inline (derived destructors
+// elsewhere inline it), the rest aren't (unk_80107F98.cpp calls fn_800FDADC). All names are
 // placeholders (see CLAUDE.md).
 #include "elem/unk_801960B8_list.h"
 #include "elem/mud/unk_80107BB0.h"
@@ -31,9 +34,31 @@ public:
     virtual int fn_800FDA78();
     virtual void fn_800FDA80(Class_80133938* r);  // attaches a renderable
     virtual void fn_800FDA84(Class_80133938* r);  // detaches it
-    virtual ~Class_800FDA70();  // inlined into derived destructors elsewhere, but emitted here in place
+    virtual ~Class_800FDA70();
 
     Class_801960B8_List unk0;  // its children
 };
+
+inline int Class_800FDA70::fn_800FDA70()
+{
+    return 0;
+}
+
+inline int Class_800FDA70::fn_800FDA78()
+{
+    return 0;
+}
+
+inline void Class_800FDA70::fn_800FDA80(Class_80133938* r)
+{
+}
+
+inline void Class_800FDA70::fn_800FDA84(Class_80133938* r)
+{
+}
+
+inline Class_800FDA70::~Class_800FDA70()
+{
+}
 
 #endif

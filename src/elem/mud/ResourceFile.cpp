@@ -502,7 +502,7 @@ void fn_8013B368(const char* name, const Struct_8013B368* h)
 void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
 {
     // NON-MATCHING: first draft
-    for (unsigned int i = 0; i < meta[0]; i++) {
+    for (int i = 0; i < meta[0]; i++) {
         Struct_8013AD54* e = (Struct_8013AD54*)((char*)meta + meta[1] + 4) + i;
         if (e->unkC) {
             if (e->unk4 & 1) {

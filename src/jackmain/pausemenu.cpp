@@ -79,7 +79,6 @@ int lbl_803BFDF0;
 int lbl_803BFDF4;
 int lbl_803BFDF8;
 int lbl_803BFDFC;
-int lbl_803BFE00;
 
 #include "jackmain/unk_80078F5C.h"
 
@@ -580,7 +579,7 @@ void Class_800996E4::fn_8009786C()
     for (i = 1; i < 4; i++) {
         if (fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i))) < d) {
             best = i;
-            d = fabsf(lbl_802D0F00.unk0 - soundLevels[i]);
+            d = fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i)));
         }
     }
     {
@@ -696,7 +695,7 @@ void fn_800999E4(Class_8009301C* page)  // down
 // Whether a button went down this frame
 static inline int fn_800985BC_inline(Class_80199134* pad, int i)
 {
-    if (0.0f < pad->unk18[i] && !pad->unk64[i]) {
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
         pad->unk64[i] = 1;
         return 1;
     }

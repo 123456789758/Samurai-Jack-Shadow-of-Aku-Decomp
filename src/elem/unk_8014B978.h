@@ -14,5 +14,6 @@ struct Struct_8014BD20 {
 };
 
 Struct_8014BD20 fn_8014BD20();  // the screen size
+void fn_8014BA38(unsigned long align, const Struct_8014BD20& scale);  // sets up 2D drawing (align: 0xF horizontal, 0xF0 vertical)
 
 #endif

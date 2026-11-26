@@ -19,19 +19,19 @@ ELEM_RESTYPE('node', 0x85, 0x20);
 // What the graph's fn_80110CDC returns
 struct Struct_80107BB0 {
     char unk0[0x58];
-    Class_80107BB0_Vec<unsigned short, 4> unk58;
+    Class_80107BB0_Vec4 unk58;
 };
 
-Class_80107BB0_Vec<unsigned short, 4> fn_80107BB0(Class_80110DEC* n)
+Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n)
 {
     // NON-MATCHING: first draft
-    Class_80107BB0_Vec<unsigned short, 4> v;
+    Class_80107BB0_Vec4 v;
     Struct_80107BB0* s = (Struct_80107BB0*)n->unk0->fn_80110CDC();
     if (s) {
-        v = Class_80107BB0_Vec<unsigned short, 4>(s->unk58);
+        v = Class_80107BB0_Vec4(s->unk58);
     } else {
         char* t = (char*)n->unk14;
-        const unsigned short* b = (const unsigned short*)(t + 0x24 + *(int*)(t + 0x24));
+        const Struct_800FB90C* b = (const Struct_800FB90C*)(t + 0x24 + *(int*)(t + 0x24));
         v.fn_80107BB0_inline(b, b + *(int*)(t + 0x20));
     }
     return v;

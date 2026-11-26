@@ -28,7 +28,6 @@ Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
 unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_8017D3F8_Vec& out);
 float fn_80194440(float* x, float target, float dt, float speed);  // moves x towards target
 int fn_800D4448(Struct_800683D4_Params* p);  // its health (jackmain/species.cpp)
-extern unsigned short lbl_803C0364;  // a cell id
 
 // The sim object's bounds (only the heights are used here)
 struct Struct_8008DA04_Box {
@@ -105,14 +104,16 @@ void Class_8008DA04::fn_v02(Class_80107BB0_Vec4& out)
     if (unk40.operator->()) {
         Class_80107BB0_Vec4 cells;
         Struct_800FB90C id = fn_8014A850(unk40.operator->());
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         out = cells;
     } else {
         Class_80107BB0_Vec4 cells;
-        if (lbl_803C0364 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(lbl_803C0364);
+        Struct_800FB90C id;
+        id = lbl_803C0364;
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         out = cells;
     }
@@ -240,12 +241,12 @@ void Class_8008DA04::fn_8008E2C0()
 void Class_8008DA04::fn_8008E890(Class_800683D4* t)
 {
     // NON-MATCHING: first draft
-    unk40.fn_801960B8_inline3(t);
+    unk40 = t;
     if (unk40.operator->() && unk48.fn_800FE5E0()) {
         Struct_800FB90C id = fn_8014A850(unk40.operator->());
         Class_80107BB0_Vec4 cells;
-        if (id.unk0 != 0xFFFF) {
-            new (cells.unk8++) unsigned short(id.unk0);
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
         }
         unk48.fn_800FE2E8("interface/fx_reticle_2", &cells, 0, this, 0, -1);
     }
@@ -268,36 +269,27 @@ void Class_8008DA04::fn_8008EA30()
             continue;
         }
         Vec d = t->unk7C - p;
-        float r = fmodf(heading - fn_800FCC50(d) - -3.1415927f, 3.1415927f - -3.1415927f);
-        if (r < 0.0f) {
-            r += 3.1415927f - -3.1415927f;
-        }
-        float yaw = r + -3.1415927f;
-        r = fmodf(fn_800FCD0C(unk78) - fn_800FCCB4(d) - -3.1415927f, 3.1415927f - -3.1415927f);
-        if (r < 0.0f) {
-            r += 3.1415927f - -3.1415927f;
-        }
-        float pitch = r + -3.1415927f;
+        float r = fn_80194800_inline7(heading - fn_800FCC50(d), -3.1415927f, 3.1415927f);
+        float yaw = r;
+        r = fn_80194800_inline7(fn_800FCD0C(unk78) - fn_800FCCB4(d), -3.1415927f, 3.1415927f);
+        float pitch = r;
 
         // On screen?
         Class_800F5AE0* cam = (Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C();
         Vec e = t->unk7C - cam->unk7C;
         Quat q = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_8014A354();
-        r = fmodf(fn_800FCC7C(q) - fn_800FCC50(e) - -3.1415927f, 3.1415927f - -3.1415927f);
-        if (r < 0.0f) {
-            r += 3.1415927f - -3.1415927f;
-        }
-        float view = r + -3.1415927f;
+        r = fn_80194800_inline7(fn_800FCC7C(q) - fn_800FCC50(e), -3.1415927f, 3.1415927f);
+        float view = r;
         float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
         if (fov * 0.5f * 0.017453292f >= fn_80194800_inline5(view) &&
             fn_80194800_inline5(pitch) <= unk20 && fn_80194800_inline5(yaw) <= unk24) {
             float dist = d.fn_80194800_inline2();
             if (dist < nearest && t->unk224 != 0.0f) {
-                unk30.fn_801960B8_inline3(t);
+                unk30 = t;
                 nearest = dist;
             }
             if (yaw < closest && t->unk224 != 0.0f) {
-                unk38.fn_801960B8_inline3(t);
+                unk38 = t;
                 closest = yaw;
             }
         }

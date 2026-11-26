@@ -135,11 +135,16 @@ public:
 // A page that knows its cheat watcher
 class Class_800634E0 : public Class_8010AC9C {
 public:
-    Class_800634E0(Class_80064364* c, int a) : unk178(c), unk17C(a) {}
+    Class_800634E0(Class_80064364* c, int a);
+    virtual ~Class_800634E0() {}
 
     Class_80064364* unk178;
     int unk17C;
 };
+
+Class_800634E0::Class_800634E0(Class_80064364* c, int a) : unk178(c), unk17C(a)
+{
+}
 
 // The debug menu's root page
 class Class_80062640 : public Class_800634E0 {
@@ -602,7 +607,7 @@ void Class_80064364::fn_80062B34(float dt, int a)
     case 1: {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
         int pressed;
-        if (pad->unk18[7] > 0.0f && !pad->unk64[7]) {
+        if (pad->fn_80199134_inline3(7) && !pad->unk64[7]) {
             pad->unk64[7] = 1;
             pressed = 1;
         } else {

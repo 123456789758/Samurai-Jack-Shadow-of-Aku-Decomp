@@ -35,7 +35,7 @@ void fn_8014B978()
 }
 
 // align: 0xF horizontal, 0xF0 vertical
-void fn_8014BA38(unsigned long align, const float* pos)
+void fn_8014BA38(unsigned long align, const Struct_8014BD20& scale)
 {
     // NON-MATCHING: first draft
     int x, y, w, h;
@@ -68,11 +68,11 @@ vertical:
     case 0x10:
         f = -0.4f;
         break;
-    case 0x20:
-        f = 0.4f;
-        break;
     case 0x30:
         f = -0.5f;
+        break;
+    case 0x20:
+        f = 0.4f;
         break;
     case 0x40:
         f = 0.5f;
@@ -84,7 +84,7 @@ vertical:
 done:
     Mat m;
     fn_801952B0(m, t);
-    fn_80195368(m, Vec(pos[0], pos[1], 1.0f));
+    fn_80195368(m, Vec(scale.unk0, scale.unk4, 1.0f));
     fn_8016A9DC(m, 0);
 }
 

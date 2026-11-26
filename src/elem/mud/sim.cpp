@@ -155,9 +155,9 @@ Class_80107BB0_Vec4 fn_801433D4(Class_80142760* sim)
     return fn_800FB90C(sim->renderer->unk60);
 }
 
-void fn_80143410(Class_80142760* sim, const unsigned short* cell)
+void fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell)
 {
-    fn_800FB8C4(sim->renderer->unk60, *cell);
+    fn_800FB8C4(sim->renderer->unk60, cell->unk0);
 }
 
 void fn_8014343C(Class_80142760* sim, unsigned short cell)

@@ -1,0 +1,32 @@
+{
+ "id": "L053",
+ "doc": "from jackmain/unk_800A4E94 Class_800A5794::fn_800BE394",
+ "pattern": [
+  {
+   "v": 0
+  },
+  {
+   "t": "."
+  },
+  {
+   "t": "fn_801960B8_inline4"
+  },
+  {
+   "t": "("
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr"
+ },
+ "template": "\u00000\u0000 = 0;",
+ "safe": false,
+ "created": "2026-11-25 22:58",
+ "before": "unk2C.fn_801960B8_inline4();",
+ "after": "unk2C = 0;"
+}

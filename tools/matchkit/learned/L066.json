@@ -1,0 +1,43 @@
+{
+ "id": "L066",
+ "doc": "from elem/mud/unk_80116DBC Class_8011CB74::fn_v06",
+ "pattern": [
+  {
+   "v": 0
+  },
+  {
+   "t": "("
+  },
+  {
+   "v": 1
+  },
+  {
+   "t": ","
+  },
+  {
+   "v": 2
+  },
+  {
+   "t": ","
+  },
+  {
+   "t": "0.0f"
+  },
+  {
+   "t": ")"
+  },
+  {
+   "t": ";"
+  }
+ ],
+ "kinds": {
+  "0": "expr",
+  "1": "expr",
+  "2": "expr"
+ },
+ "template": "\u00000\u0000(\u00001\u0000, \u00002\u0000);",
+ "safe": false,
+ "created": "2026-11-25 23:02",
+ "before": "fn_8011CAC0_inline(this, flags, 0.0f);",
+ "after": "fn_8011CAC0_inline(this, flags);"
+}
