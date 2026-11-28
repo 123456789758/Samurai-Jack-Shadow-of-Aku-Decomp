@@ -12,6 +12,7 @@ extern Struct_800FB90C lbl_803C0364;
 // The id of a cell (0xFFFF: none)
 struct Struct_800FB90C {
     bool fn_800FB868_inline() const { return unk0 != 0xFFFF; }  // valid
+    void fn_800FB868_inline2(unsigned long cell) { unk0 = cell; }
 
     unsigned short unk0;
 };

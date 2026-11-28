@@ -62,7 +62,9 @@ void fn_801462F4();  // and the music
 void fn_8006C36C();
 int fn_801692B4();  // the game is over
 int fn_800C9D00(float dt, long long now);  // runs a step
-int fn_80146FA0();
+namespace streaming {
+int queueLength();  // whether the music is still playing
+}
 int fn_801463C0(const char* name);
 void fn_801464E8(float t);
 void fn_800CB620(float dt, long long now);  // draws a frame
@@ -279,7 +281,7 @@ int main(int argc, char** argv)
         if (quit) {
             break;
         }
-        if (!fn_80146FA0()) {
+        if (!streaming::queueLength()) {
             char name[256];
             fn_80191BC0(name, "music/music", 0x100);
             fn_801463C0(name);

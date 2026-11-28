@@ -523,9 +523,9 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
 {
     float rr = r0 + r1;
     Vec v = (a1 - a0) - (b1 - b0);
+    float a = fn_80187B50_inline(v, v);
     Vec m = a0 - b0;
     float c = fn_80187B50_inline(m, m);
-    float a = fn_80187B50_inline(v, v);
     float b = fn_80187B50_inline(v, m);
     if (c < rr * rr && b <= 0.0f) {
         if (c > 0.00001f) {
@@ -534,9 +534,9 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
             out->unkC.fn_80194800_inline4(0.0f, 0.0f, 1.0f);
         }
         float f = r0 / rr;
-        out->unk18 = 0.0f;
-        float dist = fn_80194800_inline6(c);
         out->unk0 = a0 + (b0 - a0) * f;
+        float dist = fn_80194800_inline6(c);
+        out->unk18 = 0.0f;
         out->unk1C = rr - dist;
         return 1;
     }
@@ -548,12 +548,11 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
     if (t >= 0.0f && t < 1.0f) {
         Vec pa = a0 + (a1 - a0) * t;
         Vec pb = b0 + (b1 - b0) * t;
-        Vec n = (pa - pb).fn_80194800_inline3();
+        out->unkC = (pa - pb).fn_80194800_inline3();
         float f = r0 / rr;
-        out->unkC = n;
         out->unk1C = 0.0f;
         out->unk18 = t;
-        out->unk0 = pa + (pb - pa) * f;
+        out->unk0 = ((pb - pa) * f) + pa;
         return 1;
     }
     return 0;
@@ -563,8 +562,8 @@ int fn_80189358(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
 {
     float rr = r0 + r1;
     Vec v = (a1 - a0) - (b1 - b0);
-    Vec m = a0 - b0;
     float a = fn_80187B50_inline(v, v);
+    Vec m = a0 - b0;
     if (a == 0.0f) {
         return fn_80187B50_inline(m, m) < rr * rr;
     }
@@ -662,10 +661,10 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         float disc = b * b - a * c;
         if (disc > 0.0f) {
             float tt;
-            if (!(b < 0.0f)) {
-                tt = (-b - fn_80194800_inline6(disc)) / a;
-            } else {
+            if (b < 0.0f) {
                 tt = c / (-b + fn_80194800_inline6(disc));
+            } else {
+                tt = (-b - fn_80194800_inline6(disc)) / a;
             }
             if (tt >= 0.0f && tt < tmax) {
                 hp = v[i];

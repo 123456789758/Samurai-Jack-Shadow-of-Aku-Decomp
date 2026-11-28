@@ -10,6 +10,7 @@ struct Struct_802D06FC {
     const char* unk4;  // the player's species ("jack3", -player)
     const char* unk8;  // the level (the first argument that isn't an option)
     const char* unkC;  // where to start in it (-loc)
+    const char* unk10;  // the start spot
 };
 
 extern Struct_802D06FC lbl_802D06FC;

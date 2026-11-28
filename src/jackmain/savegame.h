@@ -4,6 +4,7 @@
 // placeholders (see CLAUDE.md).
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
+#include "elem/unk_8008D2AC.h"
 
 class Class_8011127C;
 struct Struct_80133F68;
@@ -39,12 +40,12 @@ struct Struct_800C6E18 {
     int unk58[4][5];  // the missions done
     int unkA8[23];  // PD_MAX_PICKUP_TYPES
     int unk104;
-    char unk108[0x50];  // the level
-    char unk158[0x50];  // the start spot
+    Class_8008D2AC<0x50> unk108;  // the level
+    Class_8008D2AC<0x50> unk158;  // the start spot
     int unk1A8;  // has a start spot
     int unk1AC;
     int unk1B0;
-    char unk1B4[75][0x50];  // the levels
+    Class_8008D2AC<0x50> unk1B4[75];  // the levels
     char unk1924[60000];  // their node graphs' state
     int unk10384[76];  // where each level's starts in unk1924
     unsigned char unk104B4;  // how many persistant bools

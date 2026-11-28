@@ -42,6 +42,7 @@ struct Struct_8016D1B0_Surface {
 
 struct Struct_8016D1B0 : Struct_80188E88 {
     Struct_8016D1B0_Surface unk20;
+    char unk34[0xC];
 };
 
 // A table whose elements follow its offset (self-relative)
@@ -184,8 +185,8 @@ static inline float fn_8016D1B0_inline(float a, float b) { return a <= b ? a : b
 static inline float fn_8016D1B0_inline2(float a, float b) { return a >= b ? a : b; }  // the larger
 
 // A sphere moving from one point to another
-int fn_8016D1B0(float r, const Struct_8016CF20* t, const Vec& from, const Vec& to, const Struct_8016D1B0_Xform* xf,
-                Struct_8016D1B0* out, unsigned short mask)
+int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& to, const Struct_8016D1B0_Xform* xf,
+                Struct_8016D1B0* out, unsigned long mask)
 {
     // NON-MATCHING: first draft
     if (from == to) {

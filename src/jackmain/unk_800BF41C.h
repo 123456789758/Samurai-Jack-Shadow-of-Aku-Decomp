@@ -21,7 +21,6 @@ public:
         }
         return 0;
     }
-    // NON-MATCHING: first draft (the original schedules the reference's address earlier)
     Class_800BF760(void* a, Class_800683D4* c) : Class_80191558(lbl_803C020C->scheduler, 5), unk18(a), unk1C(c) {}
     virtual ~Class_800BF760() {}
     virtual void fn_801916B8() {}

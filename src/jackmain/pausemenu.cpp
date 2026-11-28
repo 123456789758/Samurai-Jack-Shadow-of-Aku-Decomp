@@ -34,7 +34,7 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 class Class_8013EA5C;
 class Class_800E0E98;
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_80079434(const char* name);  // plays a sound (jackmain/frontend.cpp)
 void fn_80143778();  // pauses the sounds
@@ -86,7 +86,7 @@ int lbl_803BFDFC;
 // NON-MATCHING: this copy is emitted at the end of the file; the original's comes with the
 // __node_alloc pair, before the static initializer (and is 0x14 bytes smaller)
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s)
+Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
@@ -97,16 +97,14 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
         p.unk0 = scale * g.unk18 + p.unk0;
         s++;
     }
-    Struct_80078F5C r;
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
-    return r;
 }
 
 // A button: a texture and a bright one by name, and what choosing it does
 class Class_80098E4C : public Class_80098D7C {
 public:
-    Class_80098E4C(const char* name, const Struct_80078F5C& size, void (*fn)(void*), void* arg);
+    Class_80098E4C(const char* name, Struct_80078F5C size, void (*fn)(void*), void* arg);
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
     virtual void fn_80092ED8() {}
@@ -192,14 +190,15 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     (*(buf + 0xFF)) = 0;
 }
 
-Class_80098E4C::Class_80098E4C(const char* name, const Struct_80078F5C& size, void (*fn)(void*), void* arg)
+Class_80098E4C::Class_80098E4C(const char* name, Struct_80078F5C size, void (*fn)(void*), void* arg)
 {
     // NON-MATCHING: first draft
     unk10 = fn;
     unk21C = arg;
     unk1C[0] = 0;
     unk11C[0] = 0;
-    unk220 = size;
+    unk220.unk0 = size.unk0;
+    unk220.unk4 = size.unk4;
     fn_8006211C(unk1C, "pausemenu/%sdark.tif", name);
     fn_8006211C(unk11C, "pausemenu/%sbright.tif", name);
     unk14 = fn_800625BC(unk1C, 0);
@@ -224,15 +223,16 @@ Class_80098F88::Class_80098F88(const char* name, const Struct_80078F5C& size, vo
     : Class_80098E4C(name, size, fn, arg)
 {
     // NON-MATCHING: first draft
-    unk228 = update;
     unk22C = arg;
     unk230[0] = 0;
+    unk228 = update;
 }
 
 Class_80099074::Class_80099074(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
 {
     // NON-MATCHING: first draft
-    unk1C = size;
+    unk1C.unk0 = size.unk0;
+    unk1C.unk4 = size.unk4;
     unk24 = value;
     unk28 = def;
     unk2C[0] = 0;
@@ -281,7 +281,8 @@ void Class_80099074::fn_80062108()
 Class_80099260::Class_80099260(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
 {
     // NON-MATCHING: first draft
-    unk1C = size;
+    unk1C.unk0 = size.unk0;
+    unk1C.unk4 = size.unk4;
     unk24 = value;
     unk28 = def;
     unk2C[0] = 0;
@@ -331,13 +332,13 @@ void Class_80098E4C::fn_800616B8()
 {
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220.unk0, unk220.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
     }
 }
 
@@ -347,10 +348,9 @@ void Class_80098F88::fn_800616B8()
 #line 181
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-    float off[2] = {2.0f, 32.0f};
-    Struct_80078F5C at;
-    at.unk0 = (*(off + 0)) + unk4 + unk220.unk0;
-    at.unk4 = unk8 + off[1];
+    Struct_80078F5C off(2.0f, 32.0f);
+    Struct_80078F5C at = unk4 + off;
+    at.unk0 += unk220.unk0;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
     float a = lbl_803BFDCC;
     if (!unk0) {
@@ -359,54 +359,56 @@ void Class_80098F88::fn_800616B8()
 #line 200
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
-    float off2[2] = {0.0f, 34.0f};
-    at.unk0 = unk4 + (*(off2 + 0)) + unk220.unk0;
-    at.unk4 = off2[1] + unk8;
+    off = Struct_80078F5C(0.0f, 34.0f);
+    at = unk4 + off;
+    at.unk0 += unk220.unk0;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
     Class_80098E4C::fn_800616B8();
 }
 
 void Class_80099074::fn_800616B8()
 {
+    const Struct_80078F5C& p = unk4;
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0xC0000, 0);
-    fn_8015E284(unk4, unk8 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0xC0000, 0);
-    fn_8015E284(unk4 + lbl_8026D848[unk24], unk8 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0xC0000, 0);
-        fn_8015E284(unk4 + lbl_8026D848[unk24], unk8 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     }
 }
 
 void Class_80099260::fn_800616B8()
 {
     // NON-MATCHING: first draft
+    const Struct_80078F5C& p = unk4;
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0xC0000, 0);
-    fn_8015E284(unk4, unk8 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0xC0000, 0);
-    fn_8015E284(unk4 + lbl_803BE9F8[unk24], unk8 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0xC0000, 0);
-        fn_8015E284(unk4 + lbl_803BE9F8[unk24], unk8 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     }
 }
 
@@ -524,22 +526,10 @@ void Class_800996E4::fn_8009786C()
     lbl_803BFDE8 = fn_800625BC("pausemenu/arrowdark.tif", 0);
 
     unk1728 = fn_80092FAC(lbl_803BFDD4);
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1728->fn_800924E4(new Class_80098E4C("resume", size, fn_8009944C, 0));
-    }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1728->fn_800924E4(new Class_80098E4C("stats", size, fn_80099458, 0));
-    }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1728->fn_800924E4(new Class_80098E4C("options", size, fn_80099464, 0));
-    }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1728->fn_800924E4(new Class_80098E4C("quit", size, fn_80099470, this));
-    }
+    unk1728->fn_800924E4(new Class_80098E4C("resume", Struct_80078F5C(192.0f, 96.0f), fn_8009944C, 0));
+    unk1728->fn_800924E4(new Class_80098E4C("stats", Struct_80078F5C(192.0f, 96.0f), fn_80099458, 0));
+    unk1728->fn_800924E4(new Class_80098E4C("options", Struct_80078F5C(192.0f, 96.0f), fn_80099464, 0));
+    unk1728->fn_800924E4(new Class_80098E4C("quit", Struct_80078F5C(192.0f, 96.0f), fn_80099470, this));
     unk1728->fn_80093218(-230.0f, 60.0f, -64.0f);
     unk1728->fn_800932B4();
     unk1728->fn_800930DC(-1);
@@ -570,10 +560,7 @@ void Class_800996E4::fn_8009786C()
             d = fabsf(lbl_802D0F00.unk4 - musicLevels[i]);
         }
     }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk172C->fn_800924E4(new Class_80099074("options/music", size, music, best, fn_800994D8));
-    }
+    unk172C->fn_800924E4(new Class_80099074("options/music", Struct_80078F5C(192.0f, 96.0f), music, best, fn_800994D8));
     best = 0;
     d = fabsf(lbl_802D0F00.unk0 - soundLevels[0]);
     for (i = 1; i < 4; i++) {
@@ -582,19 +569,12 @@ void Class_800996E4::fn_8009786C()
             d = fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i)));
         }
     }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk172C->fn_800924E4(new Class_80099074("options/sound", size, sound, best, fn_80099594));
-    }
+    unk172C->fn_800924E4(new Class_80099074("options/sound", Struct_80078F5C(192.0f, 96.0f), sound, best, fn_80099594));
     {
         int on = lbl_802D0F00.unk8 > 0.5;
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk172C->fn_800924E4(new Class_80099260("options/rumble", size, rumble, on, fn_80099664));
+        unk172C->fn_800924E4(new Class_80099260("options/rumble", Struct_80078F5C(192.0f, 96.0f), rumble, on, fn_80099664));
     }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk172C->fn_800924E4(new Class_80098E4C("options/default", size, fn_800994B8, this));
-    }
+    unk172C->fn_800924E4(new Class_80098E4C("options/default", Struct_80078F5C(192.0f, 96.0f), fn_800994B8, this));
     unk172C->fn_8009314C(-270.0f, 120.0f, -200.0f);
     unk172C->fn_800930DC(-1);
     unk172C->unk4 = lbl_803BFDD4;
@@ -602,14 +582,8 @@ void Class_800996E4::fn_8009786C()
     unk1730 = fn_80092FAC(lbl_803BFDDC);
     unk1730->fn_80093390("verify_quit");
     unk1730->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1730->fn_800924E4(new Class_80098E4C("yes", size, fn_800994A0, 0));
-    }
-    {
-        Struct_80078F5C size(192.0f, 96.0f);
-        unk1730->fn_800924E4(new Class_80098E4C("no", size, fn_800994AC, 0));
-    }
+    unk1730->fn_800924E4(new Class_80098E4C("yes", Struct_80078F5C(192.0f, 96.0f), fn_800994A0, 0));
+    unk1730->fn_800924E4(new Class_80098E4C("no", Struct_80078F5C(192.0f, 96.0f), fn_800994AC, 0));
     unk1730->fn_8009314C(-230.0f, 30.0f, -64.0f);
     unk1730->fn_800932B4();
     unk1730->fn_800930DC(1);

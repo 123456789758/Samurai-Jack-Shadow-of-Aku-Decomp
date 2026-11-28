@@ -1,3 +1,4 @@
+#pragma implementation
 #line 2 "c:/ad/jack/src/elem/mud/unk_8013864C.cpp"
 // Shadows. All names are placeholders (see CLAUDE.md).
 #include <new>
@@ -6,6 +7,8 @@
 #include "elem/mud/unk_8013864C.h"
 #include "elem/mud/unk_801362A4.h"
 #include "elem/unk_80183234.h"
+#include "elem/unk_801641F0.h"
+#include "jackmain/vecops.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
@@ -29,33 +32,6 @@ extern Mat lbl_8037F0B0;  // projection
 extern Class_80183234 lbl_803C006C;
 extern int lbl_803C25D0;
 
-// A material
-struct Struct_801641F0 {
-    Struct_801641F0();
-
-    int unk0;
-    char unk4[0x8];
-    unsigned long unkC;
-    char unk10[0x60];
-    float unk70;
-    const Mat* unk74;
-    char unk78[0x8C];
-    int unk104;
-    char unk108[0x4];
-    int unk10C;
-    int unk110;
-    int unk114;
-    char unk118[0x74];
-    int unk18C;
-    int unk190;
-    int unk194;
-    char unk198[0x168];
-};
-
-void fn_801643E0(Struct_801641F0* s, const Vec4& c);
-void fn_80164454(Struct_801641F0* s, int a);
-void fn_80164744(Struct_801641F0* s, int stage, void* tex, int a, unsigned long b);
-void fn_801614FC(Struct_801641F0* s, int a);
 void fn_80166508(const Struct_80137210* p);
 
 // A vertex of the quad
@@ -69,21 +45,49 @@ struct Struct_8035B5FC {
 };
 
 struct Struct_8035AF28 {
+    Struct_8035AF28() : unk0(1.0f, 1.0f, 5.0f) {}
+
     Vec unk0;  // the fixed shadows' direction
     Struct_8035B5FC unkC[4];
 };
 
 Class_80183234 lbl_803C01A8("render/shadows/render character shadows", 1, 0, 2, 0);
-Mat lbl_8035AEA8;  // to texture space
-Mat lbl_8035AEE8;
-Struct_8035AF28 lbl_8035AF28;
-Class_80039DD0 lbl_8035AFE4(Vec(-0.5f, -0.5f, -0.5f), Vec(0.5f, 0.5f, 0.5f));
+// A matrix given by its elements
+struct Struct_8035AEA8 : public Mat {
+    Struct_8035AEA8(float a00, float a01, float a02, float a03, float a10, float a11, float a12, float a13,
+                    float a20, float a21, float a22, float a23, float a30, float a31, float a32, float a33)
+    {
+        unk0[0][0] = a00;
+        unk0[0][1] = a01;
+        unk0[0][2] = a02;
+        unk0[0][3] = a03;
+        unk0[1][0] = a10;
+        unk0[1][1] = a11;
+        unk0[1][2] = a12;
+        unk0[1][3] = a13;
+        unk0[2][0] = a20;
+        unk0[2][1] = a21;
+        unk0[2][2] = a22;
+        (*(unk0[2] + 3)) = a23;
+        unk0[3][0] = a30;
+        unk0[3][1] = a31;
+        unk0[3][2] = a32;
+        unk0[3][3] = a33;
+    }
+};
+
+// to texture space: x and y scaled by a half (y flipped) and moved by a half
+Struct_8035AEA8 lbl_8035AEA8(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
+Struct_8035AEA8 lbl_8035AEE8(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
 Class_80183234 lbl_803C01AC("render/shadows/direction X", 31, -100, 100, 0);
 Class_80183234 lbl_803C01B0("render/shadows/direction Y", 11, -100, 100, 0);
 Class_80183234 lbl_803C01B4("render/shadows/direction Z", 50, 0, 100, 0);
 Class_80183234 lbl_803C01B8("render/shadows/single max distance", 10, 5, 30, 0);
-Struct_801641F0 lbl_8035AFFC;
-Struct_801641F0 lbl_8035B2FC;
+Struct_8035AF28 lbl_8035AF28;
+Vec lbl_8035AFE4(-0.5f, -0.5f, -0.5f);  // a unit box around the origin
+Vec lbl_8035AFF0(0.5f, 0.5f, 0.5f);
+Class_801641F0 lbl_8035AFFC;
+Class_801641F0 lbl_8035B2FC;
 Struct_8035B5FC lbl_8035B5FC[4];
 Class_80183234 lbl_803C01BC("render/shadows/render quad shadows", 1, 0, 2, 0);
 extern const unsigned short lbl_802B0834[];  // the quad's indices
@@ -100,12 +104,9 @@ static inline Vec fn_8013864C_inline()  // the direction setting
 static inline void fn_8013864C_inline2(Class_80039DD0& b, float r, float h)  // grows the bounds
 {
     if (b.fn_80039DD0_inline() == 0) {
-        b.unk0.unk0 -= r;
-        b.unk0.unk4 -= r;
-        b.unk0.unk8 -= h;
-        b.unkC.unk0 += r;
-        b.unkC.unk4 += r;
-        b.unkC.unk8 += h;
+        Vec v(r, r, h);
+        b.unk0 -= v;
+        b.unkC += v;
     }
 }
 
@@ -155,23 +156,24 @@ void Class_80139D7C::fn_8013864C()
 Vec4 Class_80139D7C::fn_80138A6C() const
 {
     // NON-MATCHING: first draft
+    Vec4 r;
     Vec d = fn_8013864C_inline();
     float l = d.fn_80194800_inline2();
     if (l != 0.0f) {
         d *= fn_80194800_inline(l);
     }
-    float depth = unkCC;
-    if (depth == 0.0f) {
+    float depth;
+    if (unkCC != 0.0f) {
+        depth = unkCC;
+    } else {
         depth = -unkC8 * 0.25f;
     }
+    Vec off(0.0f, 0.0f, depth);
+    Vec c = (unkAC.unk0 + unkAC.unkC) * 0.5f + off;
     Vec n = -d;
-    Vec c((unkAC.unk0.unk0 + unkAC.unkC.unk0) * 0.5f + 0.0f, (unkAC.unk0.unk4 + unkAC.unkC.unk4) * 0.5f + 0.0f,
-          (unkAC.unk0.unk8 + unkAC.unkC.unk8) * 0.5f + depth);
-    l = n.fn_80194800_inline2();
-    if (l != 0.0f) {
-        n *= fn_80194800_inline(l);
-    }
-    return Vec4(n.unk0, n.unk4, n.unk8, -(n.unk8 * c.unk8 + n.unk0 * c.unk0 + c.unk4 * n.unk4));
+    Vec m = n.fn_80194800_inline3();
+    r.fn_80194800_inline8(m.unk0, m.unk4, m.unk8, -(m.unk4 * c.unk4 + m.unk0 * c.unk0 + c.unk8 * m.unk8));
+    return r;
 }
 
 void Class_80139D7C::fn_80138CCC(Mat& out)
@@ -276,29 +278,36 @@ void Class_80139D7C::fn_80133920(int what, const void* arg)
         lbl_8035B5FC[2].unk18 = -1;
         float a = unkD0;
         float k = 1.0f;
-        Struct_801641F0& s = lbl_8035B2FC;
+        Class_801641F0& s = lbl_8035B2FC;
         if (!unkE0) {
             s.unk0 = 1;
         } else {
             s.unk0 = lbl_8023B800[unkD8];
         }
         if (s.unk0 == 1) {
-            s.unk110 = 3;
+            s.unk10C[0].unk4 = 3;
             a = 1.0f;
             k = (1.0f - unkD0) * 0.5f;
         } else {
-            s.unk110 = 0x16;
+            s.unk10C[0].unk4 = 0x16;
         }
-        s.unk190 = 1;
-        s.unk18C = 3;
-        s.unk194 = 4;
-        s.unk10C = 3;
-        s.unk114 = 4;
-        fn_801643E0(&s, Vec4(k, k, k, a));
-        fn_80164454(&s, 1);
+        s.unk18C[0].unk4 = 1;
+        s.unk18C[0].unk0 = 3;
+        s.unk18C[0].unk8 = 4;
+        s.unk10C[0].unk0 = 3;
+        s.unk10C[0].unk8 = 4;
+        s.fn_801643E0(Vec4(k, k, k, a));
+        s.fn_80164454(1);
         s.unk104 = 1;
-        s.unk70 = 0.0f;
-        s.unkC = (s.unkC & ~0x10F1) | 0x120;
+        s.unk64[0].unkC = 0.0f;
+        s.unkC_f.b7 = 0;
+        s.unkC_f.b6 = 0;
+        s.unkC_f.b5 = 0;
+        s.unkC_f.b4 = 0;
+        s.unkC_f.b5 = 1;
+        s.unkC_f.b0 = 0;
+        s.unkC_f.b12 = 0;
+        s.unkC_f.b8 = 1;
         fn_80138CCC(unk164);
         void* tex;
         if (unk9C && !unkE0) {
@@ -306,8 +315,8 @@ void Class_80139D7C::fn_80133920(int what, const void* arg)
         } else {
             tex = unkE0;
         }
-        s.unk74 = &unk164;
-        fn_80164744(&s, 0, tex, 7, 0x10C0000);
+        s.unk64[0].unk10 = &unk164;
+        s.fn_80164744(0, tex, 7, 0x10C0000);
         fn_8016A9DC(lbl_8038AE7C, 0);
         Struct_80137210 p;
         p.unk0 = 4;
@@ -317,7 +326,7 @@ void Class_80139D7C::fn_80133920(int what, const void* arg)
         p.unk10 = lbl_802B0834;
         p.unk14 = lbl_8035B5FC;
         p.unk4 = 4;
-        fn_801614FC(&s, 0);
+        s.fn_801614FC(0);
         fn_80166508(&p);
     }
 }
@@ -330,22 +339,6 @@ const Class_80039DD0* Class_80139D7C::fn_v19()
 void Class_80139D7C::fn_80139D70()
 {
     unk78_r = 4;
-}
-
-Class_80139D7C::Class_80139D7C() : unk1B8(0), unk1BC(0)
-{
-    // NON-MATCHING: first draft
-    memset(&unkDC, 0, sizeof(unkDC));
-    unk78_r = 4;
-    unkA4 = 1;
-    unkD4 = 25.0f;
-    unk98 = -1;
-    unkD0 = 1.0f;
-    unkA0 = 0;
-    unk1C0 = lbl_803C25D0;
-    unkA8 = 0;
-    unk9C = 0;
-    unk1A4 = 0;
 }
 
 int Class_80139D7C::fn_80139E34()

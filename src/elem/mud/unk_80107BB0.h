@@ -10,12 +10,19 @@
 template <class T, int N>
 class Class_80107BB0_Vec {
 public:
-    Class_80107BB0_Vec() : unk8(unk0) {}
-    Class_80107BB0_Vec(const Class_80107BB0_Vec& o) : unk8(unk0)
+    T* begin() { return unk0; }
+    // through begin(): the end pointer's store then addresses the frame directly, which lets a
+    // push right after it fold its null test and reload
+    Class_80107BB0_Vec() : unk8(begin()) {}
+    Class_80107BB0_Vec(const Class_80107BB0_Vec& o)
     {
-        for (const T* p = o.unk0; p != o.unk8; p++) {
-            new (unk8++) T(*p);
+        T* p = unk0;
+        const T* q = o.unk0;
+        const T* e = o.unk8;
+        while (q != e) {
+            new (p++) T(*q++);
         }
+        unk8 = p;
     }
     ~Class_80107BB0_Vec() { fn_80107BB0_inline3(unk0, unk8); }
     Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
@@ -60,6 +67,11 @@ public:
         return first;
     }
     unsigned long fn_80107BB0_inline4() const { return unk8 - unk0; }  // size
+    void fn_80107BB0_inline6(const T& x)  // push_back through the size (elem/mud/unk_801362A4.cpp)
+    {
+        new (begin() + fn_80107BB0_inline4()) T(x);
+        unk8++;
+    }
     const T* fn_80107BB0_inline5() const { return unk8; }  // end
 
     T unk0[N];

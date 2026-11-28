@@ -131,12 +131,44 @@ inline void Class_80191558::fn_80191558_inline6()
     }
 }
 
+// Puts the task in next frame's bucket. Not a member, like fn_80191558_inline2: the updates that
+// reschedule themselves reach the task's fields through the base pointer (`this + 8` in the
+// projectiles of jackmain/unk_800C1388.cpp), which a write in the derived class doesn't give.
+static inline void fn_80191558_inline7(Class_80191558* task)
+{
+    task->unkC = task->fn_80191558_inline5()->unk0 + 1;
+    task->fn_80191558_inline4(&task->fn_80191558_inline5()->unk31C[task->unkC & 63]);
+}
+
 // Runs the task again next frame. Not a member: unk_80190F58.cpp would emit it.
 static inline void fn_80191558_inline2(Class_80191558* task)
 {
     if (!task->fn_80191558_inline()) {
         task->unkC = task->fn_80191558_inline5()->unk0 + 1;
         task->fn_80191558_inline4(&task->fn_80191558_inline5()->unk31C[task->unkC & 63]);
+    }
+}
+
+// Moves the task to the bucket of the frame in delay frames (unlinking it first): the body of
+// fn_80191498, inlined in jackmain/pignodes.cpp. Not a member: unk_80190F58.cpp would emit it.
+static inline void fn_80191558_inline8(Class_80191558* task, int delay)
+{
+    if (task->fn_80191558_inline()) {
+        task->fn_801913F8();
+    }
+    Class_80192DE8* mgr = task->unk8;
+    int frame = mgr->unk0 + delay;
+    task->unkC = frame;
+    if (delay == 0) {
+        if (mgr->unk8 < 0) {
+            task->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        } else {
+            task->fn_80191558_inline4(mgr->unk1C + task->unk10_b);
+        }
+    } else if ((unsigned long)delay < 64) {
+        task->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+    } else {
+        task->fn_80191558_inline4(&mgr->unk91C);
     }
 }
 

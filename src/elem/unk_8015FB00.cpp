@@ -137,8 +137,8 @@ int fn_8015FB00(float a, Struct_8015FB00* s, unsigned long count, Struct_8012D5A
         }
         lbl_8037EAE8.unk0 = s->unk44;
         lbl_8037EAE8.fn_80164454(1);
-        lbl_8037EAE8.unkC &= ~1;
-        lbl_8037EAE8.unkC &= ~0x1000;
+        lbl_8037EAE8.unkC_f.b0 = 0;
+        lbl_8037EAE8.unkC_f.b12 = 0;
         lbl_8037EAE8.unk4 = 0;
         lbl_8037EAE8.unk8 = 0.0f;
         lbl_8037EAE8.fn_801614FC(0);

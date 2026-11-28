@@ -7,19 +7,10 @@
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/mud/unk_80107BB0.h"
+#include "elem/unk_8015EC1C.h"
 
 class Class_80133938;
 
-// A light
-struct Struct_80132764_Light {
-    char unk0[0x14];
-    Vec unk14;  // position
-    char unk20[0xC];
-    unsigned long unk2C;  // flags: 1 on, 4 not on renderables, 8 not on reflections
-    char unk30[0x8];
-    Vec unk38;  // the sphere it reaches
-    float unk44;
-};
 
 // A shadow (elem/mud/unk_8013864C.h): renderables keep the shadows that fall on them
 class Class_80139D7C;
@@ -76,7 +67,7 @@ public:
         return f & 0x10000;
     }
     void fn_80133890() { unk78_r |= 0x10000; }
-    virtual Struct_80132764_Light** fn_801338A0() { return unk3C; }
+    virtual Class_8015EC1C** fn_801338A0() { return unk3C; }
     virtual int fn_801338A8() { return unk38; }
     void fn_801338B0() { unk38 = 0; }
     virtual Quat fn_8014A354() const;  // its rotation (fn_80133BC4; the sim objects have it too)
@@ -94,20 +85,20 @@ public:
     virtual int fn_80133928() { return 0; }  // a reflection
     virtual int fn_80133930() { return 0; }  // receives shadows
 
-    void fn_80132764(Struct_80132764_Light* l);  // adds a light
+    void fn_80132764(Class_8015EC1C* l);  // adds a light
     void fn_80132914(Struct_80132914_Zone** zones);  // finds the shadows on it
     void fn_80132D34(Class_80139D7C* c);  // leaves a shadow
-    void fn_801339AC(Struct_80132764_Light* l);  // removes a light
+    void fn_801339AC(Class_8015EC1C* l);  // removes a light
     void fn_80133A0C(Class_80139D7C* c);  // enters a shadow
-    void fn_80133AB8(Struct_80132764_Light* l, const Vec& p, int first, int max, float* w);
+    void fn_80133AB8(Class_8015EC1C* l, const Vec& p, int first, int max, float* w);
 
     int unk0;  // id
     int unk4;
     Class_80107BB0_Vec<Class_80139D7C*, 10> unk8;  // the shadows on it
     int unk34;
     int unk38;  // lights
-    Struct_80132764_Light* unk3C[5];
-    Class_80107BB0_Vec<Struct_80132764_Light*, 6> unk50;
+    Class_8015EC1C* unk3C[5];
+    Class_80107BB0_Vec<Class_8015EC1C*, 6> unk50;
     int unk6C;
     int unk70;
     float unk74_r;

@@ -121,7 +121,6 @@ void Class_800FE754::fn_801916B8()
     if (unk24.unkC == unk1C) {
         fn_800FE754_inline2(this);
     } else {
-        unkC = unk8->unk0 + 1;
-        fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        fn_80191558_inline7(this);
     }
 }

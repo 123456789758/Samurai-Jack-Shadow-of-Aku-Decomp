@@ -5,18 +5,9 @@
 #include <string.h>
 #include <hash_map>
 #include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/unk_80193B24.h"
 
-unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
-
-struct Struct_800FEB80_Hash {
-    unsigned long operator()(const char* s) const { return fn_80193B24((const unsigned char*)s, strlen(s), 0); }
-};
-
-struct Struct_800FEB80_Eq {
-    bool operator()(const char* a, const char* b) const { return strcmp(a, b) == 0; }
-};
-
-typedef std::hash_map<const char*, unsigned long, Struct_800FEB80_Hash, Struct_800FEB80_Eq> Map_800FEB80;
+typedef std::hash_map<const char*, int, Struct_800855A8_Hash, Struct_800855A8_Eq> Map_800FEB80;
 
 static Map_800FEB80 lbl_8035A41C;
 
@@ -40,7 +31,6 @@ void fn_800FEC74()
 // The bits of a list of names separated by spaces (0x80000000 for an unknown name)
 unsigned long fn_800FF15C(const char* s)
 {
-    // NON-MATCHING: first draft
     if (!s) {
         return 0;
     }
@@ -54,8 +44,11 @@ unsigned long fn_800FF15C(const char* s)
             break;
         }
         char name[0x104];
-        fn_80191BC0(name, s, n + 1 < sizeof(name) ? n + 1 : sizeof(name));
-        s += n;
+        char* p = name;
+        const char* next = s + n;
+        unsigned long size = sizeof(name);
+        fn_80191BC0(p, s, size <= n + 1 ? size : n + 1);
+        s = next;
         Map_800FEB80::iterator it = lbl_8035A41C.find(name);
         if (it == lbl_8035A41C.end()) {
             bits |= 0x80000000;

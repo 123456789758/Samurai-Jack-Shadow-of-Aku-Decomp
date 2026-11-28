@@ -1,8 +1,10 @@
 #ifndef ELEM_MUD_UNK_8013864C_H
 #define ELEM_MUD_UNK_8013864C_H
+#pragma interface
 // A shadow (elem/mud/unk_8013864C.cpp): a caster's shadow, rendered into a texture (or a fixed
 // texture) and projected onto the renderables it falls on. All names are placeholders (see
 // CLAUDE.md).
+#include <string.h>
 #include <vector>
 #include "elem/mud/unk_80132524.h"
 
@@ -70,5 +72,23 @@ public:
     struct Struct_80104F50* unk1BC;  // what it falls on this frame
     int unk1C0;  // texture size
 };
+
+extern int lbl_803C25D0;  // the shadow texture size
+
+// Inline in the header: the character constructor inlines it (jackmain/unk_80065CA8.cpp)
+inline Class_80139D7C::Class_80139D7C() : unk1B8(0), unk1BC(0)
+{
+    memset(&unkDC, 0, sizeof(unkDC));
+    unk78_r = 4;
+    unkA4 = 1;
+    unkD4 = 25.0f;
+    unk98 = -1;
+    unkD0 = 1.0f;
+    unkA0 = 0;
+    unk1C0 = lbl_803C25D0;
+    unkA8 = 0;
+    unk9C = 0;
+    unk1A4 = 0;
+}
 
 #endif

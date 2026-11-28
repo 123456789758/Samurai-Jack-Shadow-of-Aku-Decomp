@@ -526,7 +526,7 @@ void Class_80129D5C::fn_80133920(int what, const void* arg)
         k = 1.0f;
     }
     unsigned int last = count - 1;
-    int j = count * 2 - 2;
+    int j = (count << 1) - 2;
     for (int i = last; i >= 0; i--, j -= 2) {
         const Struct_8012A388& p = unk1E8.fn_8012A388_inline(i);
         float u = (((const float*)&p)[axis] - s0) * k;

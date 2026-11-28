@@ -50,6 +50,7 @@ Class_80182020_Free<Struct_8014BEAC> lbl_8036C900(64);  // unused blocks
 OSMutex lbl_8036C910;
 Struct_8014C4F0 lbl_8036C928[4];
 Struct_8014BEAC* lbl_803BF1A8 = 0;  // the first block
+int lbl_803BF1AC = 0;  // unreferenced
 Class_80182020 lbl_803C0238;        // free blocks
 
 static void fn_8014C764(unsigned long request);
@@ -73,37 +74,35 @@ static inline void fn_8014BEAC_inline()  // sets up the memory the first time
 
 Struct_8014BEAC* fn_8014BEAC(unsigned long size)
 {
-    // NON-MATCHING: first draft
+    // The block is read through the iterator at every use (it lives in memory)
     fn_8014BEAC_inline();
     Struct_8014BEAC* r = 0;
     OSLockMutex(&lbl_8036C910);
     size = fn_8013C260(size, 0x20);
-    for (Class_80182020* n = lbl_803C0238.next; n != &lbl_803C0238; n = n->next) {
-        Struct_8014BEAC* b = static_cast<Struct_8014BEAC*>(n);
-        if (b->unk18 > size) {
-            if ((int)(b->unk18 - size) >= 0x400) {
-                Struct_8014BEAC* nb = lbl_8036C900.fn_80182020_inline();
-                if (!nb) {
-                    nb = new Struct_8014BEAC;
+    for (Class_80182020_It it(lbl_803C0238.next); it != Class_80182020_It(&lbl_803C0238); ++it) {
+        if (((Struct_8014BEAC*)it.unk0)->unk18 > size) {
+            if ((int)(((Struct_8014BEAC*)it.unk0)->unk18 - size) >= 0x400) {
+                r = lbl_8036C900.fn_80182020_inline();
+                if (!r) {
+                    r = new Struct_8014BEAC;
                 }
-                nb->unkC = b->unkC;
-                nb->unk10 = b;
-                nb->unk18 = size;
-                nb->unk14 = b->unk14;
-                nb->unk8 = 2;
-                if (b->unkC) {
-                    b->unkC->unk10 = nb;
+                r->unk8 = 2;
+                r->unkC = ((Struct_8014BEAC*)it.unk0)->unkC;
+                r->unk10 = (Struct_8014BEAC*)it.unk0;
+                r->unk14 = ((Struct_8014BEAC*)it.unk0)->unk14;
+                r->unk18 = size;
+                if (((Struct_8014BEAC*)it.unk0)->unkC) {
+                    ((Struct_8014BEAC*)it.unk0)->unkC->unk10 = r;
                 } else {
-                    lbl_803BF1A8 = nb;
+                    lbl_803BF1A8 = r;
                 }
-                b->unkC = nb;
-                b->unk14 += size;
-                b->unk18 -= size;
-                r = nb;
+                ((Struct_8014BEAC*)it.unk0)->unkC = r;
+                ((Struct_8014BEAC*)it.unk0)->unk14 += size;
+                ((Struct_8014BEAC*)it.unk0)->unk18 -= size;
             } else {
-                b->unk8 = 2;
-                fn_80182258(b);
-                r = b;
+                ((Struct_8014BEAC*)it.unk0)->unk8 = 2;
+                fn_80182258(it.unk0);
+                r = (Struct_8014BEAC*)it.unk0;
             }
             break;
         }
@@ -114,7 +113,6 @@ Struct_8014BEAC* fn_8014BEAC(unsigned long size)
 
 void fn_8014C0B0(Struct_8014BEAC* b)
 {
-    // NON-MATCHING: first draft
     fn_8014BEAC_inline();
     OSLockMutex(&lbl_8036C910);
     Struct_8014BEAC* prev = b->unkC;
@@ -138,8 +136,8 @@ void fn_8014C0B0(Struct_8014BEAC* b)
         }
     } else if (next && next->unk8 == 1) {
         next->unk14 = b->unk14;
-        next->unkC = prev;
         next->unk18 += b->unk18;
+        next->unkC = prev;
         if (prev) {
             prev->unk10 = next;
         } else {
@@ -181,7 +179,6 @@ static inline Struct_8014C4F0* fn_8014C4F0_inline()  // a free request
 
 void fn_8014C4F0(unsigned long aram, const void* src, unsigned long size, void (*cb)(void* arg), void* arg)
 {
-    // NON-MATCHING: first draft
     fn_8014BEAC_inline();
     Struct_8014C4F0* r = fn_8014C4F0_inline();
     r->unk20 = 1;
@@ -192,16 +189,16 @@ void fn_8014C4F0(unsigned long aram, const void* src, unsigned long size, void (
 
 void fn_8014C614(unsigned long aram, const void* src, unsigned long size)
 {
-    // NON-MATCHING: first draft
     volatile int done = 0;
-    fn_8014BEAC_inline();
-    Struct_8014C4F0* r = fn_8014C4F0_inline();
-    r->unk20 = 1;
-    r->unk24 = fn_8014C7A4;
-    r->unk28 = (void*)&done;
-    ARQPostRequest(&r->unk0, 0, 0, 0, (unsigned long)src, aram, size, fn_8014C764);
+    fn_8014C4F0(aram, src, size, fn_8014C7A4, (void*)&done);
     while (!done) {
     }
+}
+
+// A copy of ResourceFile.cpp's round-up (unreferenced)
+unsigned long fn_8014C750(unsigned long n, unsigned long align)
+{
+    return (n + align - 1) & -align;
 }
 
 static void fn_8014C764(unsigned long request)

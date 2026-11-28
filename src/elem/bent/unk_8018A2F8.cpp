@@ -23,167 +23,186 @@ static inline float fn_8018A2F8_inline3(const Vec& a, const Vec& b)  // dot prod
     return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
 }
 
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
+static inline Vec operator*(const Vec& a, const Vec& b)  // per component
+{
+    return Vec(a.unk0 * b.unk0, a.unk4 * b.unk4, a.unk8 * b.unk8);
+}
+
+static inline Vec fn_8018A2F8_inline2(const Vec& a, const Vec& b)  // cross product
+{
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+}
+
+static inline float fn_8018A2F8_inline4(const Vec& a, const Vec& b)  // squared distance
+{
+    float dx = a.unk0 - b.unk0;
+    float dy = a.unk4 - b.unk4;
+    float dz = a.unk8 - b.unk8;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+static inline int fn_8018A2F8_inline5(float f)  // infinite or NaN
+{
+    return (int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) >= 0;
+}
+
 // NON-MATCHING: first draft. Applies operator *op (see fn_8018AC2C) to in[0] and in[1]; then
 // zeroes the infinite and NaN components of out[0..n)
 void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
 {
-    const float* a = &in[0].unk0;
-    const float* b = &in[1].unk0;
-    float* o = &out->unk0;
     int i;
     switch (*op) {
     case 0:
-        *out = Vec(a[0] + b[0], a[1] + b[1], a[2] + b[2]);
+        *out = in[0] + in[1];
         break;
     case 1:
-        *out = Vec(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        *out = in[0] - in[1];
         break;
     case 2:
-        *out = Vec(a[0] * b[0], a[1] * b[1], a[2] * b[2]);
+        *out = in[0] * in[1];
         break;
     case 3:
         for (i = 0; i < 3; i++) {
-            o[i] = a[i] / b[i];
+            (*out)[i] = in[0][i] / in[1][i];
         }
         break;
     case 4:
         for (i = 0; i < 3; i++) {
-            o[i] = powf(a[i], b[i]);
+            (*out)[i] = powf(in[0][i], in[1][i]);
         }
         break;
     case 5:
         for (i = 0; i < 3; i++) {
-            o[i] = 1.0f / a[i];
+            (*out)[i] = 1.0f / in[0][i];
         }
         break;
     case 6:
         for (i = 0; i < 3; i++) {
-            o[i] = fn_80194800_inline(a[i]);
+            (*out)[i] = fn_80194800_inline(in[0][i]);
         }
         break;
     case 7:
         for (i = 0; i < 3; i++) {
-            o[i] = fn_8018A2F8_inline(a[i]);
+            (*out)[i] = fn_8018A2F8_inline(in[0][i]);
         }
         break;
     case 8:
         for (i = 0; i < 3; i++) {
-            o[i] = sinf(a[i]);
+            (*out)[i] = sinf(in[0][i]);
         }
         break;
     case 9:
         for (i = 0; i < 3; i++) {
-            o[i] = cosf(a[i]);
+            (*out)[i] = cosf(in[0][i]);
         }
         break;
     case 10:
         for (i = 0; i < 3; i++) {
-            o[i] = tanf(a[i]);
+            (*out)[i] = tanf(in[0][i]);
         }
         break;
     case 11:
         for (i = 0; i < 3; i++) {
-            o[i] = asinf(a[i]);
+            (*out)[i] = asinf(in[0][i]);
         }
         break;
     case 12:
         for (i = 0; i < 3; i++) {
-            o[i] = acosf(a[i]);
-        }
-        break;
-    case 14:
-        for (i = 0; i < 3; i++) {
-            o[i] = atan2f(a[i], b[i]);
+            (*out)[i] = acosf(in[0][i]);
         }
         break;
     case 13:
         for (i = 0; i < 3; i++) {
-            o[i] = atanf(a[i]);
+            (*out)[i] = atanf(in[0][i]);
+        }
+        break;
+    case 14:
+        for (i = 0; i < 3; i++) {
+            (*out)[i] = atan2f(in[0][i], in[1][i]);
         }
         break;
     case 15:
-        o[0] = fn_8018A2F8_inline3(in[0], in[1]);
-        o[1] = 0.0f;
-        o[2] = 0.0f;
+        (*out)[0] = fn_8018A2F8_inline3(in[0], in[1]);
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     case 16:
-        o[0] = a[1] * b[2] - a[2] * b[1];
-        o[1] = a[2] * b[0] - a[0] * b[2];
-        o[2] = b[1] * a[0] - a[1] * b[0];
+        *out = fn_8018A2F8_inline2(in[0], in[1]);
         break;
     case 17:
-        o[1] = 0.0f;
-        o[2] = 0.0f;
-        o[0] = fn_8018A2F8_inline(in[0].fn_80194800_inline2());
+        (*out)[0] = fn_8018A2F8_inline(in[0].fn_80194800_inline2());
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     case 18:
-        o[0] = in[0].fn_80194800_inline2();
-        o[1] = 0.0f;
-        o[2] = 0.0f;
+        (*out)[0] = in[0].fn_80194800_inline2();
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     case 19:
         *out = in[0].fn_80194800_inline3();
         break;
-    case 20: {
-        float dx = a[0] - b[0];
-        float dy = a[1] - b[1];
-        float dz = a[2] - b[2];
-        o[1] = 0.0f;
-        o[2] = 0.0f;
-        o[0] = fn_8018A2F8_inline(dx * dx + dy * dy + dz * dz);
+    case 20:
+        (*out)[0] = fn_8018A2F8_inline(fn_8018A2F8_inline4(in[0], in[1]));
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
-    }
-    case 21: {
-        float dx = a[0] - b[0];
-        float dy = a[1] - b[1];
-        float dz = a[2] - b[2];
-        o[1] = 0.0f;
-        o[0] = dx * dx + dy * dy + dz * dz;
-        o[2] = 0.0f;
+    case 21:
+        (*out)[0] = fn_8018A2F8_inline4(in[0], in[1]);
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
-    }
     case 22: {
         float l = fn_8018A2F8_inline(in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2());
-        o[0] = acosf(fn_8018A2F8_inline3(in[0], in[1]) / l);
-        o[1] = 0.0f;
-        o[2] = 0.0f;
+        (*out)[0] = acosf(fn_8018A2F8_inline3(in[0], in[1]) / l);
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     }
     case 23: {
         float l = in[0].fn_80194800_inline2();
-        o[0] = asinf(fn_80194800_inline(l) * a[2]);
-        o[1] = 0.0f;
-        o[2] = atan2f(-a[0], a[1]);
+        (*out)[0] = asinf(fn_80194800_inline(l) * in[0][2]);
+        (*out)[1] = 0.0f;
+        (*out)[2] = atan2f(-in[0][0], in[0][1]);
         break;
     }
     case 24: {
-        Vec d(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        Vec d = in[1] - in[0];
         float l = d.fn_80194800_inline2();
-        o[0] = asinf(d.unk8 * fn_80194800_inline(l));
-        o[1] = 0.0f;
-        o[2] = atan2f(-d.unk0, d.unk4);
+        (*out)[0] = asinf(fn_80194800_inline(l) * d.unk8);
+        (*out)[1] = 0.0f;
+        (*out)[2] = atan2f(-d.unk0, d.unk4);
         break;
     }
     case 25: {
         float d = fn_8018A2F8_inline3(in[0], in[1]);
-        o[1] = 0.0f;
-        o[2] = 0.0f;
-        o[0] = fn_8018A2F8_inline(1.0f - (d * d) / (in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2()));
+        (*out)[0] = fn_8018A2F8_inline(1.0f - (d * d) / (in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2()));
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     }
     case 26: {
         float l = fn_8018A2F8_inline(in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2());
-        o[1] = 0.0f;
-        o[2] = 0.0f;
-        o[0] = fn_8018A2F8_inline3(in[0], in[1]) / l;
+        (*out)[0] = fn_8018A2F8_inline3(in[0], in[1]) / l;
+        (*out)[1] = 0.0f;
+        (*out)[2] = 0.0f;
         break;
     }
     }
     for (i = 0; i < n; i++) {
         for (int j = 0; j < 3; j++) {
-            float* f = &(&out[i].unk0)[j];
-            if ((int)((*(unsigned long*)f & 0x7F800000) + 0x80800000) >= 0) {
-                *f = 0.0f;
+            if (fn_8018A2F8_inline5(out[i][j])) {
+                out[i][j] = 0.0f;
             }
         }
     }
@@ -252,14 +271,12 @@ void fn_8018AC40(Struct_8018AC40* ctx, const void* data, unsigned long len)
     if ((ctx->unk10[0] = t + len) < t) {
         ctx->unk10[1]++;
     }
-    t &= 0x3F;
-    unsigned char* p = ctx->unk18 + t;
-    t = 64 - t;
+    t = 64 - (t & 0x3F);
     if (t > len) {
-        memcpy(p, buf, len);
+        memcpy(ctx->unk18 + 64 - t, buf, len);
         return;
     }
-    memcpy(p, buf, t);
+    memcpy(ctx->unk18 + 64 - t, buf, t);
     fn_8018AC40_inline(ctx->unk18, 16);
     buf += t;
     len -= t;
@@ -284,7 +301,7 @@ void fn_8018AE10(Struct_8018AC40* ctx, unsigned char* digest)
     *p++ = 0x80;
     int count = 55 - t;
     if (count < 0) {
-        memset(p, 0, 63 - t);
+        memset(p, 0, count + 8);
         fn_8018AC40_inline(ctx->unk18, 16);
         p = ctx->unk18;
         fn_8018AFC4(ctx->unk0, (const unsigned long*)p);
@@ -421,7 +438,8 @@ void fn_8018B9A4(Struct_8018AC40* ctx)
 void fn_8018B9E4(const void* data, unsigned long len, unsigned char* digest)
 {
     Struct_8018AC40 ctx;
-    fn_8018B9A4(&ctx);
-    fn_8018AC40(&ctx, data, len);
-    fn_8018AE10(&ctx, digest);
+    Struct_8018AC40* c = &ctx;
+    fn_8018B9A4(c);
+    fn_8018AC40(c, data, len);
+    fn_8018AE10(c, digest);
 }

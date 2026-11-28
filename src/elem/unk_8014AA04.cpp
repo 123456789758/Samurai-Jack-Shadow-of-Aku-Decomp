@@ -18,15 +18,16 @@ public:
     std::set<Class_80149CAC*> unk0;
 };
 
+// Defined first (deferred): its set templates come before the erase's.
+void Class_8014AA04::fn_8014B7DC(Class_80149CAC* o)
+{
+    std::pair<std::set<Class_80149CAC*>::iterator, bool> r;  // unused
+    r = unk0.insert(o);
+}
+
 void Class_8014AA04::fn_8014AA04(Class_80149CAC* o)
 {
     unk0.erase(unk0.find(o));
-}
-
-void Class_8014AA04::fn_8014B7DC(Class_80149CAC* o)
-{
-    // NON-MATCHING: first draft
-    unk0.insert(o);
 }
 
 void Class_8014AA04::fn_8014B83C()

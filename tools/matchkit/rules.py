@@ -572,6 +572,55 @@ class EarlyReturn(Rule):
         return out
 
 
+class ReturnFlip(Rule):
+    name = "return-flip"
+    doc = ("if (c) { A; return x; } B; return y;  ->  if (!c) { B; return y; } A; return x;  (GCC lays "
+           "out the then-block first, so this decides which path falls through)")
+
+    def sites(self, c, f):
+        out, seen = [], {}
+        for blk in ccode.walk(f.root):
+            if blk.kind != "block":
+                continue
+            kids = blk.kids
+            for i, s in enumerate(kids):
+                if s.kind != "if" or s.other or s.cond[0] > s.cond[1]:
+                    continue
+                t = s.then
+                if t.kind == "block":
+                    if not t.kids or t.kids[-1].kind != "return":
+                        continue
+                elif t.kind != "return":
+                    continue
+                # the rest of the block (or of the case) after the if, ending in a return
+                rest = []
+                for k in kids[i + 1:]:
+                    if k.kind == "label":
+                        break
+                    rest.append(k)
+                if len(rest) < 2 or rest[-1].kind != "return":
+                    continue
+                vs = [[self._edit(c, s, rest, n)] for n in negations(c, *s.cond)]
+                out.append(Site(self.name, f.name,
+                                _key(self.name, f.name, c.text(s.a, rest[-1].b), seen), vs))
+        return out
+
+    @staticmethod
+    def _edit(c, s, rest, cond):
+        src, toks, t = c.src, c.toks, s.then
+        ind = c.indent_of(s.a)
+        # B (with any comments before it), one level deeper
+        b = src[toks[t.b].end:toks[rest[-1].b].end]
+        b = "\n".join(("    " + x) if x.strip() else x for x in b.split("\n"))
+        # A, one level out of its braces
+        if t.kind == "block":
+            a = src[toks[t.a].end:toks[t.b].start].rstrip()
+            a = "\n".join(x[4:] if x.startswith(ind + "    ") else x for x in a.split("\n"))
+        else:
+            a = "\n" + ind + c.text(t.a, t.b)
+        return (toks[s.a].start, toks[rest[-1].b].end, "if (%s) {%s\n%s}%s" % (cond, b, ind, a))
+
+
 class LoopForm(Rule):
     name = "loop-form"
     doc = "while (c) S  <->  for (; c; ) S  <->  for (;;) { if (!c) break; S }"
@@ -1560,7 +1609,7 @@ class FixedString(Rule):
 
 
 RULES = {r.name: r for r in [IfSwap(), CondNegate(), LoopDecl(), Ternary(), Compound(), InitList(),
-                             SwapStmts(), StoreRotate(), ConstLocal(), EarlyReturn(), LoopForm(), FloatSuffix(),
+                             SwapStmts(), StoreRotate(), ConstLocal(), EarlyReturn(), ReturnFlip(), LoopForm(), FloatSuffix(),
                              DropCast(), Signedness(), IndexForm(), ShiftMul(), AssignChain(),
                              DeclOrder(), Commute(), InlineTemp(), CtorAssign(), FieldCopy(),
                              CaseOrder(), CaseSplit(), ArgCopy(), BoolReturn(), LoopBound(), MemberRef(), IntBound(), TernarySwap(), ScopedLock(), FixedString()]}

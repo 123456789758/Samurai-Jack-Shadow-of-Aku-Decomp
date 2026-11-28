@@ -42,6 +42,7 @@ struct Struct_803886CC_Plane : Vec4 {
 
 struct Struct_803886CC {
     Struct_803886CC() { unk100 = 0; }
+    void fn_803886CC_inline(const Vec4& p) { (Vec4&)unk0[unk100++] = p; }  // adds a plane
     Struct_803886CC_Plane unk0[16];
     int unk100;
 };
@@ -80,101 +81,87 @@ static inline void fn_801697F4_inline(Vec4& p, float x, float y, float z, float 
 
 void fn_8016A0B0();
 
+static inline void fn_801697F4_inline4(const Mat& m, int type)  // loads a copy of the projection, transposed
+{
+    Mat p = m;
+    PSMTX44Transpose(p.unk0, p.unk0);
+    GXSetProjection(p.unk0, type);
+}
+
 void fn_801697F4(float l, float r, float b, float t, float n, float f)
 {
     // NON-MATCHING: first draft
     Mat m;
     fn_80195940(m, l, r, b, t, n, f);
-    memcpy(&lbl_8037F0B0, &m, sizeof(m));
-    float p[4][4];
-    memcpy(p, &lbl_8037F0B0, sizeof(p));
-    PSMTX44Transpose(p, p);
-    GXSetProjection(p, 0);
+    lbl_8037F0B0 = m;
+    fn_801697F4_inline4(lbl_8037F0B0, 0);
     Struct_803886CC& c = lbl_803886CC;
-    fn_801697F4_inline(c.unk0[0], 0.0f, 0.0f, -1.0f, 0.0f);
-    c.unk0[0].unk0 = 0.0f;
-    fn_801697F4_inline(c.unk0[1], 0.0f, 0.0f, 1.0f, f);
-    fn_801697F4_inline(c.unk0[2], n, 0.0f, -1.0f, 0.0f);
-    fn_801697F4_inline(c.unk0[3], -l, 0.0f, -1.0f, 0.0f);
-    fn_801697F4_inline(c.unk0[4], 0.0f, -b, -1.0f, 0.0f);
-    fn_801697F4_inline(c.unk0[5], 0.0f, t, -1.0f, 0.0f);
-    c.unk100 = 6;
-    int count = c.unk100;
-    for (int i = 0; i < count; i++) {
-        Vec4& q = c.unk0[i];
-        float x = q.unk0;
-        float y = q.unk4;
-        float z = q.unk8;
-        float d = (z * z) + (x * x) + y * y;
-        if (d != 0.0f) {
-            float k = fn_80194800_inline(d);
-            z *= k;
-            x *= k;
-            y *= k;
-        }
-        q.unk4 = y;
-        q.unk8 = z;
-        q.unk0 = x;
+    c.unk100 = 0;
+    c.fn_803886CC_inline(Vec4(0.0f, 0.0f, -1.0f, 0.0f));
+    c.fn_803886CC_inline(Vec4(0.0f, 0.0f, 1.0f, f));
+    c.fn_803886CC_inline(Vec4(1.0f, 0.0f, l, 0.0f));
+    c.fn_803886CC_inline(Vec4(-1.0f, 0.0f, -r, 0.0f));
+    c.fn_803886CC_inline(Vec4(0.0f, -1.0f, -t, 0.0f));
+    c.fn_803886CC_inline(Vec4(0.0f, 1.0f, b, 0.0f));
+    for (int i = 0; i < c.unk100; i++) {
+        Vec v(c.unk0[i].unk0, c.unk0[i].unk4, c.unk0[i].unk8);
+        Vec k = v.fn_80194800_inline3();
+        c.unk0[i].unk0 = k.unk0;
+        c.unk0[i].unk4 = k.unk4;
+        c.unk0[i].unk8 = k.unk8;
     }
 }
 
 void fn_80169BA0(float l, float r, float b, float t, float n, float f)
 {
-    // NON-MATCHING: first draft
-    fn_80195838(lbl_8037F0B0, l, r, b, t, n, f);
-    PSMTX44Transpose(lbl_8037F0B0.unk0, lbl_8037F0B0.unk0);
-    GXSetProjection(lbl_8037F0B0.unk0, 1);
-    Struct_803886CC& c = lbl_803886CC;
-    fn_801697F4_inline(c.unk0[0], 0.0f, 0.0f, -1.0f, n);
-    fn_801697F4_inline(c.unk0[1], 0.0f, 0.0f, 1.0f, -f);
-    fn_801697F4_inline(c.unk0[2], 0.0f, 0.0f, 0.0f, 0.0f);
-    fn_801697F4_inline(c.unk0[3], -1.0f, 0.0f, 0.0f, -l);
-    fn_801697F4_inline(c.unk0[4], 1.0f, 0.0f, 0.0f, r);
-    fn_801697F4_inline(c.unk0[5], 0.0f, -1.0f, 0.0f, -b);
-    c.unk0[6].unk4 = 1.0f;
-    c.unk0[6].unk8 = 0.0f;
-    c.unk0[6].unkC = t;
-    c.unk100 = 6;
-    c.unk0[6].unk0 = 0.0f;
+    Mat& p = lbl_8037F0B0;
+    fn_80195838(p, l, r, b, t, n, f);
+    PSMTX44Transpose(p.unk0, p.unk0);
+    GXSetProjection(p.unk0, 1);
+    lbl_803886CC.unk100 = 0;
+    lbl_803886CC.fn_803886CC_inline(Vec4(0.0f, 0.0f, -1.0f, n));
+    lbl_803886CC.fn_803886CC_inline(Vec4(0.0f, 0.0f, 1.0f, -f));
+    lbl_803886CC.fn_803886CC_inline(Vec4(1.0f, 0.0f, 0.0f, -l));
+    lbl_803886CC.fn_803886CC_inline(Vec4(-1.0f, 0.0f, 0.0f, r));
+    lbl_803886CC.fn_803886CC_inline(Vec4(0.0f, 1.0f, 0.0f, -b));
+    lbl_803886CC.fn_803886CC_inline(Vec4(0.0f, -1.0f, 0.0f, t));
 }
 
 void fn_80169DC8(const Quat& q, const Vec& p)
 {
-    // NON-MATCHING: first draft
-    lbl_8037F094 = Vec(-p.unk0, -p.unk4, -p.unk8);
-    float k = -(1.0f / ((q.unk8 * q.unk8) + (q.unkC * q.unkC) + q.unk0 * q.unk0 + q.unk4 * q.unk4));
-    lbl_8037F0A0.unkC = -q.unkC * k;
-    lbl_8037F0A0.unk0 = k * q.unk0;
-    lbl_8037F0A0.unk4 = q.unk4 * k;
-    lbl_8037F0A0.unk8 = q.unk8 * k;
-    lbl_8037F0A0.fn_8018DC18(lbl_8037F0F0);
+    lbl_8037F094 = -p;
+    lbl_8037F0A0 = q.fn_8018D71C_inline2();
+    q.fn_8018DC18(lbl_8037F0F0);
     fn_80195D10(lbl_8037F0F0, p, *(Vec4*)lbl_8037F0F0[3]);
+    lbl_8037F0F0 = lbl_8037F0F0;  // see fn_80169F34
     fn_8016A0B0();
 }
 
 void fn_80169F34(const Quat& q, const Vec& p)
 {
-    // NON-MATCHING: first draft
     lbl_8037F094 = p;
-    lbl_8037F0A0.unk0 = q.unk0;
-    lbl_8037F0A0.unk4 = q.unk4;
-    lbl_8037F0A0.unk8 = q.unk8;
-    lbl_8037F0A0.unkC = q.unkC;
-    float k = -(1.0f / (q.unkC * q.unkC + q.unk8 * q.unk8 + q.unk0 * q.unk0 + q.unk4 * q.unk4));
-    Quat c(k * q.unk0, q.unk4 * k, k * q.unk8, k * (-q.unkC));
-    c.fn_8018DC18(lbl_8037F0F0);
-    fn_80195D10(lbl_8037F0F0, Vec(-p.unk0, -p.unk4, -p.unk8), *(Vec4*)lbl_8037F0F0[3]);
+    lbl_8037F0A0 = q;
+    q.fn_8018D71C_inline2().fn_8018DC18(lbl_8037F0F0);
+    fn_80195D10(lbl_8037F0F0, -p, *(Vec4*)lbl_8037F0F0[3]);
+    lbl_8037F0F0 = lbl_8037F0F0;  // a copy onto itself (the original's block move has the same source and destination)
     fn_8016A0B0();
+}
+
+static inline Vec4 fn_8016A0B0_inline(const Mat& m, const Vec4& p)
+{
+    Vec4 v;
+    fn_80194CF0(m, p, v);
+    return v;
 }
 
 void fn_8016A0B0()
 {
     // NON-MATCHING: first draft
     lbl_803887D0.unk100 = 0;
-    for (unsigned int i = 0; i < (int)(lbl_803886CC.unk100); i++) {
+    for (int i = 0; i < lbl_803886CC.unk100; i++) {
         Vec4 v;
-        fn_80194CF0(lbl_8037F0F0, lbl_803886CC.unk0[i], v);
-        (Vec4&)lbl_803887D0.unk0[lbl_803887D0.unk100++] = v;
+        v = fn_8016A0B0_inline(lbl_8037F0F0, lbl_803886CC.unk0[i]);
+        lbl_803887D0.fn_803886CC_inline(v);
     }
 }
 
@@ -228,13 +215,14 @@ static inline void fn_8016A194_inline5(int chan, int amb, unsigned long mask)  /
 static inline unsigned char fn_8016A194_inline(float c)  // a color component as a byte
 {
     int i = (int)floor(c * 256.0f);
-    if (i < 1) {
-        return 0;
+    int r;
+    if (i > 0) {
+        r = 0xFF;
+        if (r > i) r = i;
+    } else {
+        r = 0;
     }
-    if (i < 0xFF) {
-        return i;
-    }
-    return 0xFF;
+    return r;
 }
 
 // A color as bytes
@@ -270,7 +258,7 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
     }
     unsigned long mask = 0;
     fn_801697F4_inline(lbl_80388904, 0.0f, 0.0f, 0.0f, 0.0f);
-    for (unsigned int i = 0; i < n; i++) {
+    for (int i = 0; i < n; i++) {
         Struct_8016A194* l = lights[i];
         lbl_80388B14[i] = l;
         GXLightObj* o = &lbl_80388914[i];
@@ -284,21 +272,19 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
             continue;
         }
         if (l->unk0 == 2) {
-            float d = (p.unk0 * p.unk0) + (p.unk8 * p.unk8) + p.unk4 * p.unk4;
+            float d = (p.unk8 * p.unk8) + (p.unk0 * p.unk0) + p.unk4 * p.unk4;
             if (d != 0.0f) {
                 float k = fn_80194800_inline(d) * 1000.0f;
                 p.unk0 = p.unk0 * k;
                 p.unk4 = p.unk4 * k;
                 p.unk8 = p.unk8 * k;
             }
-            Vec w;
-            w = fn_8016A194_inline8(lbl_8037F0F0, p);
-            GXInitLightPos(o, w.unk0, w.unk4, w.unk8);
+            p = fn_8016A194_inline8(lbl_8037F0F0, p);
+            GXInitLightPos(o, p.unk0, p.unk4, p.unk8);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
         } else {
-            Vec w;
-            w = fn_8016A194_inline8(lbl_8037F0F0, p);
-            GXInitLightPos(o, w.unk0, w.unk4, w.unk8);
+            p = fn_8016A194_inline8(lbl_8037F0F0, p);
+            GXInitLightPos(o, p.unk0, p.unk4, p.unk8);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, l->unk20[2]);
         }
         if (memcmp(&lbl_803B98B0[i], o, sizeof(GXLightObj))) {
@@ -334,12 +320,13 @@ void fn_8016AA54(const Mat& m)
 
 void fn_8016AAC4(const Mat& m, int ortho)
 {
-    // NON-MATCHING: first draft
-    memcpy(&lbl_8037F0B0, &m, sizeof(lbl_8037F0B0));
-    float p[4][4];
-    memcpy(p, &lbl_8037F0B0, sizeof(p));
-    PSMTX44Transpose(p, p);
-    GXSetProjection(p, ortho != 0);
+    Mat p;
+    Mat& q = p;  // the copy's address stays in a register: written through a reference
+    q = lbl_8037F0B0 = m;
+    PSMTX44Transpose(q.unk0, q.unk0);
+    int type = 0;
+    if (ortho) type = 1;
+    GXSetProjection(q.unk0, type);
 }
 
 void fn_8016ABFC(float a, const Vec& v)
@@ -349,15 +336,15 @@ void fn_8016ABFC(float a, const Vec& v)
 
 void fn_8016AC20(float fovX, float fovY, float aspect, float n, float f)
 {
-    // NON-MATCHING: first draft
     float tx = tanf(fovX * 0.5f * 0.017453292f);
     float ty = tanf(fovY * 0.5f * 0.017453292f);
     float x = ty * aspect;
-    if (tx <= x) {
+    if (tx > x) {
+        tx = x;
+    } else {
         ty = tx / aspect;
-        x = tx;
     }
-    fn_801697F4(-x, x, -ty, ty, n, f);
+    fn_801697F4(-tx, tx, -ty, ty, n, f);
 }
 
 Struct_803886CC* fn_8016ACE0()

@@ -35,6 +35,16 @@ void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture by name (j
 void* fn_8013C9B0(void* m, unsigned long type, const char* name);  // a resource (Renderer.h)
 
 // A texture layer of a material
+// A pair of texture coordinates
+struct Struct_801049C8_UV {
+    Struct_801049C8_UV(float u, float v) : unk0(u), unk4(v) {}
+    Struct_801049C8_UV(const Struct_801049C8_UV& o) : unk0(o.unk0), unk4(o.unk4) {}
+    bool operator!=(const Struct_801049C8_UV& o) const { return unk0 != o.unk0 || unk4 != o.unk4; }
+
+    float unk0;
+    float unk4;
+};
+
 struct Struct_801049C8_Layer {
     int unk0;    // 0: unk4 is the offset of the texture (from unk4, 1 for none), else of its name
     int unk4;
@@ -46,8 +56,7 @@ struct Struct_801049C8_Layer {
     float unk1C;  // rotation, in degrees
     float unk20;  // offset
     float unk24;
-    float unk28;  // scrolling speed
-    float unk2C;
+    Struct_801049C8_UV unk28;  // scrolling speed
     int unk30;
     int unk34;    // 2: unk38 is the texture matrix
     float unk38[4][4];

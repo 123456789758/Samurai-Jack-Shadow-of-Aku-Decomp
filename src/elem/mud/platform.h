@@ -8,6 +8,7 @@
 #include "elem/unk_80149CAC.h"
 #include "elem/bent/vallocator.h"
 #include "elem/bent/unk_801960B8.h"
+#include "elem/unk_801960B8_list.h"
 #include "elem/mud/unk_801362A4.h"
 
 // What a platform tells its listener
@@ -34,13 +35,15 @@ public:
 };
 
 // How a platform is made
+struct Struct_8016CF20;  // a collision mesh (elem/unk_8016CF20.cpp)
+
 struct Struct_8012742C {
     const char* unk0;  // the surface's name
     Class_80129B78* unk4;  // listener
     int unk8;  // number of parts
     const void* unkC;  // the parts (0x44 bytes each)
     unsigned long unk10;  // the mask of what it collides with
-    const void* unk14;  // the collision mesh
+    const Struct_8016CF20* unk14;  // the collision mesh
     int unk18;  // it belongs to an instance
     Class_80194548* unk1C;  // what to allocate it from
 };
@@ -70,14 +73,18 @@ struct Struct_80126684_Seg {
     Vec unk40;
 };
 
-// A hit
-struct Struct_80126684_Hit {
+// A hit on a collision mesh (elem/unk_8016CF20.cpp has its own copy)
+struct Struct_8016D1B0 {
     Vec unk0;  // position
     Vec unkC;  // normal
     float unk18;
     float unk1C;
     Struct_8012883C unk20;  // the surface (its speed is replaced by the velocity there)
     char unk34[0xC];
+};
+
+// A hit
+struct Struct_80126684_Hit : Struct_8016D1B0 {
     Vec unk40;  // the velocity of the hit point
 };
 
@@ -106,24 +113,7 @@ public:
 };
 
 // A reference to a list's owner that unlinks itself
-class Class_80126214_Ref : public Class_801960B8_Child {
-public:
-    Class_80126214_Ref()
-    {
-        unk0 = 0;
-        unk4 = 0;
-    }
-    ~Class_80126214_Ref()
-    {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
-            while (*link != this) {
-                link = &(*link)->unk4;
-            }
-            *link = unk4;
-        }
-    }
-};
+typedef Class_801960B8_Ref<Class_8012653C_Zone> Class_80126214_Ref;
 
 class Class_80126214;
 typedef Class_80126214* (*Func_80126214)(const Struct_8012742C* p);
@@ -170,7 +160,7 @@ public:
     Struct_8012883C unk198;
     Class_80129B78* unk1AC;  // listener
     float unk1B0;  // nonzero: it turns what stands on it at this speed
-    const void* unk1B4;  // the collision mesh
+    const Struct_8016CF20* unk1B4;  // the collision mesh
     Class_80194548* unk1B8;  // what it was allocated from
     int unk1BC;  // number of sectors
     Class_8013830C* unk1C0;
@@ -224,10 +214,10 @@ template <class T, class A>
 T* fn_8008D688(Class_80194548* a, const A* arg)
 {
     void* p = a->allocate(sizeof(T));
-    if (!p) {
-        return 0;
+    if (p) {
+        return new (p) T(arg);
     }
-    return new (p) T(arg);
+    return 0;
 }
 
 #endif

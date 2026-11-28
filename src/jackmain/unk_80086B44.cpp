@@ -58,8 +58,10 @@ int Class_80086B44::fn_80086D70(int i, int again)
     }
     if (moved) {
         Struct_80149624_Hit hit;
-        if (fn_80149624(0.0f, p.unkC, p.unkC, (Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), last,
-                        cur, 0x10, &hit)
+        Vec a = last;
+        Vec b = cur;
+        if (fn_80149624(0.0f, p.unkC, p.unkC, (Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), a,
+                        b, 0x10, &hit)
             && (again || !fn_80087A4C(i, hit.unk3C))) {
             if (unk3F8) {
                 unk3F8(unk2A0.operator->(), i, &hit);
@@ -84,10 +86,9 @@ void Class_80086B44::fn_800871B4(int i)
     }
 }
 
-Struct_80086B44_Res Class_80086B44::fn_80087250(int i)
+Struct_80086B44_Res Class_80086B44::fn_80087250(int i) return r
 {
     // NON-MATCHING: first draft
-    Struct_80086B44_Res r;
     if (unk2A8[i].empty()) {
         r.unk0.unk8 = 0.0f;
         r.unkC = 0.0f;
@@ -106,7 +107,6 @@ Struct_80086B44_Res Class_80086B44::fn_80087250(int i)
         r.unk0 = p;
         r.unkC = b.unk5C;
     }
-    return r;
 }
 
 ELEM_RESTYPE('surf', 0x21, 0x80);

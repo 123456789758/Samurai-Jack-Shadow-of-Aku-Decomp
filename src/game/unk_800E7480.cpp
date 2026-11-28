@@ -14,7 +14,7 @@ ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
 ELEM_RESTYPE('font', 1, 0x20);
 
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
 
@@ -76,7 +76,7 @@ void Class_800E7D00::fn_800E7E48(float w, float h)
 
 void Class_800E7D00::fn_800E7E54()
 {
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk0, 0xC0000, 0);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk0, 0.0f, 0xC0000, 0);
     fn_8015E284(fn_800E7840(unk8 - unk18, unk20), fn_800E7908(unkC - unk1C, unk20), unk10, unk14);
 }
 

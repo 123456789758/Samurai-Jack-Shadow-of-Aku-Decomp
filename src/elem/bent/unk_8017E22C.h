@@ -13,6 +13,15 @@ public:
     bool fn_80039DD0_inline() const { return unk0.unk0 > unkC.unk0; }  // empty
     const Vec& fn_80039DD0_inline2() const { return unk0; }  // min
     const Vec& fn_80039DD0_inline3() const { return unkC; }  // max
+    void fn_80039DD0_inline4(const Vec& d)  // grows it by d on each side
+    {
+        unk0.unk0 -= d.unk0;
+        unk0.unk4 -= d.unk4;
+        unk0.unk8 -= d.unk8;
+        unkC.unk0 += d.unk0;
+        unkC.unk4 += d.unk4;
+        unkC.unk8 += d.unk8;
+    }
     bool operator==(const Class_80039DD0& b) const { return unk0 == b.unk0 && unkC == b.unkC; }
     int fn_8017E7B0(const Vec& p) const;                              // contains the point
     int fn_8017E830(const Class_80039DD0& b) const;                   // contains the box

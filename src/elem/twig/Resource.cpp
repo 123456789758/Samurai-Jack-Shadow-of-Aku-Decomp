@@ -28,15 +28,30 @@ typedef std::hash_map<unsigned long, Struct_8017260C*> Map_8017260C;
 static Map_8017260C* lbl_803C038C;  // by code
 static std::vector<Struct_8017260C*>* lbl_803C0390;  // sorted by code
 
+// Frees the types at exit. Defined before the functions: its iterator's _M_skip_to_next is
+// instantiated before the sort's. NON-MATCHING (file): the original instantiates the map's
+// clear() first of all the templates (before resize), ours at the end.
+static struct Struct_80173CA8 {
+    ~Struct_80173CA8()
+    {
+        delete lbl_803C0390;
+        for (Map_8017260C::iterator it = lbl_803C038C->begin(); it != lbl_803C038C->end(); ++it) {
+            delete (*it).second;
+        }
+        delete lbl_803C038C;
+    }
+
+    char unk0[0];  // no storage (the pointers are the file's first .sbss words)
+} lbl_803C0394;
+
 static bool fn_80173E58(const Struct_8017260C* a, const Struct_8017260C* b);
 
 // Checks that a type is known
 void fn_80172468(unsigned long typecode)
 {
-    // NON-MATCHING: the original looks the key up from a register and takes the parameter's
-    // address only for the message (one slot); the draft's form kept the address in r31
-    unsigned long t = typecode;
-    if (!(*lbl_803C038C)[t]) {
+    // NON-MATCHING: the original loads the looked-up value into r3 (r0 here); nothing calls this,
+    // so whether it returned something is unknown
+    if (!(*lbl_803C038C)[typecode]) {
         fn_801969F4("unknown resource typecode: %.4s", &typecode);
     }
 }
@@ -68,17 +83,6 @@ void fn_8017260C(unsigned long typecode, int version, int alignment)
     }
 }
 
-// Frees the types at exit
-static struct Struct_80173CA8 {
-    ~Struct_80173CA8()
-    {
-        delete lbl_803C0390;
-        for (Map_8017260C::iterator it = lbl_803C038C->begin(); it != lbl_803C038C->end(); ++it) {
-            delete (*it).second;
-        }
-        delete lbl_803C038C;
-    }
-} lbl_803C0394;
 
 // A type by its place in the sorted list
 Struct_8017260C* fn_80173E20(int i)

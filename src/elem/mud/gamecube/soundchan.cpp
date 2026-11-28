@@ -16,13 +16,14 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_8014B978.h"
+#include "elem/mud/unk_800FFE88.h"
 
 // The AX voice and articulation library (declared here: the SDK headers are MWCC-only)
 struct AXVPB {
     char unk0[0x14];
     void* unk14;  // user context
     char unk18[0x1B2 - 0x18];
-    unsigned short unk1B2;  // current address (high)
+    unsigned short unk1B2;  // current address (high; read as a word with unk1B4)
     unsigned short unk1B4;  // current address (low)
 };
 
@@ -127,7 +128,7 @@ public:
     virtual void fn_8015229C() = 0;  // releases it
 };
 
-class Class_80151A6C : public Class_801525B8, public Class_80182020 {
+class Class_80151A6C : public Class_801525B8, public Class_80182020_Node<Class_80151A6C> {
 public:
     Class_80151A6C()
     {
@@ -255,6 +256,67 @@ ELEM_RESTYPE('font', 1, 0x20);
 
 void fn_80151ACC(void* v);
 
+Class_8015253C::~Class_8015253C()
+{
+    // NON-MATCHING: first draft
+}
+
+inline const Struct_801500D4_Data* Class_80151A6C::fn_80151A54() const
+{
+    return unkC;
+}
+
+inline int Class_80151A6C::fn_80151A5C()
+{
+    return unk30;
+}
+
+inline int Class_80151A6C::fn_80151A64()
+{
+    return unk34;
+}
+
+// AX: the voice was taken
+void fn_80151ACC(void* v)
+{
+    Class_80151A6C* s = (Class_80151A6C*)((AXVPB*)v)->unk14;
+    s->unk3C = 1;
+    s->unk2C = 0;
+    s->unk30 = 0;
+    AXARTRemoveSound(s->unk74);
+}
+
+inline void Class_80151A6C::fn_80151B08()
+{
+    if (unk2C) {
+        Struct_80151A6C_Lock lock;
+        AXFreeVoice(unk2C);
+        unk2C = 0;
+        AXARTRemoveSound(unk74);
+    }
+}
+
+inline void Class_80151A6C::fn_80151B64()
+{
+    // NON-MATCHING: first draft
+    unsigned int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
+    unkBC = v < -0x3BFFFFF ? -0x3C00000 : (v < 0 ? v : 0);
+}
+
+inline void Class_80151A6C::fn_80151BEC()
+{
+    unkDC = (int)floor((unk44 + unk10->fn_800F0540()) * 78643200.0f + 0.5);
+}
+
+inline void Class_80151A6C::fn_80151C50(float in, float attack, float sustain, float out)
+{
+    // NON-MATCHING: first draft
+    unk6C = out;
+    unk64 = attack;
+    unk68 = sustain;
+    unk60 = in;
+}
+
 int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
@@ -278,14 +340,14 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
     unk6C = 0.0f;
     unk64 = 0.0f;
     unk68 = 0.0f;
-    long off = unkC->unk78[ch];
+    unsigned long off = unkC->unk78[ch];
     unsigned short format;
     unsigned long zero;
     switch (unkC->unk4) {
     case 0:
         off <<= 1;
         format = 0;
-        zero = lbl_803BF1DC->unk14 * 2 + 2;
+        zero = (lbl_803BF1DC->unk14 << 1) + 2;
         break;
     case 1:
         off >>= 1;
@@ -369,18 +431,22 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
 float fn_800FCC7C(const Quat& q);  // heading
 float fn_800FCC50(const Vec& v);   // heading
 
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
 void Class_80151A6C::fn_801504C8()
 {
     // NON-MATCHING: first draft
     if (!unk14 || (!lbl_803BF1E4 && !unk48)) {
         return;
     }
-    Vec d(unk4C.unk0 - lbl_80378F10.unk0, unk4C.unk4 - lbl_80378F10.unk4, unk4C.unk8 - lbl_80378F10.unk8);
+    Vec d = unk4C - lbl_80378F10;
     float a = fn_80194800_inline7(fn_800FCC7C(lbl_80378F1C) - fn_800FCC50(d), -3.1415927f, 3.1415927f);
     unk88.art3d.unk8 = a;
     unk88.art3d.unkC = 0.0f;
-    float l2 = (d.unk0 * d.unk0) + (d.unk8 * d.unk8) + d.unk4 * d.unk4;
-    float dist = sqrtf(l2);
+    float dist = fn_80194800_inline6(d.fn_80194800_inline2());
     float final = lbl_802B0D1C[lbl_803C0294.fn_80183234_inline()];
     float db = final;
     if (dist < unk5C) {
@@ -495,8 +561,10 @@ void Class_80151A6C::fn_80150B20()
 #line 602
     ELEM_ASSERT(!released);
     Struct_80151A6C_Lock lock;
-    if (!unk3C && unk30) {
-        if (!unk34) {
+    if (unk3C || !unk30) {
+        return;
+    }
+    if (!unk34) {
             int n = (int)floor(unk6C * 1000.0f / 5.0f + 0.5);
             if (n < 0) {
                 n = 0;
@@ -512,8 +580,7 @@ void Class_80151A6C::fn_80150B20()
             }
             return;
         }
-        unk30 = 0;
-    }
+    unk30 = 0;
 }
 
 void Class_80151A6C::fn_80150C58(float a, float b)
@@ -536,18 +603,19 @@ void Class_80151A6C::fn_80150C58(float a, float b)
 Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
     // NON-MATCHING: first draft
-    Class_80151A6C* s = lbl_80378F00.fn_80182020_inline();
-    if (!s) {
-        return 0;
-    }
-    if (!s->fn_801500D4(d, ch, c, loop, is3D)) {
+    Class_80151A6C* s = 0;
+    if (!lbl_80378F00.empty()) {
+        s = lbl_80378F00.fn_80182020_inline();
+        if (s->fn_801500D4(d, ch, c, loop, is3D)) {
+            Struct_80151A6C_Lock lock;
+            fn_801821CC(&lbl_803C0288, s);
+            lbl_803BF1E0++;
+            return s;
+        }
         s->fn_80151B08();
         lbl_80378F00.fn_80182020_inline3(s);
-        return 0;
+        s = 0;
     }
-    Struct_80151A6C_Lock lock;
-    fn_801821CC(&lbl_803C0288, s);
-    lbl_803BF1E0++;
     return s;
 }
 
@@ -561,7 +629,11 @@ void fn_80150EC8()
     MIXInit();
     AXARTInit();
     lbl_803BF1DC = fn_8014BEAC(0x100);
-    lbl_803C029C = OSGetSoundMode() == 0;
+    if (OSGetSoundMode() == 0) {
+        lbl_803C029C = 1;
+    } else {
+        lbl_803C029C = 0;
+    }
     void* buf = fn_8018BA84(0x20, 0x100);
     memset(buf, 0, 0x100);
     fn_8014C614(lbl_803BF1DC->unk14, buf, 0x100);
@@ -569,22 +641,28 @@ void fn_80150EC8()
     AXRegisterCallback(fn_80152458);
     MIXSetSoundMode(1);
     AXARTSet3DDistanceScale(1.0f);
-    lbl_803BF1D8 = new Class_8015253C;
-    lbl_803BF1D8->fn_80191558_inline6();
+    Class_8015253C* t = new Class_8015253C;
+    lbl_803BF1D8 = t;
+    Class_80192DE8* mgr = t->unk8;
+    t->unkC = mgr->unk0;
+    if (mgr->unk8 < 0) {
+        t->fn_80191558_inline4(mgr->unk31C + (t->unkC & 63));
+    } else {
+        t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
+    }
 }
 
 int Class_8015253C::fn_8018C664(Class_8018C5B0* obj)
 {
     // NON-MATCHING: first draft
     int ok = 1;
-    for (Class_80182020* n = lbl_803C0288.next; n != &lbl_803C0288; n = n->next) {
-        Class_80151A6C* s = static_cast<Class_80151A6C*>(n);
-        if (s->fn_80151A5C()) {
-            const char* d = (const char*)s->unkC;
+    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+        if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
+            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
             char* lo = *(char**)((char*)obj + 8);
-            if (lo <= d && d < lo + *(int*)((char*)obj + 0xC)) {
+            if (d >= lo && d < lo + *(int*)((char*)obj + 0xC)) {
                 ok = 0;
-                s->fn_80151D74();
+                static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151D74();
             }
         }
     }
@@ -594,10 +672,9 @@ int Class_8015253C::fn_8018C664(Class_8018C5B0* obj)
 void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
 {
     // NON-MATCHING: first draft
-    for (Class_80182020* n = lbl_803C0288.next; n != &lbl_803C0288; n = n->next) {
-        Class_80151A6C* s = static_cast<Class_80151A6C*>(n);
-        if (s->fn_80151A5C()) {
-            const char* d = (const char*)s->unkC;
+    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+        if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
+            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
             char* lo = *(char**)((char*)obj + 8);
             if (d >= lo && d < lo + *(int*)((char*)obj + 0xC)) {
                 fn_801969F4("sound \"%s\" is still playing but the memory for it is going away.\n",
@@ -609,142 +686,112 @@ void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
 
 void Class_8015253C::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
-    Class_80182020* n = lbl_803C0288.next;
-    while (n != &lbl_803C0288) {
-        Class_80182020* next = n->next;
-        static_cast<Class_80151A6C*>(n)->fn_801506D8();
-        n = next;
+    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288);) {
+        Class_80151A6C* s = static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2();
+        ++it;
+        s->fn_801506D8();
     }
     lbl_803BF1E4 = 0;
-    fn_80191558_inline2(this);
+    fn_80191558_inline7(this);
 }
 
 // The debug display (elem/mud: drawing and fonts)
 class Class_800FFE88;
-struct Struct_801564CC;
+// A text cursor (elem/mud/unk_80156398.cpp)
+struct Struct_801564CC {
+    Struct_801564CC(Class_800FFE88* font, const Vec& p)
+        : unk0(font), unk4(p), unk10(p), unk1C(0.0f, 1.0f, 0.0f), unk28(1.0f, 0.0f, 0.0f)
+    {
+    }
+
+    Class_800FFE88* unk0;
+    Vec unk4;   // the start of the line
+    Vec unk10;  // the cursor
+    Vec unk1C;  // up
+    Vec unk28;  // right
+};
+
+
 Class_800FFE88* fn_8014BDB0();
-float fn_801003C8(Class_800FFE88* f, const char* s);
-void fn_801002D4(Class_800FFE88* f, const void* color);
-void fn_8015DA50(float a, const void* color, int b, int c, int d);
+void fn_8015DA50(const Vec4& color, void* b, float a, int c, int d);
 void fn_8015E284(float x0, float y0, float x1, float y1);
-void fn_8015E4B4(const void* a, const void* b);
+void fn_8015E4B4(const float* a, const float* b);
 void fn_8015E3B8();
 void fn_801564CC(Struct_801564CC& t, const char* s);
 void fn_801568EC(Struct_801564CC& t, int n);
-extern float lbl_80389154[4];  // white
+extern Vec4 lbl_80389154;  // white
 
 void fn_80151240()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: rewritten from the original's structure
     fn_8014BA38(0x21, Struct_8014BD20(1.0f, 1.0f));
     Class_800FFE88* font = fn_8014BDB0();
-    float w = 200.0;
+    float w = 200.0f;
     int n = 0;
-    Class_80182020* p;
     if (lbl_803C0288.empty()) {
         n = 1;
-        w = fn_801003C8(font, "no active sounds");
+        w = font->fn_801003C8("no active sounds");
     } else {
-        for (p = lbl_803C0288.next; p != &lbl_803C0288; p = p->next) {
-            const char* d = (const char*)static_cast<Class_80151A6C*>(p)->unkC;
-            float x = fn_801003C8(font, d + *(const int*)d);
+        for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
+            float x = font->fn_801003C8(d + *(const int*)d);
             if (x > w) {
                 w = x;
             }
             n++;
         }
     }
-    float black[4] = {0.0f, 0.0f, 0.0f, 0.67f};
-    fn_8015DA50(0.0f, black, 0, 0, 0);
-    int lh = *(int*)((char*)font + 4) + *(int*)((char*)font + 0x14) + 5;
-    float h = (float)(lh * n);
+    fn_8015DA50(Vec4(0.0f, 0.0f, 0.0f, 0.67f), 0, 0.0f, 0, 0);
+    float h = (float)((font->unk4 + font->unk14 + 5) * n);
     fn_8015E284(-5.0f, -h, w + 10.0f, h);
-    fn_801002D4(font, lbl_80389154);
-    // the names, then a bar per sound with how far it got
-    fn_8015DA50(0.0f, lbl_80389154, 0, 0, 0);
-    float y = (float)-*(int*)((char*)font + 4);
-    for (p = lbl_803C0288.next; p != &lbl_803C0288; p = p->next) {
-        Class_80151A6C* s = static_cast<Class_80151A6C*>(p);
-        float t = (float)((s->unk2C->unk1B4 | ((unsigned long)s->unk2C->unk1B2 << 16)) - s->unk1C) /
+    fn_801002D4(font, &lbl_80389154);
+    Vec start(0.0f, (float)-*(int*)((char*)font + 8), 0.0f);
+    Struct_801564CC t(font, start);
+    if (lbl_803C0288.empty()) {
+        fn_801564CC(t, "no active sounds");
+    } else {
+        for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
+            fn_801564CC(t, d + *(const int*)d);
+            fn_801568EC(t, 1);
+            t.unk4 = t.unk10 = Vec(t.unk10) - Vec(0.0f, 2.0f, 0.0f);
+        }
+    }
+    fn_8015DA50(lbl_80389154, 0, 0.0f, 0, 0);
+    float y = (float)-font->unk4;
+    float a[2];
+    float b[2];
+    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+        Class_80151A6C* s = static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2();
+        float f = (float)(*(const unsigned long*)&s->unk2C->unk1B2 - s->unk1C) /
                   (float)(s->unk28 - s->unk1C);
-        float a[2] = {0.0f, y - 3.0f};
-        float b[2] = {200.0f, y - 3.0f};
+        a[0] = 0.0f;
+        a[1] = y - 3.0f;
+        b[0] = 200.0f;
+        b[1] = y - 3.0f;
         fn_8015E4B4(a, b);
-        float c[2] = {0.0f, y - 5.0f};
-        fn_8015E4B4(a, c);
-        float e[2] = {t * 200.0f, y - 5.0f};
-        fn_8015E4B4(e, e);
-        float f[2] = {200.0f, y - 5.0f};
-        fn_8015E4B4(f, b);
-        y -= (float)lh;
+        a[0] = 0.0f;
+        a[1] = y;
+        b[0] = 0.0f;
+        b[1] = y - 5.0f;
+        fn_8015E4B4(a, b);
+        a[0] = f * 200.0f;
+        a[1] = y;
+        b[0] = f * 200.0f;
+        b[1] = y - 5.0f;
+        fn_8015E4B4(a, b);
+        a[1] = y;
+        b[0] = 200.0f;
+        b[1] = y - 5.0f;
+        a[0] = 200.0f;
+        fn_8015E4B4(a, b);
+        y -= (float)(font->unk4 + font->unk14 + 5);
     }
     fn_8015E3B8();
 }
 
-void Class_80151A6C::fn_80151C50(float in, float attack, float sustain, float out)
-{
-    // NON-MATCHING: first draft
-    unk6C = out;
-    unk64 = attack;
-    unk68 = sustain;
-    unk60 = in;
-}
-
-Class_8015253C::~Class_8015253C()
-{
-    // NON-MATCHING: first draft
-}
-
-const Struct_801500D4_Data* Class_80151A6C::fn_80151A54() const
-{
-    return unkC;
-}
-
-int Class_80151A6C::fn_80151A5C()
-{
-    return unk30;
-}
-
-int Class_80151A6C::fn_80151A64()
-{
-    return unk34;
-}
-
-// AX: the voice was taken
-void fn_80151ACC(void* v)
-{
-    Class_80151A6C* s = (Class_80151A6C*)((AXVPB*)v)->unk14;
-    s->unk3C = 1;
-    s->unk2C = 0;
-    s->unk30 = 0;
-    AXARTRemoveSound(s->unk74);
-}
-
-void Class_80151A6C::fn_80151B08()
-{
-    if (unk2C) {
-        Struct_80151A6C_Lock lock;
-        AXFreeVoice(unk2C);
-        unk2C = 0;
-        AXARTRemoveSound(unk74);
-    }
-}
-
-void Class_80151A6C::fn_80151B64()
-{
-    // NON-MATCHING: first draft
-    unsigned int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
-    unkBC = v < -0x3BFFFFF ? -0x3C00000 : (v < 0 ? v : 0);
-}
-
-void Class_80151A6C::fn_80151BEC()
-{
-    unkDC = (int)floor((unk44 + unk10->fn_800F0540()) * 78643200.0f + 0.5);
-}
-
-void Class_80151A6C::fn_80151C68()
+inline void Class_80151A6C::fn_80151C68()
 {
     // NON-MATCHING: first draft
     int n = (int)floor(unk60 * 1000.0f / 5.0f + 0.5);
@@ -752,16 +799,16 @@ void Class_80151A6C::fn_80151C68()
         n = 0;
     }
     if (n) {
-        unkCC = 0;
         unk70 = 0;
         unkD0 = -0x1F40000;
         unkC8 = 0x1F40000 / n;
+        unkCC = 0;
     } else {
         fn_80150A58();
     }
 }
 
-void Class_80151A6C::fn_80151D08()
+inline void Class_80151A6C::fn_80151D08()
 {
     // NON-MATCHING: first draft
     int t = (int)floor(unk68 * 655360.0f + 0.5);
@@ -771,12 +818,14 @@ void Class_80151A6C::fn_80151D08()
     unkD0 = t;
 }
 
-void Class_80151A6C::fn_80151D74()
+inline void Class_80151A6C::fn_80151D74()
 {
     // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
-    if (!unk3C && unk30) {
-        if (unk34) {
+    if (unk3C || !unk30) {
+        return;
+    }
+    if (unk34) {
             unk30 = 0;
             unk34 = 0;
         } else {
@@ -784,10 +833,9 @@ void Class_80151A6C::fn_80151D74()
             unk30 = 0;
             unk10->fn_800F05AC();
         }
-    }
 }
 
-void Class_80151A6C::fn_80151DFC()
+inline void Class_80151A6C::fn_80151DFC()
 {
     Struct_80151A6C_Lock lock;
     if (!unk34) {
@@ -799,14 +847,13 @@ void Class_80151A6C::fn_80151DFC()
     }
 }
 
-void Class_80151A6C::fn_80151E68()
+inline void Class_80151A6C::fn_80151E68()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     if (unk34) {
         unk34 = 0;
         if (unk30) {
-            unsigned long a = (unsigned long)unk2C->unk1B2 << 16 | unk2C->unk1B4;
+            unsigned long a = *(const unsigned long*)&unk2C->unk1B2;
             if (a >= unk1C && a <= unk28) {
                 AXSetVoiceState(unk2C, 1);
             }
@@ -815,7 +862,7 @@ void Class_80151A6C::fn_80151E68()
     }
 }
 
-void Class_80151A6C::fn_80151EF0(float db)
+inline void Class_80151A6C::fn_80151EF0(float db)
 {
 #line 677
     ELEM_ASSERT(!released);
@@ -824,7 +871,7 @@ void Class_80151A6C::fn_80151EF0(float db)
     }
 }
 
-void Class_80151A6C::fn_80151F7C(float pan)
+inline void Class_80151A6C::fn_80151F7C(float pan)
 {
     // NON-MATCHING: first draft
 #line 687
@@ -835,7 +882,7 @@ void Class_80151A6C::fn_80151F7C(float pan)
     }
 }
 
-void Class_80151A6C::fn_80152068(float pitch)
+inline void Class_80151A6C::fn_80152068(float pitch)
 {
 #line 759
     ELEM_ASSERT(!released);
@@ -844,7 +891,7 @@ void Class_80151A6C::fn_80152068(float pitch)
     }
 }
 
-void Class_80151A6C::fn_801520F4(const Vec& p)
+inline void Class_80151A6C::fn_801520F4(const Vec& p)
 {
 #line 769
     ELEM_ASSERT(!released);
@@ -852,7 +899,7 @@ void Class_80151A6C::fn_801520F4(const Vec& p)
     unk48 = 1;
 }
 
-void Class_80151A6C::fn_8015218C(float d)
+inline void Class_80151A6C::fn_8015218C(float d)
 {
 #line 777
     ELEM_ASSERT(!released);
@@ -860,7 +907,7 @@ void Class_80151A6C::fn_8015218C(float d)
     unk48 = 1;
 }
 
-void Class_80151A6C::fn_80152214(float d)
+inline void Class_80151A6C::fn_80152214(float d)
 {
 #line 785
     ELEM_ASSERT(!released);
@@ -868,7 +915,7 @@ void Class_80151A6C::fn_80152214(float d)
     unk48 = 1;
 }
 
-void Class_80151A6C::fn_8015229C()
+inline void Class_80151A6C::fn_8015229C()
 {
 #line 793
     ELEM_ASSERT(!released);
@@ -884,27 +931,27 @@ Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, in
     if (!fn_80152480()) {
         return 0;
     }
-    if (is3D || d->unk5 < 2) {
-        return fn_80150DA0(d, 0, c, loop, is3D);
-    }
-    Class_801525B8* a = fn_80150DA0(d, 0, c, loop, 0);
-    Class_801525B8* b = fn_80150DA0(d, 1, c, loop, 0);
-    if (a) {
-        if (b) {
-            Class_801525B8* r = (Class_801525B8*)fn_8015AD40(a, b);
-            if (r) {
-                return r;
+    if (!(is3D || d->unk5 < 2)) {
+        Class_801525B8* a = fn_80150DA0(d, 0, c, loop, 0);
+        Class_801525B8* b = fn_80150DA0(d, 1, c, loop, 0);
+        if (a) {
+            if (b) {
+                Class_801525B8* r = (Class_801525B8*)fn_8015AD40(a, b);
+                if (r) {
+                    return r;
+                }
+                a->fn_8015229C();
+                b->fn_8015229C();
+                return 0;
             }
             a->fn_8015229C();
-            b->fn_8015229C();
-            return 0;
         }
-        a->fn_8015229C();
+        if (b) {
+            b->fn_8015229C();
+        }
+        return 0;
     }
-    if (b) {
-        b->fn_8015229C();
-    }
-    return 0;
+    return fn_80150DA0(d, 0, c, loop, is3D);
 }
 
 // AX: every audio frame

@@ -15,6 +15,7 @@ struct Struct_80124E80_Range {
     // a user-written copy constructor makes it BLKmode: assignments are word copies (the original's
     // second word comes first)
     Struct_80124E80_Range() {}
+    Struct_80124E80_Range(float a, float b) : unk0(a), unk4(b) {}
     Struct_80124E80_Range(const Struct_80124E80_Range& o) : unk0(o.unk0), unk4(o.unk4) {}
 
     float unk0;
@@ -25,11 +26,8 @@ struct Struct_80124E80_Range {
 class Class_80124E80 : public Class_801201F0 {
 public:
     Class_80124E80() : unkD8(100.0f), unkDC(0.0f), unkE0(0.0f, 0.0f, 0.0f), unkEC(0.0f, 0.0f, 0.0f),
-                       unkF8(0.0f, 0.0f, 0.0f), unk10C(0), unk110(0.0f)
+                       unkF8(0.0f, 0.0f, 0.0f), unk104(1.0f, 1.0f), unk10C(0), unk110(0.0f)
     {
-        // NON-MATCHING: first draft
-        unk104.unk0 = 1.0f;
-        unk104.unk4 = 1.0f;
     }
     void fn_80124F28(float rate)
     {
@@ -82,11 +80,8 @@ class Class_80125000 : public Class_801201F0 {
 public:
     Class_80125000(Class_80125000_Body* body)
         : unkD8(0), unkDC(100.0f), unkE0(0.0f), unkE4(0.0f, 0.0f, 0.0f), unkF0(0.0f, 0.0f, 0.0f),
-          unkFC(0.0f, 0.0f, 0.0f), unk110(0), unk114(0.0f), unk118(body)
+          unkFC(0.0f, 0.0f, 0.0f), unk108(1.0f, 1.0f), unk110(0), unk114(0.0f), unk118(body)
     {
-        // NON-MATCHING: first draft
-        unk108.unk0 = 1.0f;
-        unk108.unk4 = 1.0f;
     }
     void fn_801250B4(float rate)
     {

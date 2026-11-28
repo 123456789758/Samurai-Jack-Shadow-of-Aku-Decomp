@@ -74,12 +74,23 @@ extern void* lbl_803BF118;  // the default pool (elem/mud/ResourceFile.cpp)
 extern Class_800FFE88* lbl_803BEF24;  // a font
 
 
-// A movie's placement (elem/mud/gamecube/unk_8014FA34.cpp)
-struct Struct_8014FBB8 {
+// A movie's scale on the screen
+struct Struct_8014FBB8_Scale {
+    Struct_8014FBB8_Scale() {}
+    Struct_8014FBB8_Scale(float x, float y) : unk0(x), unk4(y) {}
+    Struct_8014FBB8_Scale(const Struct_8014FBB8_Scale& o) : unk0(o.unk0), unk4(o.unk4) {}
+
     float unk0;
     float unk4;
-    float unk8;  // scale
-    float unkC;
+};
+
+// A movie's placement (elem/mud/gamecube/unk_8014FA34.cpp)
+struct Struct_8014FBB8 {
+    ~Struct_8014FBB8() {}
+
+    float unk0;
+    float unk4;
+    Struct_8014FBB8_Scale unk8;
     void* unk10;  // its memory
 };
 int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name);  // opens a movie
@@ -104,7 +115,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...);
 
 // Draws a string with a font, returning where it ends
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s)
+Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
@@ -115,10 +126,8 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
         p.unk0 = scale * g.unk18 + p.unk0;
         s++;
     }
-    Struct_80078F5C r;
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
-    return r;
 }
 
 // Whether a button went down this frame
@@ -159,26 +168,6 @@ static inline void fn_800C9D00_inline()
         fn_801691D8(lbl_80389164, 3);
         fn_8016569C(1);
     }
-}
-
-// Starts a movie; 0: the disc was opened
-static inline int fn_800C9D00_inline2(const char* name)
-{
-    lbl_803BFF40 = new Struct_8014FBB8;
-    lbl_803BFF40->unk0 = 0.0f;
-    lbl_803BFF40->unk10 = lbl_803BF118;
-    lbl_803BFF40->unk4 = 0.0f;
-    lbl_803BFF40->unkC = 1.0f;
-    lbl_803BFF40->unk8 = 1.0f;
-    if (!fn_8014FBB8(lbl_803BFF40, name) && 5 == fn_801976B0()) {
-        return 0;
-    }
-    Struct_8014BD20 s = fn_8014BD20();
-    float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
-    float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
-    lbl_803BFF40->unk8 = w;
-    lbl_803BFF40->unkC = h;
-    return 1;
 }
 
 int fn_800C9D00(float dt, long long now)  // runs a step
@@ -303,12 +292,26 @@ int fn_800C9D00(float dt, long long now)  // runs a step
         case 6:
             delete lbl_803BED80;
             lbl_803BED80 = 0;
-            if (!fn_800C9D00_inline2("movies/cni")) {
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/cni") && 5 == fn_801976B0()) {
                 lbl_803C01CC();
                 lbl_803BED7C = 0x27;
                 return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 7;
             }
-            lbl_803BED7C = 7;
             break;
         case 7:
             if (fn_800C9BB4()) {
@@ -320,12 +323,26 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             lbl_803BFF40 = 0;
             break;
         case 8:
-            if (!fn_800C9D00_inline2("movies/wb")) {
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk4 = 1.0f;
+                m->unk8.unk0 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/wb") && 5 == fn_801976B0()) {
                 lbl_803C01CC();
                 lbl_803BED7C = 0x27;
                 return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 9;
             }
-            lbl_803BED7C = 9;
             break;
         case 9:
             if (fn_800C9BB4()) {
@@ -337,12 +354,26 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             lbl_803BFF40 = 0;
             break;
         case 10:
-            if (!fn_800C9D00_inline2("movies/adren_jan16")) {
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk4 = 1.0f;
+                m->unk8.unk0 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/adren_jan16") && 5 == fn_801976B0()) {
                 lbl_803C01CC();
                 lbl_803BED7C = 0x27;
                 return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 11;
             }
-            lbl_803BED7C = 11;
             break;
         case 11:
             if (fn_800C9BB4()) {
@@ -391,12 +422,26 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             lbl_803BED7C = 0x11;
             break;
         case 0x11:
-            if (!fn_800C9D00_inline2("movies/attract")) {
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk4 = 1.0f;
+                m->unk8.unk0 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/attract") && 5 == fn_801976B0()) {
                 lbl_803C01CC();
                 lbl_803BED7C = 0x27;
                 return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 0x12;
             }
-            lbl_803BED7C = 0x12;
             break;
         case 0x12:
             if (fn_800C9BB4()) {
@@ -423,8 +468,9 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 return 0;
             }
             switch (fn_80084F28()) {
-            case 1:
-                lbl_803BED7C = 0x11;
+            case 9:
+                fn_80084F4C();
+                lbl_803BED7C = 0x18;
                 break;
             case 2:
             case 5:
@@ -434,27 +480,22 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             case 6:
                 lbl_803BED7C = 0x1A;
                 break;
-            case 10:
-                lbl_80357554.fn_800C7334(0);
-                lbl_803BED7C = 0x21;
+            case 1:
+                lbl_803BED7C = 0x11;
                 break;
             case 8:
                 lbl_80357554.fn_800C7334(1);
                 lbl_803BED7C = 0x22;
                 break;
-            case 9:
-                fn_80084F4C();
-                lbl_803BED7C = 0x18;
+            case 10:
+                lbl_80357554.fn_800C7334(0);
+                lbl_803BED7C = 0x21;
                 break;
+            case 0:
             default:
                 return 0;
             }
             break;
-        case 0x18:
-            lbl_803BED7C = 0x19;
-            break;
-        case 0x19:
-            return 0;
         case 0x1A: {
             Class_80192DE8* t = fn_80192DE8();
             t->fn_80191084(t->unk0 + 1, 1.0f);
@@ -463,6 +504,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             fn_8014B978();
             fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
             char buf[0x100];
+            buf[0] = 0;
             fn_8006211C(buf, "Villagers saved: %d/%d\nRelics: %d/%d\n\nStart - Resume Game\n\nSelect - Reset Game",
                         g_pMissionTracker->unk58 + g_pMissionTracker->unk60, g_pMissionTracker->unk6C,
                         g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84,
@@ -503,31 +545,30 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             }
             break;
         }
-        case 0x1D:
-            if (!fn_800C9D00_inline2("movies/credits")) {
-                lbl_803C01CC();
-                lbl_803BED7C = 0x27;
-                return 0;
-            }
-            lbl_803BED7C = 0x1E;
-            break;
-        case 0x1E:
-            if (fn_800C9BB4()) {
-                return 0;
-            }
-            fn_800C9D00_inline();
-            delete lbl_803BFF40;
-            lbl_803BFF40 = 0;
-            fn_80084CF0("after_credits", 0);
-            lbl_803BED7C = 0x17;
+        case 0x18:
+            lbl_803BED7C = 0x19;
             break;
         case 0x1F:
-            if (!fn_800C9D00_inline2("movies/vocredits")) {
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk4 = 1.0f;
+                m->unk8.unk0 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/vocredits") && 5 == fn_801976B0()) {
                 lbl_803C01CC();
                 lbl_803BED7C = 0x27;
                 return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 0x20;
             }
-            lbl_803BED7C = 0x20;
             break;
         case 0x20:
             if (fn_800C9BB4()) {
@@ -537,6 +578,40 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             delete lbl_803BFF40;
             lbl_803BED7C = 0x1D;
             lbl_803BFF40 = 0;
+            break;
+        case 0x1D:
+            {
+                Struct_8014FBB8* m = new Struct_8014FBB8;
+                m->unk0 = 0.0f;
+                m->unk10 = lbl_803BF118;
+                m->unk4 = 0.0f;
+                m->unk8.unk4 = 1.0f;
+                m->unk8.unk0 = 1.0f;
+                lbl_803BFF40 = m;
+            }
+            if (!fn_8014FBB8(lbl_803BFF40, "movies/credits") && 5 == fn_801976B0()) {
+                lbl_803C01CC();
+                lbl_803BED7C = 0x27;
+                return 0;
+            } else {
+                Struct_8014BD20 s = fn_8014BD20();
+                float w = s.unk0 / fn_8014FE60(lbl_803BFF40);
+                float h = s.unk4 / fn_8014FEA8(lbl_803BFF40);
+                lbl_803BFF40->unk8 = Struct_8014FBB8_Scale(w, h);
+                lbl_803BED7C = 0x1E;
+            }
+            break;
+        case 0x19:
+            return 0;
+        case 0x1E:
+            if (fn_800C9BB4()) {
+                return 0;
+            }
+            fn_800C9D00_inline();
+            delete lbl_803BFF40;
+            lbl_803BFF40 = 0;
+            fn_80084CF0("after_credits", 0);
+            lbl_803BED7C = 0x17;
             break;
         case 0x21: {
             Class_80192DE8* t = fn_80192DE8();
@@ -556,9 +631,6 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             }
             return 0;
         }
-        case 0x24:
-            lbl_803BED7C = 2;
-            return 0;
         case 0x23: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
@@ -570,6 +642,9 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             lbl_803BED7C = pad ? 0x24 : 0x23;
             return 0;
         }
+        case 0x24:
+            lbl_803BED7C = 2;
+            return 0;
         case 0x25: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
@@ -632,8 +707,7 @@ void fn_800CB1C0(const char* key)
         text.unk0[0] = 0;
     }
     Class_800FFE88* font = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
-    float color[4] = {1.0f, 1.0f, 0.0f, 1.0f};
-    fn_801002D4(font, color);
+    fn_801002D4(font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
     int lines = 0;
     for (const char* p = text.unk0; *p; p++) {
         if (*p == '\n') {
@@ -649,9 +723,7 @@ void fn_800CB1C0(const char* key)
         char line[0x70];
         strncpy(line, s, e - s);
         line[e - s] = 0;
-        Struct_80078F5C at;
-        at.unk0 = -font->fn_801003C8(line) * 0.5f;
-        at.unk4 = y;
+        Struct_80078F5C at(-font->fn_801003C8(line) * 0.5f, y);
         fn_80078F5C(1.0f, font, at, line);
         y -= 48.0f;
         if (!*e) {
@@ -672,8 +744,7 @@ void fn_800CB450(const char* text)
     fn_8014B978();
     fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Class_800FFE88* font = lbl_803BEF24;
-    float color[4] = {1.0f, 1.0f, 0.0f, 1.0f};
-    fn_801002D4(font, color);
+    fn_801002D4(font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
     int lines = 0;
     for (const char* p = text; *p; p++) {
         if (*p == '\n') {
@@ -689,9 +760,7 @@ void fn_800CB450(const char* text)
         char line[0x70];
         strncpy(line, s, e - s);
         line[e - s] = 0;
-        Struct_80078F5C at;
-        at.unk0 = -font->fn_801003C8(line) * 0.5f;
-        at.unk4 = y;
+        Struct_80078F5C at(-font->fn_801003C8(line) * 0.5f, y);
         fn_80078F5C(1.0f, font, at, line);
         y -= 48.0f;
         if (!*e) {

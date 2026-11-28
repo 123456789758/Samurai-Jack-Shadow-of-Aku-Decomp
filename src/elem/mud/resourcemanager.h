@@ -11,6 +11,7 @@ class Class_8013EA5C;
 // A file name
 class Class_8013E05C_Name {
 public:
+    Class_8013E05C_Name() { unk0[0] = 0; }
     Class_8013E05C_Name(const char* s)
     {
         if (s) {
@@ -19,12 +20,26 @@ public:
             unk0[0] = 0;
         }
     }
-    Class_8013E05C_Name(const Class_8013E05C_Name& o) { fn_80191BC0(unk0, o.unk0, sizeof(unk0)); }
+    Class_8013E05C_Name(const Class_8013E05C_Name& o)
+    {
+        if (o.unk0) {
+            fn_80191BC0(unk0, o.unk0, sizeof(unk0));
+        } else {
+            unk0[0] = 0;
+        }
+    }
+    Class_8013E05C_Name& operator+=(const char* s)
+    {
+        if (s) {
+            fn_80191B14(unk0, s, sizeof(unk0));
+        }
+        return *this;
+    }
 
     char unk0[0x104];
 };
 
-struct Struct_8013E05C_Less {
+struct Struct_8013E05C_Less : public std::binary_function<Class_8013E05C_Name, Class_8013E05C_Name, bool> {
     bool operator()(const Class_8013E05C_Name& a, const Class_8013E05C_Name& b) const
     {
         return strcmp(a.unk0, b.unk0) < 0;

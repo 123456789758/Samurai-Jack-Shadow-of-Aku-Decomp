@@ -4,6 +4,7 @@
 // item drawn in a window of its own, with a selection) and the stack of open pages. All names are
 // placeholders (see CLAUDE.md).
 #include <vector>
+#include "elem/bent/unk_80194800.h"
 #include "elem/unk_801960B8_list.h"
 
 // Reference counted, deleted through the virtual destructor (its vtable is at 0x80228978)
@@ -154,19 +155,10 @@ Class_8010DED8* fn_8010DC68(int c, Func_8010DED8 f, int data);
 Class_8010DED8* fn_8010DCB4(int c, int fixed, Func_8010DED8 f, int data);
 void fn_8010E3FC(Class_8010DED8* item);  // opens a submenu
 
-struct Struct_8010AC9C_Color {
-    Struct_8010AC9C_Color() {}
-
-    float unk0;
-    float unk4;
-    float unk8;
-    float unkC;
-};
-
 class Class_800FFE88;
 
 struct Struct_8010AC9C_Style {
-    Struct_8010AC9C_Color unk0[8];  // by item color: 4 background, 5 frame
+    Vec4 unk0[8];  // by item color: 4 background, 5 frame
     float unk80;  // margins
     float unk84;
     Class_800FFE88* unk88;  // font

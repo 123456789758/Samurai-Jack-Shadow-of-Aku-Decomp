@@ -14,15 +14,7 @@
 #include "jackmain/game.h"
 #include "jackmain/vecops.h"
 
-unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
-
-struct Struct_800855A8_Hash {
-    unsigned long operator()(const char* s) const { return fn_80193B24((const unsigned char*)s, strlen(s), 0); }
-};
-
-struct Struct_800855A8_Eq {
-    bool operator()(const char* a, const char* b) const { return strcmp(a, b) == 0; }
-};
+#include "elem/bent/unk_80193B24.h"
 
 typedef std::hash_map<const char*, int, Struct_800855A8_Hash, Struct_800855A8_Eq> Map_800855A8;
 

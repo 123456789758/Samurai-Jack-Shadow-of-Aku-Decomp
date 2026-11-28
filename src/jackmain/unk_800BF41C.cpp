@@ -3,7 +3,6 @@
 // The file that implements jackmain/unk_800BF41C.h: its inline members and vtable, plus the
 // headers' template copies, resource types and unreferenced data. All names are placeholders (see
 // CLAUDE.md).
-// NON-MATCHING: first draft
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"

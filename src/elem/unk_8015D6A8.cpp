@@ -50,22 +50,22 @@ struct Struct_8015D6A8 {
 
 int fn_8015D6A8(Struct_8015D6A8* v, int mode)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original copies the mode pointer into another register for the
+    // progressive scan test (register allocation)
     if (mode == 0) {
-        unsigned long f = VIGetTvFormat();
         mode = 1;
-        if (f != 1) {
-            if (f != 0) {
-            if (f != 2) {
-                if (f == 5) {
-                mode = 6;
-            }
-            } else {
-                mode = 5;
-            }
-        }
-        } else {
+        switch (VIGetTvFormat()) {
+        case 0:
+            break;
+        case 1:
             mode = 3;
+            break;
+        case 5:
+            mode = 6;
+            break;
+        case 2:
+            mode = 5;
+            break;
         }
     }
     switch (mode) {
@@ -105,12 +105,15 @@ int fn_8015D6A8(Struct_8015D6A8* v, int mode)
         break;
     }
     const Struct_8015D6A8_Mode* m = v->unk0;
-    v->unk4 = m->unk4;
-    v->unk8 = m->unk8;
-    v->unkC = m->unkC;
-    v->unk14 = m->unk4;
+    int w = m->unk4;
+    v->unk4 = w;
+    int h = m->unk8;
+    v->unk8 = h;
+    int lh = m->unkC;
+    v->unkC = lh;
     v->unk10 = m->unk0;
-    v->unk18 = m->unk28 ? m->unkC : m->unk8;
+    v->unk14 = w;
+    v->unk18 = m->unk28 ? lh : h;
     v->unk1C = m->unk24 ? m->unk18 : m->unk10;
     v->unk20 = v->unk0->unk24 ? v->unk0->unk1C : v->unk0->unk14;
     v->unk24 = v->unk0->unk20;
@@ -146,7 +149,6 @@ int fn_8015D914(Struct_8015D6A8* v, int letterboxed)
 
 int fn_8015D95C(Struct_8015D6A8* v, int w, int h)
 {
-    // NON-MATCHING: first draft
     if (w > v->unk0->unk4 || h > v->unk0->unk8) {
         return 0;
     }
@@ -155,10 +157,7 @@ int fn_8015D95C(Struct_8015D6A8* v, int w, int h)
     v->unk8 = h;
     v->unkC = lh;
     v->unk14 = w;
-    if (v->unk2C) {
-        h = lh;
-    }
-    v->unk18 = h;
+    v->unk18 = v->unk2C ? lh : h;
     return 1;
 }
 
@@ -174,17 +173,13 @@ int fn_8015D9BC(Struct_8015D6A8* v, int w)
 
 int fn_8015D9E8(Struct_8015D6A8* v, int h)
 {
-    // NON-MATCHING: first draft
     if (h > v->unk0->unk8) {
         return 0;
     }
     int lh = h * 3 >> 2;
     v->unk8 = h;
     v->unkC = lh;
-    if (v->unk2C) {
-        h = lh;
-    }
-    v->unk18 = h;
+    v->unk18 = v->unk2C ? lh : h;
     return 1;
 }
 

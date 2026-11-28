@@ -113,8 +113,7 @@ void Class_800D46E4::fn_801916B8()
         }
     } while (!done);
     if (unk1C.size()) {
-        unkC = unk8->unk0 + 1;
-        fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        fn_80191558_inline7(this);
     }
 }
 
@@ -136,6 +135,13 @@ void fn_800D61F4()
 Class_800D46E4* fn_800D622C()
 {
     return static_cast<Class_800D46E4*>(lbl_803C020C->unkE4);
+}
+
+// Unreferenced: destroys a string
+int fn_800D6238(std::string* s)
+{
+    s->~basic_string();
+    return 1;
 }
 
 void Class_800D46E4::fn_800D6288()

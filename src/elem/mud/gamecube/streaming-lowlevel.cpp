@@ -101,38 +101,46 @@ void fn_80191E0C();
 // A volume ramp
 class Class_80153230 {
 public:
-    Class_80153230(unsigned short v)
-    {
-        unk2 = v;
-        unk4 = 0;
-        unk0 = v;
-    }
-    void fn_80153248()
-    {
-        unk2 = 0;
-        unk4 = 1;
-    }
-    void fn_8015325C(unsigned short v)
-    {
-        unk0 = v;
-        unk4 = 3;
-    }
-    int fn_8015326C()
-    {
-        int n = unk4;
-        if (n == 0) {
-            return 0;
-        }
-        unk4 = n - 1;
-        int d = (int)(unk0 - unk2) / n;
-        unk2 += d;
-        return d;
-    }
+    Class_80153230(unsigned short v);
+    void fn_80153248();
+    void fn_8015325C(unsigned short v);
+    int fn_8015326C();
 
     unsigned short unk0;  // target
     unsigned short unk2;  // current
     int unk4;             // steps left
 };
+
+Class_80153230::Class_80153230(unsigned short v)
+{
+    unk0 = v;
+    unk2 = v;
+    unk4 = 0;
+}
+
+void Class_80153230::fn_80153248()
+{
+    unk2 = 0;
+    unk4 = 1;
+}
+
+void Class_80153230::fn_8015325C(unsigned short v)
+{
+    unk0 = v;
+    unk4 = 3;
+}
+
+int Class_80153230::fn_8015326C()
+{
+    int n = unk4;
+    if (n != 0) {
+        unk4 = n - 1;
+        int d = (int)(unk0 - unk2) / n;
+        unk2 += d;
+        return d;
+    }
+    return 0;
+}
 
 struct Struct_80378F94 {
     AXVPB* unk0;
@@ -404,9 +412,9 @@ void fn_80153058()
 
 void fn_801532A8()
 {
-    for (Struct_80378F94* p = lbl_80378F94; p < lbl_80378F94 + 2; p++) {
-        p->unk4 = 0;
-        p->unk0 = 0;
+    for (int i = 0; i < MAX_CHANNELS; i++) {
+        lbl_80378F94[i].unk4 = 0;
+        lbl_80378F94[i].unk0 = 0;
     }
 }
 

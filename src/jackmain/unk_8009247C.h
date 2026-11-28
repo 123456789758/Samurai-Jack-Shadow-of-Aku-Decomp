@@ -3,12 +3,13 @@
 // The menus (jackmain/unk_8009247C.cpp): a menu of pages, each a list of items, and the items'
 // base (jackmain/pausemenu.cpp). Only what other files use is declared so far. All names are
 // placeholders (see CLAUDE.md).
+#include "elem/unk_8008D2AC.h"
 #include "jackmain/unk_80078F5C.h"
 #include <vector>
 
-// An item's position (Class_80098D7C's unk4 and unk8 are one) is a screen point: with its
-// user-written copy constructor, assignments are word copies and the spreading functions stay too
-// big to inline
+// An item's position (Class_80098D7C::unk4) is a screen point: with its user-written copy
+// constructor, assignments are word copies (the save menu's loading animations assign it as a
+// temporary) and the spreading functions stay too big to inline
 typedef Struct_80078F5C Struct_8009314C;
 
 // A menu item (no virtual destructor: items are deleted as this class). Every virtual function is
@@ -28,9 +29,8 @@ public:
     virtual void fn_80092EE4() {}    // reloads its textures
     virtual int fn_8006210C() { return 0; }  // shows the select button
 
-    int unk0;    // selected
-    float unk4;  // position
-    float unk8;
+    int unk0;              // selected
+    Struct_80078F5C unk4;  // position
 };
 
 // A page of a menu
@@ -54,7 +54,7 @@ public:
     int (*unk0)(Class_8009301C* page);  // called every frame
     int unk4;  // the page to go back to (-1: none)
     int unk8;  // shows the back button
-    char unkC[0x100];  // the title
+    Class_8008D2AC<0x100> unkC;  // the title
     std::vector<Class_80098D7C*> unk10C;  // the items
     int unk11C;  // the selection
     Struct_80078F5C unk120;  // the title's position

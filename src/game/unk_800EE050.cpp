@@ -15,6 +15,7 @@
 #include "elem/mud/camerastack.h"
 #include "elem/mud/unk_800FCC7C.h"
 #include "elem/twig/restype.h"
+#include "jackmain/vecops.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -163,23 +164,24 @@ static void fn_800F0090(Class_8010DED8* item, int* blend);
 // A self-relative offset: 1 is none
 static inline int* fn_800EE1A0_inline(int* p)
 {
-    if (1 == (*p)) {
-        return 0;
+    if (*p != 1) {
+        return (int*)((char*)p + *p);
     }
-    return (int*)((char*)p + *p);
+    return 0;
 }
 
 void Class_800EFCE4::fn_800EE050(int n)
 {
     // NON-MATCHING: first draft
     Class_8008D2AC<100> s;
-    if (!unkFC.unk0[0]) {
-        unkFC.fn_8008D2AC("%d", n);
+    Class_8008D2AC<100>& f = unkFC;
+    if (!f.unk0[0]) {
+        f.fn_8008D2AC("%d", n);
     } else {
-        s.fn_8008D2AC("%s, %d", unkFC.unk0, n);
-        unkFC = s;
+        s.fn_8008D2AC("%s, %d", f.unk0, n);
+        f = s;
     }
-    s.fn_8008D2AC("%s [%s]", unk98.unk0, unkFC.unk0);
+    s.fn_8008D2AC("%s [%s]", unk98.unk0, f.unk0);
     *(Class_8008D2AC<100>*)unk20 = s;
 }
 
@@ -196,7 +198,7 @@ void Class_800EFF2C::fn_800EE1A0()
             item->unk90 = (int)this;
             fn_8010A660(item);
             int* anims = fn_800EE1A0_inline(info + 1);
-            unsigned int n = anims[1];
+            int n = anims[1];
             for (int i = 0; i < n; i++) {
                 int* e = fn_800EE1A0_inline((int*)((char*)anims + anims[2] + 8) + i);
                 if (e[2] == 'banm') {
@@ -226,27 +228,24 @@ void Class_800EE768::fn_800EE3B4()
         target = cam;
     }
     Vec dir = cam->fn_8014A354().fn_8018EF1C();
-    dir.unk8 = 0.0f;
+    dir[2] = 0.0f;
     if (dir.fn_80194800_inline2() < 0.001f) {
         dir = target->fn_8014A354().fn_8018EF1C();
-        dir.unk8 = 0.0f;
+        dir[2] = 0.0f;
         if (dir.fn_80194800_inline2() < 0.001f) {
             dir.unk0 = 0.0f;
             dir.unk4 = 1.0f;
         }
     }
-    dir = dir.fn_80194800_inline3() * 2.5f;
-    Vec pos(target->unk7C.unk0 + dir.unk0, target->unk7C.unk4 + dir.unk4, target->unk7C.unk8 + dir.unk8);
+    fn_vecops_inline2(dir, 2.5f);
+    Vec pos = target->unk7C + dir;
     Quat q = fn_800FCBB8(-dir, 0.0f);
-    Struct_80149624_Hit hit;
     void* cell = target->unk78;
-    Vec from(pos.unk0 + 0.0f, pos.unk4 + 0.0f, pos.unk8 + 2.0f);
-    Vec to(from.unk0 - 0.0f, from.unk4 - 0.0f, from.unk8 - 10.0f);
+    Vec from = pos + Vec(0.0f, 0.0f, 2.0f);
+    Vec to = from - Vec(0.0f, 0.0f, 10.0f);
+    Struct_80149624_Hit hit;
     if (fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk98, from, to, 0x2010, &hit)) {
-        float t = hit.unk18;
-        pos.unk0 = from.unk0 + (to.unk0 - from.unk0) * t;
-        pos.unk4 = from.unk4 + (to.unk4 - from.unk4) * t;
-        pos.unk8 = from.unk8 + (to.unk8 - from.unk8) * t;
+        pos = from + (to - from) * hit.unk18;
     }
     unk98->fn_8012FDFC(pos, q, cell);
 }

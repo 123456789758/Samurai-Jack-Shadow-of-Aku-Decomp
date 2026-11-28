@@ -28,15 +28,15 @@ static inline void fn_801099C4_inline(Class_80191558* t, int delay)
     int frame = mgr->unk0 + delay;
     t->unkC = frame;
     if (delay == 0) {
-        if (mgr->unk8 >= 0) {
-            t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
-        } else {
+        if (mgr->unk8 < 0) {
             t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        } else {
+            t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
         }
-    } else if ((unsigned long)delay >= 64) {
-        t->fn_80191558_inline4(&mgr->unk91C);
-    } else {
+    } else if ((unsigned long)delay < 64) {
         t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+    } else {
+        t->fn_80191558_inline4(&mgr->unk91C);
     }
 }
 
@@ -56,25 +56,24 @@ static inline void fn_801099C4_inline2(lua_State* L, Class_80192DE8* mgr, int pr
 // Starts the global function name
 int fn_801099C4(Class_80192DE8* mgr, int priority, const char* name)
 {
-    // NON-MATCHING: first draft (the creators are deferred here, not in the original)
+    // NON-MATCHING: file order. The code matches, but both creators are deferred here (about 70
+    // RTL insns, the limit is 88), while the original emits them before fn_801916B8
     lua_State* L = lbl_803C00A4;
     lua_pushstring(lbl_803C00A4, name);
     lua_gettable(L, LUA_GLOBALSINDEX);
-    int type = lua_type(L, 1);
-    if (type != LUA_TNIL) {
-        fn_801099C4_inline2(L, mgr, priority);
-    } else {
+    if (lua_type(L, 1) == LUA_TNIL) {
         lua_settop(L, -2);
+        return 0;
     }
-    return type != LUA_TNIL;
+    fn_801099C4_inline2(L, mgr, priority);
+    return 1;
 }
 
 // Starts the function with registry reference ref
 int fn_80109AF4(Class_80192DE8* mgr, int priority, int ref)
 {
-    // NON-MATCHING: first draft (the creators are deferred here, not in the original)
-    lua_State* L = lbl_803C00A4;
     if (ref != LUA_NOREF) {
+        lua_State* L = lbl_803C00A4;
         lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, ref);
         if (lua_type(L, 1) != LUA_TNIL) {
             fn_801099C4_inline2(L, mgr, priority);
@@ -87,7 +86,6 @@ int fn_80109AF4(Class_80192DE8* mgr, int priority, int ref)
 
 void Class_80109D80::fn_801916B8()
 {
-    // NON-MATCHING: first draft (the creators are deferred here, not in the original)
     int status = lua_resume(unk18, unk1C);
     unk1C = 0;
     if (0 != status) {
@@ -95,10 +93,7 @@ void Class_80109D80::fn_801916B8()
     } else {
         if (lua_gettop(unk18) == 1 && lua_isnumber(unk18, 1)) {
             int delay = (int)lua_tonumber(unk18, 1);
-            if (delay < 1) {
-                delay = 1;
-            }
-            fn_801099C4_inline(this, delay);
+            fn_801099C4_inline(this, delay < 1 ? 1 : delay);
         } else {
             delete this;
         }
@@ -116,3 +111,5 @@ void Class_80109D80::fn_80191640()
 {
     delete this;
 }
+
+#include "elem/unk_static48.h"

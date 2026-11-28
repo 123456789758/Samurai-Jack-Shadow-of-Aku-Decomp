@@ -29,7 +29,7 @@ extern Struct_803C020C* lbl_803C020C;
 void fn_801451FC(void* sound, int a, int b, const Vec& pos);
 class Class_8013EA5C;
 void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
-void* fn_8000E418(const char* name, int a);
+void* fn_8000E418(const char* name, Class_8013EA5C* a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 int fn_80111634(Class_8011127C* g);
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
@@ -63,22 +63,7 @@ void Class_800FE1A0::fn_800FDB24(void* res, void* sound, const Class_80107BB0_Ve
         Class_80156C58* g = new Class_80156C58(mgr, priority);
         if (g && g->fn_80156F3C(res, cells, parent, scene, m)) {
             unk8 = flags;
-            Class_801960B8* list = g;
-            if (unk0) {
-                Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
-                while (*link != this) {
-                    link = &(*link)->unk4;
-                }
-                *link = unk4;
-            }
-            if (list) {
-                unk0 = list;
-                unk4 = list->unk0;
-                list->unk0 = this;
-            } else {
-                unk0 = 0;
-                unk4 = 0;
-            }
+            Ref::operator=(g);
             if (flags & 4) {
                 g->fn_801115E0(4);
             }
@@ -98,36 +83,18 @@ void Class_800FE1A0::fn_800FDDC8()
     if (unk8 & 2) {
         fn_800FE1A0_inline()->fn_80157BDC(0);
     }
-    if (unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
-        while (*link != this) {
-            link = &(*link)->unk4;
-        }
-        *link = unk4;
-    }
-    unk0 = 0;
+    Ref::operator=(0);
     unk8 = 0;
-    unk4 = 0;
 }
 
 Class_800FE1A0::Class_800FE1A0()
 {
-    unk0 = 0;
-    unk4 = 0;
     unk8 = 0;
 }
 
 Class_800FE1A0::~Class_800FE1A0()
 {
-    // NON-MATCHING: first draft
     fn_800FDDC8();
-    if (unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
-        while (*link != this) {
-            link = &(*link)->unk4;
-        }
-        *link = unk4;
-    }
 }
 
 void Class_800FE1A0::fn_800FE22C(const char* name, const Class_80107BB0_Vec4* cells,

@@ -11,6 +11,9 @@
 
 class Class_800ECCE8;
 
+Quat fn_8003F3B0(float rate, const Quat& from, const Vec& dir, int* done);  // turns towards
+Quat fn_8003F4E4(float rate, const Quat& from, const Vec& dir, int* done);  // and pitches
+
 class Class_80044144 : public Class_80004D5C {
 public:
     Class_80044144();
@@ -96,6 +99,21 @@ public:
     void fn_80061518();
     void fn_800615A8();          // waits until the chicken is hit
 
+    // Turns its character at the character's turning rate. The rate is read after the other
+    // arguments are computed, so the calls went through an inline.
+    Quat fn_80044144_inline(const Quat& from, const Vec& dir, int* done)
+    {
+        return fn_8003F3B0(unk28->unk134->unk120, from, dir, done);
+    }
+    Quat fn_80044144_inline2(const Quat& from, const Vec& dir, int* done)
+    {
+        return fn_8003F4E4(unk28->unk134->unk120, from, dir, done);
+    }
+    Quat fn_80044144_inline3(float s, const Quat& from, const Vec& dir, int* done)
+    {
+        return fn_8003F4E4(unk28->unk134->unk120 * s, from, dir, done);
+    }
+
     Class_801844C4 unk84;  // its behaviour tasks
     std::vector<int> unk90;  // the messages it ignores (just -1: all of them)
     int unkA0;  // the last message it took
@@ -149,8 +167,6 @@ void fn_8003AD98(float t, Class_80044144* ai, const char* name, int n, int a);
 
 // jackmain/unk_8003F26C.cpp
 void fn_8003F26C(Class_80044144* ai, const int* msg);  // the default message handler
-Quat fn_8003F3B0(float rate, const Quat& from, const Vec& dir, int* done);  // turns towards
-Quat fn_8003F4E4(float rate, const Quat& from, const Vec& dir, int* done);  // and pitches
 Quat fn_800475E0(float heading, float rate, const Quat& from, int* done);   // turns to a heading
 int fn_800476E4(float r, Class_800683D4* c, const Vec& from, const Vec& to, Struct_80149624_Hit* hit,
                 unsigned long mask);  // sweeps the character

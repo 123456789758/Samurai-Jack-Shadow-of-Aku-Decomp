@@ -29,6 +29,9 @@ public:
     const char* fn_800FC5A4(int i, const char* def);
 
     int unk0;  // registry reference
+
+private:
+    Class_800FBE84(const Class_800FBE84&);  // not copied (declared only)
 };
 
 #endif

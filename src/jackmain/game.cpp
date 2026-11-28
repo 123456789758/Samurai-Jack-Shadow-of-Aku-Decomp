@@ -174,9 +174,6 @@ public:
 extern int lbl_803BFAC0;  // what was chosen
 
 
-void fn_80094B7C(Class_80093A94* t);
-unsigned char fn_80095E78(Class_80093A94* t);  // percent complete
-void fn_80094F98(Class_80093A94* t, struct Struct_800C6E18* s);
 
 
 extern int lbl_803BE6E4;  // the slot chosen
@@ -254,7 +251,7 @@ void fn_8015D568();
 void fn_800FD5E0();
 void fn_8015D060();
 void fn_800FD8BC();
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
 void fn_80190DFC(float* x, float* y);
@@ -288,16 +285,9 @@ struct Struct_802CF954 {
 
 // A request to go somewhere (the sim's unkDC->unk10)
 struct Struct_802CF974 {
-    Struct_802CF974()
-    {
-        unk208[0] = 0;
-        unk0[0] = 0;
-        unk104[0] = 0;
-    }
-
-    char unk0[0x104];  // a movie or what to do
-    char unk104[0x104];  // the level
-    char unk208[0x104];  // the start spot
+    Class_8008D2AC<0x104> unk0;  // a movie or what to do
+    Class_8008D2AC<0x104> unk104;  // the level
+    Class_8008D2AC<0x104> unk208;  // the start spot
 };
 
 // A string hash map key's equality
@@ -324,7 +314,7 @@ public:
     int fn_80080304();  // runs a frame
     int fn_80084824(const char* level, int toShell);  // plays a cut scene
     int fn_80084B74(const char* s);  // whether a name is set
-    void fn_80084BB8();
+    void fn_80084BB8(const char* level);
 
     Class_800683D4* unk1C;  // the player
     Class_80149CAC* unk20;
@@ -408,7 +398,6 @@ int lbl_803BFCC4;  // saved
 Class_800996E4* lbl_803BFCC8;  // the pause menu
 Class_8006232C* lbl_803BFCCC;  // the memory card menu
 Struct_802D06FC lbl_802D06FC;  // what main() set up
-const char* lbl_802D070C;  // the start spot
 
 void fn_80081D70();
 int fn_80084E54();
@@ -444,21 +433,20 @@ static void fn_8007B468(int priority)  // before each priority's tasks
 
 void fn_8007B4C0()  // resets the console when the reset button goes up
 {
-    // NON-MATCHING: first draft
     if (lbl_803BF3B4 || fn_801976B0() == 5) {
         return;
     }
     int down = OSGetResetButtonState() != 0;
-    if (!lbl_803BE750 || down || lbl_803BED14) {
-        lbl_803BE750 = lbl_803BE750 || down;
-        return;
+    if (lbl_803BE750 && !down && !lbl_803BED14) {
+        VISetBlack(1);
+        VIFlush();
+        VIWaitForRetrace();
+        lbl_803BE750 = down;
+        fn_80192DE8();
+        OSResetSystem(1, 0, 0);
+    } else {
+        lbl_803BE750 = (lbl_803BE750 != 0) | (down != 0);
     }
-    VISetBlack(1);
-    VIFlush();
-    VIWaitForRetrace();
-    lbl_803BE750 = down;
-    fn_80192DE8();
-    OSResetSystem(1, 0, 0);
 }
 
 // Runs a task again next frame
@@ -700,12 +688,12 @@ Class_800683D4* Class_8007B584::fn_8008481C()
 
 int Class_8007B584::fn_80084824(const char* level, int toShell)
 {
-    if (!fn_80084B74(level)) {
-        return 0;
+    if (fn_80084B74(level)) {
+        fn_80191BC0(unk138, toShell ? "return-to-shell" : "", 0x104);
+        fn_8007D730(level, 0, 1);
+        return 1;
     }
-    fn_80191BC0(unk138, toShell ? "return-to-shell" : "", 0x104);
-    fn_8007D730(level, 0, 1);
-    return 1;
+    return 0;
 }
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
@@ -806,10 +794,9 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
     // NON-MATCHING: first draft
     char name[0x108];
     name[0] = 0;
-    Class_800E7D00* text = new Class_800E7D00(0.0f, 0.0f, 256.0f, 64.0f, "loading/loading_text.tif", 0);
-    Class_800E7D00* jack = new Class_800E7D00(0.0f, 0.0f, 64.0f, 64.0f, "", 0);
-    char base[0x108];
-    fn_80191BC0(base, "loading/jack_load_00", 0x104);
+    Class_800E7D00* text = new Class_800E7D00(-128.0f, -64.0f, 256.0f, 128.0f, "loading/loading_text.tif", 0);
+    Class_800E7D00* jack = new Class_800E7D00(-32.0f, 70.0f, 64.0f, 64.0f, "", 0);
+    Class_8013E05C_Name base("loading/jack_load_00");
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     int frame = 0;
     while (fn_8013D0B8(0)) {
@@ -817,7 +804,7 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
         if (!fn_80084E54()) {
             fn_80081D70();
         } else {
-            fn_8004E8B8(name, "%s%02d.tif", base, frame);
+            fn_8004E8B8(name, "%s%02d.tif", base.unk0, frame);
             jack->fn_800E7DF8(name);
             if (!(fn_80192DE8()->unk0 & 3)) {
                 frame = frame < 14 ? frame + 1 : 0;
@@ -846,39 +833,47 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
 int fn_8007D13C()  // shows the saving screen until it is saved
 {
     // NON-MATCHING: first draft
-    char name[0x108];
-    name[0] = 0;
-    Class_800E7D00* text = new Class_800E7D00(0.0f, 0.0f, 256.0f, 64.0f, "loading/saving_text.tif", 0);
-    Class_800E7D00* jack = new Class_800E7D00(0.0f, 0.0f, 64.0f, 64.0f, "", 0);
-    char base[0x108];
-    fn_80191BC0(base, "loading/jack_load_00", 0x104);
+    Class_8008D2AC<0x104> name;
+    Class_800E7D00* text = new Class_800E7D00(-128.0f, -64.0f, 256.0f, 128.0f, "loading/saving_text.tif", 0);
+    Class_800E7D00* jack = new Class_800E7D00(-32.0f, 70.0f, 64.0f, 64.0f, "", 0);
+    Class_8008D2AC<0x104> base("loading/jack_load_00");
+    int n = 0;
     int frame = 0;
-    unsigned int n = 0;
-    unsigned int r;
+    int r;
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     while (!lbl_803BFCC4) {
         n++;
         r = fn_800C6C20(&lbl_803BFCC4);
-        if (lbl_803BFCC4) {
-            break;
-        }
-        if (r != 0xE) {
-            if (r > 9 || (r < 9 && r > 2) || r == 0xF) {
-            lbl_803BFCC4 = 1;
-        }
-        } else {
-            fn_8004E8B8(name, "%s%02d.tif", base, frame);
-            jack->fn_800E7DF8(name);
-            if (n % 4 == 0) {
-                frame = frame < 14 ? frame + 1 : 0;
+        if (!lbl_803BFCC4) {
+            switch (r) {
+            case 14:
+                fn_8004E8B8(name.unk0, "%s%02d.tif", base.unk0, frame);
+                jack->fn_800E7DF8(name.unk0);
+                if (n % 4 == 0) {
+                    frame = frame < 14 ? frame + 1 : 0;
+                }
+                fn_80169414();
+                fn_801691D8(lbl_80389164, 3);
+                fn_8014B978();
+                fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
+                fn_800E7750();
+                fn_8015E3B8();
+                fn_8016569C(1);
+                break;
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 7:
+            case 8:
+            case 10:
+            case 11:
+            case 12:
+            case 13:
+            case 15:
+                lbl_803BFCC4 = 1;
+                break;
             }
-            fn_80169414();
-            fn_801691D8(lbl_80389164, 3);
-            fn_8014B978();
-            fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
-            fn_800E7750();
-            fn_8015E3B8();
-            fn_8016569C(1);
         }
     }
     jack->fn_800E76D4();
@@ -951,10 +946,24 @@ struct Struct_8007D730_Level {
 
 // The messages that read and set the player's state
 struct Struct_8007D730_Msg {
+    Struct_8007D730_Msg(int type) : unk0(type), unk4(0) {}
+    Struct_8007D730_Msg(int type, int v) : unk0(type), unk4(0), unk8(v), unkC(0) {}
+
     int unk0;
     int unk4;
     int unk8;
     int unkC;
+};
+
+// A question to the player (0x11: health and its maximum, 0x13: honor and its maximum)
+struct Struct_8007ECA4_Msg {
+    Struct_8007ECA4_Msg(int type, int* a, int* b) : unk0(type), unk4(0), unk8(0), unkC(a), unk10(b) {}
+
+    int unk0;
+    int unk4;
+    int unk8;
+    int* unkC;
+    int* unk10;
 };
 
 // Whether a name starts with a prefix
@@ -972,13 +981,13 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     if (strcmp(levelName, "after_credits") == 0) {
         levelName = "levels/frontend_level";
     }
-    lbl_803BE730 = 0.0f;
-    lbl_803BFCC0 = 0;
     lbl_803BFA40 = 0;
     lbl_803BFA44 = 0;
-    lbl_802D070C = spot;
+    lbl_802D06FC.unk10 = spot;
     Class_80142760* sim = lbl_803C020C;
-    if (strncmp(levelName, "levels/movies", strlen("levels/movies")) == 0) {
+    lbl_803BE730 = 0.0f;
+    lbl_803BFCC0 = 0;
+    if (fn_8007D730_inline(levelName, "levels/movies")) {
         lbl_803BFCC0 = 1;
     }
     *(int*)((char*)unk24 + 0x10) = 3;
@@ -986,13 +995,8 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     strcpy(previous, sim->unkC);
     sim->fn_80143204(levelName);
     fn_80169674();
-    char res[0x104];
-    if (levelName) {
-        fn_80191BC0(res, levelName, 0x104);
-    } else {
-        res[0] = 0;
-    }
-    fn_80191B14(res, ".res", 0x104);
+    Class_8013E05C_Name res(levelName);
+    res += ".res";
     unk374 = 0;
     Struct_800C6E18* save = fn_800C6E18(lbl_803BE6E4);
     if (strcmp(sim->unkC, "levels/frontend_level") == 0) {
@@ -1002,7 +1006,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         unk34C = 0;
     }
     Set_8035C6C0 files(fn_8007B3E8());
-    files.insert(Class_8013E05C_Name(res));
+    files.insert(res);
     if (strcmp(levelName, "levels/aku_boss_1") == 0) {
         files.insert(Class_8013E05C_Name("characters/aku_dragon_new.res"));
         files.insert(Class_8013E05C_Name("characters/aku_piranha_new.res"));
@@ -1018,18 +1022,17 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     if (strstr(sim->unkC, "hub")) {
         files.insert(Class_8013E05C_Name("heavenly_light.res"));
     }
-    char player[0x104];
-    player[0] = 0;
-    fn_8004E8B8(player, "characters/%s.res", lbl_802D06FC.unk4);
+    Class_8013E05C_Name player;
+    fn_8004E8B8(player.unk0, "characters/%s.res", lbl_802D06FC.unk4);
     const char* jack;
     if (unk34C) {
         files.insert(Class_8013E05C_Name("front/frontend.res"));
-        files.erase(Class_8013E05C_Name(player));
+        files.erase(player);
         files.erase(Class_8013E05C_Name("characters/jack3_shirtless.res"));
         files.insert(Class_8013E05C_Name("characters/frontend_jack.res"));
         jack = "characters/menu_chicken.res";
     } else {
-        files.insert(Class_8013E05C_Name(player));
+        files.insert(player);
         jack = "characters/jack3_shirtless.res";
     }
     files.insert(Class_8013E05C_Name(jack));
@@ -1116,7 +1119,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         {"levels/city/mission_tally/mission_cty4_tally", "return4Loc", "levels/city/city_hub"},
         {"levels/city/mission_tally/mission_ctyboss_tally", "startspot", "levels/movies/madjack_outro"},
     };
-    int i;
+    unsigned int i;
     for (i = 0; i < 18; i++) {
         if (strcasecmp(levelName, tallies[i].unk0) == 0) {
             lbl_803BEE8C->fn_800E6C18();
@@ -1205,17 +1208,9 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
         if (save->unk28 > 0) {
             unk1C->unk230 = save->unk28;
         }
-        Struct_8007D730_Msg m;
-        m.unk4 = 0;
-        m.unk8 = save->unk2C;
-        m.unkC = 0;
-        m.unk0 = 0x12;
+        Struct_8007D730_Msg m(0x12, save->unk2C);
         unk1C->fn_8014A464(&m);
-        Struct_8007D730_Msg m2;
-        m2.unk0 = 0x14;
-        m2.unk4 = 0;
-        m2.unk8 = save->unk34;
-        m2.unkC = 0;
+        Struct_8007D730_Msg m2(0x14, save->unk34);
         unk1C->fn_8014A464(&m2);
         if (!lbl_803BEB98 && !unk34C) {
             lbl_803BEB98 = new Class_80088784(unk1C);
@@ -1225,9 +1220,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
             lbl_803BEB98->fn_800889CC(save->unk40);
             lbl_803BEB98->unkC = save->unk44;
         }
-        Struct_8007D730_Msg m3;
-        m3.unk0 = 0x2C;
-        m3.unk4 = 0;
+        Struct_8007D730_Msg m3(0x2C);
         unk1C->fn_8014A464(&m3);
     }
     Struct_801431E0* req = sim->unkDC;
@@ -1241,7 +1234,7 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     }
     lbl_803BE96C = 1;
     if (!unk340) {
-        fn_80084BB8();
+        fn_80084BB8(levelName);
     }
     Class_800E0E98* hud = lbl_803BEE8C;
     hud->fn_800E690C(unk36C);
@@ -1276,7 +1269,7 @@ void Class_8007B584::fn_8007ECA4(int save)
             s->unk24 = unk1C->unk22C;
             s->unk28 = (int)unk1C->unk230;
         }
-        s->unk1066E = fn_80095E78(g_pMissionTracker);
+        s->unk1066E = g_pMissionTracker->fn_80095E78();
         for (int i = 0; i < sim->levelGraph->fn_80111360(); i++) {
             Class_8011DDA0* gs = (Class_8011DDA0*)sim->levelGraph->fn_80111374(i)->fn_80110A0C();
             if (gs) {
@@ -1292,24 +1285,24 @@ void Class_8007B584::fn_8007ECA4(int save)
         }
         {
             int* p = s->unk104B8;
-            std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-            for (it = persistantBoolValues.begin(); it != persistantBoolValues.end(); ++it) {
+            for (std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantBoolValues.begin();
+                 it != persistantBoolValues.end(); ++it) {
                 *p++ = (*it).second;
             }
         }
         s->unk104B4 = persistantBoolValues.size();
         {
             float* p = s->unk10530;
-            std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-            for (it = persistantFloatValues.begin(); it != persistantFloatValues.end(); ++it) {
+            for (std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantFloatValues.begin();
+                 it != persistantFloatValues.end(); ++it) {
                 *p++ = (*it).second;
             }
         }
         s->unk104B5 = persistantFloatValues.size();
         {
             int i = 0;
-            std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq>::iterator it;
-            for (it = persistantByteValues.begin(); it != persistantByteValues.end(); ++it) {
+            for (std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq>::iterator it = persistantByteValues.begin();
+                 it != persistantByteValues.end(); ++it) {
                 s->unk1053C[i++] = (*it).second;
             }
         }
@@ -1317,21 +1310,13 @@ void Class_8007B584::fn_8007ECA4(int save)
         if (unk1C) {
             int a;
             int b;
-            Struct_8007D730_Msg m;
-            m.unk0 = 0x11;
-            m.unk4 = 0;
-            m.unk8 = (int)&a;
-            m.unkC = (int)&b;
+            Struct_8007ECA4_Msg m(0x11, &a, &b);
             unk1C->fn_8014A464(&m);
             s->unk2C = a;
             s->unk30 = b;
-            int c;
-            int e;
-            Struct_8007D730_Msg m2;
-            m2.unk0 = 0x13;
-            m2.unk4 = 0;
-            m2.unk8 = (int)&c;
-            m2.unkC = (int)&e;
+            int c = 0;
+            int e = 0;
+            Struct_8007ECA4_Msg m2(0x13, &c, &e);
             unk1C->fn_8014A464(&m2);
             s->unk34 = c;
             s->unk38 = e;
@@ -1343,7 +1328,7 @@ void Class_8007B584::fn_8007ECA4(int save)
         } else {
             s->unk3C = -1;
         }
-        fn_80094F98(g_pMissionTracker, s);
+        g_pMissionTracker->fn_80094F98(s);
         fn_800C3D94(s, level, sim->levelGraph);
     }
     if (lbl_803BEDE0) {
@@ -1386,22 +1371,19 @@ void Class_8007B584::fn_8007ECA4(int save)
 
 void fn_8007F348(float aspect, const float* size)  // a viewport of that shape in the screen
 {
-    // NON-MATCHING: first draft
-    float h = size[1];
-    float w = size[0];
-    if (w == h * aspect) {
-        fn_80169340(0, 0, (int)w, (int)h);
-        return;
+    if (size[0] == size[1] * aspect) {
+        fn_80169340(0, 0, (int)size[0], (int)size[1]);
+    } else {
+        fn_80169340(0, 0, (int)size[0], (int)size[1]);
+        fn_801691D4(lbl_80389164, 3);
+        if (size[0] > size[1] * aspect) {
+            float w = (int)floor(size[1] * aspect + 0.5);
+            fn_80169340((int)((size[0] - w) * 0.5f), 0, (int)w, (int)size[1]);
+        } else {
+            float h = (int)floor(size[0] / aspect + 0.5);
+            fn_80169340(0, (int)((size[1] - h) * 0.5f), (int)size[0], (int)h);
+        }
     }
-    fn_80169340(0, 0, (int)size[0], (int)size[1]);
-    fn_801691D4(lbl_80389164, 3);
-    if (size[0] <= size[1] * aspect) {
-        int fit = (int)floor(size[0] / aspect + 0.5);
-        fn_80169340(0, (int)((size[1] - fit) * 0.5f), (int)size[0], fit);
-        return;
-    }
-    unsigned int fit = (int)floor(size[1] * aspect + 0.5f);
-    fn_80169340((int)((size[0] - fit) * 0.5f), 0, fit, (int)size[1]);
 }
 
 int Class_8007B584::fn_8007F538(float dt)
@@ -1443,17 +1425,17 @@ int Class_8007B584::fn_8007F538(float dt)
         Quat q = cam->fn_8014A354();
         if (sx != 0.0f || sy != 0.0f) {
             q *= fn_8007F538_inline(q.fn_8018EECC(), fn_8019412C(-sx, sx));
-            q *= fn_8007F538_inline(q.fn_8018EF6C(), fn_8019412C(-sy, sy));
+            q = q * fn_8007F538_inline(q.fn_8018EF6C(), fn_8019412C(-sy, sy));
         }
         fn_80169DC8(Quat(0.70710677f, 0.0f, 0.0f, 0.70710677f) * q.fn_8018D71C_inline2(), -eye);
         *(Struct_803886CC*)sim->unk114 = *fn_8016ACEC();
         Struct_8014A3D4 best;
+        best.unkC = lbl_80389154;
+        best.unk2C = 1;
         best.unk2D = 0;
         best.unk0 = 0;
         best.unk4 = 0.0f;
         best.unk8 = 0.0f;
-        best.unkC = lbl_80389154;
-        best.unk2C = 1;
         Class_8017D3F8_Vec found(0);
         Class_80039DD0 box(cam->fn_800F59E4(), cam->fn_800F59E4());
         fn_8014928C((Class_8017D3F8*)sim->things, box, found);
@@ -1498,7 +1480,7 @@ int Class_8007B584::fn_8007F538(float dt)
     if (lbl_803BFC88.fn_80183234_inline()) {
         const Vec4* c = sim->fader->fn_v02();
         if (c->unkC != 0.0f) {
-            fn_8015DA50(0.0f, *c, 0, 0, 0);
+            fn_8015DA50(*c, 0, 0.0f, 0, 0);
             fn_8015E284(sz.unk0 * -0.5f - 3.0f, sz.unk4 * -0.5f - 3.0f, sz.unk0 + 6.0f, sz.unk4 + 6.0f);
             fn_8015E3B8();
         }
@@ -1510,7 +1492,7 @@ int Class_8007B584::fn_8007F538(float dt)
         Struct_8014BD20 z = fn_8014BD20();
         float x = z.unk0 * 0.5;
         float y = z.unk4 * 0.5;
-        fn_8015DA50(0.0f, Vec4(0.0f, 0.0f, 0.0f, 0.75f), 0, 0xC0000, 0);
+        fn_8015DA50(Vec4(0.0f, 0.0f, 0.0f, 0.75f), 0, 0.0f, 0xC0000, 0);
         fn_8015E284(-x, -y, x + x, y + y);
         fn_8014B978();
         fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
@@ -1543,9 +1525,11 @@ void Class_8007B584::fn_801916B8()  // advances the time of day
 {
     // NON-MATCHING: first draft
     Class_80142760* sim = lbl_803C020C;
-    float len = 600.0f;
+    float len;
     if (lbl_803BFCB0.fn_80183234_inline()) {
         len = 10.0f;
+    } else {
+        len = 600.0f;
     }
     float step = (1.0f / 60.0f) / len;
     lbl_803BFC9C.fn_80105550(lbl_803BFC9C.fn_80105530() + step);
@@ -1553,15 +1537,17 @@ void Class_8007B584::fn_801916B8()  // advances the time of day
         lbl_803BFC9C.fn_80105550(lbl_803BFC9C.fn_80105530() - 1.0f);
         lbl_803BFCA0.fn_80105550(lbl_803BFCA0.fn_80105530() + 1.0f);
     }
-    if (unk368) {
+    Class_80110DEC* g = unk368;
+    if (g) {
         float t = lbl_803BFC9C.fn_80105530();
         float* range = unk368->unk8;
-        unk368->fn_80111008(6, t * (range[1] - range[0]) + range[0]);
+        g->fn_80111008(6, t * (range[1] - range[0]) + range[0]);
     }
-    fn_80131D28(unk8->unk18);
-    Class_80149CAC* p = (Class_80149CAC*)sim->playerThing;
+    fn_80131D28(fn_80191558_inline5()->unk18);
+    Vec pos(0.0f, 0.0f, 0.0f);
+    Class_80149CAC* p = (Class_80149CAC*)lbl_803C020C->playerThing;
     if (p) {
-        p->fn_8014A2F0();
+        pos = p->fn_8014A2F0();
     }
     fn_8014A99C((Class_8014A46C*)sim->things);
     fn_8007B4C0();
@@ -1577,7 +1563,7 @@ int Class_8007B584::fn_80080304()
     }
     if (0.0f < unk2C) {
         float w = unk2C - 1.0f;
-        if (w < 0.0f) {
+        if (w <= 0.0f) {
             w = 0.0f;
         }
         unk2C = w;
@@ -1590,14 +1576,18 @@ int Class_8007B584::fn_80080304()
         fn_80143778();
         unk28 = 1;
     }
-    lbl_802D05A4.unk10 = unk35C || unk360;
+    if (unk35C || unk360) {
+        lbl_802D05A4.unk10 = 1;
+    } else {
+        lbl_802D05A4.unk10 = 0;
+    }
     lbl_802D05A4.fn_8006D9DC();
     if (unk340) {
         if (fn_80078834_inline(pad, 1) || fn_80078834_inline(pad, 5) || fn_80078834_inline(pad, 2) ||
             fn_80078834_inline(pad, 0)) {
             static Struct_802CF974 next;
-            fn_8007F538_inline2(next.unk208, unk344, 0x104);
-            fn_8007F538_inline2(next.unk104, unk348, 0x104);
+            next.unk208 = unk344;
+            next.unk104 = unk348;
             req->unk10 = (int)&next;
         }
     }
@@ -1657,8 +1647,8 @@ int Class_8007B584::fn_80080304()
             lbl_803BFCC8->fn_8009971C();
             lbl_803BEE8C->unk2C8 = 0;
             static Struct_802CF974 quit;
-            fn_8007F538_inline2(quit.unk0, "", 0x104);
-            fn_8007F538_inline2(quit.unk104, "levels/frontend_level", 0x104);
+            quit.unk0 = "";
+            quit.unk104 = "levels/frontend_level";
             req->unk10 = (int)&quit;
             for (int i = 5; i != 0; i--) {
                 fn_80169414();
@@ -1676,12 +1666,12 @@ int Class_8007B584::fn_80080304()
     if (unk134) {
         if (fn_80078834_inline(pad, 0)) {
         static Struct_802CF974 end;
-        fn_8007F538_inline2(end.unk104, "end-of-cut-scene", 0x104);
+        end.unk104 = "end-of-cut-scene";
         req->unk10 = (int)&end;
     }
     } else {
         if (unk28) {
-            for (int i = 0; i < 4; i++) {
+            for (unsigned int i = 0; i < 4; i++) {
                 if (fn_80078834_inline(fn_801967A8(i), 7)) {
                     lbl_803BFF44 = i;
                     unk28 = 0;
@@ -1700,8 +1690,8 @@ int Class_8007B584::fn_80080304()
     }
     Struct_802CF974* to = (Struct_802CF974*)req->unk10;
     if (to) {
-        const char* what = to->unk104;
-        const char* where = to->unk208;
+        const char* what = to->unk104.unk0;
+        const char* where = to->unk208.unk0;
         const char* level = 0;
         if (strcmp(what, "levels/movies/game_outro") == 0) {
             g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
@@ -1724,10 +1714,10 @@ int Class_8007B584::fn_80080304()
             return 8;
         }
         const char* movie = 0;
-        const char* name = to->unk0;
+        const char* name = to->unk0.unk0;
         if (strncmp(name, "movies", 6) == 0) {
             name = 0;
-            movie = to->unk0;
+            movie = to->unk0.unk0;
         }
         if (fn_80084B74(name)) {
             level = name;
@@ -1822,7 +1812,7 @@ int Class_8007B584::fn_80080304()
         pos.unk0 = 0.0f;
         pos.unk4 = 0.0f;
         pos.unk8 = 0.0f;
-        rot = Quat(0.0f, 0.0f, 0.0f, 1.0f);
+        rot.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
     }
     fn_80152498(pos, rot, Vec(0.0f, 0.0f, 0.0f));
     bool rumble = 0.0f < lbl_802D0F00.unk8;
@@ -1921,12 +1911,8 @@ int Class_8007B584::fn_80080304()
     };
     int i = fn_801941C0(65);
     static Struct_802CF974 cycle;
-    fn_8007F538_inline2(cycle.unk208, "", 0x104);
-    if (*(levels + i)) {
-        fn_8007F538_inline2(cycle.unk104, (*(levels + i)), 0x104);
-    } else {
-        cycle.unk104[0] = 0;
-    }
+    cycle.unk208 = "";
+    cycle.unk104 = *(levels + i);
     req->unk10 = (int)&cycle;
     return 0;
 }
@@ -1934,6 +1920,7 @@ int Class_8007B584::fn_80080304()
 void fn_8008165C()  // makes the game
 {
     // NON-MATCHING: first draft
+    Class_8008D2AC<0x104> name;  // unused: only its constructor's store is left
     Set_8035C6C0& files = fn_8007B3E8();
     files.clear();
     fn_8013F118("front/loading.res", 1);
@@ -1991,12 +1978,12 @@ void fn_80081C6C()  // the disc error messages
                     "Jack: The Shadow of Aku.");
         lbl_803BE734 = fn_80192DE8()->unk0;
         return;
-    case 4:
-        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction "
-                    "Booklet\nfor more information.");
-        return;
     case 5:
         fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube Instruction "
+                    "Booklet\nfor more information.");
+        return;
+    case 4:
+        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction "
                     "Booklet\nfor more information.");
         return;
     }
@@ -2023,20 +2010,20 @@ void fn_80081D70()  // the disc error messages
                     "Jack: The Shadow of Aku.");
         lbl_803BE734 = fn_80192DE8()->unk0;
         break;
-    case 4:
-        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
-                    "for\nmore information.");
-        break;
     case 5:
         fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube "
                     "Instruction\nBooklet for more information.");
         break;
+    case 4:
+        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
+                    "for\nmore information.");
+        break;
     }
 }
 
-void Class_8007B584::fn_80084BB8()
+void Class_8007B584::fn_80084BB8(const char* level)
 {
-    fn_80094B7C(g_pMissionTracker);
+    g_pMissionTracker->fn_80094B7C(level);
     unk36C = g_pMissionTracker->unk68;
     unk370 = g_pMissionTracker->unk7C;
 }
@@ -2056,13 +2043,13 @@ void fn_80084C3C(float x, float y, float w, float h)
 
 int fn_80084C94(Class_8011127C* g)  // deletes a finished effect graph
 {
-    if ((g->unk24 & 1) == 0) {
-        return 0;
+    if ((g->unk24 & 1) != 0) {
+        if (g) {
+            delete g;
+        }
+        return 1;
     }
-    if (g) {
-        delete g;
-    }
-    return 1;
+    return 0;
 }
 
 void fn_80084CF0(const char* level, const char* spot)

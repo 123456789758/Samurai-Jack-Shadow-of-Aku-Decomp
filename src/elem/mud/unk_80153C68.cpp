@@ -21,7 +21,8 @@ ELEM_RESTYPE('bmsh', 0x12, 0x20);
 ELEM_RESTYPE('body', 0x1B, 0x20);
 ELEM_RESTYPE('banm', 0xF, 0x20);
 
-void* fn_8006CAE0(const char* name, int a);
+class Class_8013EA5C;
+void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);
 

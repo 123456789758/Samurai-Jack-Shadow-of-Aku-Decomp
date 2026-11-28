@@ -6,6 +6,7 @@
 #include "elem/mud/sim.h"
 #include "jackmain/unk_8003F26C.h"
 #include "jackmain/unk_800C1388.h"
+#include "game/unk_8009F438.h"
 
 extern "C" long long OSGetTime(void);
 
@@ -23,7 +24,7 @@ public:
 class Class_800ECCE8 {
 public:
     virtual int fn_v00();  // points
-    virtual Vec fn_v01(int i);
+    virtual Struct_8009F438 fn_v01(int i);  // a point and its cell
 };
 
 Class_800ECCE8* fn_800ECCE8(const char* name);  // a path
@@ -31,14 +32,8 @@ Class_800ECCE8* fn_800ECCE8(const char* name);  // a path
 // A hit message (type 3)
 struct Struct_80006514_Msg {
     Struct_80006514_Msg(Class_800683D4* from, const Vec& p, float amount, int kind, int a, int b)
+        : unk0(3), unk4(from), unk8(p), unk14(amount), unk18(kind), unk1C(a), unk20(b)
     {
-        unk0 = 3;
-        unk4 = from;
-        unk8 = p;
-        unk14 = amount;
-        unk18 = kind;
-        unk1C = a;
-        unk20 = b;
     }
 
     int unk0;
@@ -52,13 +47,11 @@ struct Struct_80006514_Msg {
 
 // A knockback message (type 0x29)
 struct Struct_8000E52C_Push {
-    Struct_8000E52C_Push(Class_800683D4* from, const Vec& v, int damage)
+    Struct_8000E52C_Push(Class_800683D4* from, const Vec& v, int damage) : unk8(v), unk18(v)
     {
         unk0 = 0x29;
         unk4 = from;
-        unk8 = v;
         unk14 = damage;
-        unk18 = v;
     }
 
     int unk0;

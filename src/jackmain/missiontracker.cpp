@@ -22,6 +22,7 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/savegame.h"
+#include "jackmain/unk_800D46E4.h"
 #include "elem/unk_basicstring.h"
 
 extern "C" int strcasecmp(const char* a, const char* b);
@@ -37,13 +38,6 @@ extern Class_801053E8 lbl_803BFDA4;  // "health_boost"
 extern Class_801053E8 lbl_803BFDA8;  // "power_boost"
 extern Class_801053E8 lbl_803BFDAC;  // "zen_boost"
 
-// The game's dialog (jackmain/unk_800D622C.cpp)
-class Class_800D622C {
-public:
-    virtual void fn_v00();
-    virtual void fn_v01(const char* text);  // shows a message
-};
-Class_800D622C* fn_800D622C();
 void fn_8007BDA0();  // jackmain/game.cpp
 
 // A save slot (jackmain/savegame.cpp)
@@ -69,7 +63,7 @@ struct Struct_802D0710 {
     Struct_802D0710() { unk0[0] = 0; }
     char unk0[100];
 };
-Struct_802D0710 lbl_802D0710[4][5];
+extern Struct_802D0710 lbl_802D0710[4][5];
 int lbl_802D0EE0[4];  // the missions in each realm
 
 void Class_80093A94::fn_80095754(int level)
@@ -161,13 +155,13 @@ void Class_80093A94::fn_800938B8(int n)
                 const char* names[3] = {"get_fire_sword_2", "get_crystal_sword_2", "get_electric_sword_2"};
 #line 77
                 ELEM_ASSERT(m_whichRealm<3);
-                fn_800D622C()->fn_v01(names[m_whichRealm]);
+                fn_800D622C()->fn_800D60F0(names[m_whichRealm]);
                 Struct_800938B8_Msg m(0x20, 0, sword);
                 ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
             } else {
                 unk4CF4 = 1;
                 ((Class_800683D4*)sim->playerCritter)->fn_8006B784();
-                fn_800D622C()->fn_v01("get_perma_zen");
+                fn_800D622C()->fn_800D60F0("get_perma_zen");
             }
         }
     }
@@ -370,9 +364,10 @@ int Class_80093A94::fn_8009472C(const char* level)
 {
     // NON-MATCHING: first draft
     level = fn_80095A04(level);
-    if (strlen(level) > strlen("levels/") && !strncmp(level, "levels/", strlen("levels/"))) {
+    const char* prefix = "levels/";
+    if (strlen(level) > strlen(prefix) && !strncmp(level, prefix, strlen(prefix))) {
         for (int r = 0; r < 4; r++) {
-            if (!strncmp(level + strlen("levels/"), lbl_8026D7B8[r], strlen(lbl_8026D7B8[r]))) {
+            if (!strncmp(level + strlen(prefix), lbl_8026D7B8[r], strlen(lbl_8026D7B8[r]))) {
                 return r;
             }
         }
@@ -388,13 +383,13 @@ int Class_80093A94::fn_80094894(const char* level)
     if (!u) {
         return -1;
     }
-    if (!strcasecmp(u + 1, "boss")) {
-        return lbl_802D0EE0[fn_8009472C(level)] - 1;
+    if (strcasecmp(u + 1, "boss")) {
+        if ((u[1] - '1') < 5) {
+            return u[1] - '1';
+        }
+        return -1;
     }
-    if ((u[1] - '1') < 5) {
-        return u[1] - '1';
-    }
-    return -1;
+    return lbl_802D0EE0[fn_8009472C(level)] - 1;
 }
 
 int Class_80093A94::fn_800949D4(const char* a, const char* b)
@@ -456,8 +451,8 @@ void Class_80093A94::fn_80094B7C(const char* level)
 void Class_80093A94::fn_80094D4C(const Struct_800C6E18* s)
 {
     // NON-MATCHING: first draft
-    for (int i = 0; i < 75 && strlen(s->unk1B4[i]); i++) {
-        int k = fn_80095B74(s->unk1B4[i]);
+    for (int i = 0; i < 75 && strlen(s->unk1B4[i].unk0); i++) {
+        int k = fn_80095B74(s->unk1B4[i].unk0);
         if (k >= 0) {
             unk144[k].unk54 = s->unk10542[i];
             unk144[k].unk50 = s->unk105D8[i];
@@ -508,8 +503,8 @@ void Class_80093A94::fn_80094F98(Struct_800C6E18* s)
 #line 641
     ELEM_ASSERT(saveIndex>=0);
     unsigned int i;
-    for (i = 0; i < 75 && strlen(s->unk1B4[i]); i++) {
-        int j = fn_80095B74(s->unk1B4[i]);
+    for (i = 0; i < 75 && strlen(s->unk1B4[i].unk0); i++) {
+        int j = fn_80095B74(s->unk1B4[i].unk0);
         if (j >= 0) {
             s->unk10542[i] = unk144[j].unk54;
             s->unk105D8[i] = unk144[j].unk50;
@@ -650,7 +645,7 @@ void Class_80093A94::fn_80095C84(unsigned int index, int show)
     ELEM_ASSERT(index>=0&&index<PD_MAX_PICKUP_TYPES);
     if (!unk1DB4[index]) {
         if (show) {
-            fn_800D622C()->fn_v01(names[index]);
+            fn_800D622C()->fn_800D60F0(names[index]);
         }
         unk1DB4[index] = 1;
     }
@@ -751,6 +746,7 @@ ELEM_RESTYPE('rdms', 0x22, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 ELEM_RESTYPE('levl', 0x23, 0x20);
+Struct_802D0710 lbl_802D0710[4][5];
 Class_801053E8 lbl_803BFDA0("rescued_villagers", 0.0f);
 Class_801053E8 lbl_803BFDA4("health_boost", 0.0f);
 Class_801053E8 lbl_803BFDA8("power_boost", 0.0f);

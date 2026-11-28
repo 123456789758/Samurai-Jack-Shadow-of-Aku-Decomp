@@ -54,13 +54,18 @@ static inline Vec& fn_8006F964_inline3(Vec& a, const Vec& b)  // a += b
 // A rotation by a angle about an axis
 static inline Quat fn_8006F964_inline(const Vec& axis, float a)
 {
-    const float l = (axis.unk8 * axis.unk8) + (axis.unk0 * axis.unk0) + axis.unk4 * axis.unk4;
-    if (1.1754944e-38f <= fabs(a * l)) {
+    Quat q;
+    Quat& r = q;
+    float l = (axis.unk4 * axis.unk4) + (axis.unk0 * axis.unk0) + axis.unk8 * axis.unk8;
+    if (fn_80194800_inline5(l * a) < 1.1754944e-38f) {
+        r.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+    } else {
         float h = a * 0.5f;
-        float s = sinf(h) * fn_80194800_inline(l);
-        return Quat(axis.unk0 * s, s * axis.unk4, s * axis.unk8, cosf(h));
+        float s = sinf(h);
+        s *= fn_80194800_inline(l);
+        r.fn_8018DD74_inline4(axis * s, cosf(h));
     }
-    return Quat(0.0f, 0.0f, 0.0f, 1.0f);
+    return q;
 }
 
 static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sign
@@ -72,6 +77,17 @@ static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sig
     }
 }
 
+// Whether a button went down this frame
+static inline int fn_8006F964_inline4(Class_80199134* pad, int i)
+{
+    int down = 0.0f < pad->unk18[i];
+    if (down && !pad->unk64[i]) {
+        pad->unk64[i] = 1;
+        return 1;
+    }
+    return 0;
+}
+
 void Class_800704C4::fn_8006F964(float dt)
 {
     // NON-MATCHING: first draft
@@ -81,7 +97,8 @@ void Class_800704C4::fn_8006F964(float dt)
     bool shift = pad->unk18[5] > 0.0f;
     if (shift) {
         move.unk4 = 0.0f;
-        move.unk8 = pad->unk0[0].unk4 + pad->unk0[2].unk4;
+        move.unk8 = pad->unk0[0].unk4;
+        move.unk8 += pad->unk0[2].unk4;
     } else {
         move.unk4 = pad->unk0[0].unk4;
         move.unk8 = pad->unk0[2].unk4;
@@ -95,18 +112,9 @@ void Class_800704C4::fn_8006F964(float dt)
     fn_8006F964_inline2(turn.unk4);
     fn_8006F964_inline2(turn.unk8);
     if (pad->fn_80199134_inline3(6)) {
-        move.unk0 *= 8.0f;
-        move.unk4 *= 8.0f;
-        move.unk8 *= 8.0f;
+        move *= 8.0f;
     }
-    bool toggle;
-    if (pad->fn_80199134_inline3(0) && !pad->unk64[0]) {
-        toggle = true;
-        pad->unk64[0] = 1;
-    } else {
-        toggle = false;
-    }
-    if (toggle) {
+    if (fn_8006F964_inline4(pad, 0)) {
         unkBC ^= 1;
     }
     bool reset = false;
@@ -118,10 +126,8 @@ void Class_800704C4::fn_8006F964(float dt)
         unk9C = fn_800FC630(fn_800FCC7C(unk9C), fn_800FCD0C(unk9C), 0.0f);
     }
     float s = 16.0f * dt;
-    move.unk0 = move.unk0 * s;
-    move.unk4 *= s;
-    move.unk8 *= s;
-    if ((move.unk0 * move.unk0) + (move.unk8 * move.unk8) + move.unk4 * move.unk4 != 0.0f) {
+    move *= s;
+    if (move.fn_80194800_inline2() != 0.0f) {
         fn_8006F964_inline3(unk90, unk9C.fn_8018EECC() * move.unk0);
         fn_8006F964_inline3(unk90, unk9C.fn_8018EF1C() * move.unk4);
         fn_8006F964_inline3(unk90, unk9C.fn_8018EF6C() * move.unk8);
@@ -129,10 +135,8 @@ void Class_800704C4::fn_8006F964(float dt)
         fn_800F54D0();
     }
     float k = dt * 120.0f * 0.017453292f;
-    turn.unk0 *= k;
-    turn.unk4 *= k;
-    turn.unk8 *= k;
-    if ((turn.unk0 * turn.unk0) + (turn.unk8 * turn.unk8) + turn.unk4 * turn.unk4 != 0.0f) {
+    turn *= k;
+    if (0.0f != turn.fn_80194800_inline2()) {
         unk9C = fn_8006F964_inline(unk9C.fn_8018EECC(), turn.unk0) * unk9C;
         unk9C = fn_8006F964_inline(unk9C.fn_8018EF1C(), turn.unk4) * unk9C;
         unk9C = fn_8006F964_inline(Vec(0.0f, 0.0f, 1.0f), turn.unk8) * unk9C;

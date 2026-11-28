@@ -49,7 +49,11 @@ public:
             unk4 = 0;
         }
     }
-    Class_8011127C* fn_80108FD0_inline2() { return static_cast<Class_8011127C*>(unk0); }
+    Class_8011127C* fn_80108FD0_inline2()
+    {
+        Class_801960B8* p = unk0;
+        return static_cast<Class_8011127C*>(p);
+    }
 
     int unk8;  // the node's index
 };
@@ -127,16 +131,17 @@ static int fn_8010918C(lua_State* L)
 
 static int fn_80109288(lua_State* L)
 {
-    // NON-MATCHING: first draft (deferred here, not in the original)
+    // NON-MATCHING: file order: the code matches, but it is deferred here, not in the original
     Class_80108FD0* h = (Class_80108FD0*)lua_touserdata(L, 1);
     const char* key = lua_tostring(L, 2);
     float v = lua_tonumber(L, 3);
     if (key && h && h->fn_80108FD0_inline2()) {
         Class_80110DEC* n = h->fn_80108FD0_inline2()->fn_80111374(h->unk8);
         int i = fn_8010918C_inline(n, key);
-        if (i >= 0) {
-            n->fn_80111008(i, v);
+        if (i < 0) {
+            return 0;
         }
+        n->fn_80111008(i, v);
     }
     return 0;
 }
@@ -202,13 +207,12 @@ static int fn_801095C0(lua_State* L)
 
 static int fn_80109624(lua_State* L)
 {
-    // NON-MATCHING: first draft
     Class_80108FD0* h = (Class_80108FD0*)lua_touserdata(L, 1);
     if (h && h->fn_80108FD0_inline2()) {
         lua_pushstring(L, h->fn_80108FD0_inline2()->fn_80111374(h->unk8)->fn_80110E50());
-        return 1;
+    } else {
+        lua_pushstring(L, "<deleted node>");
     }
-    lua_pushstring(L, "<deleted node>");
     return 1;
 }
 

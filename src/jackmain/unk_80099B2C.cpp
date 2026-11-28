@@ -48,12 +48,12 @@ void Struct_80099B2C::fn_80099B2C()
     if (unk34) {
         mask = 0x2010;
     }
-    Vec start = from;  // stored, never read
+    int sliding = 0;  // stored, never read
+    Vec start = from;
     Vec to = start + d;
     float t = unkC;
     int tries = 0;
     int n = 0;
-    int sliding = 0;
     Vec slide;
     for (;;) {
         Struct_80149624_Hit hit;

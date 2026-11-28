@@ -44,8 +44,7 @@ public:
 Class_80089A78::Class_80089A78(Class_800683D4* c) : Class_80191558(c->Class_80191558::unk8, 8), unk20(c)
 {
     // NON-MATCHING: first draft (deferred here, not in the original)
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
 void Class_80089A78::fn_v02(Class_80107BB0_Vec4& out)
@@ -54,8 +53,8 @@ void Class_80089A78::fn_v02(Class_80107BB0_Vec4& out)
     if (!unk20.operator->()) {
         return;
     }
-    Struct_800FB90C id = fn_8014A850(unk20.operator->());
     Class_80107BB0_Vec4 cells;
+    Struct_800FB90C id = fn_8014A850(unk20.operator->());
     if (id.fn_800FB868_inline()) {
         cells.fn_80107BB0_inline2(id);
     }
@@ -156,8 +155,7 @@ Class_80089A78::~Class_80089A78()
 void Class_80089A78::fn_801916B8()
 {
     // NON-MATCHING: first draft
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
     fn_80089E10();
 }
 

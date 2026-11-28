@@ -17,27 +17,79 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
-// A shader's texture layer
+// A self-relative pointer (1: none)
+struct Struct_8013FFBC_Ptr {
+    const char* fn_8013FFBC_inline() const
+    {
+        if (unk0 == 1) {
+            return 0;
+        }
+        return (const char*)this + unk0;
+    }
+    Struct_8013FFBC_Ptr() {}
+    Struct_8013FFBC_Ptr(const Struct_8013FFBC_Ptr& o)
+    {
+        const char* p = o.fn_8013FFBC_inline();
+        unk0 = !p ? 1 : p - (const char*)this;
+    }
+    Struct_8013FFBC_Ptr& operator=(const Struct_8013FFBC_Ptr& o)
+    {
+        const char* p = o.fn_8013FFBC_inline();
+        unk0 = !p ? 1 : p - (const char*)this;
+        return *this;
+    }
+
+    int unk0;
+};
+
+// Two floats (a user-written copy constructor makes the layer's assignment a block move)
+struct Struct_8013FFBC_Pair {
+    Struct_8013FFBC_Pair() {}
+    Struct_8013FFBC_Pair(const Struct_8013FFBC_Pair& o) : unk0(o.unk0), unk4(o.unk4) {}
+
+    float unk0;
+    float unk4;
+};
+
+// A shader's texture layer (its implicit assignment's first copy is in jackmain/unk_80065CA8.cpp)
 struct Struct_8013FFBC {
     Struct_8013FFBC() {}
 
     int unk0;
-    int unk4;  // the texture (self-relative, 1 for none)
-    float unk8[12];
-    Mat unk38;  // texture matrix
+    Struct_8013FFBC_Ptr unk4;  // the texture
+    float unk8;
+    float unkC;
+    int unk10;
+    int unk14;
+    float unk18;
+    float unk1C;
+    Struct_8013FFBC_Pair unk20;
+    Struct_8013FFBC_Pair unk28;
+    float unk30;
+    int unk34;
+    float unk38[4][4];  // texture matrix (copied element by element)
+};
+
+// A shader's colours
+struct Struct_8013F730_Colors {
+    Vec unk0;
+    Vec unkC;
+    Vec unk18;
+    Vec unk24;
+    float unk30;
 };
 
 // A shader ('gshd')
 struct Struct_8013F730 {
     int unk0;  // references
     int unk4;
-    float unk8[13];
+    Struct_8013F730_Colors unk8;
     unsigned long unk3C;  // flags
     float unk40;
-    float unk44;
+    int unk44;
     float unk48;
-    float unk4C;
-    float unk50;
+    int unk4C;
+    int unk50;
     int unk54;  // layers
     Struct_8013FFBC unk58[4];
 };
@@ -47,7 +99,6 @@ struct Struct_80110F74 {
     void* unk4;
 };
 
-void fn_8006A5E0(Struct_8013FFBC* dst, const Struct_8013FFBC* src);  // copies a layer
 void fn_80140190(void* a, Struct_8013F730* shared, Struct_8013F730* own);
 
 static inline Struct_8013F730* fn_8013F730_inline(void* p)  // a self-relative pointer
@@ -79,22 +130,7 @@ int Class_801400AC::fn_80110F74(Struct_80110F74* ctx)
     if (unk0->fn_80110CDC()) {
         unk1C = new Struct_8013F730;
         Struct_8013F730* src = fn_8013F730_inline(t + 0x1C);
-        Struct_8013F730* dst = unk1C;
-        dst->unk0 = src->unk0;
-        dst->unk4 = src->unk4;
-        for (int i = 0; i < 13; i++) {
-            dst->unk8[i] = src->unk8[i];
-        }
-        dst->unk54 = src->unk54;
-        dst->unk3C = src->unk3C;
-        dst->unk40 = src->unk40;
-        dst->unk44 = src->unk44;
-        dst->unk48 = src->unk48;
-        dst->unk4C = src->unk4C;
-        dst->unk50 = src->unk50;
-        for (unsigned int j = 0; j < 4; j++) {
-            fn_8006A5E0(&dst->unk58[j], &src->unk58[j]);
-        }
+        *unk1C = *src;
         fn_80140190(ctx->unk4, fn_8013F730_inline(t + 0x1C), unk1C);
     } else {
         unk1C = fn_8013F730_inline(t + 0x1C);
@@ -124,12 +160,12 @@ void Class_801400AC::fn_v06(unsigned long flags)
             a = 0;
             break;
         }
-        l->unk8[1] = unk8[a];
-        l->unk8[0] = unk8[a + 1];
-        l->unk8[4] = unk8[a + 2];
-        l->unk8[5] = unk8[a + 3];
-        l->unk8[6] = unk8[a + 4];
-        l->unk8[7] = unk8[a + 5];
+        l->unkC = unk8[a];
+        l->unk8 = unk8[a + 1];
+        l->unk18 = unk8[a + 2];
+        l->unk1C = unk8[a + 3];
+        l->unk20.unk0 = unk8[a + 4];
+        l->unk20.unk4 = unk8[a + 5];
         int id = *(int*)(t + 0x20 + i * 4);
         if (id != -1) {
             Class_8011BA24* x = unk0->fn_80111374(id)->fn_801109DC();
@@ -137,7 +173,7 @@ void Class_801400AC::fn_v06(unsigned long flags)
                 Mat m = static_cast<Class_800FD1E0*>(x)->unk0;
                 m.unk0[2][0] = m.unk0[3][0] - (float)((int)m.unk0[3][0] & ~1);
                 m.unk0[2][1] = m.unk0[3][1] - (float)((int)m.unk0[3][1] & ~1);
-                l->unk38 = m;
+                *(Mat*)l->unk38 = m;
             }
         }
     }
@@ -146,23 +182,21 @@ void Class_801400AC::fn_v06(unsigned long flags)
     } else {
         unk1C->unk3C &= ~0x10;
     }
-    for (int k = 0; k < 13; k++) {
-        unk1C->unk8[k] = unk8[0x21 + k];
-    }
+    unk1C->unk8.unk0.unk0 = unk8[0x21];
+    unk1C->unk8.unk0.unk4 = unk8[0x22];
+    unk1C->unk8.unk0.unk8 = unk8[0x23];
+    unk1C->unk8.unkC.unk0 = unk8[0x24];
+    unk1C->unk8.unkC.unk4 = unk8[0x25];
+    unk1C->unk8.unkC.unk8 = unk8[0x26];
+    unk1C->unk8.unk18.unk0 = unk8[0x27];
+    unk1C->unk8.unk18.unk4 = unk8[0x28];
+    unk1C->unk8.unk18.unk8 = unk8[0x29];
+    unk1C->unk8.unk24.unk0 = unk8[0x2A];
+    unk1C->unk8.unk24.unk4 = unk8[0x2B];
+    unk1C->unk8.unk24.unk8 = unk8[0x2C];
+    unk1C->unk8.unk30 = unk8[0x2D];
     unk1C->unk40 = unk8[0x2E];
     unk1C->unk48 = unk8[0x2F];
-}
-
-// The file's own copy of the layer copy (calls go to fn_8006A5E0)
-void fn_8013FFBC(Struct_8013FFBC* dst, const Struct_8013FFBC* src)
-{
-    dst->unk0 = src->unk0;
-    char* p = src->unk4 == 1 ? 0 : (char*)&src->unk4 + src->unk4;
-    dst->unk4 = p ? p - (char*)&dst->unk4 : 1;
-    for (int i = 0; i < 12; i++) {
-        dst->unk8[i] = src->unk8[i];
-    }
-    dst->unk38 = src->unk38;
 }
 
 Class_801400AC::Class_801400AC() : unk1C(0)

@@ -20,8 +20,9 @@ public:
         unk0 = 0;
         unk4 = 0;
     }
-    Class_801960B8_Ref(Class_801960B8* list)
+    Class_801960B8_Ref(T* p)  // converts p inside, after "this" is known
     {
+        Class_801960B8* list = p;
         if (list) {
             unk0 = list;
             unk4 = list->unk0;
@@ -71,9 +72,10 @@ public:
         unk4 = 0;
         unk0 = 0;
     }
-    Class_801960B8_Ref& operator=(T* p)  // refers to p (or to nothing)
+    Class_801960B8_Ref& operator=(T* p)  // refers to p (or to nothing): converts p first
     {
-        fn_801960B8_inline3(p);
+        Class_801960B8* list = p;
+        fn_801960B8_inline3(list);
         return *this;
     }
     T* fn_801960B8_inline2() const { return static_cast<T*>(unk0); }

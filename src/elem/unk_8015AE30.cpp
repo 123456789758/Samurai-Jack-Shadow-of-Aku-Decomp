@@ -64,14 +64,15 @@ void fn_8015AE30()
     // NON-MATCHING: first draft
     lbl_80378FF0.fn_801608F4();
     lbl_80378FF0.fn_80164454(1);
-    (*(lbl_80378FF0.unk18C + 0)).unk0 = 3;
+    (lbl_80378FF0.unk18C[0]).unk0 = 3;
     lbl_80378FF0.unk18C[0].unk4 = 0x17;
     lbl_80378FF0.unk18C[0].unk8 = 4;
     lbl_80378FF0.unk10C[0].unk0 = 3;
     lbl_80378FF0.unk10C[0].unk4 = 0x17;
     lbl_80378FF0.unk10C[0].unk8 = 4;
-    *(int*)&lbl_80378FF0.unk20C[0x20] = 2;
-    *(int*)&lbl_80378FF0.unk20C[0] = 0;
+    int stage = 0;
+    lbl_80378FF0.unk20C[stage] = 0;
+    lbl_80378FF0.unk22C[stage] = 2;
     lbl_80378FF0.fn_80164744(0, 0, 0, 0);
     lbl_80378FF0.fn_801643E0(lbl_80389194);
 }
@@ -115,6 +116,11 @@ static inline Vec operator+(const Vec& a, const Vec& b)
     return Vec(a.unk0 + b.unk0, b.unk4 + a.unk4, a.unk8 + b.unk8);
 }
 
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
 static inline Vec operator*(const Vec& a, const Vec& b)  // component by component
 {
     return Vec(a.unk0 * b.unk0, b.unk4 * a.unk4, a.unk8 * b.unk8);
@@ -125,32 +131,23 @@ static inline Vec operator/(const Vec& a, const Vec& b)
     return Vec(a.unk0 / b.unk0, a.unk4 / b.unk4, a.unk8 / b.unk8);
 }
 
-// The normal of the ellipsoid with radii r at the direction d
-static inline Vec fn_8015B408_inline(Vec d, const Vec& r)
-{
-    return (d / r).fn_80194800_inline3();
-}
-
 void fn_8015B408(const Vec& c, const Vec& r, const Vec4& color)
 {
     // NON-MATCHING: first draft
-    unsigned short idx[3][32];
     Struct_8015AED4_Vertex v[3][16];
-    for (unsigned int i = 0; i < 16; i++) {
+    unsigned short idx[3][32];
+    for (int i = 0; i < 16; i++) {
         float a = 6.2831855f * ((float)i) * 0.0625f;
         float s = sinf(a);
         float co = cosf(a);
+        v[0][i] = Struct_8015AED4_Vertex(c + Vec(co, s, 0.0f) * r, (Vec(co, s, 0.0f) / r).fn_80194800_inline3());
+        v[1][i] = Struct_8015AED4_Vertex(c + Vec(0.0f, co, s) * r, (Vec(0.0f, co, s) / r).fn_80194800_inline3());
+        v[2][i] = Struct_8015AED4_Vertex(c + Vec(s, 0.0f, co) * r, (Vec(s, 0.0f, co) / r).fn_80194800_inline3());
         int j = (i + 1) % 16;
-        Vec d(co, s, 0.0f);
-        v[0][i] = Struct_8015AED4_Vertex(c + d * r, fn_8015B408_inline(d, r));
-        d = Vec(0.0f, co, s);
-        v[1][i] = Struct_8015AED4_Vertex(c + d * r, fn_8015B408_inline(d, r));
-        d = Vec(s, 0.0f, co);
-        v[2][i] = Struct_8015AED4_Vertex(c + d * r, fn_8015B408_inline(d, r));
         idx[0][i * 2] = i;
-        (*(idx + 0))[i * 2 + 1] = j;
-        (*(idx + 1))[i * 2] = i + 16;
-        idx[1][i * 2 + 1] = j + 16;
+        idx[0][i * 2 + 1] = j;
+        idx[1][i * 2] = i + 16;
+        (*(idx + 1))[i * 2 + 1] = j + 16;
         idx[2][i * 2] = i + 32;
         idx[2][i * 2 + 1] = j + 32;
     }
@@ -159,12 +156,12 @@ void fn_8015B408(const Vec& c, const Vec& r, const Vec4& color)
     fn_80166620(0x60, idx[0], 0x30, v[0], 0, 2, 1);
 }
 
-void fn_8015BA64(const Vec& p)
+void fn_8015BA64(const Vec& p, const Vec4& c)
 {
     // NON-MATCHING: first draft
-    lbl_80378FF0.fn_801643E0(lbl_80389194);
+    lbl_80378FF0.fn_801643E0(c);
     Struct_8015AED4_Vertex v[6] = {
-        Vec(p.unk0 - 0.05f, p.unk4, p.unk8), Vec(p.unk0 + 0.05f, p.unk4, p.unk8),
+        Vec(p.unk0 - 0.05f, p.unk4, p.unk8), Vec(p.unk0 + 0.05, p.unk4, p.unk8),
         Vec(p.unk0, p.unk4 - 0.05f, p.unk8), Vec(p.unk0, p.unk4 + 0.05f, p.unk8),
         Vec(p.unk0, p.unk4, p.unk8 - 0.05f), Vec(p.unk0, p.unk4, p.unk8 + 0.05f),
     };
@@ -230,14 +227,11 @@ void fn_8015CE80(const Vec& p, const Vec4& c, int frames)
 {
     // NON-MATCHING: first draft
     Vec d(0.05f, 0.0f, 0.0f);
-    fn_8015BC74(Vec(p.unk0 - d.unk0, p.unk4 - d.unk4, p.unk8 - d.unk8),
-                Vec(p.unk0 + d.unk0, p.unk4 + d.unk4, p.unk8 + d.unk8), c, frames);
+    fn_8015BC74(p - d, d + p, c, frames);
     d.fn_80194800_inline4(0.0f, 0.05f, 0.0f);
-    fn_8015BC74(Vec(p.unk0 - d.unk0, p.unk4 - d.unk4, p.unk8 - d.unk8),
-                Vec(p.unk0 + d.unk0, d.unk4 + p.unk4, d.unk8 + p.unk8), c, frames);
+    fn_8015BC74(p - d, d + p, c, frames);
     d.fn_80194800_inline4(0.0f, 0.0f, 0.05f);
-    fn_8015BC74(Vec(p.unk0 - d.unk0, p.unk4 - d.unk4, p.unk8 - d.unk8),
-                Vec(p.unk0 + d.unk0, p.unk4 + d.unk4, p.unk8 + d.unk8), c, frames);
+    fn_8015BC74(p - d, d + p, c, frames);
 }
 
 void fn_8015D060()
@@ -267,7 +261,7 @@ void fn_8015D51C(const Vec& p, const Class_80182A08_Color& c, const char* text)
 void fn_8015D568()
 {
     // NON-MATCHING: first draft
-    lbl_80378FF0.unkC &= ~0x1000;
+    lbl_80378FF0.unkC_f.b12 = 0;
     fn_8016A9DC(lbl_8038AE7C, 0);
     for (Struct_8015BC74* l = lbl_803792F0.begin(); l != lbl_803792F0.end(); l++) {
         fn_8015AED4(l->unk0, l->unkC, l->unk18);

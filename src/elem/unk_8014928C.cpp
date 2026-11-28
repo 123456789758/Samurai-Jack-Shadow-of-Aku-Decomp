@@ -8,6 +8,9 @@
 #include <algorithm>
 #include "elem/unk_80149CAC.h"
 #include "elem/bent/unk_8017CF2C.h"
+#include "elem/bent/unk_8017E22C.h"
+#include "elem/unk_80149624.h"
+#include "jackmain/vecops.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_80132524.h"
 #include "elem/unk_8014928C.h"
@@ -50,17 +53,11 @@ struct Struct_80149624 {
     Vec unk40;  // to, scaled
 };
 
-// A hit
-struct Struct_80149624_Hit {
-    char unk0[0x18];
-    float unk18;  // when
-    char unk1C[0x20];
-    Class_80149CAC* unk3C;  // what was hit
-    char unk40[0xC];
-};
 
 // A contact
 struct Struct_80149A1C {
+    Struct_80149A1C() : unk0(0x8000), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
+
     unsigned long unk0;  // flags
     Vec unk4;  // push
     int unk10;
@@ -74,6 +71,11 @@ struct Struct_80149A1C_Hit {
 };
 
 struct Struct_80149A1C_Event {
+    Struct_80149A1C_Event(int type, Class_80149CAC* by, const Vec& at, Struct_80149A1C* hit)
+        : unk0(type), unk4(by), unk8(at), unk14(hit)
+    {
+    }
+
     int unk0;
     Class_80149CAC* unk4;
     Vec unk8;
@@ -133,10 +135,7 @@ unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_801
     return out.fn_80191A44_inline();
 }
 
-static int fn_80149EE0(float r, float h, Class_8017D3F8* tree, const Vec& from, const Vec& to)
-{
-    return 0;
-}
+int fn_80149EE0(float r, float h, Class_8017D3F8* tree, const Vec& from, const Vec& to);  // a capsule query (always 0)
 
 int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC* self, const Vec& from,
                 const Vec& to, unsigned long mask, Struct_80149624_Hit* hit)
@@ -144,51 +143,53 @@ int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC*
     // NON-MATCHING: first draft
     Class_8017D3F8_Vec found(0);
     Class_80039DD0 box;
-    float m[4][4];
-    PSMTX44Identity(m);
-    if (!fn_80149EE0(r, h, tree, from, to)) {
+    Class_8017FBE4 cap;
+    PSMTX44Identity(cap.unk0.unk0);
+    Struct_80149624 s;
+    Struct_80149624_Hit h2;
+    int kind = fn_80149EE0(r, h, tree, from, to);
+    if (!kind) {
         box.fn_8017EA60(from);
         box.fn_8017EA60(to);
-        box.unk0.unk0 -= r;
-        box.unk0.unk4 -= r;
-        box.unk0.unk8 -= h;
-        box.unkC.unk0 += r;
-        box.unkC.unk4 += r;
-        box.unkC.unk8 += h;
+        box.fn_80039DD0_inline4(Vec(r, r, h));
         fn_8014928C(tree, box, found);
+        h2.unk34 = kind;  // what the query used: the box
+        h2.unk38 = (int)&box;
     } else {
         Class_8017FBE4 q;
         q.fn_8017F14C(from, to, r, h);
-        *(Class_8017FBE4*)m = q;
-        fn_80149394(tree, *(Class_8017FBE4*)m, found);
+        cap = q;
+        fn_80149394(tree, cap, found);
+        h2.unk34 = 1;  // or the capsule
+        h2.unk38 = (int)&cap;
     }
     if (!found.fn_80191A44_inline()) {
         return 0;
     }
-    Struct_80149624 s;
-    s.unkC = h;
     s.unk0 = self;
     s.unk4 = t;
-    s.unk8 = r;
-    if (r == 0.0f || h == 0.0f) {
-        s.unk14 = 1.0f;
-        s.unk10 = 1.0f;
-    } else {
-        s.unk14 = r / h;
-        s.unk10 = h / r;
-    }
-    s.unk18 = mask;
     s.unk1C = from;
     s.unk28 = to;
+    s.unk8 = r;
+    s.unkC = h;
+    if (r != 0.0f && h != 0.0f) {
+        s.unk10 = h / r;
+        s.unk14 = r / h;
+    } else {
+        s.unk10 = 1.0f;
+        s.unk14 = 1.0f;
+    }
+    float best = 1.0f;
+    s.unk18 = mask;
     s.unk34.unk0 = from.unk0;
     s.unk34.unk4 = from.unk4;
     s.unk34.unk8 = from.unk8 * s.unk14;
-    s.unk40 = Vec(to.unk0, to.unk4, s.unk14 * to.unk8);
+    s.unk40.unk0 = to.unk0;
+    s.unk40.unk4 = to.unk4;
+    s.unk40.unk8 = to.unk8 * s.unk14;
     int ret = 0;
-    float best = 1.0f;
     for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
         Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
-        Struct_80149624_Hit h2;
         if (o != self && o->fn_8014A8A4(&s, &h2) && h2.unk18 <= best) {
             *hit = h2;
             ret = 1;
@@ -203,9 +204,7 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
                  int notify)
 {
     // NON-MATCHING: first draft
-    out->unk10 = 0;
-    out->unk0 = 0x8000;
-    out->unk4.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+    *out = Struct_80149A1C();
     float d = -50.0f;
     Class_8017D3F8_Vec found(0);
     Class_80039DD0 box(p, p);
@@ -214,24 +213,12 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
         Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
         if (o != self) {
             Struct_80149A1C_Hit h;
-            h.unk20.unk4.unk0 = 0.0f;
-            h.unk20.unk4.unk4 = 0.0f;
-            h.unk20.unk4.unk8 = 0.0f;
-            h.unk20.unk0 = 0x8000;
-            h.unk20.unk10 = 0;
             if (o->fn_8014A8B4((int)self, (void*)&p, 0x20, &h)) {
                 if (notify) {
-                    Struct_80149A1C_Event e;
-                    e.unk8 = p;
-                    e.unk0 = 2;
-                    e.unk4 = self;
-                    e.unk14 = &h.unk20;
-                    o->fn_8014A464(&e);
+                    o->fn_8014A464(&Struct_80149A1C_Event(2, self, p, &h.unk20));
                 }
                 out->unk0 |= h.unk20.unk0;
-                out->unk4.unk0 += h.unk20.unk4.unk0;
-                out->unk4.unk4 += h.unk20.unk4.unk4;
-                out->unk4.unk8 += h.unk20.unk4.unk8;
+                out->unk4 += h.unk20.unk4;
                 if (h.unk20.unk10) {
                     out->unk10 = h.unk20.unk10;
                 }
@@ -264,6 +251,15 @@ void Class_80149CAC::fn_80149D58()
     if (std::find(v.begin(), v.end(), p) == v.end()) {
         v.push_back(this);
     }
+}
+
+// Whether the sweep should query the tree with a capsule instead of a box: never. The original
+// stays in place among the large functions (its body must have been larger before optimization)
+int fn_80149EE0(float r, float h, Class_8017D3F8* tree, const Vec& from, const Vec& to)
+{
+    // NON-MATCHING: ours is deferred to the end of the file
+    Vec unused;  // the original's frame has room for one (0x10 bytes, never touched)
+    return 0;
 }
 
 void Class_80149CAC::fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell)
@@ -489,7 +485,7 @@ void Class_80149CAC::fn_8014A904(Struct_8014A904* out)
     out->unk1C = 0;
 }
 
-void fn_8014A99C()
+void fn_8014A99C(Class_8014A46C* l)  // updates it (jackmain/game.cpp passes the things; empty here)
 {
 }
 

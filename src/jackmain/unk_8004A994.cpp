@@ -31,8 +31,8 @@ ELEM_RESTYPE('body', 0x1B, 0x20);
 ELEM_RESTYPE('banm', 0xF, 0x20);
 
 class Class_8013EA5C;
-void* fn_8000E418(const char* name, Class_8013EA5C* a);  // a 'node' resource
-void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
+inline void* fn_8000E418(const char* name, Class_8013EA5C* a);  // a 'node' resource
+inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
 void fn_80185080(Class_801844C4* s, Class_80184D48* chain);  // elem/bent/unk_80184DD0.cpp
 Class_801844C4_Node* fn_801850C4(Class_801844C4* s, Class_80184D48* chain);
 
@@ -172,7 +172,7 @@ int Class_80044144::fn_8004E1AC()
 }
 
 // Ignores all messages
-void Class_80044144::fn_8004E1B4()
+inline void Class_80044144::fn_8004E1B4()
 {
     unk90.clear();
     unk90.push_back(-1);
@@ -287,8 +287,7 @@ void Class_80044144::fn_801916B8()
         unkA4 = 0;
     }
     unk84.fn_801844C4();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
 // Passes a message to the species' handler ("prefix_message") or the default one ("message"),
@@ -476,4 +475,17 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...)
     vsnprintf(buf, 0x104, fmt, ap);
     va_end(ap);
     buf[0x103] = 0;
+}
+
+// The resource lookups' copies (the calls go to the first ones)
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
+
+inline void* fn_8000E418(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'node', a);
+}
+
+inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'wave', a);
 }

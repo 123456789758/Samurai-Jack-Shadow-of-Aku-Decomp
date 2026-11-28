@@ -50,6 +50,7 @@ public:
     int unkA8;
     Class_800FE1A0 unkAC;  // its effect
     Class_800FE1A0 unkB8;  // the burst when it's taken
+    char unkC4[0x4];  // the original's size is 0xC8 (see Class_80149CAC)
 };
 
 const char* fn_8009B7AC(const char* name);  // a pickup kind's name, if there is one

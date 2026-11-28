@@ -12,8 +12,10 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80180B00.h"
 #include "elem/unk_801641F0.h"
+#include "elem/unk_8015EC1C.h"
 #include "elem/unk_80183234.h"
 #include "elem/unk_80149CAC.h"
+#include "elem/unk_80149624.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -29,7 +31,6 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 extern "C" long long OSGetTime();
 void fn_8016A9DC(void* m, int a);  // sets the model matrix
 const Struct_8018227C_Planes* fn_8016ACF8();  // the view frustum
-Struct_80132764_Light* fn_8015F9A0(unsigned short id);  // a light by its id
 
 // A vertex for fn_80166620
 struct Struct_80166620_Vert {
@@ -47,6 +48,8 @@ void fn_80166620(int n, const unsigned short* idx, int nv, const Struct_80166620
 // What a single shadow is cast on: a sim object with a renderable at 0x90 (its class has five
 // virtuals of its own after the sim object's)
 struct Struct_800FA500_Flags {
+    Struct_800FA500_Flags(const Struct_800FA500_Flags& o) : unk0(o.unk0) {}
+
     unsigned long unk0;
 };
 
@@ -62,8 +65,8 @@ public:
 // The segment of a raycast, and its result
 struct Struct_800FA500_Seg {
     Struct_800FA500_Seg(const Vec& from, const Vec& to, float r)
-        : unk0(0), unk4(1.0f), unk8(r), unkC(r), unk10(1.0f), unk14(1.0f), unk18(0x8000), unk1C(from),
-          unk28(to), unk34(from), unk40(to)
+        : unk0(0), unk4(1.0f), unk8(r), unkC(r), unk10(1.0f), unk14(1.0f), unk18(0x8000),
+          unk1C((const Class_8018D264_Vec&)from), unk28((const Class_8018D264_Vec&)to), unk34(from), unk40(to)
     {
     }
 
@@ -74,23 +77,9 @@ struct Struct_800FA500_Seg {
     float unk10;
     float unk14;
     int unk18;  // mask
-    Vec unk1C;
-    Vec unk28;
+    Class_8018D264_Vec unk1C;
+    Class_8018D264_Vec unk28;
     Vec unk34;
-    Vec unk40;
-};
-
-struct Struct_800FA500_Hit {
-    Struct_800FA500_Hit() : unk20(0x8000), unk24(0.0f, 0.0f, 0.0f), unk30(0), unk3C(0), unk40(0.0f, 0.0f, 0.0f) {}
-
-    char unk0[0x18];
-    float unk18;  // where along the segment
-    int unk1C;
-    int unk20;
-    Vec unk24;
-    int unk30;
-    char unk34[0x8];
-    Class_800FA500* unk3C;  // what it hits
     Vec unk40;
 };
 
@@ -100,7 +89,7 @@ struct Struct_800FA500_Sim {
 };
 
 extern Struct_800FA500_Sim* lbl_803C020C;
-void fn_8014928C(void* things, const Class_80039DD0& box, Class_80191A44_Vec<Class_800FA500*>& out);
+unsigned long fn_8014928C(Class_8017D3F8* tree, const Class_80039DD0& box, Class_8017D3F8_Vec& out);  // what is in the box (elem/unk_8014928C.cpp)
 
 extern Class_80183234 lbl_803C006C;  // render/shadows/render shadows
 extern Class_80183234 lbl_803C01AC;  // render/shadows/direction X
@@ -165,7 +154,7 @@ inline Struct_80132914_Zone::Struct_80132914_Zone() : unk8(0), unkC(0)
     unkD4 = -1;
     unkC8 = 0;
     unkCC = 0;
-    unkD8[0] = 0;
+    unkD8 = 0;
 }
 
 void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zone* cells)
@@ -213,16 +202,10 @@ Struct_80132914_Zone::~Struct_80132914_Zone()
 
 void Struct_80132914_Zone::fn_800FB70C(Class_800FB764* graph, const Struct_800FB70C* rec)
 {
-    // NON-MATCHING: first draft
     unk10 = graph;
     unkCC = rec->unk4 & 1;
     unkD0 = rec->unk8;
-    const char* name = (const char*)rec + rec->unk0;
-    if (name) {
-        fn_80191BC0(unkD8, name, sizeof(unkD8));
-    } else {
-        unkD8[0] = 0;
-    }
+    unkD8 = (const char*)rec + rec->unk0;
 }
 
 void Class_800FB764::initializeGraph(const Struct_80133F68* level, int n)
@@ -467,19 +450,29 @@ void Class_800FB764::fn_800F8060(Struct_80132914_Zone* cell, Class_800FB5C8* p, 
     }
 }
 
+static inline float fn_800FBB30_inline(float x)  // square root
+{
+    float r = x * fn_80194800_inline(x);
+    float s;
+    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
+    return s;
+}
+
 float Struct_800FBB30::fn_800FBB30(const Vec& p, float min) const
 {
     // NON-MATCHING: first draft
-    float d = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[1], unk4[2], 0));
-    if (d >= min) {
-        for (int i = 2; i < unk0 - 1; i++) {
-            float e = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[i], unk4[i + 1], 0));
-            if (e < min) {
-                return e;
-            }
-            if (e < d) {
-                d = e;
-            }
+    float d = fn_800FBB30_inline(fn_80187F40(p, unk4[0], unk4[1], unk4[2], 0));
+    if (d < min) {
+        return d;
+    }
+    for (int i = 2; i < unk0 - 1; i++) {
+        float e = fn_800FBB30_inline(fn_80187F40(p, unk4[0], unk4[i], unk4[i + 1], 0));
+        if (e < min) {
+            d = e;
+            break;
+        }
+        if (e < d) {
+            d = e;
         }
     }
     return d;
@@ -489,7 +482,7 @@ int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes*
 {
     // NON-MATCHING: first draft
     Struct_800FBB30 poly = p->unk98;
-    if (fabsf(fn_800F68DC_inline3(poly.unkC4, unk0)) < 1.0f && poly.fn_800FBB30(unk0, 1.0f) < 1.0f) {
+    if (fabsf(fn_800F68DC_inline3(p->unk98.unkC4, unk0)) < 1.0f && poly.fn_800FBB30(unk0, 1.0f) < 1.0f) {
         *out = *in;
         return 1;
     }
@@ -502,17 +495,19 @@ int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes*
     out->unk100 = 0;
     out->fn_800F8230_inline(in->unk0[0]);
     out->fn_800F8230_inline(in->unk0[1]);
-    int n = poly.unk0;
-    for (unsigned int i = 0; i < n; i++) {
+    for (int i = 0; i < poly.unk0; i++) {
         int j = i + 1;
         if (j >= poly.unk0) {
             j = 0;
         }
-        int a = i;
-        int b = j;
+        int a;
+        int b;
         if (side) {
             a = j;
             b = i;
+        } else {
+            a = i;
+            b = j;
         }
         Struct_8018D264 pl;
         fn_800F68DC_inline4(pl, unk0, poly.unk4[a], poly.unk4[b]);
@@ -525,23 +520,21 @@ void Class_800FB764::fn_800F85D0(const Struct_8018D264& plane, const Struct_800F
 {
     // NON-MATCHING: first draft
     Struct_800FBB30 r;
-    int n = 0;
+    r.unk0 = 0;
     int j = in->unk0 - 1;
     float dj = fn_800F68DC_inline3(plane, in->unk4[j]);
-    int count = in->unk0;
-    for (int i = 0; i < count; j = i, i++) {
+    for (int i = 0; i < in->unk0; j = i, i++) {
         float di = fn_800F68DC_inline3(plane, in->unk4[i]);
         if (dj > -0.001f) {
-            r.unk4[n++] = in->unk4[j];
+            r.unk4[r.unk0++] = in->unk4[j];
         }
         if ((dj < -0.001f && di > 0.001f) || (dj > 0.001f && di < -0.001f)) {
             Class_8018D264_Vec v = fn_8018D318(plane, (const Class_8018D264_Vec&)in->unk4[j],
                                                (const Class_8018D264_Vec&)in->unk4[i]);
-            r.unk4[n++] = *(Vec*)&v;
+            r.unk4[r.unk0++] = *(Vec*)&v;
         }
         dj = di;
     }
-    r.unk0 = n;
     *out = r;
 }
 
@@ -570,6 +563,11 @@ void Class_800FB764::fn_800F8AD4(Class_80133938* r, float d)
     unk10->push_back(e);
 }
 
+static inline float fn_80133920_inline(float x, float lo, float hi)  // clamp
+{
+    return x > lo ? (x < hi ? x : hi) : lo;
+}
+
 void Class_800FB5C8::fn_80133920(int what, const void* arg)
 {
     // NON-MATCHING: first draft
@@ -582,23 +580,17 @@ void Class_800FB5C8::fn_80133920(int what, const void* arg)
         if (t <= 0.0f) {
             return;
         }
-        t = t / (unk18C - unk190);
-        a = 0.0f;
-        if (t > 0.0f) {
-            a = 1.0f;
-            if (t < 1.0f) {
-                a = t;
-            }
-        }
+        a = fn_80133920_inline(t / (unk18C - unk190), 0.0f, 1.0f);
     }
     fn_8016A9DC(&lbl_8038AE7C, 0);
     Class_801641F0 tev;
-    Struct_80166620_Vert v[16];
     unsigned short idx[16];
+    Struct_80166620_Vert v[16];
     for (int i = 15; i >= 0; i--) {
         (*(idx + i)) = i;
     }
-    Vec4 c(unk17C.unk0, unk17C.unk4, unk17C.unk8, a);
+    const Struct_800FB684_Color* col = fn_800FB684();
+    Vec4 c(col->unk0, col->unk4, col->unk8, a);
     for (int i = 0; i < unk98.unk0; i++) {
         v[i].unk0 = unk98.unk4[i];
         v[i].unk18 = 0xFFFFFFFF;
@@ -606,23 +598,50 @@ void Class_800FB5C8::fn_80133920(int what, const void* arg)
     tev.fn_801608F4();
     tev.fn_801643E0(c);
     tev.unk0 = 4;
-    tev.unk4 = 0;
-    tev.unk8 = 0.0f;
-    if (!(a >= 1.0f)) {
-        tev.unkC = (tev.unkC & 0xFFF0EF0E) | 0x10120;
+    tev.fn_801641F0_inline(0, 0.0f);
+    tev.unkC_f.b12 = 0;
+    tev.unkC_f.b16 = 0;
+    tev.unkC_f.b17 = 0;
+    tev.unkC_f.b18 = 0;
+    tev.unkC_f.b19 = 0;
+    tev.unkC_f.b16 = 1;
+    tev.unkC_f.b4 = 0;
+    tev.unkC_f.b5 = 0;
+    tev.unkC_f.b6 = 0;
+    tev.unkC_f.b7 = 0;
+    tev.unkC_f.b5 = 1;
+    tev.unkC_f.b8 = 1;
+    if (a < 1.0f) {
+        tev.unkC_f.b0 = 0;
     } else {
-        tev.unkC = (tev.unkC & 0xFFF0EF0F) | 0x10121;
+        tev.unkC_f.b0 = 1;
     }
-    tev.unk104 = 0;
-    tev.unk10C[0].unk0 = 3;
-    tev.unk10C[0].unk4 = 0x17;
-    tev.unk10C[0].unk8 = 4;
-    tev.unk18C[0].unk0 = 3;
-    tev.unk18C[0].unk4 = 0x17;
-    tev.unk18C[0].unk8 = 4;
-    tev.unk64[0].unkC = 0.0f;
+    int i = 0;
+    tev.unk104 = i;
+    (*(tev.unk10C + i)).unk0 = 3;
+    tev.unk10C[i].unk4 = 0x17;
+    tev.unk10C[i].unk8 = 4;
+    tev.unk18C[i].unk0 = 3;
+    tev.unk18C[i].unk4 = 0x17;
+    tev.unk18C[i].unk8 = 4;
+    tev.unk64[i].unkC = 0.0f;
     tev.fn_801614FC(0);
     fn_80166620(unk98.unk0, idx, unk98.unk0, v, 0, 6, 1);
+}
+
+static inline Vec fn_800F8FC0_inline(const Vec& a, const Vec& b)  // sum
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec fn_800F8FC0_inline2(const Vec& a, const Vec& b)  // cross product
+{
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - b.unk0 * a.unk4);
+}
+
+static inline float fn_800F8FC0_inline3(const Vec& a, const Vec& b)  // dot product
+{
+    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
 }
 
 int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone** cell, Vec* hit, float* t)
@@ -632,38 +651,38 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
     if (!t) {
         t = &tmin;
     }
+    float da = fn_800F68DC_inline3(unk98.unkC4, a);
+    float db = fn_800F68DC_inline3(unk98.unkC4, b);
+    if (!(da < 0.0f) != (db < 0.0f)) {
+        return 0;
+    }
+    float s = da / (da - db);
+    if (s <= *t) {
+        return 0;
+    }
+    Vec p = fn_800F8FC0_inline(a, fn_800F68DC_inline(b, a) * s);
     const Vec& n = unk98.unkC4.unk0;
-    float da = (n.unk8 * a.unk8) + (n.unk0 * a.unk0 + n.unk4 * a.unk4) + unk98.unkC4.unkC;
-    float db = (b.unk4 * n.unk4) + (n.unk0 * b.unk0) + n.unk8 * b.unk8 + unk98.unkC4.unkC;
-    if ((db < 0.0f) == (da >= 0.0f)) {
-        float s = da / (da - db);
-        if (s > *t) {
-            Vec p(a.unk0 + (b.unk0 - a.unk0) * s, a.unk4 + (b.unk4 - a.unk4) * s, a.unk8 + (b.unk8 - a.unk8) * s);
-            int count = unk98.unk0;
-            int i;
-            int j = count - 1;
-            for (i = 0; i < count; j = i, i++) {
-                const Vec& v = unk98.unk4[i];
-                const Vec& u = unk98.unk4[j];
-                float ex = v.unk0 - u.unk0;
-                float ey = v.unk4 - u.unk4;
-                float ez = v.unk8 - u.unk8;
-                if (((p.unk4 - v.unk4) * (ez * n.unk0 - ex * n.unk8)) + ((ex * n.unk4 - ey * n.unk0) * (p.unk8 - v.unk8) + (ey * n.unk8 - ez * n.unk4) * (p.unk0 - v.unk0)) >
-                    0.0f) {
-                    break;
-                }
-            }
-            if (i == count) {
-                if (cell) {
-                    *cell = !(da >= 0.0f) ? unk16C : unk170;
-                }
-                if (hit) {
-                    *hit = p;
-                }
-                *t = s;
-                return 1;
-            }
+    int count = unk98.unk0;
+    const Vec* pts = unk98.unk4;
+    int i;
+    int j = count - 1;
+    for (i = 0; i < count; i++) {
+        const Vec& v = pts[i];
+        Vec c = fn_800F8FC0_inline2(fn_800F68DC_inline(v, pts[j]), n);
+        if (fn_800F8FC0_inline3(fn_800F68DC_inline(p, v), c) > 0.0f) {
+            break;
         }
+        j = i;
+    }
+    if (i == count) {
+        if (cell) {
+            *cell = da < 0.0f ? unk16C : unk170;
+        }
+        if (hit) {
+            *hit = p;
+        }
+        *t = s;
+        return 1;
     }
     return 0;
 }
@@ -678,9 +697,10 @@ Struct_80132914_Zone* Struct_80132914_Zone::fn_800FBC50(const Vec& from, const V
     do {
         n = cell->unk14.end() - cell->unk14.begin();
         for (i = 0; i < n; i++) {
+            Class_800FB5C8* p = cell->unk14[i];
             Struct_80132914_Zone* next = 0;
             float s = t;
-            if (cell->unk14[i]->fn_800F8FC0(from, to, &next, 0, &s) && next != cell) {
+            if (p->fn_800F8FC0(from, to, &next, 0, &s) && next != cell) {
                 cell = next;
                 t = s;
                 break;
@@ -716,25 +736,19 @@ void Struct_80132914_Zone::fn_800F9224(Class_80133938* addItem)
 
 void Struct_80132914_Zone::fn_800F945C(Class_80133938* r)
 {
-    // NON-MATCHING: first draft
 #line 974
     ELEM_ASSERT(r);
-    Class_80182020* n;
-    for (n = unk0.next;; n = n->next) {
-        if (n == &unk0) {
+    for (Class_80182020_It it(unk0.next); it != Class_80182020_It(&unk0); ++it) {
+        if (fn_800F68DC_inline5(it.unk0)->unk60 == r) {
+            if (r->fn_80133738()) {
+                fn_800F9558((Class_80139D7C*)r->fn_80133738());
+            }
+            unk58.fn_8017E354(fn_800F68DC_inline5(it.unk0));
+            fn_80182200(unk10->unk14, fn_800F68DC_inline5(it.unk0));
+            unk8--;
             return;
         }
-        if (fn_800F68DC_inline5(n)->unk60 == r) {
-            break;
-        }
     }
-    if (r->fn_80133738()) {
-        fn_800F9558((Class_80139D7C*)r->fn_80133738());
-    }
-    Struct_800F70E0_Entry* e = fn_800F68DC_inline5(n);
-    unk58.fn_8017E354(e);
-    fn_80182200(unk10->unk14, e);
-    unk8--;
 }
 
 void Struct_80132914_Zone::fn_800F9558(Class_80139D7C* s)
@@ -776,16 +790,19 @@ Struct_800FB90C Class_800FB764::fn_800F97A4()
 // Finds what s falls on in box
 static inline void fn_800F99D4_inline(Struct_80132914_Zone* z, Class_80139D7C* s, const Class_80039DD0& box)
 {
-    Class_8017D3F8_Vec leaves(0);
-    leaves.fn_80191A44_inline5();
+    Class_80191A44_Vec<Struct_800F70E0_Entry*> es(0);
+    Class_8017D3F8_Vec& leaves = (Class_8017D3F8_Vec&)es;
+    es.fn_80191A44_inline5();
+    for (unsigned long i = 0; i < es.fn_80191A44_inline(); i++) {
+        leaves.fn_80191A44_inline2()[i] = (*(es.fn_80191A44_inline2() + i));
+    }
     z->unk58.fn_8017D8E0(box, leaves);
-    Struct_800F70E0_Entry** es = (Struct_800F70E0_Entry**)leaves.fn_80191A44_inline2();
     for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
-        (*(es + i)) = static_cast<Struct_800F70E0_Entry*>(leaves.fn_80191A44_inline2()[i]);
+        es.fn_80191A44_inline2()[i] = static_cast<Struct_800F70E0_Entry*>(leaves.fn_80191A44_inline2()[i]);
     }
     fn_800F9558_inline(s);
-    for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
-        Class_80133938* r = es[i]->unk60;
+    for (unsigned long i = 0; i < es.fn_80191A44_inline(); i++) {
+        Class_80133938* r = es.fn_80191A44_inline2()[i]->unk60;
         if (r->fn_80133930() && (!s->unk1A4 || (r != s->unk1A4 && !s->unk1A4->fn_80133868(r))) != 0) {
             r->fn_80133A0C(s);
             s->unk1A8.push_back(r);
@@ -801,45 +818,44 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
     }
     unkD4 = frame;
     unk34.clear();
-    const Vec& eye = unk10->unk0;
-    for (unsigned int i = 0; unk24.size() > i; i++) {
+    for (unsigned int i = 0; i < unk24.size(); i++) {
         Struct_8018227C_Planes f;
         Class_800FB5C8* p = unk24[i];
         const Struct_800FBB30& poly = p->unk98;
-        Struct_8018D264 pl = poly.unkC4;
-        float d = fn_800F68DC_inline3(pl, eye);
-        if (fabsf(d) >= 0.1f) {
-            bool front = d < 0.0f;
-            if (front) {
-                f.unk0[0] = pl;
-            } else {
-                f.unk0[0].unk0 = -pl.unk0;
-                f.unk0[0].unkC = -pl.unkC;
-            }
-            f.unk100 = 1;
-            for (unsigned int j = 0; j < poly.unk0; j++) {
-                int k = j + 1;
-                if (k >= poly.unk0) {
-                    k = 0;
-                }
-                Struct_8018D264 e;
-                if (front) {
-                    fn_800F68DC_inline4(e, eye, poly.unk4[j], poly.unk4[k]);
-                } else {
-                    fn_800F68DC_inline4(e, eye, poly.unk4[k], poly.unk4[j]);
-                }
-                f.fn_800F8230_inline(e);
-            }
-            unk34.push_back(f);
+        float d = fn_800F68DC_inline3(poly.unkC4, unk10->unk0);
+        if (fabsf(d) < 0.1f) {
+            continue;
         }
+        bool flip = true;
+        if (d < 0.0f) {
+            flip = false;
+        }
+        f.fn_800F8230_inline2();
+        if (flip) {
+            f.fn_800F8230_inline(Struct_8018D264(-poly.unkC4.unk0, -poly.unkC4.unkC));
+        } else {
+            f.fn_800F8230_inline(poly.unkC4);
+        }
+        for (int j = 0; j < poly.unk0; j++) {
+            int k = j + 1;
+            if (k >= poly.unk0) {
+                k = 0;
+            }
+            Struct_8018D264 e;
+            if (!flip) {
+                fn_8018D3E4(e, (const Class_8018D264_Vec&)unk10->unk0, (const Class_8018D264_Vec&)poly.unk4[j], (const Class_8018D264_Vec&)poly.unk4[k]);
+            } else {
+                fn_8018D3E4(e, (const Class_8018D264_Vec&)unk10->unk0, (const Class_8018D264_Vec&)poly.unk4[k], (const Class_8018D264_Vec&)poly.unk4[j]);
+            }
+            f.fn_800F8230_inline(e);
+        }
+        unk34.push_back(f);
     }
-    for (Class_80182020* n = unk0.next; n != &unk0; n = n->next) {
-        Struct_800F70E0_Entry* e = fn_800F68DC_inline5(n);
-        Class_80133938* r = e->unk60;
-        if (r->fn_80133878()) {
-            e->fn_8017DEF8(*r->fn_v19());
+    for (Class_80182020_It it(unk0.next); it != Class_80182020_It(&unk0); ++it) {
+        if (fn_800F68DC_inline5(it.unk0)->unk60->fn_80133878()) {
+            fn_800F68DC_inline5(it.unk0)->fn_8017DEF8(*fn_800F68DC_inline5(it.unk0)->unk60->fn_v19());
             Struct_80132914_Zone* z = this;
-            r->fn_80132914(&z);
+            fn_800F68DC_inline5(it.unk0)->unk60->fn_80132914(&z);
         }
     }
     for (unsigned int i = 0; i < unk44.size(); i++) {
@@ -849,23 +865,38 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
         if (!lbl_803C006C.fn_80183234_inline()) {
             vis = 0;
         }
-        if (!vis || !s->fn_8013A254(frame)) {
-            fn_800F9558_inline(s);
-        } else if (lbl_803C0034.fn_80183234_inline()) {
-            fn_800FA500(s);
-        } else {
-            if (!s->renderQuad()) {
+        if (vis && s->fn_8013A254(frame)) {
+            if (lbl_803C0034.fn_80183234_inline()) {
+                fn_800FA500(s);
+            } else if (s->renderQuad()) {
+                fn_800F9558_inline(s);
+                unk10->fn_800F8AD4(s, dist);
+            } else {
                 int changed = s->unkA4;
                 s->unkA4 = 0;
                 if (changed) {
                     fn_800F99D4_inline(this, s, s->unkAC);
                 }
-            } else {
-                fn_800F9558_inline(s);
-                unk10->fn_800F8AD4(s, dist);
             }
+        } else {
+            fn_800F9558_inline(s);
         }
     }
+}
+
+static inline unsigned long fn_800FA500_inline3(const Class_800FA500* o)  // flag 0x20
+{
+    return o->fn_v26().unk0 & 0x20;
+}
+
+static inline Vec fn_800FA500_inline(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec fn_800FA500_inline2(const Vec& a, const Vec& b, float t)  // from a to b
+{
+    return fn_800FA500_inline(a, fn_800F68DC_inline(b, a) * t);
 }
 
 void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
@@ -886,44 +917,33 @@ void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
         dir *= fn_80194800_inline(l);
     }
     float range = (float)lbl_803C01B8.fn_80183234_inline();
-    Vec to(from.unk0 - dir.unk0 * range, from.unk4 - dir.unk4 * range, from.unk8 - dir.unk8 * range);
+    Vec to = fn_800F68DC_inline(from, dir * range);
     float r = caster->fn_8014A3BC();
-    Struct_800FA500_Hit hit;
+    Struct_80149624_Hit hit;
     Class_80039DD0 box;
     box.fn_8017EA60(from);
     box.fn_8017EA60(to);
-    box.unk0.unk0 -= r;
-    box.unk0.unk4 -= r;
-    box.unk0.unk8 -= r;
-    box.unkC.unk0 += r;
-    box.unkC.unk4 += r;
-    box.unkC.unk8 += r;
-    Class_80191A44_Vec<Class_800FA500*> objs(0);
-    fn_8014928C(lbl_803C020C->unkC0, box, objs);
+    box.fn_80039DD0_inline4(Vec(r, r, r));
+    Class_8017D3F8_Vec objs(0);
+    fn_8014928C((Class_8017D3F8*)lbl_803C020C->unkC0, box, objs);
     Struct_800FA500_Seg seg(from, to, r);
-    hit.unk3C = 0;
     float best = 1.0f;
     bool found = false;
+    hit.unk3C = 0;
     for (unsigned long i = 0; i < objs.fn_80191A44_inline(); i++) {
-        Class_800FA500* o = objs.fn_80191A44_inline2()[i];
-        if (o != caster && !o->fn_8014A2D8() && (!o->fn_8014A3C8() || !(o->fn_v26().unk0 & 0x20)) &&
+        Class_800FA500* o = (Class_800FA500*)objs.fn_80191A44_inline2()[i];
+        if (o != caster && !o->fn_8014A2D8() && (!o->fn_8014A3C8() || !fn_800FA500_inline3(o)) &&
             o->fn_8014A8A4(&seg, &hit) && hit.unk18 <= best) {
             found = true;
             best = hit.unk18;
-            hit.unk3C = o;
+            hit.unk3C = (Class_80149CAC*)o;
         }
     }
     if (found) {
-        Vec p(from.unk0 + (to.unk0 - from.unk0) * best, from.unk4 + (to.unk4 - from.unk4) * best,
-              from.unk8 + (to.unk8 - from.unk8) * best);
+        Vec p = fn_800F68DC_inline(fn_800FA500_inline2(from, to, best), Vec(0.0f, 0.0f, r));
         Class_80039DD0 b;
-        b.fn_8017EA60(Vec(p.unk0 - 0.0, p.unk4 - 0.0f, p.unk8 - r));
-        b.unk0.unk0 -= r;
-        b.unk0.unk4 -= r;
-        b.unk0.unk8 -= r;
-        b.unkC.unk0 += r;
-        b.unkC.unk4 += r;
-        b.unkC.unk8 += r;
+        b.fn_8017EA60(p);
+        b.fn_80039DD0_inline4(Vec(r, r, r));
         fn_800F99D4_inline(this, s, b);
     }
 }

@@ -42,10 +42,18 @@ public:
     int unk20;  // origin: 1 left, 2 right (low bits); 0x10 bottom, 0x20 top
 };
 
-// A bigger picture (0x38 bytes) built with Class_800E7D00's constructor, without a vtable of its
-// own (jackmain/ui.cpp's icons)
+// A bigger picture (0x38 bytes): a picture and its size, without a vtable of its own
+// (jackmain/ui.cpp's icons)
 struct Struct_800E7D00_Icon {
-    char unk0[0x28];  // the picture
+    Struct_800E7D00_Icon(float x, float y, float w, float h, const char* name, int a) : unk0(x, y, w, h, name, a)
+    {
+        unk28 = w;
+        unk2C = h;
+        unk30 = 0;
+        unk34 = 0.0f;
+    }
+
+    Class_800E7D00 unk0;  // the picture
     float unk28;
     float unk2C;
     int unk30;

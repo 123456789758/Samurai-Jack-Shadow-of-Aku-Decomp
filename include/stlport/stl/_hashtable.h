@@ -189,6 +189,18 @@ public:
   static const size_t _M_list[__stl_num_primes];
 };
 
+// Samurai Jack: the game's prime list is a file-level static. Each file that uses it has a copy
+// at the end of its .rodata (where GCC emits file-scope statics); SN's linker binds every
+// reference to the first copy. The template member above is never instantiated with -fno-weak.
+static const size_t _Stl_prime_list[__stl_num_primes] = {
+  53ul,         97ul,         193ul,       389ul,       769ul,
+  1543ul,       3079ul,       6151ul,      12289ul,     24593ul,
+  49157ul,      98317ul,      196613ul,    393241ul,    786433ul,
+  1572869ul,    3145739ul,    6291469ul,   12582917ul,  25165843ul,
+  50331653ul,   100663319ul,  201326611ul, 402653189ul, 805306457ul,
+  1610612741ul, 3221225473ul, 4294967291ul
+};
+
 # if defined (_STLP_USE_TEMPLATE_EXPORT) 
 _STLP_EXPORT_TEMPLATE_CLASS _Stl_prime<bool>;
 # endif
@@ -350,7 +362,7 @@ public:
   size_type bucket_count() const { return _M_buckets.size(); }
 
   size_type max_bucket_count() const
-    { return _Stl_prime_type::_M_list[(int)__stl_num_primes - 1]; } 
+    { return _Stl_prime_list[(int)__stl_num_primes - 1]; } 
 
   size_type elems_in_bucket(size_type __bucket) const
   {

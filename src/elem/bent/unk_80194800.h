@@ -22,7 +22,8 @@ static inline float fn_80194800_inline6(float x)
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = -(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4);
+    float h = e * lbl_803BF2F4;
+    e = -(e * e * x - lbl_803BF300) * h;
     float r = x * e;
     float s;
     asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
@@ -65,7 +66,10 @@ public:
         unk8 *= s;
         return *this;
     }
+    float& operator[](int i) { return (&unk0)[i]; }
+    const float& operator[](int i) const { return (&unk0)[i]; }
     bool operator==(const Class_80194800_Vec& o) const { return unk0 == o.unk0 && unk4 == o.unk4 && unk8 == o.unk8; }
+    bool operator!=(const Class_80194800_Vec& o) const { return unk0 != o.unk0 || unk4 != o.unk4 || unk8 != o.unk8; }
     float fn_80194800_inline2() const { return unk0 * unk0 + unk4 * unk4 + unk8 * unk8; }  // length squared
     Class_80194800_Vec fn_80194800_inline3() const  // normalized
     {
@@ -112,6 +116,20 @@ public:
         unk8 = o.unk8;
         unkC = o.unkC;
         return *this;
+    }
+    void fn_80194800_inline8(float x, float y, float z, float w)
+    {
+        unk0 = x;
+        unk4 = y;
+        unk8 = z;
+        unkC = w;
+    }
+    void fn_80194800_inline9(const Class_80194800_Vec& v, float w)
+    {
+        unk0 = v.unk0;
+        unk4 = v.unk4;
+        unk8 = v.unk8;
+        unkC = w;
     }
     float& operator[](int i) { return (&unk0)[i]; }
     const float& operator[](int i) const { return (&unk0)[i]; }

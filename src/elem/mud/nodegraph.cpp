@@ -110,10 +110,7 @@ static inline const char* fn_8010E6A4_rel(const void* p)
 
 static inline const char* fn_8010E6A4_rel1(const void* p)
 {
-    if (1 == (*(const int*)p)) {
-        return 0;
-    }
-    return (const char*)p + *(const int*)p;
+    return *(const int*)p == 1 ? 0 : (const char*)p + *(const int*)p;
 }
 
 // Reads from a cursor
@@ -542,7 +539,7 @@ int Class_80110DEC::fn_80111124(const char* name)
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     if (sa) {
         const int* names = (const int*)fn_8010E6A4_rel1(sa);
-        for (int i = 0; (*(const unsigned short*)(sa + 8)) > i; i++) {
+        for (int i = 0; i < (*(const unsigned short*)(sa + 8)); i++) {
             if (!strcmp(name, fn_8010E6A4_rel(names + i))) {
                 return unk14->unk14 - *(const unsigned short*)(sa + 8) + i;
             }

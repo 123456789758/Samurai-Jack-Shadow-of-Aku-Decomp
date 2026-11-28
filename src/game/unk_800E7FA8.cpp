@@ -29,20 +29,17 @@ Class_800E8328* Class_800E8328::fn_800E94A4(const char* name, Class_800683D4* c)
 {
     // NON-MATCHING: first draft
     Struct_800E8328_Params* p = fn_800EB4BC(name);
-    if (!p || !p->unk58) {
-        return 0;
+    if (p && p->unk58) {
+        Class_800E8328* g = p->unk58(p, c);
+        g->fn_800E81F4();
+        return g;
     }
-    Class_800E8328* g = p->unk58(p, c);
-    g->fn_800E81F4();
-    return g;
+    return 0;
 }
 
 Class_800E8328::Class_800E8328(Struct_800E8328_Params* p, Class_800683D4* c)
-    : Class_80191558(fn_80084FBC(), 5), unk18(p), unk1C(c), unk48(fn_80084FBC(), 5)
+    : Class_80191558(fn_80084FBC(), 5), unk18(p), unk1C(c), unk3C(0), unk40(0), unk48(fn_80084FBC(), 5)
 {
-    // NON-MATCHING: first draft
-    unk3C = 0;
-    unk40 = 0;
 }
 
 void Class_800E8328::fn_800E95C4(Class_800C1388* proj)
@@ -61,12 +58,13 @@ void Class_800E8328::fn_800E95C4(Class_800C1388* proj)
 
 int Class_800E8328::fn_800E9674()
 {
-    int r = unk48.unk20 != 1;
-    if (r) {
-        unk48.fn_800E01F8();
-        unk48.fn_800E0068(unk18->unk48 * (1.0f / 60.0f));
+    Class_800DFF98& t = unk48;
+    if (t.unk20 == 1) {
+        return 0;
     }
-    return r;
+    t.fn_800E01F8();
+    t.fn_800E0068(unk18->unk48 * (1.0f / 60.0f));
+    return 1;
 }
 
 Class_800E8328::~Class_800E8328()
@@ -106,8 +104,7 @@ void Class_800E8328::fn_800E81F4()
             std::auto_ptr<Class_801089B0> e(new Class_801089B0);
             unk24 = e;
         }
-        Class_800683D4* c = fn_800E933C();
-        unk24->fn_80108190(unk18->unk8, c ? static_cast<Class_800FDA70*>(c) : 0, "m_gun", 5);
+        unk24->fn_80108190(unk18->unk8, fn_800E933C(), "m_gun", 5);
     } else {
         if (unk24.get()) {
             unk24->fn_80108B4C();
@@ -121,17 +118,16 @@ void Class_800E8328::fn_800E8328(int barrel)
     // NON-MATCHING: first draft
     if (unk18) {
         if (barrel == 0 || barrel == 1) {
-            Class_800683D4* c = fn_800E933C();
-            unk24->fn_80108190(unk18->unk8, c ? static_cast<Class_800FDA70*>(c) : 0, "m_gun", 5);
+            unk24->fn_80108190(unk18->unk8, fn_800E933C(), "m_gun", 5);
         } else {
-            std::string name("m_gun_");
-            if (barrel >= 0) {
-                char buf[24];
-                sprintf(buf, "%d", barrel);
-                name += buf;
-                Class_800683D4* c = fn_800E933C();
-                unk24->fn_80108190(unk18->unk8, c ? static_cast<Class_800FDA70*>(c) : 0, name.c_str(), 5);
+            std::string name = "m_gun_";
+            if (barrel < 0) {
+                return;
             }
+            char buf[24];
+            sprintf(buf, "%d", barrel);
+            name += buf;
+            unk24->fn_80108190(unk18->unk8, fn_800E933C(), name.c_str(), 5);
         }
     }
 }
@@ -140,9 +136,9 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
 {
     // NON-MATCHING: first draft
     printf("fire projectile.\n");
-    Vec4 from = unk24->fn_801084EC("m_muzzle");
+    Struct_801084EC_At from = unk24->fn_801084EC("m_muzzle");
     if (at != 0) {
-        from = *(const Vec4*)at;
+        *(Struct_800C1388_At*)&from = *at;
     }
     Struct_800E8328_Params* p = unk18;
     Struct_800C2FE0 d;
@@ -154,17 +150,24 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
     d.unk20 = p->unk50;
     d.unk24 = p->unk28;
     d.unk28 = p->unk54;
-    int damage = p->unk44;
-    if (1 > damage) {
-        damage = fn_800D435C(fn_800E933C()->unk134);
+    if (0 < p->unk44) {
+        d.unk18 = p->unk44;
+    } else {
+        d.unk18 = fn_800D435C(fn_800E933C()->unk134);
     }
-    d.unk18 = damage;
     d.unk1C = unk18->unk40;
     Class_800C1388* proj = fn_800C2FE0(unk18->unk3C, &d, fn_800E933C(), (const Struct_800C1388_At*)&from, v, a, b);
     if (unk40) {
         proj->fn_800C308C((Class_800683D4*)lbl_803C020C->playerCritter);
     }
     fn_800E95C4(proj);
+}
+
+static inline Vec fn_800E7FA8_inline(const Quat& q, const Vec& v)  // rotates v
+{
+    Vec r;
+    q.fn_8018E92C(v, r);
+    return r;
 }
 
 void Class_800E8328::fn_800E8828()
@@ -190,12 +193,9 @@ void Class_800E8328::fn_800E89B8()
     // NON-MATCHING: first draft
     if (fn_800E9674()) {
         fn_800E8828();
-        Vec v(0.0f, 0.0f, unk3C ? -50.0f : 0.0f);
+        Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
         float s = fn_80194800_inline6(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
-        Quat q = fn_800E933C()->fn_8014A354();
-        Vec dir;
-        q.fn_8018E92C(Vec(0.0f, s, unk2C), dir);
-        Vec d(dir);
+        Vec d = fn_800E7FA8_inline(fn_800E933C()->fn_8014A354(), Vec(0.0f, s, unk2C));
         fn_800E85FC(&unk30, &v, 0, 0);
         if (!fn_80191558_inline()) {
             unkC = unk8->unk0 + 60;
@@ -209,12 +209,9 @@ void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
     // NON-MATCHING: first draft
     if (fn_800E9674()) {
         fn_800E8828();
-        Vec v(0.0f, 0.0f, unk3C ? -50.0f : 0.0f);
+        Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
         float s = fn_80194800_inline6(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
-        Quat q = fn_800E933C()->fn_8014A354();
-        Vec dir;
-        q.fn_8018E92C(Vec(0.0f, s, unk2C), dir);
-        Vec d(dir);
+        Vec d = fn_800E7FA8_inline(fn_800E933C()->fn_8014A354(), Vec(0.0f, s, unk2C));
         fn_800E85FC(&unk30, &v, 0, at);
         if (!fn_80191558_inline()) {
             unkC = unk8->unk0 + 60;
@@ -226,7 +223,7 @@ void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
 void Class_800E8328::fn_800E8DC4()
 {
     // NON-MATCHING: first draft
-    Vec v(0.0f, 0.0f, !(unk18->unk34 == 0.0f) ? -25.0f : 0.0f);
+    Vec v = unk18->unk34 != 0.0f ? Vec(0.0f, 0.0f, -25.0f) : Vec(0.0f, 0.0f, 0.0f);
     Vec a(0.0f, 0.0f, 1.0f);
     fn_800E85FC(&a, &v, 1, 0);
     if (!fn_80191558_inline()) {

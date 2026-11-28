@@ -9,16 +9,23 @@
 extern "C" long long OSGetTime();
 
 #include "game/unk_800F0344.h"  // the sound buses and their volume controls
-float fn_80193504(const long long* t);  // seconds since t
+
+// A time stamp (elem/bent/timer.cpp)
+class Class_80193504 {
+public:
+    Class_80193504() { unk0 = OSGetTime(); }
+    float fn_80193504();  // seconds since it was set
+    void fn_80193504_inline() { unk0 = OSGetTime(); }
+
+    long long unk0;
+};
 
 class Class_80153AC8 : public Class_80191558 {
 public:
-    virtual ~Class_80153AC8() {}
     Class_80153AC8()
         : Class_80191558(fn_80192DE8(), 5), unk18(0.0f), unk1C(-200.0f), unk20(20.0f), unk24(fn_800F03EC(1)),
           unk28(fn_800F0344()), unk34(unk24)
     {
-        unk40 = OSGetTime();
     }
     virtual void fn_801916B8();
     void fn_80153B70(float attenuation, float activateRate, float deactivateRate)
@@ -28,7 +35,7 @@ public:
         unk18 = attenuation;
         if (attenuation != 0.0f && !fn_80191558_inline()) {
             fn_80191558_inline6();
-            unk40 = OSGetTime();
+            unk40.fn_80193504_inline();
         }
     }
 
@@ -38,29 +45,33 @@ public:
     Class_800F04A4* unk24;  // the bus it watches
     Class_800F05D8 unk28;
     Class_800F05D8 unk34;
-    long long unk40;  // the last update
+    Class_80193504 unk40;  // the last update
 };
 
 static Class_80153AC8 lbl_80378FA8;
 
 void Class_80153AC8::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original tests n >= target (n <= target) and jumps over one shared
+    // n = target (cross-jumped); a goto to `v = n` after a single clamp gives that (98.7%), the
+    // early-return min/max inlines don't
     float target = unk24->fn_800F05D0() ? unk18 : 0.0f;
     float v = unk28.fn_800F0728();
-    float dt = fn_80193504(&unk40);
-    unk40 = OSGetTime();
-    if (target != v) {
-        if (v > target) {
-            v = unk1C * dt + v;
-            if (v < target) {
-                v = target;
+    float dt = unk40.fn_80193504();
+    unk40.fn_80193504_inline();
+    if (v != target) {
+        if (target < v) {
+            float n = unk1C * dt + v;
+            if (n < target) {
+                n = target;
             }
+            v = n;
         } else {
-            v = unk20 * dt + v;
-            if (v > target) {
-                v = target;
+            float n = unk20 * dt + v;
+            if (n > target) {
+                n = target;
             }
+            v = n;
         }
         unk28.fn_800F06C8(v);
         unk34.fn_800F06C8(-v);

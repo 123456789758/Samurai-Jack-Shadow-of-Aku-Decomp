@@ -15,6 +15,7 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_80183234.h"
 #include "jackmain/vecops.h"
+#include "jackmain/game.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/pickup.h"
@@ -42,7 +43,6 @@ void* fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell);  // a cell'
 float fn_8019412C(float lo, float hi);  // random in [lo, hi)
 extern std::hash_map<int, Class_800683D4*> lbl_802CB554;  // the characters (jackmain/unk_80065CA8.cpp)
 extern float lbl_803BE730;  // the distance to the farthest character (jackmain/game.cpp)
-extern const char* lbl_802D070C;  // the start spot (jackmain/game.cpp)
 
 // What makes characters (the owner a character's spawn description points to; also
 // Class_800683D4_Owner in jackmain/unk_80065CA8.h and Class_8009B8BC_Owner in jackmain/pickup.h)
@@ -60,16 +60,21 @@ public:
 
 
 
+// The generator's points: a count and a self-relative offset
+struct Struct_8009E0B0_Points {
+    int nPoints;
+    int unk4;  // the points
+    const Vec& fn_8009E0B0_inline3(int i) const { return ((const Vec*)((const char*)&unk4 + unk4))[i]; }
+};
+
 // The node type's data (self-relative offsets)
 struct Struct_8009E0B0_Def {
     char unk0[0x28];
     int unk28;  // what it makes
     int unk2C;  // its spot's name
-    int nPoints;
-    int unk34;  // the points
+    Struct_8009E0B0_Points unk30;
     const char* fn_8009E0B0_inline() const { return (const char*)&unk28 + unk28; }
     const char* fn_8009E0B0_inline2() const { return (const char*)&unk2C + unk2C; }
-    const Vec& fn_8009E0B0_inline3(int i) const { return ((const Vec*)((const char*)&unk34 + unk34))[i]; }
 };
 
 // The generator. Attributes: 4 effects, 6 made in all, 7 alive, 8 killed, 9 most in all, 10 most
@@ -131,6 +136,53 @@ static inline const Struct_8009E0B0_Def* fn_8009FC28_inline(const Class_8009FC28
     return (const Struct_8009E0B0_Def*)n->unk14;
 }
 
+static inline Vec fn_8009F438_inline(const Mat& m, const Vec& v)  // transformed
+{
+    Vec r;
+    fn_80195C18(m, v, r);
+    return r;
+}
+
+Class_8009FC28::Class_8009FC28() : unk64(1), unk68(0), unk48(0), unk4C(0), unk50(0), unk54(0), unk58(0), nPoints(0), unk60(0)
+{
+    
+}
+
+Class_8009FC28::~Class_8009FC28()
+{
+    // NON-MATCHING: first draft
+    if (unk54) {
+        Set_800EC88C* paths = (Set_800EC88C*)lbl_803C020C->unk100;
+        for (int i = 0; i < nPoints; i++) {
+            fn_800EB670(paths, unk54[i]);
+        }
+        delete[] unk54;
+    }
+    delete[] unk58;
+}
+
+void Class_8009FC28::fn_8009FDD0(FILE* f)
+{
+    fread(&nPoints, 4, 1, f);
+    unk58 = new int[nPoints];
+    if (unk58) {
+        fread(unk58, 4, nPoints, f);
+    } else {
+        for (int i = 0; i < nPoints; i++) {
+            int skip;
+            fread(&skip, 4, 1, f);
+        }
+    }
+    fread(&unk60, 4, 1, f);
+}
+
+Vec Class_8009FC28::fn_8009FE8C(int i)
+{
+    const Struct_8009E0B0_Def* def = fn_8009FC28_inline(this);
+    Vec p = fn_8009F438_inline(fn_800FD588(), def->unk30.fn_8009E0B0_inline3(i));
+    return p;
+}
+
 Class_80183234 lbl_803BFE14("no critters [on load]", 0, 0, 2, 0);
 
 int Class_8009FC28::fn_80110F74(Struct_80110F74* ctx)
@@ -141,11 +193,11 @@ int Class_8009FC28::fn_80110F74(Struct_80110F74* ctx)
     }
     const Struct_8009E0B0_Def* def = fn_8009FC28_inline(this);
     if (!nPoints) {
-        nPoints = def->nPoints;
+        nPoints = def->unk30.nPoints;
     } else {
         int n = nPoints;
-        if (n > def->nPoints) {
-            n = def->nPoints;
+        if (n > def->unk30.nPoints) {
+            n = def->unk30.nPoints;
         }
         nPoints = n;
         if (!unk58) {
@@ -218,14 +270,12 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
         d.unk4 = i;
         d.unkC = def->fn_8009E0B0_inline2();
         d.unk44 = force;
-        Vec p;
-        fn_80195C18(fn_800FD588(), def->fn_8009E0B0_inline3(i), p);
-        float h = unk48->unkFC * unk48->unk100;
-        Vec q(p.unk0 - 0.0f, p.unk4 - 0.0f, p.unk8 - h);
+        d.unk14 = fn_8009FE8C(i);
+        d.unk14 -= Vec(0.0f, 0.0f, unk48->unkFC * unk48->unk100);
         float x = fn_8019412C(-0.01f, 0.01f);
         float y = fn_8019412C(-0.01f, 0.01f);
         float z = fn_8019412C(0.0f, 0.01f);
-        d.unk14.fn_80194800_inline4(q.unk0 + x, q.unk4 + y, q.unk8 + z);
+        d.unk14 += Vec(x, y, z);
         if (nPoints >= 2) {
             d.unk20 = fn_800FC630(fn_8019412C(0.0f, 6.2831855f), 0.0f, 0.0f);
         } else {
@@ -239,8 +289,10 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
         d.unk20.fn_8018DD74_inline3(d.unk20.unk0 * s, d.unk20.unk4 * s, d.unk20.unk8 * s, d.unk20.unkC * s);
         {
             Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-            Struct_800FB90C cell = lbl_803C0364;
-            if (cells.unk0 != cells.unk8) {
+            Struct_800FB90C cell;
+            if (cells.unk0 == cells.unk8) {
+                cell = lbl_803C0364;
+            } else {
                 cell = cells.unk0[0];
             }
             d.unk10 = fn_80143410(sim, &cell);
@@ -271,24 +323,30 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
                 return;
             }
             const char* spot = def->fn_8009E0B0_inline2();
-            if (!strlen(spot) || !strlen(lbl_802D070C) || (r = strcmp(spot, lbl_802D070C)) != 0) {
+            int a = strlen(spot);
+            int b = strlen(lbl_802D06FC.unk10);
+            if (!a || !b || (r = strcmp(spot, lbl_802D06FC.unk10)) != 0) {
                 Struct_8009DE14 d;
                 d.unkC = unk4C;
                 d.unk0 = (Class_8009B8BC_Owner*)static_cast<Class_801960B8*>(static_cast<Class_800FCE04*>(this));
                 d.unk4 = i;
                 d.unk10 = (int)spot;
-                Vec p;
-                fn_80195C18(fn_800FD588(), def->fn_8009E0B0_inline3(i), p);
-                d.unk1C = p;
+                d.unk1C = fn_8009FE8C(i);
                 d.unk28.fn_8018D9FC(fn_800FD588());
                 d.unk8 = 1;
-                Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-                Struct_800FB90C cell = lbl_803C0364;
-                if (cells.unk0 != cells.unk8) {
-                    cell = cells.unk0[0];
+                {
+                    Class_80107BB0_Vec4 cells = fn_80107BB0(this);
+                    Struct_800FB90C cell;
+                    if (cells.unk0 == cells.unk8) {
+                        cell = lbl_803C0364;
+                    } else {
+                        cell = cells.unk0[0];
+                    }
+                    d.unk18 = cell.unk0;
                 }
-                d.unk18 = cell.unk0;
-                d.unk14 = (int)fn_80143410(sim, &cell);
+                Struct_800FB90C id;
+                id.fn_800FB868_inline2((unsigned short)d.unk18);
+                d.unk14 = (int)fn_80143410(sim, &id);
                 unk68 = new Class_8009B8BC(d, made);
                 return;
             }
@@ -357,7 +415,7 @@ void Class_8009FC28::fn_v06(unsigned long flags)
         for (int i = 0; i < nPoints; i++) {
             Class_800EC8B4* path = unk54[i];
             Vec p;
-            fn_80195C18(m, def->fn_8009E0B0_inline3(i), p);
+            fn_80195C18(m, def->unk30.fn_8009E0B0_inline3(i), p);
             fn_800EC7F0(path, p);
         }
         return;
@@ -367,7 +425,8 @@ void Class_8009FC28::fn_v06(unsigned long flags)
     }
     int a = fn_80111124("unspawn");
     if (a != -1 && Class_80110DEC::unk8[a] != 0.0f) {
-        for (std::hash_map<int, Class_800683D4*>::iterator it = lbl_802CB554.begin(); it != lbl_802CB554.end();
+        std::hash_map<int, Class_800683D4*>::iterator it;
+        for (it = lbl_802CB554.begin(); it != lbl_802CB554.end();
              it++) {
             if ((Class_800FCE04*)(*it).second->unk17C.operator->() == static_cast<Class_800FCE04*>(this)) {
                 (*it).second->fn_80066E68();
@@ -434,7 +493,7 @@ check:
     if (!(mostAlive && alive >= mostAlive) && !(mostInAll && total >= mostInAll)) {
         unsigned long delay = unk64 ? 0 : unk50 - Class_80191558::unk8->unk0;
         if ((int)delay >= 2) {
-            fn_80191498(delay);
+            fn_80191558_inline8(this, delay);
         } else {
             fn_80110D58(0x80000000);
         }
@@ -445,36 +504,34 @@ check:
 
 void Class_8009FC28::fn_800FCE70(int i, Vec& p, Mat& m)
 {
-    // NON-MATCHING: first draft (out of line in the original, deferred here)
-    fn_80195C18(fn_800FD588(), fn_8009FC28_inline(this)->fn_8009E0B0_inline3(i), p);
+    p = fn_8009FE8C(i);
     m = fn_800FD588();
-    p.unk0 -= 0.0f;
-    p.unk8 -= unk48->unkFC * unk48->unk100;
-    p.unk4 -= 0.0f;
+    p -= Vec(0.0f, 0.0f, unk48->unkFC * unk48->unk100);
 }
 
 Struct_8009F438 Class_8009FC28::fn_8009F438(int i)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original builds the result in a temporary at 0x8 and copies it out after
+    // the cell list's destruction; ours constructs it in the return slot
     unsigned int n = nPoints;
     int k;
     if (i < 0) {
-        unsigned int u = n - (i + 1);
-        k = n - (u % n + 1);
+        int j = i + 1;
+        unsigned int u = n - j;
+        unsigned int m = u % n + 1;
+        k = n - m;
     } else {
         k = (unsigned int)i % n;
     }
-    Vec p;
-    fn_80195C18(fn_800FD588(), fn_8009FC28_inline(this)->fn_8009E0B0_inline3(k), p);
+    Vec p = fn_8009FE8C(k);
     Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-    Struct_800FB90C cell = lbl_803C0364;
-    if (cells.unk0 != cells.unk8) {
+    Struct_800FB90C cell;
+    if (cells.unk0 == cells.unk8) {
+        cell = lbl_803C0364;
+    } else {
         cell = cells.unk0[0];
     }
-    Struct_8009F438 r;
-    r.unk0 = p;
-    r.unkC = cell.unk0;
-    return r;
+    return Struct_8009F438(p, cell.unk0);
 }
 
 void Class_8009FC28::fn_8010E930(std::vector<char>& out)
@@ -490,46 +547,6 @@ void Class_8009FC28::fn_8010E930(std::vector<char>& out)
     fn_80111008(7, (float)((int)Class_80110DEC::unk8[7] - all));
     fn_80111008(6, (float)total);
     out.insert(out.end(), (char*)&total, (char*)(&total + 1));
-}
-
-Class_8009FC28::Class_8009FC28() : unk64(1), unk68(0), unk48(0), unk4C(0), unk50(0), unk54(0), unk58(0), nPoints(0), unk60(0)
-{
-    
-}
-
-Class_8009FC28::~Class_8009FC28()
-{
-    // NON-MATCHING: first draft
-    if (unk54) {
-        Set_800EC88C* paths = (Set_800EC88C*)lbl_803C020C->unk100;
-        for (int i = 0; i < nPoints; i++) {
-            fn_800EB670(paths, unk54[i]);
-        }
-        delete[] unk54;
-    }
-    delete[] unk58;
-}
-
-void Class_8009FC28::fn_8009FDD0(FILE* f)
-{
-    fread(&nPoints, 4, 1, f);
-    unk58 = new int[nPoints];
-    if (unk58) {
-        fread(unk58, 4, nPoints, f);
-    } else {
-        for (int i = 0; i < nPoints; i++) {
-            int skip;
-            fread(&skip, 4, 1, f);
-        }
-    }
-    fread(&unk60, 4, 1, f);
-}
-
-Vec Class_8009FC28::fn_8009FE8C(int i)
-{
-    Vec p;
-    fn_80195C18(fn_800FD588(), fn_8009FC28_inline(this)->fn_8009E0B0_inline3(i), p);
-    return p;
 }
 
 void Class_8009FC28::fn_8009FF18(FILE* f)
@@ -564,9 +581,7 @@ void Class_8009FC28::fn_801916B8()
 
 Vec Class_8009FC28::fn_v01(int i)
 {
-    Vec p;
-    fn_80195C18(fn_800FD588(), fn_8009FC28_inline(this)->fn_8009E0B0_inline3(i), p);
-    return p;
+    return fn_8009FE8C(i);
 }
 
 int Class_8009FC28::fn_800FCEE4()

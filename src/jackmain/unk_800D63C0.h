@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "elem/bent/unk_80194800.h"
+#include "jackmain/unk_80078F5C.h"
 
 class Class_800FFE88;
 struct Struct_801500D4_Data;
@@ -75,10 +76,8 @@ public:
     int unk2C;  // A ended it (B: 0); the done callback's argument
     std::vector<void*> unk30;  // images
     void** unk40;  // the current one
-    float unk44;  // its rectangle
-    float unk48;
-    float unk4C;
-    float unk50;
+    Struct_80078F5C unk44;  // its rectangle: corner
+    Struct_80078F5C unk4C;  // and size
     int unk54;  // streamingAudio
     std::vector<const Struct_801500D4_Data*> unk58;  // audio clips
     const Struct_801500D4_Data** unk68;  // the current one

@@ -80,7 +80,7 @@ public:
     void fn_800E168C();  // reads the values shown
     void fn_800E1B30();  // loads the textures
     void fn_800E2088();  // draws the rescue and relic totals
-    void fn_800E2304(void* tex, const float* at, const Vec4& color, int n, int max, float alpha);
+    void fn_800E2304(void* tex, const Struct_80078F5C& at, const Vec4& color, int n, int max, float alpha);
     void fn_800E2544();  // draws the adventure tally
     void fn_800E2980(Vec4 color, Struct_80078F5C at, const char* s);  // centred, with a shadow
     void fn_800E2AD0(const char* name, int villagers, int maxVillagers, int relics, int maxRelics,
@@ -155,40 +155,23 @@ public:
     Struct_800E0E98_Value unk1D0[2];  // boss meters
     Class_800FFE88* mStarFont;  // the font (named by an assert)
     Struct_800E0E98_Text unk1DC[3];
-    float unk218;  // health and honor meters
-    float unk21C;
-    float unk220;
-    float unk224;
-    float unk228;  // armor
-    float unk22C;
-    float unk230;
-    float unk234;
-    float unk238;  // stars
-    float unk23C;
-    float unk240;  // arrows
-    float unk244;
-    float unk248;  // relics
-    float unk24C;
-    float unk250;  // villagers
-    float unk254;
-    float unk258;  // where they slide in from
-    float unk25C;
-    float unk260;
-    float unk264;
-    float unk268;
-    float unk26C;
-    float unk270;
-    float unk274;
-    float unk278;  // their text
-    float unk27C;
-    float unk280;  // keys
-    float unk284;
-    float unk288;  // sword
-    float unk28C;
-    float unk290;
-    float unk294;
-    float unk298;
-    float unk29C;
+    Struct_80078F5C unk218;  // health and honor meters
+    Struct_80078F5C unk220;
+    Struct_80078F5C unk228;  // armor
+    Struct_80078F5C unk230;
+    Struct_80078F5C unk238;  // stars
+    Struct_80078F5C unk240;  // arrows
+    Struct_80078F5C unk248;  // relics
+    Struct_80078F5C unk250;  // villagers
+    Struct_80078F5C unk258;  // where they slide in from
+    Struct_80078F5C unk260;
+    Struct_80078F5C unk268;
+    Struct_80078F5C unk270;
+    Struct_80078F5C unk278;  // their text
+    Struct_80078F5C unk280;  // keys
+    Struct_80078F5C unk288;  // sword
+    Struct_80078F5C unk290;
+    Struct_80078F5C unk298;
     Struct_80078F5C unk2A0;  // boss meter
     Struct_80078F5C unk2A8;  // two boss meters
     Struct_80078F5C unk2B0;

@@ -23,6 +23,18 @@ public:
     Class_80182020* prev;
 };
 
+// An iterator over a circular list (a user copy constructor: it lives in memory)
+struct Class_80182020_It {
+    Class_80182020_It(Class_80182020* n) : unk0(n) {}
+    Class_80182020_It(const Class_80182020_It& o) : unk0(o.unk0) {}
+    int operator!=(const Class_80182020_It& o) const { return unk0 != o.unk0; }
+    bool operator==(const Class_80182020_It& o) const { return unk0 == o.unk0; }
+    void operator++() { unk0 = unk0->next; }
+    void operator--() { unk0 = unk0->prev; }
+
+    Class_80182020* unk0;
+};
+
 void fn_801821CC(Class_80182020* list, Class_80182020* node);
 void fn_80182200(Class_80182020* list, Class_80182020* node);
 void fn_80182234(Class_80182020* list, Class_80182020* node);

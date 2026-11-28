@@ -22,11 +22,18 @@ struct Struct_80100058 {  // a glyph
     char unk1A[0x6];
 };
 
+// A self-relative array: its number of elements and where they are
+struct Struct_800FFE88_Array {
+    const char* fn_800FFE88_inline2() const { return (const char*)&unk4 + unk4; }  // the elements
+
+    int unk0;  // number
+    int unk4;  // the elements (self-relative)
+};
+
 struct Struct_800FFE88_Range {
-    unsigned short unk0;  // first character
+    unsigned short unk0;         // first character
     unsigned short unk2;
-    int unk4;             // count
-    int unk8;             // the glyphs (self-relative)
+    Struct_800FFE88_Array unk4;  // the glyphs
 };
 
 class Class_800FFE88 {
@@ -44,8 +51,7 @@ public:
     int unk4;  // line height (with unk14)
     char unk8[0xC];
     int unk14;
-    int unk18;  // the number of ranges
-    int unk1C;  // the ranges (self-relative, from unk20)
+    Struct_800FFE88_Array unk18;  // the character ranges
 };
 
 void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const Vec& right);

@@ -210,23 +210,23 @@ int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
         if (channel == c->unk0) {
             void* model = unk128.fn_8015A12C(c->unk0);
-            if (!model) {
-                return 0;
+            if (model) {
+                Class_8012EC6C* e = new Class_8012EC6C;
+                e->unk18 = model;
+                e->unk14 = this;
+                e->unk1C = c->unk20;
+                c->unk20 = e;
+                Mat m;
+                fn_v22(m);
+                Struct_800FB90C id = fn_8014A850(this);
+                Class_80107BB0_Vec4 v;
+                if (id.fn_800FB868_inline()) {
+                    v.fn_80107BB0_inline2(id);
+                }
+                e->unk8.fn_800FE2E8(name, &v, 1, e, &m, -1);
+                return 1;
             }
-            Class_8012EC6C* e = new Class_8012EC6C;
-            e->unk18 = model;
-            e->unk14 = this;
-            e->unk1C = c->unk20;
-            c->unk20 = e;
-            Mat m;
-            fn_v22(m);
-            Struct_800FB90C id = fn_8014A850(this);
-            Class_80107BB0_Vec4 v;
-            if (id.fn_800FB868_inline()) {
-                v.fn_80107BB0_inline2(id);
-            }
-            e->unk8.fn_800FE2E8(name, &v, 1, e, &m, -1);
-            return 1;
+            return 0;
         }
     }
     return 0;
@@ -281,8 +281,7 @@ void Class_8012FCD0::fn_801916B8()
     } while (state == 1);
     unk128.fn_80159560(0.0f);
     fn_8012EA68();
-    unkC = Class_80191558::unk8->unk0 + 1;
-    fn_80191558_inline4(&Class_80191558::unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);

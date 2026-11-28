@@ -19,8 +19,8 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
-void* fn_8000E418(const char* name, int a);
 class Class_8013EA5C;
+void* fn_8000E418(const char* name, Class_8013EA5C* a);
 void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
 void fn_8004E8B8(char* buf, const char* fmt, ...);
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
@@ -280,11 +280,11 @@ int Class_80158928::fn_800FDAD4(const char* name)
         return (unsigned short)n->unk4 + 1;
     }
     Class_800FDA70* p = (Class_800FDA70*)unk44.unk0;
-    if (!p) {
-        return 0;
+    if (p) {
+        int b = p->fn_800FDAD4(name);
+        return b > 0 ? b + 0x10000 : 0;
     }
-    int b = p->fn_800FDAD4(name);
-    return b > 0 ? b + 0x10000 : 0;
+    return 0;
 }
 
 void Class_80158928::fn_800FDADC(int bone, Struct_800FDADC* out)

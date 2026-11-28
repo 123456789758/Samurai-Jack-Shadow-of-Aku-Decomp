@@ -8,18 +8,18 @@
 #include "elem/twig/restype.h"
 #include "elem/mud/unk_800FD99C.h"
 #include "game/unk_800F0768.h"
+#include "elem/unk_8008D2AC.h"
 
 ELEM_RESTYPE('bmsh', 0x12, 0x20);
 ELEM_RESTYPE('body', 0x1B, 0x20);
 ELEM_RESTYPE('banm', 0xF, 0x20);
 
 class Class_80192DE8;
-void fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
 
 struct Struct_801596AC : public Class_80182020 {
+    Struct_801596AC(void* res, Class_80192DE8* mgr) : unk8(res, mgr) {}
+
     Class_800F0F28 unk8;
-    unsigned long unk1B8_31 : 1;  // mirrored
-    unsigned long unk1B8 : 31;
     Struct_801596AC* unk1BC;  // the one it is attached to
     int unk1C0;  // id
     int unk1C4;  // the id of the one it is attached to, or -1
@@ -59,7 +59,7 @@ public:
     void fn_80159E5C(float v);
     void fn_80159EA0(int mirrored);
     void fn_80159EF4();
-    void fn_80159F58(float a, float b, int x, int y, int z);
+    void fn_80159F58(int x, int y, int z, float a, float b);
     void fn_80159FF4();
     void fn_8015A030(int id, int b);
     Class_800F0F28* fn_8015A12C(int id);
@@ -154,41 +154,42 @@ void Class_80159690::fn_80159560(float t)
 
 Class_80159690::Class_80159690(Class_80192DE8* mgr) : unk8(mgr), unkC(0) {}
 
+// Copies a name into a 0x40-byte buffer (none: empty)
+static inline void fn_801596AC_inline(char* dst, const char* src)
+{
+    if (src) {
+        fn_80191BC0(dst, src, 0x40);
+    } else {
+        dst[0] = 0;
+    }
+}
+
 int Class_80159690::fn_801596AC(int id, void* res, int parent, const char* bone)
 {
-    // NON-MATCHING: first draft
     fn_80159770(id);
-    Struct_801596AC* e = (Struct_801596AC*)new char[sizeof(Struct_801596AC)];
-    e->next = e;
-    e->prev = e;
-    new (&e->unk8) Class_800F0F28(res, unk8);
+    Struct_801596AC* e = new Struct_801596AC(res, unk8);
     e->unk1C0 = id;
     e->unk1C4 = parent;
-    if (bone) {
-        fn_80191BC0(e->unk1C8, bone, sizeof(e->unk1C8));
-    } else {
-        e->unk1C8[0] = 0;
-    }
+    fn_801596AC_inline(e->unk1C8, bone);
     if (e) {
-        e->unk1B8_31 = unkC;
+        Class_800F0F28& m = e->unk8;
+        m.unk1B0_f.b31 = unkC;
         fn_801821CC(this, e);
         fn_801592AC();
+        return 1;
     }
-    return e != 0;
+    return 0;
 }
 
 int Class_80159690::fn_80159770(int id)
 {
-    // NON-MATCHING: first draft
     Struct_801596AC* e = fn_801597E4(id);
     if (e) {
-        e->unk8.~Class_800F0F28();
-        e->prev->next = e->next;
-        e->next->prev = e->prev;
-        delete (char*)e;
+        delete e;
         fn_801592AC();
+        return 1;
     }
-    return e != 0;
+    return 0;
 }
 
 Struct_801596AC* Class_80159690::fn_801597E4(int id)
@@ -210,32 +211,29 @@ void* Class_80159690::fn_80159804(const char* bone)
 
 float Class_80159690::fn_8015987C(int id)
 {
-    // NON-MATCHING: first draft
     Struct_801596AC* e = fn_801593E0(this, id);
-    if (!e) {
-        return 0.0f;
+    if (e) {
+        return e->unk8.fn_800F4F54();
     }
-    return e->unk8.fn_800F4F54();
+    return 0.0f;
 }
 
 float Class_80159690::fn_801598B8(int id)
 {
-    // NON-MATCHING: first draft
     Struct_801596AC* e = fn_801593E0(this, id);
-    if (!e) {
-        return 0.0f;
+    if (e) {
+        return e->unk8.fn_800F4FBC();
     }
-    return e->unk8.fn_800F4FBC();
+    return 0.0f;
 }
 
 int Class_80159690::fn_801598F4(int id)
 {
-    // NON-MATCHING: first draft
     Struct_801596AC* e = fn_801593E0(this, id);
-    if (!e) {
-        return 0;
+    if (e) {
+        return e->unk8.fn_800F4F2C();
     }
-    return e->unk8.fn_800F4F2C();
+    return 0;
 }
 
 void Class_80159690::fn_8015992C(int id, void* anim, int flags)
@@ -354,10 +352,10 @@ void Class_80159690::fn_80159E5C(float v)
 
 void Class_80159690::fn_80159EA0(int mirrored)
 {
-    // NON-MATCHING: first draft
     unkC = mirrored;
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk1B8_31 = mirrored;
+        Class_800F0F28& m = static_cast<Struct_801596AC*>(&*it)->unk8;
+        m.unk1B0_f.b31 = mirrored;
     }
 }
 
@@ -368,7 +366,7 @@ void Class_80159690::fn_80159EF4()
     }
 }
 
-void Class_80159690::fn_80159F58(float a, float b, int x, int y, int z)
+void Class_80159690::fn_80159F58(int x, int y, int z, float a, float b)
 {
     // NON-MATCHING: first draft
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
@@ -442,12 +440,11 @@ int Class_80159690::fn_8015A194(int id)
 
 const char* Class_80159690::fn_8015A1C8(int id)
 {
-    // NON-MATCHING: first draft
     Struct_801596AC* e = fn_801593E0(this, id);
-    if (!e) {
-        return "";
+    if (e) {
+        return e->unk1C8;
     }
-    return e->unk1C8;
+    return "";
 }
 
 Struct_801596AC* fn_801593E0(Class_8018BE6C_List* list, int id)

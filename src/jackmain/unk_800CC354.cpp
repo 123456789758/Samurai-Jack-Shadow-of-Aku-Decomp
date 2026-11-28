@@ -34,6 +34,7 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 // A sleeping character
 class Class_800CD280 : public Class_8017DEF8 {
 public:
+    Class_800CD280();
     void fn_800CC354();  // follows its parent
     int fn_800CC6E0();   // whether the camera sees it
     void fn_800CD2F4();  // puts its box in the tree
@@ -70,12 +71,16 @@ static inline Class_800CD280* fn_800CC354_inline(Class_80182020* n)  // the reco
     return (Class_800CD280*)((char*)n - 0x58);
 }
 
-inline void Class_800CD280::fn_800CD2F4()
+void Class_800CD280::fn_800CD2F4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original keeps the addresses of box.unkC and v in registers for the +=
+    // (and stores v's x, z, y); same shape as the camera bounds in game/unk_800F54D0.cpp
+    Class_80039DD0 box(unk78, unk78);
     float r = unk60->unk108;
     Vec v(r, r, r);
-    fn_8017DEF8(Class_80039DD0(unk78 - v, unk78 + v));
+    box.unk0 -= v;
+    box.unkC += v;
+    fn_8017DEF8(box);
 }
 
 void Class_800CD280::fn_800CC354()
@@ -130,9 +135,10 @@ int Class_800CD280::fn_800CC6E0()
 
 void Class_800CC4F4::fn_801916B8()
 {
-    // NON-MATCHING: first draft
-    for (Class_80182020* n = unk1C.next; n != &unk1C; n = n->next) {
-        fn_800CC354_inline(n)->fn_800CC354();
+    // NON-MATCHING: the original sets up the found vector with explicit resize and copy loops
+    // around the query (about 70 instructions this draft lacks)
+    for (Class_80182020_It it(unk1C.next); it != Class_80182020_It(&unk1C); ++it) {
+        fn_800CC354_inline(it.unk0)->fn_800CC354();
     }
     if (lbl_803C020C->playerThing) {
         Vec eye = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F59E4();
@@ -187,6 +193,10 @@ void Class_800CC4F4::fn_v00(const Struct_8006C170* d)
     r->fn_800CD2F4();
     fn_801821CC(&unk1C, &r->unk58);
     unk28.fn_8017D268(r);
+}
+
+Class_800CD280::Class_800CD280()
+{
 }
 
 Class_80066F58_Spawner* fn_800CD3C0()  // makes the spawner

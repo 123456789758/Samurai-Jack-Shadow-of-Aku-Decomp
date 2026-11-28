@@ -7,7 +7,8 @@
 
 static int fn_8015A2F8(lua_State* L)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original recomputes the handle's address (addi r3, r1, 0x8) for both
+    // calls; ours keeps it in a saved register (a named local and inline getters give the same)
     lua_pushnumber(L, Class_801053E8(lua_tostring(L, 2)).fn_80105530());
     return 1;
 }

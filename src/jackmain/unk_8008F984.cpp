@@ -84,15 +84,13 @@ Class_80090868::Class_80090868(Class_80192DE8* mgr)
 
 Struct_80090868_Call* Class_80090868::fn_80090930()
 {
-    // NON-MATCHING: first draft
     if (unk28 == unk18.end() && unk18.begin() != unk28) {
         unk28 = unk18.begin();
-    } else {
-        if (unk28 == unk18.end() || unk18.begin() == unk18.end()) {
-            unk28 = unk18.end();
-            return 0;
-        }
+    } else if (unk28 != unk18.end() && unk18.begin() != unk18.end()) {
         unk28++;
+    } else {
+        unk28 = unk18.end();
+        return 0;
     }
     return unk28;
 }

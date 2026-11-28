@@ -86,7 +86,8 @@ long OSResumeThread(OSThread* t);
 unsigned long fn_8013C274(unsigned long n, unsigned long align);  // rounds up (elem/mud/ResourceFile.cpp)
 }
 
-struct Struct_800000F8 {
+struct Struct_80000000 {
+    char unk0[0xF8];
     unsigned long unkF8;  // the bus clock
 };
 
@@ -138,15 +139,7 @@ struct Struct_8014D0E8_Tex {
 
 // The pictures of a save
 struct Struct_8014F944 {
-    Struct_8014F944()
-    {
-        unk4 = 0;
-        unk28 = 1;
-        unk0 = 0;
-        for (int i = 7; i >= 0; i--) {
-            unk8[i] = 0;
-        }
-    }
+    Struct_8014F944();
 
     const Struct_8014D0E8_Tex* unk0;  // banner
     const Struct_8014D0E8_Tex* unk4;  // icon
@@ -156,15 +149,7 @@ struct Struct_8014F944 {
 
 // What a save is
 struct Struct_8014F978 {
-    Struct_8014F978()
-    {
-        unk20.unk0[0] = 0;
-        unk0.unk0[0] = 0;
-        unk40 = 0;
-        unk44 = 0;
-        unk48 = 0;
-        unk4C = 0;
-    }
+    Struct_8014F978();
 
     Struct_8014CA14_Name unk0;   // game name
     Struct_8014CA14_Name unk20;  // comment
@@ -337,7 +322,6 @@ static void fn_8014EE80(long chan, long result);
 
 int Class_8014C808::fn_v01()
 {
-    // NON-MATCHING: first draft
     long mem;
     long sector;
     for (;;) {
@@ -356,7 +340,7 @@ int Class_8014C808::fn_v01()
             }
             return 11;
         case -1:
-            OSSetAlarm(&lbl_8036CED0, (((Struct_800000F8*)0x80000000)->unkF8 / 4000) * 16, fn_8014EE58);
+            OSSetAlarm(&lbl_8036CED0, (((Struct_80000000*)0x80000000)->unkF8 / 4000) * 16, fn_8014EE58);
             OSWaitSemaphore(&lbl_8036CEC0);
             break;
         default:
@@ -524,20 +508,20 @@ int Class_8014CF40::fn_v03()
         CARDClose(&f);
         return 1;
     }
-    if (r != 0) {
-        return 12;
-    }
-    const Struct_8014D6AC_Header* h = (const Struct_8014D6AC_Header*)lbl_80376F00;
-    unk28->unk0 = h->unk0;
-    unk28->unk4 = h->unk8;
-    unk28->unk8 = h->unk10[0];
-    unk28->unk28 = h->unk10[1];
-    r = CARDClose(&f);
-    if (r == -3) {
-        return 1;
-    }
     if (r == 0) {
-        return 11;
+        const Struct_8014D6AC_Header* h = (const Struct_8014D6AC_Header*)lbl_80376F00;
+        unk28->unk0 = h->unk0;
+        unk28->unk4 = h->unk8;
+        unk28->unk8 = h->unk10[0];
+        unk28->unk28 = h->unk10[1];
+        r = CARDClose(&f);
+        if (r == -3) {
+            return 1;
+        }
+        if (r == 0) {
+            return 11;
+        }
+        return 12;
     }
     return 12;
 }
@@ -552,15 +536,16 @@ static inline int fn_8014D0E8_inline(const Struct_8014D0E8_Tex* t, unsigned long
 }
 
 // The size of a save's file, and where its data go
-static unsigned long fn_8014D0E8(const Struct_8014F978* d, unsigned long* off1, unsigned long* off2)
+static int fn_8014D0E8(const Struct_8014F978* d, unsigned long* off1, unsigned long* off2)
 {
     // NON-MATCHING: first draft
     unsigned long n = 0x50;
-    if (fn_8014D0E8_inline(d->unk50.unk0, 0x600020)) {
+    const Struct_8014F944& pic = d->unk50;
+    if (fn_8014D0E8_inline(pic.unk0, 0x600020)) {
         n = 0xE50;
     }
-    if (fn_8014D0E8_inline(d->unk50.unk4, 0x200020)) {
-        long frames = d->unk50.unk4->unk9;
+    if (fn_8014D0E8_inline(pic.unk4, 0x200020)) {
+        long frames = pic.unk4->unk9;
         if (frames > 8) {
             frames = 8;
         }
@@ -676,7 +661,7 @@ static void fn_8014D208(const Struct_8014F944* pic, Struct_8014F164* w, CARDStat
     const Struct_8014D0E8_Tex* t = pic->unk4;
     if (!fn_8014D0E8_inline(t, 0x200020)) {
         for (int i = 0; i < 8; i++) {
-            short m = ~(3 << i * 2);
+            short m = ~(3 << (i << 1));
             st->iconFormat &= m;
             st->iconSpeed &= m;
         }
@@ -1080,16 +1065,15 @@ int Class_8014EE84::fn_v02()
 
 int Class_8014EEE8::fn_v02()
 {
-    // NON-MATCHING: first draft
     switch (CARDCheck(slot)) {
-    case -13:
-        return 4;
+    case -3:
+        return 1;
     case -5:
         return 2;
     case -6:
         return 3;
-    case -3:
-        return 1;
+    case -13:
+        return 4;
     case 0:
         return fn_v03();
     default:
@@ -1099,49 +1083,46 @@ int Class_8014EEE8::fn_v02()
 
 int Class_8014EF8C::fn_v03()
 {
-    // NON-MATCHING: first draft
     long bytes;
     long files;
-    long r = CARDFreeBlocks(slot, &bytes, &files);
-    if (r == -3) {
+    switch (CARDFreeBlocks(slot, &bytes, &files)) {
+    case -3:
         return 1;
-    }
-    if (r != 0) {
+    case 0:
+        *unk8 = bytes / 0x2000;
+        return 11;
+    default:
         return 12;
     }
-    *unk8 = bytes / 0x2000;
-    return 11;
 }
 
 int Class_8014F008::fn_v03()
 {
-    // NON-MATCHING: first draft
     long bytes;
     long files;
-    long r = CARDFreeBlocks(slot, &bytes, &files);
-    if (r == -3) {
+    switch (CARDFreeBlocks(slot, &bytes, &files)) {
+    case -3:
         return 1;
-    }
-    if (r != 0) {
+    case 0:
+        *unk10 = unkC <= bytes && unk8 <= files;
+        return 11;
+    default:
         return 12;
     }
-    *unk10 = unkC <= bytes && unk8 <= files;
-    return 11;
 }
 
 
 int Class_8014F4AC::fn_v03()
 {
-    // NON-MATCHING: first draft
     switch (CARDDelete(slot, unk8.unk0)) {
-    case -5:
-        return 2;
+    case -3:
+        return 1;
     case -4:
         return 5;
     case 0:
         return 11;
-    case -3:
-        return 1;
+    case -5:
+        return 2;
     default:
         return 12;
     }
@@ -1150,18 +1131,19 @@ int Class_8014F4AC::fn_v03()
 // The worker thread
 void* fn_8014F528(void* param)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original stores the cleared operation before the result (the scheduler's
+    // choice; no statement order tried gives it)
     OSLockMutex(&lbl_8036CEA8);
     for (;;) {
-        while (s_operation) {
-            OSUnlockMutex(&lbl_8036CEA8);
-            int r = s_operation->fn_v01();
-            OSLockMutex(&lbl_8036CEA8);
-            lbl_803BF1B8 = r;
-            s_operation = 0;
-            lbl_803BF1BC = 1.0f;
+        while (!s_operation) {
+            OSWaitCond(&lbl_803C0274, &lbl_8036CEA8);
         }
-        OSWaitCond(&lbl_803C0274, &lbl_8036CEA8);
+        OSUnlockMutex(&lbl_8036CEA8);
+        int r = s_operation->fn_v01();
+        OSLockMutex(&lbl_8036CEA8);
+        lbl_803BF1B8 = r;
+        s_operation = 0;
+        lbl_803BF1BC = 1.0f;
     }
 }
 
@@ -1200,7 +1182,6 @@ void fn_8014F78C(mc::Slot slot, int* out)
 // The blocks a save needs
 int fn_8014F880(const Struct_8014F978* save)
 {
-    // NON-MATCHING: first draft
     return fn_8014D0E8(save, 0, 0) / 0x2000;
 }
 
@@ -1224,6 +1205,20 @@ int fn_8014F8D0()
     int r = lbl_803BF1B8;
     OSUnlockMutex(&lbl_8036CEA8);
     return r;
+}
+
+Struct_8014F944::Struct_8014F944()
+{
+    unk0 = 0;
+    unk4 = 0;
+    unk28 = 1;
+    for (int i = 7; i >= 0; i--) {
+        unk8[i] = 0;
+    }
+}
+
+Struct_8014F978::Struct_8014F978() : unk40(0), unk44(0), unk48(0), unk4C(0)
+{
 }
 
 // A copy of ResourceFile.cpp's round-up

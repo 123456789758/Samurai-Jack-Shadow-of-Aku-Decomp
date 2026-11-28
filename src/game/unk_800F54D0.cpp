@@ -41,16 +41,18 @@ void fn_8014A5B8(Class_80149CAC* o, const Vec& to);  // moves it
 void fn_8014A62C(Class_80149CAC* o, const Vec& p, Struct_80132914_Zone* cell);  // places it
 Struct_80132914_Zone* fn_80143410(Class_80142760* sim, const Struct_800FB90C* id);  // a cell by id
 
-float lbl_803C000C = fn_800F5AE0_inline(70.0f);  // the near plane's half width
+float lbl_803C000C = fn_800F5AE0_inline(Struct_8014BD20(1.0f, 0.75f), 70.0f * 0.017453292f * 0.5f);  // the near plane's half width
 
 void Class_800F5AE0::fn_800F54D0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original builds one Vec of the half width (at 0x30) and grows the box
+    // with it, reloading its y and z after the stores; with one named Vec (or the box's
+    // fn_80039DD0_inline4) ours gives that shape but the function becomes deferred
     Vec p = unk7C;
     Class_80039DD0 box(p, p);
-    Vec r(lbl_803C000C, lbl_803C000C, lbl_803C000C);
-    box.unk0 = box.unk0 - r;
-    box.unkC = box.unkC + r;
+    float k = lbl_803C000C;
+    box.unk0 -= Vec(k, k, k);
+    box.unkC += Vec(k, k, k);
     ((Class_8017DEF8*)(void*)this)->fn_8017DEF8(box);
 }
 
@@ -165,10 +167,10 @@ void Class_800F5DFC::fn_800F5F1C(const Vec& p, const Quat& rot)
 
 int Class_800F5DFC::fn_8014A3B4()
 {
-    if (!unkBC) {
-        return 0;
+    if (unkBC) {
+        return (int)((Struct_800F54D0_Sim*)lbl_803C020C)->playerThing;
     }
-    return (int)((Struct_800F54D0_Sim*)lbl_803C020C)->playerThing;
+    return 0;
 }
 
 #include "elem/unk_static48.h"

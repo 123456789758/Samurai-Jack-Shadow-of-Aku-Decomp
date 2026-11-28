@@ -109,6 +109,26 @@ public:
     virtual ~Class_8013B6EC() {}
 };
 
+static inline char* fn_8013A414_inline(Class_8018C5B0* b, int off)  // a block and an offset
+{
+    char* p = 0;
+    if (b) {
+        p = (char*)b->unk8;
+    }
+    return p + off;
+}
+
+// A place in a heap block (the block can move): the block and an offset into it
+struct Struct_8013A414_Pos {
+    Struct_8013A414_Pos() {}
+    Struct_8013A414_Pos(Class_8018C5B0* b, const char* p) : unk0(b), unk4(p - fn_8013A414_inline(b, 0)) {}
+    Struct_8013A414_Pos(const Struct_8013A414_Pos& o) : unk0(o.unk0), unk4(o.unk4) {}
+    char* fn_8013A414_inline3() const { return fn_8013A414_inline(unk0, unk4); }
+
+    Class_8018C5B0* unk0;
+    int unk4;
+};
+
 class Class_8013A414 : public Class_8013B6EC {
 public:
     Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool);
@@ -143,12 +163,9 @@ public:
     Class_8018C888_Block* unk120;
     Class_8018C5B0* unk124;
     int unk128;  // data size
-    Class_8018C5B0* unk12C;  // data
-    int unk130;
-    Class_8018C5B0* unk134;  // resources
-    int unk138;
-    Class_8018C5B0* unk13C;  // meta data
-    int unk140;
+    Struct_8013A414_Pos unk12C;  // data
+    Struct_8013A414_Pos unk134;  // resources
+    Struct_8013A414_Pos unk13C;  // meta data
     void* unk144;  // audio
     int unk148;
     int unk14C;  // offset of the audio data
@@ -181,15 +198,6 @@ Class_80182020 lbl_803C01C4;  // files waiting to be loaded
 extern void (*lbl_803C01CC)();  // runs while waiting
 extern int lbl_803BF340;
 
-static inline char* fn_8013A414_inline(Class_8018C5B0* b, int off)  // a block and an offset
-{
-    char* p = 0;
-    if (b) {
-        p = (char*)b->unk8;
-    }
-    return p + off;
-}
-
 void fn_8013B930(Class_8013A414* f);  // opens it
 
 // Loads the next file in the queue
@@ -218,7 +226,7 @@ Class_8013A414::~Class_8013A414()
 {
     // NON-MATCHING: first draft
     if (!unk11C) {
-        fn_8018BAD8(fn_8013A414_inline(unk12C, unk130));
+        fn_8018BAD8(unk12C.fn_8013A414_inline3());
     } else if (unk120) {
         unk11C->fn_8018CC58(unk120);
     }
@@ -242,11 +250,11 @@ void Class_8013A414::fn_8013A50C()
         fn_80182258(&unk4);
         break;
     case 2: {
-        for (int i = 0; i < *(int*)fn_8013A414_inline(unk13C, unk140); i++) {
-            int* m = (int*)fn_8013A414_inline(unk13C, unk140);
+        for (int i = 0; i < *(int*)unk13C.fn_8013A414_inline3(); i++) {
+            int* m = (int*)unk13C.fn_8013A414_inline3();
             Struct_8013AD54* e = (Struct_8013AD54*)((char*)m + m[1] + 4) + i;
             extern void fn_8013C1EC(unsigned long type, void* data, unsigned long size);
-            fn_8013C1EC(e->unk0, fn_8013A414_inline(unk12C, unk130) + e->unk4, e->unk8);
+            fn_8013C1EC(e->unk0, unk12C.fn_8013A414_inline3() + e->unk4, e->unk8);
         }
         unk124->fn_8018BF70(2);
         break;
@@ -257,6 +265,47 @@ void Class_8013A414::fn_8013A50C()
     } else {
         delete this;
     }
+}
+
+int Class_8013A414::fn_8013B720()
+{
+    return unk118;
+}
+
+const char* Class_8013A414::fn_8013B728()
+{
+    return unkC;
+}
+
+Class_8013A414::Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool)
+{
+    // NON-MATCHING: first draft
+    if (name) {
+        fn_80191BC0(unkC, name, sizeof(unkC));
+    } else {
+        unkC[0] = 0;
+    }
+    unk110 = flags & 1;
+    unk118 = 0;
+    unk114 = flags >> 1 & 1;
+    if (pool) {
+        unk11C = pool;
+    } else {
+        unk11C = lbl_803BF118;
+    }
+    unk128 = 0;
+    unk12C.unk0 = 0;
+    unk12C.unk4 = 0;
+    unk134.unk0 = 0;
+    unk134.unk4 = 0;
+    unk13C.unk0 = 0;
+    unk13C.unk4 = 0;
+    unk14C = 0;
+    unk124 = 0;
+    unk150 = -1;
+    unk144 = 0;
+    unk148 = 0;
+    unk120 = 0;
 }
 
 Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Class_8018D108* pool)
@@ -336,14 +385,10 @@ void Class_8013A414::fn_8013A978(int n)
     } else {
         unk124 = new Class_8018C5B0(p, size);
     }
-    char* base = fn_8013A414_inline(unk120, 0);
-    unk12C = unk120;
-    unk130 = p - base;
-    unk134 = unk120;
-    unk138 = (p + lbl_803BF0FC->unk18) - fn_8013A414_inline(unk120, 0);
-    unk13C = unk120;
-    unk140 = (p + data) - fn_8013A414_inline(unk120, 0);
-    fn_80197670(unk150, lbl_803BF0FC->unk8, fn_8013A414_inline(unk12C, unk130),
+    unk12C = Struct_8013A414_Pos(unk120, p);
+    unk134 = Struct_8013A414_Pos(unk120, p + lbl_803BF0FC->unk18);
+    unk13C = Struct_8013A414_Pos(unk120, p + data);
+    fn_80197670(unk150, lbl_803BF0FC->unk8, unk12C.fn_8013A414_inline3(),
                 fn_8013C260(lbl_803BF0FC->unkC, 0x800), new Class_8013B758(this, &Class_8013A414::fn_8013B99C));
 }
 
@@ -390,12 +435,12 @@ void Class_8013A414::fn_8013AD54(int n)
     if (unk144) {
         audio = ((int*)unk144)[5];
     }
-    fn_8013B500(lbl_803BF0FC, (int*)fn_8013A414_inline(unk13C, unk140), fn_8013A414_inline(unk12C, unk130), audio);
+    fn_8013B500(lbl_803BF0FC, (int*)unk13C.fn_8013A414_inline3(), unk12C.fn_8013A414_inline3(), audio);
     int i;
-    for (i = 0; i < *(int*)fn_8013A414_inline(unk13C, unk140); i++) {
-        int* m = (int*)fn_8013A414_inline(unk13C, unk140);
+    for (i = 0; i < *(int*)unk13C.fn_8013A414_inline3(); i++) {
+        int* m = (int*)unk13C.fn_8013A414_inline3();
         Struct_8013AD54* e = (Struct_8013AD54*)((char*)m + m[1] + 4) + i;
-        fn_8013C178(e->unk0, fn_8013A414_inline(unk12C, unk130) + e->unk4, e->unk8);
+        fn_8013C178(e->unk0, unk12C.fn_8013A414_inline3() + e->unk4, e->unk8);
     }
     fn_8013A414_inline2();
 }
@@ -408,7 +453,7 @@ void Class_8013A414::fn_8013AEF0(Struct_8013BE94* out)
         if (fn_8013B720() == 2) {
             out->unk0 = unk128;
             out->unk4 = unk148;
-            int* m = (int*)fn_8013A414_inline(unk13C, unk140);
+            int* m = (int*)unk13C.fn_8013A414_inline3();
             Struct_8013AD54* e = (Struct_8013AD54*)((char*)m + m[1] + 4);
             for (; e != (Struct_8013AD54*)((char*)m + m[1] + 4) + m[0]; e++) {
                 Struct_8013BE60* t = out->fn_8013B1D8(e->unk0, 1);
@@ -538,51 +583,10 @@ void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
     }
 }
 
-int Class_8013A414::fn_8013B720()
-{
-    return unk118;
-}
-
-const char* Class_8013A414::fn_8013B728()
-{
-    return unkC;
-}
-
-Class_8013A414::Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool)
-{
-    // NON-MATCHING: first draft
-    if (name) {
-        fn_80191BC0(unkC, name, sizeof(unkC));
-    } else {
-        unkC[0] = 0;
-    }
-    unk110 = flags & 1;
-    unk118 = 0;
-    unk114 = flags >> 1 & 1;
-    if (pool) {
-        unk11C = pool;
-    } else {
-        unk11C = lbl_803BF118;
-    }
-    unk128 = 0;
-    unk12C = 0;
-    unk130 = 0;
-    unk134 = 0;
-    unk138 = 0;
-    unk13C = 0;
-    unk140 = 0;
-    unk14C = 0;
-    unk124 = 0;
-    unk150 = -1;
-    unk144 = 0;
-    unk148 = 0;
-    unk120 = 0;
-}
-
 char* Class_8013A414::fn_8013B86C()
 {
     if (fn_8013B720() == 2 && unk124->unk0 != 3) {
-        return fn_8013A414_inline(unk134, unk138);
+        return unk134.fn_8013A414_inline3();
     }
     return 0;
 }
@@ -643,7 +647,7 @@ void Class_8013A414::fn_8013BA8C()
 void Class_8013A414::fn_8013BB2C()
 {
     // NON-MATCHING: first draft
-    fn_80197670(unk150, lbl_803BF0FC->unk1C, fn_8013A414_inline(unk13C, unk140),
+    fn_80197670(unk150, lbl_803BF0FC->unk1C, unk13C.fn_8013A414_inline3(),
                 fn_8013C260(lbl_803BF0FC->unk20, 0x800), new Class_8013B758(this, &Class_8013A414::fn_8013BBDC));
 }
 

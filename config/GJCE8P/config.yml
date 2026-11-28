@@ -15,6 +15,7 @@ force_active:
 - fn_80182020__14Class_80182020  # elem/bent/circular.cpp: its callers' asserts are compiled out
 - fn_801B4094  # sn/unk_801B4094.c: an empty function nothing calls
 - lbl_803BE790  # jackmain/unk_80085230.cpp: only a static initializer and three unreferenced words
+- lbl_803BEC8C  # jackmain/unk_800BF41C.cpp: nothing references it (a static initializer and a task nothing uses)
 # newlib files nothing calls (SN's linker kept every object of libc.a it pulled in)
 - vsprintf
 - sn_buf  # newlib/libc/sn/sn_buf.c (data only)

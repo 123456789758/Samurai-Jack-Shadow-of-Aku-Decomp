@@ -6,6 +6,8 @@
 #include "elem/mud/unk_801362A4.h"
 #include "elem/unk_80183234.h"
 #include "elem/mud/nodegraph.h"
+#include "elem/mud/cellportalgraph.h"
+#include "elem/mud/unk_800F9224.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
@@ -21,8 +23,6 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 
 extern "C" void PSMTX44Identity(float m[4][4]);
 void fn_8016A9DC(const Mat& m, int a);
-void* fn_800FB8C4(void* scene, unsigned short i);  // a zone
-void fn_800F9224(Struct_80132914_Zone* z, Class_80133938* r);  // adds the renderable
 void fn_800F945C(Struct_80132914_Zone* z, Class_80133938* r);  // removes it
 void* fn_80140264(const std::map<const void*, void*>& remap, const void* p);
 
@@ -50,8 +50,10 @@ void fn_8010406C(Class_801049C8* s, const Struct_80137210* p, int a);
 
 extern unsigned long lbl_803C0038;  // the frame
 extern int lbl_803C0190;  // the item has the previous one's material
-Class_801362A4 lbl_8035AE94;
 Class_80183234 lbl_803C01A0("renderer/reuse shaders", 1, 0, 2, 0);
+inline Class_801362A4::Class_801362A4() {}
+
+Class_801362A4 lbl_8035AE94;
 
 inline Struct_801362A4::Struct_801362A4()
 {
@@ -61,16 +63,17 @@ inline Struct_801362A4::Struct_801362A4()
 inline Struct_801362A4::Struct_801362A4(const Struct_801362A4& o)
 {
     memset(this, 0, sizeof(*this));
-    *this = o;
+    memcpy(this, &o, sizeof(*this));
+    unk0 = o.unk0;
 }
 
 // A relative pointer (1 is none)
 static inline const void* fn_801362A4_inline(const int* p)
 {
-    if (*p == 1) {
-        return 0;
+    if (*p != 1) {
+        return (const char*)p + *p;
     }
-    return (const char*)p + *p;
+    return 0;
 }
 
 bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
@@ -102,12 +105,14 @@ bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
 Struct_801362A4* Class_801362A4::fn_801363AC(const Struct_801362A4& k)
 {
     // NON-MATCHING: first draft
-    unk10 = unk0.lower_bound(k.unk54);
-    while (unk10 != unk0.end() && (*unk10).first == k.unk54) {
-        if ((*unk10).second->fn_801362A4(k)) {
-            return (*unk10).second;
+    unk10 = unk0.find(k.unk54);
+    if (unk10 != unk0.end()) {
+        while (unk10 != unk0.end() && (*unk10).first == k.unk54) {
+            if ((*unk10).second->fn_801362A4(k)) {
+                return (*unk10).second;
+            }
+            ++unk10;
         }
-        ++unk10;
     }
     return 0;
 }
@@ -135,56 +140,79 @@ Struct_801362A4::~Struct_801362A4()
 // Lets go of a shader
 static inline void fn_801368F4_inline(Struct_801362A4* k)
 {
-    if (!k || --k->unk60 != 0) {
+    if (!k) {
         return;
     }
-    Struct_801362A4* f = lbl_8035AE94.fn_801363AC(*k);
-    if (f) {
-            delete k;
-            lbl_8035AE94.unk0.erase(lbl_8035AE94.unk10);
+    Class_801362A4& c = lbl_8035AE94;
+    if (--k->unk60 != 0) {
+        return;
+    }
+    c.unk10 = c.unk0.find(k->unk54);
+    if (c.unk10 != c.unk0.end()) {
+        while (c.unk10 != c.unk0.end() && (*c.unk10).first == k->unk54) {
+            if ((*c.unk10).second->fn_801362A4(*k)) {
+                delete k;
+                c.unk0.erase(c.unk10);
+                break;
+            }
+            ++c.unk10;
         }
+    }
 }
+
+// A sector's data: its kind, bounds, zones and detail levels (self-relative arrays)
+struct Struct_801366E4_Arr {
+    int unk0;  // count
+    int unk4;  // offset
+    const void* fn_801366E4_inline() const { return (const char*)&unk4 + unk4; }
+};
+struct Struct_801366E4_Rec {  // a detail level: its data (self-relative) and distance
+    int unk0;
+    float unk4;
+};
+struct Struct_801366E4 {
+    int unk0;
+    Class_80039DD0 unk4;
+    Struct_801366E4_Arr unk1C;  // zone ids
+    char unk24[0x18];
+    Struct_801366E4_Arr unk3C;  // detail levels
+};
 
 void Class_8013830C::fn_801366E4(const void* data, Class_80133C4C* r, int zones)
 {
     // NON-MATCHING: first draft
-    const int* d = (const int*)data;
+    const Struct_801366E4* d = (const Struct_801366E4*)data;
     unk104 = 0;
     unk74_r = 1.0f;
     PSMTX44Identity(unk98.unk0);
     unkF4 = unkF0 = 1.0f;
-    unkD8.unk0.unk0 = ((const float*)d)[1];
-    unkD8.unk0.unk4 = ((const float*)d)[2];
-    unkD8.unk0.unk8 = ((const float*)d)[3];
-    unkD8.unkC.unk0 = ((const float*)d)[4];
-    unkD8.unkC.unk4 = ((const float*)d)[5];
-    unkD8.unkC.unk8 = ((const float*)d)[6];
+    unkD8 = d->unk4;
     unk100 = 0;
     unk78_r = 2;
-    unkFC = d[0];
+    unkFC = d->unk0;
     unkF8 = 0.0f;
     unk38 = 0;
     unk108 = 0;
     if (zones) {
-        for (int i = 0; i < d[7]; i++) {
-            const unsigned short* idx = (const unsigned short*)((const char*)&d[8] + d[8]);
-            Struct_80132914_Zone* z = (Struct_80132914_Zone*)fn_800FB8C4(*(void**)((char*)r + 0x60), idx[i])  /* the renderer's scene */;
-            fn_800F9224(z, this);
-            unk110.fn_80107BB0_inline2(z);
+        for (int i = 0; i < d->unk1C.unk0; i++) {
+            const unsigned short* idx = (const unsigned short*)d->unk1C.fn_801366E4_inline();
+            Struct_80132914_Zone* z = (*(Class_800FB764**)((char*)r + 0x60))->fn_800FB8C4(idx[i]);  // the renderer's scene
+            z->fn_800F9224(this);
+            unk110.fn_80107BB0_inline6(z);
         }
     }
-    int n = d[0xF];
+    int n = d->unk3C.unk0;
     if (n > 4) {
         n = 4;
     }
-    const int* recs = (const int*)((const char*)&d[0x10] + d[0x10]);
     for (int i = 0; i < n; i++) {
-        const int* rec = (const int*)((const char*)&recs[i * 2] + recs[i * 2]);
+        const Struct_801366E4_Rec& rc = ((const Struct_801366E4_Rec*)d->unk3C.fn_801366E4_inline())[i];
+        const int* rec = (const int*)((const char*)&rc + rc.unk0);
         Struct_80136D00_Level l;
         l.unk0 = rec;
         l.unk4 = fn_801362A4_inline(rec + 1);
-        l.unk8 = *(const float*)&recs[i * 2 + 1];
-        unk138.fn_80107BB0_inline2(l);
+        l.unk8 = ((const Struct_801366E4_Rec*)d->unk3C.fn_801366E4_inline())[i].unk4;
+        unk138.fn_80107BB0_inline6(l);
     }
 }
 
@@ -225,7 +253,7 @@ void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
     for (; n > 0; n--) {
         Struct_80132914_Zone* z = *zones++;
         if (z) {
-            fn_800F9224(z, this);
+            z->fn_800F9224(this);
             unk110.fn_80107BB0_inline2(z);
         }
     }
@@ -239,22 +267,22 @@ void Class_8013830C::fn_801338E8(const float* view)
         unk174 = 0;
         return;
     }
-    unsigned int i = 0;
+    int i = 0;
     unk174 = 0;
-    int last;
-    float d;
-    for (;;) {
-        last = unk138.fn_80107BB0_inline4() - 1;
-        d = unk138.unk0[i].unk8;
-        if (view[2] <= d || i >= last) {
-            break;
-        }
-        i++;
+    int n = unk138.fn_80107BB0_inline4();
+    // A goto loop: the original's loop isn't one to the loop optimizer (n - 1 is recomputed
+    // inside it, i * 12 isn't strength-reduced); every for/while form gets both
+    goto test;
+next:
+    i++;
+test:
+    if (!(view[2] <= unk138.begin()[i].unk8) && i < n - 1) {
+        goto next;
     }
-    if (i == last && view[2] > d + 15.0f) {
+    if (i == n - 1 && view[2] > unk138.begin()[i].unk8 + 15.0f) {
         return;
     }
-    Struct_80136D00_Level* l = &unk138.unk0[i];
+    Struct_80136D00_Level* l = &unk138.begin()[i];
     unk174 = (const char*)l->unk0;
     if (unk174 && ((const int*)unk174)[4] == 0) {
         unk174 = 0;
@@ -295,14 +323,15 @@ void Class_8013830C::fn_801338E8(const float* view)
         unk78_r |= 0xB;
     }
     const int* r = (const int*)unk174;
-    unk178.unk0 = 2;
-    unk178.unk4 = r[2];
-    unk178.unk8 = r[4];
-    unk178.unk2 = 5;
-    unk178.unkC = r[5];
-    unk178.unk10 = (const char*)&r[3] + r[3];
-    unk178.unk14 = fn_801362A4_inline(r + 6);
-    unk178.unk1C = unk174 + 0x24;
+    __typeof__(unk178)& ref = unk178;
+    ref.unk0 = 2;
+    ref.unk4 = r[2];
+    ref.unk8 = r[4];
+    ref.unk2 = 5;
+    ref.unkC = r[5];
+    ref.unk10 = (const char*)&r[3] + r[3];
+    ref.unk14 = fn_801362A4_inline(r + 6);
+    ref.unk1C = unk174 + 0x24;
     bool b = false;
     int* p = unk108->unk64->unk100;
     if (p && *p) {
@@ -378,11 +407,11 @@ void Class_8013830C::fn_80133924(int what, void* arg)
 
 int Class_8013830C::fn_80133858(Struct_80132914_Zone**& zones)
 {
-    if (unk110.fn_80107BB0_inline4() < 2) {
-        return 1;
+    if (unk110.fn_80107BB0_inline4() >= 2) {
+        zones = unk110.unk0;
+        return unk110.fn_80107BB0_inline4();
     }
-    zones = unk110.unk0;
-    return unk110.fn_80107BB0_inline4();
+    return 1;
 }
 
 void Class_8013830C::fn_80133860(float f)

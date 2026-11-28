@@ -152,9 +152,14 @@ void Class_8012E604::fn_8012E6C0(float lo, float hi)
 
 float Class_8012E604::fn_v05()
 {
-    // NON-MATCHING: the original branches (fcmpu, cror, bsolr) where this gives fsel or the
-    // branch with "from" loaded first; the draft matched with the fields read through a pointer
-    return unk8.unk34.unk4 >= unk8.unk34.unk0 ? unk8.unk34.unk4 : unk8.unk34.unk0;
+    // NON-MATCHING: the original loads unk4 as the result and returns it on unk4 >= unk0
+    // (cror gt, bsolr); this tests r <= unk4 with unk0 loaded as the result (98%). The ternary,
+    // if/else, goto and inline-return forms give fsel or the extra fmr
+    float r = unk8.unk34.unk0;
+    if (r <= unk8.unk34.unk4) {
+        r = unk8.unk34.unk4;
+    }
+    return r;
 }
 
 void Class_8012E604::fn_8012E6E8(float a, float b)

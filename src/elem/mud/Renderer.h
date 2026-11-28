@@ -51,7 +51,7 @@ public:
     int unkC;  // the sky clears the screen
     Class_8013830C* unk10;
     Vec unk14;   // the eye
-    float unk20[4];  // clear color
+    Vec4 unk20;  // clear color
     char unk30[0x4];
     float unk34;  // fog start
     float unk38;  // fog end

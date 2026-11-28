@@ -651,6 +651,7 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     if (loop) {
         f |= 0x20000;
     }
+    unk14 = f;
     unk18 = -1.0f;
     Struct_801452DC& ref = unk1C;
     ref.unk0 = 0.0f;
@@ -663,9 +664,10 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     r.unk0 = 0.0f;
     r.unk8 = 0.0f;
     r.unk4 = 0.0f;
-    unk44.unk0 = 0.0f;
-    unk44.unk8 = 0.0f;
-    unk44.unk4 = 0.0f;
+    __typeof__(unk44)& q = unk44;
+    q.unk0 = 0.0f;
+    q.unk8 = 0.0f;
+    q.unk4 = 0.0f;
     unk30 = 0.0f;
     unk50 = 15.0f;
     unk54 = 100.0f;
@@ -673,21 +675,20 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     unk60 = 1.0f;
     unk64 = 0;
     unk5C = 1.0f;
-    unk14 = f;
     return 1;
 }
 
 int Class_80143BA0::fn_80145084()
 {
     // NON-MATCHING: first draft
-    if (!fn_80144954()) {
-        return 1;
+    if (fn_80144954()) {
+        const Vec& l = fn_8015250C();
+        float dx = unk38.unk0 - l.unk0;
+        float dy = unk38.unk4 - l.unk4;
+        float dz = unk38.unk8 - l.unk8;
+        return (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
     }
-    const Vec& l = fn_8015250C();
-    float dx = unk38.unk0 - l.unk0;
-    float dy = unk38.unk4 - l.unk4;
-    float dz = unk38.unk8 - l.unk8;
-    return (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
+    return 1;
 }
 
 void Class_80143BA0::fn_80145124()

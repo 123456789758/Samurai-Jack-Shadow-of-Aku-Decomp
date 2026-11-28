@@ -42,9 +42,8 @@ struct Struct_803B9190 {
     char unk4C[0x8];
 };
 struct Struct_803B96D0 {
-    char unk0[0x8];
-    unsigned long unk8;
-    char unkC[0x8];
+    unsigned long unk0;
+    char unk4[0x10];
 };
 struct Struct_803B9890 {
     unsigned short unk0;
@@ -93,13 +92,13 @@ void fn_8016AD5C()
     int i;
     int j;
     lbl_803C0920 = 0;
-    lbl_803C08E4 = 0xFFFFFFFF;
-    lbl_803C0919 = 0xFF;
+    lbl_803C0914 = 0xFFFFFFFF;
     lbl_803C091C = 0xFFFFFFFF;
     lbl_803C0910 = 0xFFFFFFFF;
-    lbl_803C0914 = 0xFFFFFFFF;
-    lbl_803C0906 = 0xFF;
+    lbl_803C08E4 = 0xFFFFFFFF;
     lbl_803C0905 = 0xFF;
+    lbl_803C0906 = 0xFF;
+    lbl_803C0919 = 0xFF;
     for (i = 0; i < 16; i++) {
         lbl_803B9190[i].unk0 = 0xFFFFFFFF;
         lbl_803B9190[i].unk14 = 0xFFFFFFFF;
@@ -109,20 +108,22 @@ void fn_8016AD5C()
     }
     lbl_803C0918 = 0xFF;
     for (i = 0; i < 8; i++) {
-        lbl_803B96D0[i].unk8 = 0xFFFFFFFF;
+        lbl_803B96D0[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 4; i++) {
         lbl_803B9890[i].unk0 = 0xFFFF;
     }
     lbl_803C0924 = 0xFF;
     for (i = 0; i < 9; i++) {
-        lbl_803B9770[i].unk4 = 1;
-        lbl_803B9770[i].unk5 = 1;
-        lbl_803B9770[i].unkA = 0xFF;
+        Struct_803B9770* e = &lbl_803B9770[i];
+        e->unk4 = 1;
+        e->unk5 = 1;
+        e->unkA = 0xFF;
     }
     for (i = 0; i < 256; i++) {
+        unsigned long* p = lbl_803B98B0[i];
         for (j = 0; j < 16; j++) {
-            lbl_803B98B0[i][j] = 0xFFFFFFFF;
+            p[j] = 0xFFFFFFFF;
         }
     }
     for (i = 0; i < 30; i++) {
@@ -132,8 +133,9 @@ void fn_8016AD5C()
         lbl_803B8FB0[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 8; i++) {
+        Struct_803BD8B0* r = lbl_803BD8B0[i];
         for (j = 0; j < 26; j++) {
-            lbl_803BD8B0[i][j].unk8 = 0xFF;
+            r[j].unk8 = 0xFF;
         }
     }
 }
@@ -237,12 +239,52 @@ extern char* lbl_803BE280[2][3];
 
 void fn_8016BA64(void* p, unsigned long n);
 
+// Transforms a group in the locked cache buffer b and stores it back to dst
+static inline void fn_8016B020_inline(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n)
+{
+    fn_8016BF74(g, lbl_803BE270[b] + g->unk3C, lbl_803BE270[b] + g->unk3C, g->unk3A);
+    LCStoreData(dst, lbl_803BE270[b], n);
+}
+
+static inline void fn_8016B020_inline2(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n,
+                                       const float* k)
+{
+    fn_8016C080(g, lbl_803BE270[b] + g->unk3C, lbl_803BE270[b] + g->unk3C, g->unk3A, k);
+    LCStoreData(dst, lbl_803BE270[b], n);
+}
+
+static inline void fn_8016B020_inline3(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n)
+{
+    fn_8016BB08(g, &g->unk30, lbl_803BE270[b + 1], lbl_803BE270[b] + g->unk72, lbl_803BE270[b] + g->unk72,
+                g->unk70);
+    LCStoreBlocks(dst, lbl_803BE270[b], n);
+}
+
+static inline void fn_8016B020_inline4(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n,
+                                       const float* k)
+{
+    fn_8016BD30(g, &g->unk30, lbl_803BE270[b + 1], lbl_803BE270[b] + g->unk72, lbl_803BE270[b] + g->unk72,
+                g->unk70, k);
+    LCStoreBlocks(dst, lbl_803BE270[b], n);
+}
+
+// Loads a group's positions, weights and indices into the locked cache buffers b
+static inline void fn_8016B020_inline5(int b, void* p, void* w, void* idx, unsigned long n)
+{
+    LCLoadBlocks(lbl_803BE280[b][0], p, (n * 0xC + 0x1F) >> 5);
+    LCLoadBlocks(lbl_803BE280[b][1], w, (n + 0xF) >> 4);
+    LCLoadBlocks(lbl_803BE280[b][2], idx, (n + 0x1F) >> 5);
+}
+
 void fn_8016B020(void* palette, void* skin)
 {
     // NON-MATCHING: first draft
     Mtx34* m = (Mtx34*)palette;
     Struct_8016B020* s = (Struct_8016B020*)skin;
-    int blend = s->unk24 > 0.0f;
+    int blend = 0;
+    if (s->unk24 > 0.0f) {
+        blend = 1;
+    }
     unsigned short sizes[4];
     fn_8016AFFC(s->unk6, 7, s->unk6, 7);
     if (s->unk0) {
@@ -252,71 +294,62 @@ void fn_8016B020(void* palette, void* skin)
         LCLoadData(lbl_803BE270[0], g->unk30, n);
         sizes[0] = n;
         for (; i < (unsigned int)(s->unk0 - 1); i++) {
-            Struct_8016B020_G1* next = &s->unk8[i + 1];
-            int b = (i + 1) & 1;
+            Struct_8016B020_G1* next = s->unk8 + i + 1;
             n = next->unk3C + next->unk3A * 0xC;
-            LCLoadData(lbl_803BE270[b * 2], next->unk30, n);
-            sizes[b] = n;
+            int b = ((i + 1) & 1) * 2;
+            LCLoadData(lbl_803BE270[b], next->unk30, n);
+            sizes[(i + 1) & 1] = n;
             g = &s->unk8[i];
             g->unk0 = m[g->unk38];
             LCQueueWait(1);
-            int c = i & 1;
             if (blend) {
-                fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
+                fn_8016B020_inline2(g, (i & 1) * 2, g->unk34, sizes[i & 1], &s->unk24);
             } else {
-                fn_8016BF74(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A);
+                fn_8016B020_inline(g, (i & 1) * 2, g->unk34, sizes[i & 1]);
             }
-            LCStoreData(g->unk34, lbl_803BE270[c * 2], sizes[c]);
         }
         g = &s->unk8[i];
         g->unk0 = m[g->unk38];
-        int c = i & 1;
-        if (!blend) {
-            fn_8016BF74(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A);
+        if (blend) {
+            fn_8016B020_inline2(g, (i & 1) * 2, g->unk34, sizes[i & 1], &s->unk24);
         } else {
-            fn_8016C080(g, lbl_803BE270[c * 2] + g->unk3C, lbl_803BE270[c * 2] + g->unk3C, g->unk3A, &s->unk24);
+            fn_8016B020_inline(g, (i & 1) * 2, g->unk34, sizes[i & 1]);
         }
-        LCStoreData(g->unk34, lbl_803BE270[c * 2], sizes[c]);
     }
     if (s->unk2) {
         unsigned int i = 0;
         Struct_8016B020_G2* g = s->unkC;
-        unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1F) >> 5;
+        unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1FU) >> 5;
         LCLoadBlocks(lbl_803BE270[0], g->unk60, n);
         sizes[0] = n;
-        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, ((s->unkC->unk70 * 2 + 0x1F) / 32));
+        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1FU) >> 5);
         for (; i < (unsigned int)(s->unk2 - 1); i++) {
-            int b = (i + 1) & 1;
+            int b = ((i + 1) & 1) * 2;
             g = &s->unkC[i];
-            n = (g[1].unk72 + g[1].unk70 * 0xC + 0x1F) >> 5;
-            LCLoadBlocks(lbl_803BE270[b * 2], g[1].unk60, n);
-            sizes[b] = n;
-            Struct_8016B020_G2* next = &s->unkC[i + 1];
-            LCLoadBlocks(lbl_803BE270[b * 2 + 1], next->unk64, (next->unk70 * 2 + 0x1F) >> 5);
+            Struct_8016B020_G2* next = g + 1;
+            n = (next->unk72 + next->unk70 * 0xC + 0x1FU) >> 5;
+            LCLoadBlocks(lbl_803BE270[b], next->unk60, n);
+            sizes[(i + 1) & 1] = n;
+            next = s->unkC + i + 1;
+            LCLoadBlocks(lbl_803BE270[b + 1], next->unk64, (next->unk70 * 2 + 0x1FU) >> 5);
             g->unk0 = m[g->unk6C];
             g->unk30 = m[g->unk6E];
             LCQueueWait(2);
-            int c = i & 1;
-            char* p = lbl_803BE270[c * 2] + g->unk72;
             if (blend) {
-                fn_8016BD30(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70, &s->unk24);
+                fn_8016B020_inline4(g, (i & 1) * 2, g->unk68, sizes[i & 1], &s->unk24);
             } else {
-                fn_8016BB08(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70);
+                fn_8016B020_inline3(g, (i & 1) * 2, g->unk68, sizes[i & 1]);
             }
-            LCStoreBlocks(g->unk68, lbl_803BE270[c * 2], sizes[c]);
         }
         g = &s->unkC[i];
         g->unk0 = m[g->unk6C];
         g->unk30 = m[g->unk6E];
         LCQueueWait(0);
-        int c = i & 1;
-        char* p = lbl_803BE270[c * 2] + g->unk72;
         if (blend) {
-            fn_8016BD30(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70, &s->unk24);
+            fn_8016B020_inline4(g, (i & 1) * 2, g->unk68, sizes[i & 1], &s->unk24);
         } else {
-            fn_8016BB08(g, &g->unk30, lbl_803BE270[c * 2 + 1], p, p, g->unk70);
+            fn_8016B020_inline3(g, (i & 1) * 2, g->unk68, sizes[i & 1]);
         }
-        LCStoreBlocks(g->unk68, lbl_803BE270[c * 2], sizes[c]);
     }
     if (s->unk4) {
         if (s->unk18) {
@@ -325,36 +358,32 @@ void fn_8016B020(void* palette, void* skin)
         unsigned int i = 0;
         Struct_8016B020_G3* g = s->unk10;
         unsigned long n = g->unk42;
-        LCLoadBlocks(lbl_803BE280[0][0], g->unk30, (n * 0xC + 0x1F) >> 5);
-        LCLoadBlocks(lbl_803BE280[0][1], g->unk34, (n + 0xF) >> 4);
-        LCLoadBlocks(lbl_803BE280[0][2], g->unk3C, (n + 0x1F) >> 5);
+        fn_8016B020_inline5(0, g->unk30, g->unk34, g->unk3C, n);
         LCQueueWait(0);
-        for (; i < (unsigned int)(s->unk4 - 1); i++) {
+        for (; (unsigned int)(s->unk4 - 1) > i; i++) {
             int b = (i + 1) & 1;
             Struct_8016B020_G3* next = (s->unk10 + i + 1);
             n = next->unk42;
-            LCLoadBlocks(lbl_803BE280[b][0], next->unk30, (n * 0xC + 0x1F) >> 5);
-            LCLoadBlocks(lbl_803BE280[b][1], next->unk34, (n + 0xF) >> 4);
-            LCLoadBlocks(lbl_803BE280[b][2], next->unk3C, (n + 0x1F) >> 5);
+            fn_8016B020_inline5(b, next->unk30, next->unk34, next->unk3C, n);
             g = &s->unk10[i];
             g->unk0 = m[g->unk40];
             LCQueueWait(1);
-            int c = i & 1;
             if (blend) {
-                fn_8016C300(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2],
-                            &s->unk24);
+                fn_8016C300(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
+                            lbl_803BE280[i & 1][2], &s->unk24);
             } else {
-                fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
+                fn_8016C1A8(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
+                            lbl_803BE280[i & 1][2]);
             }
         }
         g = &s->unk10[i];
         g->unk0 = m[g->unk40];
-        int c = i & 1;
-        if (!blend) {
-            fn_8016C1A8(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2]);
+        if (blend) {
+            fn_8016C300(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
+                        lbl_803BE280[i & 1][2], &s->unk24);
         } else {
-            fn_8016C300(g, g->unk42, lbl_803BE280[c][0], g->unk38, lbl_803BE280[c][1], lbl_803BE280[c][2],
-                        &s->unk24);
+            fn_8016C1A8(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
+                        lbl_803BE280[i & 1][2]);
         }
         DCStoreRange(s->unk14, s->unk18 + 0x1F);
     }
@@ -368,7 +397,7 @@ void fn_8016B9C0()
         LCEnable();
     }
     char* p = (char*)0xE0000000;
-    int i;
+    unsigned int i;
     for (i = 0; i < 4; i++) {
         lbl_803BE270[i] = p;
         p += 0x1000;
@@ -376,9 +405,11 @@ void fn_8016B9C0()
     p = (char*)0xE0000000;
     for (i = 0; i < 2; i++) {
         lbl_803BE280[i][0] = p;
-        lbl_803BE280[i][1] = p + 0x1000;
-        lbl_803BE280[i][2] = p + 0x1800;
-        p += 0x2000;
+        p += 0x1000;
+        lbl_803BE280[i][1] = p;
+        p += 0x800;
+        lbl_803BE280[i][2] = p;
+        p += 0x800;
     }
     fn_8016AFD8(8, 4, 8, 4);
 }

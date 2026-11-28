@@ -28,7 +28,7 @@ struct Struct_80078F5C {
 
 Struct_80078F5C fn_80078F5C(Class_800FFE88* font, const float* pos, const char* s, float scale);  // draws text
 Class_800FFE88* fn_8014BDB0();  // the debug font
-void fn_8015DA50(float a, const void* color, int b, int c, int d);
+void fn_8015DA50(const Vec4& color, void* b, float a, int c, int d);
 void fn_8015E284(float x, float y, float w, float h);  // a filled rectangle
 void fn_8015E4B4(const float* a, const float* b);      // a line
 void fn_8015E3B8();
@@ -136,12 +136,12 @@ int Class_8010DED8::fn_8010DB1C()
 int Class_8010DED8::fn_8010DB68()
 {
     // NON-MATCHING: first draft
-    if (!unk94) {
-        unk94 = fn_v07(1);
-        return unk94;
+    if (unk94) {
+        unk94 = fn_v07(0);
+        return unk94 ^ 1;
     }
-    unk94 = fn_v07(0);
-    return unk94 ^ 1;
+    unk94 = fn_v07(1);
+    return unk94;
 }
 
 int Class_8010DED8::fn_v07(int open)
@@ -215,9 +215,9 @@ Class_8010DED8::Class_8010DED8(char* name) : unkC(0)
     }
     unk84 = 2;
     unk88 = -1;
-    unk94 = 0;
     unk8C = 0;
     unk90 = 0;
+    unk94 = 0;
 }
 
 void Class_8010DED8::fn_8010E068()
@@ -252,21 +252,22 @@ Class_8010DED8* Class_8010DED8::fn_8010E120()
 
 Class_8010DED8* Class_8010DED8::fn_8010E170()
 {
-    // NON-MATCHING: first draft
-    if (unkC) {
-        return unkC->fn_8010E21C(this);
+    if (!unkC) {
+        return 0;
     }
-    return 0;
+    return unkC->fn_8010E21C(this);
 }
 
 Class_8010DED8* Class_8010DED8::fn_8010E1A8(Class_8010DED8* item)
 {
-    // NON-MATCHING: first draft
     Class_80107B24_Ref<Class_8010DED8>* it = std::find(unk10.begin(), unk10.end(), item);
-    if (unk10.end() == it + 1) {
-        return unkC ? unkC->fn_8010E1A8(this) : 0;
+    if (++it == unk10.end()) {
+        if (!unkC) {
+            return 0;
+        }
+        return unkC->fn_8010E1A8(this);
     }
-    return it[1].unk0;
+    return it->unk0;
 }
 
 Class_8010DED8* Class_8010DED8::fn_8010E21C(Class_8010DED8* item)
@@ -402,7 +403,6 @@ void Class_8010DED8::fn_8010A660(Class_8010DED8* item)
 
 Class_8010DED8* Class_8010DED8::fn_8010A908(const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list args;
     va_start(args, fmt);
     char buf[100];
@@ -461,7 +461,7 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     fn_8010AA38("No title");
     unk98.unk94 = 3.0f;
     unk98.unk98 = 0.0f;
-    Struct_8010AC9C_Color* c = unk98.unk0;
+    Vec4* c = unk98.unk0;
     c[0].unk0 = 0.27f;
     c[0].unk4 = 0.3f;
     c[0].unk8 = 0.94f;
@@ -482,7 +482,8 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     c[4].unk8 = 0.0f;
     c[4].unkC = 0.75f;
     c[5].unk0 = 1.0f;
-    c[5].unk4 = c[5].unk8 = 0.0f;
+    c[5].unk8 = 0.0f;
+    c[5].unk4 = 0.0f;
     c[6].unk0 = c[5].unkC = 1.0f;
     c[6].unk8 = c[6].unk4 = 0.3f;
     c[6].unkC = 1.0f;
@@ -491,11 +492,12 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
     c[7].unk8 = 0.92f;
     c[7].unkC = 1.0f;
     unk84 = 0;
-    unk98.unk80 = 5.0f;
-    unk98.unk84 = 5.0f;
-    unk98.unk88 = 0;
-    unk98.unk8C = 2.0f;
-    unk98.unk90 = 2.0f;
+    __typeof__(unk98)& r = unk98;
+    r.unk80 = 5.0f;
+    r.unk84 = 5.0f;
+    r.unk88 = 0;
+    r.unk8C = 2.0f;
+    r.unk90 = 2.0f;
 }
 
 void Class_8010AC9C::fn_8010AEF4()
@@ -503,15 +505,14 @@ void Class_8010AC9C::fn_8010AEF4()
     // NON-MATCHING: first draft
     fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Struct_8014BD20 size = fn_8014BD20();
-    float w = size.unk0 * 0.95f;
-    float h = size.unk4 * 0.5f;
+    Struct_8014BD20 box(size.unk0 * 0.95f, size.unk4 * 0.5f);
     Class_800FFE88* font = fn_8014BDB0();
     unk98.unk88 = font;
     if (!font) {
         return;
     }
     float lh = (float)font->unk4;
-    int lines = (int)(h / lh);
+    int lines = (int)(box.unk4 / lh);
     int total = fn_8010E0DC();
     if (lines > total) {
         lines = total;
@@ -519,20 +520,18 @@ void Class_8010AC9C::fn_8010AEF4()
     if (lines < 2) {
         lines = 2;
     }
-    h = (float)lines * lh;
-    float x = (float)(int)floor(w * -0.5f + 0.5f);
-    float y = (float)(int)floor(h * 0.5f + 0.5);
-    float mx = unk98.unk80;
-    float my = unk98.unk84;
-    float x0 = x - mx;
-    float bw = w + (mx + mx);
-    float y0 = (y - h) - my;
-    float bh = h + my + my;
-    fn_8015DA50(0.0f, &unk98.unk0[4], 0, 0, 0);
+    box.unk4 = (float)lines * lh;
+    Struct_8014BD20 pos((float)(int)floor(box.unk0 * -0.5f + 0.5), (float)(int)floor(box.unk4 * 0.5f + 0.5));
+    Struct_8014BD20 margin(unk98.unk80, unk98.unk84);
+    float x0 = pos.unk0 - margin.unk0;
+    float bw = box.unk0 + (margin.unk0 + margin.unk0);
+    float y0 = (pos.unk4 - box.unk4) - margin.unk4;
+    float bh = box.unk4 + (margin.unk4 + margin.unk4);
+    fn_8015DA50(unk98.unk0[4], 0, 0.0f, 0, 0);
     fn_8015E284(x0, y0, bw, bh);
     float x1 = x0 + bw;
     float y1 = y0 + bh;
-    fn_8015DA50(0.0f, &unk98.unk0[5], 0, 0, 0);
+    fn_8015DA50(unk98.unk0[5], 0, 0.0f, 0, 0);
     float a[2];
     float b[2];
     a[0] = x0;
@@ -550,10 +549,10 @@ void Class_8010AC9C::fn_8010AEF4()
     b[0] = x0;
     b[1] = y1;
     fn_8015E4B4(a, b);
-    a[0] = x0;
     a[1] = y1;
     b[0] = x0;
     b[1] = y0;
+    a[0] = x0;
     fn_8015E4B4(a, b);
     fn_8015E3B8();
 
@@ -568,7 +567,7 @@ void Class_8010AC9C::fn_8010AEF4()
     }
     unk14C.erase(unk14C.begin(), unk14C.end());
     if (unk13C.fn_801960B8_inline2()) {
-        int d = unk144;
+        unsigned int d = unk144;
         if (d < unk148) {
             unk148 = d;
         } else {
@@ -587,15 +586,15 @@ void Class_8010AC9C::fn_8010AEF4()
 
     // The title, then the lines
     float p[4];
-    p[0] = x - 0.0f;
+    p[0] = pos.unk0 - 0.0f;
     p[2] = 0.0f;
     p[3] = (float)*(int*)((char*)unk98.unk88 + 8);
-    p[1] = y - p[3];
+    p[1] = pos.unk4 - p[3];
     fn_8010AAE8(p, &unk98, 0, 1);
-    p[0] = x - 0.0f;
+    p[0] = pos.unk0 - 0.0f;
     p[2] = 0.0f;
     p[3] = lh + (float)*(int*)((char*)unk98.unk88 + 8);
-    p[1] = y - p[3];
+    p[1] = pos.unk4 - p[3];
     fn_8010AAE8(p, &unk98, unk148, unk148 + lines - 1);
     unk15C = lines - 2;
 }
@@ -829,7 +828,7 @@ void Class_8010C294::fn_8010C4DC()
 }
 
 // Draws text one glyph at a time
-Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const char* s, float scale)
+Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const char* s, float scale) return r
 {
     // NON-MATCHING: first draft
     Vec p(pos[0], pos[1], 0.0f);
@@ -840,8 +839,6 @@ Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const cha
         fn_80100058(g, p, up, right);
         p.unk0 += scale * g.unk18;
     }
-    Struct_80100058_UV r;
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
-    return r;
 }

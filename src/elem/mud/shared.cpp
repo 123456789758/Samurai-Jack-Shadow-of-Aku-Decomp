@@ -9,6 +9,7 @@
 #include <hash_map>
 #include "elem/mud/shared.h"
 #include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/unk_8017CF2C.h"
 #include "elem/bent/debug.h"
 
 unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long seed);  // lookup2 hash
@@ -24,6 +25,15 @@ public:
             unk0[0] = 0;
         } else {
             fn_80191BC0(unk0, s, BUFFER_SIZE);
+        }
+    }
+    Class_80142460_Name(const Class_80142460_Name& o)
+    {
+        const char* s = o.unk0;
+        if (!(!s)) {
+            fn_80191BC0(unk0, s, BUFFER_SIZE);
+        } else {
+            unk0[0] = 0;
         }
     }
 
@@ -43,9 +53,18 @@ struct Struct_80142460_Eq {
 
 typedef std::hash_map<Class_80142460_Name, Class_80140FD8*, Struct_80142460_Hash, Struct_80142460_Eq> Map_80142460;
 
+void fn_80141728();
+
+// The registry: its implicit constructor is too big to inline (out of line after the deferred
+// functions), and its destructor releases every variable
+class Class_80142540 : public Map_80142460 {
+public:
+    ~Class_80142540() { fn_80141728(); }
+};
+
 static inline Map_80142460& fn_80141108_inline()
 {
-    static Map_80142460 lbl_8035C6E8;
+    static Class_80142540 lbl_8035C6E8;
     return lbl_8035C6E8;
 }
 
@@ -55,6 +74,8 @@ public:
     virtual void fn_v01() = 0;  // changed
     virtual void fn_v02() = 0;  // released
 };
+
+inline Class_80140FD8::Class_80140FD8() : unk0(0.0f) {}
 
 static const int lbl_803C26E0 = 1;  // the save format version
 
@@ -74,39 +95,25 @@ const char* fn_80140E00(const Class_80140FD8* v)
 void fn_80140F24(Class_80140FD8* v, Class_80140F24* l)
 {
     // NON-MATCHING: first draft
-    Struct_80140FD8_Link* head = v->unk8;
-    Struct_80140FD8_Link* p = head->unk0;
-    while (p != head) {
-        Struct_80140FD8_Link* next = p->unk0;
-        if (l == p->unk8) {
-            p->unk4->unk0 = p->unk0;
-            p->unk0->unk4 = p->unk4;
-            std::__node_alloc<false, 0>::deallocate(p, sizeof(*p));
-        }
-        p = next;
-    }
+    v->unk4.remove(l);
 }
 
 void Class_80140FD8::fn_80140FD8()
 {
     // NON-MATCHING: first draft
-    Struct_80140FD8_Link* p = unk8->unk0;
-    while (p != unk8) {
-        Struct_80140FD8_Link* next = p->unk0;
-        ((Class_80140F24*)p->unk8)->fn_v01();
-        p = next;
+    std::list<Class_80140F24*>::iterator it = unk4.begin();
+    while (it != unk4.end()) {
+        Class_80140F24* l = *it++;
+        l->fn_v01();
     }
 }
 
 void fn_80141064(Class_80140FD8* v)
 {
     // NON-MATCHING: first draft
-    while (v->unk8->unk0 != v->unk8) {
-        Struct_80140FD8_Link* p = v->unk8->unk0;
-        Class_80140F24* l = (Class_80140F24*)p->unk8;
-        p->unk4->unk0 = p->unk0;
-        p->unk0->unk4 = p->unk4;
-        std::__node_alloc<false, 0>::deallocate(p, sizeof(*p));
+    while (!v->unk4.empty()) {
+        Class_80140F24* l = v->unk4.front();
+        v->unk4.pop_front();
         l->fn_v02();
     }
 }
@@ -114,14 +121,9 @@ void fn_80141064(Class_80140FD8* v)
 Class_80140FD8* fn_80141108(const char* name)
 {
     // NON-MATCHING: first draft
-    Class_80142460_Name key(name);
-    Class_80140FD8*& v = fn_80141108_inline()[key];
+    Class_80140FD8*& v = fn_80141108_inline()[Class_80142460_Name(name)];
     if (v == 0) {
         v = new Class_80140FD8;
-        v->unk0 = 0.0f;
-        v->unk8 = 0;
-        Struct_80140FD8_Link* head = (Struct_80140FD8_Link*)std::__node_alloc<false, 0>::allocate(sizeof(Struct_80140FD8_Link));
-        v->unk8 = head->unk4 = head->unk0 = head;
     }
     return v;
 }
@@ -181,49 +183,23 @@ void fn_80141728()
     for (it = m.begin(); it != m.end(); ++it) {
         Class_80140FD8* v = (*it).second;
         fn_80141064(v);
-        if (v) {
-            std::__node_alloc<false, 0>::deallocate(v->unk8, sizeof(Struct_80140FD8_Link));
-            delete v;
-        }
+        delete v;
     }
     m.clear();
 }
 
-// A scratch array of strings
-struct Struct_80141880 {
-    Class_80191A44 unk0;
-    unsigned long unkC;  // count
-};
-
-void fn_80141880(Struct_80141880& out)
+void fn_80141880(Class_80191A44_Vec<const char*>& out)  // lists the names
 {
-    // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
-    out.unk0.fn_80191AE0(0);
-    out.unkC = 0;
+    out.fn_80191A44_inline5();
     for (Map_80142460::iterator it = m.begin(); it != m.end(); ++it) {
-        unsigned long n = out.unkC + 1;
-        unsigned long got = out.unk0.fn_80191AE0(n * 4) >> 2;
-        for (unsigned long i = out.unkC; n > i; i++) {
-            (const char**)((const char**)out.unk0.unk4)[i] = (*it).first.unk0;
-        }
-        if (n < got) {
-            out.unkC = n;
-        } else {
-            out.unkC = got;
-        }
+        out.fn_80191A44_inline6((*it).first.unk0);
     }
 }
 
 void fn_801425D4(Class_80140FD8* v, Class_80140F24* l)  // adds a listener
 {
-    Struct_80140FD8_Link* head = v->unk8;
-    Struct_80140FD8_Link* p = (Struct_80140FD8_Link*)std::__node_alloc<false, 0>::allocate(sizeof(*p));
-    p->unk8 = l;
-    p->unk0 = head;
-    p->unk4 = head->unk4;
-    head->unk4->unk0 = p;
-    head->unk4 = p;
+    v->unk4.push_back(l);
 }
 
 const char* fn_80142638(const Class_80140FD8* v)

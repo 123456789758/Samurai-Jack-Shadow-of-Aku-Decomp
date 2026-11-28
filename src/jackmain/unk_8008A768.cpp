@@ -88,8 +88,8 @@ void Class_8008A768::fn_v02(Class_80107BB0_Vec4& out)
     if (!unk48.operator->()) {
         return;
     }
-    Struct_800FB90C id = fn_8014A850(unk48.operator->());
     Class_80107BB0_Vec4 cells;
+    Struct_800FB90C id = fn_8014A850(unk48.operator->());
     if (id.fn_800FB868_inline()) {
         cells.fn_80107BB0_inline2(id);
     }
@@ -103,8 +103,7 @@ void Class_8008A768::fn_801916B8()
     if (id.unk0 == lbl_803C0364.unk0) {
         fn_80191558_inline6();
     } else {
-        unkC = unk8->unk0 + 1;
-        fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        fn_80191558_inline7(this);
         fn_8008AB6C();
     }
 }
@@ -134,16 +133,16 @@ void Class_8008A768::fn_8008ACAC()
     }
     if (unk50 == 0) {
         const char* name = lbl_8026240C[unk54];
-        Class_80107BB0_Vec4 cells;
         Struct_800FB90C id = fn_8014A850(unk48.operator->());
+        Class_80107BB0_Vec4 cells;
         if (id.fn_800FB868_inline()) {
             cells.fn_80107BB0_inline2(id);
         }
         unk30.fn_800FE2E8(name, &cells, 0, unk48.operator->(), 0, -1);
     } else {
         const char* name = lbl_802623F8[unk50];
-        Class_80107BB0_Vec4 cells;
         Struct_800FB90C id = fn_8014A850(unk48.operator->());
+        Class_80107BB0_Vec4 cells;
         if (id.fn_800FB868_inline()) {
             cells.fn_80107BB0_inline2(id);
         }
@@ -162,8 +161,8 @@ void Class_8008A768::fn_8008AF00()
         unk20.fn_800FE3B8(1);
         unk20.fn_800FDDC8();
         const char* name = lbl_802623E4[unk50];
-        Class_80107BB0_Vec4 cells;
         Struct_800FB90C id = fn_8014A850(p);
+        Class_80107BB0_Vec4 cells;
         if (id.fn_800FB868_inline()) {
             cells.fn_80107BB0_inline2(id);
         }
@@ -188,8 +187,8 @@ void Class_8008A768::fn_8008B188()
     }
     unk3C.fn_800FE3B8(1);
     unk3C.fn_800FDDC8();
-    Class_80107BB0_Vec4 cells;
     Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
+    Class_80107BB0_Vec4 cells;
     if (id.fn_800FB868_inline()) {
         cells.fn_80107BB0_inline2(id);
     }

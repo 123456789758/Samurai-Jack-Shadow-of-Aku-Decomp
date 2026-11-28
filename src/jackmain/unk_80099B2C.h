@@ -6,8 +6,9 @@
 #include "jackmain/unk_80065CA8.h"
 
 // What the mover works on (jackmain/unk_80099B2C.cpp)
+// It has no user constructor: every file that makes one emits a copy of the implicit one (calls
+// go to jackmain/unk_80004D5C.cpp's, the first)
 struct Struct_80099B2C {
-    Struct_80099B2C();  // (jackmain/unk_80004D5C.cpp)
     void fn_80099B2C();  // moves it
 
     Class_800683D4* unk0;

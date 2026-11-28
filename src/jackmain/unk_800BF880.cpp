@@ -2,7 +2,8 @@
 // The powerup types: read from the Lua table powerup.type ("icon", "icon3d", "duration", "effect",
 // "behavior"), each type's behaviour found by name among the registered ones. All names are
 // placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: every function matches, but the map's _M_erase is instantiated after the deferred
+// functions (the original: right after __node_alloc's pair; CLAUDE.md, STLport template order)
 #include <new>
 #include <map>
 #include <string>
@@ -47,7 +48,6 @@ Struct_800BFB80::Struct_800BFB80() : unk0(0), unk4(0), unk8(0), unkC(0), unk10(0
 
 void fn_800BFD00()
 {
-    // NON-MATCHING: first draft
     lua_State* L = lbl_803C00A4;
     lua_pushstring(L, "powerup");
     lua_gettable(L, LUA_GLOBALSINDEX);
@@ -64,7 +64,8 @@ void fn_800BFD00()
         t->unk8 = cfg.fn_800FC2A4("icon3d", 0);
         t->unk10 = cfg.fn_800FBE84_inline("duration", 0);
         t->unkC = cfg.fn_800FC2A4("effect", 0);
-        t->unk14 = fn_800BF8FC()[cfg.fn_800FC2A4("behavior", "default")];
+        const char* b = cfg.fn_800FC2A4("behavior", "default");
+        t->unk14 = fn_800BF8FC()[b];
         lua_settop(L, -2);
     }
     lua_settop(L, 0);

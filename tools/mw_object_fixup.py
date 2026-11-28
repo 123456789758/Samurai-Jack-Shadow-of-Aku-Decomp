@@ -38,7 +38,9 @@
 #    function whose name symbols.txt gives to a global symbol outside the object's unit (that
 #    first copy) keeps its definition, renamed with a "$local" suffix (mwld crashes on a local
 #    and an undefined global of the same name), and the object's references to it are redirected
-#    to an undefined global of the original name.
+#    to an undefined global of the original name. The same goes for local data objects that
+#    symbols.txt names as a global object elsewhere (STLport's file-static prime list): there
+#    every reference into the object is redirected, keeping its offset.
 #
 # 4. and 6. read the unit's entries in splits.txt and symbols.txt, which aren't dependencies of
 # the compile: rebuild the object after changing them.
@@ -315,17 +317,18 @@ def unit_ranges(path: str) -> Dict[str, List[Tuple[int, int]]]:
     return ranges
 
 
-def global_functions(path: str) -> Set[bytes]:
-    """Names of the global functions in symbols.txt that are outside the object's own unit."""
+def global_functions(path: str, kind: str = "function") -> Set[bytes]:
+    """Names of the global functions (or objects) in symbols.txt that are outside the object's
+    own unit."""
     found = unit_config(path)
     if found is None or not os.path.exists(os.path.join(found[0], "symbols.txt")):
         return set()
-    own = unit_ranges(path).get(".text", [])
+    own = [r for rs in unit_ranges(path).values() for r in rs]
     names = set()
     with open(os.path.join(found[0], "symbols.txt")) as f:
         for line in f:
             m = re.match(r"(\S+) = \.\w+:0x([0-9A-Fa-f]+); // (.*)", line)
-            if m and "type:function" in m.group(3) and "scope:local" not in m.group(3):
+            if m and ("type:" + kind) in m.group(3) and "scope:local" not in m.group(3):
                 addr = int(m.group(2), 16)
                 if not any(start <= addr < end for start, end in own):
                     names.add(m.group(1).encode())
@@ -346,19 +349,20 @@ def redirect_shared_copies(path: str, data: bytearray) -> bytearray:
 
     local_funcs = [
         i for i in range(1, len(entries))
-        if entries[i][12] >> 4 == STB_LOCAL and entries[i][12] & 0xF == STT_FUNC
+        if entries[i][12] >> 4 == STB_LOCAL and entries[i][12] & 0xF in (STT_FUNC, STT_OBJECT)
         and struct.unpack_from(">H", entries[i], 14)[0] != SHN_UNDEF
     ]
     if not local_funcs:
         return data
-    shared = global_functions(path)
+    shared_funcs = global_functions(path)
+    shared_objects = global_functions(path, "object")
     strtab_index = struct.unpack_from(">I", data, header + 0x18)[0]
     strtab = sections[strtab_index]
     names = bytearray(data[strtab[2] : strtab[2] + strtab[3]])
     redirect = {}
     for i in local_funcs:
         name = name_of(entries[i])
-        if name in shared:
+        if name in (shared_funcs if entries[i][12] & 0xF == STT_FUNC else shared_objects):
             redirect[i] = len(entries)
             # The name goes to an undefined global; mwld crashes on a local of the same name, so
             # the copy is renamed
@@ -377,10 +381,14 @@ def redirect_shared_copies(path: str, data: bytearray) -> bytearray:
         if entries[i][12] == (STB_LOCAL << 4) | STT_SECTION
     }
     by_offset = {}
+    in_object = {}  # section symbol -> (start, end, new symbol) of the redirected data objects
     for old, new in redirect.items():
-        value, _, _, _, shndx = struct.unpack_from(">IIBBH", entries[old], 4)
+        value, size, info, _, shndx = struct.unpack_from(">IIBBH", entries[old], 4)
         if shndx in section_symbol:
-            by_offset[(section_symbol[shndx], value)] = new
+            if info & 0xF == STT_OBJECT:
+                in_object.setdefault(section_symbol[shndx], []).append((value, value + size, new))
+            else:
+                by_offset[(section_symbol[shndx], value)] = new
     for _, sh_type, rel_offset, rel_size, _, _ in sections:
         if sh_type != SHT_RELA:
             continue
@@ -391,6 +399,11 @@ def redirect_shared_copies(path: str, data: bytearray) -> bytearray:
             elif (r_info >> 8, r_addend) in by_offset:
                 new = by_offset[(r_info >> 8, r_addend)]
                 struct.pack_into(">Ii", data, p + 4, (new << 8) | (r_info & 0xFF), 0)
+            else:
+                for start, end, new in in_object.get(r_info >> 8, ()):
+                    if start <= r_addend <= end:
+                        struct.pack_into(">Ii", data, p + 4, (new << 8) | (r_info & 0xFF), r_addend - start)
+                        break
     # The grown symbol table goes to the end of the file
     table = b"".join(entries)
     data += bytes(-len(data) % 4)

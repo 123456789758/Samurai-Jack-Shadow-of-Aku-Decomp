@@ -6,15 +6,15 @@
 #include "elem/mud/unk_800FD99C.h"
 #include "elem/mud/effectGraph.h"
 #include "elem/bent/unk_80194800.h"
+#include "elem/unk_801960B8_list.h"
 
-class Class_800FE1A0 : public Class_801960B8_Child {
+class Class_800FE1A0 : public Class_801960B8_Ref<Class_8011127C> {
 public:
+    typedef Class_801960B8_Ref<Class_8011127C> Ref;
+
     Class_800FE1A0();
     ~Class_800FE1A0();
-    Class_80156C58* fn_800FE1A0_inline()
-    {
-        return static_cast<Class_80156C58*>(static_cast<Class_8011127C*>(unk0));
-    }
+    Class_80156C58* fn_800FE1A0_inline() { return static_cast<Class_80156C58*>(fn_801960B8_inline2()); }
 
     void fn_800FDB24(void* res, void* sound, const Class_80107BB0_Vec4* cells, unsigned long flags,
                      Class_800FDA70* parent, const Mat* m, Class_80192DE8* mgr, int priority);

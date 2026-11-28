@@ -12,79 +12,88 @@ struct Struct_80171F9C {
 
 void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short* hint, float* out)
 {
-    // NON-MATCHING: first draft
-    const unsigned short* times = c->unk8;
-    unsigned int i = *hint;
+    // NON-MATCHING: register allocation (out is copied to a saved register here), and the original
+    // loads the key count and flags on each path after the first range test
+    int i = *hint;
     if (i >= c->unk4) {
         if (c->unk4 == 0) {
+            // no keys: only constants
             const short* v = (const short*)c->unk8;
-            for (unsigned int n = (c->unk6 >> 8) & 0xF; n != 0; n--) {
-                *out++ = *v++ * scale;
+            int n = (c->unk6 >> 8) & 0xF;
+            for (int j = 0; j < n; j++) {
+                out[j] = v[j] * scale;
             }
             return;
         }
         i = 0;
     }
-    float t0 = 0.0f;
+    float t0;
     if (i != 0) {
-        t0 = (int)times[i - 1];
+        t0 = (int)c->unk8[i - 1];
+    } else {
+        t0 = 0.0f;
     }
-    float t1 = (unsigned int)times[i];
-    unsigned int n = c->unk4;
-    if (!(t >= t0 && t <= t1)) {
-        if (t1 <= t && ((int)i) < (int)(n - 1)) {
-            i++;
-            if (t > ((int)times[i])) {
-                goto search;
-            }
+    float t1 = (unsigned int)c->unk8[i];
+    int n = c->unk4;
+    if (!(t0 <= t && t <= t1)) {
+        if (t1 <= t && i < n - 1 && t <= (int)c->unk8[i + 1]) {
+            // the next key
             t0 = t1;
-            t1 = (unsigned int)times[i];
-        } else {
-        search:
+            i++;
+            t1 = (unsigned int)c->unk8[i];
+        } else if (t <= (int)c->unk8[0]) {
+            t1 = (unsigned int)c->unk8[0];
+            i = 0;
             t0 = 0.0f;
-            if ((int)times[0] >= t) {
-                i = 0;
-            } else {
-                int key = (unsigned short)(int)t;
-                int lo = 0;
-                int hi = n - 1;
-                while (lo < hi) {
-                    int mid = (lo + hi) >> 1;
-                    int k = (short)times[mid];
-                    if (k <= key) {
-                        if (key <= k) {
-                            lo = mid;
-                            break;
-                        }
-                        lo = mid + 1;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                i = lo;
-                if (i != 0) {
-                    t0 = (int)times[i - 1];
+        } else {
+            // binary search
+            unsigned short key = (unsigned short)(int)t;
+            int lo = 0;
+            int hi = n - 1;
+            while (lo < hi) {
+                int mid = (lo + hi) >> 1;
+                int k = (short)c->unk8[mid];
+                if (key < k) {
+                    hi = mid;
+                } else if (key > k) {
+                    lo = mid + 1;
+                } else {
+                    i = mid;
+                    goto found;
                 }
             }
-            t1 = (unsigned int)times[i];
+            i = lo;
+        found:
+            if (i != 0) {
+                t0 = (int)c->unk8[i - 1];
+            } else {
+                t0 = 0.0f;
+            }
+            t1 = (unsigned int)c->unk8[i];
         }
     }
     float s = (t - t0) / (t1 - t0);
+    int stride = ((c->unk6 >> 4) & 0xF) * 3;
+    const short* k = (const short*)&c->unk8[(i * stride) + (n + ((c->unk6 >> 8) & 0xF))];
     *hint = i;
-    unsigned int keyed = (c->unk6 >> 4) & 0xF;
+    int keyed = (c->unk6 >> 4) & 0xF;
     int channels = keyed + ((c->unk6 >> 8) & 0xF);
-    const short* k = (const short*)&times[((c->unk6 >> 8) & 0xF) + n + i * keyed * 3];
+    // Catmull-Rom style weights of the four keys
     float u = s * 3.0f - 1.0f;
-    float a = u * (1.0f - u) * -0.5f;
+    float a = u * (1.0f - u) * -0.5;
     float b = s * (1.0f - s) * 4.5;
+    float w3 = a * s;
+    float w2 = b * u;
+    float w0 = a * (1.0f - s);
+    float w1 = b * (1.0f - u);
     int constant = 0;
     for (int j = 0; j < channels; j++) {
         float v;
         if ((c->unk6 >> j) & 1) {
-            v = a * s * k[keyed * 3] + b * u * k[keyed * 2] + a * (1.0f - s) * k[0] + b * (1.0f - u) * k[keyed];
+            v = w0 * k[0] + w1 * k[keyed] + w2 * k[keyed * 2] + w3 * k[keyed * 3];
             k++;
         } else {
-            v = (short)times[c->unk4 + constant++];
+            v = (short)c->unk8[c->unk4 + constant++];
         }
         *out++ = v * scale;
     }

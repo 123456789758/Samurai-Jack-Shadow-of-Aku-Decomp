@@ -10,6 +10,8 @@ class Class_800F04A4;
 
 // The envelope: fade in, attack, sustain level, fade out
 struct Struct_801452DC {
+    Struct_801452DC() {}
+    Struct_801452DC(const Struct_801452DC& o) : unk0(o.unk0), unk4(o.unk4), unk8(o.unk8), unkC(o.unkC) {}
     void fn_801452DC(float in, float attack, float sustain, float out);
 
     float unk0;

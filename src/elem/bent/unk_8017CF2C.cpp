@@ -78,13 +78,21 @@ static inline int fn_8017D084_inline5(const float& v)
 
 void Class_8017D084::fn_8017D084()
 {
-    // NON-MATCHING: same instructions, but the last 17 (the ORs that join the terms) are scheduled
-    // in another order
     const Vec& c = unk0.fn_80180A04();
     int x = fn_8017D084_inline5(c.unk0);
     int y = fn_8017D084_inline5(c.unk4);
     int z = fn_8017D084_inline5(c.unk8);
-    unk18 = ((unsigned long long)lbl_80242F50[x & 0xFF] << 2 | (unsigned long long)lbl_80242F50[(x >> 8) & 0xFF] << 26 | (unsigned long long)lbl_80242F50[(x >> 16) & 0xFF] << 50) | ((unsigned long long)lbl_80242F50[y & 0xFF] << 1 | (unsigned long long)lbl_80242F50[(y >> 8) & 0xFF] << 25 | (unsigned long long)lbl_80242F50[(y >> 16) & 0xFF] << 49) | ((unsigned long long)lbl_80242F50[z & 0xFF] | (unsigned long long)lbl_80242F50[(z >> 8) & 0xFF] << 24 | (unsigned long long)lbl_80242F50[(z >> 16) & 0xFF] << 48) | 0x8000000000000000LL;
+    // the bits of each axis, spread out to every third bit
+    unsigned long long mx = (unsigned long long)lbl_80242F50[x & 0xFF] << 2 |
+                            (unsigned long long)lbl_80242F50[(x >> 8) & 0xFF] << 26 |
+                            (unsigned long long)lbl_80242F50[(x >> 16) & 0xFF] << 50;
+    unsigned long long my = (unsigned long long)lbl_80242F50[y & 0xFF] << 1 |
+                            (unsigned long long)lbl_80242F50[(y >> 8) & 0xFF] << 25 |
+                            (unsigned long long)lbl_80242F50[(y >> 16) & 0xFF] << 49;
+    unsigned long long mz = (unsigned long long)lbl_80242F50[z & 0xFF] |
+                            (unsigned long long)lbl_80242F50[(z >> 8) & 0xFF] << 24 |
+                            (unsigned long long)lbl_80242F50[(z >> 16) & 0xFF] << 48;
+    unk18 = mx | my | mz | 0x8000000000000000LL;
 }
 
 // The distance between two keys: the higher the first differing bit, the farther

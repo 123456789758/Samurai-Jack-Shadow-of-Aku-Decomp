@@ -203,7 +203,7 @@ int Class_80129BB0::fn_80110F74(Struct_80110F74* ctx)
         p.unk8 = *(const int*)(t + 0x20);
         p.unkC = fn_80129BB0_rel(t + 0x24);
         p.unk10 = fn_800FF15C(fn_80129BB0_rel(t + 0x2C));
-        p.unk14 = fn_80129BB0_rel1(t + 0x28);
+        p.unk14 = (const Struct_8016CF20*)fn_80129BB0_rel1(t + 0x28);
         p.unk18 = g->fn_80110CDC() != 0;
         p.unk1C = *(Class_80194548**)(g->unk40 + 4);
         Class_80126214* plat = Class_80126214::fn_8012742C(&p);
@@ -358,22 +358,22 @@ const void* Class_80129BB0::fn_80129798(int i)
 {
     // NON-MATCHING: first draft
     const char* t = (const char*)unk14;
-    if (!*(const int*)(t + 0x20)) {
-        return 0;
+    if (*(const int*)(t + 0x20)) {
+        const char* part = fn_80129BB0_inline6(t, 0);
+        if (!*(const int*)(part + 0x3C)) {
+            return 0;
+        }
+        char* s = fn_80129BB0_inline8(this, fn_80129BB0_inline7(part, 0));
+        if (i < 0 || i >= *(int*)(s + 0x54)) {
+            return 0;
+        }
+        int* f = fn_80129BB0_inline11(s, i);
+        if (f[0]) {
+            return fn_800625BC(fn_80129BB0_rel(&f[1]), 0);
+        }
+        return fn_80129BB0_rel1(&f[1]);
     }
-    const char* part = fn_80129BB0_inline6(t, 0);
-    if (!*(const int*)(part + 0x3C)) {
-        return 0;
-    }
-    char* s = fn_80129BB0_inline8(this, fn_80129BB0_inline7(part, 0));
-    if (i < 0 || i >= *(int*)(s + 0x54)) {
-        return 0;
-    }
-    int* f = fn_80129BB0_inline11(s, i);
-    if (f[0]) {
-        return fn_800625BC(fn_80129BB0_rel(&f[1]), 0);
-    }
-    return fn_80129BB0_rel1(&f[1]);
+    return 0;
 }
 
 void Class_80129BB0::fn_v01(const Struct_8012988C* e)

@@ -27,9 +27,29 @@
 ** model but changing `fputs' to put the strings at a proper place
 ** (a console window or a log file, for instance).
 */
+/* Samurai Jack: the strings go to elem/bent/unk_8018A2F4.cpp's empty function (a C++ function
+   without parameters, called here with the string), not to stdout */
+void fn_8018A2F4__Fv (const char *s);
+
 static int luaB_print (lua_State *L) {
-    // NON-MATCHING
-    return 0;
+  int n = lua_gettop(L);  /* number of arguments */
+  int i;
+  lua_getglobal(L, "tostring");
+  for (i=1; i<=n; i++) {
+    const char *s;
+    lua_pushvalue(L, -1);  /* function to be called */
+    lua_pushvalue(L, i);   /* value to print */
+    lua_call(L, 1, 1);
+    s = lua_tostring(L, -1);  /* get result */
+    if (s == NULL)
+      return luaL_error(L, "`tostring' must return a string to `print'");
+    if (i>1) fn_8018A2F4__Fv("	");
+    fn_8018A2F4__Fv(s);
+    lua_pop(L, 1);  /* pop result */
+  }
+  fn_8018A2F4__Fv("
+");
+  return 0;
 }
 
 

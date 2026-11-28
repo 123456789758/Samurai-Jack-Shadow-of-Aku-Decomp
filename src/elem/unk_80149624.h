@@ -8,6 +8,7 @@
 // A surface's material (in a hit)
 struct Struct_80149624_Mat {
     Struct_80149624_Mat() : unk0(0x8000), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
+    Struct_80149624_Mat(int flags) : unk0(flags), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
 
     int unk0;  // flags (1: slippery)
     Vec unk4;
@@ -17,6 +18,8 @@ struct Struct_80149624_Mat {
 // A hit of a sweep (elem/unk_8014928C.cpp)
 struct Struct_80149624_Hit {
     Struct_80149624_Hit() : unk3C(0), unk40(0.0f, 0.0f, 0.0f) {}
+    // the surface is too steep to stand on (its value is materialized at every use)
+    int fn_80149624_inline() const { return unkC.unk8 <= 0.6f; }
 
     Vec unk0;  // point
     Vec unkC;  // normal

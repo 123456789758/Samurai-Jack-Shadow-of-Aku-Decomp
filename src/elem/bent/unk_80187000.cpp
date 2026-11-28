@@ -89,17 +89,17 @@ static inline float fn_80187000_inline2(float x, float lo, float hi)
     return x > lo ? (x < hi ? x : hi) : lo;
 }
 
-// Runs code: a constant count, the constants (from offset 4) and then the instructions
+// Runs code: a constant count, the constants (from offset 4) and then the instructions (numVars
+// is unused; elem/unk_80158FAC.cpp passes it)
 void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, float* outputs, int numOutputs,
-                 float* vars)
+                 float* vars, int numVars)
 {
-    // NON-MATCHING: FUNC_MAX/FUNC_MIN keep the second operand in the result register (the
-    // original keeps the first, so its comparisons share FUNC_MAX's store instead of OP_NE's);
-    // every other form tried gives fsel. The constants hoisted into f28-f31 are loaded in a
-    // different order.
+    // NON-MATCHING: FUNC_MAX/FUNC_MIN keep the second operand in the result register and skip
+    // "b = a" (the original keeps the first and skips "x = b"; a jump around a reversible test
+    // becomes fsel). The constants hoisted into f28-f31 are loaded in a different order.
     const float* consts = (const float*)(4 + code);
     const unsigned char* pc = code + code[0] * 4 + 4;
-    float stack[40];
+    float stack[32];
     float* sp = stack;
     float d2r = 0.017453292f;
     float zero = 0.0f;
@@ -177,11 +177,7 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp[-1] = sp[-1] - one;
             break;
         case OP_LT:
-            if (sp[-2] >= sp[-1]) {
-                sp[-2] = 0.0f;
-            } else {
-                sp[-2] = 1.0f;
-            }
+            sp[-2] = sp[-2] < sp[-1] ? 1.0f : 0.0f;
             sp--;
             break;
         case OP_LTE:
@@ -237,17 +233,24 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp[-2] = log10f(sp[-1]);
             break;
         case FUNC_MAX:
-            if (sp[-2] >= sp[-1]) {
-                sp[-2] = sp[-2];
-            } else {
-                sp[-2] = sp[-1];
+        {
+            float a = sp[-2];
+            float b = sp[-1];
+            if (b <= a) {
+                b = a;
             }
+            sp[-2] = b;
             sp--;
+        }
             break;
         case FUNC_MIN:
         {
-            float min = sp[-2] <= sp[-1] ? sp[-2] : sp[-1];
-            *--sp = min;
+            float a = sp[-2];
+            float b = sp[-1];
+            if (a <= b) {
+                b = a;
+            }
+            *--sp = b;
         }
             break;
         case FUNC_POW:

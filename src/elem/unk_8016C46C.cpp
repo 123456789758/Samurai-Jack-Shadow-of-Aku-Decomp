@@ -386,16 +386,28 @@ asm("	.globl fn_8016C76C\n"
 // a self-relative pointer, 1 for none
 static inline const char* fn_8016C984_inline(const int* p)
 {
-    if (*p == 1) {
-        return 0;
+    if (*p != 1) {
+        return (const char*)p + *p;
     }
-    return (const char*)p + *p;
+    return 0;
 }
 
-// A skeleton's joints, 0x28 bytes each
+// A self-relative array: its number of elements and where they are (a skeleton's joints, 0x28
+// bytes each; a mesh's parts)
 struct Struct_8016C984 {
-    int unk0;  // number of joints
-    int unk4;  // the joints (self-relative)
+    const char* fn_8016C984_inline2() const { return (const char*)&unk4 + unk4; }  // the elements
+    const char* fn_8016C984_inline3() const { return fn_8016C984_inline(&unk4); }  // or null for none
+
+    int unk0;  // number
+    int unk4;  // the elements (self-relative)
+};
+
+// A joint
+struct Struct_8016C984_Joint {
+    char unk0[0xC];
+    Struct_8016C984 unkC;
+    Struct_8016C984 unk14;
+    char unk1C[0xC];
 };
 
 int fn_8016C984(const Struct_8016C984* s)
@@ -403,11 +415,10 @@ int fn_8016C984(const Struct_8016C984* s)
     // NON-MATCHING: first draft
     int n = s->unk0;
     for (int i = 0; i < n; i++) {
-        const char* j = (const char*)&s->unk4 + s->unk4 + i * 0x28;
-        if (!fn_8016CE8C((unsigned long)(j + 0x10 + *(const int*)(j + 0x10)), 4)) {
+        if (!fn_8016CE8C((unsigned long)((const Struct_8016C984_Joint*)s->fn_8016C984_inline2())[i].unkC.fn_8016C984_inline2(), 4)) {
             return 0;
         }
-        if (!fn_8016CE8C((unsigned long)fn_8016C984_inline((const int*)(j + 0x14)), 0x10)) {
+        if (!fn_8016CE8C((unsigned long)((const Struct_8016C984_Joint*)s->fn_8016C984_inline2())[i].unk14.fn_8016C984_inline3(), 0x10)) {
             return 0;
         }
     }
@@ -433,8 +444,7 @@ struct Struct_8016CA48_Curve {
 // An animation
 struct Struct_8016CA48_Anim {
     char unk0[0x8];
-    int unk8;  // number of curves
-    int unkC;  // the curves (self-relative)
+    Struct_8016C984 unk8;  // the curves (self-relative offsets)
 };
 
 // A joint's rest values
@@ -447,29 +457,28 @@ void fn_8016CA48(float t, const Struct_8016CA48* rest, const Struct_8016CA48_Ani
                  unsigned int hi)
 {
     // NON-MATCHING: first draft
-    if (!rest) {
-        const signed char* p = lbl_802B14C4 + lo;
-        for (int n = hi - lo; n > 0; n--) {
-            *out++ = *p++;
-        }
-        return;
-    }
-    float v[12];
-    std::copy(rest->unk4 + lo, rest->unk4 + hi, v + lo);
-    int n = a->unk8;
-    const char* name = (const char*)rest + rest->unk0;
-    for (int i = 0; i < n; i++) {
-        const int* tab = (const int*)((const char*)&a->unkC + a->unkC);
-        const Struct_8016CA48_Curve* c = (const Struct_8016CA48_Curve*)fn_8016C984_inline(&tab[i]);
-        if (!strcmp((const char*)c + c->unk0, name)) {
-            unsigned int first = c->unk6 >> 12;
-            if (((c->unk6 >> 8) & 0xF) + (first + ((c->unk6 >> 4) & 0xF)) > lo && first < hi) {
-                unsigned short hint = 0;
-                fn_80171F9C(t * 60.0f, lbl_8023E9E4[first], (const Struct_80171F9C*)c, &hint, &v[first]);
+    if (rest) {
+        float v[12];
+        std::copy(rest->unk4 + lo, rest->unk4 + hi, v + lo);
+        int n = a->unk8.unk0;
+        const char* name = (const char*)rest + rest->unk0;
+        for (int i = 0; i < n; i++) {
+            const Struct_8016CA48_Curve* c = (const Struct_8016CA48_Curve*)fn_8016C984_inline(&((const int*)a->unk8.fn_8016C984_inline2())[i]);
+            if (!strcmp((const char*)c + c->unk0, name)) {
+                unsigned int first = c->unk6 >> 12;
+                if (((c->unk6 >> 8) & 0xF) + (first + ((c->unk6 >> 4) & 0xF)) > lo && first < hi) {
+                    unsigned short hint = 0;
+                    fn_80171F9C(t * 60.0f, lbl_8023E9E4[first], (const Struct_80171F9C*)c, &hint, &v[first]);
+                }
             }
         }
+        std::copy(v + lo, v + hi, out);
+    } else {
+        const signed char* p = lbl_802B14C4 + lo;
+        for (unsigned int n = hi - lo; n > 0; n--) {
+            *out++ = *p++;
+        }
     }
-    std::copy(v + lo, v + hi, out);
 }
 
 struct Struct_8016CC7C_Joint {
@@ -504,8 +513,7 @@ void fn_8016CC7C(const Struct_8016CC7C_Joint* j, const Struct_8016CC7C* k, const
 const int* fn_8016CD50(const Struct_8016C984* s, const char* name)
 {
     // NON-MATCHING: first draft
-    const int* p = (const int*)((const char*)&s->unk4 + s->unk4);
-    for (; p != (const int*)(p + s->unk0 * 0x28); p += 0x28) {
+    for (const int* p = (const int*)s->fn_8016C984_inline2(); p != (const int*)s->fn_8016C984_inline2() + s->unk0 * 0x28; p += 0x28) {
         if (!strcmp((const char*)p + *p, name)) {
             return p;
         }
@@ -518,9 +526,7 @@ const int* fn_8016CDE4(const char* mesh, const char* name)
 {
     // NON-MATCHING: first draft
     const Struct_8016C984* s = (const Struct_8016C984*)(mesh + 0x10);
-    const int* p = (const int*)((const char*)&s->unk4 + s->unk4);
-    const int* e = p + s->unk0 * 0xD;
-    for (; p != e; p += 0xD) {
+    for (const int* p = (const int*)s->fn_8016C984_inline2(); p != (const int*)s->fn_8016C984_inline2() + s->unk0 * 0xD; p += 0xD) {
         if (!strcmp((const char*)p + *p, name)) {
             return p;
         }

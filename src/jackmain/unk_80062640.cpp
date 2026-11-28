@@ -14,6 +14,7 @@
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/unk_8008D2AC.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 
@@ -175,13 +176,6 @@ public:
     virtual void fn_80063594() { fn_8010A5D0(); }
 };
 
-static inline void fn_80062640_inline(char* buf, const char* s, unsigned long n)
-{
-    if (s != 0) {
-        fn_80191B14(buf, s, n);
-    }
-}
-
 static void fn_80064A30(Class_8010DED8* item, int data);
 static void fn_800642B0(Class_8010DED8* item, int data);
 static void fn_80064360(Class_8010DED8* item, int data);
@@ -292,11 +286,10 @@ public:
     virtual ~Class_80063730();
     virtual void fn_v08()
     {
-        char buf[32];
         Class_8010DED8* it = new Class_8010DED8;
-        fn_80191BC0(buf, "God Mode : ", 0x20);
-        fn_80062640_inline(buf, lbl_803BE56C ? "on" : "off", 0x20);
-        it->fn_8010AA38(buf);
+        Class_8008D2AC<0x20> buf("God Mode : ");
+        buf += lbl_803BE56C ? "on" : "off";
+        it->fn_8010AA38(buf.unk0);
         it->unk90 = 0;
         it->unk8C = (Func_8010DED8)fn_80064C2C;
         fn_8010A660(it);
@@ -312,24 +305,24 @@ public:
         fn_8010A660(it);
         it = new Class_8010DED8;
         it->fn_8010AA38("Infinite Shurikens");
-        fn_80191BC0(buf, "Infinite Shurikens : ", 0x20);
-        fn_80062640_inline(buf, lbl_803BE570 ? "on" : "off", 0x20);
-        it->fn_8010AA38(buf);
+        buf = "Infinite Shurikens : ";
+        buf += lbl_803BE570 ? "on" : "off";
+        it->fn_8010AA38(buf.unk0);
         it->unk8C = (Func_8010DED8)fn_80064D78;
         it->unk90 = 0;
         fn_8010A660(it);
         it = new Class_8010DED8;
         it->fn_8010AA38("Infinite Arrows");
-        fn_80191BC0(buf, "Infinite Arrows : ", 0x20);
-        fn_80062640_inline(buf, lbl_803BE574 ? "on" : "off", 0x20);
-        it->fn_8010AA38(buf);
+        buf = "Infinite Arrows : ";
+        buf += lbl_803BE574 ? "on" : "off";
+        it->fn_8010AA38(buf.unk0);
         it->unk8C = (Func_8010DED8)fn_80064E5C;
         it->unk90 = 0;
         fn_8010A660(it);
         it = new Class_8010DED8;
-        fn_80191BC0(buf, "Unattended Lotus : ", 0x20);
-        fn_80062640_inline(buf, lbl_803BE578 ? "on" : "off", 0x20);
-        it->fn_8010AA38(buf);
+        buf = "Unattended Lotus : ";
+        buf += lbl_803BE578 ? "on" : "off";
+        it->fn_8010AA38(buf.unk0);
         it->unk90 = 0;
         it->unk8C = (Func_8010DED8)fn_80064F40;
         fn_8010A660(it);
@@ -768,7 +761,9 @@ bool Class_80064364::fn_80064460()
 
 int Class_80064364::fn_80064474()
 {
-    if (unk10 < 3 && 0 < unk10) {
+    switch (unk10) {
+    case 1:
+    case 2:
         return 1;
     }
     return 0;
@@ -793,10 +788,9 @@ static void fn_80064C2C(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
     lbl_803BE56C ^= 1;
-    char buf[32];
-    fn_80191BC0(buf, "God Mode : ", 0x20);
-    fn_80062640_inline(buf, lbl_803BE56C ? "on" : "off", 0x20);
-    item->fn_8010AA38(buf);
+    Class_8008D2AC<0x20> buf("God Mode : ");
+    buf += lbl_803BE56C ? "on" : "off";
+    item->fn_8010AA38(buf.unk0);
 }
 
 static void fn_80064CCC(Class_8010DED8* item, int data)
@@ -811,6 +805,8 @@ static void fn_80064CF4(Class_8010DED8* item, int data)
 
 // A debug message to the player: an item's name, and the flag it toggles
 struct Struct_80064D1C_Msg {
+    Struct_80064D1C_Msg(int type, Class_8010DED8* item, int* v) : unk0(type), unk4(0), unk8(item), unkC(v) {}
+
     int unk0;
     int unk4;
     Class_8010DED8* unk8;
@@ -819,61 +815,37 @@ struct Struct_80064D1C_Msg {
 
 static void fn_80064D1C(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
-    Struct_80064D1C_Msg m;
-    m.unkC = 0;
-    m.unk4 = 0;
-    m.unk8 = item;
-    m.unk0 = 0x10;
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
+    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, 0));
 }
 
 static void fn_80064D78(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
     lbl_803BE570 ^= 1;
-    Struct_80064D1C_Msg m;
-    m.unk0 = 0x10;
-    m.unk4 = 0;
-    m.unkC = &lbl_803BE570;
-    m.unk8 = item;
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
-    char buf[32];
-    fn_80191BC0(buf, "Infinite Shurikens : ", 0x20);
-    fn_80062640_inline(buf, lbl_803BE570 ? "on" : "off", 0x20);
-    item->fn_8010AA38(buf);
+    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE570));
+    Class_8008D2AC<0x20> buf("Infinite Shurikens : ");
+    buf += lbl_803BE570 ? "on" : "off";
+    item->fn_8010AA38(buf.unk0);
 }
 
 static void fn_80064E5C(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
     lbl_803BE574 ^= 1;
-    Struct_80064D1C_Msg m;
-    m.unk0 = 0x10;
-    m.unk4 = 0;
-    m.unkC = &lbl_803BE574;
-    m.unk8 = item;
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
-    char buf[32];
-    fn_80191BC0(buf, "Infinite Arrows : ", 0x20);
-    fn_80062640_inline(buf, lbl_803BE574 ? "on" : "off", 0x20);
-    item->fn_8010AA38(buf);
+    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE574));
+    Class_8008D2AC<0x20> buf("Infinite Arrows : ");
+    buf += lbl_803BE574 ? "on" : "off";
+    item->fn_8010AA38(buf.unk0);
 }
 
 static void fn_80064F40(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
-    lbl_803BE578 = lbl_803BE56C = lbl_803BE578 ^ 1;
-    Struct_80064D1C_Msg m;
-    m.unk0 = 0x10;
-    m.unk4 = 0;
-    m.unkC = &lbl_803BE578;
-    m.unk8 = item;
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
-    char buf[32];
-    fn_80191BC0(buf, "Unattended Lotus : ", 0x20);
-    fn_80062640_inline(buf, lbl_803BE578 ? "on" : "off", 0x20);
-    item->fn_8010AA38(buf);
+    lbl_803BE56C = lbl_803BE578 = lbl_803BE578 ^ 1;
+    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE578));
+    Class_8008D2AC<0x20> buf("Unattended Lotus : ");
+    buf += lbl_803BE578 ? "on" : "off";
+    item->fn_8010AA38(buf.unk0);
 }
 
 static void fn_80065028(Class_8010DED8* item, int data)
@@ -883,16 +855,9 @@ static void fn_80065028(Class_8010DED8* item, int data)
 
 // A level to load and where to start
 struct Struct_80065054_Load {
-    Struct_80065054_Load()
-    {
-        unk0[0] = 0;
-        unk104[0] = 0;
-        unk208[0] = 0;
-    }
-
-    char unk0[0x104];
-    char unk104[0x104];  // the level
-    char unk208[0x104];  // its start node
+    Class_8008D2AC<0x104> unk0;
+    Class_8008D2AC<0x104> unk104;  // the level
+    Class_8008D2AC<0x104> unk208;  // its start node
 };
 
 // Completes the game and rolls the credits
@@ -901,9 +866,9 @@ static void fn_80065054(Class_8010DED8* item, int data)
     // NON-MATCHING: first draft
     g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
     static Struct_80065054_Load load;
-    load.unk0[0] = 0;
-    fn_80191BC0(load.unk104, "roll_credits", 0x104);
-    fn_80191BC0(load.unk208, "startspot", 0x104);
+    load.unk0.unk0[0] = 0;
+    load.unk104 = "roll_credits";
+    load.unk208 = "startspot";
     lbl_803C020C->unkDC->unk10 = (int)&load;
     Class_8010AC9C* root = item->fn_8010E4E0();
     root->unk170->fn_8010C294(root);
@@ -914,13 +879,9 @@ static void fn_80065154(Class_8010DED8* item, int data)
 {
     // NON-MATCHING: first draft
     static Struct_80065054_Load load;
-    load.unk0[0] = 0;
-    if (lbl_803C020C->unkC) {
-        fn_80191BC0(load.unk104, lbl_803C020C->unkC, 0x104);
-    } else {
-        load.unk104[0] = 0;
-    }
-    fn_80191BC0(load.unk208, "startspot", 0x104);
+    load.unk0.unk0[0] = 0;
+    load.unk104 = lbl_803C020C->unkC;
+    load.unk208 = "startspot";
     lbl_803C020C->unkDC->unk10 = (int)&load;
     Class_8010AC9C* root = item->fn_8010E4E0();
     root->unk170->fn_8010C294(root);

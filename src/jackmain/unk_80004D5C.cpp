@@ -96,8 +96,8 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
     // NON-MATCHING: first draft
     Class_800683D4* c = unk28;
     float r = c->fn_8014A3BC();
-    Struct_80099B2C m;
     float h = r * c->unk134->unkF8;
+    Struct_80099B2C m;
     m.unk4 = r;
     m.unk8 = h;
     m.unk0 = unk28;
@@ -168,7 +168,7 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
 {
     // NON-MATCHING: first draft
     Struct_800683D4_Params* p = unk28->unk134;
-    unsigned int lo;
+    int lo;
     int hi;
     switch (anim) {
     case 1:
@@ -230,10 +230,6 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         return fn_801941FC(lo, n);
     }
     return anim;
-}
-
-Struct_80099B2C::Struct_80099B2C()
-{
 }
 
 void Class_80004D5C::fn_8000610C(int a)

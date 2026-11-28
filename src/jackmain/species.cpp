@@ -45,6 +45,10 @@ extern const Struct_80229B04 lbl_80229B04[0xEF];  // jackmain/unk_80065CA8.cpp
 
 typedef std::hash_multimap<int, const Struct_801500D4_Data*> Map_800D2498;
 
+// A species' animation sounds (no user constructor: the synthesized one is out of line)
+class Class_800D3E00 : public Map_800D2498 {
+};
+
 void fn_8013CFF4(Set_8035C6C0& out);  // the files loaded (elem/mud/resourcemanager.cpp)
 void fn_80084DF4();  // waits for the files to load (jackmain/game.cpp)
 Struct_800683D4_Params* fn_8006C2DC(const char* name);  // a species, loaded (jackmain/unk_8006C170.cpp)
@@ -362,6 +366,7 @@ void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // find
         return;
     }
     char buf[0x104];
+    char* b = buf;
     buf[0] = 0;
     for (int i = 0; i <= 19; i++) {
         if (i == 0) {
@@ -369,7 +374,7 @@ void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // find
         } else {
             fn_8004E8B8(buf, "%s/%s_%c", p->unkA0, name, i + 0x60);
         }
-        const Struct_801500D4_Data* s = (const Struct_801500D4_Data*)fn_8006CAE0(buf, 0);
+        const Struct_801500D4_Data* s = (const Struct_801500D4_Data*)fn_8006CAE0(b, 0);
         if (s) {
             p->unk618->insert(std::make_pair(anim, s));
         }
@@ -467,7 +472,7 @@ Struct_800683D4_Params::Struct_800683D4_Params(const char* name)
     unk21C = 0;
     unk614 = 0;
     unk1B4 = 0;
-    unk618 = new Map_800D2498;
+    unk618 = new Class_800D3E00;
     int i;
     for (i = 3; i >= 0; i--) {
         unk240[i] = 0.0f;

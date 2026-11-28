@@ -126,19 +126,19 @@ public:
     Struct_80141108* unk20;
 };
 
-struct Struct_8015EF9C;  // a light (elem/unk_8015E9F8.cpp)
+class Class_8015EC1C;  // a light (elem/unk_8015EC1C.cpp)
 
 // A light ("light")
 class Class_8011C5E8 : public Class_8009FC00 {
 public:
-    Struct_8015EF9C* fn_8011B67C() { return unk24; }
+    Class_8015EC1C* fn_8011B67C() { return unk24; }
     virtual int fn_801109F4() { return (int)this; }
     Class_8011C5E8();
     virtual ~Class_8011C5E8();
     virtual int fn_80110F74(Struct_80110F74* ctx);
     virtual void fn_v06(unsigned long flags);
 
-    Struct_8015EF9C* unk24;
+    Class_8015EC1C* unk24;
 };
 
 #include "game/unk_800F0344.h"  // the audio shader's volume controls

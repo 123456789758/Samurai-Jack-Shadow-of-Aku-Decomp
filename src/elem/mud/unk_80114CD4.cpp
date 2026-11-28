@@ -29,10 +29,11 @@ public:
     const char* fn_80171CFC() const;  // its name
 };
 const char* fn_801876A4(int op);      // an opcode's name
-Class_801320B0* fn_8011CA70(Class_80110DEC* n);  // a pSystem node's particle system
-const char* fn_8011DB90(Class_80110DEC* n);  // a levelSwitch node's cut scene
-const char* fn_8011DBB4(Class_80110DEC* n);  // its level
-const char* fn_8011DBD8(Class_80110DEC* n);  // its location
+// A pSystem node (elem/mud/unk_80116DBC.cpp)
+class Class_8011C9D8 {
+public:
+    Class_801320B0* fn_8011CA70();  // its particle system
+};
 
 // The inspector's page of a node (elem/mud/nodemenu.cpp)
 class Class_80111DB8 : public Class_8010DED8 {
@@ -75,14 +76,9 @@ struct Struct_80114CD4_Link {
 template <class T>
 class Class_80114CD4_Vec : public Class_80191A44_Vec<T> {
 public:
-    Class_80114CD4_Vec() : Class_80191A44_Vec<T>(0) {}
-    ~Class_80114CD4_Vec()
-    {
-        for (T* p = this->fn_80191A44_inline2() + this->unkC; p != this->fn_80191A44_inline2();) {
-            --p;
-            p->~T();
-        }
-    }
+    Class_80114CD4_Vec() : Class_80191A44_Vec<T>(0), unk10(0) {}
+    void fn_80114CD4_inline8(int len) { unk10 = unk10 < len ? len : unk10; }  // widens to a name
+    int unk10;  // the longest name
 };
 
 static inline const char* fn_80114CD4_rel(const void* p)
@@ -92,10 +88,7 @@ static inline const char* fn_80114CD4_rel(const void* p)
 
 static inline const char* fn_80114CD4_rel1(const void* p)
 {
-    if (*(const int*)p == 1) {
-        return 0;
-    }
-    return (const char*)p + *(const int*)p;
+    return *(const int*)p == 1 ? 0 : (const char*)p + *(const int*)p;
 }
 
 // Sets an item's colors
@@ -106,10 +99,10 @@ static inline void fn_80114CD4_inline7(Class_8010DED8* it, int c)
 }
 
 // A new submenu of a page
-static inline Class_8010DED8* fn_80114CD4_inline()
+static inline Class_8010DED8* fn_80114CD4_inline(int c)
 {
     Class_8010DED8* m = new Class_8010DED8;
-    fn_80114CD4_inline7(m, 1);
+    fn_80114CD4_inline7(m, c);
     return m;
 }
 
@@ -122,16 +115,16 @@ static inline void fn_80114CD4_inline2(Class_8010DED8* it, Class_80110DEC* n)
 
 // A submenu that lists nodes
 static inline void fn_80114CD4_inline3(Class_80111DB8* page, const char* title,
-                                       Class_80114CD4_Vec<Class_80110DEC*>& v, int w)
+                                       Class_80114CD4_Vec<Class_80110DEC*>& v)
 {
-    Class_8010DED8* m = fn_80114CD4_inline();
+    Class_8010DED8* m = fn_80114CD4_inline(1);
     if (!v.fn_80191A44_inline()) {
         m->fn_8010AA38("%s: <none>", title);
     } else {
         m->fn_8010AA38("%s:", title);
         Class_80110DEC** p = v.fn_80191A44_inline2();
         for (; p != v.fn_80191A44_inline2() + v.fn_80191A44_inline(); p++) {
-            Class_8010DED8* it = m->fn_8010A908("%-*s [%s]", w, (*p)->fn_80110E50(),
+            Class_8010DED8* it = m->fn_8010A908("%-*s [%s]", v.unk10, (*p)->fn_80110E50(),
                                                 ((const Class_80170984*)(*p)->unk10)->fn_80171CFC());
             fn_80114CD4_inline2(it, *p);
         }
@@ -155,20 +148,14 @@ static inline void fn_80114CD4_inline6(Class_80111DB8* page, const char* fmt, co
 // How many digits n needs (up to 3)
 static inline int fn_80114CD4_inline4(int n)
 {
-    if (n < 10) {
-        return 1;
-    }
-    if (100 > n) {
-        return 2;
-    }
-    return 3;
+    return n < 10 ? 1 : (n < 100 ? 2 : 3);
 }
 
 void fn_80114CD4(Class_80111DB8* page)
 {
     // NON-MATCHING: first draft
     Class_800FD498* n = (Class_800FD498*)page->unk180;
-    Class_8010DED8* m = fn_80114CD4_inline();
+    Class_8010DED8* m = fn_80114CD4_inline(1);
     Class_800FD1E0* t = n->unk1C;
     if (t) {
         Class_80110DEC* o = (Class_80110DEC*)t->fn_800FD490();
@@ -189,16 +176,13 @@ void fn_80114DF0(Class_80111DB8* page)
     // NON-MATCHING: first draft
     Class_8011BA24* n = (Class_8011BA24*)page->unk180;
     Class_80114CD4_Vec<Class_80110DEC*> v;
-    unsigned int w = 0;
     for (Class_800FD498* c = n->Class_800FD1E0::unk40; c; c = c->unk20) {
         Class_80110DEC* e = c;
         int len = strlen(c->fn_80110E50());
-        if (w < len) {
-            w = len;
-        }
+        v.fn_80114CD4_inline8(len);
         v.fn_80191A44_inline6(e);
     }
-    fn_80114CD4_inline3(page, "Children", v, w);
+    fn_80114CD4_inline3(page, "Children", v);
 }
 
 void fn_80115048(Class_80111DB8* page)
@@ -206,7 +190,7 @@ void fn_80115048(Class_80111DB8* page)
     // NON-MATCHING: first draft
     Class_80110DEC* n = page->unk180;
     const char* t = (const char*)n->unk14;
-    Class_801320B0* ps = fn_8011CA70(n);
+    Class_801320B0* ps = ((Class_8011C9D8*)n)->fn_8011CA70();
     Class_8010DED8* it;
     if (ps) {
         Class_80131D94* r = &ps->unk98;
@@ -217,7 +201,7 @@ void fn_80115048(Class_80111DB8* page)
     }
     fn_80114CD4_inline7(it, 1);
     Class_80110DEC* rn = *(const int*)(t + 0x2C) == -1 ? 0 : n->unk0->fn_80111374(*(const int*)(t + 0x2C));
-    Class_8010DED8* m = fn_80114CD4_inline();
+    Class_8010DED8* m = fn_80114CD4_inline(1);
     if (rn) {
         fn_80114CD4_inline2(m->fn_8010AA38("Particle Renderer: %s [%s]", rn->fn_80110E50(), ((const Class_80170984*)rn->unk10)->fn_80171CFC()),
                             rn);
@@ -226,26 +210,22 @@ void fn_80115048(Class_80111DB8* page)
     }
     page->fn_8010A660(m);
     Class_80114CD4_Vec<Class_80110DEC*> v;
-    int w = 0;
-    const int* ids = (const int*)fn_80114CD4_rel(t + 0x38);
-    for (const int* p = ids; p != ids + *(const int*)(t + 0x34); p++) {
-        Class_80110DEC* c = n->unk0->fn_80111374(*p);
+    for (const int* p = (const int*)fn_80114CD4_rel(t + 0x38); p != (const int*)fn_80114CD4_rel(t + 0x38) + *(const int*)(t + 0x34); p++) {
+        Class_80110DEC* const c = n->unk0->fn_80111374(*p);
         int len = strlen(c->fn_80110E50());
-        if (w < len) {
-            w = len;
-        }
+        v.fn_80114CD4_inline8(len);
         v.fn_80191A44_inline6(c);
     }
-    fn_80114CD4_inline3(page, "Particle Components", v, w);
+    fn_80114CD4_inline3(page, "Particle Components", v);
 }
 
 void fn_80115410(Class_80111DB8* page)
 {
     // NON-MATCHING: first draft (the code matches, but it is emitted with the small functions)
-    Class_80110DEC* n = page->unk180;
-    fn_80114CD4_inline6(page, "Cut Scene: %s", fn_8011DB90(n) ? fn_8011DB90(n) : "<none>");
-    fn_80114CD4_inline6(page, "To Level: %s", fn_8011DBB4(n) ? fn_8011DBB4(n) : "<none>");
-    fn_80114CD4_inline6(page, "To Location: %s", fn_8011DBD8(n) ? fn_8011DBD8(n) : "<none>");
+    Class_80119CA0* n = (Class_80119CA0*)page->unk180;  // a levelSwitch node
+    fn_80114CD4_inline6(page, "Cut Scene: %s", n->fn_8011DB90() ? n->fn_8011DB90() : "<none>");
+    fn_80114CD4_inline6(page, "To Level: %s", n->fn_8011DBB4() ? n->fn_8011DBB4() : "<none>");
+    fn_80114CD4_inline6(page, "To Location: %s", n->fn_8011DBD8() ? n->fn_8011DBD8() : "<none>");
 }
 
 void fn_8011551C(Class_80111DB8* page)
@@ -279,7 +259,7 @@ void fn_8011551C(Class_80111DB8* page)
     fn_80114CD4_inline7(it, 1);
     const float* vars = *(const float**)((char*)n + 0x1C);
     if (dbg) {
-        int w = 0;
+        unsigned int w = 0;
         for (i = 0; i < nv; i++) {
             int len = strlen(fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + i));
             if (w < len) {
@@ -299,18 +279,14 @@ void fn_8011551C(Class_80111DB8* page)
     const unsigned char* code = prog->fn_80187B78();
     int len = *(const int*)(t + 0x1C) - (int)((const char*)code - (const char*)prog);
     std::map<int, int> labels;
-    int pc;
-    for (pc = 0; len > pc;) {
-        unsigned char op = code[pc];
-        int a = pc + 1;
-        pc = a;
-        if (op > 1) {
-            if (op < 8) {
-                pc = a + 1;
-            } else if (op < 11) {
-                int target = a + code[a];
-                pc = a + 1;
-                labels[target] = -1;
+    for (int pc = 0; pc < len;) {
+        int op = code[pc++];
+        if (op >= 2) {
+            if (op <= 7) {
+                pc++;
+            } else if (op <= 10) {
+                labels[pc + (signed char)code[pc]] = -1;
+                pc++;
             }
         }
     }
@@ -321,7 +297,7 @@ void fn_8011551C(Class_80111DB8* page)
 
     it = page->fn_8010A908("Code : %d bytes", len);
     fn_80114CD4_inline7(it, 1);
-    for (pc = 0; pc < len;) {
+    for (int pc = 0; pc < len;) {
         std::map<int, int>::iterator l = labels.find(pc);
         if (l != labels.end()) {
             Class_8010DED8* li = it->fn_8010A908("_label_%d:", l->second);

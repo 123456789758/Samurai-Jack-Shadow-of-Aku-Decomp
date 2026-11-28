@@ -16,7 +16,9 @@ struct Struct_80132914_Zone;
 // (Class_8017DEF8, elem/bent/unk_8017CF2C.h: a node and the node joining it to the tree), whose
 // constructors build each box (a call of fn_80039DD0) and clear the parent and tree pointers.
 // The tree's classes are 8-aligned (a long long key), which would move every field after this
-// base; the original's offsets show a 4-aligned base.
+// base; the original's offsets show a 4-aligned base. Still, every sim object the original
+// allocates has a size that is a multiple of 8 (0x98, 0xC8, 0x140, ...), so some member it has
+// is probably 8-aligned; derived classes that come out 4 bytes short get a trailing char[4].
 struct Struct_80149CAC_Node {
     Struct_80149CAC_Node() : unk20(0), unk24(0) {}
 

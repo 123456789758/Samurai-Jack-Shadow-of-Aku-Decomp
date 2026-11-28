@@ -6,6 +6,7 @@
 #include <new>
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_static48.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -49,14 +50,21 @@ public:
 };
 
 // the program in a node's type. Not a member: the vtable would emit it.
+// The program (a self-relative offset at 0x20 of the node's type)
+struct Struct_80159088_Prog {
+    const Class_80187B50* fn_80159088_inline() const { return (const Class_80187B50*)((const char*)&unk4 + unk4); }
+
+    int unk0;
+    int unk4;
+};
+
 static inline const Class_80187B50* fn_80159088_inline(const Class_80110DEC* n)
 {
-    return (const Class_80187B50*)(n->unk14->unk20 + *(const int*)n->unk14->unk20);
+    return ((const Struct_80159088_Prog*)&n->unk14->unk1C)->fn_80159088_inline();
 }
 
 int Class_80159088::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     int n = fn_80159088_inline(this)->fn_80187B58();
     if (n) {
         unk1C = new float[n];
@@ -72,7 +80,6 @@ int Class_80159088::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_80159088::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     const Class_80187B50* p = fn_80159088_inline(this);
     int nVars = p->fn_80187B58();
     int nIn = p->fn_80187B60();

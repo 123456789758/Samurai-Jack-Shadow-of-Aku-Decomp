@@ -29,6 +29,14 @@ enum Slot { SLOT_A, SLOT_B };
 
 // A file name
 struct Struct_8014CA14_Name {
+    void fn_8014CA14_inline(const char* s)  // (as elem/mud/gamecube/memcard.cpp's)
+    {
+        if (s) {
+            fn_80191BC0(unk0, s, sizeof(unk0));
+        } else {
+            unk0[0] = 0;
+        }
+    }
     Struct_8014CA14_Name() { unk0[0] = 0; }
     Struct_8014CA14_Name(const Struct_8014CA14_Name& o)
     {
@@ -46,15 +54,7 @@ struct Struct_8014D0E8_Tex;
 
 // The pictures of a save
 struct Struct_8014F944 {
-    Struct_8014F944()
-    {
-        unk4 = 0;
-        unk28 = 1;
-        unk0 = 0;
-        for (int i = 7; i >= 0; i--) {
-            unk8[i] = 0;
-        }
-    }
+    Struct_8014F944();  // elem/mud/gamecube/memcard.cpp
 
     const Struct_8014D0E8_Tex* unk0;  // banner
     const Struct_8014D0E8_Tex* unk4;  // icon
@@ -64,15 +64,7 @@ struct Struct_8014F944 {
 
 // What a save is
 struct Struct_8014F978 {
-    Struct_8014F978()
-    {
-        unk20.unk0[0] = 0;
-        unk0.unk0[0] = 0;
-        unk40 = 0;
-        unk44 = 0;
-        unk48 = 0;
-        unk4C = 0;
-    }
+    Struct_8014F978();  // elem/mud/gamecube/memcard.cpp
 
     Struct_8014CA14_Name unk0;   // game name
     Struct_8014CA14_Name unk20;  // comment
@@ -124,16 +116,9 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 
 // A request to go somewhere (the sim's unkDC->unk10, as in jackmain/game.cpp)
 struct Struct_802CF974 {
-    Struct_802CF974()
-    {
-        unk208[0] = 0;
-        unk0[0] = 0;
-        unk104[0] = 0;
-    }
-
-    char unk0[0x104];  // a movie or what to do
-    char unk104[0x104];  // the level
-    char unk208[0x104];  // the start spot
+    Class_8008D2AC<0x104> unk0;  // a movie or what to do
+    Class_8008D2AC<0x104> unk104;  // the level
+    Class_8008D2AC<0x104> unk208;  // the start spot
 };
 
 // A start position (the sim's unkDC->unk8)
@@ -185,23 +170,9 @@ Struct_802D40A4 lbl_80357538;
 int lbl_803BED10 = 0;  // a slot was chosen
 int lbl_803BED14 = 0;  // the card is busy
 
-static inline void fn_800C35D8_inline(char* dst, const char* src, unsigned long n)  // copies a name
-{
-    if (src) {
-        fn_80191BC0(dst, src, n);
-    } else {
-        (*(dst + 0)) = 0;
-    }
-}
-
 Struct_800C6E18::Struct_800C6E18()
 {
     // NON-MATCHING: first draft
-    unk158[0] = 0;
-    unk108[0] = 0;
-    for (unsigned int i = 0; i < 75; i++) {
-        unk1B4[i][0] = 0;
-    }
     unk30 = 50;
     unk38 = 25;
     unk3C = -1;
@@ -238,10 +209,10 @@ int fn_800C35D8(int slot)
     // NON-MATCHING: first draft
     fn_80084BFC();
     static Struct_802CF974 req;
-    req.unk0[0] = 0;
-    req.unk208[0] = 0;
+    req.unk0.unk0[0] = 0;
+    req.unk208.unk0[0] = 0;
     if (slot == -1 || !lbl_802D4118.unk10[slot].unk0) {
-        fn_800C35D8_inline(req.unk104, lbl_803C020C->unkC, 0x104);
+        req.unk104 = lbl_803C020C->unkC;
         lbl_803C020C->unkDC->unk10 = (int)&req;
         lbl_803C020C->fn_80143240("startspot");
         return 1;
@@ -249,20 +220,20 @@ int fn_800C35D8(int slot)
     Struct_800C6E18* s = &lbl_802D4118.unk10[slot];
     lbl_803BED10 = 1;
     g_pMissionTracker->fn_80094D4C(s);
-    for (int i = 0; i < 75 && strlen(lbl_802D4118.unk10[slot].unk1B4[i]); i++) {
-        g_pMissionTracker->fn_800960D0(lbl_802D4118.unk10[slot].unk1B4[i], lbl_802D4118.unk10[slot].unk10542[i],
+    for (int i = 0; i < 75 && strlen(lbl_802D4118.unk10[slot].unk1B4[i].unk0); i++) {
+        g_pMissionTracker->fn_800960D0(lbl_802D4118.unk10[slot].unk1B4[i].unk0, lbl_802D4118.unk10[slot].unk10542[i],
                                        lbl_802D4118.unk10[slot].unk105D8[i]);
     }
     if (lbl_802D4118.unk10[slot].unk1A8) {
-        const char* spot = lbl_802D4118.unk10[slot].unk158;
+        const char* spot = lbl_802D4118.unk10[slot].unk158.unk0;
         lbl_803C020C->fn_80143240(spot);
-        fn_800C35D8_inline(req.unk208, spot, 0x104);
+        req.unk208 = spot;
     } else {
         static Struct_802D3D78 start;
         start = lbl_802D4118.unk10[slot].unk4;
         lbl_803C020C->unkDC->unk8 = (int)&start;
     }
-    fn_800C35D8_inline(req.unk104, lbl_802D4118.unk10[slot].unk108, 0x104);
+    req.unk104 = lbl_802D4118.unk10[slot].unk108.unk0;
     lbl_803C020C->unkDC->unk10 = (int)&req;
     return 1;
 }
@@ -312,9 +283,9 @@ int fn_800C3878(int slot, const char* spot)
     s->unk34 = b;
     lbl_803C020C->fn_80143240(spot);
     static Struct_802CF974 req;
-    req.unk0[0] = 0;
-    fn_800C35D8_inline(req.unk208, spot, 0x104);
-    fn_800C35D8_inline(req.unk104, lbl_803C020C->unkC, 0x104);
+    req.unk0.unk0[0] = 0;
+    req.unk208 = spot;
+    req.unk104 = lbl_803C020C->unkC;
     lbl_803C020C->unkDC->unk10 = (int)&req;
     return 1;
 }
@@ -328,9 +299,9 @@ int fn_800C3A54(int slot, const char* spot, const char* level)
             slot = 0;
         }
         lbl_802D4118.unk10[slot].unk0 = 1;
-        fn_800C35D8_inline(lbl_802D4118.unk10[slot].unk158, spot, 0x50);
+        lbl_802D4118.unk10[slot].unk158 = spot;
         lbl_802D4118.unk10[slot].unk104 = 0x50;
-        fn_800C35D8_inline(lbl_802D4118.unk10[slot].unk108, level, 0x50);
+        lbl_802D4118.unk10[slot].unk108 = level;
         lbl_802D4118.unk10[slot].unk1A8 = 1;
         lbl_802D4118.unk10[slot].unk1066E = g_pMissionTracker->fn_80095E78();
     }
@@ -383,34 +354,42 @@ void fn_800C6BAC(int a, int slot)
     }
 }
 
-int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, const Struct_80133F68* res)
+static inline int fn_800C3BB0_inline(const Struct_800C6E18* s, const char* level)  // a level's index
 {
-    // NON-MATCHING: first draft
     int i;
-    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i]); i++) {
-        if (!strlen(s->unk1B4[i])) {
-            i = -1;
-            break;
+    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].unk0); i++) {
+        if (!strlen(s->unk1B4[i].unk0)) {
+            return -1;
         }
     }
     if (i == 75) {
-        i = -1;
+        return -1;
     }
+    return i;
+}
+
+int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, const Struct_80133F68* res)
+{
+    // NON-MATCHING: first draft
+    int i = fn_800C3BB0_inline(s, level);
     if (i == -1) {
         return 0;
     }
     Struct_8010EB24 state;
     state.unk0 = s->unk1924 + s->unk10384[i];
     state.unk4 = state.unk0 + (s->unk10384[i + 1] - s->unk10384[i]);
-    Class_80107BB0_Vec4 cells;
-    Struct_800FB90C id;
-    id = lbl_803C0364;
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
-    }
-    const int* def = (const int*)((const char*)res + 4);
-    int graphLoaded = graph->init((const Struct_8011127C_Def*)((const char*)def + *def), &state, cells, 0,
+    int graphLoaded;
+    {
+        Class_80107BB0_Vec4 cells;
+        Struct_800FB90C id;
+        id = lbl_803C0364;
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
+        }
+        const int* def = (const int*)((const char*)res + 4);
+        graphLoaded = graph->init((const Struct_8011127C_Def*)((const char*)def + *def), &state, cells, 0,
                                   (Class_80111804*)lbl_803C020C->unkB8);
+    }
 #line 500
     ELEM_ASSERT(graphLoaded);
     return 1;
@@ -423,19 +402,19 @@ int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
     graph->fn_8010F48C(data);
     int i;
     for (i = 0; i < 75; i++) {
-        if (!strcasecmp(level, s->unk1B4[i])) {
+        if (!strcasecmp(level, s->unk1B4[i].unk0)) {
             break;
         }
-        if (!strlen(s->unk1B4[i])) {
-            fn_800C35D8_inline(s->unk1B4[i], level, 0x50);
+        if (!strlen(s->unk1B4[i].unk0)) {
+            s->unk1B4[i] = level;
             break;
         }
     }
     if (i == 75) {
         i = -1;
     }
-    if (!strlen(s->unk1B4[i])) {
-        fn_800C35D8_inline(s->unk1B4[i], level, 0x50);
+    if (!strlen(s->unk1B4[i].unk0)) {
+        s->unk1B4[i] = level;
     }
     if (!s->unk10384[i + 1]) {
         int nextOffset = s->unk10384[i] + data.size();
@@ -471,12 +450,12 @@ int fn_800C3FA0(int a)
     for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
         std::vector<Struct_8014CA14_Name> names;
         fn_8014E2F4(lbl_802D40B4[i], lbl_803C1860, &names);
-        unsigned int r = fn_8014F8D0();
+        int r = fn_8014F8D0();
         fn_800C6ED4();
         switch (r) {
         case 3:
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
-            break;
+            continue;
         case 4:
             return 7;
         case 2:
@@ -485,6 +464,7 @@ int fn_800C3FA0(int a)
             return 11;
         case 12:
             return 15;
+        case 11:
         default:
             for (unsigned int j = 0; j < names.size(); j++) {
                 Struct_802D40D4 f;
@@ -498,41 +478,41 @@ int fn_800C3FA0(int a)
     if (lbl_802D40C4.size()) {
         return 5;
     }
-    if (0 == lbl_802D40D4.size()) {
-        lbl_802D40E4.clear();
-        for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
-            Struct_8014F978 save;
-            save.unk44 = 0x41A10;
-            int fits;
-            fn_8014E1A8(lbl_802D40B4[i], 1, &save, &fits);
-            int r = fn_8014F8D0();
-            if (r == 3) {
-                lbl_802D40C4.push_back(lbl_802D40B4[i]);
-            } else if (r == 11 && fits == 1) {
-                lbl_802D40E4.push_back(lbl_802D40B4[i]);
-            }
-        }
-        if (lbl_802D40E4.size()) {
-            return 1;
-        }
-        if (lbl_802D40C4.size() == 0) {
-            return 3;
-        }
-        return 5;
-    }
-    if (!a) {
-        return 0;
-    }
-    lbl_802D40F4 = lbl_802D40D4[0];
-    fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_802D4118, 0x41A10, 0);
-    if (fn_8014F8D0() == 11) {
-        fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_80357538, 2, 1);
-        if (fn_8014F8D0() == 11) {
+    if (lbl_802D40D4.size()) {
+        if (!a) {
             return 0;
         }
+        lbl_802D40F4 = lbl_802D40D4[0];
+        fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_802D4118, 0x41A10, 0);
+        if (fn_8014F8D0() == 11) {
+            fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_80357538, 2, 1);
+            if (fn_8014F8D0() == 11) {
+                return 0;
+            }
+        }
+        fn_800C6ED4();
+        return 9;
     }
-    fn_800C6ED4();
-    return 9;
+    lbl_802D40E4.clear();
+    for (unsigned int i = 0; lbl_802D40B4.size() > i; i++) {
+        Struct_8014F978 save;
+        save.unk44 = 0x41A10;
+        int fits;
+        fn_8014E1A8(lbl_802D40B4[i], 1, &save, &fits);
+        int r = fn_8014F8D0();
+        if (r == 3) {
+            lbl_802D40C4.push_back(lbl_802D40B4[i]);
+        } else if (r == 11 && fits == 1) {
+            lbl_802D40E4.push_back(lbl_802D40B4[i]);
+        }
+    }
+    if (lbl_802D40E4.size()) {
+        return 1;
+    }
+    if (lbl_802D40C4.size() == 0) {
+        return 3;
+    }
+    return 5;
 }
 
 int fn_800C4E6C(void* buf)
@@ -562,7 +542,7 @@ int fn_800C4E6C(void* buf)
         switch (fn_8014F8D0()) {
         case 3:
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
-            break;
+            continue;
         case 4:
             return 7;
         case 2:
@@ -571,6 +551,7 @@ int fn_800C4E6C(void* buf)
             return 11;
         case 12:
             return 15;
+        case 11:
         default:
             for (unsigned int j = 0; j < names.size(); j++) {
                 Struct_802D40D4 f;
@@ -612,6 +593,8 @@ int fn_800C4E6C(void* buf)
         return 11;
     case 12:
         return 15;
+    case 11:
+        break;
     }
     if (!fits) {
         return 3;
@@ -668,13 +651,13 @@ int fn_800C6D48(Struct_800C6E18* s, const char* level, int add)
 {
     // NON-MATCHING: first draft
     int i;
-    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i]); i++) {
-        if (!strlen(s->unk1B4[i])) {
-            if (!add) {
-                return -1;
+    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].unk0); i++) {
+        if (!strlen(s->unk1B4[i].unk0)) {
+            if (add) {
+                s->unk1B4[i] = level;
+                return i;
             }
-            fn_800C35D8_inline(s->unk1B4[i], level, 0x50);
-            return i;
+            return -1;
         }
     }
     if (i == 75) {
@@ -735,8 +718,8 @@ int fn_800C5AC0(int slot, int* done)
 {
     // NON-MATCHING: first draft
     Struct_8014F978 save;
-    fn_80191BC0(save.unk0.unk0, "Samurai Jack", sizeof(save.unk0.unk0));
-    fn_80191BC0(save.unk20.unk0, "Save Game", sizeof(save.unk20.unk0));
+    save.unk0.fn_8014CA14_inline("Samurai Jack");
+    save.unk20.fn_8014CA14_inline("Save Game");
     save.unk40 = &lbl_802D4118;
     save.unk44 = 0x41A10;
     save.unk48 = &lbl_802D40A4;
@@ -751,7 +734,8 @@ int fn_800C5AC0(int slot, int* done)
         Set_8035C6C0 loaded;
         fn_8013CFF4(loaded);
         Set_8035C6C0 keep;
-        for (Set_8035C6C0::iterator it = loaded.begin(); it != loaded.end(); ++it) {
+        Set_8035C6C0::iterator it;
+        for (it = loaded.begin(); it != loaded.end(); ++it) {
             Class_8013E05C_Name n((*it).unk0);
             if ((strncmp("characters", n.unk0, 10) || !strcmp("characters/jack3.res", n.unk0) ||
                  !strcmp("characters/frontend_jack.res", n.unk0) || !strcmp("characters/menu_chicken.res", n.unk0)) &&

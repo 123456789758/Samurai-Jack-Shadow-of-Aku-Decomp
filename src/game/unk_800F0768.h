@@ -34,7 +34,7 @@ struct Struct_8016CC7C_Joint {
     char unkB;   // it scales with its parent
     char unkC[0x24];
     Struct_8016CC7C unk30;  // its rest pose
-    float unk60[4][3];      // the inverse of its bind pose
+    float unk60[3][4];      // the inverse of its bind pose
     char unk90[0x10];
 };
 
@@ -74,33 +74,25 @@ struct Struct_800F32A0_Lod {
     int unk8;
 };
 
+// A self-relative array: its number of elements and where they are
+struct Struct_8016C984_Array {
+    const char* fn_8016C984_inline() const { return (const char*)&unk4 + unk4; }  // the elements
+
+    int unk0;  // number
+    int unk4;  // the elements (self-relative)
+};
+
 // A skeleton ('body' resource): self-relative offsets
 struct Struct_8016C984 {
-    int unk0;   // number of joints
-    int unk4;   // the joints (from unk4)
-    int unk8;   // number of detail levels
-    int unkC;   // the detail levels (offsets, 1 for none, from unkC)
-    int unk10;  // number of attachment points
-    int unk14;  // the attachment points (from unk14)
+    Struct_8016C984_Array unk0;   // the joints
+    Struct_8016C984_Array unk8;   // the detail levels (offsets, 1 for none)
+    Struct_8016C984_Array unk10;  // the attachment points
     int unk18;  // the root (an attachment point, 1 for none)
 };
 
 // A joint's state in an animation player
 struct Struct_800F5360 {
-    Struct_800F5360()
-    {
-        unk0 = lbl_8038AE7C;
-        unkBB = 1;
-        unkBC = 0;
-        unkB0 = 0;
-        unkB4 = 0;
-        unkB8 = 0;
-        unkB9 = 1;
-        unkBA = 0;
-        for (int i = 0; i < 12; i++) {
-            unk80.unk0[i] = 0.0f;
-        }
-    }
+    Struct_800F5360();  // game/unk_800F0768.cpp
 
     Mat unk0;   // relative to its parent
     Mat unk40;  // in the world (the position at 0x70)
@@ -116,13 +108,7 @@ struct Struct_800F5360 {
 
 // An attachment point's state
 struct Struct_800F4A60 {
-    Struct_800F4A60()
-    {
-        unk0 = 0;
-        for (int i = 0; i < 12; i++) {
-            unk4.unk0[i] = 0.0f;
-        }
-    }
+    Struct_800F4A60();  // game/unk_800F0768.cpp
     void fn_800F08D4(Class_80039DD0& box, Mat& m) const;  // its box and matrix
 
     const Struct_8016CA48* unk0;
@@ -218,7 +204,13 @@ public:
     std::vector<Struct_801049C8_Def*> unk198;  // their descriptions, if set
     int* unk1A8;  // the mirrored joints
     int unk1AC;
-    unsigned long unk1B0;  // flags (sign: mirrored, 0x40000000: faded)
+    union {
+        unsigned long unk1B0;  // flags (sign: mirrored, 0x40000000: faded)
+        struct {
+            unsigned long b31 : 1;  // mirrored
+            unsigned long : 31;
+        } unk1B0_f;
+    };
 };
 
 #endif

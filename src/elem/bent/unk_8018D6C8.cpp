@@ -158,7 +158,7 @@ void Quat::fn_8018D9FC(const Mat& m)
         float s = fn_8018D6C8_inline(scale * (m.unk0[i][i] - m.unk0[j][j] - m.unk0[k][k]) + 1.0f);
         float t = scale * 0.5f / s;
         (*this)[i] = s * 0.5f;
-        (*this)[j] = ((*(m.unk0 + i))[j] + m.unk0[j][i]) * t;
+        (*this)[j] = ((m.unk0[i])[j] + m.unk0[j][i]) * t;
         (*this)[k] = (m.unk0[k][i] + m.unk0[i][k]) * t;
         unkC = (m.unk0[j][k] - m.unk0[k][j]) * t;
     }
@@ -328,7 +328,7 @@ Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
     Quat q = b;
     float c = (p.unkC * q.unkC) + ((p.unk4 * q.unk4) + (p.unk0 * q.unk0) + p.unk8 * q.unk8);
     if (c < 0.0f) {
-        p.fn_8018DD74_inline3(-p.unk0, -p.unk4, -p.unk8, -p.unkC);
+        p = Quat(-p.unk0, -p.unk4, -p.unk8, -p.unkC);
         c = -c;
     }
     if (c > 1.0f) {
@@ -544,85 +544,80 @@ float fn_8018F0B0(const Quat& a, const Quat& b)
 // Inverse of a 4x4 matrix (cofactors)
 void fn_8018F144(const Mat& m, Mat& out)
 {
-    // NON-MATCHING: scheduling of the cofactor sums (Intel's Cramer's-rule inverse)
+    // Cramer's rule (Intel's SSE inverse, read from the matrix itself: m[i][j] is the transposed
+    // source element); the result goes through a local, so out may be m
     const float* mat = &m.unk0[0][0];
-    float* dst = &out.unk0[0][0];
+    float* res = &out.unk0[0][0];
     float tmp[12];
-    float src[16];
-    float det;
-    for (int i = 0; i < 4; i++) {
-        src[i] = mat[i * 4];
-        src[i + 4] = mat[i * 4 + 1];
-        src[i + 8] = mat[i * 4 + 2];
-        src[i + 12] = mat[i * 4 + 3];
-    }
-    tmp[0] = src[15] * src[10];
-    tmp[1] = src[14] * src[11];
-    tmp[2] = src[15] * src[9];
-    tmp[3] = src[11] * src[13];
-    tmp[4] = src[9] * src[14];
-    tmp[5] = src[13] * src[10];
-    tmp[6] = src[8] * src[15];
-    tmp[7] = src[12] * src[11];
-    tmp[8] = src[8] * src[14];
-    tmp[9] = src[10] * src[12];
-    tmp[10] = src[8] * src[13];
-    tmp[11] = src[9] * src[12];
-    dst[0] = tmp[0] * src[5] + tmp[3] * src[6] + tmp[4] * src[7];
-    dst[0] -= tmp[1] * src[5] + tmp[2] * src[6] + tmp[5] * src[7];
-    dst[1] = tmp[1] * src[4] + tmp[6] * src[6] + tmp[9] * src[7];
-    dst[1] -= tmp[0] * src[4] + tmp[7] * src[6] + tmp[8] * src[7];
-    dst[2] = tmp[2] * src[4] + tmp[7] * src[5] + tmp[10] * src[7];
-    dst[2] -= tmp[3] * src[4] + tmp[6] * src[5] + tmp[11] * src[7];
-    dst[3] = tmp[5] * src[4] + tmp[8] * src[5] + tmp[11] * src[6];
-    dst[3] -= tmp[4] * src[4] + tmp[9] * src[5] + tmp[10] * src[6];
-    dst[4] = tmp[1] * src[1] + tmp[2] * src[2] + tmp[5] * src[3];
-    dst[4] -= tmp[0] * src[1] + tmp[3] * src[2] + tmp[4] * src[3];
-    dst[5] = tmp[0] * src[0] + tmp[7] * src[2] + tmp[8] * src[3];
-    dst[5] -= tmp[1] * src[0] + tmp[6] * src[2] + tmp[9] * src[3];
-    dst[6] = tmp[3] * src[0] + tmp[6] * src[1] + tmp[11] * src[3];
-    dst[6] -= tmp[2] * src[0] + tmp[7] * src[1] + tmp[10] * src[3];
-    dst[7] = tmp[4] * src[0] + tmp[9] * src[1] + tmp[10] * src[2];
-    dst[7] -= tmp[5] * src[0] + tmp[8] * src[1] + tmp[11] * src[2];
-    tmp[0] = src[2] * src[7];
-    tmp[1] = src[3] * src[6];
-    tmp[2] = src[1] * src[7];
-    tmp[3] = src[3] * src[5];
-    tmp[4] = src[1] * src[6];
-    tmp[5] = src[2] * src[5];
-    tmp[6] = src[0] * src[7];
-    tmp[7] = src[3] * src[4];
-    tmp[8] = src[0] * src[6];
-    tmp[9] = src[2] * src[4];
-    tmp[10] = src[0] * src[5];
-    tmp[11] = src[1] * src[4];
-    dst[8] = tmp[0] * src[13] + tmp[3] * src[14] + tmp[4] * src[15];
-    dst[8] -= tmp[1] * src[13] + tmp[2] * src[14] + tmp[5] * src[15];
-    dst[9] = tmp[1] * src[12] + tmp[6] * src[14] + tmp[9] * src[15];
-    dst[9] -= tmp[0] * src[12] + tmp[7] * src[14] + tmp[8] * src[15];
-    dst[10] = tmp[2] * src[12] + tmp[7] * src[13] + tmp[10] * src[15];
-    dst[10] -= tmp[3] * src[12] + tmp[6] * src[13] + tmp[11] * src[15];
-    dst[11] = tmp[5] * src[12] + tmp[8] * src[13] + tmp[11] * src[14];
-    dst[11] -= tmp[4] * src[12] + tmp[9] * src[13] + tmp[10] * src[14];
-    dst[12] = tmp[2] * src[10] + tmp[5] * src[11] + tmp[1] * src[9];
-    dst[12] -= tmp[4] * src[11] + tmp[0] * src[9] + tmp[3] * src[10];
-    dst[13] = tmp[8] * src[11] + tmp[0] * src[8] + tmp[7] * src[10];
-    dst[13] -= tmp[6] * src[10] + tmp[9] * src[11] + tmp[1] * src[8];
-    dst[14] = tmp[6] * src[9] + tmp[11] * src[11] + tmp[3] * src[8];
-    dst[14] -= tmp[10] * src[11] + tmp[2] * src[8] + tmp[7] * src[9];
-    dst[15] = tmp[10] * src[10] + tmp[4] * src[8] + tmp[9] * src[9];
-    dst[15] -= tmp[8] * src[9] + tmp[11] * src[10] + tmp[5] * src[8];
-    det = src[0] * dst[0] + src[1] * dst[1] + src[2] * dst[2] + src[3] * dst[3];
+    float dst[16];
+    tmp[0] = mat[10] * mat[15];
+    tmp[1] = mat[14] * mat[11];
+    tmp[2] = mat[6] * mat[15];
+    tmp[3] = mat[14] * mat[7];
+    tmp[4] = mat[6] * mat[11];
+    tmp[5] = mat[7] * mat[10];
+    tmp[6] = mat[2] * mat[15];
+    tmp[7] = mat[14] * mat[3];
+    tmp[8] = mat[2] * mat[11];
+    tmp[9] = mat[10] * mat[3];
+    tmp[10] = mat[2] * mat[7];
+    tmp[11] = mat[6] * mat[3];
+    dst[0] = tmp[0] * mat[5] + tmp[3] * mat[9] + tmp[4] * mat[13];
+    dst[0] -= tmp[1] * mat[5] + tmp[2] * mat[9] + tmp[5] * mat[13];
+    dst[1] = tmp[1] * mat[1] + tmp[6] * mat[9] + tmp[9] * mat[13];
+    dst[1] -= tmp[0] * mat[1] + tmp[7] * mat[9] + tmp[8] * mat[13];
+    dst[2] = tmp[2] * mat[1] + tmp[7] * mat[5] + tmp[10] * mat[13];
+    dst[2] -= tmp[3] * mat[1] + tmp[6] * mat[5] + tmp[11] * mat[13];
+    dst[3] = tmp[5] * mat[1] + tmp[8] * mat[5] + tmp[11] * mat[9];
+    dst[3] -= tmp[4] * mat[1] + tmp[9] * mat[5] + tmp[10] * mat[9];
+    dst[4] = tmp[1] * mat[4] + tmp[2] * mat[8] + tmp[5] * mat[12];
+    dst[4] -= tmp[0] * mat[4] + tmp[3] * mat[8] + tmp[4] * mat[12];
+    dst[5] = tmp[0] * mat[0] + tmp[7] * mat[8] + tmp[8] * mat[12];
+    dst[5] -= tmp[1] * mat[0] + tmp[6] * mat[8] + tmp[9] * mat[12];
+    dst[6] = tmp[3] * mat[0] + tmp[6] * mat[4] + tmp[11] * mat[12];
+    dst[6] -= tmp[2] * mat[0] + tmp[7] * mat[4] + tmp[10] * mat[12];
+    dst[7] = tmp[4] * mat[0] + tmp[9] * mat[4] + tmp[10] * mat[8];
+    dst[7] -= tmp[5] * mat[0] + tmp[8] * mat[4] + tmp[11] * mat[8];
+    tmp[0] = mat[8] * mat[13];
+    tmp[1] = mat[12] * mat[9];
+    tmp[2] = mat[4] * mat[13];
+    tmp[3] = mat[12] * mat[5];
+    tmp[4] = mat[4] * mat[9];
+    tmp[5] = mat[8] * mat[5];
+    tmp[6] = mat[0] * mat[13];
+    tmp[7] = mat[12] * mat[1];
+    tmp[8] = mat[0] * mat[9];
+    tmp[9] = mat[8] * mat[1];
+    tmp[10] = mat[0] * mat[5];
+    tmp[11] = mat[4] * mat[1];
+    dst[8] = tmp[0] * mat[7] + tmp[3] * mat[11] + tmp[4] * mat[15];
+    dst[8] -= tmp[1] * mat[7] + tmp[2] * mat[11] + tmp[5] * mat[15];
+    dst[9] = tmp[1] * mat[3] + tmp[6] * mat[11] + tmp[9] * mat[15];
+    dst[9] -= tmp[0] * mat[3] + tmp[7] * mat[11] + tmp[8] * mat[15];
+    dst[10] = tmp[2] * mat[3] + tmp[7] * mat[7] + tmp[10] * mat[15];
+    dst[10] -= tmp[3] * mat[3] + tmp[6] * mat[7] + tmp[11] * mat[15];
+    dst[11] = tmp[5] * mat[3] + tmp[8] * mat[7] + tmp[11] * mat[11];
+    dst[11] -= tmp[4] * mat[3] + tmp[9] * mat[7] + tmp[10] * mat[11];
+    dst[12] = tmp[2] * mat[10] + tmp[5] * mat[14] + tmp[1] * mat[6];
+    dst[12] -= tmp[4] * mat[14] + tmp[0] * mat[6] + tmp[3] * mat[10];
+    dst[13] = tmp[8] * mat[14] + tmp[0] * mat[2] + tmp[7] * mat[10];
+    dst[13] -= tmp[6] * mat[10] + tmp[9] * mat[14] + tmp[1] * mat[2];
+    dst[14] = tmp[6] * mat[6] + tmp[11] * mat[14] + tmp[3] * mat[2];
+    dst[14] -= tmp[10] * mat[14] + tmp[2] * mat[2] + tmp[7] * mat[6];
+    dst[15] = tmp[10] * mat[10] + tmp[4] * mat[2] + tmp[9] * mat[6];
+    dst[15] -= tmp[8] * mat[6] + tmp[11] * mat[10] + tmp[5] * mat[2];
+    float det = mat[0] * dst[0] + mat[4] * dst[1] + mat[8] * dst[2] + mat[12] * dst[3];
     det = 1.0f / det;
     for (int j = 0; j < 16; j++) {
-        dst[j] *= det;
+        res[j] = dst[j] * det;
     }
 }
 
 // Inverse of an affine matrix
 void fn_8018F5CC(const Mat& m, Mat& out)
 {
-    // NON-MATCHING: the translation row is written differently
+    // NON-MATCHING: register allocation (the same instructions; the original also computes m20 * m31
+    // before m10 * m31)
     float m00 = m.unk0[0][0];
     float m01 = m.unk0[0][1];
     float m02 = m.unk0[0][2];
@@ -635,10 +630,10 @@ void fn_8018F5CC(const Mat& m, Mat& out)
     float m30 = m.unk0[3][0];
     float m31 = m.unk0[3][1];
     float m32 = m.unk0[3][2];
-    float c00 = m22 * m11 - m12 * m21;
+    float c00 = m22 * m11 - m21 * m12;
     float c01 = m02 * m21 - m22 * m01;
     float c02 = m12 * m01 - m02 * m11;
-    float det = 1.0f / ((c01 * m10) + (m00 * c00) + m20 * c02);
+    float det = 1.0f / (m00 * c00 + m10 * c01 + m20 * c02);
     out.unk0[3][3] = 1.0f;
     out.unk0[2][3] = 0.0f;
     out.unk0[0][3] = 0.0f;
@@ -646,19 +641,19 @@ void fn_8018F5CC(const Mat& m, Mat& out)
     out.unk0[0][0] = c00 * det;
     out.unk0[0][1] = c01 * det;
     out.unk0[0][2] = c02 * det;
-    out.unk0[1][0] = (m20 * m12 - m22 * m10) * det;
+    out.unk0[1][0] = (m12 * m20 - m22 * m10) * det;
     out.unk0[1][1] = (m22 * m00 - m02 * m20) * det;
-    out.unk0[1][2] = (m02 * m10 - m12 * m00) * det;
+    out.unk0[1][2] = (m10 * m02 - m12 * m00) * det;
     out.unk0[2][0] = (m10 * m21 - m20 * m11) * det;
     out.unk0[2][1] = (m20 * m01 - m00 * m21) * det;
     out.unk0[2][2] = (m00 * m11 - m10 * m01) * det;
-    out.unk0[3][0] = (m10 * m22 * m31 + m20 * m11 * m32 + m30 * m12 * m21 -
-                 m10 * m21 * m32 - m20 * m12 * m31 - m30 * m11 * m22) *
-                det;
-    out.unk0[3][1] = (m00 * m21 * m32 + m20 * m02 * m31 + m30 * m01 * m22 -
-                 m00 * m22 * m31 - m20 * m01 * m32 - m30 * m02 * m21) *
-                det;
-    out.unk0[3][2] = (m00 * m12 * m31 + m10 * m01 * m32 + m30 * m02 * m11 -
-                 m00 * m11 * m32 - m10 * m02 * m31 - m30 * m01 * m12) *
-                det;
+    out.unk0[3][0] = ((m10 * m31 * m22 + m20 * m11 * m32 + m30 * m21 * m12) -
+                      (m10 * m21 * m32 + m20 * m31 * m12 + m30 * m11 * m22)) *
+                     det;
+    out.unk0[3][1] = ((m00 * m21 * m32 + m20 * m31 * m02 + m30 * m01 * m22) -
+                      (m00 * m31 * m22 + m20 * m01 * m32 + m30 * m21 * m02)) *
+                     det;
+    out.unk0[3][2] = ((m00 * m31 * m12 + m10 * m01 * m32 + m30 * m11 * m02) -
+                      (m00 * m11 * m32 + m10 * m31 * m02 + m30 * m01 * m12)) *
+                     det;
 }

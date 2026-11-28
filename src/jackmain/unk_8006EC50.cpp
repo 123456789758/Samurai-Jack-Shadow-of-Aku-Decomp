@@ -105,20 +105,24 @@ void Class_8006F59C::fn_8006EC50()
     fn_801952B0(m, unk20.unk0);
     PSMTX44Concat(unk30.unk0, m.unk0, m.unk0);
     const char* fx = unk8C;
-    Class_80107BB0_Vec4 cells;
-    if ((unsigned short)unk20.unkC != 0xFFFF) {
-        new (cells.unk8++) unsigned short(unk20.unkC);
+    {
+        Struct_800FB90C id;
+        id.fn_800FB868_inline2(unk20.unkC);
+        Class_80107BB0_Vec4 cells;
+        if (id.fn_800FB868_inline()) {
+            cells.fn_80107BB0_inline2(id);
+        }
+        unk90.fn_800FE22C(fx, &cells, 3, this, &m, fn_80084FBC(), 7);
     }
-    unk90.fn_800FE22C(fx, &cells, 3, this, &m, fn_80084FBC(), 7);
     fn_8006EC50_inline(this);
 }
 
 void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
 {
     // NON-MATCHING: first draft
-    Class_80107BB0_Vec4 cells;
     Struct_800FB90C id;
-    id.unk0 = unk20.unkC;
+    id.fn_800FB868_inline2(unk20.unkC);
+    Class_80107BB0_Vec4 cells;
     if (id.fn_800FB868_inline()) {
         cells.fn_80107BB0_inline2(id);
     }
@@ -135,31 +139,20 @@ void Class_8006F59C::fn_801916B8()
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
     float d = fn_vecops_inline3(p->unk7C, unk20.unk0);
     if (unk88 > d - p->fn_8014A3BC()) {
-        if (unk7C) {
-            if (unk88 - unk84 >= d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) ||
-                unk80 <= fabs(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8)) {
-                fn_8006EC50_inline(this);
-                return;
-            }
-        }
+        if (!unk7C || (unk88 - unk84 < d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) &&
+                       fabs(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8) < unk80)) {
         p = (Class_800683D4*)lbl_803C020C->playerCritter;
         if (p->unk18C != 99 && p->unk18C != 0x57 && !p->unk1B8) {
             p->fn_8014A464(&Struct_8006EE80_Msg2A(unk70));
             ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Msg(0, unk20.unk0, unk78, (int)unk74, 0x40, 0));
-            if (unk78 <= 1.75) {
+            if (unk78 > 1.75) {
+                Vec dir = (((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C - unk20.unk0).fn_80194800_inline3();
+                dir = dir * 10.0f + Vec(0.0f, 0.0f, 25.0f);
+                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Push(unk70, dir, (int)unk74));
                 return;
             }
-            Vec dir = ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C - unk20.unk0;
-            float l = dir.fn_80194800_inline2();
-            if (l != 0.0f) {
-                float n = fn_80194800_inline(l);
-                dir.unk0 *= n;
-                dir.unk4 *= n;
-                dir.unk8 *= n;
-            }
-            Vec k = dir * 10.0f + Vec(0.0f, 0.0f, 25.0f);
-            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Push(unk70, k, (int)unk74));
             return;
+        }
         }
     }
     fn_8006EC50_inline(this);

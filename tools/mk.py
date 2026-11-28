@@ -11,6 +11,9 @@
                                               it, a learned rule for the rest; then sweep those rules
                                               over every NonMatching unit
   python tools/mk.py sweep [--rules a,b] [--units all|u1,u2] [-j N] [--dry] [--fresh]
+  python tools/mk.py greedy <regex> <repl> <unit> [--dry]
+                                              try a substitution function by function, keep it
+                                              where the unit's score rises
   python tools/mk.py rules                    built-in and learned rules, with how often they helped
   python tools/mk.py rule <id> --safe|--unsafe|--disable
   python tools/mk.py names [--apply]          name the original's lbl_ symbols our objects name
@@ -30,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-from matchkit import build, focus, layout, learn, markers, names, sweep  # noqa: E402
+from matchkit import build, focus, greedy, layout, learn, markers, names, sweep  # noqa: E402
 from matchkit.rules import RULES  # noqa: E402
 
 SNAP = os.path.join(build.WORK, "snap")
@@ -243,6 +246,14 @@ def cmd_sweep(a):
     _do_sweep(names, units, a.jobs, a.dry, a.fresh)
 
 
+def cmd_greedy(a):
+    name, start, best, tried, kept = greedy.run(a.unit, a.pattern, a.replacement, a.dry)
+    print("%s: %.3f -> %.3f, %d of %d functions kept%s" % (name, start, best, len(kept), tried,
+                                                       " (dry run)" if a.dry and kept else ""))
+    if kept and not a.dry:
+        print("undo with `mk undo`")
+
+
 def cmd_rules(a):
     kept = {}
     if os.path.exists(sweep.LOG):
@@ -321,6 +332,8 @@ def main():
     s.add_argument("--dry", action="store_true", help="don't write anything")
     s.add_argument("--fresh", action="store_true", help="retry sites earlier sweeps rejected")
     s.set_defaults(fn=cmd_sweep)
+    s = sp.add_parser("greedy"); s.add_argument("pattern"); s.add_argument("replacement"); s.add_argument("unit")
+    s.add_argument("--dry", action="store_true", help="don't write anything"); s.set_defaults(fn=cmd_greedy)
     s = sp.add_parser("rules"); s.set_defaults(fn=cmd_rules)
     s = sp.add_parser("rule"); s.add_argument("id"); s.add_argument("--safe", action="store_true")
     s.add_argument("--unsafe", action="store_true"); s.add_argument("--disable", action="store_true")

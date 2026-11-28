@@ -152,29 +152,26 @@ int Class_80088784::fn_80088C84(int damage)
 // Scales a bone's first three rows
 static inline void fn_80088D94_inline(Mat& m, float s)
 {
-    m.unk0[0][0] *= s;
-    m.unk0[0][1] *= s;
-    m.unk0[0][2] *= s;
-    m.unk0[0][3] *= s;
-    m.unk0[1][0] = m.unk0[1][0] * s;
-    m.unk0[1][1] *= s;
-    m.unk0[1][2] *= s;
-    m.unk0[1][3] *= s;
-    m.unk0[2][0] *= s;
-    m.unk0[2][1] *= s;
-    m.unk0[2][2] *= s;
-    m.unk0[2][3] *= s;
+    m[0][0] *= s;
+    m[0][1] *= s;
+    m[0][2] *= s;
+    m[0][3] *= s;
+    m[1][0] *= s;
+    m[1][1] *= s;
+    m[1][2] *= s;
+    m[1][3] *= s;
+    m[2][0] *= s;
+    m[2][1] *= s;
+    m[2][2] *= s;
+    m[2][3] *= s;
 }
 
 // Scales a bone away (hides it)
-static inline void fn_80088D94_inline2(Struct_800F5360* b, float s)
+static inline void fn_80088D94_inline2(Struct_800F5360* b)
 {
     if (b) {
-        fn_80088D94_inline(b->unk0, s);
-        b->unk0.unk0[3][0] = s;
-        b->unk0.unk0[3][1] = s;
-        b->unk0.unk0[3][2] = s;
-        b->unk0.unk0[3][3] = 1.0f;
+        fn_80088D94_inline(b->unk0, 0.0f);
+        *(Vec4*)b->unk0[3] = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
         b->unkBC = 1;
     }
 }
@@ -189,16 +186,16 @@ void Class_80088784::fn_80088D94()
     if (!a) {
         return;
     }
-    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale1"), 0.0f);
-    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale2"), 0.0f);
-    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale1"), 0.0f);
-    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale2"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale1"));
+    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale2"));
+    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale1"));
+    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale2"));
     Struct_800F5360* hair = a->fn_800F4AFC("hair");
     if (hair) {
         fn_80088D94_inline(hair->unk0, 0.0f);
         hair->unkBC = 1;
     }
-    fn_80088D94_inline2(a->fn_800F4AFC("pony1"), 0.0f);
+    fn_80088D94_inline2(a->fn_800F4AFC("pony1"));
 }
 
 void Class_80088784::fn_800893AC()
@@ -225,9 +222,9 @@ void Class_80088784::fn_800893AC()
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("hair")) != 0) {
-        ((Vec4*)b->unk0.unk0)[0] = ((const Vec4*)lbl_8038AE7C.unk0)[0];
-        ((Vec4*)b->unk0.unk0)[1] = ((const Vec4*)lbl_8038AE7C.unk0)[1];
-        ((Vec4*)b->unk0.unk0)[2] = ((const Vec4*)lbl_8038AE7C.unk0)[2];
+        b->unk0.fn_80194CF0_inline3(0, lbl_8038AE7C.fn_80194CF0_inline2(0));
+        b->unk0.fn_80194CF0_inline3(1, lbl_8038AE7C.fn_80194CF0_inline2(1));
+        b->unk0.fn_80194CF0_inline3(2, lbl_8038AE7C.fn_80194CF0_inline2(2));
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("pony1")) != 0) {

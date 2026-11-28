@@ -30,7 +30,7 @@ class Class_8013EA5C;
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
 void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture
 void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
 void fn_80169674();
@@ -55,7 +55,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...);
 // An item: a dark and a bright texture by name
 class Class_800621D0 : public Class_80098D7C {
 public:
-    Class_800621D0(const char* name, const float* size, void (*fn)(int), int arg);
+    Class_800621D0(const char* name, const Struct_80078F5C& size, void (*fn)(int), int arg);
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
     virtual void fn_80092ED8() {}
@@ -81,15 +81,15 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline Class_800621D0::Class_800621D0(const char* name, const float* size, void (*fn)(int), int arg)
+inline Class_800621D0::Class_800621D0(const char* name, const Struct_80078F5C& size, void (*fn)(int), int arg)
 {
     // NON-MATCHING: first draft
     unk1C[0] = 0;
     unk11C[0] = 0;
     unk10 = fn;
     unk21C = arg;
-    unk220 = size[0];
-    unk224 = size[1];
+    unk220 = size.unk0;
+    unk224 = size.unk4;
     fn_8006211C(unk1C, "loading/cardmenu/%s_dark.tif", name);
     fn_8006211C(unk11C, "loading/cardmenu/%s_bright.tif", name);
     unk14 = fn_800625BC(unk1C, 0);
@@ -123,13 +123,13 @@ void Class_800621D0::fn_800616B8()
 {
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220, unk224);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220, unk224);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk220, unk224);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
     }
 }
 
@@ -162,16 +162,12 @@ void Class_8006232C::fn_800617D4(int changed)
     unk1728 = fn_80092FAC(lbl_803BFACC);
     if (changed) {
         unk1728->fn_80093390("card_changed");
-        float size[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("yes", size, fn_80062320, 0));
-        float size2[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("no", size2, fn_80062314, 0));
+        unk1728->fn_800924E4(new Class_800621D0("yes", Struct_80078F5C(192.0f, 96.0f), fn_80062320, 0));
+        unk1728->fn_800924E4(new Class_800621D0("no", Struct_80078F5C(192.0f, 96.0f), fn_80062314, 0));
     } else {
         unk1728->fn_80093390("no_card");
-        float size[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("no_save", size, fn_80062314, 0));
-        float size2[2] = {192.0f, 96.0f};
-        unk1728->fn_800924E4(new Class_800621D0("retry", size2, fn_80062320, 0));
+        unk1728->fn_800924E4(new Class_800621D0("no_save", Struct_80078F5C(192.0f, 96.0f), fn_80062314, 0));
+        unk1728->fn_800924E4(new Class_800621D0("retry", Struct_80078F5C(192.0f, 96.0f), fn_80062320, 0));
     }
     unk1728->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
     unk1728->fn_80093218(-120.0f, 0.0f, -120.0f);

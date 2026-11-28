@@ -38,12 +38,11 @@ Class_800034C0::Class_800034C0(Class_80142760* sim)
 
 int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original keeps a 16-byte slot at 0x18, above `pos`, alive (the quaternion is
+    // at 0x28, the axes at 0x38-0x58) and saves three more GPRs
     Class_80149CAC* player = unk24;
     Vec pos = player->unk7C;
-    Vec c = (box.unk0 + box.unkC) * 0.5f - pos;
-    Vec e = box.unkC - box.unk0;
-    float d = fn_80194800_inline6(c.fn_80194800_inline2()) - fn_80194800_inline6(e.fn_80194800_inline2()) * 0.5f;
+    float d = fn_80194800_inline6(((box.unk0 + box.unkC) * 0.5f - pos).fn_80194800_inline2()) - fn_80194800_inline6((box.unkC - box.unk0).fn_80194800_inline2()) * 0.5f;
     if (d > 1.5f) {
         return 0;
     }
@@ -54,23 +53,19 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
     float s = sinf(0.5235988f);
     float co = cosf(0.5235988f);
     Vec n = x * s - z * co;
-    Vec p = (z * 0.33f) + pos;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
+    if (fn_80188960(Vec4(n, -fn_vecops_inline(n, (z * 0.33f) + pos)), box) < 0.0f) {
         return 0;
     }
     n = x * s + z * co;
-    p = pos - z * 0.33f;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
+    if (fn_80188960(Vec4(n, -fn_vecops_inline(n, pos - z * 0.33f)), box) < 0.0f) {
         return 0;
     }
     n = x * s - y * co;
-    p = (y * 0.33f) + pos;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
+    if (fn_80188960(Vec4(n, -fn_vecops_inline(n, pos + y * 0.33f)), box) < 0.0f) {
         return 0;
     }
     n = x * s + y * co;
-    p = pos - y * 0.33f;
-    if (fn_80188960(Vec4(n.unk0, n.unk4, n.unk8, -fn_vecops_inline(n, p)), box) < 0.0f) {
+    if (fn_80188960(Vec4(n, -fn_vecops_inline(n, pos - y * 0.33f)), box) < 0.0f) {
         return 0;
     }
     if (out) {
@@ -144,8 +139,8 @@ void Class_800034C0::fn_80004CCC(const Vec* p)
 
 void Class_800034C0::fn_801916B8()
 {
-    // NON-MATCHING: the original keeps a separate copy of the target's unlink in each case and
-    // shares only the `unk18 = 1` tails; register allocation
+    // NON-MATCHING: register allocation, and which copies of the target's unlink GCC merged (each
+    // failure path is written out with its own `unk28 = 0` and `break`, as in the original)
     if (unk1C) {
         Class_80199134* pad = fn_801967A8(lbl_803BFF44);
         int down = 0.0f < pad->unk18[0];  // materialized in the original
@@ -167,9 +162,9 @@ void Class_800034C0::fn_801916B8()
                 picked = true;
                 t = unk28.fn_801960B8_inline2();
                 if (t->unk8C & 2) {
-                    fn_80004C60(x, y, 1);
                     const Class_80039DD0& b = fn_800034C0_inline(t);
-                    Vec c = (b.unkC + b.unk0) * 0.5f;
+                    Vec c = (b.unk0 + b.unkC) * 0.5f;
+                    fn_80004C60(x, y, 1);
                     fn_80004CCC(&c);
                     unk18 = 3;
                 } else if (t->unk8C & 1) {
@@ -181,7 +176,7 @@ void Class_800034C0::fn_801916B8()
                     lbl_802CABD0.unkC = 1;
                     unk20->unkDC->unk14 = (int)&lbl_802CABD0;
                 } else {
-                    unk28.fn_801960B8_inline3(0);
+                    unk28 = 0;
                     unk18 = 1;
                 }
             }
@@ -196,60 +191,71 @@ void Class_800034C0::fn_801916B8()
                 if (unk28.fn_801960B8_inline2()) {
                     fn_80004BD0(0.0f);
                 }
-                unk28.fn_801960B8_inline3(0);
+                unk28 = 0;
                 unk18 = 0;
-            } else {
-                t = unk28.fn_801960B8_inline2();
-                if (t->unk8C & 1) {
-                    if (fn_80003578(fn_800034C0_inline(t), 0)) {
-                        if (unk30 != button) {
-                            fn_80004BD0(button);
-                        }
-                        break;
-                    }
-                    fn_80004BD0(0.0f);
-                }
+                break;
+            }
+            t = unk28.fn_801960B8_inline2();
+            if ((t->unk8C & 1) == 0) {
                 unk28 = 0;
                 unk18 = 1;
+                break;
+            }
+            if (!fn_80003578(fn_800034C0_inline(t), 0)) {
+                fn_80004BD0(0.0f);
+                unk28 = 0;
+                unk18 = 1;
+                break;
+            }
+            if (unk30 != button) {
+                fn_80004BD0(button);
             }
             break;
         case 3:
             t = unk28.fn_801960B8_inline2();
-            if (t->unk8C & 2) {
-                if (fn_80003578(fn_800034C0_inline(t), 0)) {
-                    if (unk34 != x || unk38 != y) {
-                        fn_80004C60(x, y, 1);
-                    }
-                    if (button == 0.0f) {
-                        unk18 = 4;
-                    }
-                    break;
-                }
-                fn_80004C60(0.0f, 0.0f, 0);
+            if (!(t->unk8C & 2)) {
+                fn_80004CCC(0);
+                unk28 = 0;
+                unk18 = 1;
+                break;
             }
-            fn_80004CCC(0);
-            unk28.fn_801960B8_inline3(0);
-            unk18 = 1;
+            if (!fn_80003578(fn_800034C0_inline(t), 0)) {
+                fn_80004C60(0.0f, 0.0f, 0);
+                fn_80004CCC(0);
+                unk28 = 0;
+                unk18 = 1;
+                break;
+            }
+            if (unk34 != x || unk38 != y) {
+                fn_80004C60(x, y, 1);
+            }
+            if (button == 0.0f) {
+                unk18 = 4;
+            }
             break;
         case 4:
-            if (button == 0.0f) {
-                t = unk28.fn_801960B8_inline2();
-                if (t->unk8C & 2) {
-                    if (fn_80003578(fn_800034C0_inline(t), 0)) {
-                        if (unk34 != x || unk38 != y) {
-                            fn_80004C60(x, y, 1);
-                        }
-                        break;
-                    }
-                    fn_80004C60(0.0f, 0.0f, 0);
-                }
-                fn_80004CCC(0);
-                unk28.fn_801960B8_inline3(0);
-                unk18 = 0;
-            } else {
+            if (button != 0.0f) {
                 fn_80004C60(0.0f, 0.0f, 0);
                 unk28 = 0;
                 unk18 = 5;
+                break;
+            }
+            t = unk28.fn_801960B8_inline2();
+            if (!(t->unk8C & 2)) {
+                fn_80004CCC(0);
+                unk28 = 0;
+                unk18 = 0;
+                break;
+            }
+            if (!fn_80003578(fn_800034C0_inline(t), 0)) {
+                fn_80004C60(0.0f, 0.0f, 0);
+                fn_80004CCC(0);
+                unk28 = 0;
+                unk18 = 0;
+                break;
+            }
+            if (unk34 != x || unk38 != y) {
+                fn_80004C60(x, y, 1);
             }
             break;
         case 5:

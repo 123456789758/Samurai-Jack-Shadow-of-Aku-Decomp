@@ -29,15 +29,6 @@ unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_801
 float fn_80194440(float* x, float target, float dt, float speed);  // moves x towards target
 int fn_800D4448(Struct_800683D4_Params* p);  // its health (jackmain/species.cpp)
 
-// The sim object's bounds (only the heights are used here)
-struct Struct_8008DA04_Box {
-    char unk0[0x8];
-    float unk8;  // bottom
-    char unkC[0x8];
-    float unk14;  // top
-};
-
-
 void Class_8008DA04::fn_8008F794(int frames)
 {
     unk64 = frames;
@@ -88,8 +79,7 @@ Class_8008DA04::Class_8008DA04(Class_800683D4* c)
 {
     // NON-MATCHING: first draft
     fn_8008F8F8();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
 Class_8008DA04::~Class_8008DA04()
@@ -171,6 +161,18 @@ void Class_8008DA04::fn_801916B8()
     fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
 }
 
+static inline float fn_8008E2C0_inline2(float x, float lo, float hi)  // clamp
+{
+    return x > lo ? (x < hi ? x : hi) : lo;
+}
+
+static inline Vec fn_8008E2C0_inline(const Mat& m, const Vec& v)  // transforms a point
+{
+    Vec r;
+    fn_80195C18(m, v, r);
+    return r;
+}
+
 void Class_8008DA04::fn_8008E2C0()
 {
     // NON-MATCHING: first draft
@@ -185,16 +187,13 @@ void Class_8008DA04::fn_8008E2C0()
     Vec p;
     if (bone) {
         PSMTX44Concat(&b.unk0, &m, &m);
-        Vec o(0.0f, 0.0f, 0.0f);
-        Vec r;
-        fn_80195C18(m, o, r);
-        p = r;
+        p = fn_8008E2C0_inline(m, Vec(0.0f, 0.0f, 0.0f));
     } else {
         Class_800F0F28* a = unk40->unk138;
         Vec sum(0.0f, 0.0f, 0.0f);
         int n = a->fn_800F5360();
-        for (unsigned int i = 0; n > i; i++) {
-            sum = sum + *(const Vec*)a->unk48[i].unk40.unk0[3];
+        for (int i = 0; i < n; i++) {
+            sum += Vec((const Vec&)a->unk48[i].unk40.fn_80194CF0_inline2(3));
         }
         float k = 1.0f / (float)n;
         sum.unk8 *= k;
@@ -204,9 +203,9 @@ void Class_8008DA04::fn_8008E2C0()
     }
     Vec d = unk88 - p;
     if (d.fn_80194800_inline2() < 25.0f) {
-        fn_80194440(&unk88.unk0, p.unk0, unk8->unk18, 16.0f);
-        fn_80194440(&unk88.unk4, p.unk4, unk8->unk18, 16.0f);
-        fn_80194440(&unk88.unk8, p.unk8, unk8->unk18, 16.0f);
+        fn_80194440(&unk88.unk0, p.unk0, fn_80191558_inline5()->unk18, 16.0f);
+        fn_80194440(&unk88.unk4, p.unk4, fn_80191558_inline5()->unk18, 16.0f);
+        fn_80194440(&unk88.unk8, p.unk8, fn_80191558_inline5()->unk18, 16.0f);
     } else {
         unk88 = p;
     }
@@ -215,19 +214,12 @@ void Class_8008DA04::fn_8008E2C0()
     Vec c = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_8014A2F0() - unk88;
     float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
     float dist = fn_80194800_inline6(c.fn_80194800_inline2());
-    float s = (dist * 1.3333334f) * tanf(fov * 0.5f * 0.017453292f);
-    if (0.0f < s) {
-        if (!(s < 1000.0f)) {
-        s = 1000.0f;
-    }
-    } else {
-        s = 0.0f;
-    }
+    float s = fn_8008E2C0_inline2((dist * 1.3333334f) * tanf(fov * 0.5f * 0.017453292f), 0.0f, 1000.0f);
     float scale = s * 0.1f;
 
-    Struct_8008DA04_Box* box = (Struct_8008DA04_Box*)(Struct_80149CAC*)unk40.operator->();
-    float h = unk40->unk134->unk228;
-    Vec off(0.0f * h, 0.0f * h, (box->unk14 - box->unk8) * 0.5f * h);
+    const Class_80039DD0* box = (const Class_80039DD0*)(Struct_80149CAC*)unk40.operator->();
+    Vec off(0.0f, 0.0f, (box->unkC - box->unk0).unk8 * 0.5f);
+    off *= unk40->unk134->unk228;
     fn_801952B0(m, unk88 + off);
     if (unk68) {
         scale = 0.0f;
@@ -255,7 +247,8 @@ void Class_8008DA04::fn_8008E890(Class_800683D4* t)
 void Class_8008DA04::fn_8008EA30()
 {
     // NON-MATCHING: first draft
-    float heading = fn_800FCC7C(Quat(unk78));
+    Quat q0(unk78);
+    float heading = fn_800FCC7C(q0);
     Vec p = unk28->unk7C;
     Class_8017D3F8_Vec found(0);
     int n = fn_8014949C(unk5C, (Class_8017D3F8*)lbl_803C020C->things, p, found);
@@ -271,7 +264,8 @@ void Class_8008DA04::fn_8008EA30()
         Vec d = t->unk7C - p;
         float r = fn_80194800_inline7(heading - fn_800FCC50(d), -3.1415927f, 3.1415927f);
         float yaw = r;
-        r = fn_80194800_inline7(fn_800FCD0C(unk78) - fn_800FCCB4(d), -3.1415927f, 3.1415927f);
+        r = fn_800FCCB4(d);
+        r = fn_80194800_inline7(fn_800FCD0C(unk78) - r, -3.1415927f, 3.1415927f);
         float pitch = r;
 
         // On screen?
@@ -281,17 +275,18 @@ void Class_8008DA04::fn_8008EA30()
         r = fn_80194800_inline7(fn_800FCC7C(q) - fn_800FCC50(e), -3.1415927f, 3.1415927f);
         float view = r;
         float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
-        if (fov * 0.5f * 0.017453292f >= fn_80194800_inline5(view) &&
-            fn_80194800_inline5(pitch) <= unk20 && fn_80194800_inline5(yaw) <= unk24) {
-            float dist = d.fn_80194800_inline2();
-            if (dist < nearest && t->unk224 != 0.0f) {
-                unk30 = t;
-                nearest = dist;
-            }
-            if (yaw < closest && t->unk224 != 0.0f) {
-                unk38 = t;
-                closest = yaw;
-            }
+        if (fov * 0.5f * 0.017453292f < fn_80194800_inline5(view) || fn_80194800_inline5(pitch) > unk20 ||
+            fn_80194800_inline5(yaw) > unk24) {
+            continue;
+        }
+        float dist = d.fn_80194800_inline2();
+        if (dist < nearest && t->unk224 != 0.0f) {
+            nearest = dist;
+            unk30 = t;
+        }
+        if (yaw < closest && t->unk224 != 0.0f) {
+            closest = yaw;
+            unk38 = t;
         }
     }
     switch (unk58) {

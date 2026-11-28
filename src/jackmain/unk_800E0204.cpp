@@ -26,7 +26,7 @@ void fn_801691D8(const Vec4& color, int a);
 void fn_80169674();
 extern Vec4 lbl_80389164;  // the background color
 void fn_8014B978();
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
 void fn_8016569C(int a);  // ends the frame
@@ -77,9 +77,9 @@ void Class_800E0204::fn_800E0410()
             unk28 = 2.0f - unk28;
         }
         unk20 = (unk20 + 1) % unk24;
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk4, 0xC0000, 0);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk4, 0.0f, 0xC0000, 0);
         fn_8015E284(unk10, unk14, unk18, unk1C);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, unk28), unk8, 0xC0000, 0);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, unk28), unk8, 0.0f, 0xC0000, 0);
         fn_8015E284(unk10, unk14, unk18, unk1C);
     }
     fn_8015E3B8();

@@ -7,6 +7,14 @@
 #include "elem/bent/unk_80180B00.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include <algorithm>
+
+// The original has a copy of STLport's find over renderable pointers here that nothing calls: an
+// unused inline instantiates it (which header had it, and its element type, are unknown)
+static inline Class_80133938** fn_80134CA0_inline(Class_80133938** b, Class_80133938** e, Class_80133938* r)
+{
+    return std::find(b, e, r);
+}
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -42,10 +50,9 @@ void fn_8016AA54(const Mat& m);  // sets the view
 void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
 
 // The view frustum's planes
-struct Struct_8016ACEC_Plane {
+struct Struct_8016ACEC_Plane : public Vec4 {
     Struct_8016ACEC_Plane() {}
     ~Struct_8016ACEC_Plane() {}
-    float unk0[4];
 };
 
 struct Struct_8016ACEC {
@@ -65,25 +72,9 @@ struct Struct_800FB8C4 {
 };
 
 Class_80133C4C::Class_80133C4C()
+    : unk0(100), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0.0f, 0.0f, 0.0f), unk20(0.0f, 0.0f, 0.0f, 1.0f), unk60(0),
+      unk64(0.0f, 0.0f, 0.0f), unk70(lbl_803C0364.unk0)
 {
-    // NON-MATCHING: first draft
-    unk4 = 0;
-    unk0 = 100;
-    unk8 = 0;
-    unkC = 0;
-    unk10 = 0;
-    unk14.unk0 = 0.0f;
-    unk14.unk8 = 0.0f;
-    unk14.unk4 = 0.0f;
-    (*(unk20 + 0)) = 0.0f;
-    unk20[3] = 1.0f;
-    unk20[1] = 0.0f;
-    unk20[2] = 0.0f;
-    unk60 = 0;
-    unk64.unk0 = 0.0f;
-    unk64.unk8 = 0.0f;
-    unk64.unk4 = 0.0f;
-    unk70 = lbl_803C0364.unk0;
     unk38 = 0.0f;
 }
 
@@ -183,21 +174,31 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
         }
 }
 
+static inline Vec operator+(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+}
+
+static inline Vec operator-(const Vec& a, const Vec& b)
+{
+    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+}
+
 // The center of a renderable's bounds
 static inline Vec fn_801341B4_inline(const Class_80133938* r)
 {
-    return Vec((r->unk7C_r.unkC.unk0 + r->unk7C_r.unk0.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
-               (r->unk7C_r.unk0.unk8 + r->unk7C_r.unkC.unk8) * 0.5f);
+    return (r->unk7C_r.unk0 + r->unk7C_r.unkC) * 0.5f;
 }
 
 void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
 {
     // NON-MATCHING: first draft
     Class_80039DD0 box;
+    const Vec& top = box.unkC;
     Struct_80133D28* p;
     for (p = begin; end != p; p++) {
         box = p->unk0->unk7C_r;
-        Vec d(box.unkC.unk0 - box.unk0.unk0, box.unkC.unk4 - box.unk0.unk4, box.unkC.unk8 - box.unk0.unk8);
+        Vec d(box.unkC.unk0 - box.unk0.unk0, box.unkC.unk4 - box.unk0.unk4, top.unk8 - box.unk0.unk8);
         if (d.unk8 < 2.0f && d.unk0 > 12.0f && d.unk4 > 12.0f) {
             break;
         }
@@ -207,37 +208,32 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
         return;
     }
     // a floor: what is on the eye's side of it goes first
-    Struct_80133D28 t = *begin;
-    *begin = *p;
-    *p = t;
-    const bool above = unk14.unk8 < box.unkC.unk8;
+    std::swap(*begin, *p);
+    const bool above = unk14.unk8 < top.unk8;
     Struct_80133D28* lo = begin + 1;
     Struct_80133D28* hi = end;
     for (;;) {
-        while (lo != hi && above == (box.unkC.unk8 > fn_801341B4_inline(lo->unk0).unk8)) {
-            lo++;
+        for (; lo != hi; lo++) {
+            if (above == (fn_801341B4_inline(lo->unk0).unk8 < top.unk8)) {
+                break;
+            }
         }
         if (lo == hi) {
             break;
         }
-        for (;;) {
-            if ((hi - 1) == lo || (fn_801341B4_inline((hi - 1)->unk0).unk8 < box.unkC.unk8) == above) {
+        while (lo != hi) {
+            Vec c = fn_801341B4_inline((hi - 1)->unk0);
+            if (above != (c.unk8 < top.unk8)) {
                 break;
             }
             hi--;
         }
-        if (lo == hi - 1) {
+        if (lo == hi) {
             break;
         }
-        hi--;
-        t = *lo;
-        *lo = *hi;
-        *hi = t;
-        lo++;
+        std::swap(*lo++, *--hi);
     }
-    t = *begin;
-    *begin = *(lo - 1);
-    *(lo - 1) = t;
+    std::swap(*begin, *(lo - 1));
     fn_801341B4(begin, lo - 1);
     fn_801341B4(lo, end);
 }
@@ -249,7 +245,7 @@ void Class_80133C4C::fn_80134530()
     if (lbl_803C018C.fn_80183234_inline() || lbl_803C0300.fn_80183234_inline()) {
         clear = 1;
     }
-    fn_801691D8(*(const Vec4*)unk20, clear ? 3 : 2);
+    fn_801691D8(unk20, clear ? 3 : 2);
     if (unk38 > 0.0f) {
         fn_80164A84(unk34, unk38, *(const Vec4*)unk3C);
     } else {

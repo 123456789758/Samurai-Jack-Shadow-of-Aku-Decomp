@@ -6,6 +6,7 @@
 #include <stdarg.h>
 
 unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
+unsigned long fn_80191B14(char* dst, const char* src, unsigned long size);  // strlcat
 
 template <int N>
 class Class_8008D2AC {
@@ -18,6 +19,22 @@ public:
         } else {
             unk0[0] = 0;
         }
+    }
+    Class_8008D2AC& operator=(const char* s)
+    {
+        if (s) {
+            fn_80191BC0(unk0, s, N);
+        } else {
+            unk0[0] = 0;
+        }
+        return *this;
+    }
+    Class_8008D2AC& operator+=(const char* s)
+    {
+        if (s) {
+            fn_80191B14(unk0, s, N);
+        }
+        return *this;
     }
     void fn_8008D2AC(const char* fmt, ...)
     {

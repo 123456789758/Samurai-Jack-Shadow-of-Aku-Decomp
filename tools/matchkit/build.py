@@ -183,9 +183,52 @@ def by_source_name(fns: Dict[str, Fn]) -> Dict[str, List[Fn]]:
     return out
 
 
+_pruned = False
+STALE_SECONDS = 24 * 3600
+
+
+def _prune_stale(tmp: str) -> None:
+    """Removes work directories nothing has written to for a day (left by killed runs)."""
+    import shutil
+    import time
+    now = time.time()
+    try:
+        entries = list(os.scandir(tmp))
+    except OSError:
+        return
+    for e in entries:
+        try:
+            newest = e.stat().st_mtime
+            if e.is_dir():
+                for f in os.scandir(e.path):
+                    newest = max(newest, f.stat().st_mtime)
+            if now - newest < STALE_SECONDS:
+                continue
+            if e.is_dir():
+                shutil.rmtree(e.path, ignore_errors=True)
+            else:
+                os.remove(e.path)
+        except OSError:
+            pass
+
+
 def workdir(tag: str) -> str:
-    d = os.path.join(WORK, "tmp", tag)
+    """A scratch directory under build/matchkit/tmp. One whose tag has the process id in it is
+    removed when the process exits (pool workers too)."""
+    global _pruned
+    import multiprocessing
+    tmp = os.path.join(WORK, "tmp")
+    if not _pruned:
+        _pruned = True
+        if multiprocessing.parent_process() is None:
+            _prune_stale(tmp)
+    d = os.path.join(tmp, tag)
+    new = not os.path.isdir(d)
     os.makedirs(d, exist_ok=True)
+    if new and str(os.getpid()) in tag:
+        import shutil
+        from multiprocessing import util
+        util.Finalize(None, shutil.rmtree, args=(d,), kwargs={"ignore_errors": True}, exitpriority=10)
     return d
 
 

@@ -56,22 +56,22 @@ static int fn_8009141C(lua_State* L)
         i = (int)lua_tonumber(L, 2);
     }
     Class_800683D4* c = Class_800683D4::fn_80067120(name, i);
-    if (!c) {
-        return 0;
+    if (c) {
+        lua_pushnumber(L, (float)c->unk188);
+        return 1;
     }
-    lua_pushnumber(L, (float)c->unk188);
-    return 1;
+    return 0;
 }
 
 // find_player(): the player's id
 static int fn_800914F0(lua_State* L)
 {
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
-    if (!p) {
-        return 0;
+    if (p) {
+        lua_pushnumber(L, (float)p->unk188);
+        return 1;
     }
-    lua_pushnumber(L, (float)p->unk188);
-    return 1;
+    return 0;
 }
 
 // make_critter(species, locator): makes a character at a locator and returns its id
@@ -102,7 +102,12 @@ static int fn_80090AA4(lua_State* L)
     d.unk8 = p;
     {
         Class_80107BB0_Vec4 cells = fn_80107BB0(l);
-        Struct_800FB90C id = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
+        Struct_800FB90C id;
+        if (cells.unk0 == cells.unk8) {
+            id = lbl_803C0364;
+        } else {
+            id = cells.unk0[0];
+        }
         d.unk10 = fn_80143410(lbl_803C020C, &id);
     }
     const Mat& m = l->fn_800FD588();

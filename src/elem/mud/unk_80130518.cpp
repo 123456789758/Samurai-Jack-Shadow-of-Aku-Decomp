@@ -84,157 +84,155 @@ void Class_80131D94::fn_80130518(int n, Struct_80130518*& begin, Struct_80130518
 void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
 {
     // NON-MATCHING: first draft
-    Struct_80130518* b = h->unk8;
-    int cap = h->unk10 - b;
-    if (n <= cap) {
-        if (cap <= n) {
-            return;
+    int cap = h->unk10 - h->unk8;
+    if (n > cap) {
+        Class_80182020_It where(0);
+        Struct_80130518* at = 0;
+        int room = 0;
+        if (h->next != h) {
+            Class_80182020_It it(h->next);
+            int r = (it == Class_80182020_It(&unk8) ? unk4 : static_cast<Class_80131D94*>(it.unk0)->unk8) - h->unk8;
+            if (r >= n) {
+                h->unk10 = h->unk8 + n;
+                return;
+            }
+            if (r > cap) {
+                cap = r;
+                h->unk10 = h->unk8 + r;
+            }
+            it = Class_80182020_It(h->prev);
+            if (it == Class_80182020_It(&unk8)) {
+                r = h->unk10 - unk0;
+            } else {
+                r = h->unk10 - static_cast<Class_80131D94*>(it.unk0)->unk10;
+            }
+            if (r >= n) {
+                int d = n - cap;
+                memmove(h->unk8 - d, h->unk8, (h->unkC - h->unk8) * sizeof(Struct_80130518));
+                h->unk8 -= d;
+                h->unkC -= d;
+                return;
+            }
+            at = h->unk10 - r;
+            room = r;
+            where = Class_80182020_It(h->next);
         }
-        if (n == 0) {
-            fn_80182258(h);
-            h->unk10 = 0;
-            h->unk8 = 0;
-            h->unkC = 0;
-            return;
+        Struct_80130518* hi = unk4;
+        for (Class_80182020_It it(unk8.prev); it != Class_80182020_It(&unk8); --it) {
+            Class_80131D94* o = static_cast<Class_80131D94*>(it.unk0);
+            int r = hi - o->unk10;
+            if (r > room) {
+                room = r;
+                at = o->unk10;
+                where = Class_80182020_It(o->next);
+                if (room >= n) {
+                    // leave the range before room to grow to its maximum
+                    int m = hi - (o->unk8 + o->unk14);
+                    if (m < n) {
+                        m = n;
+                    }
+                    at += room - m;
+                    room = m;
+                    break;
+                }
+            }
+            hi = o->unk8;
         }
-        int size = h->unkC - b;
-        if (size > n) {
-            size = n;
-        }
-        h->unkC = b + size;
-        h->unk10 = b + n;
-        return;
-    }
-    Class_80182020* where = 0;
-    Struct_80130518* at = 0;
-    int room = 0;
-    if (h->next != h) {
-        Struct_80130518* limit;
-        if (h->next == &unk8) {
-            limit = unk4;
-        } else {
-            limit = static_cast<Class_80131D94*>(h->next)->unk8;
-        }
-        room = limit - b;
-        if (room >= n) {
-            h->unk10 = h->unk8 + n;
-            return;
+        if (room < n) {
+            int r = hi - unk0;
+            if (r > room) {
+                at = unk0;
+                room = r;
+                where = Class_80182020_It(unk8.next);
+            }
         }
         if (room > cap) {
-            h->unk10 = h->unk8 + room;
-            cap = room;
+            int size = h->unkC - h->unk8;
+            memmove(at, h->unk8, size * sizeof(Struct_80130518));
+            h->unkC = at + size;
+            h->unk8 = at;
+            int r = room;
+            if (r > n) {
+                r = n;
+            }
+            h->unk10 = at + r;
+            fn_801821CC(where.unk0, h);
         }
-        if (h->prev == &unk8) {
-            room = h->unk10 - unk0;
-        } else {
-            room = h->unk10 - static_cast<Class_80131D94*>(h->prev)->unk10;
-        }
-        if (room >= n) {
-            int d = n - cap;
-            memmove(h->unk8 - d, h->unk8, (h->unkC - h->unk8) * sizeof(Struct_80130518));
-            h->unk8 -= d;
-            h->unkC -= d;
+    } else if (n < cap) {
+        if (n == 0) {
+            fn_80182258(h);
+            h->unk8 = 0;
+            h->unkC = 0;
+            h->unk10 = 0;
             return;
         }
-        where = h->next;
-        at = h->unk10 - room;
-    }
-    Struct_80130518* hi = unk4;
-    for (Class_80182020* it = unk8.prev;; it = it->prev) {
-        if (it == &unk8) {
-            if (room < n) {
-                int r = hi - unk0;
-                if (r > room) {
-                    where = unk8.next;
-                    at = unk0;
-                    room = r;
-                }
-            }
-            break;
+        Struct_80130518* b = h->unk8;
+        int size = h->unkC - b;
+        int s = n;
+        if (n > size) {
+            s = size;
         }
-        Class_80131D94* o = static_cast<Class_80131D94*>(it);
-        unsigned int r = hi - o->unk10;
-        if (r > room) {
-            where = it->next;
-            at = o->unk10;
-            room = r;
-            if (r >= n) {
-                // leave the range before room to grow to its maximum
-                room = hi - (o->unk8 + o->unk14);
-                if (room < n) {
-                    room = n;
-                }
-                at = o->unk10 + (r - room);
-                break;
-            }
-        }
-        hi = o->unk8;
-    }
-    if (room > cap) {
-        int size = h->unkC - h->unk8;
-        memmove(at, h->unk8, size * sizeof(Struct_80130518));
-        h->unkC = at + size;
-        h->unk8 = at;
-        if (room > n) {
-            room = n;
-        }
-        h->unk10 = at + room;
-        fn_801821CC(where, h);
+        h->unkC = b + s;
+        h->unk10 = b + n;
     }
 }
 
 void Class_80131EE4::fn_80130A00()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original walks an iterator in memory (a materialized test), but that form
+    // scores 0% (ours moves the divisor constant and the call's arguments into the loop test)
     Class_80182020* it = unk8.next;
     while (it != &unk8) {
-        Class_80182020* next = it->next;
         Class_80131D94* h = static_cast<Class_80131D94*>(it);
+        it = it->next;
         int size = h->unkC - h->unk8;
-        if ((h->unk10 - h->unk8) > h->unk18 + (h->unk18 >> 1)) {
+        int max = h->unk18 + (h->unk18 >> 1);
+        if ((h->unk10 - h->unk8) > max) {
             lbl_803BF0B8 -= h->unk10 - h->unk8;
-            fn_801306A4(h, h->unk18);
+            fn_801306A4(h, max);
             lbl_803BF0B8 += h->unk10 - h->unk8;
         }
         h->unk18 = size;
-        it = next;
     }
 }
 
 void Class_80131EE4::fn_80130ADC()
 {
     // NON-MATCHING: first draft
-    if (unk8.prev == &unk8) {
+    Class_80182020_It last(&unk8);
+    --last;
+    if (!(last != Class_80182020_It(&unk8))) {
         return;
     }
     Struct_80130518* dest = unk0;
-    if ((static_cast<Class_80131D94*>(unk8.prev)->unk10 - dest) < ((unk4 - dest) >> 1)) {
-        return;
-    }
-    unsigned int moved = 0;
-    for (Class_80182020* it = unk8.next; it != &unk8; it = it->next) {
-        Class_80131D94* h = static_cast<Class_80131D94*>(it);
-        if (h->unk8 != dest) {
-            Class_80131D94* last = static_cast<Class_80131D94*>(unk8.prev);
-            if (last != h && h->unk8 - dest >= (last->unk10 - last->unk8)) {
-                // the last range fits into the gap
-                fn_801821CC(h, last);
-                h = last;
-                it = last;
-            }
-            int size = h->unkC - h->unk8;
-            moved += size;
-            memmove(dest, h->unk8, size * sizeof(Struct_80130518));
-            int d = h->unk8 - dest;
-            h->unk8 = dest;
-            h->unkC -= d;
-            h->unk10 -= d;
-            if (moved >= lbl_803BF0B0) {
-                return;
-            }
+    if (static_cast<Class_80131D94*>(last.unk0)->unk10 - dest < (unk4 - dest) >> 1) {
+            return;
         }
-        dest = h->unk10;
-    }
+    unsigned int moved = 0;
+    for (Class_80182020_It it(unk8.next); it != Class_80182020_It(&unk8); ++it) {
+            if (static_cast<Class_80131D94*>(it.unk0)->unk8 != dest) {
+                Class_80182020_It l(&unk8);
+                --l;
+                if (l != it &&
+                    static_cast<Class_80131D94*>(l.unk0)->unk10 - static_cast<Class_80131D94*>(l.unk0)->unk8 <=
+                        static_cast<Class_80131D94*>(it.unk0)->unk8 - dest) {
+                    // the last range fits into the gap
+                    fn_801821CC(it.unk0, l.unk0);
+                    it = l;
+                }
+                int size = static_cast<Class_80131D94*>(it.unk0)->unkC - static_cast<Class_80131D94*>(it.unk0)->unk8;
+                moved += size;
+                memmove(dest, static_cast<Class_80131D94*>(it.unk0)->unk8, size * sizeof(Struct_80130518));
+                int d = static_cast<Class_80131D94*>(it.unk0)->unk8 - dest;
+                static_cast<Class_80131D94*>(it.unk0)->unk8 = dest;
+                static_cast<Class_80131D94*>(it.unk0)->unkC -= d;
+                static_cast<Class_80131D94*>(it.unk0)->unk10 -= d;
+                if (moved >= lbl_803BF0B0) {
+                    return;
+                }
+            }
+            dest = static_cast<Class_80131D94*>(it.unk0)->unk10;
+        }
 }
 
 Class_801320B0::~Class_801320B0()
@@ -289,12 +287,7 @@ void Class_801320B0::fn_80130F34(Class_80039DD0& out)
         if (unkC0 && !unkD8.fn_80039DD0_inline()) {
             float r = unkC0->fn_v05() * s * 0.5f;
             Vec d(r, r, r);
-            unkD8.unk0.unk0 -= d.unk0;
-            unkD8.unk0.unk4 -= d.unk4;
-            unkD8.unk0.unk8 -= d.unk8;
-            unkD8.unkC.unk0 += d.unk0;
-            unkD8.unkC.unk4 += d.unk4;
-            unkD8.unkC.unk8 += d.unk8;
+            unkD8.fn_80039DD0_inline4(d);
         }
         unkD8.fn_8017EBC0(fn_801204C4(), unkD8);
     }
@@ -343,15 +336,15 @@ void Class_801320B0::fn_801321EC()
 
 void Class_801320B0::fn_80132228(const Vec& p, const Vec& v)
 {
-    // NON-MATCHING: first draft
     Struct_80130518* begin;
     Struct_80130518* end;
     unk98.fn_80130518(1, begin, end);
     if (begin != end) {
-        begin->unk0 = p;
-        begin->unk10 = v;
-        begin->unk24 = 1.0f;
-        begin->unk20 = 0.0f;
+        Struct_80130518* q = begin;
+        q->unk0 = p;
+        q->unk10 = v;
+        q->unk20 = 0.0f;
+        q->unk24 = 1.0f;
     }
 }
 

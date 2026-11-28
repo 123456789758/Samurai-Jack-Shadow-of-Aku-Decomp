@@ -4,12 +4,8 @@
 // behaviours follow (the critter generators are ones). The behaviours' copy of this class is
 // Class_800ECCE8 in jackmain/unk_8000E4D0.h. All names are placeholders (see CLAUDE.md).
 #include "elem/bent/unk_80194800.h"
+#include "game/unk_8009F438.h"
 
-// A point and its cell
-struct Struct_8009F438 {
-    Vec unk0;
-    int unkC;
-};
 
 class Class_800ECB38 {
 public:

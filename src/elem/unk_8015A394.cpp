@@ -17,13 +17,12 @@ Class_80184180* fn_801839F8(const char* name);  // finds one
 
 static int fn_8015A460(lua_State* L)
 {
-    // NON-MATCHING: first draft
     Class_80184180* s = fn_801839F8(lua_tostring(L, 2));
-    if (!s) {
-        return 0;
+    if (s) {
+        lua_pushnumber(L, (float)s->unk4);
+        return 1;
     }
-    lua_pushnumber(L, (float)s->unk4);
-    return 1;
+    return 0;
 }
 
 static int fn_8015A4D8(lua_State* L)

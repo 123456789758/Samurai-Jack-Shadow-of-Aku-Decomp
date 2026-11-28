@@ -20,21 +20,21 @@ static inline float fn_800FCCB4_inline(float x)  // reciprocal square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = (e * lbl_803BF2F4) * (-(e * e * x - lbl_803BF300));
+    float h = e * lbl_803BF2F4;
+    e = (-(e * e * x - lbl_803BF300)) * h;
     return e;
 }
 
 // The pitch of a direction
 float fn_800FCCB4(const Vec& v)
 {
-    // NON-MATCHING: first draft (register allocation)
-    return asinf(v.unk8 * fn_800FCCB4_inline(v.fn_80194800_inline2()));
+    float z = v.unk8;
+    return asinf(z * fn_800FCCB4_inline(v.fn_80194800_inline2()));
 }
 
 // The pitch of a rotation's forward axis
 float fn_800FCD0C(const Quat& q)
 {
-    // NON-MATCHING: first draft (register allocation)
     return fn_800FCCB4(q.fn_8018EF1C());
 }
 

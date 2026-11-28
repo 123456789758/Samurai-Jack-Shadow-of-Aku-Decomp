@@ -569,7 +569,7 @@ elem/mud/unk_80107440.cpp:
 	.ctorsdtors start:0x80220AD4 end:0x80220AD8
 	.rodata     start:0x80236DB0 end:0x80236E98
 	.bss        start:0x8035A738 end:0x8035AA44
-	.sbss       start:0x803C0080 end:0x803C00A4
+	.sbss       start:0x803C0080 end:0x803C0084
 
 elem/mud/unk_80107BB0.cpp:
 	.text       start:0x80107BB0 end:0x80107F98
@@ -729,7 +729,7 @@ elem/mud/ResourceFile.cpp:
 	.rodata     start:0x8023B828 end:0x8023BD90
 	.bss        start:0x8035B6C0 end:0x8035C6C0
 	.sdata      start:0x803BF0FC end:0x803BF120
-	.sbss       start:0x803C01C4 end:0x803C01D8
+	.sbss       start:0x803C01C4 end:0x803C01D4
 
 elem/mud/resourcemanager.cpp:
 	.text       start:0x8013C36C end:0x8013F2F8
@@ -737,7 +737,7 @@ elem/mud/resourcemanager.cpp:
 	.rodata     start:0x8023BD90 end:0x8023BE98
 	.bss        start:0x8035C6C0 end:0x8035C6E8
 	.sdata      start:0x803BF120 end:0x803BF154
-	.sbss       start:0x803C01D8 end:0x803C01F4
+	.sbss       start:0x803C01D4 end:0x803C01F4
 
 elem/mud/unk_8013F2F8.cpp:
 	.text       start:0x8013F2F8 end:0x8013F730
@@ -806,7 +806,7 @@ elem/unk_8014BEAC.cpp:
 	.text       start:0x8014BEAC end:0x8014C808
 	.ctorsdtors start:0x80220B64 end:0x80220B68
 	.rodata     start:0x8023CE88 end:0x8023CEB8
-	.bss        start:0x8036C900 end:0x8036C9E0
+	.bss        start:0x8036C900 end:0x8036C9D8
 	.sdata      start:0x803BF1A8 end:0x803BF1B0
 	.sbss       start:0x803C0238 end:0x803C0240
 
@@ -988,7 +988,7 @@ elem/unk_8016CECC.cpp:
 	.text       start:0x8016CECC end:0x8016CF20
 	.ctorsdtors start:0x80220BC8 end:0x80220BCC
 	.rodata     start:0x8023EA58 end:0x8023EA68
-	.sbss       start:0x803C0364 end:0x803C037C
+	.sbss       start:0x803C0364 end:0x803C0368
 
 elem/unk_8016CF20.cpp:
 	.text       start:0x8016CF20 end:0x8016EB18
@@ -1025,7 +1025,7 @@ elem/twig/Resource.cpp:
 	.text       start:0x80172468 end:0x8017404C
 	.ctorsdtors start:0x80220BE0 end:0x80220BE4
 	.rodata     start:0x80241E08 end:0x80241F38
-	.sbss       start:0x803C038C end:0x803C039C
+	.sbss       start:0x803C038C end:0x803C0394
 
 elem/twig/table.cpp:
 	.text       start:0x8017404C end:0x80174594

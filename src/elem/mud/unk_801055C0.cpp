@@ -4,6 +4,7 @@
 // elem/mud/unk_80116DBC.cpp, which isn't decompiled yet: their declarations here only give the
 // base, the size and what the constructor sets. All names are placeholders (see CLAUDE.md).
 #include <new>
+#include <vector>
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
@@ -333,26 +334,16 @@ public:
     int unk24;
 };
 
-struct Struct_8011A4F0 {
-    Struct_8011A4F0() : unk4(0) {}
-
-    int unk0;
-    int unk4;
-};
-
+// The projector (elem/mud/unk_80116DBC.cpp)
 class Class_8011A4F0 : public Class_800FD498 {
 public:
-    Class_8011A4F0() : unk30(0), unk34(0)
-    {
-        // NON-MATCHING: first draft (its fn_80106344 copy, fn_80106F10, has an 8 bytes larger frame)
-    }
     virtual ~Class_8011A4F0();
     virtual void fn_v06(unsigned long flags);
 
-    char unk24[0xC];
-    int unk30;
-    int unk34;
-    Struct_8011A4F0 unk38;
+    void* unk24;
+    int unk28;
+    void* unk2C;
+    std::vector<unsigned short> unk30;  // its cells
 };
 
 // An empty circular list

@@ -40,6 +40,11 @@ matching. Both replace reading `build/GJCE8P/asm` files.
 - `mk pick --diag`: one line per function (diagnosis + first differing row): a quick survey of
   what kind of problems the closest functions have.
 - `mk solve-all [prefix] -n N`: `solve` on the N functions closest to matching.
+- `mk greedy <regex> <replacement> <unit> [--dry]`: a one-off substitution (Python `re`, `\1`
+  for groups) tried function by function: all matches in one function body are replaced
+  together, and kept when the unit's total rises. For rewrites not worth a rule, e.g.
+  `'(\w+)->Class_80191558::unk8' '\1->fn_80191558_inline5()'`. It keeps any improvement, so
+  review what it kept; `mk undo` restores the file, and the kept functions are logged.
 
 ## Workflow
 
@@ -96,7 +101,9 @@ the unsafe built-ins.
 ## Rules
 
 Built in (`rules.py`): `if-swap`, `cond-form` (`x` / `x != 0`, `a < b` / `b > a`), `for-decl`,
-`ternary-if`, `compound-assign`, `init-list`, `const-local`, `early-return`, `loop-form`, and the
+`ternary-if`, `compound-assign`, `init-list`, `const-local`, `early-return`, `return-flip`
+(`if (c) { A; return x; } B; return y;` with the two paths swapped: GCC lays out the then-block
+first), `loop-form`, and the
 decompiler mistakes `float-suffix` (`0.5` / `0.5f`), `drop-cast` (`(int)x` / `x`), `signedness`
 (`int` / `unsigned int` locals), `index-form` (`p[i]` / `*(p + i)`, `&a[i]` / `a + i`) and
 `shift-mul` (`x * 4` / `x << 2`, `x / 2` / `x >> 1`); the unsafe `swap-stmts`. Others come

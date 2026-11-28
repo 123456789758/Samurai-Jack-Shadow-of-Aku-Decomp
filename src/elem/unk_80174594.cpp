@@ -22,13 +22,13 @@ static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i
             i = n->unk1A;
             fn_80174594(t, p, n->unk18, out);
             continue;
-        case 2:
-        case 6:
-            i = n->unk1A;
-            continue;
         case 1:
         case 9:
             i = n->unk18;
+            continue;
+        case 2:
+        case 6:
+            i = n->unk1A;
             continue;
         case 5:
         case 13:

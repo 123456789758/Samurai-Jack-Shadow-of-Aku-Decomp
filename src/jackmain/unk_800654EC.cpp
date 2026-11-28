@@ -72,17 +72,20 @@ Class_800654EC::Class_800654EC(Class_800683D4* c)
 
 int Class_800654EC::fn_80065604()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original jumps to the body on `ble` and sets 0 in the fall-through
+    // (`li r3, 0`), where this hoists the 0 and tests `cror` + `bns`; an early `return 0` on
+    // `> 625.0f` gives that branch but changes the register allocation
     Vec p = ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C;
     Vec o = unk1C->unk7C;
     Struct_80149624_Hit hit;
     Vec d = p - o;
+    int r = 0;
     if (fn_vecops_inline(d, d) <= 625.0f) {
         fn_8015BC74(p, o, lbl_80389174, 1);
-        return fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk1C.fn_801960B8_inline2(), p,
-                           o, 0x40, &hit);
+        r = fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk1C.fn_801960B8_inline2(), p, o,
+                        0x40, &hit);
     }
-    return 0;
+    return r;
 }
 
 void Class_800654EC::fn_801916B8()
@@ -95,10 +98,11 @@ void Class_800654EC::fn_801916B8()
 
 Class_800654EC::~Class_800654EC()
 {
-    // NON-MATCHING: first draft
     lbl_803BE5B4--;
     if (fn_80191558_inline()) {
-        fn_801913F8();
+        if (fn_80191558_inline()) {  // the original tests it twice
+            fn_801913F8();
+        }
     }
 }
 

@@ -4,6 +4,7 @@
 // placeholders (see CLAUDE.md).
 #include <map>
 #include <set>
+#include "elem/unk_8008D2AC.h"
 
 class Class_8012FCD0;  // an animated model (elem/mud/unk_8012E958.cpp)
 
@@ -26,7 +27,7 @@ struct Struct_80147104 {
     std::map<int, Struct_80147104_Name> unkC;    // models by id
     std::map<int, Struct_80147104_Name2> unk1C;  // attachment points
     int unk2C;          // the attachment model, or -1
-    char unk30[0x40];   // the attachment point
+    Class_8008D2AC<0x40> unk30;  // the attachment point
     std::set<int> unk70;  // the channels that are targets
 };
 

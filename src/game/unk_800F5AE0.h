@@ -5,13 +5,14 @@
 // node camera, which can turn to look at the player. All names are placeholders (see CLAUDE.md).
 #include <math.h>
 #include "elem/unk_80149CAC.h"
+#include "elem/unk_8014B978.h"
 
 struct Struct_800FB90C;
 
-// The near plane's half width for a field of view (in degrees)
-inline float fn_800F5AE0_inline(float fov)
+// The near plane's half width for half a field of view (in radians; callers convert the degrees)
+inline float fn_800F5AE0_inline(const Struct_8014BD20& s, float a)  // s: the screen's aspect ratio
 {
-    return fn_80194800_inline6(1.0f * 1.0f + 0.75f * 0.75f) * 0.11f * tanf(fov * 0.017453292f * 0.5f);
+    return fn_80194800_inline6(s.unk0 * s.unk0 + s.unk4 * s.unk4) * 0.11f * tanf(a);
 }
 
 // A camera
@@ -64,6 +65,7 @@ public:
     int unkB8;
     int unkBC;  // it looks at the player
     int unkC0;  // it keeps its cell when moved
+    char unkC4[0x4];  // the original's size is 0xC8 (see Class_80149CAC)
 };
 
 #endif

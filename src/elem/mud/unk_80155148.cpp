@@ -12,6 +12,7 @@
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
+#include "jackmain/vecops.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -29,15 +30,15 @@ ELEM_RESTYPE('minf', 1, 8);
 class Class_8013EA5C;
 void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
 
-// A model (game/)
-class Class_800F0A04 {
+// A model (game/unk_800F0768.h)
+class Class_800F0F28 {
 public:
-    Class_800F0A04(void* res, Class_80192DE8* mgr);
-    void fn_800F13A0(void* anim, int flags);
+    Class_800F0F28(void* res, Class_80192DE8* mgr);
+    ~Class_800F0F28();
+    void fn_800F13A0(int anim, int flags);
     void fn_800F1F80(float t, const Mat& m);
     void fn_800F2A58();
     void fn_800F2F94(float a, float b, Class_80133938* r, int pass, int c);
-    void fn_800F3FA4(int a);
     void fn_800F5384();
 
     char unk0[0x1B4];
@@ -66,10 +67,10 @@ public:
     int fn_80156040(const char* name, int flags);
     void fn_801560A4();
     void fn_801560EC();
-    Class_800F0A04* fn_80155EE0();
+    Class_800F0F28* fn_80155EE0();
 
     Mat unk128;
-    Class_800F0A04* unk168;
+    Class_800F0F28* unk168;
     Class_80039DD0 unk16C;
 };
 
@@ -81,20 +82,13 @@ Class_80155148::Class_80155148() : unk128(lbl_8038AE7C), unk168(0)
 
 void Class_80155148::fn_80155254()
 {
-    // NON-MATCHING: first draft
-    unk16C.unk0.unk0 = 3.4028235e38f;
-    unk16C.unk0.unk8 = 3.4028235e38f;
-    unk16C.unk0.unk4 = 3.4028235e38f;
-    unk16C.unkC.unk0 = -3.4028235e38f;
-    unk16C.unkC.unk8 = -3.4028235e38f;
-    unk16C.unkC.unk4 = -3.4028235e38f;
+    // NON-MATCHING: the original's `-=` reads v's y and z at frame offsets (`0xc(r1)`), this one
+    // through the address register its `+=` uses
+    unk16C.fn_80039DD0();
     unk16C.fn_8017EA60(*(const Vec*)((char*)this + 0x7C));
-    unk16C.unk0.unk0 -= 2.0f;
-    unk16C.unk0.unk4 -= 2.0f;
-    unk16C.unk0.unk8 -= 2.0f;
-    unk16C.unkC.unk0 += 2.0f;
-    unk16C.unkC.unk4 += 2.0f;
-    unk16C.unkC.unk8 += 2.0f;
+    Vec v(2.0f, 2.0f, 2.0f);
+    unk16C.unk0 -= v;
+    unk16C.unkC += v;
 }
 
 int Class_80155148::fn_80155330(const char* name)
@@ -107,7 +101,7 @@ int Class_80155148::fn_80155330(const char* name)
     if (!res) {
         return 0;
     }
-    unk168 = new Class_800F0A04(res, lbl_803C020C->scheduler);
+    unk168 = new Class_800F0F28(res, lbl_803C020C->scheduler);
     unk168->fn_800F1F80(0.0f, lbl_8038AE7C);
     fn_80155254();
     return 1;
@@ -120,11 +114,10 @@ void Class_80155148::fn_801916B8()
     unk168->fn_800F1F80(0.0f, lbl_8038AE7C);
     unk168->fn_800F2A58();
     fn_80155254();
-    unkC = Class_80191558::unk8->unk0 + 1;
-    fn_80191558_inline4(&Class_80191558::unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
-Class_800F0A04* Class_80155148::fn_80155EE0()
+Class_800F0F28* Class_80155148::fn_80155EE0()
 {
     return unk168;
 }
@@ -149,8 +142,14 @@ void Class_80155148::fn_80155F4C(const Mat& m, const Class_80107BB0_Vec4& cells)
 {
     // NON-MATCHING: first draft
     unk128 = m;
-    Vec pos(unk128.unk0[3][0], unk128.unk0[3][1], unk128.unk0[3][2]);
-    Struct_800FB90C c = cells.unk0 == cells.unk8 ? lbl_803C0364 : cells.unk0[0];
+    const Mat& w = unk128;
+    Vec pos(w.unk0[3][0], w.unk0[3][1], w.unk0[3][2]);
+    Struct_800FB90C c;
+    if (cells.unk0 == cells.unk8) {
+        c = lbl_803C0364;
+    } else {
+        c = cells.unk0[0];
+    }
     fn_8014A62C(this, pos, fn_80143410(lbl_803C020C, &c));
     fn_80155254();
 }
@@ -164,7 +163,7 @@ int Class_80155148::fn_80156040(const char* name, int flags)
     if (!unk168) {
         return 0;
     }
-    unk168->fn_800F13A0(anim, flags);
+    unk168->fn_800F13A0((int)anim, flags);
     return 1;
 }
 
@@ -172,9 +171,7 @@ void Class_80155148::fn_801560A4()
 {
     // NON-MATCHING: first draft
     fn_801560EC();
-    if (unk168) {
-        unk168->fn_800F3FA4(3);
-    }
+    delete unk168;
     unk168 = 0;
 }
 
@@ -187,19 +184,22 @@ void Class_80155148::fn_801560EC()
 
 void Class_80155148::fn_801338EC(int what, const void* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original keeps 1.0 in f31 and 0.0 in f30 and copies them into the argument
+    // registers after the integer arguments
     if (!unk168) {
         return;
     }
     Mat m;
     fn_v22(m);
+    float s = 1.0f;
+    float t = 0.0f;
     if (what & 1) {
         fn_8016A9DC(m, 0);
-        unk168->fn_800F2F94(1.0f, 0.0f, this, 0, 0);
+        unk168->fn_800F2F94(s, t, this, 0, 0);
     }
     if (what & 4) {
         fn_8016A9DC(m, 0);
-        unk168->fn_800F2F94(1.0f, 0.0f, this, 1, 0);
+        unk168->fn_800F2F94(s, t, this, 1, 0);
     }
 }
 

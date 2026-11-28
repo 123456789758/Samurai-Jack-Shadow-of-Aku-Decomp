@@ -92,8 +92,8 @@ template <class _Val, class _Key, class _HF, class _ExK, class _EqK,
           class _All>
 __size_type__
 hashtable<_Val,_Key,_HF,_ExK,_EqK,_All>::_M_next_size(size_type __n) const    { 
-  const size_type* __first = (const size_type*)_Stl_prime_type::_M_list;
-  const size_type* __last =  (const size_type*)_Stl_prime_type::_M_list + (int)__stl_num_primes;
+  const size_type* __first = (const size_type*)_Stl_prime_list;
+  const size_type* __last =  (const size_type*)_Stl_prime_list + (int)__stl_num_primes;
   const size_type* pos = __lower_bound(__first, __last, __n, __less((size_type*)0), (ptrdiff_t*)0);
   return (pos == __last ? *(__last - 1) : *pos);
 }

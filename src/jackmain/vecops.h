@@ -22,6 +22,13 @@ static inline Vec& operator+=(Vec& a, const Vec& b)
     return a;
 }
 
+// Divides by the reciprocal, which the original computes at run time even for a literal
+// (unk_80006514.cpp's midpoint `/ 2.0f`: a pool load of each constant and an fdivs)
+static inline Vec operator/(const Vec& a, float s)
+{
+    return a * (1.0f / s);
+}
+
 static inline Vec& operator-=(Vec& a, const Vec& b)
 {
     a.unk0 -= b.unk0;

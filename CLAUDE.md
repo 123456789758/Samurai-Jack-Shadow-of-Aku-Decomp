@@ -163,7 +163,190 @@ so look at the data sections). What blocked the files linked so far:
   Without `-fno-weak` they'd be `.gnu.linkonce.d.*`; `tools/mw_object_fixup.py` still renames any
   linkonce section to its base section (`LINKONCE_TARGETS`).
 - mwld drops an object nothing references (ProDG objects have no `.comment`); list one of its
-  symbols under `force_active` in `config/GJCE8P/config.yml`.
+  symbols under `force_active` in `config/GJCE8P/config.yml`. A DOL whose `.text` comes out
+  exactly the unit's size short is that (jackmain/unk_800BF41C.cpp).
+- Files with an STLport `hashtable` have a copy of the 28-prime list at the end of their
+  `.rodata` (only where it is used), and their `_M_next_size` reads the first copy. GCC 2.95 with
+  `-fno-weak` never emits STLport 4.5.3's template member `_Stl_prime<bool>::_M_list` (an
+  initialized static data member is left for an explicit instantiation), but a file-scope
+  `static const` array is emitted at the end of each file: the vendored `stl/_hashtable.h` has
+  one (`_4_STL._Stl_prime_list`, the first copy named in symbols.txt). Each later copy needs a
+  `_4_STL._Stl_prime_list$local` entry (`scope:local`) at its address; the fixup's step 6 then
+  redirects the file's references (also those into the array) to the first copy, as it does for
+  template functions (elem/mud/unk_800FEB80.cpp). Hash maps keyed by C strings share their
+  functor types (`elem/bent/unk_80193B24.h`): such a file calls the first file's template copies.
+- Every sim object the original allocates (`Class_80149CAC` and its subclasses) has a size that
+  is a multiple of 8, but its fields show a 4-aligned base (an 8-aligned first base would widen
+  the 4-byte third base to 8 and move every later field), so the 8-aligned member is unknown.
+  Subclasses that come out 4 bytes short get a trailing `char[4]` (the camera node, the pickup).
+- objdiff marks an instruction `!` with identical text on both sides when dtk put a relocation
+  on the target's `addi rX, rY, off` (an `R_PPC_NONE` against the symbol in rY): not a real
+  difference (unk_8014BEAC.cpp's request ring).
+- With `-G8` an object of 8 bytes or less goes to `.sbss`/`.sdata`, so 8 unreferenced bytes at
+  the end of a unit's `.bss` can't be one of its variables: end the split before them (an
+  `auto_` unit). Unreferenced words in `.sdata` can be (unk_8014BEAC.cpp's `lbl_803BF1AC`).
+- `va_start` copies the register save area through a temporary of its own, so a function
+  that passes one `va_list` to two `vsnprintf` calls (retrying with a bigger buffer) has
+  exactly one list in the frame; a second `va_start` or `__va_copy` adds slots
+  (elem/mud/unk_80156398.cpp).
+- A loop that zeroes a float array with the value read back from a stack slot (`stfs f0, 8(r1)`
+  once, then `lfs` and a counted loop) is `std::fill_n(p, n, 0.0f)` (its `const T&` value lives
+  in memory; game/unk_800F0768.cpp's pose constructors).
+- Small constructors and members that the original emits out of line in the deferred block but
+  never calls (inlined everywhere) are ordinary out-of-class definitions at that point in the
+  `.cpp`, not in-class inlines (game/unk_800F0768.cpp, streaming-lowlevel.cpp's volume ramp,
+  memcard.cpp, jackmain/unk_800CC354.cpp). A `_GLOBAL_.I.*` named after the second function
+  means the first is `static` (elem/mud/unk_80156398.cpp).
+- Lead: the per-file copies of the resource lookups (`fn_8000E418` 'node', `fn_8000E4A4`
+  'wave', `fn_800625BC`/`fn_800625E8` 'surf', 0x2C each, at 0% in several units) sit among the
+  STLport template copies at the end of each file, in first-use order (first copies in
+  jackmain/unk_80006514.cpp). That is where a non-inline template function used in a function
+  body is emitted, so they are probably a template over the resource type; reproducing them
+  means renaming every copy in symbols.txt.
+- Some task destructors test "linked" twice before unlinking (`li r0, 1; bne cr7` twice on one
+  compare): nested `if (fn_80191558_inline()) { if (fn_80191558_inline()) fn_801913F8(); }`
+  gives it. Out of class it then needs `inline` to stay deferred (jackmain/pickup.cpp).
+- A container destroyed by a function compiled early (a function-local static's `__tcf_0`, or a
+  static cleanup object's inline destructor) gets its `_Rb_tree::_M_erase` / `hashtable::clear`
+  instantiated in the first round of finish_file's template loop in the original (right after
+  `__node_alloc`'s pair), but in ours only after the deferred functions. A ten-line test (a
+  function returning a static `map<string, fn>`, a setter using `operator[]`) shows the same, so
+  it isn't the drafts. Explicit `~map() {}`/`~hash_map() {}` in STLport break
+  elem/mud/nodegraph.cpp (its implicit map destructor is out of line). Unsolved; it keeps
+  jackmain/unk_800BF880.cpp and elem/twig/Resource.cpp (both otherwise matched) from linking.
+- An unreferenced copy of a class's copy constructor (e.g. `basic_string(const basic_string&)` next to
+  `basic_string(const char*)`, after the `__node_alloc` pair) comes from copy-initialization,
+  `std::string s = "lit";`: GCC 2.95 elides the copy but instantiates the copy constructor
+  (game/unk_800E7FA8.cpp).
+- The `_GLOBAL_.I/D.<name>` names in symbols.txt follow our own builds (the DOL has no symbols). When
+  the original shows a function emitted first and called out of line (a constructor over the
+  inlining limit), make it an ordinary function there and rename the stubs to the new key
+  (elem/unk_8015EC1C.cpp).
+- One class drafted under several placeholder names in different units (`Struct_8015EF9C`,
+  `Struct_80132764_Light` for the light `Class_8015EC1C`) makes the callers' manglings name
+  functions that don't exist: give the class a header with its prototypes and rename the
+  symbols that contain the old names.
+- Word copies of a `Vec` into an existing local right after an operator temporary
+  (`stfs` x3 into a slot, `lwz`/`stw` x3 into the local) mean the original assigned the result
+  back into a variable it already had (`d = player - d;`, `d = c->fn_8014A8DC(l);`), not into a
+  new local (jackmain/unk_80006514.cpp writes nearly all of its vector maths this way).
+- Two 0x40-byte block copies after `PSMTX44Concat` (into a temporary, then into the local) are a
+  concat inline returning `Mat` by value, assigned to a `Mat` declared earlier
+  (`Mat m; ... m = fn_8001C964_inline2(s, t);`, jackmain/aicombat.cpp).
+- A message handler or hit callback whose plain path the original places after the special
+  one was written `if (special) {...} else {...}`, not as an early return. That is GCC's block
+  order, not the condition's (aicombat.cpp's hit handlers and its block/stagger tests).
+- A vector computed into the frame base at the start of a function and never used, whose slot
+  a later local reuses, was a statement temporary (an operator result thrown away, perhaps a
+  compiled-out debug print's argument), not a named local: a named one would keep its slot
+  (jackmain/aicombat.cpp's `Class_800206A8`).
+- A float copy of a field into a fresh temporary right before vector arithmetic on it
+  (`lfs`/`stfs` of `c->unk7C` into an unused slot) is an explicit `Vec(c->unk7C) - ...`
+  (jackmain/unk_800A4E94.cpp's pole grab, 72% to 95%).
+- A `continue` out of a loop body with a destroyed local (a `vector`) gives that exit its own
+  copy of the destructor; a `break` out of a switch shares the one at the end of the body
+  (jackmain/savegame.cpp's card checks).
+- Only a user copy constructor makes a class BLKmode, not a destructor alone, and only a BLKmode
+  local can reuse a freed BLKmode temporary's slot. A declared-only private copy constructor
+  counts (elem/mud/configtable.h: eight units improved).
+- Loads for a call that the original does before an earlier call (a store's target and size read
+  before the transform call that precedes it) were an inline's parameters
+  (elem/unk_8016AD5C.cpp's skinning, 70% to 95%).
+- An inline returning `int` whose result is tested (`if (!start(...)) {...}`) materializes 0/1
+  and leaves the success path in a block of its own. Identical tails that the original merges
+  across cases (`li r10, K; b tail`, the state constant set early) were written out in each case
+  (jackmain/unk_800C9BB4.cpp's movie starts, 89% to 97%).
+- STLport predicates: a `bool operator()` that returns an `int` call's result materializes the
+  conversion in each unrolled `find_if` step (return `int`), and a `Vec` temporary in its `&&`
+  condition materializes the `&&` (a nested `if` with the value in its own statement doesn't).
+  elem/mud/pcomponents.cpp's and resourcemanager.cpp's copies went to 95-100%.
+- A first test with a constant index 0 before a loop that repeats the same test (`lwzx` with a
+  `li rN, 0` index) is a plain `for` loop whose first statement is that test and a `break`: GCC
+  copies the loop's first test above it (game/unk_800F0768.cpp's channel search, 69% to 91%).
+- A function returning a struct by value that stores each field straight into the caller's
+  result as it computes it (through the return-slot pointer, no local and no block copy at the
+  end) was written with the GNU named return value, `T f(args) return r { r.x = ...; }`
+  (jackmain/unk_80087C70.cpp's bar layout, 64% to 100%; the text template `fn_80078F5C<T>`).
+  Most `T r; ...; return r;` functions are not that: try it per function.
+- A `memset(p, 0, sizeof(T))` behind placement new's null test in a construct loop is an element
+  type whose constructor clears itself (`memset(this, 0, sizeof(*this))`): GCC 2.95 leaves a POD
+  uninitialized for `new (p) T()` (game/unk_800F0768.cpp's blend samples).
+- A class's constructor inlined in one unit (its vtable store and body visible there) but
+  emitted out of line in another unit's deferred block is an inline in a `#pragma interface`
+  header that unit implements (the shadow in `elem/mud/unk_8013864C.h`).
+- Self-relative arrays are `{count, offset}` structs read through a start accessor
+  (`(const char*)&unk4 + unk4`), so a loop that rebuilds its end from the struct each iteration
+  calls the accessor in its condition, and an index loop that tests the count before computing
+  the start indexes `begin()[i]` in the body (elem/unk_8016C46C.cpp, elem/mud/unk_800FFE88.cpp).
+- A member-struct reference (`T& s = unk158;`) also changes where a test value lives: placed
+  after an early return it moved a flag test into a saved CR field (elem/mud/gameshader.cpp's
+  material setups, 67% to 96%).
+- A member's field stored through the member's base address after a call that the original
+  makes before the member's other stores (a cell id at `+0xC` of a position) is a struct member
+  whose constructor takes that call's result: initialize it in the member list in declaration
+  order (jackmain/aicombat.cpp's and pickup.cpp's position-and-cell structs).
+- One call with a chosen value (`int anim; if (...) anim = A; else anim = B; f(anim);`) where
+  the original has a call per branch (several cross-jumped into one tail, the last one kept) was
+  written per branch (jackmain/unk_80006514.cpp's `Class_8000C060`, 76% to 99.6%).
+- Two source forms that add RTL (for the deferral limit) without changing the code: a `const`
+  pointer local initialized from `new` (`T* const t = new T;`, one insn more than `T* t`), and
+  a member chain written at each use instead of through a local (`ai->unk28->f(ai->unk28->unk88
+  | 0x1000)`). Together they kept jackmain/unk_8000E52C.cpp's piranha factory out of line, as
+  in the original (+1 point for the unit). `const` on an array or on a scalar local adds nothing.
+- An index that the original computes and then scales (`subi r0, n, 1`; `slwi r0, r0, 4`;
+  `lfsx`) where ours folds `k[n - 1]` into `n*16 - 16` went through an `operator[](int)`
+  parameter; with a self-relative array the start accessor is also called at each use, and the
+  helpers take the array and an index rather than an element pointer (elem/unk_8016EB18.cpp's
+  curve keys, 74% to 90% for the unit).
+- objdiff doesn't score a call's target name: fixing a callee's mangling (structscan's CALLEE
+  lines) changes nothing in the percentage, only what links.
+- A `std::string` built from part of another whose base is cleared (`start = finish = 0`
+  stores) *before* the `pos > size()` range check and `_M_throw_out_of_range` call is the
+  substring constructor `std::string(s, pos, n)`; `s.substr(pos, n)` checks first, and with a
+  literal `pos` of 0 ours folds the check away (jackmain/unk_800D63C0.cpp's text parser, 92.8%
+  to 95.5% for the unit). The only copy of `_M_throw_out_of_range` is global (unk_800D63C0.cpp).
+- A block that ends in a `return` and that the original places *after* the code it skips
+  (`fcmpu`; `bge` forward to a "start running" block, with the other path falling through) was
+  the else side of an early return: `if (d2 < r) { ...; return 0; } run(); return 3;`, not
+  `if (d2 >= r) { run(); return 3; } ...`. GCC lays out the then-block first. The `return-flip`
+  rule tries this at every site; flipping them one at a time raised about 25 units (aicombat's two
+  "run towards the player" cases 88-93% to 97-98%).
+- An array of 16 planes copied with a counted loop of float copies (`li r0, 0x10`, `mtctr`,
+  four `lfs`/`stfs`) is an array of a type with a user copy constructor (`Vec4`); a plain
+  `float[4]` member gives a word block copy (elem/mud/Renderer.cpp's frustum, 56% to 99.9%).
+- The per-file copies of the resource lookups (`fn_8000E418` 'node', `fn_8000E4A4` 'wave',
+  `fn_800625BC` 'surf', `fn_800625E8` 'font') are reproduced as `inline` functions declared
+  before their uses and defined at the end of the file: the calls before the definition stay
+  `bl` (to the first copy, via `$local`) and the file emits its own copy (frontend.cpp,
+  aicombat.cpp, unk_8003F26C.cpp, unk_8004A994.cpp, unk_8004EAC4.cpp, unk_8000E52C.cpp). Units
+  whose copy nothing calls (elem/mud/unk_80153C68.cpp) still lack it.
+- A task's manager read through a register holding the task base's address
+  (`addi rN, rAI, 0x10` kept, then `lwz 0x8(rN)` at each use) went through the base's accessor
+  `fn_80191558_inline5()` (an inlined member call gets its `this` in a register), not
+  `ai->Class_80191558::unk8` (folded to one offset). Kept per function where it scores better.
+- A two-float struct with a user copy constructor (the screen size `Struct_8014BD20`, the
+  screen point `Struct_80078F5C`) lives in memory: results stored to the stack and reloaded
+  later are such locals (`Struct_8014BD20 box(w, h); ... box.unk4 = lines * lh;`), and an
+  offset that is first a constructed local, then reassigned (`off = Struct_80078F5C(0, 34)`,
+  word copies), with `at = unk4 + off; at.unk0 += ...` (the menu items' `fn_800616B8` in
+  frontend.cpp and pausemenu.cpp, 76% to 99%; the debug menu frame in elem/mud/unk_8010A5D0.cpp).
+- A function returning a 16-byte struct built in a local that starts as `(0, 0, 0)` and `-1`
+  and gets a `u16` stored as a word at `+0xC` returns a position-and-cell struct with a default
+  constructor (`Struct_801084EC_At`, a bone's position, elem/mud/unk_80107F98.cpp: 39% to
+  99.8%). The return type isn't in the mangled name, so callers that declare another 16-byte
+  type still link.
+- A `strlcpy` or `strlcat` of a string literal behind a null test of the literal's own address
+  (`lis`/`addi r4`, `cmpwi r4, 0`) is the fixed string `Class_8008D2AC` (`elem/unk_8008D2AC.h`):
+  its constructor or `operator=` (with `buf[0] = 0` for null) and its `operator+=`. The debug
+  menu's toggles (jackmain/unk_80062640.cpp, 90% to 94% with the message constructors), the page
+  title of jackmain/unk_8009247C.h and game.cpp's level `.res` name are such strings.
+- A comparison against a two-float zero built on the stack (`(0, 0)` stored, one half reloaded,
+  the other forwarded) is `!=` on a pair struct with a user copy constructor
+  (`l.unk28 != Struct_801049C8_UV(0, 0)`, gameshader.cpp's scrolling test, 61% to 99.8%).
+- A list walk that reloads the iterator from the stack after a call reached the element
+  through the iterator at each use, not through a local (`static_cast<Node*>(it.unk0)->...`
+  written each time; elem/mud/gamecube/soundchan.cpp's checks, 56% to 96%). The same file reads
+  the AX voice's current address as one word at `0x1B2` (`*(const unsigned long*)&vpb->unk1B2`).
 - Strings are real names: `__FUNCTION__` gives method names ("allocate"; "__nw"/"__vn" are operator
   new/new[]), stringized assert conditions give field names ("next->prev == this"). A string with no
   reference (e.g. a header path) comes from an argument that was dropped: an unused inline
@@ -176,7 +359,10 @@ so look at the data sections). What blocked the files linked so far:
   (the color constants in unk_8018246C.cpp). dtk can't symbolize addresses that go through
   `ctr`/`lr` (GCC uses them as spare registers), so `prodg_cmp.py` shows those as false diffs.
 - A function-local static object with a constructor gets a guard named `_.tmp_0.N` in `.sbss`, and
-  the object itself is `name.N`; unused file-scope statics are still emitted (after the locals).
+  the object itself is `name.N`; unused file-scope statics are still emitted (after the locals). A
+  local static scalar initialized at run time behind a guard while its value is a single pool
+  constant had an inline call in its initializer (`static float k = fn_inline(90.0f);`), which
+  folds the value but keeps the initialization dynamic (jackmain/unk_80065CA8.cpp's effect timer).
 - Template static data members exist once: with `-fno-weak`, GCC 2.95 leaves those with an
   initializer undefined (for an explicit instantiation; STLport's `__node_alloc` free list and
   start/end/heap size are defined in the first jackmain files) and makes the others common symbols
@@ -203,11 +389,18 @@ so look at the data sections). What blocked the files linked so far:
   (`_M_deallocate` after `_M_throw_length_error`).
 - STLport algorithm inlining depends on the comparator's size: in unk_801831B8.cpp the comparator
   needs reference parameters and an inline `strcmp` helper so that `__insertion_sort` stays out of
-  line and `__final_insertion_sort` is inlined into `sort`. A `memmove` guarded by `last != first`
+  line and `__final_insertion_sort` is inlined into `sort`. A `map` whose constructor stores a constant 0
+  into the comparator byte (no stack temporary) had a comparator derived from
+  `std::binary_function`; a plain empty struct copies an uninitialized `_Compare()` temporary
+  (elem/mud/platform.cpp's creator map). A `memmove` guarded by `last != first`
   is STLport's `copy` (`__copy_trivial`), whose inline layers count towards deferral.
 - Float/double constants are emitted with each function (the pool is per function), in the order
   the functions are output: two functions using the same constant each get a copy
   (unk_80194040.cpp).
+- PPC assigns int and float argument registers independently, so the registers don't show where a
+  float parameter was declared, but the prologue's parameter copies usually do: they come in
+  declaration order (`fn_8015DA50` is `(color, tex, a, ...)`, unk_801592AC.cpp's `fn_80159F58` is
+  `(x, y, z, a, b)`). Not always: unk_800A0344.cpp's handlers didn't change when reordered.
 - A 64-bit argument takes an odd/even register pair, so after `this` it goes in r5:r6 and r4 is
   left unset (`Class_801992F4::fn_80199430(long long)`).
 - An object's alignment comes from its type: a `.bss` gap before a unit's first object can mean
@@ -263,8 +456,24 @@ so look at the data sections). What blocked the files linked so far:
   for that reason; assigning a whole vector is a word copy (`lwz`/`stw`). Scalar (pointer)
   parameters are substituted with a constant address too, except when the argument is the frame
   base itself (a local at offset 0 is a bare register), so the same inline can give different
-  registers in two functions (unk_8018C784.cpp). When brute-forcing such code, also check the
+  registers in two functions (unk_8018C784.cpp). A by-value temporary read through a pointer register
+  in the original (`addi rN, r1, 0x58` kept, then `lfs 0x4(rN)` after the stores) went through
+  an inline's reference parameter; a cast such as `(const Vec&)row` folds the address and
+  forwards the stored values (`fn_8017E22C_inline10(const Vec4&)` in elem/bent/unk_8017E22C.cpp,
+  the box corner from 53% to 86%). A constant vector whose stores are folded and whose values are
+  forwarded into the arithmetic that follows (`fsubs f11, f11, f12` with `f12` the stored 0.0f)
+  came from an inline returning `Vec(0, 0, 0)` by value: a `Vec(...)` temporary or a
+  `Vec o(...)` local is filled through a `this` register and read back
+  (jackmain/unk_80065CA8.cpp's placement, 67% to 97%). Passed to a `const Vec&` parameter, such
+  an inline's result keeps its frame-relative stores but its values are still forwarded, and
+  multiplications by 1 fold (the follow camera's up and down directions in
+  jackmain/unk_800A0344.cpp). When brute-forcing such code, also check the
   function order: an extra inline layer is what keeps a small function from being deferred.
+- `Vec`'s user copy constructor copies floats (`lfs`/`stfs`), while its implicit assignment copies
+  words: a local filled by word copies was assigned (`Vec a; a = at.unk0;`). A product the
+  original fuses into `fmadds` without storing it (`at + (to - at) * t`) was computed inside an
+  inline (a lerp): its temporary is freed when the inline returns, the next temporary reuses
+  the slot, and the product's stores die (jackmain/unk_800A0344.cpp's sweep loops, 73% to 95%).
 - `-ds`/`-dG`/`-dL` etc. work with ProDG's `cc1plus.exe` (run it on `ngccc -E` output) and write
   RTL dumps next to the input; GCSE (`.gcse`) moves address computations after a test.
 - Deferral threshold (GCC 2.95 `integrate.c`): a function is inlinable, and so deferred at -O3, if
@@ -399,6 +608,11 @@ so look at the data sections). What blocked the files linked so far:
   makes them BLKmode, so every `begin()`/`end()` temporary gets an 8-aligned stack slot and a store
   (`stw r31,0x10(r1)` before each comparison). `it = list.begin()` stores a temporary, but
   `Iterator it = list.begin()` doesn't. `!=` between iterators compiles to a materialized 0/1.
+  The circular list's `Class_80182020_It` (`elem/bent/circular.h`) works the same way: an
+  iterator stored to the stack and reloaded for every field access means the original went
+  through it rather than a node pointer. Its `int !=` is materialized, while a test that isn't
+  (but still stores both iterators) is the `bool ==` (elem/mud/unk_80130518.cpp's pool, 54-58%
+  to 95%).
 - A downcast of a pointer to a non-first base (`static_cast<Derived*>(node)`) checks for null.
   The unchecked `node - 0x24` comes from casting `this` (a CRTP node base's
   `static_cast<T*>(this)`, `Class_80182020_Node` in circular.h); `static_cast<T&>(*p)` still checks.
@@ -414,7 +628,12 @@ so look at the data sections). What blocked the files linked so far:
   `ref = 0` converts the null `T*` to the list base inside the inline, and GCC 2.95 keeps the
   `li rN, 0` + `cmpwi rN, 0` test and both arms. A literal 0 passed straight to the
   `Class_801960B8*` setter folds that test away. Fixing this in the reticle's setters raised 12
-  units (jackmain/unk_8008DA04.cpp from 81% to 92%).
+  units (jackmain/unk_8008DA04.cpp from 81% to 92%). Its constructor takes a `T*` and converts
+  it inside (the member's address is computed before the base-pointer null test), which raised
+  11 units; a member initialized with `(0)` then keeps the null test, so those use the default
+  constructor. Its `operator=(T*)` converts into a local before calling the relink inline: the 0 is then
+  set before the unlink loop and tested after it, where an argument passed straight through folds
+  (jackmain/unk_80065CA8.cpp's `unk17C = 0`).
 - A float compare materialized into a value (`fcmpu cr7`, `mfcr`, `extrwi rN, rN, 1, 29`, then
   `cmpwi`) is an inline returning `int`. For pad buttons it is `Class_80199134::fn_80199134_inline3(i)`
   (`0.0f < unk18[i]`, elem/bent/unk_801960B8.h). The stick and trigger fields of the player's
@@ -469,7 +688,24 @@ so look at the data sections). What blocked the files linked so far:
   remains: `bns`), and `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`
   (jump-if-true: `bso`). Both match the same insn shape (an inline's early return is that goto)
   and the first is tried first; it is skipped when the test reads `x`, or `x = b` has REG_NOTES.
-  The `bso` form of unk_80198E48.cpp's `fn_801991F8` is still unmatched.
+  The `bso` form of unk_80198E48.cpp's `fn_801991F8` is still unmatched. A float min/max
+  written `if (a <= b) b = a; return b;` keeps its branch: the jump around `b = a` is on the
+  reversed test, which get_condition can't reverse back for floats, so no `fsel` (the interval
+  min/max of unk_8017E22C.cpp, 67% to 97%; the interpreter's FUNC_MIN/MAX). It leaves `b` as
+  the result, where those originals keep `a`.
+- A global raised to at least a value with an unconditional store (`lwz r0`, `cmplw`/`cmplwi`,
+  `bge`, `mr r0`/`li r0`, then `stw r0` on both paths) is `g = g < k ? k : g;`; an
+  `if (g < k) g = k;` stores only in its arm. `cmplw` there means the variable is `unsigned`
+  (the rumble timers in jackmain/unk_800A4E94.cpp).
+- A call's arguments that contain calls are computed before its other arguments, but an inline's
+  arguments are expanded in order: a member read in a condition and still in a saved register after
+  a later argument's calls (`unk190` in `cmpwi r27` and then `mr r6, r27` after two `bl`s) went
+  through an inline whose parameter list has the call-containing argument last
+  (jackmain/unk_80065CA8.cpp's bone offsets, 78% to 99%).
+- An inline call inside an expression is expanded before the expression's other operands, so a
+  clamp the original evaluates after the products around it (`hp * scale * clamp(t) * 0.125f`)
+  was written in place as a ternary, not as an inline call (the fall damage in
+  jackmain/unk_800A4E94.cpp).
 - `2.0f * x` is folded to `x + x` with `x` saved (fold-const.c), so it computes `x` into its own
   register first; `x = x + x` on a variable reuses that register (elem/bent/unk_80187B50.cpp).
   Float sign tests done on the bits (`srwi rN, rN, 31` of a stored float) went through an inline
@@ -491,6 +727,76 @@ so look at the data sections). What blocked the files linked so far:
   unk_80194800.cpp). Whether a field copy goes through an address register depends on the form:
   `Vec t(*(const Vec*)p)` and `Vec t = accessor()` give different code.
 - `tools/prodg_cmp.py` writes to `build/prodg_cmp`; set `PRODG_CMP_DIR` to run several at once.
+- `build/matchkit/prodswap.py <unit> <function header start> <Class::fn>` tries swapping the
+  operands of every two-factor product `a * b` in one function, keeping each swap that raises
+  its score; it scores in memory in its own work directory (so it can run next to `mk score`)
+  and writes the source only at the end. It finished the matrix inverse `fn_8018F144` (3 swaps
+  after the structure was right). A function that stores its result into the return slot
+  (`r31`) in every case returned `T(...)` in each case, not a local `T q` filled field by field
+  and returned (that adds a stack copy): the Euler quaternion in unk_80184DD0.cpp.
+- An if/else-if chain on one variable compiles to `cmpwi rN, K` + `bne <next test>` per value;
+  a `switch` (even a small one) to `beq <case>` runs or a tree. Behaviour updates written as
+  switches where the original has chains went from ~65% to 99%+ (jackmain/unk_8003F26C.cpp).
+  `build/matchkit/chainscan.py [prefix]` lists such functions; `--size` lists functions whose
+  instruction counts differ most, `--calls` same-file callees ours calls out of line more often
+  than the original, `--loops` functions where ours has more backward branches (a loop the
+  original wrote out), `--tails` missing per-arm `lwz` + `li r3` + `b` tails. Pairs by name, so
+  units with several `__static_initialization_and_destruction_0` give false hits.
+- An argument computed after a call in a later argument (the rate reloaded after the virtual
+  `fn_v01`) means that call's by-value result was a named local first
+  (`Struct_8009F438 p = path->fn_v01(i); ai->fn_800494D0(rate, 1.0f, p.unk0, 0);`).
+- A function in the deferred block whose RTL is far over `8 * (8 + args)` was declared `inline`
+  (the limit is then 10000 + 8 per argument): jackmain/unk_8004A994.cpp's `fn_8004E1B4`. In an
+  `-O2` file everything after the static initializer was `inline` (only inline functions are
+  deferred there), elem/mud/gamecube/soundchan.cpp.
+- Open: about ten small functions that the original keeps among the non-deferred ones are
+  inlinable in our drafts by 6-18 RTL insns (`notes/units.md` lists them); in
+  jackmain/unk_8003F26C.cpp every bound fits a limit of `8 * (8 + args) - 18`. The ProDG
+  version, `-g`, `-finline-limit`, `-fforce-addr` and constructor synthesis don't explain it.
+  Neither does the UID check below, and there are no orphan strings from compiled-out prints.
+  We compile with SN's own `ngccc.exe`, so the threshold is the same: the original had RTL that
+  optimized away. A string literal is written to `.rodata` as soon as it is expanded
+  (varasm.c `output_constant_def`), so any hidden calls would have to take non-string
+  arguments. The largest gap so far is jackmain/unk_800CC354.cpp's constructor (identical code,
+  45 insns against 72).
+  The cases solved so far had source-level causes that compile to the same code:
+  - globals read directly rather than through a reference local (elem/unk_80145348.cpp);
+  - early returns;
+  - a weak reference's own inlines (`operator->`, the relink) instead of written-out code
+    (platform.cpp, unk_800FDB24.cpp);
+  - a subexpression written in each argument rather than once in a local
+    (`sinf(h * 0.5f), cosf(h * 0.5f)`; elem/mud/unk_800FC630.cpp's Euler quaternion).
+- Inlinability has a second size test: `function_cannot_inline_p` rejects a function whose
+  `get_max_uid()` exceeds 3 × the insn limit. Line notes that aren't emitted still use UIDs
+  (about two per statement line). The `-dr` dump's highest insn number is a close estimate.
+- Each access to a global outside small data expands to its own `high`/`lo_sum` address
+  before CSE merges them into one base register. A local reference (`T& s = lbl_X;`) gives the
+  same code with less RTL, so it can make a function inlinable that the original isn't.
+- An in-class inline constructor in a header instantiates its members' template constructors
+  in every file that includes it, when the body is parsed (an STL member brings a
+  `__node_alloc` pair). If the original has those copies only in the implementing file, define
+  the constructor `inline` in that `.cpp`. hdrcmp compares scores only and misses a linked
+  unit's change, so always run a full build after a header change (elem/unk_8015A568.cpp).
+- A synthesized constructor is compiled without `DECL_INLINE`, just like the synthesized
+  destructors described above. So a class with an STL member (or base) and no constructor of its own gets an
+  out-of-line constructor, while a user-declared inline one is inlined: species.cpp's map class
+  (out of line in the original) and unk_801362A4.cpp's registry (inlined).
+- Static initializers show what the drafts left out: globals with initializers (constant
+  matrices, default vectors), arrays of a class with an empty constructor (a counted empty
+  loop: `Mat x[8]`), and the definition order. Globals in different sections can be reordered
+  freely; each section's layout only follows the order within that section (elem/mud/unk_8013864C.cpp,
+  elem/unk_801605F4.cpp).
+- `x < 0x280` with a literal is folded to `x <= 0x27f` (`cmpwi 0x27f` + `bgt`); with the
+  bound passed through an inline's parameter it stays `cmpwi 0x280` + `bge`. Identical
+  blocks in several `case`s whose compares have the folded form were written out per case, then
+  cross-jumped (elem/rancid/gamecube/rancid.cpp's video modes).
+- A literal passed to an inline as a parameter never folds with the inline's own constants
+  (`fov * k * 0.5f` inside stays two multiplies). A single folded constant in the original
+  means the call site wrote the arithmetic (game/unk_800F5AE0.h).
+- A field store that the next inline's reads must see (`v.unk8 = 0.0f`, then
+  `v.fn_80194800_inline2()` folds `z * z`) went through `operator[]` (`v[2] = 0.0f`). The address
+  is then in the same register as the inline's `this`; a direct `v.unk8` store is
+  frame-relative and CSE doesn't connect the two (game/unk_800EE050.cpp's preview, 89% to 97%).
 - A helper that one file inlines and another only calls (`bl`), with out-of-line copies in just one
   unit, is an inline in a `#pragma interface` header that unit implements; an inline defined
   later in the header than its user stays a call there (the bounding box tree's refit in
@@ -639,7 +945,10 @@ registers and locals.
   which the scheduler turns into second word first (`lwz r0, 4(r4)`; `lwz r9, 0(r4)`). The
   particle components' range (`elem/mud/pcomponents.h`) and the screen position
   (`jackmain/unk_80078F5C.h`, which then needs a two-float constructor) have one. Copies through
-  that constructor are float copies (`lfs`/`stfs`).
+  that constructor are float copies (`lfs`/`stfs`). It also moves the struct's temporaries in the
+  frame: a DImode temporary is an ADDRESSOF pseudo that only gets a slot after optimization,
+  above an inlined callee's frame, while a BLKmode one gets its slot when it's expanded
+  (unk_8015DA50.cpp's texture coordinates, 66% to 99.6% for the file).
 - `Vec4` and `Quat` (`elem/bent/unk_80194800.h`, `unk_8018D6C8.h`) have a user-written field-by-field
   `operator=`; `Vec` doesn't (adding one to `Vec` lowered 274 functions). A struct copied member by
   member shows it: the character spawn descriptor's sort copies its `Vec` as words and its `Quat` as
@@ -648,6 +957,22 @@ registers and locals.
   a few were assignments). `Vec4` also has a `(const Vec&, float)` constructor: the first of
   several temporaries at the frame base is filled through an address register (`this`), the
   others with folded offsets (gameshader.cpp's colours).
+- Runs of `stfs` that write the three components of each intermediate result into 16-byte stack
+  slots, never read back, are vector operator temporaries. An inline `Vec` operator keeps its
+  result's stores. A draft that writes the same maths component by component has none of
+  them, so it is tens of instructions short and scores 40-60%. Rewriting with the operators
+  (`+`, `-`, `*`, `+=`, a dot inline, `Vec4(n, w)`, a `Vec`-returning transform inline) took
+  elem/mud/pcomponents.cpp's force fields from about 50% to 95-97%. Look for this first when a
+  vector-heavy function is short of instructions.
+- A flags word written with `rlwinm` clears and `ori`/`oris` (no `lis`/`ori` mask constant)
+  was a struct of 1-bit bitfields: GCC 2.95 stores a constant into a 1-bit field with and/or,
+  and into a wider field with `rlwimi` (expmed.c `store_bit_field`). A group that is cleared and
+  then gets one bit set was cleared bit by bit first (the TEV flags in `elem/unk_801641F0.h`).
+  Two bits of one word tested separately in `a || b` (two `andis.`/`bne`, where ours tests one
+  combined mask) were `bool : 1` fields: fold-const merges `!= 0` tests of `unsigned` fields,
+  and a `bool` field's truth value has no comparison to merge (the player's buttons,
+  jackmain/unk_800A4E94.cpp). Several 1-bit fields cleared together compile to one `rlwinm` per
+  contiguous run, not to an `and` with a constant mask (combine can't make the two-run mask).
 - `bdnz+` vs `bdnz-` between our asm blocks and the original is a display artifact: SN's assembler
   leaves a relocation for a local label, so objdiff sees a zero displacement and flips the sign.
 - An STLport `_M_throw_length_error` symbol of size 0x44 includes the next function (dtk stops at
@@ -689,6 +1014,12 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   (`subi rN, rN, 0x58`, starting from `count*2 - 2`) had its own counter
   (`int j = count * 2 - 2; ...; i--, j -= 2`; unk_80129D5C.cpp's ribbon draw went from 29% to 80%).
   `rtldump.py <src> -dG <function>` shows the copy.
+- One counter shared by several loops (`int k;` at the top, `for (k = 0; ...)` in each case)
+  keeps the reversed counted loops out of `ctr` (`mr rN, n` + `subic.`/`bne` instead of
+  `mtctr`/`bdnz`): give each loop its own `for (int k = 0; ...)` (elem/bent/unk_80184DD0.cpp's
+  logic gate, 63% to 89% with its case order). `k < n` with `k == 0` keeps `li rN, 0` +
+  `cmpw rN, n` before the loop (the constant can't be the first operand); `n > k` folds to
+  `cmpwi n, 0`.
 - `build/matchkit/loopsurvey.py` compares the loops of every unmatched function: only ~20
   differ in loop kind (counted vs compare-and-branch vs test at the top); most "extra loop"
   differences are inlined code or block layout (a jump back to a join block counts as a
@@ -742,6 +1073,10 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   helpers: inlined if the helper comes earlier in the source, a `bl` if later. The deferred
   implicit destructors give the order of the class definitions (jackmain/unk_8003F26C.cpp).
 - The turning helpers `fn_8003F3B0`/`fn_8003F4E4`/`fn_800475E0` return the `Quat` by value.
+  A turn whose rate (`ai->unk28->unk134->unk120`) is loaded after the rotation call and the
+  direction went through the AI controller's inline `fn_80044144_inline`/`_inline2`/`_inline3`
+  (`jackmain/unk_8003F26C.h`): the argument order alone shows it, and inside a header inline
+  the call stays a `bl` in unk_8003F26C.cpp, which defines the helper early.
 - A task class without a user constructor whose members have constructors (two
   `Struct_80149624_Hit`s) gets its synthesized constructor emitted out of line after the deferred
   functions, and its helper calls it (`__14Class_80052CB8` in jackmain/unk_8004EAC4.cpp).
@@ -802,14 +1137,19 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   destroy loop). That is what every `fn_v02` cell override assigns with; the change raised all of
   them (effectGraph's `fn_8015710C` now gets inlined into `fn_801574F0`, which the original
   doesn't). Its copy loop is `new (p++) T(*q++)` in a `while` (the source pointer only advances
-  past placement new's null test), and its erase is `std::copy(last, end, first)`. The cell lists
+  past placement new's null test), and its copy constructor is the same loop with no `unk8(begin())`, and its erase is `std::copy(last, end, first)`. The cell lists
   (`Class_80107BB0_Vec4`) hold the cell id `Struct_800FB90C` (`elem/mud/unk_800FB90C.h`), not
   `unsigned short`: STLport's `copy` is the element loop (`srawi.` count, `lhz`/`sth`) for a struct
   and `memmove` for pointers (the shadow and light lists), which is what every cell-list and
   pointer-list destructor in the original shows. A push is `if (id.fn_800FB868_inline())
   cells.fn_80107BB0_inline2(id);` (a materialized bool, and no null test because the in-place
-  storage's address is known); a list built for one call (`fx.fn_800FE2E8(name, &cells, ...)`) sits
-  in its own block, so it dies right after the call. The no-cell id `lbl_803C0364` is declared in
+  storage's address is known: the constructor is `unk8(begin())`. With `unk8(unk0)` the store's
+  value and address both come from the inlined `this`, integrate.c's `subst_constants` can't make
+  `frame+N` the stored value, so it cancels the whole insn's substitution and the store stays
+  register-based; CSE then can't connect it to the push's frame-based reload); a list built for one call (`fx.fn_800FE2E8(name, &cells, ...)`) sits
+  in its own block, so it dies right after the call, and is usually declared after the id
+  (`Struct_800FB90C id = fn_8014A850(c); Class_80107BB0_Vec4 cells;`): constructed before that
+  call, its end pointer is reloaded and the push keeps its null test (23 places). The no-cell id `lbl_803C0364` is declared in
   that header before the struct is complete: the original reaches it with `lis`/`addi` everywhere.
   With 24 symbols renamed (`..._Vec2Z15Struct_800FB90Ci4`), about 110 functions improved (JackArmor's
   `fn_800889CC` from 12% to 90%). Placement new of an `unsigned short` into the struct list still

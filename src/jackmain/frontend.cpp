@@ -12,6 +12,7 @@
 #include "elem/bent/unk_801960B8.h"
 #include "elem/bent/unk_80194800.h"
 #include "elem/mud/configtable.h"
+#include "elem/unk_8008D2AC.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_800FFE88.h"
@@ -43,11 +44,11 @@ enum Slot { SLOT_A, SLOT_B };
 class Class_8013EA5C;
 class Class_800F04A4;
 struct Struct_801500D4_Data;
-void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (jackmain/cardmenu.cpp)
-void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
+inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (jackmain/cardmenu.cpp)
+inline void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
+inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
 int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p);  // plays it
-void fn_8015DA50(float a, const Vec4& color, void* tex, int b, int alpha);  // starts a 2D batch
+void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 void fn_8015E3B8();  // draws the batch
 unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
@@ -148,7 +149,7 @@ inline Class_80098D7C::Class_80098D7C()
 
 // Draws a string with a font, returning where it ends
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s)
+Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
@@ -159,10 +160,8 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
         p.unk0 = scale * g.unk18 + p.unk0;
         s++;
     }
-    Struct_80078F5C r;
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
-    return r;
 }
 
 // An item: a texture and a bright one by name, and what choosing it does
@@ -172,8 +171,8 @@ public:
         : unk21C(size)
     {
         unk10 = fn;
-        unk11C[0] = 0;
         unk1C[0] = 0;
+        unk11C[0] = 0;
         fn_8006211C(unk1C, "frontend/%s.tif", name);
         fn_8006211C(unk11C, "frontend/%s_bright.tif", name);
         unk14 = fn_800625BC(unk1C, 0);
@@ -207,13 +206,13 @@ void Class_80079584::fn_800616B8()
 {
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     }
 }
 
@@ -241,10 +240,9 @@ void Class_800796B8::fn_800616B8()
 #line 268
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-    float off[2] = {2.0f, 32.0f};
-    Struct_80078F5C at;
-    at.unk0 = (*(off + 0)) + unk4 + unk21C.unk0;
-    at.unk4 = unk8 + off[1];
+    Struct_80078F5C off(2.0f, 32.0f);
+    Struct_80078F5C at = unk4 + off;
+    at.unk0 += unk21C.unk0;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
     float a = lbl_803BFB8C;
     if (!unk0) {
@@ -253,9 +251,9 @@ void Class_800796B8::fn_800616B8()
 #line 287
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
-    float off2[2] = {0.0f, 34.0f};
-    at.unk0 = unk4 + (*(off2 + 0)) + unk21C.unk0;
-    at.unk4 = off2[1] + unk8;
+    off = Struct_80078F5C(0.0f, 34.0f);
+    at = unk4 + off;
+    at.unk0 += unk21C.unk0;
     fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
     Class_80079584::fn_800616B8();
 }
@@ -307,13 +305,13 @@ void Class_800709CC::fn_800616B8()
         return;
     }
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk21C.unk0, unk21C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     }
 }
 
@@ -322,7 +320,8 @@ class Class_80079808 : public Class_80098D7C {
 public:
     Class_80079808(const char* name, const Struct_80078F5C& size, int value, void (*fn)(int))
     {
-        unk1C = size;
+        unk1C.unk0 = size.unk0;
+        unk1C.unk4 = size.unk4;
         unk28 = value;
         unk24 = value;
         unk12C[0] = 0;
@@ -378,23 +377,24 @@ public:
 
 void Class_80079808::fn_800616B8()
 {
+    const Struct_80078F5C& p = unk4;
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC20, 0xC0000, 0);
-    fn_8015E284(unk4, unk8 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0xC0000, 0);
-    fn_8015E284(unk4 + lbl_802621A0[unk24], unk8 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC20, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0xC0000, 0);
-        fn_8015E284(unk4 + lbl_802621A0[unk24], unk8 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
@@ -403,7 +403,8 @@ class Class_800799F4 : public Class_80098D7C {
 public:
     Class_800799F4(const char* name, const Struct_80078F5C& size, int value, void (*fn)(int))
     {
-        unk1C = size;
+        unk1C.unk0 = size.unk0;
+        unk1C.unk4 = size.unk4;
         unk28 = value;
         unk24 = value;
         unk12C[0] = 0;
@@ -459,48 +460,36 @@ public:
 
 void Class_800799F4::fn_800616B8()
 {
+    const Struct_80078F5C& p = unk4;
     // NON-MATCHING: first draft
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0xC0000, 0);
-        fn_8015E284(unk4, unk8, unk1C.unk0, unk1C.unk4);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC24, 0xC0000, 0);
-    fn_8015E284(unk4, unk8 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0xC0000, 0);
-    fn_8015E284(unk4 + lbl_803BE6EC[unk24], unk8 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC24, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
+    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
+    fn_8015E284(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0xC0000, 0);
-        fn_8015E284(unk4 + lbl_803BE6EC[unk24], unk8 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
+        fn_8015E284(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
 // An animation: numbered textures shown one after the other (the "please wait" Jack)
 class Class_80079BE0 : public Class_80098D7C {
 public:
-    Class_80079BE0(const char* name, int frames, int rate)
-    {
-        unk10 = frames;
-        unk14 = 0;
-        unk18 = rate;
-        if (name) {
-            fn_80191BC0(unk1C, name, 0x50);
-        } else {
-            unk1C[0] = 0;
-        }
-        unk6C[0] = 0;
-        unkBC = 0;
-        fn_80062104();
-    }
+    Class_80079BE0(const char* name, int frames, int rate);
     virtual void fn_800616B8()
     {
         if (unkBC) {
-            fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0xC0000, 0);
-            fn_8015E284(unk4, unk8, 64.0f, 64.0f);
+            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
+            fn_8015E284(unk4.unk0, unk4.unk4, 64.0f, 64.0f);
         }
     }
     virtual void fn_80062104();
@@ -512,6 +501,21 @@ public:
     char unk6C[0x50];
     void* unkBC;  // the texture shown
 };
+
+Class_80079BE0::Class_80079BE0(const char* name, int frames, int rate)
+{
+    unk10 = frames;
+    unk14 = 0;
+    unk18 = rate;
+    if (name) {
+        fn_80191BC0(unk1C, name, 0x50);
+    } else {
+        unk1C[0] = 0;
+    }
+    unk6C[0] = 0;
+    unkBC = 0;
+    fn_80062104();
+}
 
 inline void fn_8006523C(char* buf, const char* fmt, ...)
 {
@@ -558,7 +562,7 @@ public:
 
     int unk0;  // the page to go back to (-1: none)
     int (*unk4)(Class_800710F4* page);  // runs it instead of the pad (a "please wait" page)
-    char unk8[0x100];  // title
+    Class_8008D2AC<0x100> unk8;  // title
     std::vector<Class_80098D7C*> unk108;  // items
     std::vector<Class_80098D7C*> unk118;  // things that are only drawn
     int unk128;  // selected
@@ -605,11 +609,9 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     (*(buf + 0xFF)) = 0;
 }
 
-Class_800710F4::Class_800710F4()
+Class_800710F4::Class_800710F4() : unk4(0)
 {
-    // NON-MATCHING: first draft
-    unk4 = 0;
-    unk8[0] = 0;
+    unk128 = 0;
 }
 
 void Class_800710F4::fn_8007113C(Class_80098D7C* item)
@@ -629,13 +631,13 @@ void Class_800710F4::fn_800713EC()
         return;
     }
     int lines = 0;
-    for (const char* p = unk8; *p; p++) {
+    for (const char* p = unk8.unk0; *p; p++) {
         if (*p == '\n') {
             lines++;
         }
     }
     float y = (float)lines * 48.0f * 0.5f;
-    const char* s = unk8;
+    const char* s = unk8.unk0;
     while (s) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
@@ -648,17 +650,14 @@ void Class_800710F4::fn_800713EC()
         strncpy(line, s, numChars);
         line[numChars] = 0;
         float w = g_font->fn_801003C8(line);
+        Struct_80078F5C off(-w * 0.5f, y);
+        Struct_80078F5C shadow(2.0f, -2.0f);
         fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-        Struct_80078F5C at;
-        at.unk0 = -w * 0.5f + unk12C.unk0 + 2.0f;
-        at.unk4 = y + unk12C.unk4 + -2.0f;
-        fn_80078F5C(1.0f, g_font, at, line);
+        fn_80078F5C(1.0f, g_font, off + unk12C + shadow, line);
         fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
-        at.unk0 = -w * 0.5f + unk12C.unk0;
-        at.unk4 = unk12C.unk4 + y;
-        fn_80078F5C(1.0f, g_font, at, line);
+        fn_80078F5C(1.0f, g_font, off + unk12C, line);
         delete[] line;
-        y -= 48.0f;
+        y -= 48.0;
         s = *e ? e + 1 : 0;
     }
     fn_8015E3B8();
@@ -674,20 +673,20 @@ void Class_800710F4::fn_800716B4()
     for (it = unk118.begin(); it != unk118.end(); it++) {
         (*it)->fn_800616B8();
     }
-    if (strlen(unk8)) {
+    if (strlen(unk8.unk0)) {
         fn_800713EC();
     }
     if (!unk4) {
         if (unk0 >= 0 && unk0 != lbl_803BFC14) {
-            fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0xC0000, 0);
+            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0.0f, 0xC0000, 0);
             fn_8015E284(lbl_803BE6D0, lbl_803BE6D4, 128.0f, 64.0f);
             if (unk108[unk128]->fn_8006210C()) {
-                fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0xC0000, 0);
+                fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
                 fn_8015E284(lbl_803BE6C8, lbl_803BE6CC, 128.0f, 64.0f);
             }
         } else {
             if (unk108[unk128]->fn_8006210C()) {
-                fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0xC0000, 0);
+                fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
                 fn_8015E284(lbl_803BE6C0, lbl_803BE6C4, 128.0f, 64.0f);
             }
         }
@@ -702,13 +701,13 @@ void Class_800710F4::fn_800719AC(float x, float y0, float y1)
         Struct_8009314C p;
         p.unk0 = x;
         p.unk4 = (y0 + y1) * 0.5f;
-        *(Struct_8009314C*)&unk108[0]->unk4 = p;
+        unk108[0]->unk4 = p;
         return;
     }
     float step = (y1 - y0) / (float)(unk108.size() - 1);
     for (int i = 0; i < unk108.size(); i++) {
         Struct_8009314C p(x, step * (float)i + y0);
-        *(Struct_8009314C*)&unk108[i]->unk4 = p;
+        unk108[i]->unk4 = p;
     }
 }
 
@@ -742,7 +741,7 @@ void Class_800710F4::fn_80079F58(float x, float y, float dy)
 {
     for (int i = 0; i < unk108.size(); i++) {
         Struct_8009314C p(x, dy * (float)i + y);
-        *(Struct_8009314C*)&unk108[i]->unk4 = p;
+        unk108[i]->unk4 = p;
     }
 }
 
@@ -770,13 +769,9 @@ void Class_800710F4::fn_8007A130(const char* key, int arg)
     char buf[0x50];
     buf[0] = 0;
     const char* s = cfg.fn_800FC2A4(key, key);
-    if (s) {
-        fn_80191BC0(unk8, s, 0x100);
-    } else {
-        unk8[0] = 0;
-    }
+    unk8 = s;
     fn_8006523C(buf, "gc_%s", key);
-    fn_8006211C(unk8, cfg.fn_800FC2A4(buf, unk8), arg);
+    fn_8006211C(unk8.unk0, cfg.fn_800FC2A4(buf, unk8.unk0), arg);
 }
 
 void Class_800710F4::fn_8007A1F8(const char* key)
@@ -785,18 +780,10 @@ void Class_800710F4::fn_8007A1F8(const char* key)
     char buf[0x50];
     buf[0] = 0;
     const char* s = cfg.fn_800FC2A4(key, key);
-    if (s) {
-        fn_80191BC0(unk8, s, 0x100);
-    } else {
-        unk8[0] = 0;
-    }
+    unk8 = s;
     fn_8006523C(buf, "gc_%s", key);
-    s = cfg.fn_800FC2A4(buf, unk8);
-    if (s) {
-        fn_80191BC0(unk8, s, 0x100);
-    } else {
-        unk8[0] = 0;
-    }
+    s = cfg.fn_800FC2A4(buf, unk8.unk0);
+    unk8 = s;
 }
 
 void Class_800710F4::fn_8007A2C4(const Struct_80078F5C& pos)
@@ -929,11 +916,11 @@ void fn_80071EF0()  // load game: checks the cards for loading
     case 3:
         lbl_803BFB90 = lbl_803BFBA8;
         return;
-    case 5:
-        lbl_803BFB90 = lbl_803BFBB8;
-        return;
     case 4:
         lbl_803BFB90 = lbl_803BFBB0;
+        return;
+    case 5:
+        lbl_803BFB90 = lbl_803BFBB8;
         return;
     case 9:
         lbl_803BFB90 = lbl_803BFBBC;
@@ -944,11 +931,11 @@ void fn_80071EF0()  // load game: checks the cards for loading
     case 7:
         lbl_803BFB90 = lbl_803BFBD4;
         return;
-    case 0xB:
-        lbl_803BFB90 = lbl_803BFBE0;
-        return;
     case 10:
         lbl_803BFB90 = lbl_803BFBDC;
+        return;
+    case 0xB:
+        lbl_803BFB90 = lbl_803BFBE0;
         return;
     case 0xF:
         lbl_803BFB90 = lbl_803BFBE4;
@@ -1227,9 +1214,9 @@ void fn_8007AA40()
 struct Struct_8007AA68 {
     Struct_8007AA68()
     {
-        unk208[0] = 0;
         unk0[0] = 0;
         unk104[0] = 0;
+        unk208[0] = 0;
     }
 
     char unk0[0x104];
@@ -1447,7 +1434,7 @@ void fn_80072400()  // builds the pages
     Class_800FBE84 settings("settings");
     unsigned int music = 2;
     music = (int)settings.fn_800FC214("defaultMusic", music);
-    int sound = 3;
+    unsigned int sound = 3;
     sound = (int)settings.fn_800FC214("defaultSound", sound);
     int rumble = 1;
     rumble = (int)settings.fn_800FC214("defaultRumble", rumble);
@@ -1670,9 +1657,7 @@ void fn_80072400()  // builds the pages
     page->unk4 = fn_8007AE28;
     {
         Class_80079BE0* p = new Class_80079BE0("frontend/progress/jack_load_00", 15, 5);
-        float at[2] = {-20.0f, -145.0f};
-        p->unk4 = (*(at + 0));
-        p->unk8 = at[1];
+        p->unk4 = Struct_80078F5C(-20.0f, -145.0f);
         page->fn_8007113C(p);
     }
 
@@ -1683,9 +1668,7 @@ void fn_80072400()  // builds the pages
     page->unk4 = fn_8007AEDC;
     {
         Class_80079BE0* p = new Class_80079BE0("frontend/progress/jack_load_00", 15, 5);
-        float at[2] = {-20.0f, -140.0f};
-        p->unk4 = at[0];
-        p->unk8 = at[1];
+        p->unk4 = Struct_80078F5C(-20.0f, -140.0f);
         page->fn_8007113C(p);
     }
 
@@ -1696,9 +1679,7 @@ void fn_80072400()  // builds the pages
     page->unk4 = fn_8007AF1C;
     {
         Class_80079BE0* p = new Class_80079BE0("frontend/progress/jack_load_00", 15, 5);
-        float at[2] = {-20.0f, -140.0f};
-        p->unk4 = at[0];
-        p->unk8 = at[1];
+        p->unk4 = Struct_80078F5C(-20.0f, -140.0f);
         page->fn_8007113C(p);
     }
 
@@ -1728,9 +1709,7 @@ void fn_80072400()  // builds the pages
     page->fn_80079EE8(-1);
     {
         Class_80079BE0* p = new Class_80079BE0("frontend/progress/jack_save_00", 15, 5);
-        float at[2] = {90.0f, -120.0f};
-        p->unk4 = at[0];
-        p->unk8 = at[1];
+        p->unk4 = Struct_80078F5C(90.0f, -120.0f);
         page->fn_80071294(p);
     }
     page->unk0 = lbl_803BFB94;
@@ -1765,7 +1744,7 @@ void fn_80078424()  // draws the safe areas
         float hi = h * 0.8f;
         float w = s.unk0 * 0.5;
         float wi = w * 0.8f;
-        fn_8015DA50(0.0f, Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0xC0000, 0);
+        fn_8015DA50(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
         fn_8015E284(-w, -h, w + w, h - hi);
         fn_8015E284(-w, hi, w + w, h - hi);
         fn_8015E284(-w, -hi, w - wi, hi + hi);
@@ -1777,7 +1756,7 @@ void fn_80078424()  // draws the safe areas
         float hi = h * 0.9f;
         float w = s.unk0 * 0.5;
         float wi = w * 0.9f;
-        fn_8015DA50(0.0f, Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0xC0000, 0);
+        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
         fn_8015E284(-w, -h, w + w, h - hi);
         fn_8015E284(-w, hi, w + w, h - hi);
         fn_8015E284(-w, -hi, w - wi, hi + hi);
@@ -1927,3 +1906,21 @@ inline void fn_8007B264(char* buf, const char* fmt, ...)
 }
 
 #include "elem/unk_static48.h"
+
+// The resource lookups' copies (the calls go to the first ones)
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
+
+inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'wave', a);
+}
+
+inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'surf', a);
+}
+
+inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'font', a);
+}

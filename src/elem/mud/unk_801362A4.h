@@ -20,7 +20,7 @@ struct Struct_801362A4 {
     Class_80107BB0_Vec<Class_80139D7C*, 10> unk0;
     int unk2C;
     int unk30;  // lights
-    Struct_80132764_Light* unk34[5];
+    Class_8015EC1C* unk34[5];
     float unk48;
     float unk4C;
     float unk50;
@@ -120,6 +120,7 @@ typedef std::multimap<unsigned long, Struct_801362A4*> Map_801362A4;
 // The shared shaders
 class Class_801362A4 {
 public:
+    Class_801362A4();
     ~Class_801362A4() {}
     Struct_801362A4* fn_801363AC(const Struct_801362A4& k);  // finds one
     Struct_801362A4* fn_801364D4(const Struct_801362A4& k);  // makes one

@@ -54,19 +54,22 @@ extern Struct_803C020C* lbl_803C020C;
 
 void fn_801465C0(float a);
 void fn_8013D1DC(const char* name);
-void* fn_800F01D8(const char* name, int a);
-int* fn_80170828(void* res, unsigned long tag, int* prev);
+class Class_8013EA5C;
+inline void* fn_800F01D8(const char* name, Class_8013EA5C* a);  // a 'minf' resource (defined at the end)
+void* fn_80170828(char* list, int type, char* from);     // the next entry of a type
 
 // Chooses a level
 void fn_80107440(Class_8010DED8* item)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the file's code is right, but its last functions come out as the lookup's
+    // copy, _._14Class_80107B24 and then _M_deallocate; the original instantiates _M_deallocate
+    // one round earlier at the end of the file (before the vtable walk emits Class_80107B24's)
     const char* name = item->unk20;
     static Struct_80107440 lbl_8035A738;
     if (strncmp(name, "movies/scenes/", 14) == 0) {
         lbl_8035A738.unk0.fn_80107440_inline(name);
-        lbl_8035A738.unk104.unk0[0] = 0;
-        lbl_8035A738.unk208.unk0[0] = 0;
+        lbl_8035A738.unk104.fn_80107440_inline(0);
+        lbl_8035A738.unk208.fn_80107440_inline(0);
     } else {
         lbl_8035A738.unk0.unk0[0] = 0;
         lbl_8035A738.unk104.fn_80107440_inline(name);
@@ -80,13 +83,9 @@ void fn_80107440(Class_8010DED8* item)
 class Class_80107980 : public Class_8010DED8 {
 public:
     Class_80107980();
-    virtual ~Class_80107980();
-    virtual int fn_v07(int open);
+    virtual ~Class_80107980() {}
+    virtual int fn_v07(int open);  // the key method
 };
-
-Class_80107980::~Class_80107980()
-{
-}
 
 Class_80107980::Class_80107980()
 {
@@ -97,14 +96,13 @@ Class_80107980::Class_80107980()
 
 int Class_80107980::fn_v07(int open)
 {
-    // NON-MATCHING: first draft
     if (open) {
         fn_801465C0(0.0f);
         fn_8013D1DC("levellist.res");
-        void* list = fn_800F01D8("levellist", 0);
+        char* list = (char*)fn_800F01D8("levellist", 0);
         if (list) {
-            for (int* p = fn_80170828(list, 'levl', 0); p; p = fn_80170828(list, 'levl', p)) {
-                Class_8010DED8* it = new Class_8010DED8((char*)p + *p);
+            for (char* p = (char*)fn_80170828(list, 'levl', 0); p; p = (char*)fn_80170828(list, 'levl', p)) {
+                Class_8010DED8* it = new Class_8010DED8((const char*)p + *(int*)p);
                 it->unk8C = fn_80107440;
                 it->unk90 = 0;
                 fn_8010A660(it);
@@ -119,9 +117,10 @@ int Class_80107980::fn_v07(int open)
     return open;
 }
 
-class Class_8013EA5C;
-void* fn_80107B58(const char* name, Class_8013EA5C* a)
+// Defined after its use, so fn_v07 keeps the call (to the first copy, game/unk_800EE050.cpp's) and
+// this copy is emitted at the end of the file
+void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
+inline void* fn_800F01D8(const char* name, Class_8013EA5C* a)
 {
-    void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
     return fn_8013C9B0(name, 'minf', a);
 }

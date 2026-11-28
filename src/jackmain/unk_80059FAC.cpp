@@ -197,16 +197,16 @@ int Class_8005A59C::fn_801849B8()
     // NON-MATCHING: first draft
     Class_800683D4* c = unkC->unk28;
     Class_8005A59C_Ride* r = (Class_8005A59C_Ride*)c->unk17C.unk0;
-    if (!r->fn_v05(0)) {
-        return 1;
+    if (r->fn_v05(0)) {
+        Class_800FD498* n = r ? (Class_800FD498*)((char*)r - 0x3C) : 0;
+        Quat q;
+        q.fn_8018D9FC(n->fn_800FD588());
+        Vec a = ((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v01(0);
+        Vec b = ((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v01(0);
+        c->fn_8006B21C(0.0f, a, 0, b, q);
+        return 3;
     }
-    Class_800FD498* n = r ? (Class_800FD498*)((char*)r - 0x3C) : 0;
-    Quat q;
-    q.fn_8018D9FC(n->fn_800FD588());
-    Vec a = ((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v01(0);
-    Vec b = ((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v01(0);
-    c->fn_8006B21C(0.0f, a, 0, b, q);
-    return 3;
+    return 1;
 }
 
 JACK_BEHAVIOUR("follow_locator", fn_80059FAC);
