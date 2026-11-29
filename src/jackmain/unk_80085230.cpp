@@ -6,6 +6,9 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "elem/unk_basicstring.h"
 

@@ -131,7 +131,8 @@ static inline Vec fn_8016E138_inline(const Vec& a, const Vec& b)  // cross produ
 // The triangles of a chunk that can overlap a box along x
 static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec& hi, int* first, int* last)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 34 of 88 instructions differ (ours has 2 fewer), starting before the call to
+    // floor.
     int h = fn_8016CF20_inline4(c, hi, 0) + 1;
     int l = fn_8016CF20_inline4(c, lo, 0);
     int e;
@@ -160,7 +161,8 @@ static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec
 // The chunks that overlap a box
 void fn_8016D080(const Struct_8016CF20* t, const Class_80039DD0& b, Class_8016CF20_Vec& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `lfs f1, 0x4(r29)`; the original has an extra `lfs f1,
+    // 0x4(r29)` near the call to floor.
     Class_8017E668 q;
     const Vec& lo = b.unk0;
     const Vec& hi = b.unkC;
@@ -188,7 +190,8 @@ static inline float fn_8016D1B0_inline2(float a, float b) { return a >= b ? a : 
 int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& to, const Struct_8016D1B0_Xform* xf,
                 Struct_8016D1B0* out, unsigned long mask)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 101 of 507 instructions differ
+    // (ours has 2 more), starting before the call to __14Class_80191A44Ul.
     if (from == to) {
         return 0;
     }
@@ -250,7 +253,8 @@ int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& t
 int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_8016D1B0_Xform& xf, Struct_8016D1B0* out,
                 unsigned long mask)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 69 of 489 instructions differ, starting before the call to
+    // Class_80039DD0::fn_80039DD0.
     Class_80039DD0 lb;
     b.fn_8017EBC0(xf.unk40, lb);
     Class_8016CF20_Vec v(0);
@@ -286,8 +290,8 @@ int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_
                 out->unk20 = Struct_8016D1B0_Surface(c->unk6 | 0x8000);
                 out->unkC = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3();
                 out->unk0 = (b.unkC + b.unk0) * 0.5f;
-                out->unk1C = 0.0f;
                 out->unk18 = 0.0f;
+                out->unk1C = 0.0f;
                 return 1;
             }
         }
@@ -298,7 +302,8 @@ int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_
 // A vertical ray from a point: 1 when the ground was hit from above, -1 from below
 int fn_8016E138(const Struct_8016CF20* t, const Vec& p, Struct_8016D1B0* out, unsigned long mask)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 514 instructions differ
+    // (ours has 8 more), starting before the call to __14Class_80191A44Ul.
     float tmax = 10000.0f;
     Class_80039DD0 b(p, p + Vec(0.0f, 0.0f, 10000.0f));
     Class_8016CF20_Vec v(0);
@@ -359,10 +364,9 @@ static inline int fn_8016EAE4();
 // The first triangle whose first vertex is past a key along x
 int fn_8016E998(const Struct_8016CF20_Chunk* c, int key, int lo, int hi)
 {
-    // NON-MATCHING: first draft
     while (lo < hi) {
-        int mid = (hi + lo) >> 1;
-        if (fn_8016CF20_inline(c, fn_8016CF20_inline2(c, mid)[0])[fn_8016EAE4()] > key) {
+        int mid = (lo + hi) >> 1;
+        if (fn_8016CF20_inline6(fn_8016CF20_inline(c, fn_8016CF20_inline2(c, mid)[0]), fn_8016EAE4()) > key) {
             hi = mid;
         } else {
             lo = mid + 1;
@@ -380,7 +384,6 @@ void fn_8016EA34(const Struct_8016CF20* t, Class_80039DD0& b)
 // The chunks that a query of the index finds
 void fn_8016EA6C(const Struct_8016CF20* t, const Class_8017FBE4& q, Class_8016CF20_Vec& out)
 {
-    // NON-MATCHING: first draft
     const int* r = &t->unk8;
     fn_80175160((const Struct_80174594*)((const char*)r + *r), q, out);
     int n = out.unkC;

@@ -12,20 +12,31 @@ static inline const char* fn_80170590_inline(const int* off)  // what a self-rel
     return (const char*)off + *off;
 }
 
+// 1 is the null offset
+static inline const char* fn_80170590_inline3(const int* off)
+{
+    return *off == 1 ? 0 : fn_80170590_inline(off);
+}
+
+// A directory's header (after its first word)
+struct Struct_80170590_Dir {
+    const int* fn_80170590_inline2() const { return (const int*)((const char*)&unk4 + unk4); }
+    const int& operator[](int i) const { return fn_80170590_inline2()[i]; }
+
+    int unk0;  // entries
+    int unk4;  // the table (self-relative)
+};
+
 // a directory of offsets to entries that start with their name's offset
 void* fn_80170590(char* d, const char* name)
 {
-    // NON-MATCHING: first draft
     int n = *(int*)(d + 4);
     for (int i = 0; i < n; i++) {
-        int* table = (int*)(d + 4 + *(int*)(d + 8) + 4);
-        int* e = (int*)fn_80170590_inline(&table[i]);
+        const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)(d + 4);
+        const int* table = h->fn_80170590_inline2();
+        const int* e = (const int*)((const char*)&table[i] + table[i]);
         if (strcmp(name, fn_80170590_inline(e)) == 0) {
-            table = (int*)(d + 4 + *(int*)(d + 8) + 4);
-            if (table[i] != 1) {
-                return (char*)&table[i] + table[i];
-            }
-            return 0;
+            return (void*)fn_80170590_inline3(&(*h)[i]);
         }
     }
     return 0;
@@ -33,11 +44,11 @@ void* fn_80170590(char* d, const char* name)
 
 void* fn_80170688(char* d, int id)
 {
-    // NON-MATCHING: first draft
-    int* p = (int*)(d + *(int*)(d + 8) + 8);
-    for (int i = 0; i < *(int*)(d + 4); i++, p++) {
-        int off = *p;
-        char* e = (char*)p + off;
+    int n = *(int*)(d + 4);
+    for (int i = 0; i < n; i++) {
+        int* table = (int*)(d + (*(int*)(d + 8) + 8));
+        int off = table[i];
+        char* e = (char*)&table[i] + off;
         if (*(int*)(e + 8) == id) {
             if (off == 1) {
                 return 0;
@@ -48,18 +59,25 @@ void* fn_80170688(char* d, int id)
     return 0;
 }
 
+// An entry of the sorted directories
+struct Struct_801706EC_Entry {
+    int unk0;  // the name (self-relative)
+    int unk4;
+    int unk8;  // the type
+};
+
 // a sorted array of 12-byte entries that start with their name's offset
 void* fn_801706EC(int* d, const char* name)
 {
-    // NON-MATCHING: first draft
+    const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)d;
     int lo = 0;
-    int hi = d[0];
+    int hi = h->unk0;
     while (lo < hi) {
-        int mid = (hi + lo) >> 1;
-        int* e = (int*)((char*)d + mid * 0xC + d[1] + 4);
-        int c = strcmp(name, fn_80170590_inline(e));
+        int mid = (lo + hi) >> 1;
+        const Struct_801706EC_Entry* t = (const Struct_801706EC_Entry*)h->fn_80170590_inline2();
+        int c = strcmp(name, (const char*)&t[mid] + t[mid].unk0);
         if (c == 0) {
-            return e;
+            return (void*)&((const Struct_801706EC_Entry*)h->fn_80170590_inline2())[mid];
         }
         if (c > 0) {
             lo = mid + 1;
@@ -72,15 +90,15 @@ void* fn_801706EC(int* d, const char* name)
 
 void* fn_80170788(char* d, const char* name)
 {
-    // NON-MATCHING: first draft
     int lo = 0;
     int hi = *(int*)(d + 8);
-    while (hi > lo) {
+    while (lo < hi) {
+        const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)(d + 8);
         int mid = (lo + hi) >> 1;
-        int* e = (int*)(d + 8 + *(int*)(d + 0xC) + 4 + mid * 0xC);
-        int c = strcmp(name, fn_80170590_inline(e));
+        const Struct_801706EC_Entry* t = (const Struct_801706EC_Entry*)h->fn_80170590_inline2();
+        int c = strcmp(name, (const char*)&t[mid] + t[mid].unk0);
         if (c == 0) {
-            return e;
+            return (void*)&((const Struct_801706EC_Entry*)h->fn_80170590_inline2())[mid];
         }
         if (c > 0) {
             lo = mid + 1;
@@ -93,17 +111,18 @@ void* fn_80170788(char* d, const char* name)
 
 void* fn_80170828(char* d, int type, char* from)
 {
-    // NON-MATCHING: first draft
-    char* p;
-    if (!from) {
-        p = d + *(int*)(d + 0xC) + 0xC;
+    const Struct_801706EC_Entry* p = (const Struct_801706EC_Entry*)from;
+    if (!p) {
+        p = (const Struct_801706EC_Entry*)((const Struct_80170590_Dir*)(d + 8))->fn_80170590_inline2();
     } else {
-        p = from + 0xC;
+        p++;
     }
-    char* end = d + 8 + *(int*)(d + 8) * 0xC + *(int*)(d + 0xC) + 4;
-    for (; p != end; p += 0xC) {
-        if (*(int*)(p + 8) == type) {
-            return p;
+    const Struct_801706EC_Entry* end =
+        (const Struct_801706EC_Entry*)((const Struct_80170590_Dir*)(d + 8))->fn_80170590_inline2() +
+        *(int*)(d + 8);
+    for (; p != end; p++) {
+        if (p->unk8 == type) {
+            return (void*)p;
         }
     }
     return 0;

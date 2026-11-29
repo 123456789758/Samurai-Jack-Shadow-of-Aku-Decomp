@@ -8,6 +8,10 @@
 #include <math.h>
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/camerastack.h"
 #include "elem/mud/unk_800FCC7C.h"
@@ -18,10 +22,14 @@
 #include "elem/unk_nodealloc.h"
 #include "game/unk_800F5AE0.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/pausemenu.h"
 #include "jackmain/unk_8008DA04.h"
 #include "jackmain/ui.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -72,17 +80,17 @@ public:
     virtual int fn_800704BC();
     virtual int fn_800A4954();
     virtual void fn_800A4A9C(Class_80149CAC* target);
-    virtual void fn_800A16CC(float dt, const Struct_8014A904& at, Class_80199134* pad);  // picks the mode
-    virtual void fn_800A24EC(float dt, const Struct_8014A904& at, Class_80199134* pad);  // normal (or a boss)
+    virtual void fn_800A16CC(const Struct_8014A904& at, float dt, Class_80199134* pad);  // picks the mode
+    virtual void fn_800A24EC(const Struct_8014A904& at, float dt, Class_80199134* pad);  // normal (or a boss)
     virtual void fn_800A0D10(float dt, const Struct_8014A904& at, Class_80199134* pad);  // over the shoulder
     virtual void fn_800A4C74(float dt, const Struct_8014A904& at, Class_80199134* pad);  // circles
     virtual void fn_800A30D4(float dt, const Struct_8014A904& at, Class_80199134* pad);  // swings
     virtual void fn_800A1234(float dt, const Struct_8014A904& at, Class_80199134* pad);  // turns behind it
-    virtual void fn_800A2148(float dt, const Struct_8014A904& at, Class_80199134* pad, int keep);  // orbits
-    virtual void fn_800A267C(float dt, const Struct_8014A904& at, Class_80199134* pad);  // follows
+    virtual void fn_800A2148(const Struct_8014A904& at, float dt, Class_80199134* pad, int keep);  // orbits
+    virtual void fn_800A267C(const Struct_8014A904& at, float dt, Class_80199134* pad);  // follows
     virtual void fn_800A1C2C(float dt, const Struct_8014A904& at, Class_80199134* pad);  // behind it
     virtual void fn_800A4BA0(float dt, const Struct_8014A904& at, Class_80199134* pad);  // field of view
-    virtual void fn_800A33F0(float dt, const Struct_8014A904& at, Class_80199134* pad);  // where it looks
+    virtual void fn_800A33F0(const Struct_8014A904& at, float dt, Class_80199134* pad);  // where it looks
     virtual void fn_800A06D8(const Quat& rot);  // goes behind it
 
     void fn_800A0810(const Vec& at);  // takes its angles from where it is
@@ -147,9 +155,10 @@ static inline float fn_800A0344_inline3(float x, float lo, float hi)  // clamps 
 {
     float c;
     if (x > lo) {
-        c = hi;
         if (x < hi) {
             c = x;
+        } else {
+            c = hi;
         }
     } else {
         c = lo;
@@ -159,9 +168,15 @@ static inline float fn_800A0344_inline3(float x, float lo, float hi)  // clamps 
 
 static inline float fn_800A0344_inline2(float x, float lo, float hi)  // clamps
 {
-    float c = lo;
-    if (x > lo && (c = hi, x < hi)) {
-        c = x;
+    float c;
+    if (x > lo) {
+        if (x < hi) {
+            c = x;
+        } else {
+            c = hi;
+        }
+    } else {
+        c = lo;
     }
     return c;
 }
@@ -184,7 +199,7 @@ static inline Vec fn_800A0344_inline9(const Quat& q, const Vec& v)  // rotates v
 
 static inline Vec fn_800A0344_inline4(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, b.unk0 * a.unk8 - b.unk8 * a.unk0,
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, b.unk0 * a.unk8 - a.unk0 * b.unk8,
                a.unk0 * b.unk4 - a.unk4 * b.unk0);
 }
 
@@ -198,7 +213,7 @@ static inline void fn_800A0344_inline10(Class_801991F8& p, float len)  // scales
 
 Vec fn_800A0344(const Vec& v)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 30 of 80 instructions differ.
     float x = v.unk0;
     float y = v.unk4;
     float z = v.unk8;
@@ -223,14 +238,10 @@ Vec fn_800A0344(const Vec& v)
 
 Class_800A0484::Class_800A0484()
 {
-    // NON-MATCHING: first draft
     unkD4 = 0.0f;
     unkEC = 0.0f;
     unk120 = 1.0f;
     unk124 = 1;
-    unk134 = 0;
-    unkC0 = -0.21162117f;
-    unkC4 = 6.0f;
     unkB8 = 0;
     unkE4 = 0;
     unkE8 = 0;
@@ -238,8 +249,11 @@ Class_800A0484::Class_800A0484()
     unkF8 = 0;
     unkFC = 0;
     unk11C = 0;
+    unk134 = 0;
     unkAC = 80.0f;
     unkBC = 80.0f;
+    unkC0 = -0.21162117f;
+    unkC4 = 6.0f;
     unk118 = fn_800F5AE0_inline(Struct_8014BD20(1.0f, 0.75f), unkAC * 0.017453292f * 0.5f);
     unk128 = 0.3926991f;
     unk12C = -0.7853982f;
@@ -254,12 +268,10 @@ Class_800A0484::Class_800A0484()
 
 void Class_800A0484::fn_800A06D8(const Quat& rot)
 {
-    // NON-MATCHING: first draft
     if (unkB8) {
         Struct_8014A904 st;
         unkB8->fn_8014A904(&st);
-        Vec d = fn_800FCD74(fn_800FCC7C(rot), -0.21162117f);
-        Vec back = -d * 6.0f;
+        Vec back = -fn_800FCD74(fn_800FCC7C(rot), -0.21162117f) * 6.0f;
         unk90 = st.unk0 + back;
         unk100 = st.unk0;
         unkEC = 0.0f;
@@ -270,7 +282,7 @@ void Class_800A0484::fn_800A06D8(const Quat& rot)
 
 void Class_800A0484::fn_800A0810(const Vec& at)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 26 of 135 instructions differ, starting before the call to fn_800FCCB4.
     Vec d = unk90 - at;
     float l = d.fn_80194800_inline2();
     if (fn_80194800_inline6(l) < 6.0f && l != 0.0f) {
@@ -284,7 +296,6 @@ void Class_800A0484::fn_800A0810(const Vec& at)
 
 void Class_800A0484::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
     const int* m = (const int*)e;
     const float* f = (const float*)e;
     Struct_8014A904 st;
@@ -316,18 +327,18 @@ void Class_800A0484::fn_8014A464(const void* e)
         }
         break;
     case 0x1C:  // heading limit
-        if (m[3]) {
-            unk130 = 3.1415927f;
-        } else {
+        if (!m[3]) {
             unk130 = f[2];
+        } else {
+            unk130 = 3.1415927f;
         }
         break;
     case 0x1A:  // a mode
         if (m[2] == 0) {
-            unk124 = 1;
             unkC8 = 0.0f;
             unkC4 = 6.0f;
             unkC0 = -0.21162117f;
+            unk124 = 1;
             fn_800A06D8(unkB8->fn_8014A354());
         } else if (m[2] == 1) {
             unk124 = 0x20;
@@ -348,7 +359,8 @@ void Class_800A0484::fn_8014A464(const void* e)
 
 void Class_800A0484::fn_800A0D10(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 146 of 332 instructions
+    // differ (ours has 3 more), starting before the call to fn_800FCC7C.
     float heading = fn_800FCC7C(unkB8->fn_8014A354());
     Vec fwd = unkB8->fn_8014A354().fn_8018EF1C();
     Vec side = unkB8->fn_8014A354().fn_8018EECC();
@@ -370,7 +382,7 @@ void Class_800A0484::fn_800A0D10(float dt, const Struct_8014A904& at, Class_8019
             dist = fn_80194800_inline6((hit.unk0 - at.unk0).fn_80194800_inline2());
         }
         unk90 = fn_800A3254(dt, 24.0f, Vec(unk90), at.unk0 + off.fn_80194800_inline3() * dist);
-        Vec look = (d1 * 50.0f) + at.unk0;
+        Vec look = at.unk0 + (d1 * 50.0f);
         unk100 = fn_800A3254(dt, 24.0f, Vec(unk100), Vec(look));
         Vec v = unk90 - unk100;
         unk9C = fn_800FCBB8(-v, 0.0f);
@@ -379,7 +391,8 @@ void Class_800A0484::fn_800A0D10(float dt, const Struct_8014A904& at, Class_8019
 
 void Class_800A0484::fn_800A1234(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 99 of 246 instructions differ,
+    // starting before the call to fn_800FCC7C.
     const Class_801991F8& s = pad->unk0[1];
     if (fn_80194800_inline6(s.unk0 * s.unk0 + s.unk4 * s.unk4) != 0.0f) {
         unk120 = 1.0f;
@@ -413,13 +426,12 @@ void Class_800A0484::fn_800A1234(float dt, const Struct_8014A904& at, Class_8019
         } else {
             unkC8 += fn_800A0344_inline(unkF0 - unkC8, -3.1415927f, 3.1415927f) / (unk120 * 4.0f);
         }
-        fn_800A2148(dt, at, pad, 0);
+        fn_800A2148(at, dt, pad, 0);
     }
 }
 
 int fn_800A160C(Class_80199134* pad)  // any input
 {
-    // NON-MATCHING: first draft
     for (int i = 0; i < 9; i++) {
         bool pressed;
         if (!(!pad->fn_80199134_inline3(i) || pad->unk64[i])) {
@@ -444,9 +456,8 @@ int fn_800A160C(Class_80199134* pad)  // any input
     return 0;
 }
 
-void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_80199134* pad)
+void Class_800A0484::fn_800A16CC(const Struct_8014A904& at, float dt, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
     if (unk124 & 0x80) {
         return;
     }
@@ -486,8 +497,7 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
         }
     }
     if (at.unk1C) {
-        const Class_801991F8& s = pad->unk0[1];
-        if (fn_80194800_inline6((s.unk4 * s.unk4) + (s.unk0 * s.unk0)) == 0.0f) {
+        if (fn_80194800_inline6(pad->unk0[1].unk0 * pad->unk0[1].unk0 + pad->unk0[1].unk4 * pad->unk0[1].unk4) == 0.0f) {
             const Class_801991F8& t = pad->unk0[2];
             if (fn_80194800_inline6(t.unk0 * t.unk0 + t.unk4 * t.unk4) == 0.0f) {
                 return;
@@ -500,7 +510,7 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
             unkC8 = fn_800A0344_inline(fn_800FCC50(-d), -3.1415927f, 3.1415927f);
             unk124 = 2;
         } else {
-            unkC8 = fn_800A0344_inline(s.unk0 * 1.7453293f * dt + unkC8, -3.1415927f, 3.1415927f);
+            unkC8 = fn_800A0344_inline(pad->unk0[1].unk0 * 1.7453293f * dt + unkC8, -3.1415927f, 3.1415927f);
             float rel = fn_800A0344_inline(unkC8 - fn_800FCC7C(unkB8->fn_8014A354()), -3.1415927f,
                                            3.1415927f);
             float a = fabsf(rel);
@@ -508,7 +518,7 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
                 unkC8 = fn_800A0344_inline(rel / a * unk130 + fn_800FCC7C(unkB8->fn_8014A354()),
                                            -3.1415927f, 3.1415927f);
             }
-            float p = fn_800A0344_inline(-s.unk4 * 1.7453293f * dt + unkC0, -3.1415927f, 3.1415927f);
+            float p = fn_800A0344_inline(-pad->unk0[1].unk4 * 1.7453293f * dt + unkC0, -3.1415927f, 3.1415927f);
             unkC0 = fn_800A0344_inline2(p, unk12C, unk128);
             unkC4 = 6.0f;
         }
@@ -517,7 +527,8 @@ void Class_800A0484::fn_800A16CC(float dt, const Struct_8014A904& at, Class_8019
 
 void Class_800A0484::fn_800A1C2C(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 139 of 327 instructions differ
+    // (ours has 2 fewer), starting before the call to Class_800A0484::fn_800A4DE8.
     Vec a = at.unk0;
     Vec p = unk90;
     Vec d = p - a;
@@ -543,12 +554,11 @@ void Class_800A0484::fn_800A1C2C(float dt, const Struct_8014A904& at, Class_8019
         dist = fn_80194800_inline6((hit2.unk0 - at.unk0).fn_80194800_inline2()) - 0.11f;
     }
     unk90 = fn_800A3254(dt, 16.0f, Vec(unk90), at.unk0 + off.fn_80194800_inline3() * dist);
-    fn_800A33F0(dt, at, pad);
+    fn_800A33F0(at, dt, pad);
 }
 
-void Class_800A0484::fn_800A2148(float dt, const Struct_8014A904& at, Class_80199134* pad, int keep)
+void Class_800A0484::fn_800A2148(const Struct_8014A904& at, float dt, Class_80199134* pad, int keep)
 {
-    // NON-MATCHING: first draft
     bool blocked = false;
     Vec off = -fn_800FCD74(unkC8, unkC0) * unkC4;
     float dist = unkC4;
@@ -587,15 +597,14 @@ void Class_800A0484::fn_800A2148(float dt, const Struct_8014A904& at, Class_8019
     }
     Vec o = -fn_800FCD74(h, p) * dist;
     unk90 = fn_800A3254(dt, lbl_803BEAAC, Vec(unk90), at.unk0 + o);
-    fn_800A33F0(dt, at, pad);
+    fn_800A33F0(at, dt, pad);
 }
 
-void Class_800A0484::fn_800A24EC(float dt, const Struct_8014A904& at, Class_80199134* pad)
+void Class_800A0484::fn_800A24EC(const Struct_8014A904& at, float dt, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
     Class_800683D4* boss = lbl_803BEB9C->unk40.fn_801960B8_inline2();  // the locked-on target
     if (!boss || !boss->unk134->unk1C8) {
-        fn_800A267C(dt, at, pad);
+        fn_800A267C(at, dt, pad);
         lbl_803BEAC0 = 1;
     } else {
         if (lbl_803BEAC0) {
@@ -605,15 +614,16 @@ void Class_800A0484::fn_800A24EC(float dt, const Struct_8014A904& at, Class_8019
         Vec d = Vec(lbl_803BEB9C->unk88) - unkB8->fn_8014A2F0();
         unkC8 = fn_800FCC50(d);
         unkC0 = fn_800A0344_inline2(fn_800FCCB4(d), unk12C, 0.0f);
-        fn_800A2148(dt, at, pad, 0);
+        fn_800A2148(at, dt, pad, 0);
     }
 }
 
 float lbl_803BEAD0 = -0.21162117f;  // the ground's pitch under the target
 
-void Class_800A0484::fn_800A267C(float dt, const Struct_8014A904& at, Class_80199134* pad)
+void Class_800A0484::fn_800A267C(const Struct_8014A904& at, float dt, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 243 of 662 instructions differ, starting before the call to
+    // Class_800A0484::fn_800A4DE8.
     static Vec last(0.0f, 0.0f, 0.0f);
     Vec a;
     a = at.unk0;
@@ -690,14 +700,15 @@ void Class_800A0484::fn_800A267C(float dt, const Struct_8014A904& at, Class_8019
     }
     Vec to = d + at.unk0;
     unk90 = fn_800A3254(dt, lbl_803BEAAC, Vec(unk90), to);
-    fn_800A33F0(dt, at, pad);
+    fn_800A33F0(at, dt, pad);
     unkD4 *= 0.95f;
     unkD8 *= 0.95f;
 }
 
 void Class_800A0484::fn_800A30D4(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 97 instructions differ (ours has 1 more), starting before the call to
+    // fmodf.
     if (lbl_803BFDC8 == 3) {
         unk124 = 1;
     }
@@ -712,25 +723,24 @@ void Class_800A0484::fn_800A30D4(float dt, const Struct_8014A904& at, Class_8019
         unkC4 = 6.0f;
         unkC0 = s * (unk128 - unk12C);
     }
-    fn_800A2148(dt, at, pad, 0);
+    fn_800A2148(at, dt, pad, 0);
 }
 
 Vec Class_800A0484::fn_800A3254(float dt, float speed, const Vec& from, const Vec& to)
 {
-    // NON-MATCHING: first draft
     if (!unkFC) {
         Vec d = to - from;
         float half = fn_80194800_inline6(d.fn_80194800_inline2()) * 0.5f;
         float step = fn_800A0344_inline3(half * dt * speed, 0.0f, half);
-        Vec n = d.fn_80194800_inline3();
-        return from + n * step;
+        return from + d.fn_80194800_inline3() * step;
     }
     return to;
 }
 
-void Class_800A0484::fn_800A33F0(float dt, const Struct_8014A904& at, Class_80199134* pad)
+void Class_800A0484::fn_800A33F0(const Struct_8014A904& at, float dt, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `lfs f13, 0x8(r4)`; the original has an extra `lfs f13,
+    // 0x8(r4)` near the call to Class_800A0484::fn_800A3254.
     Vec t = at.unk0 + Vec(0.0f, 0.0f, -0.5f);
     unk100 = fn_800A3254(dt, lbl_803BEAAC, Vec(unk100), Vec(t));
     Vec look = unk90 - unk100;
@@ -748,7 +758,6 @@ void Class_800A0484::fn_800A33F0(float dt, const Struct_8014A904& at, Class_8019
 
 void Class_800A0484::fn_8006F964(float dt)
 {
-    // NON-MATCHING: first draft
     if (!unkB8) {
         return;
     }
@@ -803,13 +812,13 @@ void Class_800A0484::fn_8006F964(float dt)
         wide = true;
     }
     fn_800A4BA0(dt, st, pad);
-    fn_800A16CC(dt, st, pad);
+    fn_800A16CC(st, dt, pad);
     if (unk124 & 0x80) {
         fn_800A1234(dt, st, pad);
     } else {
         switch (unk124) {
         case 2:
-            fn_800A2148(dt, st, pad, 0);
+            fn_800A2148(st, dt, pad, 0);
             break;
         case 0x40:
             fn_800A0D10(dt, st, pad);
@@ -824,7 +833,7 @@ void Class_800A0484::fn_8006F964(float dt)
             fn_800A30D4(dt, st, pad);
             break;
         default:
-            fn_800A24EC(dt, st, pad);
+            fn_800A24EC(st, dt, pad);
             break;
         }
     }
@@ -851,13 +860,13 @@ void Class_800A0484::fn_8006F964(float dt)
 
 int Class_800A0484::fn_800A3C1C(const Vec& at, Vec& to)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 52 of 186 instructions
+    // differ, starting before the call to fn_8018D6C8.
     Vec from = unk7C;
     int i = 0;
     for (;;) {
         Struct_80149624_Hit hit;
-        if (!fn_80149624(0.0f, lbl_803BFE2C, lbl_803BFE2C, (Class_8017D3F8*)lbl_803C020C->things, this, from,
-                         to, 0x140, &hit)) {
+        if (!fn_80149624((Class_8017D3F8*)lbl_803C020C->things, this, from, to, 0.0f, lbl_803BFE2C, lbl_803BFE2C, 0x140, &hit)) {
             break;
         }
         if (4 < i) {
@@ -878,13 +887,13 @@ int Class_800A0484::fn_800A3C1C(const Vec& at, Vec& to)
 
 int Class_800A0484::fn_800A3F04(const Vec& at, Vec& to)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 60 of 217 instructions
+    // differ, starting before the call to fn_8018D6C8.
     Vec from = unk7C;
     int i = 0;
     for (;;) {
         Struct_80149624_Hit hit;
-        if (!fn_80149624(0.0f, lbl_803BFE2C, lbl_803BFE2C, (Class_8017D3F8*)lbl_803C020C->things, this, from,
-                         to, 0x140, &hit)) {
+        if (!fn_80149624((Class_8017D3F8*)lbl_803C020C->things, this, from, to, 0.0f, lbl_803BFE2C, lbl_803BFE2C, 0x140, &hit)) {
             break;
         }
         if (4 < i) {
@@ -910,16 +919,15 @@ int Class_800A0484::fn_800A3F04(const Vec& at, Vec& to)
 
 void Class_800A0484::fn_800A4268(const Vec& at, Vec& to)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 37 of 155 instructions differ
+    // (ours has 1 more), starting before the call to fn_80149624.
     Struct_80149624_Hit hit;
     Vec from = unkB8->unk7C;
     Vec mid = at;
-    if (fn_80149624(0.0f, lbl_803BFE2C, lbl_803BFE2C, (Class_8017D3F8*)lbl_803C020C->things, this, from, mid,
-                    0x140, &hit)) {
+    if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, this, from, mid, 0.0f, lbl_803BFE2C, lbl_803BFE2C, 0x140, &hit)) {
         mid = from + (mid - from) * hit.unk18;
     }
-    if (fn_80149624(0.0f, lbl_803BFE2C, lbl_803BFE2C, (Class_8017D3F8*)lbl_803C020C->things, this, mid, to,
-                    0x140, &hit)) {
+    if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, this, mid, to, 0.0f, lbl_803BFE2C, lbl_803BFE2C, 0x140, &hit)) {
         to = mid + (to - mid) * hit.unk18;
     }
     fn_8014A548(this, unkB8->unk78, from, mid);
@@ -1000,7 +1008,6 @@ void Class_800A0484::fn_800A4B4C()
 
 void Class_800A0484::fn_800A4BA0(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
     if (unkBC != unkAC) {
         unkAC = (unkBC - unkAC) * dt * 4.0f + unkAC;
         unk118 = fn_800F5AE0_inline(Struct_8014BD20(1.0f, 0.75f), unkAC * 0.017453292f * 0.5f);
@@ -1009,11 +1016,10 @@ void Class_800A0484::fn_800A4BA0(float dt, const Struct_8014A904& at, Class_8019
 
 void Class_800A0484::fn_800A4C74(float dt, const Struct_8014A904& at, Class_80199134* pad)
 {
-    // NON-MATCHING: first draft
     unkC8 = fn_800A0344_inline(dt * 4.0f + unkC8, -3.1415927f, 3.1415927f);
     unkC0 = 0.0f;
     unkC4 = 3.0f;
-    fn_800A2148(dt, at, pad, 0);
+    fn_800A2148(at, dt, pad, 0);
 }
 
 void Class_800A0484::fn_800A4D44(const Vec& at)
@@ -1024,8 +1030,7 @@ void Class_800A0484::fn_800A4D44(const Vec& at)
 
 int Class_800A0484::fn_800A4DE8(const Vec& from, const Vec& to, Struct_80149624_Hit* hit, int a)
 {
-    return fn_80149624(0.0f, lbl_803BFE2C, lbl_803BFE2C, (Class_8017D3F8*)lbl_803C020C->things, this, from, to,
-                       0x140, hit);
+    return fn_80149624((Class_8017D3F8*)lbl_803C020C->things, this, from, to, 0.0f, lbl_803BFE2C, lbl_803BFE2C, 0x140, hit);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header). This one
@@ -1038,3 +1043,5 @@ int lbl_803BEAD8 = 0;
 int lbl_803BEADC = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -133,12 +133,22 @@ struct Class_8016445C : public Class_80182020 {
 
 extern Class_80182020 lbl_803C0320;  // all GX texture objects
 
+// A self-relative pointer, and one that can be null (1)
+static inline void* fn_801605F4_rel(const int* p)
+{
+    return (char*)p + *p;
+}
+
+static inline void* fn_801605F4_rel1(const int* p)
+{
+    return *p == 1 ? 0 : fn_801605F4_rel(p);
+}
+
 Class_8016445C::Class_8016445C(Struct_80160A64* t)
 {
-    // NON-MATCHING: first draft
     unk8 = t;
     unkC = t->unk9 ? new Struct_8016445C_Tex[t->unk9] : 0;
-    unk10 = (int*)(t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10)) ? new Struct_8016445C_Tlut : 0;
+    unk10 = (int*)fn_801605F4_rel1(&t->unk10) ? new Struct_8016445C_Tlut : 0;
     fn_801821CC(&lbl_803C0320, this);
 }
 
@@ -157,7 +167,6 @@ public:
     virtual void fn_8018C66C(Class_8018C5B0* obj);
     virtual ~Class_8016099C()
     {
-        // NON-MATCHING: first draft
     }
 };
 
@@ -283,7 +292,8 @@ void fn_801605F4(const Class_801641F0* m)
 
 void Class_801641F0::fn_801608F4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 32 of 42 instructions differ,
+    // starting before the call to Class_801641F0::fn_80164744.
     unk18C[0].unk0 = 3;
     unk18C[0].unk8 = 4;
     unk108 = 1;
@@ -304,13 +314,14 @@ void Class_801641F0::fn_801608F4()
 
 void Class_8016099C::fn_8018C66C(Class_8018C5B0* obj)
 {
-    // NON-MATCHING: first draft
-    Class_80182020* n = lbl_803C0320.next;
-    while (n != &lbl_803C0320) {
-        Class_8016445C* e = static_cast<Class_8016445C*>(n);
-        n = n->next;
-        if ((char*)obj->fn_8018C5B0_inline2() <= (char*)e->unk8 &&
-            (char*)e->unk8 < (char*)obj->fn_8018C5B0_inline2() + obj->fn_8018C5B0_inline3() && e) {
+    // NON-MATCHING: sched1 moves the null test and the 0 for the store up into the range test's
+    // block (the original's loop wasn't a scheduling region: more RTL there)
+    Class_80182020_It it(lbl_803C0320.next);
+    while (it != Class_80182020_It(&lbl_803C0320)) {
+        Class_8016445C* e = static_cast<Class_8016445C*>(it.unk0);
+        ++it;
+        if ((char*)e->unk8 >= (char*)obj->fn_8018C5B0_inline2() &&
+            (char*)e->unk8 < (char*)obj->fn_8018C5B0_inline2() + obj->fn_8018C5B0_inline3()) {
             delete e;
         }
     }
@@ -318,21 +329,22 @@ void Class_8016099C::fn_8018C66C(Class_8018C5B0* obj)
 
 void fn_80160A64(Class_801641F0* m, Struct_80160A64* t, int image)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 86 of 211 instructions differ
+    // (ours has 11 fewer), starting before the call to fn_8018C670.
     if (!t->unk0) {
         if (lbl_8037EDE8.empty()) {
             fn_8018C670(&lbl_8037EDE8);
         }
         t->unk0 = new Class_8016445C(t);
-        int* const pal = t->unk10 == 1 ? 0 : (int*)((char*)&t->unk10 + t->unk10);
+        int* const pal = (int*)fn_801605F4_rel1(&t->unk10);
         if (pal) {
-            void* lut = *pal == 1 ? 0 : (char*)pal + *pal;
+            void* lut = fn_801605F4_rel1(pal);
             GXInitTlutObj(&t->unk0->unk10->unk0, lut, fn_801648A0(((unsigned char*)pal)[6]), *(unsigned short*)(pal + 1));
         }
-        for (unsigned int i = 0; i < t->unk9; i++) {
+        for (int i = 0; i < t->unk9; i++) {
             GXTexObj* obj = &t->unk0->unkC[i].unk0;
-            int* off = &t->unk14[t->unkB * (i * t->unkA)];
-            void* img = *off == 1 ? 0 : (char*)off + *off;
+            int* off = &t->unk14[i * t->unkA * t->unkB];
+            void* img = fn_801605F4_rel1(off);
             if (pal) {
                 GXInitTexObjCI(obj, img, t->unkC, t->unkE, fn_80164894(t->unk8), 1, 1, 0, 0);
             } else {
@@ -434,7 +446,8 @@ static inline Mat fn_80160FD0_inline3(const Mat& a, const Mat& b)  // a product
 
 void fn_80160FD0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 105 of 346 instructions differ
+    // (ours has 15 more), starting before the call to PSMTX44Concat.
     Mat m = fn_80160FD0_inline3(*(const Mat*)lbl_8037F130, *(const Mat*)lbl_8037F0F0);
     fn_80195D10(m, lbl_8037F3B0, *(Vec4*)m[3]);
     if (fn_80196058(*(const Mat*)lbl_8037F034, m) != 1) {
@@ -459,7 +472,7 @@ void fn_80160FD0()
         lbl_803BF264 = 1;
     }
     if (lbl_803BF264) {
-        for (unsigned int i = 0; i < lbl_803BF260; i++) {
+        for (int i = 0; lbl_803BF260 > i; i++) {
             switch (lbl_8037F074[i]) {
             case 7: {
                 Mat t;
@@ -540,9 +553,12 @@ extern float lbl_8037F4B4[4][4];  // the water effect's parameters (elem/rancid)
 extern float lbl_8037F4F4[4][4];
 extern Vec4 lbl_8037F534;
 extern Vec4 lbl_8037F544;
-static const GXColor lbl_803C2BB8 = {0, 0, 0, 0};
-static const GXColor lbl_803C2BBC = {0, 0, 0, 0};
-static const GXColor lbl_803C2BC0 = {0xFF, 0xFF, 0xFF, 0xFF};
+// (extern: emitted where it is defined, so the file's .sdata2 objects come before
+// elem/unk_static88.h's block as in the original)
+extern const GXColor lbl_803C2BB8 = {0, 0, 0, 0};
+extern const GXColor lbl_803C2BBC = {0, 0, 0, 0};
+extern const GXColor lbl_803C2BC0 = {0xFF, 0xFF, 0xFF, 0xFF};
+extern const int lbl_803C2BC4 = 0;  // unreferenced
 
 struct Struct_8016A194;
 Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale, const Vec4& ambScale,
@@ -552,9 +568,9 @@ void fn_801691C8(float f, int on);
 static inline void fn_801614FC_inline(int stage, int coord, int map, int color)  // TEV order
 {
     if (lbl_803B9190[stage].unk48 != coord || lbl_803B9190[stage].unk4C != map || lbl_803B9190[stage].unk50 != color) {
-        lbl_803B9190[stage].unk50 = color;
         lbl_803B9190[stage].unk48 = coord;
         lbl_803B9190[stage].unk4C = map;
+        lbl_803B9190[stage].unk50 = color;
         GXSetTevOrder(stage, coord, map, color);
     }
 }
@@ -609,7 +625,7 @@ static inline void fn_801614FC_inline6(int stage, int op, int bias, int scale, i
         lbl_803B9190[stage].unk4 = bias;
         lbl_803B9190[stage].unk8 = scale;
         lbl_803B9190[stage].unk0 = op;
-        lbl_803B9190[stage].unkC = 1;
+        (*(lbl_803B9190 + stage)).unkC = 1;
         lbl_803B9190[stage].unk10 = reg;
         GXSetTevColorOp(stage, op, bias, scale, 1, reg);
     }
@@ -619,7 +635,7 @@ static inline void fn_801614FC_inline7(int stage, int a, int b, int c, int d)
 {
     if (lbl_803B9190[stage].unk14[0] != a || (*(lbl_803B9190[stage].unk14 + 1)) != b || lbl_803B9190[stage].unk14[2] != c || lbl_803B9190[stage].unk14[3] != d) {
         lbl_803B9190[stage].unk14[3] = d;
-        lbl_803B9190[stage].unk14[0] = a;
+        (*(lbl_803B9190 + stage)).unk14[0] = a;
         lbl_803B9190[stage].unk14[1] = b;
         lbl_803B9190[stage].unk14[2] = c;
         GXSetTevColorIn(stage, a, b, c, d);
@@ -632,7 +648,7 @@ static inline void fn_801614FC_inline8(int stage, int op, int bias, int scale, i
         lbl_803B9190[stage].unk24 = op;
         lbl_803B9190[stage].unk28 = bias;
         lbl_803B9190[stage].unk2C = scale;
-        lbl_803B9190[stage].unk30 = 1;
+        (*(lbl_803B9190 + stage)).unk30 = 1;
         lbl_803B9190[stage].unk34 = reg;
         GXSetTevAlphaOp(stage, op, bias, scale, 1, reg);
     }
@@ -642,7 +658,7 @@ static inline void fn_801614FC_inline9(int stage, int a, int b, int c, int d)
 {
     if ((*(lbl_803B9190[stage].unk38 + 0)) != a || (*(lbl_803B9190[stage].unk38 + 1)) != b || lbl_803B9190[stage].unk38[2] != c || lbl_803B9190[stage].unk38[3] != d) {
         lbl_803B9190[stage].unk38[0] = a;
-        lbl_803B9190[stage].unk38[1] = b;
+        (*(lbl_803B9190[stage].unk38 + 1)) = b;
         lbl_803B9190[stage].unk38[2] = c;
         lbl_803B9190[stage].unk38[3] = d;
         GXSetTevAlphaIn(stage, a, b, c, d);
@@ -673,7 +689,7 @@ static inline void fn_801614FC_inline11(int reg, const Vec4& v)  // a TEV color 
     c.a = fn_801614FC_inline10(v.unkC);
     if ((*(lbl_803B9890[reg].unk0 + 0)) != c.r || (*(lbl_803B9890[reg].unk0 + 1)) != c.g || lbl_803B9890[reg].unk0[2] != c.b || c.a != lbl_803B9890[reg].unk0[3]) {
         lbl_803B9890[reg].unk0[3] = c.a;
-        lbl_803B9890[reg].unk0[0] = c.r;
+        (*(lbl_803B9890 + reg)).unk0[0] = c.r;
         lbl_803B9890[reg].unk0[1] = c.g;
         lbl_803B9890[reg].unk0[2] = c.b;
         GXSetTevColor(reg, c);
@@ -687,7 +703,7 @@ static inline void fn_801614FC_inline12(Mat& t, const Mat* m, int i)
     t.unk0[0][1] = (*(m->unk0[1] + 0));
     t.unk0[1][0] = m->unk0[0][1];
     t.unk0[0][2] = m->unk0[3][0];
-    t.unk0[0][3] = 0.0f;
+    (*(t.unk0 + 0))[3] = 0.0f;
     t.unk0[1][1] = m->unk0[1][1];
     t.unk0[1][2] = m->unk0[3][1];
     t.unk0[1][3] = 0.0f;
@@ -736,13 +752,15 @@ static inline int fn_801614FC_inline14(int s, int reg)
 
 int Class_801641F0::fn_801614FC(int flag)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; an if/else is laid out the
+    // other way round; 1798 of 2886 instructions differ (ours has 9 more), starting before the call
+    // to fn_80160DB0.
     int i;
     Mat tm;  // a texture stage's matrix
     lbl_803BF270 = 0;
     fn_80160DB0(this);
     unsigned char n = unk104 + 1;
-    if (lbl_803C0918 != n) {
+    if (n != lbl_803C0918) {
         lbl_803C0918 = n;
         GXSetNumTexGens(n);
     }
@@ -1183,7 +1201,7 @@ int Class_801641F0::fn_801614FC(int flag)
 
 Class_801641F0::Class_801641F0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 24 of 44 instructions differ (ours has 1 fewer).
     unk0 = 0;
     unk4 = 7;
     unkC = 0x4020021;
@@ -1198,16 +1216,14 @@ Class_801641F0::Class_801641F0()
 
 void Class_801641F0::fn_801643E0(const Vec4& c)
 {
-    // NON-MATCHING: first draft
     unk2EC = c;
     unk2FC = 1;
 }
 
 void Class_801641F0::fn_80164410(int i, const Vec4& c)
 {
-    // NON-MATCHING: first draft
     unk24C[i] = c;
-    (*(unk2CC + i)) = 1;
+    (unk2CC[i]) = 1;
 }
 
 int Class_801641F0::fn_8016444C()
@@ -1229,8 +1245,9 @@ void fn_80164574(Struct_80160A64* t)
 
 void fn_801645E8()
 {
-    // NON-MATCHING: first draft
-    while (lbl_803C0320.next != &lbl_803C0320) {
+    // NON-MATCHING: the original reads the first element through the symbol (`lwz r31,
+    // lbl_803C0320@sda21`); ours goes through the list address kept for the loop test
+    while (!lbl_803C0320.empty()) {
         Class_8016445C* e = static_cast<Class_8016445C*>(lbl_803C0320.next);
         if (e) {
             delete e;
@@ -1245,12 +1262,14 @@ int Class_801641F0::fn_801646C8()
 
 void fn_801646D0(const float m[4][4], float out[2][4])
 {
-    // NON-MATCHING: first draft
-    out[0][0] = m[0][0];
-    out[0][1] = m[1][0];
-    out[1][0] = m[0][1];
+    float b = m[1][0];
+    float a = m[0][0];
+    float c = m[0][1];
+    out[0][0] = a;
+    out[0][1] = b;
     out[0][2] = m[3][0];
     out[0][3] = 0.0f;
+    out[1][0] = c;
     out[1][1] = m[1][1];
     out[1][2] = m[3][1];
     out[1][3] = 0.0f;
@@ -1272,3 +1291,5 @@ int fn_80164764(unsigned long a, unsigned long b)
 {
     return b < a;
 }
+
+#include "elem/unk_static88.h"

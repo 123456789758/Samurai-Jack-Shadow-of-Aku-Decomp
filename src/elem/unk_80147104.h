@@ -18,14 +18,21 @@ struct Struct_80147104_Name2 {
     char unk0[0x40];
 };
 
+// The two maps have no constructors of their own: their synthesized ones are out of line
+class Class_80148264 : public std::map<int, Struct_80147104_Name> {
+};
+
+class Class_801482CC : public std::map<int, Struct_80147104_Name2> {
+};
+
 struct Struct_80147104 {
     Struct_80147104(Class_8012FCD0* model);
 
     Class_8012FCD0* unk0;
     Func_80147104 unk4;  // called when something changed
     void* unk8;
-    std::map<int, Struct_80147104_Name> unkC;    // models by id
-    std::map<int, Struct_80147104_Name2> unk1C;  // attachment points
+    Class_80148264 unkC;  // models by id
+    Class_801482CC unk1C;  // attachment points
     int unk2C;          // the attachment model, or -1
     Class_8008D2AC<0x40> unk30;  // the attachment point
     std::set<int> unk70;  // the channels that are targets

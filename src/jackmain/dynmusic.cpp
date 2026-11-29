@@ -37,7 +37,8 @@ Class_801053E8 lbl_803BFB4C("enable_conflict_interrupt", 0.0f);
 
 void Class_8006EAC4::fn_8006CB38(const char* level)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 78 of 484 instructions differ
+    // (ours has 1 more), starting before the call to __14Class_800FBE84PCc.
     Class_800FBE84 t("levelMusic");
     unk94 = 3;
     lbl_803BFB44.fn_80105550(0.0f);
@@ -79,7 +80,6 @@ void Class_8006EAC4::fn_8006CB38(const char* level)
 
 int Class_8006EAC4::fn_8006D2C4()
 {
-    // NON-MATCHING: first draft
     if (unk10) {
         return 11;
     }
@@ -103,7 +103,6 @@ int Class_8006EAC4::fn_8006D2C4()
 
 void Class_8006EAC4::fn_8006D3A4(int state)
 {
-    // NON-MATCHING: first draft
     switch (state) {
     case 11:
         m_trackNum = 0;
@@ -180,7 +179,6 @@ void Class_8006EAC4::fn_8006D3A4(int state)
 
 void Class_8006EAC4::fn_8006D9DC()
 {
-    // NON-MATCHING: first draft
     unkEC++;
     unkF0++;
     if (unk94 != 2 && unk94 != 0) {
@@ -360,5 +358,11 @@ void Class_8006EAC4::fn_8006EAB8()
 
 Class_8006EAC4::Class_8006EAC4() : unk10(0)
 {
-    // NON-MATCHING: first draft (the empty function after it, 8006EB04, is unknown)
 }
+
+// An empty function nothing calls (the original has it here, global)
+extern "C" void fn_8006EB04()
+{
+}
+
+#include "elem/unk_static88.h"

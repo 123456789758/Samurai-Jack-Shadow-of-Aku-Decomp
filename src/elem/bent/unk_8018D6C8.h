@@ -30,6 +30,10 @@ public:
     }
     explicit Class_8018D71C(const Mat& m) { fn_8018D824(m); }  // from a rotation matrix
     float& operator[](int i) { return (&unk0)[i]; }
+    bool operator!=(const Class_8018D71C& o) const
+    {
+        return unk0 != o.unk0 || unk4 != o.unk4 || unk8 != o.unk8 || unkC != o.unkC;
+    }
     void fn_8018DD74_inline3(float x, float y, float z, float w)
     {
         unk0 = x;

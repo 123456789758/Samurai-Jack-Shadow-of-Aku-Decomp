@@ -49,7 +49,7 @@ public:
     void fn_80093328();        // reloads its items' textures
     void fn_80093390(const char* title);  // sets the title from the "frontend" string table
     void fn_8009345C(const char* title, int arg);  // the same, formatted with arg
-    void fn_80093524(const Struct_80078F5C& pos);  // the title's position
+    void fn_80093524(Struct_80078F5C pos);  // the title's position
 
     int (*unk0)(Class_8009301C* page);  // called every frame
     int unk4;  // the page to go back to (-1: none)

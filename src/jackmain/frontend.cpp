@@ -14,17 +14,26 @@
 #include "elem/mud/configtable.h"
 #include "elem/unk_8008D2AC.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_800FFE88.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_80183234.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8009247C.h"
 #include "jackmain/options.h"
 #include "jackmain/savegame.h"
 #include "jackmain/missiontracker.h"
 #include "elem/unk_8014B978.h"
+#include "elem/mud/unk_80119DF0.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -154,11 +163,10 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (*s) {
-        const Struct_80100058& g = font->fn_80100324(*s);
+    for (T q = s; *q; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
-        s++;
     }
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
@@ -168,15 +176,12 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 class Class_80079584 : public Class_80098D7C {
 public:
     Class_80079584(const char* name, Struct_80078F5C size, void (*fn)())
-        : unk21C(size)
+        : unk10(fn), unk21C(size)
     {
-        unk10 = fn;
-        unk1C[0] = 0;
-        unk11C[0] = 0;
-        fn_8006211C(unk1C, "frontend/%s.tif", name);
-        fn_8006211C(unk11C, "frontend/%s_bright.tif", name);
-        unk14 = fn_800625BC(unk1C, 0);
-        unk18 = fn_800625BC(unk11C, 0);
+        fn_8006211C(unk1C.unk0, "frontend/%s.tif", name);
+        fn_8006211C(unk11C.unk0, "frontend/%s_bright.tif", name);
+        unk14 = fn_800625BC(unk1C.unk0, 0);
+        unk18 = fn_800625BC(unk11C.unk0, 0);
     }
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
@@ -189,27 +194,29 @@ public:
     }
     virtual void fn_80092EE4()
     {
-        unk14 = fn_800625BC(unk1C, 0);
-        unk18 = fn_800625BC(unk11C, 0);
+        unk14 = fn_800625BC(unk1C.unk0, 0);
+        unk18 = fn_800625BC(unk11C.unk0, 0);
     }
     virtual int fn_8006210C() { return 1; }
 
     void (*unk10)();  // called when it is chosen
     void* unk14;  // dark
     void* unk18;  // bright
-    char unk1C[0x100];
-    char unk11C[0x100];
+    Class_8008D2AC<0x100> unk1C;
+    Class_8008D2AC<0x100> unk11C;
     Struct_80078F5C unk21C;  // size
 };
 
 void Class_80079584::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
+    // call to fn_8015DA50.
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
@@ -224,26 +231,26 @@ public:
     {
         unk224 = update;
         unk228 = arg;
-        unk22C[0] = 0;
+        unk22C.unk0[0] = 0;
     }
     virtual void fn_800616B8();
     virtual void fn_80062104() { unk224(this, unk228); }
 
     void (*unk224)(Class_800796B8* item, int arg);  // fills in the text
     int unk228;
-    char unk22C[0x28];  // the text
+    Class_8008D2AC<0x28> unk22C;  // the text
 };
 
 void Class_800796B8::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 8 of 141 instructions differ, starting before the call to fn_801002D4.
 #line 268
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
     Struct_80078F5C off(2.0f, 32.0f);
     Struct_80078F5C at = unk4 + off;
     at.unk0 += unk21C.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
+    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.unk0);
     float a = lbl_803BFB8C;
     if (!unk0) {
         a = 1.0f;
@@ -254,7 +261,7 @@ void Class_800796B8::fn_800616B8()
     off = Struct_80078F5C(0.0f, 34.0f);
     at = unk4 + off;
     at.unk0 += unk21C.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C);
+    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.unk0);
     Class_80079584::fn_800616B8();
 }
 
@@ -266,8 +273,8 @@ public:
     virtual void fn_80062104() { unk224(this, unk228); }
     virtual void fn_80092EE4()
     {
-        unk14 = fn_800625BC(unk1C, 0);
-        unk18 = fn_800625BC(unk11C, 0);
+        unk14 = fn_800625BC(unk1C.unk0, 0);
+        unk18 = fn_800625BC(unk11C.unk0, 0);
         unk230 = fn_800625BC(unk238, 0);
         unk234 = fn_800625BC(unk338, 0);
     }
@@ -286,7 +293,7 @@ Class_800709CC::Class_800709CC(const char* name, const Struct_80078F5C& size, vo
                                void (*update)(Class_800709CC*, int), int arg)
     : Class_80079584(name, size, fn)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk238[0] = 0;
     unk224 = update;
     unk228 = arg;
@@ -299,16 +306,18 @@ Class_800709CC::Class_800709CC(const char* name, const Struct_80078F5C& size, vo
 
 void Class_800709CC::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 76 instructions differ, starting before the call to
+    // Class_80079584::fn_800616B8.
     if (unk22C) {
         Class_80079584::fn_800616B8();
         return;
     }
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
         fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
@@ -322,10 +331,10 @@ public:
     {
         unk1C.unk0 = size.unk0;
         unk1C.unk4 = size.unk4;
-        unk28 = value;
         unk24 = value;
-        unk12C[0] = 0;
+        unk28 = value;
         unk2C[0] = 0;
+        unk12C[0] = 0;
         fn_8006211C(unk2C, "frontend/%s.tif", name);
         fn_8006211C(unk12C, "frontend/%s_bright.tif", name);
         unk14 = fn_800625BC(unk2C, 0);
@@ -378,7 +387,8 @@ public:
 void Class_80079808::fn_800616B8()
 {
     const Struct_80078F5C& p = unk4;
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 62 of 151 instructions differ
+    // (ours has 3 fewer), starting before the call to fn_8015DA50.
     if (unk0) {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
@@ -405,10 +415,10 @@ public:
     {
         unk1C.unk0 = size.unk0;
         unk1C.unk4 = size.unk4;
-        unk28 = value;
         unk24 = value;
-        unk12C[0] = 0;
+        unk28 = value;
         unk2C[0] = 0;
+        unk12C[0] = 0;
         fn_8006211C(unk2C, "frontend/%s.tif", name);
         fn_8006211C(unk12C, "frontend/%s_bright.tif", name);
         unk14 = fn_800625BC(unk2C, 0);
@@ -461,7 +471,8 @@ public:
 void Class_800799F4::fn_800616B8()
 {
     const Struct_80078F5C& p = unk4;
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 58 of 150 instructions differ (ours has 3 fewer), starting before the call to
+    // fn_8015DA50.
     if (unk0) {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
@@ -497,29 +508,18 @@ public:
     int unk10;  // textures
     int unk14;  // frames shown
     int unk18;  // frames per texture
-    char unk1C[0x50];  // the name
-    char unk6C[0x50];
+    Class_8008D2AC<0x50> unk1C;  // the name
+    Class_8008D2AC<0x50> unk6C;
     void* unkBC;  // the texture shown
 };
 
-Class_80079BE0::Class_80079BE0(const char* name, int frames, int rate)
+Class_80079BE0::Class_80079BE0(const char* name, int frames, int rate) : unk10(frames), unk14(0), unk18(rate), unk1C(name), unkBC(0)
 {
-    unk10 = frames;
-    unk14 = 0;
-    unk18 = rate;
-    if (name) {
-        fn_80191BC0(unk1C, name, 0x50);
-    } else {
-        unk1C[0] = 0;
-    }
-    unk6C[0] = 0;
-    unkBC = 0;
     fn_80062104();
 }
 
 inline void fn_8006523C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x50, fmt, ap);
@@ -529,8 +529,8 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
 
 inline void Class_80079BE0::fn_80062104()
 {
-    fn_8006523C(unk6C, "%s%02d.tif", unk1C, unk14 / unk18);
-    unkBC = fn_800625BC(unk6C, 0);
+    fn_8006523C(unk6C.unk0, "%s%02d.tif", unk1C.unk0, unk14 / unk18);
+    unkBC = fn_800625BC(unk6C.unk0, 0);
     if (++unk14 / unk18 == unk10) {
         unk14 = 0;
     }
@@ -601,7 +601,6 @@ int fn_8007949C()  // adds a page
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
@@ -626,7 +625,8 @@ void Class_800710F4::fn_80071294(Class_80098D7C* thing)
 
 void Class_800710F4::fn_800713EC()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 81 of 181 instructions differ
+    // (ours has 3 more), starting before the call to fn_801967E8.
     if (!lbl_803BFB84.fn_80183234_inline()) {
         return;
     }
@@ -665,7 +665,8 @@ void Class_800710F4::fn_800713EC()
 
 void Class_800710F4::fn_800716B4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
+    // call to fn_8015DA50.
     std::vector<Class_80098D7C*>::iterator it;
     for (it = unk108.begin(); it != unk108.end(); it++) {
         (*it)->fn_800616B8();
@@ -694,6 +695,9 @@ void Class_800710F4::fn_800716B4()
     fn_8015E3B8();
 }
 
+// Places an item (the position is passed by value)
+static inline void fn_80079F58_inline(Class_80098D7C* it, Struct_80078F5C p) { it->unk4 = p; }
+
 void Class_800710F4::fn_800719AC(float x, float y0, float y1)
 {
     int n = unk108.size();
@@ -706,8 +710,7 @@ void Class_800710F4::fn_800719AC(float x, float y0, float y1)
     }
     float step = (y1 - y0) / (float)(unk108.size() - 1);
     for (int i = 0; i < unk108.size(); i++) {
-        Struct_8009314C p(x, step * (float)i + y0);
-        unk108[i]->unk4 = p;
+        fn_80079F58_inline(unk108[i], Struct_8009314C(x, step * (float)i + y0));
     }
 }
 
@@ -740,8 +743,7 @@ void Class_800710F4::fn_80079EE8(int i)
 void Class_800710F4::fn_80079F58(float x, float y, float dy)
 {
     for (int i = 0; i < unk108.size(); i++) {
-        Struct_8009314C p(x, dy * (float)i + y);
-        unk108[i]->unk4 = p;
+        fn_80079F58_inline(unk108[i], Struct_8009314C(x, dy * (float)i + y));
     }
 }
 
@@ -793,7 +795,7 @@ void Class_800710F4::fn_8007A2C4(const Struct_80078F5C& pos)
 
 void fn_80071AB0()  // fills in the free blocks needed
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 59 instructions differ, starting before the call to fn_8014F78C.
     int free;
     fn_8014F78C(mc::SLOT_A, &free);
     fn_8014F8D0();
@@ -804,13 +806,9 @@ void fn_8007A8FC();
 
 void fn_80071B9C(int retry)  // new game: checks the cards for saving
 {
-    // NON-MATCHING: first draft
     int r = fn_800C3FA0(1);
-    fn_800C6ED8();
+    fn_800C6ED8(r);
     switch (r) {
-    case 5:
-        lbl_803BFB90 = lbl_803BFBB4;
-        return;
     case 0:
     case 2:
         for (int i = 0; i < 4; i++) {
@@ -833,20 +831,23 @@ void fn_80071B9C(int retry)  // new game: checks the cards for saving
     case 4:
         lbl_803BFB90 = lbl_803BFBB0;
         return;
-    case 6:
-        lbl_803BFB90 = lbl_803BFBC0;
+    case 5:
+        lbl_803BFB90 = lbl_803BFBB4;
         return;
     case 9:
         lbl_803BFB90 = lbl_803BFBBC;
         return;
-    case 0xB:
-        lbl_803BFB90 = lbl_803BFBE0;
+    case 6:
+        lbl_803BFB90 = lbl_803BFBC0;
         return;
     case 7:
         lbl_803BFB90 = lbl_803BFBD4;
         return;
     case 10:
         lbl_803BFB90 = lbl_803BFBDC;
+        return;
+    case 0xB:
+        lbl_803BFB90 = lbl_803BFBE0;
         return;
     case 0xF:
         lbl_803BFB90 = lbl_803BFBE8;
@@ -858,20 +859,18 @@ void fn_80071B9C(int retry)  // new game: checks the cards for saving
 
 void fn_80071D74()  // chronicles: which movies are unlocked
 {
-    // NON-MATCHING: first draft
     int r = fn_800C6E34();
-    fn_800C6ED8();
+    fn_800C6ED8(r);
     switch (r) {
     case 0:
     case 2:
         for (int i = 0; i < 3; i++) {
             lbl_802CF938[i] = 0;
             for (int j = 0; j < 4; j++) {
-                lbl_802CF938[i] = lbl_802CF938[i] || fn_800C6E18(j)->unk10670[i];
+                lbl_802CF938[i] = (lbl_802CF938[i] != 0) | (fn_800C6E18(j)->unk10670[i] != 0);
             }
         }
-        lbl_803BFB90 = lbl_803BFC0C;
-        return;
+        break;
     case 1:
     case 3:
     case 4:
@@ -884,22 +883,22 @@ void fn_80071D74()  // chronicles: which movies are unlocked
         for (int i = 0; i < 3; i++) {
             lbl_802CF938[i] = 0;
         }
-        lbl_803BFB90 = lbl_803BFC0C;
-        return;
+        break;
     case 0xF:
-        lbl_803BFB90 = lbl_803BFC0C;
-        return;
-    }
+        lbl_803BFB90 = lbl_803BFBE4;  // overwritten below
+        break;
+    default:
 #line 1144
-    ELEM_ASSERT(!"Weird status back from checkCardsForLoading");
+        ELEM_ASSERT(!"Weird status back from checkCardsForLoading");
+        break;
+    }
     lbl_803BFB90 = lbl_803BFC0C;
 }
 
 void fn_80071EF0()  // load game: checks the cards for loading
 {
-    // NON-MATCHING: first draft
     int r = fn_800C6E34();
-    fn_800C6ED8();
+    fn_800C6ED8(r);
     switch (r) {
     case 0:
     case 2:
@@ -968,13 +967,11 @@ void fn_8007A308(int value)  // the music volume
 
 void fn_800720B0()  // "default": resets the options
 {
-    // NON-MATCHING: first draft
-    lbl_802CC7C4[lbl_803BFBA4].fn_80079FF4();
+    fn_80079488(lbl_803BFBA4)->fn_80079FF4();
 }
 
 void fn_80072194(int value)  // the sound volume
 {
-    // NON-MATCHING: first draft
     Class_800FBE84 cfg("settings");
     float v[4];
     v[0] = 0.0f;
@@ -1041,13 +1038,9 @@ void fn_8007A564(Class_800796B8* item, int slot)  // a load slot's progress
     Class_800FBE84 cfg("frontend");
     if (!lbl_802CF928[slot]) {
         const char* s = cfg.fn_800FC2A4("progress_unused", "Unused");
-        if (s) {
-            fn_80191BC0(item->unk22C, s, 0x28);
-        } else {
-            item->unk22C[0] = 0;
-        }
+        item->unk22C = s;
     } else {
-        fn_8007B264(item->unk22C, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
+        fn_8007B264(item->unk22C.unk0, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
     }
 }
 
@@ -1056,13 +1049,9 @@ void fn_8007A634(Class_800796B8* item, int slot)  // a save slot's progress
     Class_800FBE84 cfg("frontend");
     if (!lbl_802CF928[slot]) {
         const char* s = cfg.fn_800FC2A4("progress_unused", "Unused");
-        if (s) {
-            fn_80191BC0(item->unk22C, s, 0x28);
-        } else {
-            item->unk22C[0] = 0;
-        }
+        item->unk22C = s;
     } else {
-        fn_8007B264(item->unk22C, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
+        fn_8007B264(item->unk22C.unk0, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
     }
 }
 
@@ -1095,8 +1084,9 @@ void fn_8007A7D0()
 
 void fn_8007A808()  // saves in slot 1
 {
+    // Indexed by the global just stored: the original's `lwzx` uses the register holding the 0.
     lbl_803BE6E4 = 0;
-    if (lbl_802CF928[0]) {
+    if (lbl_802CF928[lbl_803BE6E4]) {
         lbl_803BFB90 = lbl_803BFBCC;
         return;
     }
@@ -1106,7 +1096,7 @@ void fn_8007A808()  // saves in slot 1
 void fn_8007A83C()
 {
     lbl_803BE6E4 = 1;
-    if (lbl_802CF928[1]) {
+    if (lbl_802CF928[lbl_803BE6E4]) {
         lbl_803BFB90 = lbl_803BFBCC;
         return;
     }
@@ -1116,7 +1106,7 @@ void fn_8007A83C()
 void fn_8007A86C()
 {
     lbl_803BE6E4 = 2;
-    if (lbl_802CF928[2]) {
+    if (lbl_802CF928[lbl_803BE6E4]) {
         lbl_803BFB90 = lbl_803BFBCC;
         return;
     }
@@ -1126,7 +1116,7 @@ void fn_8007A86C()
 void fn_8007A89C()
 {
     lbl_803BE6E4 = 3;
-    if (lbl_802CF928[3]) {
+    if (lbl_802CF928[lbl_803BE6E4]) {
         lbl_803BFB90 = lbl_803BFBCC;
         return;
     }
@@ -1210,123 +1200,107 @@ void fn_8007AA40()
     lbl_803BFB90 = lbl_803BFB94;
 }
 
-// Which level to start
-struct Struct_8007AA68 {
-    Struct_8007AA68()
-    {
-        unk0[0] = 0;
-        unk104[0] = 0;
-        unk208[0] = 0;
-    }
-
-    char unk0[0x104];
-    char unk104[0x104];  // the level
-    char unk208[0x104];
-};
-
 void fn_8007AA68()  // easy (saving)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 void fn_8007AB08()  // normal (saving)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 void fn_8007ABA8()  // hard (saving)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 void fn_8007AC48()  // easy (no save)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 void fn_8007ACE8()  // normal (no save)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 void fn_8007AD88()  // hard (no save)
 {
-    // NON-MATCHING: first draft
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_8007AA68 start;
-    fn_80191BC0(start.unk104, "levels/village/intro", 0x104);
+    static Struct_80119DF0 start;
+    start.unk104.fn_80119DF0_inline2("levels/village/intro");
     lbl_803C020C->unkDC->unk10 = (int)&start;
 }
 
 int fn_8007AE28(Class_800710F4* page)  // saving
 {
-    // NON-MATCHING: first draft
-    char status[0xC];
-    int r = fn_800C6C20((int*)status);
-    fn_800C6ED8();
+    int status;
+    int r = fn_800C6C20(&status);
+    fn_800C6ED8(r);
+    int done = 0;
+    int next = lbl_803BFB90;
     switch (r) {
-    case 4:
-        lbl_803BFB90 = lbl_803BFBE8;
-        return 0;
     case 2:
-        return 1;
-    case 3:
-        lbl_803BFB90 = lbl_803BFBA8;
-        return 0;
-    case 10:
-        lbl_803BFB90 = lbl_803BFBDC;
-        return 0;
-    case 0xE:
-        return 0;
+        done = 1;
+        break;
+    case 4:
     case 0xF:
-        lbl_803BFB90 = lbl_803BFBE8;
-        return 0;
+        next = lbl_803BFBE8;
+        break;
+    case 10:
+        next = lbl_803BFBDC;
+        break;
+    case 3:
+        next = lbl_803BFBA8;
+        break;
+    case 0xE:
+        break;
+    default:
+        fn_800C6ED8(r);
+        next = lbl_803BFBE8;
+        done = 0;
+        break;
     }
-    fn_800C6ED8();
-    lbl_803BFB90 = lbl_803BFBE8;
-    return 0;
+    lbl_803BFB90 = next;
+    return done;
 }
 
 int fn_8007AEDC(Class_800710F4* page)  // formatting (loading)
 {
     int done;
-    if (fn_800C6CD4(&done)) {
-        return done;
+    if (!fn_800C6CD4(&done)) {
+        lbl_803BFB90 = lbl_803BFBF8;
+        return 0;
     }
-    lbl_803BFB90 = lbl_803BFBF8;
-    return 0;
+    return done;
 }
 
 int fn_8007AF1C(Class_800710F4* page)  // formatting (saving)
@@ -1334,7 +1308,9 @@ int fn_8007AF1C(Class_800710F4* page)  // formatting (saving)
     int done;
     if (!fn_800C6CD4(&done)) {
         lbl_803BFB90 = lbl_803BFBFC;
-    } else if (done) {
+        return 0;
+    }
+    if (done) {
         fn_80071B9C(1);
     }
     return 0;
@@ -1351,7 +1327,6 @@ int fn_8007AF74(Class_800710F4* page)
 
 void fn_80072294()  // reloads the textures
 {
-    // NON-MATCHING: first draft
     lbl_803BFC18 = fn_800625BC("frontend/select_violet.tif", 0);
     lbl_803BFC1C = fn_800625BC("frontend/back_blue.tif", 0);
     lbl_803BFC20 = fn_800625BC("frontend/offlomedhi.tif", 0);
@@ -1368,7 +1343,11 @@ void fn_80072294()  // reloads the textures
 
 void fn_80072400()  // builds the pages
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls
+    // __14Class_800709CCPCcRC15Struct_80078F5CPFv_vPFP14Class_800709CCi_vi where ours inlines it;
+    // ours calls fn_8006211C, fn_800625BC where the original inlines it; the original copies a
+    // struct field by field where ours copies words; 1796 of 6338 instructions differ (ours has 185
+    // more), starting before the call to __14Class_800FBE84PCc.
     if (lbl_803BE6FC) {
         return;
     }
@@ -1737,7 +1716,7 @@ void fn_80072400()  // builds the pages
 
 void fn_80078424()  // draws the safe areas
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 30 of 142 instructions differ, starting before the call to fn_8015DA50.
     if (lbl_803BFFC0.fn_80183234_inline()) {
         Struct_8014BD20 s = fn_8014BD20();
         float h = s.unk4 * 0.5;
@@ -1777,7 +1756,6 @@ void fn_8007AF7C()  // draws the menu
 
 void Class_800710F4::fn_8007865C()
 {
-    // NON-MATCHING: first draft
     if (--unk128 < 0) {
         unk128 = 0;
     } else {
@@ -1788,7 +1766,6 @@ void Class_800710F4::fn_8007865C()
 
 void Class_800710F4::fn_80078740()
 {
-    // NON-MATCHING: first draft
     unsigned int n = unk108.size();
     if (++unk128 >= n) {
         unk128 = n - 1;
@@ -1833,7 +1810,10 @@ void Class_800710F4::fn_8007B160()
 
 int fn_80078834()  // moves through the menu with the pad
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_800710F4::fn_8007865C where ours inlines it; ours
+    // calls fn_8000E4A4, fn_801451FC where the original inlines it; the original's stack frame is
+    // 0x8 bytes smaller; an if/else is laid out the other way round; 132 of 284 instructions differ
+    // (ours has 40 more), starting before the call to fn_801967A8.
     float t = 0.05f;
     int moved = 0;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
@@ -1889,7 +1869,7 @@ int fn_80078834()  // moves through the menu with the pad
 
 void fn_80078C04()  // back to the main page
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 29 of 86 instructions differ (ours has 5 more).
     int i = lbl_803BFB94;
     lbl_803BFB90 = i;
     lbl_802CC7C4[i].fn_80079FF4();
@@ -1924,3 +1904,5 @@ inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'font', a);
 }
+
+#include "elem/unk_static88.h"

@@ -5,6 +5,10 @@
 #include <new>
 #include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_80116DBC.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
@@ -30,54 +34,23 @@ public:
     char unk0[0x18];
 };
 
-
-static inline void fn_80156C58_inline(Class_801960B8_Child* c, Class_801960B8* list)  // attaches it
-{
-    if (c->unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)c->unk0;
-        while (*link != c) {
-            link = &(*link)->unk4;
-        }
-        *link = c->unk4;
-    }
-    if (list) {
-        c->unk0 = list;
-        c->unk4 = list->unk0;
-        list->unk0 = c;
-    } else {
-        c->unk0 = 0;
-        c->unk4 = 0;
-    }
-}
-
 Class_80156C58::Class_80156C58(Class_80192DE8* mgr, int priority) : Class_8011127C(mgr, priority), unk70(0), unkC0(0)
 {
-    // NON-MATCHING: first draft
-    unk68.unk0 = 0;
-    unk68.unk4 = 0;
     lbl_803C020C->fxGraphs.push_back(this);
 }
 
 Class_80156C58::~Class_80156C58()
 {
-    // NON-MATCHING: first draft
-    if (unk68.unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)unk68.unk0;
-        while (*link != &unk68) {
-            link = &(*link)->unk4;
-        }
-        *link = unk68.unk4;
-    }
-    unk58.unk8 = unk58.unk0;
 }
 
 int Class_80156C58::fn_80156F3C(void* res, const Class_80107BB0_Vec4* cells, Class_800FDA70* parent,
                                 void* scene, const Mat* m)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 26 of 116 instructions differ (ours
+    // has 4 fewer), starting before the call to Class_800FD1E0::fn_800FD270.
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/effectGraph.cpp", 63, "initEffect");
     if (res) {
-        fn_80156C58_inline(&unk68, &parent->unk0);
+        unk68.fn_801960B8_inline3(&parent->unk0);
         unk58 = *cells;
         unk74.fn_800FD270();
         if (init((const Struct_8011127C_Def*)res, 0, *cells, (int)parent, (Class_80111804*)scene)) {
@@ -99,8 +72,7 @@ int Class_80156C58::fn_80156F3C(void* res, const Class_80107BB0_Vec4* cells, Cla
 
 void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
 {
-    // NON-MATCHING: first draft (small enough to be inlined into fn_801574F0 here; the original
-    // calls it)
+    // NON-MATCHING: small enough to be inlined into fn_801574F0 here; the original calls it.
     bool same = false;
     if (unk58.unk8 - unk58.unk0 == cells.unk8 - cells.unk0) {
         const Struct_800FB90C* a = cells.unk0;
@@ -120,7 +92,6 @@ void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
 
 void Class_80156C58::fn_801571D4()
 {
-    // NON-MATCHING: first draft
     unkC4.erase(unkC4.begin(), unkC4.end());
     int n = fn_80111360();
     for (int i = 0; i < n; i++) {
@@ -151,7 +122,10 @@ void Class_80156C58::fn_801571D4()
 
 void Class_80156C58::fn_801574F0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_80156C58::fn_8015710C where ours inlines it; ours
+    // calls Class_8011127C::fn_80111394 where the original inlines it; the original's stack frame
+    // is 0x8 bytes smaller; 125 of 224 instructions differ (ours has 44 more), starting before the
+    // call to Class_80156C58::fn_8015710C.
     Class_800FDA70* p = (Class_800FDA70*)unk68.unk0;
     if (!p) {
         return;
@@ -237,7 +211,7 @@ void Class_80156C58::fn_80157B88(int now)
 
 void Class_80156C58::fn_80157BDC(Class_800FDA70* parent)
 {
-    fn_80156C58_inline(&unk68, &parent->unk0);
+    unk68.fn_801960B8_inline3(&parent->unk0);
     fn_80157CE4();
     unkC0 = 0;
 }
@@ -265,3 +239,5 @@ void Class_80156C58::fn_80157CE4()
         }
     }
 }
+
+#include "elem/unk_static88.h"

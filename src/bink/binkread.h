@@ -90,7 +90,9 @@ struct Bink {
     u32* hist_bg;
     u32 last_blit_flags;
     u32 last_decomp;
-    u8 unk2F0[8]; // Samurai Jack's Bink only: n100f's build has num_opened at 0x2F0
+    u32 unk2F0; // Samurai Jack's Bink only (n100f's build has num_opened at 0x2F0): when the
+                // movie last went back to its first frame
+    s32 unk2F4; // Samurai Jack's Bink only: restart the sound on the next frame
     u32 num_opened;
     u32 sound_skips;
     BinkSnd* tracks;

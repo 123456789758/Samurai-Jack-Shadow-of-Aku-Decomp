@@ -25,7 +25,7 @@ struct Struct_80166508 {
     void* unk18;
 };
 
-void fn_80166508(Struct_80166508* m);  // draws it
+void fn_80166508(const Struct_80166508* m);  // draws it
 void fn_8016A9DC(void* p, int a);
 void* fn_801696B4();          // the screen texture
 void* fn_801696C4();          // the screen texture, for distortion

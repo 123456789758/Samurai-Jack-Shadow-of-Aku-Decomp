@@ -4,10 +4,17 @@
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/unk_basicstring.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 
@@ -31,7 +38,6 @@ Struct_8006C170::Struct_8006C170()
     : unk0(0), unk8(0), unkC(0), unk10(0), unk14(0.0f, 0.0f, 0.0f), unk20(0.0f, 0.0f, 0.0f, 1.0f),
       unk30(0), unk34(0), unk38(0), unk3C(0), unk40(0), unk44(0), unk48(0)
 {
-    // NON-MATCHING: first draft
 }
 
 Struct_8006C170::~Struct_8006C170()
@@ -75,3 +81,5 @@ Class_8006BB78* fn_8006C318()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

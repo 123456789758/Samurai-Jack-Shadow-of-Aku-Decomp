@@ -190,7 +190,8 @@ static void inittimer(Bink* bink)
 
 static void GotoFrame(Bink* bink, u32 frame)
 {
-    // NON-MATCHING: n100f's version; Samurai Jack's is 72 instructions to this one's 69
+    // Samurai Jack's version: going back to the first frame asks BinkDoFrame to restart the sound
+    // when it has been more than 300000 ticks since the last time
     if (frame)
         frame--;
 
@@ -202,12 +203,13 @@ static void GotoFrame(Bink* bink, u32 frame)
     bink->last_frame_num = bink->frame_num;
 
     if (frame == 0) {
-        if (bink->sound_on) {
-            BinkSetSoundOnOff(bink, 0);
-            BinkSetSoundOnOff(bink, 1);
+        u32 now = RADTimerRead();
+        if (bink->unk2F0 == 0)
+            bink->unk2F0 = now;
+        if (now - bink->unk2F0 > 300000) {
+            bink->unk2F0 = now;
+            bink->unk2F4 = 1;
         }
-        bink->sync_start_time = 0;
-        bink->sync_adjust = 0;
     }
 
     if (bink->preload) {
@@ -836,7 +838,6 @@ s32 BinkCopyToBufferRect(Bink* bink, void* dest, s32 destpitch, u32 destheight, 
 
 s32 BinkDoFrame(Bink* bink)
 {
-    // NON-MATCHING: n100f's version; Samurai Jack's is 386 instructions to this one's 370
     s32 suspended = 0;
     u32* p;
     u32 size;
@@ -852,6 +853,16 @@ s32 BinkDoFrame(Bink* bink)
 
     if ((bink == 0) || (bink->last_decomp == bink->frame_num))
         return 0;
+
+    if (bink->unk2F4) {
+        bink->unk2F4 = 0;
+        if (bink->sound_on) {
+            BinkSetSoundOnOff(bink, 0);
+            BinkSetSoundOnOff(bink, 1);
+        }
+        bink->sync_start_time = 0;
+        bink->sync_adjust = 0;
+    }
 
     bink->unk300 = 0;
     bink->io.busy = 1;
@@ -1805,7 +1816,6 @@ s32 BinkSetVideoOnOff(Bink* bink, s32 onoff)
 
 s32 BinkSetSoundOnOff(Bink* bink, s32 onoff)
 {
-    // NON-MATCHING: n100f's version; Samurai Jack's is 93 instructions to this one's 85
     s32 ret = 0;
     s32 suspended;
     u32 i;
@@ -1820,21 +1830,24 @@ s32 BinkSetSoundOnOff(Bink* bink, s32 onoff)
                     RADCB_suspend_callback(cb_bink_sound, &bink->snd_cb);
                 }
                 r = bink->tracks[i].set_onoff(&bink->tracks[i], onoff ? 1 : 0);
-                if (r == 0) {
+                if (r)
+                    ret = 1;
+                else {
                     if (bink->sound_on) {
                         bink->tracks[i].write_ptr = bink->tracks[i].buf;
                         bink->tracks[i].read_ptr = bink->tracks[i].buf;
                         bink->tracks[i].buffered = 0;
-                        dosilence(&bink->tracks[i]);
+                        // Samurai Jack's: no silence on the first frame before it is decompressed
+                        if (bink->frame_num != 1 || bink->last_decomp == 1)
+                            dosilence(&bink->tracks[i]);
                         bink->sound_on = 0;
                     }
-                } else {
-                    ret = (r != 0);
-                    if (bink->sound_on == 0) {
-                        bink->sync_start_time = 0;
-                        bink->sync_adjust = 0;
-                        bink->sound_on = 1;
-                    }
+                    continue;
+                }
+                if (bink->sound_on == 0) {
+                    bink->sync_start_time = 0;
+                    bink->sync_adjust = 0;
+                    bink->sound_on = 1;
                 }
             }
         }

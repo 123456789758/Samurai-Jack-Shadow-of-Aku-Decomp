@@ -3,6 +3,7 @@
 // The particle system: its components emit and update the particles, and a renderer draws them.
 // All names are placeholders (see CLAUDE.md).
 #include <new>
+#include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include <string.h>
 #include <stdlib.h>
 #include <algorithm>
@@ -42,7 +43,8 @@ struct Struct_801321EC_Less {
 
 void Class_80131D94::fn_80130518(int n, Struct_80130518*& begin, Struct_80130518*& end)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 49 of 99 instructions differ (ours has 3 fewer), starting before the call to
+    // __14Class_80131EE4Ul.
     int max = unk14;
     int size = unkC - unk8;
     int want = size + n;
@@ -83,8 +85,9 @@ void Class_80131D94::fn_80130518(int n, Struct_80130518*& begin, Struct_80130518
 
 void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
 {
-    // NON-MATCHING: first draft
-    int cap = h->unk10 - h->unk8;
+    // NON-MATCHING: 34 of 215 instructions differ (ours has 3 fewer), starting before the call to
+    // memmove.
+    unsigned int cap = h->unk10 - h->unk8;
     if (n > cap) {
         Class_80182020_It where(0);
         Struct_80130518* at = 0;
@@ -97,8 +100,8 @@ void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
                 return;
             }
             if (r > cap) {
-                cap = r;
                 h->unk10 = h->unk8 + r;
+                cap = r;
             }
             it = Class_80182020_It(h->prev);
             if (it == Class_80182020_It(&unk8)) {
@@ -198,7 +201,8 @@ void Class_80131EE4::fn_80130A00()
 
 void Class_80131EE4::fn_80130ADC()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 16 of 111 instructions differ
+    // (ours has 3 fewer), starting before the call to fn_801821CC.
     Class_80182020_It last(&unk8);
     --last;
     if (!(last != Class_80182020_It(&unk8))) {
@@ -208,7 +212,7 @@ void Class_80131EE4::fn_80130ADC()
     if (static_cast<Class_80131D94*>(last.unk0)->unk10 - dest < (unk4 - dest) >> 1) {
             return;
         }
-    unsigned int moved = 0;
+    int moved = 0;
     for (Class_80182020_It it(unk8.next); it != Class_80182020_It(&unk8); ++it) {
             if (static_cast<Class_80131D94*>(it.unk0)->unk8 != dest) {
                 Class_80182020_It l(&unk8);
@@ -237,7 +241,7 @@ void Class_80131EE4::fn_80130ADC()
 
 Class_801320B0::~Class_801320B0()
 {
-    // NON-MATCHING: first draft (the base destructor's copy isn't emitted)
+    // NON-MATCHING: the base destructor's copy isn't emitted.
     if (unkB4) {
         delete[] unkB4;
     }
@@ -245,7 +249,6 @@ Class_801320B0::~Class_801320B0()
 
 void Class_801320B0::fn_80130DB4()
 {
-    // NON-MATCHING: first draft
     if (unkD4 && unkD0 <= lbl_803BF0B4) {
         int i;
         for (i = 0; i < unkB8; i++) {
@@ -262,22 +265,45 @@ void Class_801320B0::fn_80130DB4()
         }
         if (unkD0 < 2 && unkC0) {
             if (unkC0->fn_v04()) {
-                unkC0->fn_v02(unk98.unk8, unk98.unkC);
+                const Class_80131D94& p = unk98;
+                unkC0->fn_v02(p.unk8, p.unkC);
             }
         }
         unkF0 = 0;
     }
-    unkD0++;
     unkCC = unk94->unk0;
+    unkD0++;
+}
+
+static inline Vec fn_80130F34_inline(const Mat& m, const Vec& v)  // transformed
+{
+    Vec r;
+    fn_80195C18(m, v, r);
+    return r;
+}
+
+static inline Vec fn_80130F34_inline2(float r)  // the same in each axis, by value
+{
+    return Vec(r, r, r);
+}
+
+// Grows it by d on each side (by value, as unk_80155148.cpp's)
+static inline void fn_80130F34_inline3(Class_80039DD0& b, Vec d)
+{
+    b.unk0 -= d;
+    b.unkC += d;
 }
 
 void Class_801320B0::fn_80130F34(Class_80039DD0& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 23 of 148 instructions differ (ours has 3 fewer), starting before the call to
+    // Class_80039DD0::fn_8017EA60.
     if (!unkF0) {
         unkD8.fn_80039DD0();
         float s = 0.0f;
-        for (Struct_80130518* p = unk98.unk8; unk98.unkC != p; p++) {
+        Class_80131D94& v = unk98;
+        Struct_80130518* e = v.unkC;
+        for (Struct_80130518* p = v.unk8; p != e; p++) {
             if (p->unk24 > s) {
                 s = p->unk24;
             }
@@ -286,8 +312,7 @@ void Class_801320B0::fn_80130F34(Class_80039DD0& out)
         unkF0 = 1;
         if (unkC0 && !unkD8.fn_80039DD0_inline()) {
             float r = unkC0->fn_v05() * s * 0.5f;
-            Vec d(r, r, r);
-            unkD8.fn_80039DD0_inline4(d);
+            fn_80130F34_inline3(unkD8, fn_80130F34_inline2(r));
         }
         unkD8.fn_8017EBC0(fn_801204C4(), unkD8);
     }
@@ -295,9 +320,7 @@ void Class_801320B0::fn_80130F34(Class_80039DD0& out)
     for (int i = 0; i < unkB8; i++) {
         Class_801201F0* c = unkB4[i];
         if (c->fn_v06()) {
-            Vec p;
-            fn_80195C18(c->fn_801204C4(), c->fn_80120394(), p);
-            Vec q(p);
+            Vec q = fn_80130F34_inline(c->fn_801204C4(), c->fn_80120394());
             out.fn_8017EA60(q);
         }
     }
@@ -369,11 +392,12 @@ void Class_801320B0::fn_801322CC()
 
 void Class_801320B0::fn_80132380()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 15 of 48 instructions differ
+    // (ours has 2 fewer), starting before the call to Class_8011FDF4::fn_801204C4.
     unkD0 = 0;
     if (unkD4 && unkC0 && unkC0->unk0) {
         fn_8016A9DC(fn_801204C4(), 0);
-        Vec eye = unkD8.fn_8017EE70(lbl_8037F094);
+        const Vec& eye = unkD8.fn_8017EE70(lbl_8037F094);
         unkC4 = unkC0->fn_v01(fn_80132484(), unkF4, unk98.unk8, unk98.unkC, eye);
     }
 }

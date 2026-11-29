@@ -8,6 +8,7 @@
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/unk_800FD99C.h"
 #include "elem/mud/unk_80107BB0.h"
+#include "elem/unk_801960B8_list.h"
 
 struct Struct_80156C58 {
     Class_8011BA24* unk0;  // a node that follows a bone
@@ -39,7 +40,7 @@ public:
 
     Class_80107BB0_Vec4 unk58;    // cells
     char unk64[0x4];
-    Class_801960B8_Child unk68;   // in the parent's list
+    Class_801960B8_Ref<Class_800FDA70> unk68;  // the parent (in its list)
     Class_80110DEC* unk70;        // the effect control node
     Class_800FD1E0 unk74;         // transform
     int unkC0;                    // the parent's bone

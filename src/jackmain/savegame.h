@@ -87,6 +87,6 @@ int fn_800C6E5C();
 void fn_800C6E84(int a);
 void fn_800C6EA4();  // deletes the save
 void fn_800C6ED4();
-void fn_800C6ED8();
+void fn_800C6ED8(int status);
 
 #endif

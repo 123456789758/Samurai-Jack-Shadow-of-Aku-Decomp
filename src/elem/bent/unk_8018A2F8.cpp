@@ -12,15 +12,17 @@ static inline float fn_8018A2F8_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * (-(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4));
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+    float t = e * e;
+    float h = e * lbl_803BF2F4;
+    e = -(t * x - lbl_803BF300) * h;
+    float r = x * e;
+    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
+    return r;
 }
 
 static inline float fn_8018A2F8_inline3(const Vec& a, const Vec& b)  // dot product
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return (a.unk8 * b.unk8) + (a.unk0 * b.unk0 + a.unk4 * b.unk4);
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
@@ -40,7 +42,7 @@ static inline Vec operator*(const Vec& a, const Vec& b)  // per component
 
 static inline Vec fn_8018A2F8_inline2(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, b.unk4 * a.unk0 - a.unk4 * b.unk0);
 }
 
 static inline float fn_8018A2F8_inline4(const Vec& a, const Vec& b)  // squared distance
@@ -53,11 +55,15 @@ static inline float fn_8018A2F8_inline4(const Vec& a, const Vec& b)  // squared 
 
 static inline int fn_8018A2F8_inline5(float f)  // infinite or NaN
 {
-    return (int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) >= 0;
+    if ((int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) < 0) {
+        return 0;
+    }
+    return 1;
 }
 
-// NON-MATCHING: first draft. Applies operator *op (see fn_8018AC2C) to in[0] and in[1]; then
-// zeroes the infinite and NaN components of out[0..n)
+// Applies operator *op (see fn_8018AC2C) to in[0] and in[1]; then zeroes the infinite and NaN
+// components of out[0..n). NON-MATCHING: 219 of 590 instructions differ (ours has 1 more), starting
+// before the call to powf.
 void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
 {
     int i;
@@ -263,7 +269,8 @@ static inline void fn_8018AC40_inline(unsigned char* buf, unsigned long longs)  
     } while (--longs);
 }
 
-// NON-MATCHING: first draft (MD5Update)
+// MD5Update. NON-MATCHING: 27 of 119 instructions differ (ours has 3 more), starting before the
+// call to memcpy.
 void fn_8018AC40(Struct_8018AC40* ctx, const void* data, unsigned long len)
 {
     const unsigned char* buf = (const unsigned char*)data;
@@ -293,7 +300,8 @@ void fn_8018AC40(Struct_8018AC40* ctx, const void* data, unsigned long len)
     memcpy(ctx->unk18, buf, len);
 }
 
-// NON-MATCHING: first draft (MD5Final)
+// MD5Final. NON-MATCHING: 30 of 110 instructions differ (ours has 1 more), starting before the call
+// to memset.
 void fn_8018AE10(Struct_8018AC40* ctx, unsigned char* digest)
 {
     unsigned long t = ctx->unk10[0] & 0x3F;
@@ -323,7 +331,7 @@ void fn_8018AE10(Struct_8018AC40* ctx, unsigned char* digest)
 #define F4(x, y, z) (y ^ (x | ~z))
 #define MD5STEP(f, w, x, y, z, data, s) (w += f(x, y, z) + data, w = w << s | w >> (32 - s), w += x)
 
-// NON-MATCHING: first draft (MD5Transform)
+// MD5Transform. NON-MATCHING: the same instructions are scheduled in another order.
 void fn_8018AFC4(unsigned long* buf, const unsigned long* in)
 {
     unsigned long a = buf[0];
@@ -417,7 +425,7 @@ int fn_8018B938(const void* a, const void* b)
     return memcmp(a, b, 16) < 0;
 }
 
-// NON-MATCHING: first draft (byteReverse out of line)
+// byteReverse, out of line
 void fn_8018B960(unsigned char* buf, unsigned long longs)
 {
     fn_8018AC40_inline(buf, longs);
@@ -434,7 +442,7 @@ void fn_8018B9A4(Struct_8018AC40* ctx)
     ctx->unk10[1] = 0;
 }
 
-// NON-MATCHING: first draft (the MD5 digest of a block)
+// The MD5 digest of a block
 void fn_8018B9E4(const void* data, unsigned long len, unsigned char* digest)
 {
     Struct_8018AC40 ctx;
@@ -443,3 +451,5 @@ void fn_8018B9E4(const void* data, unsigned long len, unsigned char* digest)
     fn_8018AC40(c, data, len);
     fn_8018AE10(c, digest);
 }
+
+#include "elem/unk_static88.h"

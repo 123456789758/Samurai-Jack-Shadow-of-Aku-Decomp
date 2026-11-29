@@ -45,7 +45,7 @@ void fn_8015EA58(int i, const float a[4][4], const float b[4][4])
     d[3][0] = -d[3][0];
 }
 
-void fn_8015EB6C()
+void fn_8015EB6C(int n)  // n (the joint count) is unused
 {
 }
 

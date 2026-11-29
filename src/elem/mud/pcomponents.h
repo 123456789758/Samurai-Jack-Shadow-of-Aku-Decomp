@@ -22,27 +22,42 @@ struct Struct_80124E80_Range {
     float unk4;
 };
 
+// An emission rate with the fraction of a particle carried over to the next frame
+struct Struct_8012518C_Rate {
+    Struct_8012518C_Rate(float rate, float carry) : unk0(rate), unk4(carry) {}
+    int fn_8012518C_inline(float dt)  // how many to emit this frame
+    {
+        unk4 = unk0 * dt + unk4;
+        int n = (int)floor(unk4);
+        unk4 -= n;
+        return n;
+    }
+
+    float unk0;  // per second
+    float unk4;  // carried over
+};
+
 // Emits particles at its position
 class Class_80124E80 : public Class_801201F0 {
 public:
-    Class_80124E80() : unkD8(100.0f), unkDC(0.0f), unkE0(0.0f, 0.0f, 0.0f), unkEC(0.0f, 0.0f, 0.0f),
+    Class_80124E80() : unkD8(100.0f, 0.0f), unkE0(0.0f, 0.0f, 0.0f), unkEC(0.0f, 0.0f, 0.0f),
                        unkF8(0.0f, 0.0f, 0.0f), unk104(1.0f, 1.0f), unk10C(0), unk110(0.0f)
     {
     }
     void fn_80124F28(float rate)
     {
-        // NON-MATCHING: first draft
+        // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
+        // f1; unsolved (see CLAUDE.md)
         if (rate < 0.0f) {
             rate = 0.0f;
         }
-        unkD8 = rate;
+        unkD8.unk0 = rate;
     }
     void fn_80124F48(const Vec& v) { unkE0 = v; }
     void fn_80124F68(const Vec& v) { unkEC = v; }
     void fn_80124F88(const Vec& v) { unkF8 = v; }
     void fn_80124FA8(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unk104 = r;
     }
     void fn_80124FBC(float k) { unk110 = k; }
@@ -51,8 +66,7 @@ public:
     virtual void fn_v03(void* h, void* psys);
 
     Mat unk98;    // its matrix at the last emission
-    float unkD8;  // particles per second
-    float unkDC;  // the fraction of a particle left over
+    Struct_8012518C_Rate unkD8;  // particles per second
     Vec unkE0;    // how far from it they start
     Vec unkEC;    // velocity
     Vec unkF8;    // its variation
@@ -79,24 +93,24 @@ public:
 class Class_80125000 : public Class_801201F0 {
 public:
     Class_80125000(Class_80125000_Body* body)
-        : unkD8(0), unkDC(100.0f), unkE0(0.0f), unkE4(0.0f, 0.0f, 0.0f), unkF0(0.0f, 0.0f, 0.0f),
+        : unkD8(0), unkDC(100.0f, 0.0f), unkE4(0.0f, 0.0f, 0.0f), unkF0(0.0f, 0.0f, 0.0f),
           unkFC(0.0f, 0.0f, 0.0f), unk108(1.0f, 1.0f), unk110(0), unk114(0.0f), unk118(body)
     {
     }
     void fn_801250B4(float rate)
     {
-        // NON-MATCHING: first draft
+        // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
+        // f1; unsolved (see CLAUDE.md)
         if (rate < 0.0f) {
             rate = 0.0f;
         }
-        unkDC = rate;
+        unkDC.unk0 = rate;
     }
     void fn_801250D4(const Vec& v) { unkE4 = v; }
     void fn_801250F4(const Vec& v) { unkF0 = v; }
     void fn_80125114(const Vec& v) { unkFC = v; }
     void fn_80125134(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unk108 = r;
     }
     void fn_80125148(float k) { unk114 = k; }
@@ -106,8 +120,7 @@ public:
 
     Mat unk98;
     int unkD8;    // the next bone
-    float unkDC;  // particles per second
-    float unkE0;
+    Struct_8012518C_Rate unkDC;  // particles per second
     Vec unkE4;
     Vec unkF0;
     Vec unkFC;
@@ -121,10 +134,11 @@ public:
 class Class_8012518C : public Class_801201F0 {
 public:
     Class_8012518C()
-        : unk98(15.0f), unk9C(0.0f), unkA0(0.01f), unkA4(100), unkA8(0.0f, 0.0f, 0.0f),
+        : unk98(15.0f, 0.0f), unkA0(0.01f), unkA4(100), unkA8(0.0f, 0.0f, 0.0f),
           unkB4(0.0f, 0.0f, 0.0f), unkF0(0), unkF4(0), unkF8(0)
     {
-        // NON-MATCHING: first draft
+        // NON-MATCHING: the vtable and count stores are scheduled after the float constants' loads in
+        // the original
         unkC0.unk0 = 0.0f;
         unkC0.unk4 = 0.0f;
         unkC8.unk0 = 0.0f;
@@ -140,11 +154,12 @@ public:
     }
     void fn_80125274(float rate)
     {
-        // NON-MATCHING: first draft
+        // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
+        // f1; unsolved (see CLAUDE.md)
         if (rate < 0.0f) {
             rate = 0.0f;
         }
-        unk98 = rate;
+        unk98.unk0 = rate;
     }
     void fn_80125294(float d) { unkA0 = d; }
     void fn_8012529C(int n) { unkA4 = n; }
@@ -152,32 +167,26 @@ public:
     void fn_801252C4(const Vec& v) { unkB4 = v; }
     void fn_801252E4(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkC0 = r;
     }
     void fn_801252F8(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkC8 = r;
     }
     void fn_8012530C(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkD0 = r;
     }
     void fn_80125320(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkD8 = r;
     }
     void fn_80125334(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkE0 = r;
     }
     void fn_80125348(const Struct_80124E80_Range& r)
     {
-        // NON-MATCHING: first draft
         unkE8 = r;
     }
     virtual int fn_v06() { return 1; }
@@ -190,8 +199,7 @@ public:
     bool fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, const Vec& t0, const Vec& p1,
                      const Vec& t1, float* carry);  // emits along a curve
 
-    float unk98;   // lines per second
-    float unk9C;
+    Struct_8012518C_Rate unk98;  // lines per second
     float unkA0;   // the distance between particles
     int unkA4;     // the most particles per line
     Vec unkA8;     // velocity
@@ -319,8 +327,8 @@ public:
 
     float unk98;  // age
     float unk9C;  // radius, or 0 for everywhere
-    int unkA0;    // killed in the last update
-    int unkA4;    // killed in all
+    unsigned int unkA0;  // killed in the last update
+    unsigned int unkA4;  // killed in all
 };
 
 // Kills the particles in its box
@@ -335,16 +343,17 @@ public:
     virtual void fn_v04(void* h, void* psys);
 
     Vec unk98;  // size
-    int unkA4;
-    int unkA8;
+    unsigned int unkA4;
+    unsigned int unkA8;
 };
 
 // Advances a rate's fraction (nothing uses it)
-inline void fn_80125988(float* r, float dt)
+inline int fn_80125988(float* r, float dt)
 {
-    // NON-MATCHING: first draft
     r[1] = r[0] * dt + r[1];
-    r[1] -= (int)floor(r[1]);
+    int n = (int)floor(r[1]);
+    r[1] -= n;
+    return n;
 }
 
 #endif

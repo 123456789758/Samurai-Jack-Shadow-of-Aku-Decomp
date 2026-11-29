@@ -14,11 +14,11 @@ class Class_800E7D00;
 float fn_800E7840(float x, int origin);  // a HUD x position on the screen
 float fn_800E7908(float y, int origin);  // a HUD y position on the screen
 
-extern std::list<Class_800E7D00*> lbl_803BFFD0;  // the pictures shown
+extern std::list<Class_800E7D00*> lbl_803BFFCC;  // the pictures shown
 
 class Class_800E7D00 {
 public:
-    void fn_800E7CD8(float x, float y, Struct_80078F5C& p);  // moves it, returning where to
+    void fn_800E7CD8(float x, float y, Struct_80078F5C& p);  // moves it to p (x and y unused)
     Class_800E7D00(float x, float y, float w, float h, const char* name, int a);
     virtual ~Class_800E7D00();
     int fn_800E7DCC();  // shown

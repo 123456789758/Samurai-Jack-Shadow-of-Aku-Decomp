@@ -8,18 +8,26 @@
 #include <math.h>
 #include <algorithm>
 #include "elem/mud/unk_80116DBC.h"
+#include "elem/mud/unk_80119DF0.h"
 #include "elem/unk_8015EC1C.h"
 #include "elem/mud/unk_8011FDF4.h"
 #include "elem/mud/pcomponents.h"
 #include "elem/mud/unk_8013864C.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/unk_80149CAC.h"
+#include "elem/unk_8014928C.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
 #include "game/unk_800F5AE0.h"
 #include "jackmain/vecops.h"
+
+// The shadow texture size (elem/mud/unk_8013864C.h), and an unreferenced zero word after it
+// (extern: emitted where it is defined, so the file's .sdata2 objects come before
+// elem/unk_static88.h's block as in the original)
+extern const int lbl_803C25D0 = 0x10;
+extern const int lbl_803C25D4 = 0;
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -38,8 +46,7 @@ extern "C" void PSMTX44Identity(float m[4][4]);
 struct Struct_80110F74 {
     void* unk0;  // a body (for body emitters)
     char unk4[0x4];
-    Struct_800FB90C unk8[4];  // cells (the in-place vector's storage)
-    Struct_800FB90C* unk10;   // their end
+    Class_80107BB0_Vec4 unk8;  // the cells
     char unk14[0x4];
     Class_80111804* unk18;   // the allocator
 };
@@ -77,13 +84,12 @@ void fn_8016F504(const Struct_80110DEC_Type* type, const float* pos, const float
 void fn_8016F6C4(const Struct_80110DEC_Type* type, Class_8011BA24_Base* ctx, const float* pos, const float* rot,
                  const float* scale, void* out);
 void fn_8016F7FC(const Struct_80110DEC_Type* type, Class_8011BA24_Base* ctx, const float* attrs, Mat& out);
-void fn_80185EF4(Quat& out, const Vec& euler, int order);  // a rotation from angles
-void fn_80186538(Vec& out, const Quat& q, int order);       // angles from a rotation
+Quat fn_80185EF4(const Vec& euler, int order);  // a rotation from angles
+Vec& fn_80186538(Vec& out, const Vec4& q, int order);       // angles from a rotation
 int fn_80196058(const Mat& a, const Mat& b);                // equal
 float fn_8019412C(float lo, float hi);                      // a random number
-void fn_8018A2F8(const int* ops, const float* in, int nIn, float* out, int nOut);  // an expression
+void fn_8018A2F8(const int* ops, const Vec* in, int nIn, Vec* out, int nOut);  // an expression
 void fn_80186864(int n, float* values, int a, float* out, float* out2, int flag);    // combines
-void fn_8018D9FC(Quat& out, const Mat& m);                  // a matrix's rotation
 
 class Class_800F60D0_Camera;
 class Class_800F67EC {
@@ -134,7 +140,19 @@ struct Struct_801500D4_Data;
 class Class_800F04A4;
 Class_8014458C* fn_8014458C(const Struct_801500D4_Data* anim, unsigned long flags, Class_800F04A4* c);
 class Class_8013EA5C;
-void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
+void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* a);  // a resource
+inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a);  // a sound (defined at the end)
+
+// A self-relative pointer, and one that can be null (1)
+static inline const char* fn_8011D84C_inline2(const int* off)
+{
+    return (const char*)off + *off;
+}
+
+static inline const char* fn_8011D84C_inline(const int* off)
+{
+    return *off == 1 ? 0 : fn_8011D84C_inline2(off);
+}
 
 Struct_80132914_Zone* fn_80143410(Struct_80116DBC_Sim* sim, const Struct_800FB90C* cell);
 
@@ -201,7 +219,7 @@ public:
 };
 
 // Poly trails (elem/mud/unk_80129D5C.cpp)
-class Class_80129D5C {
+class Class_80129D5C : public Class_8014A6C8 {
 public:
     Class_80129D5C();
     virtual ~Class_80129D5C();
@@ -211,7 +229,7 @@ public:
     void fn_8012D338(const Mat& m);
     void fn_8012D3FC(int n);
 
-    char unk4[0x1F8];
+    char unk128[0xD4];
     float unk1FC;
     float unk200;
     float unk204;
@@ -219,8 +237,8 @@ public:
     Vec unk214;
     char unk220[0x19];
     char unk239;
-    bool unk23A;
-    char unk23B[0x46D];
+    unsigned char unk23A;
+    char unk23B[0x475];
 };
 void* fn_80140264(void* graph, const char* name);
 
@@ -250,8 +268,8 @@ static inline bool fn_8011ADC4_inline(std::vector<Class_80139D7C*>& v, Class_801
 template <class T>
 T* fn_8011E51C_alloc(Class_80111804* alloc)
 {
-    // NON-MATCHING: first draft (the emitters' copies, whose inline constructors are scheduled
-    // differently, and the shadow's, which calls its constructor instead of inlining it)
+    // NON-MATCHING: the emitters' copies, whose inline constructors are scheduled differently, and
+    // the shadow's, which calls its constructor instead of inlining it.
     void* p = alloc->fn_v01(sizeof(T));
     if (p) {
         return new (p) T;
@@ -273,7 +291,6 @@ T* fn_8011E51C_alloc(Class_80111804* alloc, const A& a)
 template <class T>
 void fn_8011E620_free(Class_80111804* alloc, T* p)
 {
-    // NON-MATCHING: first draft (the poly trail's copy)
     if (p) {
         p->~T();
         alloc->fn_v03(p);
@@ -330,7 +347,8 @@ int Class_8011BA24::fn_8011BB8C()
 
 void Class_8011BA24::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 14 of 78 instructions differ (ours has 1 fewer), starting before the call to
+    // Class_8011BA24::fn_8011BD8C.
     if ((flags & 0x3FE) && !unk74) {
         fn_v23(&unk80);
     }
@@ -372,15 +390,12 @@ struct Struct_800FDADC {
 
 void Class_8011BA24::fn_80116EF4(Struct_800FDADC* out)
 {
-    // NON-MATCHING: first draft
     Vec euler(unk8[4], unk8[5], unk8[6]);
-    Quat q;
-    fn_80185EF4(q, euler, unk14->unk20[0x31]);
+    Quat q = fn_80185EF4(euler, unk14->unk20[0x31]);
     out->unk40 = q;
-    Vec& r = out->unk60;
-    r.unk0 = unk8[7];
-    r.unk4 = unk8[8];
-    r.unk8 = unk8[9];
+    out->unk60.unk0 = unk8[7];
+    out->unk60.unk4 = unk8[8];
+    out->unk60.unk8 = unk8[9];
     out->unk50.unk0 = unk8[1];
     out->unk50.unk4 = unk8[2];
     out->unk50.unk8 = unk8[3];
@@ -392,30 +407,31 @@ void Class_8011BA24::fn_80116EF4(Struct_800FDADC* out)
 
 void Class_8011BA24::fn_80117044(const Struct_800FDADC* in)
 {
-    // NON-MATCHING: first draft
     if (in->unk6C) {
-        fn_80111008(1, in->unk50.unk0);
-        fn_80111008(2, in->unk50.unk4);
-        fn_80111008(3, in->unk50.unk8);
-        fn_80111008(7, in->unk60.unk0);
-        fn_80111008(8, in->unk60.unk4);
-        fn_80111008(9, in->unk60.unk8);
+        const Vec& t = in->unk50;
+        fn_80111008(1, t.unk0);
+        fn_80111008(2, t.unk4);
+        fn_80111008(3, t.unk8);
+        const Vec& s = in->unk60;
+        fn_80111008(7, s.unk0);
+        fn_80111008(8, s.unk4);
+        fn_80111008(9, s.unk8);
         if (!unk78 && in->unk70) {
             fn_8011BBA8(in->unk0);
             return;
         } else {
             Vec e;
-            fn_80186538(e, in->unk40, unk14->unk20[0x31]);
+            fn_80186538(e, (const Vec4&)in->unk40, unk14->unk20[0x31]);
             fn_80111008(4, e.unk0);
             fn_80111008(5, e.unk4);
             fn_80111008(6, e.unk8);
         }
     }
-    if (!in->unk70) {
+    if (in->unk70) {
+        fn_8011BBA8(in->unk0);
+    } else {
         unk74 = 0;
-        return;
     }
-    fn_8011BBA8(in->unk0);
 }
 
 void Class_8011BA24::fn_8011BBA8(const Mat& m)
@@ -439,22 +455,22 @@ void Class_8011BA24::fn_8011BC98(const Mat& m)
 
 void Class_8011BA24::fn_8011BD8C()
 {
-    // NON-MATCHING: first draft
-    if (!unk7C) {
+    // NON-MATCHING: 12 of 31 instructions differ (ours has 1 more), starting before the call to
+    // Class_800FD1E0::fn_800FD30C.
+    if (unk7C) {
+        fn_800FD30C(unk80);
+    } else {
         Mat m;
         Mat r;
         fn_8016F7FC(unk14, this, &unk8[1], m);
         PSMTX44Concat(unk80.unk0, m.unk0, r.unk0);
         fn_800FD30C(r);
-    } else {
-        fn_800FD30C(unk80);
     }
 }
 
 Vec Class_8011BA24::fn_800FD474() const
 {
-    // NON-MATCHING: first draft
-    return Vec(unk8[7], unk8[8], unk8[9]);
+    return Vec(*(const Vec*)(unk8 + 7));
 }
 
 int Class_8011BA24::fn_800FD490()
@@ -483,57 +499,52 @@ void Class_8011BA24::fn_8011BEBC(Mat& out)
 
 void Class_8011BA24::fn_8011BF4C(Vec& out)
 {
-    // NON-MATCHING: first draft
     Class_800FD1E0* t = unk1C;
-    if (!t) {
+    if (t) {
+        out = t->fn_800FD474();
+    } else {
         out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-        return;
     }
-    out = t->fn_800FD474();
 }
 
 void Class_8011BA24::fn_8011BFD0(Vec& out)
 {
-    // NON-MATCHING: first draft
-    Class_80149CAC* c = (Class_80149CAC*)lbl_803C020C->unkB4->fn_800F681C();
-    if (!c) {
+    Class_800F5AE0* c = (Class_800F5AE0*)lbl_803C020C->unkB4->fn_800F681C();
+    if (c) {
+        out = c->fn_800F59E4();
+    } else {
         out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-        return;
     }
-    out = c->fn_8014A2F0();
 }
 
 void Class_8011BA24::fn_8011C05C(Quat& out)
 {
-    // NON-MATCHING: first draft
     Class_80149CAC* c = (Class_80149CAC*)lbl_803C020C->unkB4->fn_800F681C();
-    if (!c) {
+    if (c) {
+        out = c->fn_8014A354();
+    } else {
         out.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
-        return;
     }
-    out = c->fn_8014A354();
 }
 
 void Class_8011BA24::fn_8011C0FC(Vec& out)
 {
-    // NON-MATCHING: first draft
     Class_80149CAC* p = lbl_803C020C->unkC4;
-    if (!p) {
+    if (p) {
+        out = p->fn_8014A2F0();
+    } else {
         out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-        return;
     }
-    out = p->fn_8014A2F0();
 }
 
 void Class_8011BA24::fn_8011C184(Quat& out)
 {
-    // NON-MATCHING: first draft
     Class_80149CAC* p = lbl_803C020C->unkC4;
-    if (!p) {
+    if (p) {
+        out = p->fn_8014A354();
+    } else {
         out.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
-        return;
     }
-    out = p->fn_8014A354();
 }
 
 // The joint ("joint")
@@ -555,18 +566,16 @@ void Class_8011B508::fn_v06(unsigned long flags)
 
 Class_8011C298::Class_8011C298() : unkC0(Vec(0.0f, 0.0f, 0.0f)), unkCC(-1.0f), unkD0(0.0f)
 {
-    // NON-MATCHING: first draft
     
 }
 
 int Class_8011C298::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_8011BA24::fn_80110F74(ctx)) {
         return 0;
     }
-    unkC0.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
     unkCC = 1.0f;
+    unkC0.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
     unkD0 = 0.0f;
     for (int i = 0; i < 9; i++) {
         fn_80110D9C(11 + i, 0.0f);
@@ -584,7 +593,9 @@ static inline Vec fn_8011C298_inline(const Mat& m, const Vec& v)  // transformed
 
 void Class_8011C298::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); ours turns a branch into fsel; an if/else is laid out the other way round; 47 of
+    // 267 instructions differ (ours has 7 fewer), starting before the call to fn_80195C18.
     fn_80110D58(0x80000000);
     float step;
     if (lbl_803C00F8.fn_80183234_inline()) {
@@ -599,12 +610,12 @@ void Class_8011C298::fn_v06(unsigned long flags)
     if (!lbl_803C020C) {
         return;
     }
-    Class_80149CAC* cam = (Class_80149CAC*)lbl_803C020C->unkB4->fn_800F681C();
+    Class_800F5AE0* cam = (Class_800F5AE0*)lbl_803C020C->unkB4->fn_800F681C();
     if (!cam) {
         return;
     }
     const float* dists = (const float*)((char*)unk14 + 0x54);
-    Vec d = cam->fn_8014A2F0() - unkC0;
+    Vec d = cam->fn_800F59E4() - unkC0;
     float dist = fn_80194800_inline6(d.fn_80194800_inline2());
     unk8[10] = dist;
     float level = 9.0f;
@@ -668,28 +679,23 @@ void Class_8011B5C0::fn_v06(unsigned long flags)
 
 void Class_80117588::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
-    int op[4];
-    op[0] = (int)unk8[0];
-    float in[6];
-    in[0] = unk8[1];
-    in[1] = unk8[2];
-    in[2] = unk8[3];
-    in[3] = unk8[4];
-    in[4] = unk8[5];
-    in[5] = unk8[6];
+    int op = (int)unk8[0];
+    Vec in[2];
+    in[0] = *(const Vec*)&unk8[1];
+    in[1] = *(const Vec*)&unk8[4];
     Vec out;
-    fn_8018A2F8(op, in, 2, &out.unk0, 1);
-    unk8[7] = out.unk0;
-    unk8[8] = out.unk4;
-    unk8[9] = out.unk8;
+    fn_8018A2F8(&op, in, 2, &out, 1);
+    fn_80110D9C(7, out.unk0);
+    fn_80110D9C(8, out.unk4);
+    fn_80110D9C(9, out.unk8);
 }
 
 // The audio bus manipulator ("audioBusManipulator")
 
 void Class_80117658::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours turns a branch into fsel; an if/else is laid out the other way round; 7 of
+    // 114 instructions differ (ours has 3 more).
     float* a = unk8;
     if (a[0] != 0.0f) {
         return;
@@ -737,12 +743,12 @@ void Class_80117658::fn_v06(unsigned long flags)
         fn_80110D58(0x80000000);
         unk8[7] = cur;
     }
-    if (cur != target) {
+    if (cur == target) {
+        unk8[9] = target;
+        unk8[10] = 1.0f;
+    } else {
         unk8[10] = 0.0f;
-        return;
     }
-    unk8[9] = target;
-    unk8[10] = 1.0f;
 }
 
 // The latch ("latch")
@@ -756,10 +762,9 @@ Class_8011B670::~Class_8011B670()
 
 int Class_8011B670::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
-    const char* name = (const char*)&unk14->unk1C + unk14->unk1C;
-    if (strlen(name)) {
-        unk20 = fn_80141108(name);
+    const int* p = &unk14->unk1C;
+    if (strlen((const char*)p + *p)) {
+        unk20 = fn_80141108((const char*)p + *p);
         fn_801425D4(unk20, this);
         unk8[2] = unk20->unk0;
     }
@@ -807,7 +812,8 @@ Class_8011C5E8::~Class_8011C5E8()
 
 int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 38 of 88 instructions differ (ours
+    // has 8 fewer), starting before the call to fn_8015EF9C.
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
@@ -862,23 +868,20 @@ int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011C5E8::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if (!unk24) {
         return;
     }
     if (flags & 0x40000000) {
         const Mat& m = fn_800FD588();
         Quat q;
-        fn_8018D9FC(q, m);
+        q.fn_8018D9FC(m);
         fn_8015F7D0(unk24, q);
-        Vec4 p(m.unk0[3][0], m.unk0[3][1], m.unk0[3][2], m.unk0[3][3]);
-        fn_8015F904(unk24, (const Vec&)p);
+        fn_8015F904(unk24, (const Vec&)Vec4(*(const Vec4*)m.unk0[3]));
     }
     if (flags & 0x80) {
         fn_8015ECBC(unk8[7], unk24);
     }
-    Vec4 c(unk8[4], unk8[5], unk8[6], 1.0f);
-    fn_8015EE88(unk24, c);
+    fn_8015EE88(unk24, Vec4(unk8[4], unk8[5], unk8[6], 1.0f));
 }
 
 // The sequencer ("sequencer")
@@ -913,17 +916,15 @@ Class_8011C680::~Class_8011C680()
 
 int Class_8011C680::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
     const char* t = (const char*)unk14;
     unsigned short f = *(const unsigned short*)(t + 0x2C);
     if (f & 8) {
-        unk24 = fn_8006CAE0(t + 0x28 + *(const int*)(t + 0x28), 0);
+        unk24 = fn_8006CAE0(fn_8011D84C_inline2((const int*)(t + 0x28)), 0);
     } else {
-        int off = *(const int*)(t + 0x28);
-        unk24 = off == 1 ? 0 : (void*)(t + 0x28 + off);
+        unk24 = (void*)fn_8011D84C_inline((const int*)(t + 0x28));
     }
     unsigned short loop = *(const unsigned short*)(t + 0x2C) >> 1;
     unk2C = loop & 1;
@@ -942,7 +943,10 @@ int Class_8011C680::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011C680::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x10 bytes smaller; the original copies a struct
+    // field by field where ours copies words; 140 of 327 instructions differ (ours has 20 fewer),
+    // starting before the call to fn_8014458C.
     if (!unk24) {
         return;
     }
@@ -966,7 +970,7 @@ void Class_8011C680::fn_v06(unsigned long flags)
                 unk3C->fn_v09(t);
                 unk3C->fn_v0A(unk30);
                 unk3C->fn_v0B(unk34);
-                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(a[1], a[2], a[3])));
+                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(a + 1))));
             } else {
                 unk3C->fn_v07(a[6]);
             }
@@ -995,7 +999,7 @@ void Class_8011C680::fn_v06(unsigned long flags)
                 unk3C->fn_v09(t);
             }
             if (flags & 0x4000000E) {
-                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(a[1], a[2], a[3])));
+                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(a + 1))));
             }
         } else {
             if (flags & 0x40) {
@@ -1025,22 +1029,23 @@ void Class_8011C680::fn_v06(unsigned long flags)
 
 int Class_8011B688::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     unk1C[0].fn_800F0654(fn_800F0344());
     unk1C[1].fn_800F0654(fn_800F03EC(0));
     unk1C[2].fn_800F0654(fn_800F03EC(1));
     unk1C[3].fn_800F0654(fn_800F03EC(2));
     unk1C[4].fn_800F0654(fn_800F03EC(3));
+    int j = 0;
     for (int i = 0; i < 5; i++) {
-        unk1C[i].fn_800F06C8(unk8[i * 2]);
-        unk1C[i].fn_800F0730(unk8[i * 2 + 1] / 100.0f);
+        unk1C[i].fn_800F06C8(fn_80110990(j++));
+        unk1C[i].fn_800F0730(fn_80110990(j++) / 100.0f);
     }
     return 1;
 }
 
 void Class_8011B688::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 38 of 47 instructions differ
+    // (ours has 3 more), starting before the call to Class_800F05D8::fn_800F06C8.
     for (int i = 0; i < 5; i++) {
         if (flags & (1 << (i * 2))) {
             unk1C[i].fn_800F06C8(unk8[i * 2]);
@@ -1064,11 +1069,11 @@ Class_8011C8F8::~Class_8011C8F8()
 
 void Class_8011C8F8::fn_801109C0(const void* arg)
 {
-    // NON-MATCHING: first draft
     const Class_80107BB0_Vec4& cells = *(const Class_80107BB0_Vec4*)arg;
     Struct_800FB90C id;
-    id = lbl_803C0364;
-    if (cells.unk0 != cells.unk8) {
+    if (cells.unk0 == cells.unk8) {
+        id = lbl_803C0364;
+    } else {
         id = cells.unk0[0];
     }
     unk24->fn_800F5EAC(id);
@@ -1076,7 +1081,8 @@ void Class_8011C8F8::fn_801109C0(const void* arg)
 
 int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 51 of 120 instructions differ (ours has 5 fewer), starting before the call to
+    // Class_800FD498::fn_80110F74.
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
@@ -1096,7 +1102,7 @@ int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
     }
     const Mat& m = fn_800FD588();
     Vec p;
-    fn_80195C18(m, Vec(unk8[1], unk8[2], unk8[3]), p);
+    fn_80195C18(m, Vec(*(const Vec*)(unk8 + 1)), p);
     Quat q(m);
     unk24->fn_800F5B70(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q, fn_80143410(lbl_803C020C, &id));
     return 1;
@@ -1104,7 +1110,8 @@ int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011C8F8::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 40 of 92 instructions differ (ours has 5 fewer), starting before the call to
+    // Class_800F5AE0::fn_800F5DA0.
     unk24->fn_800F5AC0(unk8[5] != 0.0f);
     unk24->fn_800F5AC8(unk8[6] != 0.0f);
     unk24->fn_800F5AB8(unk8[7] * 0.017453292f);
@@ -1114,7 +1121,7 @@ void Class_8011C8F8::fn_v06(unsigned long flags)
     if (flags & 0x4000000E) {
         const Mat& m = fn_800FD588();
         Vec p;
-        fn_80195C18(m, Vec(unk8[1], unk8[2], unk8[3]), p);
+        fn_80195C18(m, Vec(*(const Vec*)(unk8 + 1)), p);
         Quat q(m);
         unk24->fn_800F5F1C(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q);
     }
@@ -1124,7 +1131,8 @@ void Class_8011C8F8::fn_v06(unsigned long flags)
 
 void Class_801183AC::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 54 of 107 instructions differ,
+    // starting before the call to fmodf.
     float* a = unk8;
     float start = a[0];
     if (a[5] != 0.0f) {
@@ -1176,7 +1184,8 @@ done:
 
 void Class_80118558::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); 16 of 53 instructions differ (ours has 2 fewer).
     float* a = unk8;
     if (a[0] == 0.0f) {
         return;
@@ -1229,41 +1238,57 @@ Class_8011C9D8::~Class_8011C9D8()
 
 Class_801320B0* Class_8011C9D8::fn_8011CA70()
 {
-    // NON-MATCHING: first draft
-    if (!unk24) {
-        return 0;
-    }
-    return unk24->unk128;
+    return !unk24 ? 0 : unk24->unk128;
 }
 
 int Class_8011C9D8::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls __14Class_801320B0P21Struct_801320B0_Clock where ours
+    // inlines it; ours calls __14Class_801320B0Pv where the original inlines it; 36 of 81
+    // instructions differ (ours has 7 fewer), starting before the call to
+    // Class_800FD498::fn_80110F74.
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
     const char* t = (const char*)unk14;
     Class_801320B0* psys = new Class_801320B0(*(void**)((char*)unk0 + 8));
-    if (psys) {
-        unk24 = fn_8011E51C_alloc<Class_8011F1C0>(ctx->unk18, psys);
-        if (!(unk24)) {
-            if (psys) {
-                delete psys;
-            }
-            return 0;
-        }
-        unk24->fn_8011FD4C(fn_800FD588());
-        Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-        unk24->fn_8011F874(cells);
-        unk24->unk140 = *(const int*)(t + 0x30);
-        return 1;
+    if (!psys) {
+        return 0;
     }
-    return 0;
+    unk24 = fn_8011E51C_alloc<Class_8011F1C0>(ctx->unk18, psys);
+    if (!(unk24)) {
+        if (psys) {
+            delete psys;
+        }
+        return 0;
+    }
+    unk24->fn_8011FD4C(fn_800FD588());
+    Class_80107BB0_Vec4 cells = fn_80107BB0(this);
+    unk24->fn_8011F874(cells);
+    unk24->unk140 = *(const int*)(t + 0x30);
+    return 1;
 }
+
+// A self-relative list of cell ids: the number, then where they are
+struct Struct_8011A4F0_Cells {
+    const Struct_800FB90C* fn_8011A4F0_inline() const { return (const Struct_800FB90C*)((const char*)&unk4 + unk4); }
+    const Struct_800FB90C& operator[](int i) const { return fn_8011A4F0_inline()[i]; }
+
+    int unk0;
+    int unk4;
+};
+
+// A self-relative list of node ids: the number, then where they are
+struct Struct_8011D320_Ids {
+    const int* fn_8011D320_inline() const { return (const int*)((const char*)&unk4 + unk4); }
+    const int& operator[](int i) const { return fn_8011D320_inline()[i]; }
+
+    int unk0;
+    int unk4;
+};
 
 int Class_8011C9D8::fn_80110F7C(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F7C(ctx)) {
         return 0;
     }
@@ -1273,8 +1298,7 @@ int Class_8011C9D8::fn_80110F7C(Struct_80110F74* ctx)
         return 0;
     }
     for (int i = 0; i < *(const int*)(t + 0x34); i++) {
-        const int* ids = (const int*)(t + 0x38 + *(const int*)(t + 0x38));
-        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374(ids[i]);
+        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374((*(const Struct_8011D320_Ids*)(t + 0x34))[i]);
         psys->fn_801321D0(n->fn_v23());
     }
     static Class_80125364 lbl_8035AA88;
@@ -1292,19 +1316,23 @@ void Class_8011C9D8::fn_801109C0(const void* arg)
     unk24->fn_8011F874(*(const Class_80107BB0_Vec4*)arg);
 }
 
+// The determinant of the rotation part
+static inline float fn_8011C9D8_det(const Mat& m)
+{
+    return m.unk0[2][0] * (m.unk0[0][1] * m.unk0[1][2] - m.unk0[0][2] * m.unk0[1][1]) +
+           m.unk0[0][0] * (m.unk0[1][1] * m.unk0[2][2] - m.unk0[2][1] * m.unk0[1][2]) +
+           m.unk0[1][0] * (m.unk0[2][1] * m.unk0[0][2] - m.unk0[0][1] * m.unk0[2][2]);
+}
+
 void Class_8011C9D8::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 39 of 124 instructions differ, starting before the call to fn_80195D10.
     *(int*)((char*)unk24->unk128 + 0xD4) = unk8[4] > 0.0f;
     if (flags & 0x4000000E) {
-        Vec4 p;
         Mat m = fn_800FD588();
-        fn_80195D10(m, Vec(unk8[1], unk8[2], unk8[3]), p);
+        fn_80195D10(m, Vec(*(const Vec*)(unk8 + 1)), *(Vec4*)m.unk0[3]);
         unk24->fn_8011FD4C(m);
-        if (m.unk0[2][0] * (m.unk0[0][1] * m.unk0[1][2] - m.unk0[0][2] * m.unk0[1][1]) +
-                m.unk0[0][0] * (m.unk0[1][1] * m.unk0[2][2] - m.unk0[2][1] * m.unk0[1][2]) +
-                m.unk0[1][0] * (m.unk0[0][2] * m.unk0[2][1] - m.unk0[0][1] * m.unk0[2][2]) ==
-            0.0f) {
+        if (fn_8011C9D8_det(m) == 0.0f) {
             PSMTX44Identity(m.unk0);
             unk24->fn_8011FD4C(m);
         }
@@ -1357,7 +1385,6 @@ static inline Class_801201F0* fn_8011CAC0_inline(Class_8011B738* n, unsigned lon
 
 void Class_8011DA64::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
 }
 
@@ -1388,7 +1415,6 @@ ELEM_PNODE(Class_8011CB74, Class_801253DC)
 
 void Class_8011CB74::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
@@ -1405,7 +1431,6 @@ ELEM_PNODE(Class_8011CC70, Class_8012549C)
 
 void Class_8011CC70::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
@@ -1421,7 +1446,6 @@ ELEM_PNODE(Class_8011CD6C, Class_80125790)
 
 void Class_8011CD6C::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
 }
@@ -1436,7 +1460,6 @@ ELEM_PNODE(Class_8011CF2C, Class_80125544)
 
 void Class_8011CF2C::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
@@ -1452,7 +1475,6 @@ ELEM_PNODE(Class_8011D028, Class_80125650)
 
 void Class_8011D028::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[7];
     unk24->unk9C = unk8[5];
@@ -1469,9 +1491,11 @@ ELEM_PNODE(Class_8011D124, Class_80124E80)
 
 void Class_8011D124::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
+    // the original has `bso 0x2134` where ours has `bns fn_v06__14Class_8011D124Ul+0xc4`.
     fn_8011CAC0_inline(this, flags);
-    unk24->unkD8 = fn_8011D124_inline(unk8[5], 0.0f);
+    float& r = unk24->unkD8.unk0;
+    r = fn_8011D124_inline(unk8[5], 0.0f);
     unk24->unkE0 = *(const Vec*)&unk8[6];
     unk24->unkEC = *(const Vec*)&unk8[9];
     unk24->unkF8 = *(const Vec*)&unk8[12];
@@ -1516,16 +1540,16 @@ int Class_8011D220::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011D220::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
+    // the original has `bso 0x22b0` where ours has `bns fn_v06__14Class_8011D220Ul+0xc4`.
     fn_8011CAC0_inline(this, flags);
-    float rate = fn_8011D124_inline(unk8[5], 0.0f);
-    unk24->unkDC = rate;
+    float& r = unk24->unkDC.unk0;
+    r = fn_8011D124_inline(unk8[5], 0.0f);
     unk24->unkE4 = *(const Vec*)&unk8[6];
     unk24->unkF0 = *(const Vec*)&unk8[9];
     unk24->unkFC = *(const Vec*)&unk8[12];
-    *(float*)((char*)unk24 + 0x108) = unk8[15];
-    *(float*)((char*)unk24 + 0x10C) = unk8[16];
-    unk24->unk114 = *(int*)&unk8[17];
+    unk24->unk108 = *(const Struct_80124E80_Range*)&unk8[15];
+    unk24->unk114 = unk8[17];
 }
 
 Class_801201F0* Class_8011D220::fn_v23()
@@ -1566,7 +1590,6 @@ int Class_8011D320::fn_80110F74(Struct_80110F74* ctx)
 
 int Class_8011D320::fn_80110F7C(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F7C(ctx)) {
         return 0;
     }
@@ -1575,19 +1598,20 @@ int Class_8011D320::fn_80110F7C(Struct_80110F74* ctx)
         return 0;
     }
     for (int i = 0; i < *(const int*)(t + 0x28); i++) {
-        const int* ids = (const int*)(t + 0x2C + *(const int*)(t + 0x2C));
-        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374(ids[i]);
-        unk24->fn_80125B24(n->fn_v23());
+        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374((*(const Struct_8011D320_Ids*)(t + 0x28))[i]);
+        Class_801201F0* c = n->fn_v23();
+        unk24->fn_80125B24(c);
     }
     return 1;
 }
 
 void Class_8011D320::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
+    // the original has `bso 0x242c` where ours has `bns fn_v06__14Class_8011D320Ul+0xc4`.
     fn_8011CAC0_inline(this, flags);
-    float rate = fn_8011D124_inline(unk8[5], 0.0f);
-    unk24->unk98 = rate;
+    float& r = unk24->unk98.unk0;
+    r = fn_8011D124_inline(unk8[5], 0.0f);
     unk24->unkA0 = unk8[6];
     unk24->unkA4 = (int)unk8[7];
     unk24->unkA8 = *(const Vec*)&unk8[8];
@@ -1650,7 +1674,6 @@ int Class_8011D4DC::fn_80110F7C(Struct_80110F74* ctx)
 
 void Class_8011D4DC::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = unk8[5];
     unk24->unk9C = unk8[6];
@@ -1711,7 +1734,6 @@ int Class_8011D648::fn_80110F7C(Struct_80110F74* ctx)
 
 void Class_8011D648::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     fn_8011CAC0_inline(this, flags);
     unk24->unk98 = *(const Vec*)&unk8[5];
     fn_80111008(8, (float)unk24->unkA4);
@@ -1751,7 +1773,8 @@ public:
 
 void Class_8011D7B4::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 58 of 95 instructions differ
+    // (ours has 4 fewer), starting before the call to Class_8012E604::fn_8012E674.
     Class_8012E604* r = unk1C;
     r->unk0 = unk8[0] > 0.0f;
     Vec4 a(unk8[6], unk8[7], unk8[8], unk8[12]);
@@ -1776,7 +1799,8 @@ void Class_8011D7B4::fn_v06(unsigned long flags)
 
 void Class_8011D90C::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 41 of 98 instructions differ,
+    // starting before the call to Class_8012E604::fn_8012E674.
     Class_8012E604* r = unk1C;
     r->unk0 = unk8[0] > 0.0f;
     Vec4 a(unk8[5], unk8[6], unk8[7], unk8[13]);
@@ -1802,11 +1826,6 @@ void Class_8011D90C::fn_v06(unsigned long flags)
 
 // The renderers' small functions
 
-static inline const char* fn_8011D84C_inline(const int* off)
-{
-    return *off == 1 ? 0 : (const char*)off + *off;
-}
-
 Class_8011D7B4::Class_8011D7B4() : unk1C(0)
 {
 }
@@ -1818,7 +1837,6 @@ Class_8011D7B4::~Class_8011D7B4()
 
 int Class_8011D7B4::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F74(ctx)) {
         return 0;
     }
@@ -1848,7 +1866,6 @@ Class_8011D90C::~Class_8011D90C()
 
 int Class_8011D90C::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F74(ctx)) {
         return 0;
     }
@@ -1904,7 +1921,9 @@ struct Struct_80119AD8 {
 
 void Class_80119924::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original has an extra `cror un, eq, gt`; the original has `bso 0x2c38` where
+    // ours has `bge fn_v06__14Class_80119924Ul+0xcc` near the call to ceil.
     if (unk24) {
         if (--unk24 == 0) {
         fn_v23();
@@ -1915,7 +1934,7 @@ void Class_80119924::fn_v06(unsigned long flags)
         if ((flags & 0x10) && unk8[4] != 0.0f) {
             float t = *(float*)((char*)unk14 + 0x28);
             float d = 0.0f;
-            if (t > 0.0f) {
+            if (d < t) {
                 d = t;
             }
             if (d > 0.0f) {
@@ -1941,18 +1960,16 @@ static inline Vec fn_80119924_inline(const Mat& m, const Vec& p)  // a point tra
 
 void Class_80119924::fn_v23()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); 31 of 114 instructions differ (ours has 2 fewer), starting before the call to
+    // Class_800FD498::fn_800FD588.
     static Struct_80119AD8 lbl_8035AB20;
     const Mat& m = fn_800FD588();
     lbl_8035AB20.unk0 = fn_80119924_inline(m, Vec(*(const Vec*)&unk8[1]));
     lbl_8035AB20.unkC.fn_8018D9FC(m);
     {
         Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-        if (cells.unk0 == cells.unk8) {
-            lbl_8035AB20.unk1C = lbl_803C0364.unk0;
-        } else {
-            lbl_8035AB20.unk1C = cells.unk0[0].unk0;
-        }
+        lbl_8035AB20.unk1C = cells.unk0 == cells.unk8 ? lbl_803C0364.unk0 : cells.unk0[0].unk0;
     }
     lbl_803C020C->unkDC->unk8 = &lbl_8035AB20;
     fn_80111008(5, 1.0f);
@@ -1999,26 +2016,6 @@ void Class_80119CA0::fn_v06(unsigned long flags)
     }
 }
 
-// A name buffer
-struct Struct_80119DF0_Name {
-    Struct_80119DF0_Name() { unk0[0] = 0; }
-    void fn_80119DF0_inline2(const char* s)  // sets it
-    {
-        if (s) {
-            fn_80191BC0(unk0, s, sizeof(unk0));
-        } else {
-            unk0[0] = 0;
-        }
-    }
-
-    char unk0[0x104];
-};
-
-struct Struct_80119DF0 {
-    Struct_80119DF0_Name unk0;    // the level
-    Struct_80119DF0_Name unk104;  // the entrance
-    Struct_80119DF0_Name unk208;
-};
 
 static inline const char* fn_80119DF0_inline(const int* off)
 {
@@ -2041,20 +2038,32 @@ void Class_80119CA0::fn_80119DF0()
 
 const char* Class_80119CA0::fn_8011DB90()  // the level
 {
-    // NON-MATCHING: first draft
-    return fn_80119DF0_inline(&unk14->unk1C);
+    const int* const off = &unk14->unk1C;
+    const char* s = (const char*)off + *off;
+    if (*s) {
+        return s;
+    }
+    return 0;
 }
 
 const char* Class_80119CA0::fn_8011DBB4()  // the entrance
 {
-    // NON-MATCHING: first draft
-    return fn_80119DF0_inline(&unk14->unk1C + 1);
+    const int* const off = &unk14->unk1C + 1;
+    const char* s = (const char*)off + *off;
+    if (*s) {
+        return s;
+    }
+    return 0;
 }
 
 const char* Class_80119CA0::fn_8011DBD8()
 {
-    // NON-MATCHING: first draft
-    return fn_80119DF0_inline(&unk14->unk1C + 2);
+    const int* const off = &unk14->unk1C + 2;
+    const char* s = (const char*)off + *off;
+    if (*s) {
+        return s;
+    }
+    return 0;
 }
 
 // The random number ("randomNumber")
@@ -2077,7 +2086,7 @@ int Class_80119F28::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_80119F28::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `li r8, 0x1`; ours has an extra `li r6, 0x0`.
     float* a = unk8;
     if (a[0] == 0.0f) {
         return;
@@ -2107,25 +2116,18 @@ Class_8011DBFC::Class_8011DBFC() : unk1C(0)
 
 int Class_8011DBFC::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
-    int ok = Class_80110DEC::fn_80110F74(ctx);
-    if (ok) {
-        unk1C = unk14->unk1C;
-    }
-    if (!ok) {
+    if (!Class_80110DEC::fn_80110F74(ctx)) {
         return 0;
     }
+    unk1C = unk14->unk1C;
     return 1;
 }
 
 void Class_8011DBFC::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     float sum = 0.0f;
-    float* a = unk8;
-    for (unsigned int i = unk1C; i > 0; i--) {
-        sum = a[0] * a[10] + sum;
-        a++;
+    for (int i = 0; i < unk1C; i++) {
+        sum += unk8[i] * unk8[i + 10];
     }
     unk8[20] = sum;
 }
@@ -2140,11 +2142,11 @@ Class_8011DCC8::Class_8011DCC8()
 
 int Class_8011DCC8::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
-    strncpy(unk26, (const char*)unk14 + 0x28 + *(const int*)((const char*)unk14 + 0x28), 0x51);
+    const int* p = (const int*)((const char*)unk14 + 0x28);
+    strncpy(unk26, (const char*)p + *p, 0x51);
     if (!strcmp(lbl_803C020C->unk5C, unk26)) {
         unk8[5] = 1.0f;
     }
@@ -2171,15 +2173,14 @@ Class_8011DDA0::~Class_8011DDA0()
 
 int Class_8011DDA0::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F74(ctx)) {
         return 0;
     }
-    const int* off = &unk14->unk1C;
+    const Struct_80110DEC_Type* t = unk14;
     for (int i = 0; i < 10; i++) {
-        const char* s = (const char*)&off[i] + off[i];
-        if (*s) {
-            unk20[i] = fn_80141108(s);
+        const int* off = &t->unk1C + i;
+        if (*((const char*)off + *off)) {
+            unk20[i] = fn_80141108((const char*)off + *off);
             fn_801425D4(unk20[i], (Class_8011B670_Base*)(Class_8011DDA0_Base*)this);
         }
     }
@@ -2224,11 +2225,10 @@ void Class_8011DDA0::fn_8011DFE0()
 
 Struct_80141108* Class_8011DDA0::fn_8011E03C(unsigned long i)
 {
-    // NON-MATCHING: first draft
-    if (i > 9) {
-        return 0;
+    if (!(i > 9)) {
+        return unk20[i];
     }
-    return unk20[i];
+    return 0;
 }
 
 // The poly trail ("polyTrail")
@@ -2247,7 +2247,6 @@ public:
 
 int Class_8011E05C::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
@@ -2255,20 +2254,10 @@ int Class_8011E05C::fn_80110F74(Struct_80110F74* ctx)
     if (!unk24) {
         return 0;
     }
-    Class_80107BB0_Vec4 cells;
-    for (Struct_800FB90C* p = ctx->unk8; p != ctx->unk10; p++) {
-        Struct_800FB90C id;
-        id.unk0 = p->unk0;
-        cells.fn_80107BB0_inline2(id);
-    }
-    if (cells.unk0 == cells.unk8) {
-        const char* t = (const char*)unk14;
-        const unsigned short* ids = (const unsigned short*)(t + 0x28 + *(const int*)(t + 0x28));
-        for (int i = 0; i < *(const int*)(t + 0x24); i++) {
-            Struct_800FB90C id;
-            id.unk0 = ids[i];
-            cells.fn_80107BB0_inline2(id);
-        }
+    Class_80107BB0_Vec4 cells(ctx->unk8);
+    if (cells.begin() == cells.fn_80107BB0_inline5()) {
+        const Struct_8011A4F0_Cells& l = *(const Struct_8011A4F0_Cells*)((const char*)unk14 + 0x24);
+        cells.fn_80107BB0_inline7(l.fn_8011A4F0_inline(), l.fn_8011A4F0_inline() + l.unk0);
     }
     unk24->fn_8012B8D0(cells);
     return 1;
@@ -2276,7 +2265,6 @@ int Class_8011E05C::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011E05C::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if ((flags & 0x40000000) && unk8[1] != 0.0f) {
         unk24->fn_8012D338(fn_800FD588());
         unk24->fn_8012B4C8();
@@ -2286,10 +2274,7 @@ void Class_8011E05C::fn_v06(unsigned long flags)
         unk24->unk200 = unk8[3];
         unk24->unk204 = unk8[4];
         unk24->unk208 = *(const Vec*)&unk8[5];
-        __typeof__(unk24->unk214)& r = unk24->unk214;
-        r.unk0 = unk8[8];
-        r.unk4 = unk8[9];
-        r.unk8 = unk8[10];
+        unk24->unk214 = *(const Vec*)&unk8[8];
         unk24->unk239 = (char)(int)unk8[11];
         unk24->fn_8012D3FC((int)unk8[13]);
         unk24->unk23A = unk8[12] != 0.0f;
@@ -2309,11 +2294,10 @@ Class_8011E05C::~Class_8011E05C()
 
 int Class_8011E05C::fn_80110F7C(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (unk24) {
-        int off = *(const int*)((const char*)unk14 + 0x20);
-        const char* name = off == 1 ? 0 : (const char*)unk14 + 0x20 + off;
-        unk24->fn_8012D310(fn_80140264((char*)unk0 + 0x48, name));
+        const char* name = fn_8011D84C_inline((const int*)((const char*)unk14 + 0x20));
+        void* v = fn_80140264((char*)unk0 + 0x48, name);
+        unk24->fn_8012D310(v);
     }
     return 1;
 }
@@ -2327,12 +2311,11 @@ void Class_8011E05C::fn_801109C0(const void* arg)
 
 void Class_8011A384::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if (flags & 0x4000000E) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(unk8[1], unk8[2], unk8[3]));
-        unk8[4] = p.unk0;
-        unk8[5] = p.unk4;
-        unk8[6] = p.unk8;
+        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
+        fn_80110D9C(4, p.unk0);
+        fn_80110D9C(5, p.unk4);
+        fn_80110D9C(6, p.unk8);
     }
 }
 
@@ -2340,13 +2323,12 @@ void Class_8011A384::fn_v06(unsigned long flags)
 
 void Class_8011A410::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     float s = unk8[4];
     unk24.fn_80190C88(unk8[5] * s, unk8[6] * s);
     unk24.fn_80190CB4(unk8[7] * s, unk8[8] * s);
     if (unk8[9] != 0.0f) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(unk8[1], unk8[2], unk8[3]));
-        unk24.fn_80190CE0(unk8[10], unk8[11], p);
+        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
+        unk24.fn_80190CE0(p, unk8[10], unk8[11]);
     } else {
         unk24.fn_80190D34();
     }
@@ -2356,9 +2338,8 @@ void Class_8011A410::fn_v06(unsigned long flags)
 
 void Class_8011B95C::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if (flags & 0x4000000E) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(unk8[1], unk8[2], unk8[3]));
+        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
         unk2C = p;
     }
     if (flags & 0x10) {
@@ -2394,13 +2375,12 @@ Class_8011E250::~Class_8011E250()
 
 int Class_8011E250::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (Class_80110DEC::fn_80110F74(ctx)) {
         Class_80111804* alloc = ctx->unk18;
-        const char* s = (const char*)&unk14->unk1C + unk14->unk1C;
-        char* p = (char*)alloc->fn_v01(strlen(s) + 1);
+        const int* off = &unk14->unk1C;
+        char* p = (char*)alloc->fn_v01(strlen((const char*)off + *off) + 1);
         if (p) {
-            strcpy(p, s);
+            strcpy(p, (const char*)off + *off);
             unk1C = p;
             unk20 = 0;
             return 1;
@@ -2442,7 +2422,6 @@ public:
 
 Class_8011A4F0::~Class_8011A4F0()
 {
-    // NON-MATCHING: first draft
     for (unsigned int i = 0; i < unk30.size(); i++) {
         Struct_80132914_Zone* z =
             ((Class_800FB764*)lbl_803C020C->unkD8->unk60)->fn_800FB8C4(unk30[i].unk0);
@@ -2453,27 +2432,26 @@ Class_8011A4F0::~Class_8011A4F0()
 
 int Class_8011A4F0::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 368 instructions differ
+    // (ours has 1 fewer), starting before the call to Class_800FD498::fn_80110F74.
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
     const char* t = (const char*)unk14;
-    int off = *(const int*)(t + 0x20);
-    unk24 = off == 1 ? 0 : (void*)(t + 0x20 + off);
+    unk24 = (void*)fn_8011D84C_inline((const int*)(t + 0x20));
     unk28 = *(const int*)(t + 0x24);
     unk2C = fn_8011E51C_alloc<Class_80139D7C>(ctx->unk18);
     if (!unk2C) {
         return 0;
     }
-    unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], (int)unk8[1]);
+    unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], unk28, (int)unk8[1]);
     int n = *(const int*)(t + 0x28);
     unk30.reserve(n);
     for (int i = 0; i < n; i++) {
-        const Struct_800FB90C* ids = (const Struct_800FB90C*)(t + 0x2C + *(const int*)(t + 0x2C));
-        unk30.push_back(ids[i]);
+        unk30.push_back((*(const Struct_8011A4F0_Cells*)(t + 0x28))[i]);
     }
     if (unk30.begin() == unk30.end()) {
-        unk30.assign(ctx->unk8, ctx->unk10);
+        unk30.assign(ctx->unk8.unk0, ctx->unk8.unk8);
     }
     for (unsigned int i = 0; i < unk30.size(); i++) {
         Struct_80132914_Zone* z =
@@ -2487,9 +2465,8 @@ int Class_8011A4F0::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8011A4F0::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if (flags & 0x40000006) {
-        unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], (int)unk8[1]);
+        unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], unk28, (int)unk8[1]);
     }
 }
 
@@ -2503,3 +2480,10 @@ Vec fn_8011B99C(const Mat& m, const Vec& p)
     fn_80195C18(m, p, r);
     return r;
 }
+
+inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a)
+{
+    return fn_8013C9B0(name, 'wave', a);
+}
+
+#include "elem/unk_static88.h"

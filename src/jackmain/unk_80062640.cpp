@@ -8,6 +8,10 @@
 #include <stdarg.h>
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_8010A5D0.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/camerastack.h"
 #include "elem/bent/unk_801960B8.h"
@@ -15,8 +19,12 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/unk_8008D2AC.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -108,6 +116,14 @@ int lbl_8024BB60[5][10] = {
     {0x4400000, 4, 1, 8, 2},
 };
 
+// Unreferenced binary data after the cheat table (little-endian, the same layout as
+// unk_8008A768.cpp's lbl_8026242C), extracted from main.dol at build time. What it is and
+// which file really owns it are unknown: no code or data points into it, so the split's
+// boundary is a guess.
+unsigned char lbl_8024BC28[0x16578] = {
+#include "jackmain/lbl_8024BC28.inc"
+};
+
 Class_80183234 lbl_803BFAF4("enable cheat buttons", 0, 0, 2, 0);
 Class_80183234 lbl_803BFAF8("enable debug camera", 1, 0, 2, 0);
 
@@ -116,13 +132,13 @@ class Class_80064364 {
 public:
     Class_80064364();
     ~Class_80064364();
-    void fn_80062B34(float dt, int a);  // update
-    void fn_80062D00(unsigned int cheat);        // turns a cheat on
-    void fn_80062E3C(float dt, int a);  // reads the pad
+    void fn_80062B34(int a, float dt);  // update
+    void fn_80062D00(unsigned int cheat, int a);  // turns a cheat on (a is unused)
+    void fn_80062E3C(int a, float dt);  // reads the pad
     void fn_80064424();  // draws the menu
     bool fn_80064460();  // the menu is open
     int fn_80064474();
-    void fn_80064494(float dt, int a);
+    void fn_80064494(int a, float dt);
 
     int unk0;    // the step of the sequence
     int unk4;    // the sequence
@@ -232,6 +248,16 @@ Class_800635E4::~Class_800635E4()
 {
 }
 
+// A "Restore Game..." submenu that the release build never creates: the original has its two
+// strings (unreferenced) in .rodata right after the teleport menu's. The fill function of a debug
+// submenu is an inline (see notes), so an unused one leaves exactly its strings; this stands in for
+// it (its class and the rest of its code are unknown).
+inline void fn_800635E4_restore(Class_8010DED8* it, Class_8010DED8* none)
+{
+    it->fn_8010AA38("Restore Game...");
+    none->fn_8010AA38("No Saved Games available");
+}
+
 // Relic powerups
 class Class_80064AD4 : public Class_8006352C {
 public:
@@ -243,41 +269,31 @@ public:
         it->unk90 = 0;
         it->unk8C = (Func_8010DED8)fn_800653B8;
         fn_8010A660(it);
-        it = new Class_8010DED8;
-        it->fn_8010AA38("+30 rescues");
-        it->unk90 = 0;
-        it->unk8C = (Func_8010DED8)fn_800653CC;
-        fn_8010A660(it);
-        it = new Class_8010DED8;
-        it->fn_8010AA38("health");
-        it->unk90 = 0;
-        it->unk8C = (Func_8010DED8)fn_800653F4;
-        fn_8010A660(it);
-        it = new Class_8010DED8;
-        it->fn_8010AA38("power");
-        it->unk90 = 0;
-        it->unk8C = (Func_8010DED8)fn_80065438;
-        fn_8010A660(it);
-        it = new Class_8010DED8;
-        it->fn_8010AA38("zen");
-        it->unk90 = 0;
-        it->unk8C = (Func_8010DED8)fn_8006547C;
-        fn_8010A660(it);
+        Class_8010DED8* it2 = new Class_8010DED8;
+        it2->fn_8010AA38("+30 rescues");
+        it2->unk90 = 0;
+        it2->unk8C = (Func_8010DED8)fn_800653CC;
+        fn_8010A660(it2);
+        Class_8010DED8* it3 = new Class_8010DED8;
+        it3->fn_8010AA38("health");
+        it3->unk90 = 0;
+        it3->unk8C = (Func_8010DED8)fn_800653F4;
+        fn_8010A660(it3);
+        Class_8010DED8* it4 = new Class_8010DED8;
+        it4->fn_8010AA38("power");
+        it4->unk90 = 0;
+        it4->unk8C = (Func_8010DED8)fn_80065438;
+        fn_8010A660(it4);
+        Class_8010DED8* it5 = new Class_8010DED8;
+        it5->fn_8010AA38("zen");
+        it5->unk90 = 0;
+        it5->unk8C = (Func_8010DED8)fn_8006547C;
+        fn_8010A660(it5);
     }
 };
 
 Class_80064AD4::~Class_80064AD4()
 {
-}
-
-// Adds an item that sends its name to the player (a sword, an armor, ...)
-static inline void fn_80063730_inline(Class_8010DED8* menu, const char* name)
-{
-    Class_8010DED8* const it = new Class_8010DED8;
-    it->fn_8010AA38(name);
-    it->unk8C = (Func_8010DED8)fn_80064D1C;
-    it->unk90 = 0;
-    menu->fn_8010A660(it);
 }
 
 // Game cheats
@@ -286,6 +302,8 @@ public:
     virtual ~Class_80063730();
     virtual void fn_v08()
     {
+        // NON-MATCHING: register allocation (this, the buffer and the item in r31, r28 and r30
+        // in the original) and the varargs argument-order tie of the item names
         Class_8010DED8* it = new Class_8010DED8;
         Class_8008D2AC<0x20> buf("God Mode : ");
         buf += lbl_803BE56C ? "on" : "off";
@@ -326,19 +344,71 @@ public:
         it->unk90 = 0;
         it->unk8C = (Func_8010DED8)fn_80064F40;
         fn_8010A660(it);
-        fn_80063730_inline(this, "Sword : Default");
-        fn_80063730_inline(this, "Sword : Fire");
-        fn_80063730_inline(this, "Sword : Crystal");
-        fn_80063730_inline(this, "Sword : Ice");
-        fn_80063730_inline(this, "Sword : Electric");
-        fn_80063730_inline(this, "Armor : Default");
-        fn_80063730_inline(this, "Armor : Bamboo");
-        fn_80063730_inline(this, "Armor : Rock");
-        fn_80063730_inline(this, "Armor : Leather");
-        fn_80063730_inline(this, "Armor : Urban");
-        fn_80063730_inline(this, "Body : Default");
-        fn_80063730_inline(this, "Body : Shirtless");
-        fn_80063730_inline(this, "Unlock Scroll Combos");
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Sword : Default");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Sword : Fire");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Sword : Crystal");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Sword : Ice");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Sword : Electric");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Armor : Default");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Armor : Bamboo");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Armor : Rock");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Armor : Leather");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Armor : Urban");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Body : Default");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Body : Shirtless");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
+        it = new Class_8010DED8;
+        it->fn_8010AA38("Unlock Scroll Combos");
+        it->unk8C = (Func_8010DED8)fn_80064D1C;
+        it->unk90 = 0;
+        fn_8010A660(it);
         it = new Class_8010DED8;
         it->fn_8010AA38("Free Key");
         it->unk90 = 0;
@@ -382,7 +452,7 @@ public:
     virtual ~Class_80063EEC();
     static void fn_80063E94(Class_8010DED8* item, int data)
     {
-        void* s = fn_8000E4A4(item->unk20, 0);
+        void* s = fn_8000E4A4(item->unk20.unk0, 0);
         if (s) {
             fn_801451FC((const Struct_801500D4_Data*)s, 0, 0, Vec(0.0f, 0.0f, 0.0f));
         }
@@ -419,13 +489,13 @@ public:
         it->unk90 = 0;
         it->unk8C = (Func_8010DED8)fn_80065154;
         fn_8010A660(it);
-        it = new Class_8010DED8;
+        Class_8010DED8* it2 = new Class_8010DED8;
         Vec p = ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A2F0();
-        char buf[84];
+        char buf[0x50];
         buf[0] = 0;
         fn_8006523C(buf, "[%.2f %2f %2f]", p.unk0, p.unk4, p.unk8);
-        it->fn_8010AA38(buf);
-        fn_8010A660(it);
+        it2->fn_8010AA38(buf);
+        fn_8010A660(it2);
     }
 };
 
@@ -440,14 +510,11 @@ public:
     virtual void fn_v08()
     {
         g_pMissionTracker->fn_80095DE4();
-        int i = -1;
-        do {
+        for (int i = -1; i < 0x4B; i++) {
             Class_8010DED8* it = new Class_8010DED8;
-            int n = i + 1;
             it->fn_8010AA38(g_pMissionTracker->fn_80095E50(i));
             fn_8010A660(it);
-            i = n;
-        } while (i < 0x4B);
+        }
     }
 };
 
@@ -486,64 +553,48 @@ Class_800641C0::~Class_800641C0()
 
 Class_80062640::Class_80062640(Class_80064364* c, int a) : Class_800634E0(c, a)
 {
-    // NON-MATCHING: first draft
     unk180 = 0;
     fn_8010E548(fn_8006CA04());
     unk164 = 0;
     unk160 = (Func_8010DED8)fn_800642B0;
     fn_8010A660(new Class_80107980);
-    Class_8010DED8* it = new Class_800635E4;
-    it->unk8C = fn_8010E3FC;
-    it->unk90 = 0;
+    Class_800635E4* it = new Class_800635E4;
     it->fn_8010AA38("Teleport player...");
     fn_8010A660(it);
-    it->unk8C = fn_8010E3FC;
-    it->unk90 = 0;
-    it = new Class_80063730;
-    it->fn_8010AA38("Game Cheats...");
-    fn_8010A660(it);
+    Class_80063730* it2 = new Class_80063730;
+    it2->fn_8010AA38("Game Cheats...");
+    fn_8010A660(it2);
     fn_8010A660(new Class_80063DFC);
     fn_8010A660(new Class_800EE768);
     fn_8010A660(new Class_80063EEC);
-    it = new Class_800641C0;
-    it->unk8C = fn_8010E3FC;
-    it->unk90 = 0;
-    it->fn_8010AA38("Debug options...");
-    fn_8010A660(it);
-    char name[100];
-    Class_8011127C* g = lbl_803C020C->levelGraph;
-    fn_80191BC0(name, "Level NodeGraph debug...", 100);
-    fn_8010A660(new Class_801147F4(g, name));
+    Class_800641C0* it3 = new Class_800641C0;
+    it3->fn_8010AA38("Debug options...");
+    fn_8010A660(it3);
+    fn_8010A660(new Class_801147F4(lbl_803C020C->levelGraph, Class_8008D2AC<100>("Level NodeGraph debug...").unk0));
     unk180 = new Class_801148FC;
     fn_8010A660(unk180);
-    it = new Class_8010DED8;
-    it->fn_8010AA38("Memory allocation report");
-    it->unk90 = 0;
-    it->unk8C = (Func_8010DED8)fn_80064360;
-    fn_8010A660(it);
-    it = new Class_80064008;
-    it->unk8C = fn_8010E3FC;
-    it->unk90 = 0;
-    it->fn_8010AA38("Where Am I? ...");
-    fn_8010A660(it);
-    it = new Class_80064118;
-    it->unk8C = fn_8010E3FC;
-    it->unk90 = 0;
-    it->fn_8010AA38("Mission Numbers ...");
-    fn_8010A660(it);
+    Class_8010DED8* it4 = new Class_8010DED8;
+    it4->fn_8010AA38("Memory allocation report");
+    it4->unk90 = 0;
+    it4->unk8C = (Func_8010DED8)fn_80064360;
+    fn_8010A660(it4);
+    Class_80064008* it5 = new Class_80064008;
+    it5->fn_8010AA38("Where Am I? ...");
+    fn_8010A660(it5);
+    Class_80064118* it6 = new Class_80064118;
+    it6->fn_8010AA38("Mission Numbers ...");
+    fn_8010A660(it6);
 }
 
 // Whether the pad matches a step's mask
 int fn_80062984(Class_80064364* c, Class_80199134* pad, unsigned long mask)
 {
-    // NON-MATCHING: first draft
-    const float* b = pad->unk18;
-    for (unsigned long bit = 1; bit <= 0x800; bit <<= 1) {
-        float v = *b++;
-        if (!(v <= 0.0f)) {
+    int i = 0;
+    for (unsigned long bit = 1; bit <= 0x800; bit <<= 1, i++) {
+        if (pad->fn_80199134_inline3(i)) {
             if (!(mask & bit)) {
-            return 0;
-        }
+                return 0;
+            }
         } else {
             if (mask & bit) {
                 return 0;
@@ -590,28 +641,31 @@ int fn_80062984(Class_80064364* c, Class_80199134* pad, unsigned long mask)
     return 1;
 }
 
-void Class_80064364::fn_80062B34(float dt, int a)
+// Whether a button went down this frame
+static inline int fn_80062B34_inline(Class_80199134* pad, int i)
 {
-    // NON-MATCHING: first draft
+    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
+        pad->unk64[i] = 1;
+        return 1;
+    }
+    return 0;
+}
+
+void Class_80064364::fn_80062B34(int a, float dt)
+{
     switch (unk10) {
     case 0:
-        fn_80062E3C(dt, a);
-        break;
+        fn_80062E3C(a, dt);
+        fn_80064494(a, dt);
+        return;
     case 1: {
-        Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-        int pressed;
-        if (pad->fn_80199134_inline3(7) && !pad->unk64[7]) {
-            pad->unk64[7] = 1;
-            pressed = 1;
-        } else {
-            pressed = 0;
-        }
-        if (pressed) {
+        if (fn_80062B34_inline(fn_801967A8(lbl_803BFF44), 7)) {
             fn_800705E4(unk18);
             unk18 = 0;
             unk10 = 0;
         }
-        break;
+        fn_80064494(a, dt);
+        return;
     }
     case 2: {
         Class_8010AC9C* top = 0;
@@ -633,15 +687,11 @@ void Class_80064364::fn_80062B34(float dt, int a)
         }
         unk10 = 0;
         return;
-    default:
-        return;
     }
-    fn_80064494(dt, a);
 }
 
-void Class_80064364::fn_80062D00(unsigned int cheat)
+void Class_80064364::fn_80062D00(unsigned int cheat, int a)
 {
-    // NON-MATCHING: first draft
     switch (cheat) {
     case 0:
         if (g_pMissionTracker) {
@@ -686,13 +736,11 @@ void Class_80064364::fn_80062D00(unsigned int cheat)
     }
 }
 
-void Class_80064364::fn_80062E3C(float dt, int a)
+void Class_80064364::fn_80062E3C(int a, float dt)
 {
-    // NON-MATCHING: first draft
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    bool late = (unk8 + dt) > lbl_803BE584;
-    unk8 = unk8 + dt;
-    if (late) {
+    unk8 += dt;
+    if (unk8 > lbl_803BE584) {
         unk0 = 0;
         unk8 = 0.0f;
     }
@@ -701,16 +749,16 @@ void Class_80064364::fn_80062E3C(float dt, int a)
             if (fn_80062984(this, pad, lbl_8024BB60[i][unk0])) {
                 unk4 = i;
                 unk0++;
-                return;
+                break;
             }
         }
     } else if (lbl_8024BB60[unk4][unk0] == 0) {
-        fn_80062D00(unk4);
+        fn_80062D00(unk4, a);
         unk0 = 0;
         unk8 = 0.0f;
     } else if (fn_80062984(this, pad, lbl_8024BB60[unk4][unk0])) {
-        unk8 = 0.0f;
         unk0++;
+        unk8 = 0.0f;
     }
 }
 
@@ -769,7 +817,7 @@ int Class_80064364::fn_80064474()
     return 0;
 }
 
-void Class_80064364::fn_80064494(float dt, int a)
+void Class_80064364::fn_80064494(int a, float dt)
 {
 }
 
@@ -778,7 +826,7 @@ static void fn_80064A30(Class_8010DED8* item, int data)
 {
     Class_80062640* root = (Class_80062640*)item->fn_8010E484();
     if (data == (int)lbl_803C020C->levelGraph) {
-        lbl_803C020C->fn_80143240(item->unk20);
+        lbl_803C020C->fn_80143240(item->unk20.unk0);
         root->unk178->unk10 = root->unk178->unk18 != 0;
         lbl_803C020C->cameraStack->fn_800F63D8();
     }
@@ -786,7 +834,8 @@ static void fn_80064A30(Class_8010DED8* item, int data)
 
 static void fn_80064C2C(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `addi r3, r1, 0x8` where ours has `mr r3, r31` near the call
+    // to fn_80191B14.
     lbl_803BE56C ^= 1;
     Class_8008D2AC<0x20> buf("God Mode : ");
     buf += lbl_803BE56C ? "on" : "off";
@@ -820,7 +869,6 @@ static void fn_80064D1C(Class_8010DED8* item, int data)
 
 static void fn_80064D78(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     lbl_803BE570 ^= 1;
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE570));
     Class_8008D2AC<0x20> buf("Infinite Shurikens : ");
@@ -830,7 +878,6 @@ static void fn_80064D78(Class_8010DED8* item, int data)
 
 static void fn_80064E5C(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     lbl_803BE574 ^= 1;
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE574));
     Class_8008D2AC<0x20> buf("Infinite Arrows : ");
@@ -840,7 +887,6 @@ static void fn_80064E5C(Class_8010DED8* item, int data)
 
 static void fn_80064F40(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     lbl_803BE56C = lbl_803BE578 = lbl_803BE578 ^ 1;
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_80064D1C_Msg(0x10, item, &lbl_803BE578));
     Class_8008D2AC<0x20> buf("Unattended Lotus : ");
@@ -863,7 +909,6 @@ struct Struct_80065054_Load {
 // Completes the game and rolls the credits
 static void fn_80065054(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     g_pMissionTracker->fn_80096164(g_pMissionTracker->unk4CF0, 1);
     static Struct_80065054_Load load;
     load.unk0.unk0[0] = 0;
@@ -877,7 +922,6 @@ static void fn_80065054(Class_8010DED8* item, int data)
 // Restarts the level
 static void fn_80065154(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     static Struct_80065054_Load load;
     load.unk0.unk0[0] = 0;
     load.unk104 = lbl_803C020C->unkC;
@@ -899,7 +943,6 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
 // Steps a setting
 static void fn_800652F0(Class_8010DED8* item, int data)
 {
-    // NON-MATCHING: first draft
     Struct_80184180_Setting* s = (Struct_80184180_Setting*)data;
     s->fn_80184240();
     char buf[256];
@@ -949,3 +992,5 @@ static void fn_8006547C(Class_8010DED8* item, int data)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

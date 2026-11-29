@@ -86,7 +86,7 @@ const Class_80187B50* Class_80187B50::fn_80187B78() const
     return (const Class_80187B50*)((const unsigned long*)(this + 1) + unk0);
 }
 
-// NON-MATCHING: first draft (ray against the front of a triangle)
+// Ray against the front of a triangle
 int fn_80187B8C(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t, float* uv)
 {
     Vec e1 = tri.unk0[1] - tri.unk0[0];
@@ -117,7 +117,7 @@ int fn_80187B8C(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t
     return 1;
 }
 
-// NON-MATCHING: first draft (ray against both sides of a triangle)
+// Ray against both sides of a triangle
 int fn_80187D50(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t, float* uv)
 {
     Vec e1 = tri.unk0[1] - tri.unk0[0];
@@ -338,7 +338,7 @@ float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, flo
     return 0.0f;
 }
 
-// NON-MATCHING: first draft (ray against a sphere: both crossing times)
+// Ray against a sphere: both crossing times
 int fn_80188534(float r, const Vec& o, const Vec& d, const Vec& c, float* t)
 {
     float a = 2.0f * fn_80187B50_inline(d, d);
@@ -360,8 +360,7 @@ int fn_80188534(float r, const Vec& o, const Vec& d, const Vec& c, float* t)
     return 1;
 }
 
-// NON-MATCHING: first draft (ray against an infinite cylinder: crossing times and heights along
-// the axis)
+// Ray against an infinite cylinder: crossing times and heights along the axis
 int fn_80188648(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* t, float* h)
 {
     Vec m = o - c;
@@ -396,31 +395,31 @@ static inline float fn_80188878_inline(const Vec4& plane, const Vec& p)  // sign
     return fn_80187B50_inline(Vec(plane.unk0, plane.unk4, plane.unk8), p) + plane.unkC;
 }
 
-// NON-MATCHING: distance of a box's lowest corner above a plane
+// Distance of a box's lowest corner above a plane
 float fn_80188878(const Vec4& plane, const Class_80039DD0& box)
 {
     Vec p;
     Vec lo(box.fn_80039DD0_inline2());
     Vec hi(box.fn_80039DD0_inline3());
     if (plane.unk0 > 0.0f) {
-        p.unk0 = lo.unk0;
+        p[0] = lo.unk0;
     } else {
-        p.unk0 = hi.unk0;
+        p[0] = hi.unk0;
     }
     if (plane.unk4 > 0.0f) {
-        p.unk4 = lo.unk4;
+        p[1] = lo.unk4;
     } else {
-        p.unk4 = hi.unk4;
+        p[1] = hi.unk4;
     }
     if (plane.unk8 > 0.0f) {
-        p.unk8 = lo.unk8;
+        p[2] = lo.unk8;
     } else {
-        p.unk8 = hi.unk8;
+        p[2] = hi.unk8;
     }
     return fn_80188878_inline(plane, p);
 }
 
-// NON-MATCHING: -1 if a box is behind a plane, 1 if in front, 0 if it straddles it
+// -1 if a box is behind a plane, 1 if in front, 0 if it straddles it
 float fn_80188960(const Vec4& plane, const Class_80039DD0& box)
 {
     Vec p;  // the corner farthest in front
@@ -428,25 +427,25 @@ float fn_80188960(const Vec4& plane, const Class_80039DD0& box)
     Vec lo(box.fn_80039DD0_inline2());
     Vec hi(box.fn_80039DD0_inline3());
     if (plane.unk0 > 0.0f) {
-        p.unk0 = hi.unk0;
-        q.unk0 = lo.unk0;
+        p[0] = hi.unk0;
+        q[0] = lo.unk0;
     } else {
-        p.unk0 = lo.unk0;
-        q.unk0 = hi.unk0;
+        p[0] = lo.unk0;
+        q[0] = hi.unk0;
     }
     if (plane.unk4 > 0.0f) {
-        p.unk4 = hi.unk4;
-        q.unk4 = lo.unk4;
+        p[1] = hi.unk4;
+        q[1] = lo.unk4;
     } else {
-        p.unk4 = lo.unk4;
-        q.unk4 = hi.unk4;
+        p[1] = lo.unk4;
+        q[1] = hi.unk4;
     }
     if (plane.unk8 > 0.0f) {
-        p.unk8 = hi.unk8;
-        q.unk8 = lo.unk8;
+        p[2] = hi.unk8;
+        q[2] = lo.unk8;
     } else {
-        p.unk8 = lo.unk8;
-        q.unk8 = hi.unk8;
+        p[2] = lo.unk8;
+        q[2] = hi.unk8;
     }
     if (fn_80188878_inline(plane, p) < 0.0f) {
         return -1.0f;
@@ -459,7 +458,8 @@ float fn_80188960(const Vec4& plane, const Class_80039DD0& box)
 
 int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out);
 
-// NON-MATCHING: first draft (ray against a sphere: the first crossing ahead)
+// Ray against a sphere: the first crossing ahead. NON-MATCHING: 9 of 31 instructions differ (ours
+// has 1 more), starting before the call to fn_80188534.
 int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
 {
     float t[2];
@@ -491,7 +491,8 @@ int fn_8018A250(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& ax
     return 0;
 }
 
-// NON-MATCHING: first draft (moving sphere against a moving upright capsule)
+// Moving sphere against a moving upright capsule. NON-MATCHING: 50 of 240 instructions differ (ours
+// has 1 fewer), starting before the call to fn_80188E88.
 int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
                 Struct_80188E88* out)
 {
@@ -557,7 +558,7 @@ int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
     }
     return 0;
 }
-// NON-MATCHING: first draft (whether two moving spheres meet)
+// Whether two moving spheres meet
 int fn_80189358(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1)
 {
     float rr = r0 + r1;
@@ -577,7 +578,9 @@ int fn_80189358(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0,
     return t0 <= 1.0f && t1 >= 0.0f;
 }
 
-// NON-MATCHING: first draft (a sphere moving along d against a triangle)
+// A sphere moving along d against a triangle. NON-MATCHING: a float test the original has in the
+// bso form (cror + bso; unsolved, see CLAUDE.md); the original's stack frame is 0x10 bytes smaller;
+// 566 of 827 instructions differ (ours has 7 more).
 int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, const Vec& d, Struct_80188E88* out)
 {
     const Vec* v = tri.unk0;
@@ -688,10 +691,10 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         float disc = bb * bb - aa * 4.0f * cc;
         if (disc > 0.0f) {
             float tt;
-            if (bb >= 0.0f) {
-                tt = (-bb - fn_80194800_inline6(disc)) / (aa + aa);
-            } else {
+            if (bb < 0.0f) {
                 tt = (cc + cc) / (-bb + fn_80194800_inline6(disc));
+            } else {
+                tt = (-bb - fn_80194800_inline6(disc)) / (aa + aa);
             }
             if (tt >= 0.0f && tt < tmax) {
                 float s = (tt * de + me) / ee;
@@ -709,13 +712,13 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
         return 0;
     }
     if (fn_80187B50_inline(hn, d) < 0.0f) {
-        out->unk18 = tmax;
         out->unk0 = hp;
         out->unkC = hn;
         out->unk1C = 0.0f;
+        out->unk18 = tmax;
         return any;
     }
     return 0;
 }
 
-
+#include "elem/unk_static88.h"

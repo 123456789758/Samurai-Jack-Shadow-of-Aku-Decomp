@@ -3,12 +3,21 @@
 // that aren't in the asserts are placeholders (see CLAUDE.md).
 #include <new>
 #include <string.h>
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/mud/unk_80107BB0.h"
+#include "elem/mud/cellportalgraph.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
+#include "elem/bent/vallocator.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -20,19 +29,9 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 ELEM_RESTYPE('levl', 0x23, 0x20);
 
-extern void* lbl_802444F0;
-static void* lbl_803C0204;
-static void* lbl_803C0208;
-
-struct Struct_803C0204_Init {
-    Struct_803C0204_Init()
-    {
-        lbl_803C0208 = &lbl_802444F0;
-        lbl_803C0204 = &lbl_802444F0;
-    }
-};
-
-static Struct_803C0204_Init lbl_803C0204_init;
+// Two plain allocators (just a vptr each), set up by the static initializer
+static Class_80194548 lbl_803C0204;
+static Class_80194548 lbl_803C0208;
 
 static float lbl_803BF154 = 0.0f;
 static float lbl_803BF158 = 0.0f;
@@ -46,37 +45,6 @@ class Class_80143240 : public Class_80110DEC {
 public:
     virtual void fn_v23();
 };
-
-Class_80142760::Class_80142760()
-    : unkB8(&lbl_803C0204), unkBC(&lbl_803C0208), scheduler(0), cameraStack(0), things(0), playerThing(0),
-      playerCritter(0), fader(0), renderer(0), unkDC(new Struct_801431E0), levelGraph(0), unkE4(0),
-      thingsToDelete(0), unkFC(0), unk100(0), unk214(0)
-{
-    // NON-MATCHING: first draft
-    unkC[0] = 0;
-    unk5C[0] = 0;
-    fn_8018C670(this);
-}
-
-Class_80142760::~Class_80142760()
-{
-    // NON-MATCHING: first draft
-#line 121
-    ELEM_ASSERT(!scheduler);
-    ELEM_ASSERT(!cameraStack);
-    ELEM_ASSERT(!things);
-    ELEM_ASSERT(!playerThing);
-    ELEM_ASSERT(!playerCritter);
-    ELEM_ASSERT(!renderer);
-    ELEM_ASSERT(!fader);
-    ELEM_ASSERT(!levelGraph);
-    ELEM_ASSERT(!thingsToDelete);
-    ELEM_ASSERT(fxGraphs.empty());
-    delete unkDC;
-    if (unkE4) {
-        delete unkE4;
-    }
-}
 
 void Class_80142760::fn_80142F80(Class_80156C58* g)
 {
@@ -97,6 +65,40 @@ void fn_8014316C()
 #line 58
     ELEM_ASSERT(g_inUpdate);
     g_inUpdate = 0;
+}
+
+Struct_801431E0::Struct_801431E0() : unk14(0), unk0(0), unk4(0), unk8(0), unkC(0), unk10(0)
+{
+    
+}
+
+Class_80142760::Class_80142760()
+    : unkB8((void**)&lbl_803C0204), unkBC((void**)&lbl_803C0208), scheduler(0), cameraStack(0), things(0), playerThing(0),
+      playerCritter(0), fader(0), renderer(0), unkDC(new Struct_801431E0), levelGraph(0), unkE4(0),
+      thingsToDelete(0), unkFC(0), unk100(0)
+{
+    unkC[0] = 0;
+    unk5C[0] = 0;
+    fn_8018C670(this);
+}
+
+Class_80142760::~Class_80142760()
+{
+#line 121
+    ELEM_ASSERT(!scheduler);
+    ELEM_ASSERT(!cameraStack);
+    ELEM_ASSERT(!things);
+    ELEM_ASSERT(!playerThing);
+    ELEM_ASSERT(!playerCritter);
+    ELEM_ASSERT(!renderer);
+    ELEM_ASSERT(!fader);
+    ELEM_ASSERT(!levelGraph);
+    ELEM_ASSERT(!thingsToDelete);
+    ELEM_ASSERT(fxGraphs.empty());
+    delete unkDC;
+    if (unkE4) {
+        delete unkE4;
+    }
 }
 
 void Class_80142760::fn_80143204(const char* name)
@@ -150,9 +152,9 @@ Class_80110DEC* Class_80142760::fn_8014334C(const char* name)
     return n;
 }
 
-Class_80107BB0_Vec4 fn_801433D4(Class_80142760* sim)
+Struct_800FB90C fn_801433D4(Class_80142760* sim, Struct_80132914_Zone* zone)
 {
-    return fn_800FB90C(sim->renderer->unk60);
+    return ((Class_800FB764*)sim->renderer->unk60)->fn_800FB90C(zone);
 }
 
 void fn_80143410(Class_80142760* sim, const Struct_800FB90C* cell)
@@ -191,3 +193,5 @@ int Class_80142760::fn_8018C664(Class_8018C5B0* obj)
     }
     return ok;
 }
+
+#include "elem/unk_static88.h"

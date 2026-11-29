@@ -41,12 +41,12 @@ int lbl_803BF024 = 1;
 int lbl_803BF028 = 5;  // page up
 int lbl_803BF02C = 6;  // page down
 
-// Sorts items by name. NON-MATCHING: first draft (the sort templates; also the implicit
-// destructors of the item and page classes)
+// Sorts items by name. NON-MATCHING: the sort templates differ, and so do the implicit
+// destructors of the item and page classes.
 struct Struct_8010E068 {
     bool operator()(const Class_80107B24_Ref<Class_8010DED8>& a, const Class_80107B24_Ref<Class_8010DED8>& b) const
     {
-        return strcasecmp(a->unk20, b->unk20) < 0;
+        return strcasecmp(a->unk20.unk0, b->unk20.unk0) < 0;
     }
 };
 
@@ -82,13 +82,13 @@ Class_8010DED8* Class_8010DED8::fn_8010DA34(int i) const
 
 Class_8010DED8& Class_8010DED8::fn_8010DA44(const Struct_8010DA44& name)
 {
-    *(Struct_8010DA44*)unk20 = name;
+    *(Struct_8010DA44*)unk20.unk0 = name;
     return *this;
 }
 
 char* Class_8010DED8::fn_8010DA98()
 {
-    return unk20;
+    return unk20.unk0;
 }
 
 void Class_8010DED8::fn_8010DAA0(int c)
@@ -101,11 +101,11 @@ void Class_8010DED8::fn_8010DAA8(int c)
     unk88 = c;
 }
 
-void Class_8010DED8::fn_8010DAB0(Func_8010DED8 f, int data)
+Class_8010DED8* Class_8010DED8::fn_8010DAB0(Func_8010DED8 f, int data)
 {
-    // NON-MATCHING: first draft
     unk8C = f;
     unk90 = data;
+    return this;
 }
 
 int Class_8010DED8::fn_8010DAC0()
@@ -135,7 +135,6 @@ int Class_8010DED8::fn_8010DB1C()
 
 int Class_8010DED8::fn_8010DB68()
 {
-    // NON-MATCHING: first draft
     if (unk94) {
         unk94 = fn_v07(0);
         return unk94 ^ 1;
@@ -183,21 +182,8 @@ Class_8010DED8* fn_8010DCB4(int c, int fixed, Func_8010DED8 f, int data)
     return it;
 }
 
-Class_8010DED8::Class_8010DED8() : unkC(0), unk84(2), unk88(-1), unk8C(0), unk90(0), unk94(0)
+Class_8010DED8::Class_8010DED8() : unkC(0)
 {
-    // NON-MATCHING: first draft
-    unk20[0] = 0;
-}
-
-Class_8010DED8::Class_8010DED8(const char* name)
-{
-    unkC = 0;
-    // NON-MATCHING: first draft
-    if (name) {
-        fn_80191BC0(unk20, name, sizeof(unk20));
-    } else {
-        unk20[0] = 0;
-    }
     unk84 = 2;
     unk88 = -1;
     unk8C = 0;
@@ -205,14 +191,17 @@ Class_8010DED8::Class_8010DED8(const char* name)
     unk94 = 0;
 }
 
-Class_8010DED8::Class_8010DED8(char* name) : unkC(0)
+Class_8010DED8::Class_8010DED8(const char* name) : unkC(0), unk20(name)
 {
-    // NON-MATCHING: first draft
-    if (name) {
-        fn_80191BC0(unk20, name, sizeof(unk20));
-    } else {
-        (*(unk20 + 0)) = 0;
-    }
+    unk84 = 2;
+    unk88 = -1;
+    unk8C = 0;
+    unk90 = 0;
+    unk94 = 0;
+}
+
+Class_8010DED8::Class_8010DED8(char* name) : unkC(0), unk20(name)
+{
     unk84 = 2;
     unk88 = -1;
     unk8C = 0;
@@ -261,13 +250,13 @@ Class_8010DED8* Class_8010DED8::fn_8010E170()
 Class_8010DED8* Class_8010DED8::fn_8010E1A8(Class_8010DED8* item)
 {
     Class_80107B24_Ref<Class_8010DED8>* it = std::find(unk10.begin(), unk10.end(), item);
-    if (++it == unk10.end()) {
-        if (!unkC) {
-            return 0;
-        }
+    if (++it != unk10.end()) {
+        return it->unk0;
+    }
+    if (unkC) {
         return unkC->fn_8010E1A8(this);
     }
-    return it->unk0;
+    return 0;
 }
 
 Class_8010DED8* Class_8010DED8::fn_8010E21C(Class_8010DED8* item)
@@ -289,7 +278,6 @@ Class_8010DED8* Class_8010DED8::fn_8010E274()
 
 int Class_8010DED8::fn_8010E28C()
 {
-    // NON-MATCHING: first draft
     int n = 0;
     for (Class_8010DED8* p = fn_8010E170(); p; p = p->fn_8010E170()) {
         n++;
@@ -306,21 +294,23 @@ void Class_8010DED8::fn_8010E2F4()
 
 void Class_8010DED8::fn_8010E328(int a)
 {
-    // NON-MATCHING: first draft
-    int c;
-    if (!a) {
-        c = unk88;
-        if (c == -1) {
-            c = unkC != 0;
-            if (c && unk10.size() == 0) {
-                unk84 = 2;
-                return;
-            }
-        }
-    } else {
-        c = 3;
+    if (a) {
+        unk84 = 3;
+        return;
     }
-    unk84 = c;
+    if (unk88 != -1) {
+        unk84 = unk88;
+        return;
+    }
+    if (!unkC) {
+        unk84 = 0;
+        return;
+    }
+    if (unk10.size() != 0) {
+        unk84 = 1;
+        return;
+    }
+    unk84 = 2;
 }
 
 void Class_8010DED8::fn_8010E378()
@@ -333,10 +323,13 @@ void Class_8010DED8::fn_8010E378()
 
 void fn_8010E3FC(Class_8010DED8* item)
 {
-    // NON-MATCHING: first draft
-    item->unk94 = item->fn_v07(item->unk94 == 0);
+    if (item->unk94) {
+        item->unk94 = item->fn_v07(0);
+    } else {
+        item->unk94 = item->fn_v07(1);
+    }
     Class_8010AC9C* root = item->fn_8010E4E0();
-    root->fn_8010BD28(Class_80107B24_Ref<Class_8010DED8>(item->fn_8010E274()));
+    root->fn_8010BD28(item->fn_8010E274());
 }
 
 Class_8010AC9C* Class_8010DED8::fn_8010E484()
@@ -380,7 +373,6 @@ void Class_8010AC9C::fn_8010E578()
 
 void Class_8010C294::fn_8010E588()
 {
-    // NON-MATCHING: first draft
     Class_8010AC9C* top = unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0;
     top->unk170 = 0;
     unk0.pop_back();
@@ -390,13 +382,11 @@ void Class_8010C294::fn_8010E588()
 
 void Class_8010DED8::fn_8010A5D0()
 {
-    // NON-MATCHING: first draft
     unk10.erase(unk10.begin(), unk10.end());
 }
 
 void Class_8010DED8::fn_8010A660(Class_8010DED8* item)
 {
-    // NON-MATCHING: first draft
     item->unkC = this;
     unk10.push_back(Class_80107B24_Ref<Class_8010DED8>(item));
 }
@@ -417,20 +407,21 @@ Class_8010DED8* Class_8010DED8::fn_8010AA38(const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    vsnprintf(unk20, sizeof(unk20), fmt, args);
+    vsnprintf(unk20.unk0, sizeof(unk20), fmt, args);
     return this;
 }
 
 int Class_8010DED8::fn_8010AAE8(const float* pos, const Struct_8010AC9C_Style* style, int skip, int n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 69 of 110 instructions differ
+    // (ours has 1 more), starting before the call to fn_801002D4.
     float p[2];
     p[0] = pos[0];
     p[1] = pos[1];
     float lh = (float)style->unk88->unk4;
     if (skip < 1) {
         fn_801002D4(style->unk88, &style->unk0[unk84]);
-        fn_80078F5C(style->unk88, p, unk20, 1.0f);
+        fn_80078F5C(style->unk88, p, unk20.unk0, 1.0f);
         fn_8015E3B8();
         p[1] -= lh;
     }
@@ -457,7 +448,8 @@ int Class_8010DED8::fn_8010AAE8(const float* pos, const Struct_8010AC9C_Style* s
 Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0), unk148(0), unk15C(0),
                                    unk160(0), unk164(0), unk168(0), unk16C(0), unk170(0)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 102 of 150 instructions differ
+    // (ours has 8 fewer), starting before the call to Class_8010DED8::fn_8010AA38.
     fn_8010AA38("No title");
     unk98.unk94 = 3.0f;
     unk98.unk98 = 0.0f;
@@ -502,7 +494,8 @@ Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0
 
 void Class_8010AC9C::fn_8010AEF4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 143 of 344 instructions
+    // differ, starting before the call to fn_8014BA38.
     fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
     Struct_8014BD20 size = fn_8014BD20();
     Struct_8014BD20 box(size.unk0 * 0.95f, size.unk4 * 0.5f);
@@ -601,7 +594,8 @@ void Class_8010AC9C::fn_8010AEF4()
 
 void Class_8010AC9C::fn_8010B454(float dt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r11, r9`; the original has `subi r0, r9, 0x8` where ours
+    // has `subi r0, r11, 0x8` near the call to Class_8010AC9C::fn_8010B9C8.
     Class_80199134* pad = fn_801967A8(0);
     int choose = 0;
     if (fn_8010B454_inline(pad, lbl_803BF018) || fn_8010B454_inline(pad, lbl_803BF01C)) {
@@ -611,8 +605,8 @@ void Class_8010AC9C::fn_8010B454(float dt)
     if (fn_8010B454_inline(pad, lbl_803BF020) || fn_8010B454_inline(pad, lbl_803BF024)) {
         back = 1;
     }
-    bool up = (*(pad->unk18 + lbl_803BF028)) > 0.0f;
-    bool down = (*(pad->unk18 + lbl_803BF02C)) > 0.0f;
+    bool down = pad->unk18[lbl_803BF02C] > 0.0f;
+    bool up = pad->unk18[lbl_803BF028] > 0.0f;
     float dx = 0.0f;
     float dy = 0.0f;
     for (int i = 0; i < 3; i++) {
@@ -646,7 +640,7 @@ void Class_8010AC9C::fn_8010B454(float dt)
         }
         break;
     case 1:
-        if (!choose && !back && !down && !up && fabs(dy) < 0.1f) {
+        if (!choose && !back && !down && !up && fabsf(dy) < 0.1f) {
             unk134 = 0;
         }
         break;
@@ -683,7 +677,7 @@ void Class_8010AC9C::fn_8010B454(float dt)
         }
         break;
     case 2:
-        if (!(fabs(dy) > 0.1f)) {
+        if (fabsf(dy) <= 0.1f) {
             unk134 = 0;
         } else {
             unk138 += dt;
@@ -731,7 +725,8 @@ void Class_8010AC9C::fn_8010B454(float dt)
 
 void Class_8010AC9C::fn_8010B9C8(int n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 62 of 222 instructions differ (ours
+    // has 6 more), starting before the call to Class_8010DED8::fn_8010E21C.
     Class_8010DED8* sel = unk13C.fn_801960B8_inline2() ? unk13C.fn_801960B8_inline2() : this;
     Class_8010DED8* p;
     for (p = sel; p; p = p->fn_8010E170()) {
@@ -786,15 +781,13 @@ void Class_8010AC9C::fn_8010B9C8(int n)
     }
 }
 
-void Class_8010AC9C::fn_8010BD28(Class_80107B24_Ref<Class_8010DED8> item)
+void Class_8010AC9C::fn_8010BD28(Class_8010DED8* item)
 {
-    // NON-MATCHING: first draft
-    unk14C.push_back(item);
+    unk14C.push_back(Class_80107B24_Ref<Class_8010DED8>(item));
 }
 
 void Class_8010C294::fn_8010BFCC(Class_80107B24_Ref<Class_8010AC9C> page)
 {
-    // NON-MATCHING: first draft
     if (page->unk170) {
         page->unk170->fn_8010C294(page);
     }
@@ -804,14 +797,12 @@ void Class_8010C294::fn_8010BFCC(Class_80107B24_Ref<Class_8010AC9C> page)
 
 void Class_8010C294::fn_8010C294(Class_80107B24_Ref<Class_8010AC9C> page)
 {
-    // NON-MATCHING: first draft
     unk0.erase(std::remove(unk0.begin(), unk0.end(), page), unk0.end());
     page->unk170 = 0;
 }
 
 void Class_8010C294::fn_8010C430(float dt)
 {
-    // NON-MATCHING: first draft
     Class_80107B24_Ref<Class_8010AC9C> top(unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0);
     if (top.unk0) {
         top->fn_8010B454(dt);
@@ -820,7 +811,6 @@ void Class_8010C294::fn_8010C430(float dt)
 
 void Class_8010C294::fn_8010C4DC()
 {
-    // NON-MATCHING: first draft
     Class_80107B24_Ref<Class_8010AC9C> top(unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0);
     if (top.unk0) {
         top->fn_8010AEF4();
@@ -830,7 +820,8 @@ void Class_8010C294::fn_8010C4DC()
 // Draws text one glyph at a time
 Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const char* s, float scale) return r
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the three vectors' stores are scheduled in another order and the registers are
+    // allocated differently.
     Vec p(pos[0], pos[1], 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
@@ -842,3 +833,5 @@ Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const cha
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
 }
+
+#include "elem/unk_static88.h"

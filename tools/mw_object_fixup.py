@@ -435,9 +435,36 @@ def fixup(path: str) -> None:
     # ProDG objects only (an mwcc object's .comment would need an entry per new symbol)
     if comment is None:
         data = redirect_shared_copies(path, data)
+        trim_overlapping_functions(data)
 
     with open(path, "wb") as f:
         f.write(data)
+
+
+def trim_overlapping_functions(data: bytearray) -> None:
+    """Ends a function symbol where the next function symbol in its section starts.
+
+    A function whose asm() returns by itself and then defines a label for the compiler's own
+    `blr` (elem/unk_8016AD5C.cpp's GQR setters) gets a `.size` from GCC that covers the label's
+    function too; the original's symbols (from the DOL) end at the label. Sizes only: no bytes
+    change."""
+    sections = read_sections(data)
+    symtab = next((s for s in sections if s[1] == SHT_SYMTAB), None)
+    if symtab is None:
+        return
+    _, _, offset, size, _, _ = symtab
+    funcs = []
+    for p in range(offset + SYM_SIZE, offset + size, SYM_SIZE):
+        value, sz, info, _, shndx = struct.unpack_from(">IIBBH", data, p + 4)
+        if info & 0xF == STT_FUNC and shndx != SHN_UNDEF:
+            funcs.append((shndx, value, sz, p))
+    starts: Dict[int, List[int]] = {}
+    for shndx, value, _, _ in funcs:
+        starts.setdefault(shndx, []).append(value)
+    for shndx, value, sz, p in funcs:
+        inside = [v for v in starts[shndx] if value < v < value + sz]
+        if inside:
+            struct.pack_into(">I", data, p + 8, min(inside) - value)
 
 
 def main() -> None:

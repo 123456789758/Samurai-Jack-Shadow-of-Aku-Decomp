@@ -10,6 +10,7 @@ struct Struct_80174594_Node : Class_8018079C {
     unsigned short unk18;  // first child
     unsigned short unk1A;  // second child
     unsigned char unk1C;   // 4: the first is a leaf, 8: the second
+    char unk1D[3];
 };
 
 struct Struct_80174594 {

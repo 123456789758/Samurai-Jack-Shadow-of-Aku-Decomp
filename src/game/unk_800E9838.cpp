@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/game/unk_800E9838.cpp"
 // The gun types (game/unk_800E7FA8.h): the Lua table "weapon.type", and the gun behaviours by
 // name. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 1 of 22 functions still differ (each has a note).
 #include <new>
 #include <map>
 #include <string>
@@ -11,6 +11,9 @@
 #include "elem/mud/elua.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "game/unk_800E7FA8.h"
 
@@ -58,7 +61,8 @@ void fn_800E9CF8()
 
 void fn_800E9D84()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 122 of 330 instructions differ
+    // (ours has 7 fewer), starting before the call to lua_pushstring.
     lua_State* L = lbl_803C00A4;
     lua_pushstring(L, "weapon");
     lua_gettable(L, LUA_GLOBALSINDEX);
@@ -102,12 +106,12 @@ void fn_800E9D84()
 
 Struct_800E8328_Params* fn_800EB4BC(const char* name)
 {
-    if (name) {
-        for (std::vector<Struct_800E8328_Params*>::iterator it = lbl_8035A3DC.begin(); it != lbl_8035A3DC.end();
-             ++it) {
-            if (!strcasecmp((*it)->unk0, name)) {
-                return *it;
-            }
+    if (!name) {
+        return 0;
+    }
+    for (std::vector<Struct_800E8328_Params*>::iterator it = lbl_8035A3DC.begin(); it != lbl_8035A3DC.end(); ++it) {
+        if (!strcasecmp((*it)->unk0, name)) {
+            return *it;
         }
     }
     return 0;
@@ -124,3 +128,5 @@ Struct_800E8328_Params* fn_800EB558(int i)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

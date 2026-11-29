@@ -6,11 +6,19 @@
 #include <string>
 #include "elem/unk_80149624.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -66,7 +74,6 @@ public:
 Class_800654EC::Class_800654EC(Class_800683D4* c)
     : Class_80191558(c->Class_80191558::unk8, 6), unk18(0), unk1C(c)
 {
-    // NON-MATCHING: first draft
     fn_800654EC_inline(this, ++lbl_803BE5B4);
 }
 
@@ -82,8 +89,7 @@ int Class_800654EC::fn_80065604()
     int r = 0;
     if (fn_vecops_inline(d, d) <= 625.0f) {
         fn_8015BC74(p, o, lbl_80389174, 1);
-        r = fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk1C.fn_801960B8_inline2(), p, o,
-                        0x40, &hit);
+        r = fn_80149624((Class_8017D3F8*)lbl_803C020C->things, unk1C.fn_801960B8_inline2(), p, o, 0.0f, 0.0f, 0.0f, 0x40, &hit);
     }
     return r;
 }
@@ -117,3 +123,5 @@ int Class_800654EC::fn_80065C74()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

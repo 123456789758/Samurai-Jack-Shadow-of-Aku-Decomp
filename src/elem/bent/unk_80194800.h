@@ -22,12 +22,12 @@ static inline float fn_80194800_inline6(float x)
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
+    float t = e * e;
     float h = e * lbl_803BF2F4;
-    e = -(e * e * x - lbl_803BF300) * h;
+    e = -(t * x - lbl_803BF300) * h;
     float r = x * e;
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
+    return r;
 }
 
 // Stores a float constant's bits with an integer store
@@ -64,6 +64,20 @@ public:
         unk0 *= s;
         unk4 *= s;
         unk8 *= s;
+        return *this;
+    }
+    Class_80194800_Vec& operator+=(const Class_80194800_Vec& o)
+    {
+        unk0 += o.unk0;
+        unk4 += o.unk4;
+        unk8 += o.unk8;
+        return *this;
+    }
+    Class_80194800_Vec& operator-=(const Class_80194800_Vec& o)
+    {
+        unk0 -= o.unk0;
+        unk4 -= o.unk4;
+        unk8 -= o.unk8;
         return *this;
     }
     float& operator[](int i) { return (&unk0)[i]; }

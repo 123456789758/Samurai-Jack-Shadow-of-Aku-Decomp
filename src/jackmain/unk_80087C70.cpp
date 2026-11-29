@@ -45,7 +45,8 @@ Struct_80087C70 fn_80087C70(Class_800FBE84& t) return p
 
 void Class_80088214::fn_80087E38(float t, const Struct_80087C70& p)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 70 of 93 instructions differ
+    // (ours has 4 more), starting before the call to fn_8015DA50.
     fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), p.unk14, 0.0f, 0xC0000, 0);
     float u = (p.unk10 * (1.0f - t)) / p.unk8;
     Struct_8015DA50_UV t0(u, 0.0f);
@@ -69,7 +70,9 @@ void Class_80088214::fn_80087E38(float t, const Struct_80087C70& p)
 
 void Class_80088214::fn_80087F9C(const Struct_80087C70& p)
 {
-    // NON-MATCHING: first draft (deferred here, not in the original, so the fn_8004E8B8 copy moves too)
+    // NON-MATCHING: deferred here, not in the original, so the fn_8004E8B8 copy moves too; the
+    // original's stack frame is 0x10 bytes larger; 19 of 73 instructions differ (ours has 1 fewer),
+    // starting before the call to ceil.
     char name[0x108];
     name[0] = 0;
     const int n = (int)ceil(unk84 / (float)unk88 * 15.0f);
@@ -79,15 +82,21 @@ void Class_80088214::fn_80087F9C(const Struct_80087C70& p)
     fn_8015E284(fn_800E7840(p.unk0, unk60), fn_800E7908(p.unk4 - p.unkC, unk60), p.unk8, p.unkC);
 }
 
+// White, by value: filled frame-relative at the frame base, its address kept in a register
+static inline Vec4 fn_800880C0_inline()
+{
+    return Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+}
+
 void Class_80088214::fn_800880C0()
 {
-    // NON-MATCHING: first draft
-    Vec4 c(1.0f, 1.0f, 1.0f, 1.0f);
-    fn_8015DA50(c, unk0.unk14, 0.0f, 0xC0000, 0);
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 85 instructions differ
+    // (ours has 2 fewer), starting before the call to fn_8015DA50.
+    fn_8015DA50(fn_800880C0_inline(), unk0.unk14, 0.0f, 0xC0000, 0);
     fn_8015E284(fn_800E7840(unk0.unk0, unk60), fn_800E7908(unk0.unk4 - unk0.unkC, unk60), unk0.unk8, unk0.unkC);
     fn_80087E38((unk74 - unk6C) / (unk70 - unk6C), unk18);
     fn_80087E38((unk80 - unk78) / (unk7C - unk78), unk30);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk48.unk14, 0.0f, 0xC0000, 0);
+    fn_8015DA50(fn_800880C0_inline(), unk48.unk14, 0.0f, 0xC0000, 0);
     fn_8015E284(fn_800E7840(unk48.unk0, unk60), fn_800E7908(unk48.unk4 - unk48.unkC, unk60), unk48.unk8,
                 unk48.unkC);
 }
@@ -114,7 +123,8 @@ Class_80088214::Class_80088214(Class_800FBE84& t)
       unk60(t.fn_800FBE84_inline("origin", 0)), unk64(fn_80088214_inline2(t, "healthBar")),
       unk68(fn_80088214_inline2(t, "honorBar"))
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 91 of 127 instructions differ
+    // (ours has 3 fewer), starting before the call to __14Class_800FBE84RC14Class_800FBE84PCc.
     unk6C = 0;
     unk70 = 0;
     unk74 = 0;
@@ -148,7 +158,6 @@ void Class_80088214::fn_800884B8(const Struct_80087C70& p)
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);
@@ -181,7 +190,8 @@ void Class_80088214::fn_8008866C()
 
 void Class_80088214::fn_8008868C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; ours has an extra `stfs f0, 0x14(r1)`
+    // near the call to fn_8015DA50.
     fn_800884B8(unk48);
 }
 
@@ -191,3 +201,5 @@ inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

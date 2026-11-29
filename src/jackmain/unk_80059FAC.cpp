@@ -9,11 +9,19 @@
 #include <string.h>
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_800FCEF8.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_8000E4D0.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -57,18 +65,23 @@ public:
     int unk20;  // mode
 };
 
+// Copies the first word of a factory argument (up to and including the space, at most 0x104)
+static inline void fn_80059FAC_word(char* dst, const char* src, unsigned long len)
+{
+    unsigned long n = 0x104;
+    if (n > len) {
+        n = len;
+    }
+    fn_80191BC0(dst, src, n);
+}
+
 void fn_80059FAC(Class_80044144* ai, const char* arg)
 {
-    // NON-MATCHING: first draft
     int mode = 0;
     const char* sp;
     while ((sp = strchr(arg, ' ')) != 0) {
         char word[264];
-        unsigned long n = 0x104;
-        if ((unsigned long)(sp - arg + 1) < 0x104) {
-            n = sp - arg + 1;
-        }
-        fn_80191BC0(word, arg, n);
+        fn_80059FAC_word(word, arg, sp - arg + 1);
         arg = sp + 1;
         if (!strcmp(word, "face")) {
             mode = 1;
@@ -88,37 +101,50 @@ void fn_80059FAC(Class_80044144* ai, const char* arg)
     }
     Class_8005A148* t = new Class_8005A148;
     t->unk14.fn_801960B8_inline3(loc->unk0);
-    t->unk20 = mode;
     t->unk1C = loc->fn_80110CC4();
+    t->unk20 = mode;
     ai->fn_8004E558(t);
+}
+
+static inline float fn_8005A148_inline2(float x, float hi)  // at most hi
+{
+    if (x <= hi) {
+        return x;
+    }
+    x = hi;
+    return x;
+}
+
+static inline Vec fn_8005A148_inline(Class_800FD498* loc)  // where the locator is
+{
+    const Mat& m = loc->fn_800FD588();
+    Vec local(*(const Vec*)(loc->unk8 + 1));
+    Vec out;
+    fn_80195C18(m, local, out);
+    return out;
 }
 
 int Class_8005A148::fn_801849B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 46 of 221 instructions differ (ours has 1 more), starting before the call to
+    // fn_80107F2C.
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
     Struct_800683D4_Params* p = c->unk134;
     Class_800FD498* loc = (Class_800FD498*)unk14->fn_80111374(unk1C)->fn_801109D4();
-    const Mat& m = loc->fn_800FD588();
-    const float* at0 = &loc->unk8[1];
-    Vec dir;
-    Vec local(at0[0], at0[1], at0[2]);
-    fn_80195C18(m, local, dir);
-    Vec at = dir;
-    Vec d(at.unk0 - c->unk7C.unk0, at.unk4 - c->unk7C.unk4, 0.0f);
+    Vec at = fn_8005A148_inline(loc);
+    Vec d = at - c->unk7C;
+    d[2] = 0.0f;
     float dist = fn_vecops_inline(d, d);
     float speed;
+    Vec dir;
     switch (unk20) {
     case 0:
-        dir = dir - c->unk7C;
-        if (dist > 1.0f) {
-            dist = 1.0f;
-        }
-        speed = p->unk118 * dist;
+        dir = at - c->unk7C;
+        speed = p->unk118 * fn_8005A148_inline2(dist, 1.0f);
         break;
     case 1:
-        dir = dir - c->unk7C;
+        dir = at - c->unk7C;
         speed = 0.0f;
         break;
     case 2:
@@ -147,7 +173,6 @@ int Class_8005A148::fn_801849B8()
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);
@@ -165,18 +190,14 @@ public:
 
 void fn_8005A4B8(Class_80044144* ai, const char* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 27 of 57 instructions differ, starting before the call to fn_80191BC0.
     Class_800683D4* c = ai->unk28;
     int mode = 4;
     Struct_800683D4_Params* p = c->unk134;
     char name[264];
     const char* sp;
     while ((sp = strchr(arg, ' ')) != 0) {
-        unsigned long n = 0x104;
-        if ((unsigned long)(sp - arg + 1) < 0x104) {
-            n = sp - arg + 1;
-        }
-        fn_80191BC0(name, arg, n);
+        fn_80059FAC_word(name, arg, sp - arg + 1);
         arg = sp + 1;
         if (strcmp(name, "loop")) {
             return;
@@ -194,11 +215,9 @@ void fn_8005A4B8(Class_80044144* ai, const char* arg)
 
 int Class_8005A59C::fn_801849B8()
 {
-    // NON-MATCHING: first draft
     Class_800683D4* c = unkC->unk28;
-    Class_8005A59C_Ride* r = (Class_8005A59C_Ride*)c->unk17C.unk0;
-    if (r->fn_v05(0)) {
-        Class_800FD498* n = r ? (Class_800FD498*)((char*)r - 0x3C) : 0;
+    if (((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v05(0)) {
+        Class_800FD498* n = ((Class_8005A59C_Ride*)c->unk17C.unk0) ? (Class_800FD498*)((char*)((Class_8005A59C_Ride*)c->unk17C.unk0) - 0x3C) : 0;
         Quat q;
         q.fn_8018D9FC(n->fn_800FD588());
         Vec a = ((Class_8005A59C_Ride*)c->unk17C.unk0)->fn_v01(0);
@@ -214,7 +233,6 @@ JACK_BEHAVIOUR("play_anim", fn_8005A4B8);
 
 void Class_80044144::fn_8005AB2C()
 {
-    // NON-MATCHING: first draft
     Class_8005A59C* t = new Class_8005A59C;
     t->unk14 = 0;
     fn_8004E558(t);
@@ -225,4 +243,11 @@ void* fn_8005AB8C(const char* name, Class_8013EA5C* a)
     return fn_8013C9B0(name, 'banm', a);
 }
 
+// Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
+int lbl_803BE4D8 = 0;
+int lbl_803BE4DC = 0;
+int lbl_803BE4E0 = 0;
+
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -3,8 +3,7 @@
 // sim's character spawner, lbl_803C020C->unkFC), with their parent if they stand on something
 // that moves; every five frames the ones the camera has come close to are woken. All names are
 // placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
-// 48 zero bytes)
+// NON-MATCHING: 7 of 17 functions still differ (each has a note).
 #include <new>
 #include "elem/bent/circular.h"
 #include "elem/bent/unk_8017CF2C.h"
@@ -12,11 +11,18 @@
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/mud/camerastack.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_800F9224.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "game/unk_800F5AE0.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/vecops.h"
 #include "elem/unk_basicstring.h"
@@ -73,28 +79,24 @@ static inline Class_800CD280* fn_800CC354_inline(Class_80182020* n)  // the reco
 
 void Class_800CD280::fn_800CD2F4()
 {
-    // NON-MATCHING: the original keeps the addresses of box.unkC and v in registers for the +=
-    // (and stores v's x, z, y); same shape as the camera bounds in game/unk_800F54D0.cpp
+    // NON-MATCHING: the original also keeps v's address in a register for the += (and stores v's
+    // x, z, y); same shape as the camera bounds in game/unk_800F54D0.cpp
     Class_80039DD0 box(unk78, unk78);
     float r = unk60->unk108;
     Vec v(r, r, r);
-    box.unk0 -= v;
-    box.unkC += v;
+    box.fn_80039DD0_inline4(v);
     fn_8017DEF8(box);
 }
 
 void Class_800CD280::fn_800CC354()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 52 of 104 instructions differ (ours has 5 fewer), starting before the call to
+    // Class_8017DEF8::fn_8017DEF8.
     if (!unk70.operator->()) {
         return;
     }
-    Vec p = unk70->fn_8014A8DC(unk84);
-    bool moved = false;
-    if (p.unk0 != unk78.unk0 || p.unk4 != unk78.unk4 || p.unk8 != unk78.unk8) {
-        moved = true;
-    }
-    if (moved) {
+    const Vec& p = unk70->fn_8014A8DC(unk84);
+    if (p != unk78) {
         Struct_80132914_Zone* cell = unkA0 ? unkA0->fn_800FBC50(unk78, p) : 0;
         unk78 = p;
         unkA0 = cell;
@@ -104,14 +106,14 @@ void Class_800CD280::fn_800CC354()
 
 Class_800CC4F4::Class_800CC4F4() : Class_80191558(lbl_803C020C->scheduler, 0)
 {
-    // NON-MATCHING: first draft
     unkC = unk8->unk0 + 5;
     fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
 }
 
 Class_800CC4F4::~Class_800CC4F4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 46 of 83 instructions differ
+    // (ours has 6 fewer), starting before the call to fn_80182258.
     Class_80182020* n = unk1C.next;
     while (n != &unk1C) {
         Class_80182020* next = n->next;
@@ -123,38 +125,42 @@ Class_800CC4F4::~Class_800CC4F4()
 
 int Class_800CD280::fn_800CC6E0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 65 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_8018227C.
     if (unkA0 && *(int*)((char*)lbl_803C020C->renderer->unk60 + 0x18) != *(int*)((char*)unkA0 + 0xD4)) {
         return 0;
     }
+    Class_80039DD0 box(unk78, unk78);
     float r = unk60->unk104;
     Vec v(r, r, r);
-    Class_80039DD0 box(unk78 - v, unk78 + v);
-    return fn_8018227C((const Struct_8018227C_Planes*)lbl_803C020C->unk114, (const Struct_8018227C_Box*)&box);
+    box.fn_80039DD0_inline4(v);
+    return fn_8018227C((const Struct_8018227C_Planes*)&lbl_803C020C->unk114, (const Struct_8018227C_Box*)&box);
 }
 
 void Class_800CC4F4::fn_801916B8()
 {
-    // NON-MATCHING: the original sets up the found vector with explicit resize and copy loops
-    // around the query (about 70 instructions this draft lacks)
+    // NON-MATCHING
     for (Class_80182020_It it(unk1C.next); it != Class_80182020_It(&unk1C); ++it) {
         fn_800CC354_inline(it.unk0)->fn_800CC354();
     }
     if (lbl_803C020C->playerThing) {
         Vec eye = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F59E4();
-        Class_8017D3F8_Vec found(0);
-        unsigned long n = unk28.fn_8017D8E0(Class_80039DD0(eye, eye), found);
-        Class_8017DEF8** p = found.fn_80191A44_inline2();
-        for (unsigned long i = 0; n > i; i++) {
-            Class_800CD280* r = (Class_800CD280*)p[i];
-            Vec d = eye - r->unk78;
-            float d2 = fn_vecops_inline(d, d);
+        Class_80191A44_Vec<Class_800CD280*> found(0);
+        if (fn_8017D8E0_inline(unk28, Class_80039DD0(eye, eye), found))
+        for (Class_800CD280** it = found.fn_80191A44_inline2();
+             it != found.fn_80191A44_inline2() + found.fn_80191A44_inline(); it++) {
+            Class_800CD280* r = *it;
+            const Vec& p = r->unk78;
+            float x = eye.unk0 - p.unk0;
+            float y = eye.unk4 - p.unk4;
+            float z = eye.unk8 - p.unk8;
+            float d2 = x * x + y * y + z * z;
             float far = r->unk60->unk108;
             if (d2 > far * far) {
                 continue;
             }
             float near = r->unk60->unk10C;
-            if (d2 > near * near && !r->fn_800CC6E0()) {
+            if (!(d2 <= near * near) && !r->fn_800CC6E0()) {
                 continue;
             }
             Struct_8006C170 desc;
@@ -175,7 +181,8 @@ void Class_800CC4F4::fn_801916B8()
 
 void Class_800CC4F4::fn_v00(const Struct_8006C170* d)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 66 of 218 instructions differ
+    // (ours has 11 fewer), starting before the call to __builtin_new.
     Class_800CD280* r = new Class_800CD280;
     r->unk60 = d->unk8;
     r->unk64.fn_801960B8_inline3(d->unk0);
@@ -201,7 +208,10 @@ Class_800CD280::Class_800CD280()
 
 Class_80066F58_Spawner* fn_800CD3C0()  // makes the spawner
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; the original calls __14Class_800CC4F4 where ours
+    // inlines it; ours calls __14Class_8017D3F8, __14Class_80191558P14Class_80192DE8i where the
+    // original inlines it; the original's stack frame is 0x8 bytes smaller; 44 of 46 instructions
+    // differ (ours has 31 more), starting before the call to __builtin_new.
     return new Class_800CC4F4;
 }
 
@@ -229,3 +239,5 @@ int lbl_803BEDB8 = 0;
 int lbl_803BEDBC = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

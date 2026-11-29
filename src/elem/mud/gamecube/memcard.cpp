@@ -313,9 +313,10 @@ static OSSemaphore lbl_8036CEC0;
 static OSAlarm lbl_8036CED0;
 static OSCond lbl_803C0274;
 int lbl_803BF1B0 = 0;  // initialized
-Class_8014E084* s_operation = 0;
-int lbl_803BF1B8 = 0;  // the last result
-float lbl_803BF1BC = 0.0f;  // progress
+// Shared with the card thread: volatile (the stores keep their source order on both sides)
+Class_8014E084* volatile s_operation = 0;
+volatile int lbl_803BF1B8 = 0;  // the last result
+volatile float lbl_803BF1BC = 0.0f;  // progress
 
 static void fn_8014EE58(OSAlarm* a, void* context);
 static void fn_8014EE80(long chan, long result);
@@ -402,7 +403,8 @@ static int fn_8014F09C(const char* s, const char* p)
 
 int Class_8014CA14::fn_v03()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 26 of 186 instructions differ
+    // (ours has 1 fewer), starting before the call to CARDGetStatus.
     for (int i = 0; i < 127; i++) {
         CARDStat st;
         switch (CARDGetStatus(slot, i, &st)) {
@@ -465,7 +467,10 @@ void fn_8014CCFC(const char* prefix, int n, char* out)
 
 int Class_8014CE30::fn_v03()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; the original calls fn_8014CCFC where ours inlines it;
+    // ours calls OSGetTime, fn_8018AC40, fn_8018AE10 where the original inlines it; the original's
+    // stack frame is 0x68 bytes smaller; an if/else is laid out the other way round; 99 of 124
+    // instructions differ (ours has 56 more), starting before the call to fn_8014CCFC.
     for (int i = 0; i < 10; i++) {
         Struct_8014CA14_Name n;
         fn_8014CCFC(unk8.unk0, i, n.unk0);
@@ -488,7 +493,6 @@ int Class_8014CE30::fn_v03()
 
 int Class_8014CF40::fn_v03()
 {
-    // NON-MATCHING: first draft
     CARDFileInfo f;
     long r = CARDOpen(slot, unk8.unk0, &f);
     switch (r) {
@@ -538,7 +542,8 @@ static inline int fn_8014D0E8_inline(const Struct_8014D0E8_Tex* t, unsigned long
 // The size of a save's file, and where its data go
 static int fn_8014D0E8(const Struct_8014F978* d, unsigned long* off1, unsigned long* off2)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 43 of 84 instructions differ (ours
+    // has 12 more), starting before the call to fn_8013C274.
     unsigned long n = 0x50;
     const Struct_8014F944& pic = d->unk50;
     if (fn_8014D0E8_inline(pic.unk0, 0x600020)) {
@@ -646,7 +651,8 @@ static inline const void* fn_8014D208_rel1(const int* p)
 // Writes a save's banner and icons, and fills in their part of its status
 static void fn_8014D208(const Struct_8014F944* pic, Struct_8014F164* w, CARDStat* st)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 122 of 297 instructions differ
+    // (ours has 1 fewer), starting before the call to fn_8018AC40.
     st->iconAddr = w->fn_8014F1BC();
     const Struct_8014D0E8_Tex* b = pic->unk0;
     if (b) {
@@ -701,7 +707,8 @@ static void fn_8014D208(const Struct_8014F944* pic, Struct_8014F164* w, CARDStat
 
 int Class_8014D6AC::fn_v03()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 46 of 427 instructions differ (ours
+    // has 1 more), starting before the call to fn_8018B9A4.
     unsigned long off1;
     unsigned long off2;
     unsigned long size = fn_8014D0E8(&unk28, &off1, &off2);
@@ -748,8 +755,8 @@ int Class_8014D6AC::fn_v03()
     Struct_8014F164 w(&f, lbl_80376F00, sizeof(lbl_80376F00));
     Struct_8014D6AC_Header h;
     h.unk0 = unk28.unk44;
-    h.unk8 = unk28.unk4C;
     h.unk4 = off1;
+    h.unk8 = unk28.unk4C;
     h.unkC = off2;
     h.unk10[0] = unk28.unk0;
     h.unk10[1] = unk28.unk20;
@@ -865,7 +872,8 @@ void Struct_8014F3F8::fn_8014DD54(void* p, unsigned long n)
 
 int Class_8014DE78::fn_v03()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `lwz r0, 0x100(r1)` where ours has `lwz r3, 0x100(r1)`; the
+    // original has an extra `mr r3, r0` near the call to fn_8018B90C.
     CARDFileInfo f;
     switch (CARDOpen(slot, unk8.unk0, &f)) {
     case -4:
@@ -919,7 +927,6 @@ void* fn_8014F528(void* param);
 
 void Class_8014E084::fn_8014E084()
 {
-    // NON-MATCHING: first draft
 #line 1154
     ELEM_ASSERT((slot==mc::SLOT_A)||(slot==mc::SLOT_B));
     if (!lbl_803BF1B0) {
@@ -959,7 +966,6 @@ void fn_8014E1A8(mc::Slot slot, int n, const Struct_8014F978* saves, int* out)
 
 void fn_8014E2F4(mc::Slot slot, const char* pattern, std::vector<Struct_8014CA14_Name>* out)
 {
-    // NON-MATCHING: first draft
 #line 1224
     ELEM_ASSERT(s_operation == __null);
     ELEM_ASSERT(slot == mc::SLOT_A || slot == mc::SLOT_B);
@@ -999,7 +1005,6 @@ void fn_8014E5D4(mc::Slot slot, const char* filename, Struct_8014CF40* out)
 
 void fn_8014E744(mc::Slot slot, const char* filename, const Struct_8014F978* save)
 {
-    // NON-MATCHING: first draft
 #line 1270
     ELEM_ASSERT(s_operation == __null);
     ELEM_ASSERT(slot == mc::SLOT_A || slot == mc::SLOT_B);
@@ -1131,8 +1136,6 @@ int Class_8014F4AC::fn_v03()
 // The worker thread
 void* fn_8014F528(void* param)
 {
-    // NON-MATCHING: the original stores the cleared operation before the result (the scheduler's
-    // choice; no statement order tried gives it)
     OSLockMutex(&lbl_8036CEA8);
     for (;;) {
         while (!s_operation) {
@@ -1141,8 +1144,8 @@ void* fn_8014F528(void* param)
         OSUnlockMutex(&lbl_8036CEA8);
         int r = s_operation->fn_v01();
         OSLockMutex(&lbl_8036CEA8);
-        lbl_803BF1B8 = r;
         s_operation = 0;
+        lbl_803BF1B8 = r;
         lbl_803BF1BC = 1.0f;
     }
 }
@@ -1226,3 +1229,5 @@ unsigned long fn_8014F9F4(unsigned long n, unsigned long align)
 {
     return (n + align - 1) & -align;
 }
+
+#include "elem/unk_static88.h"

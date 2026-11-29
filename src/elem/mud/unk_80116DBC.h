@@ -32,7 +32,7 @@ class Class_8011BA24 : public Class_800FD498, public Class_800FD1E0, public Clas
 public:
     void fn_8011B494() {}
     Class_8011BA24();
-    virtual ~Class_8011BA24() {}  // NON-MATCHING: first draft (its vtable stores, and the joint's and lod's, come out in another order)
+    virtual ~Class_8011BA24() {}
     Mat* fn_8011B4E0() { return &unk80; }
     const Mat& fn_8011B4E8() { return fn_800FD588(); }
     virtual Class_8011BA24* fn_801109DC() { return this; }
@@ -295,7 +295,7 @@ public:
     ~Class_80190C40();
     void fn_80190C88(float a, float b);
     void fn_80190CB4(float a, float b);
-    void fn_80190CE0(float a, float b, const Vec& p);
+    void fn_80190CE0(const Vec& pos, float inner, float outer);
     void fn_80190D34();
 
     char unk0[0x28];

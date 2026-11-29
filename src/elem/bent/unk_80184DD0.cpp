@@ -17,7 +17,13 @@ static inline Class_801844C4_Node* fn_80184DD0_inline(Class_801844C4* s)
     return n;
 }
 
-// NON-MATCHING: first draft (the node's constructor out of line)
+// Placement new without a throw() specification, so without the null test
+inline void* operator new(size_t, Class_801844C4_Node* p)
+{
+    return p;
+}
+
+// Constructs a node in place and puts it in its scheduler's list
 Class_801844C4_Node* fn_80184DD0(Class_801844C4_Node* n, Class_801844C4* owner)
 {
     new (n) Class_801844C4_Node(owner);
@@ -58,22 +64,17 @@ extern "C" int fn_80184F74(Class_801844C4_Node* node, int msg)
     return node->fn_801844C4_inline2(msg);
 }
 
-// NON-MATCHING: first draft (the scheduler's constructor)
-void fn_80185008(Class_801844C4* s)
+// The scheduler's constructor
+Class_801844C4::Class_801844C4()
 {
-    new (s) Class_801844C4;
-    s->unk8 = 0;
+    unk8 = 0;
 }
 
 // The scheduler's destructor
-void fn_80185020(Class_801844C4* s, unsigned int flags)
+Class_801844C4::~Class_801844C4()
 {
-    s->unk8 = 0;
-    s->fn_801847B0();
-    s->~Class_801844C4();
-    if (flags & 1) {
-        ::operator delete(s);
-    }
+    unk8 = 0;
+    fn_801847B0();
 }
 
 // Puts a chain in front of the current node's
@@ -90,23 +91,23 @@ Class_801844C4_Node* fn_801850C4(Class_801844C4* s, Class_80184D48* chain)
     return n;
 }
 
-// NON-MATCHING: first draft (moves the tasks before task to a node of their own)
-Class_801844C4_Node* fn_80185164(Class_801844C4* s, Class_80184D48* task)
+// Moves the tasks before task to a node of their own
+Class_801844C4_Node* Class_801844C4::fn_80185164(Class_80184D48* task)
 {
     if (task == 0) {
         return 0;
     }
     Class_80184D48* first = task->unk4->unkC;
+    Class_80184D48* prev = first;
     if (task == first) {
         return 0;
     }
-    Class_80184D48* prev = first;
     while (prev->unk0 != task) {
         prev = prev->unk0;
     }
-    s->unk8->unkC = task;
+    unk8->unkC = task;
     prev->unk0 = 0;
-    Class_801844C4_Node* n = fn_80184DD0_inline(s);
+    Class_801844C4_Node* n = fn_80184DD0_inline(this);
     n->fn_801844C4_inline(first);
     return n;
 }
@@ -147,7 +148,10 @@ static const int lbl_8024362C[6][3] = {
 };
 
 // Parity of each order
-static const signed char lbl_803C2CE4[6] = {1, 1, 1, -1, -1, -1};
+// (extern: emitted where it is defined, so the file's .sdata2 objects come before
+// elem/unk_static88.h's block as in the original)
+extern const signed char lbl_803C2CE4[6] = {1, 1, 1, -1, -1, -1};
+extern const int lbl_803C2CEC = 0;  // unreferenced
 
 // Wraps an angle into [lo, hi)
 static inline float fn_80185370_inline(float a, float lo, float hi)
@@ -161,26 +165,22 @@ static inline float fn_80185370_inline(float a, float lo, float hi)
 
 static inline float fn_80185370_inline2(float x, float lo, float hi)  // clamp
 {
-    if (x > lo) {
-        return (x < hi ? x : hi);
-    }
-    return lo;
+    return x > lo ? (x < hi ? x : hi) : lo;
 }
 
 // The other Euler angles giving the same rotation
 Vec fn_80185370(const Vec& e, int order)
 {
-    // NON-MATCHING: register allocation (the inputs are read through r4 + index here)
+    // NON-MATCHING: register allocation (the original keeps z and y in f30/f31 and the bounds in f28/f29)
     const int* o = lbl_8024362C[order];
-    const float* a = &e.unk0;
     float r[3];
-    float x = a[o[0]] + 3.1415927f;
-    float z = a[o[2]] + 3.1415927f;
-    float y = 3.1415927f - a[o[1]];
+    float x = e[o[0]] + 3.1415927f;
+    float z = e[o[2]] + 3.1415927f;
+    float y = 3.1415927f - e[o[1]];
     r[o[0]] = fn_80185370_inline(x, -3.1415927f, 3.1415927f);
     r[o[1]] = fn_80185370_inline(y, -3.1415927f, 3.1415927f);
     r[o[2]] = fn_80185370_inline(z, -3.1415927f, 3.1415927f);
-    return Vec(r[0], r[1], r[2]);
+    return Vec(*(const Vec*)r);
 }
 
 // whether two angles are within tol
@@ -231,22 +231,23 @@ int fn_801854B4(const Vec& a, const Vec& b, int order, float tol)
     return fn_801854B4_inline(a2, b2, tol) && fn_801854B4_inline(a0, b0, tol) && fn_801854B4_inline(a1, b1, tol);
 }
 
-// NON-MATCHING: first draft (the set of Euler angles for e closest to ref, each within pi of it)
+// The set of Euler angles for e closest to ref, each within pi of it. NON-MATCHING: a float test
+// the original has in the bso form (cror + bso; unsolved, see CLAUDE.md); 78 of 126 instructions
+// differ (ours has 4 fewer), starting before the call to fn_80185370.
 Vec fn_801858FC(const Vec& ref, const Vec& e, int order)
 {
     Vec alt = fn_80185370(e, order);
-    const float* pr = &ref.unk0;
     int i;
     float d0 = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = fn_80194800_inline5(fn_80185370_inline((&e.unk0)[i] - pr[i], -3.1415927f, 3.1415927f));
+        float d = fn_80194800_inline5(fn_80185370_inline(e[i] - ref[i], -3.1415927f, 3.1415927f));
         if (d0 < d) {
             d0 = d;
         }
     }
     float d1 = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = fn_80194800_inline5(fn_80185370_inline((&alt.unk0)[i] - pr[i], -3.1415927f, 3.1415927f));
+        float d = fn_80194800_inline5(fn_80185370_inline(alt[i] - ref[i], -3.1415927f, 3.1415927f));
         if (d1 < d) {
             d1 = d;
         }
@@ -256,93 +257,95 @@ Vec fn_801858FC(const Vec& ref, const Vec& e, int order)
     }
     Vec r = alt;
     for (i = 0; i < 3; i++) {
-        (&r.unk0)[i] = fn_80185370_inline((&r.unk0)[i], pr[i] - 3.1415927f, pr[i] + 3.1415927f);
+        r[i] = fn_80185370_inline(r[i], ref[i] - 3.1415927f, ref[i] + 3.1415927f);
     }
     return r;
 }
 
-// NON-MATCHING: first draft (rotation part of a matrix from Euler angles)
+// A matrix element by row and column
+static inline float& fn_80185AF4_inline(Mat& m, int r, int c)
+{
+    return m.unk0[r][c];
+}
+
+// The rotation part of a matrix from Euler angles
 void fn_80185AF4(const Vec& e, int order, Mat& m)
 {
     int i = lbl_8024362C[order][0];
     int j = lbl_8024362C[order][1];
     int k = lbl_8024362C[order][2];
-    const float* a = &e.unk0;
     float s = lbl_803C2CE4[order];
-    float ci = cosf(a[i]);
-    float si = s * sinf(a[i]);
-    float cj = cosf(a[j]);
-    float sj = s * sinf(a[j]);
-    float ck = cosf(a[k]);
-    float sk = s * sinf(a[k]);
-    m.unk0[i][i] = cj * ck;
-    m.unk0[i][j] = sk * cj;
-    (*(m.unk0 + i))[k] = -sj;
-    (*(m.unk0 + j))[i] = -ci * sk + si * sj * ck;
-    m.unk0[j][j] = (si * sj * sk) + (ci * ck);
-    (*(m.unk0 + j))[k] = si * cj;
-    (*(m.unk0 + k))[i] = si * sk + ci * sj * ck;
-    m.unk0[k][j] = ck * (-si) + ci * sj * sk;
-    m.unk0[k][k] = ci * cj;
+    float ci = cosf(e[i]);
+    float si = s * sinf(e[i]);
+    float cj = cosf(e[j]);
+    float sj = s * sinf(e[j]);
+    float ck = cosf(e[k]);
+    float sk = s * sinf(e[k]);
+    fn_80185AF4_inline(m, i, i) = cj * ck;
+    fn_80185AF4_inline(m, i, j) = cj * sk;
+    fn_80185AF4_inline(m, i, k) = -sj;
+    fn_80185AF4_inline(m, j, i) = -ci * sk + si * sj * ck;
+    fn_80185AF4_inline(m, j, j) = ci * ck + si * sj * sk;
+    fn_80185AF4_inline(m, j, k) = si * cj;
+    fn_80185AF4_inline(m, k, i) = si * sk + ci * sj * ck;
+    fn_80185AF4_inline(m, k, j) = -si * ck + ci * sj * sk;
+    fn_80185AF4_inline(m, k, k) = ci * cj;
 }
 
-// NON-MATCHING: first draft (the same, and the transpose into m[1])
+// The same, and the transpose into m[1]
 void fn_80185C74(const Vec& e, int order, Mat* m)
 {
     int i = lbl_8024362C[order][0];
     int j = lbl_8024362C[order][1];
     int k = lbl_8024362C[order][2];
-    const float* a = &e.unk0;
     float s = lbl_803C2CE4[order];
-    float ci = cosf(a[i]);
-    float si = s * sinf(a[i]);
-    float cj = cosf(a[j]);
-    float sj = s * sinf(a[j]);
-    float ck = cosf(a[k]);
-    float sk = s * sinf(a[k]);
-    m[0].unk0[i][i] = cj * ck;
-    (*(m[0].unk0 + i))[j] = cj * sk;
-    m[0].unk0[i][k] = -sj;
+    float ci = cosf(e[i]);
+    float si = s * sinf(e[i]);
+    float cj = cosf(e[j]);
+    float sj = s * sinf(e[j]);
+    float ck = cosf(e[k]);
+    float sk = s * sinf(e[k]);
+    fn_80185AF4_inline(m[0], i, i) = cj * ck;
+    fn_80185AF4_inline(m[0], i, j) = cj * sk;
+    fn_80185AF4_inline(m[0], i, k) = -sj;
     float ji = -ci * sk + si * sj * ck;
-    m[0].unk0[j][i] = ji;
+    fn_80185AF4_inline(m[0], j, i) = ji;
     float jj = ci * ck + si * sj * sk;
-    m[0].unk0[j][j] = jj;
-    m[0].unk0[j][k] = si * cj;
+    fn_80185AF4_inline(m[0], j, j) = jj;
+    fn_80185AF4_inline(m[0], j, k) = si * cj;
     float ki = si * sk + ci * sj * ck;
-    m[0].unk0[k][i] = ki;
+    fn_80185AF4_inline(m[0], k, i) = ki;
     float kj = -si * ck + ci * sj * sk;
-    m[0].unk0[k][j] = kj;
-    (*(m[0].unk0 + k))[k] = ci * cj;
-    m[1].unk0[i][i] = cj * ck;
-    m[1].unk0[j][i] = cj * sk;
-    m[1].unk0[k][i] = -sj;
-    m[1].unk0[i][j] = ji;
-    m[1].unk0[j][j] = jj;
-    m[1].unk0[k][j] = si * cj;
-    m[1].unk0[i][k] = ki;
-    m[1].unk0[j][k] = kj;
-    m[1].unk0[k][k] = ci * cj;
+    fn_80185AF4_inline(m[0], k, j) = kj;
+    fn_80185AF4_inline(m[0], k, k) = ci * cj;
+    fn_80185AF4_inline(m[1], i, i) = cj * ck;
+    fn_80185AF4_inline(m[1], j, i) = cj * sk;
+    fn_80185AF4_inline(m[1], k, i) = -sj;
+    fn_80185AF4_inline(m[1], i, j) = ji;
+    fn_80185AF4_inline(m[1], j, j) = jj;
+    fn_80185AF4_inline(m[1], k, j) = si * cj;
+    fn_80185AF4_inline(m[1], i, k) = ki;
+    fn_80185AF4_inline(m[1], j, k) = kj;
+    fn_80185AF4_inline(m[1], k, k) = ci * cj;
 }
 
-// NON-MATCHING: first draft (rotation matrix from Euler angles)
+// Rotation matrix from Euler angles
 void fn_80185E28(const Vec& e, int order, Mat& m)
 {
     fn_80185AF4(e, order, m);
-    m.unk0[3][2] = 0.0f;
-    m.unk0[3][3] = 1.0f;
+    m.unk0[0][3] = 0.0f;
     m.unk0[1][3] = 0.0f;
     m.unk0[2][3] = 0.0f;
     m.unk0[3][0] = 0.0f;
     m.unk0[3][1] = 0.0f;
-    m.unk0[0][3] = 0.0f;
+    m.unk0[3][2] = 0.0f;
+    m.unk0[3][3] = 1.0f;
 }
 
-// NON-MATCHING: first draft (rotation matrix and its inverse from Euler angles)
+// Rotation matrix and its inverse from Euler angles
 void fn_80185E80(const Vec& e, int order, Mat* m)
 {
     fn_80185C74(e, order, m);
-    m[1].unk0[3][2] = 0.0f;
-    m[1].unk0[3][3] = 1.0f;
     m[0].unk0[0][3] = 0.0f;
     m[0].unk0[1][3] = 0.0f;
     m[0].unk0[2][3] = 0.0f;
@@ -350,11 +353,13 @@ void fn_80185E80(const Vec& e, int order, Mat* m)
     m[0].unk0[3][1] = 0.0f;
     m[0].unk0[3][2] = 0.0f;
     m[0].unk0[3][3] = 1.0f;
+    m[1].unk0[0][3] = 0.0f;
     m[1].unk0[1][3] = 0.0f;
     m[1].unk0[2][3] = 0.0f;
     m[1].unk0[3][0] = 0.0f;
     m[1].unk0[3][1] = 0.0f;
-    m[1].unk0[0][3] = 0.0f;
+    m[1].unk0[3][2] = 0.0f;
+    m[1].unk0[3][3] = 1.0f;
 }
 
 // Quaternion from Euler angles
@@ -409,7 +414,8 @@ Vec& fn_801861F0(Vec& e, const Mat& m, int order)
     return e;
 }
 
-// NON-MATCHING: first draft (Euler angles from a quaternion)
+// Euler angles from a quaternion. NON-MATCHING: the original's stack frame is 0x10 bytes smaller;
+// 85 of 132 instructions differ (ours has 2 more), starting before the call to asinf.
 Vec& fn_80186538(Vec& e, const Vec4& q, int order)
 {
     int i = lbl_8024362C[order][0];
@@ -432,30 +438,32 @@ Vec& fn_80186538(Vec& e, const Vec4& q, int order)
         r[k] = atan2f(s * (g + g), 1.0f - (d + d));
         r[i] = atan2f(s * (f + f), 1.0f - (c + c));
     } else {
-        float a = qi * qj - w * qk;
+        float a = qj * qi - w * qk;
         float b = qk * qk + qi * qi;
         s = -s;
         r[k] = atan2f(s * (a + a), 1.0f - (b + b));
-        r[j] = asinf(fn_80185370_inline2(s * t2, -1.0f, 1.0f));
+        r[j] = asinf(fn_80185370_inline2(t2 * s, -1.0f, 1.0f));
         r[i] = 0.0f;
     }
     return e;
 }
 
-// NON-MATCHING: first draft (the smallest of the differences, as in the original)
+// The smallest of the differences is within tol
 int fn_80186740(const Vec& a, const Vec& b, float tol)
 {
-    float d = fn_80194800_inline5(a.unk0 - b.unk0);
-    if (fn_80194800_inline5(a.unk4 - b.unk4) < d) {
-        d = fn_80194800_inline5(a.unk4 - b.unk4);
-    }
-    if (d > fn_80194800_inline5(a.unk8 - b.unk8)) {
-        d = fn_80194800_inline5(a.unk8 - b.unk8);
-    }
-    return tol >= d;
+    float x = fn_80194800_inline5(a.unk0 - b.unk0);
+    float y = fn_80194800_inline5(a.unk4 - b.unk4);
+    float z = fn_80194800_inline5(a.unk8 - b.unk8);
+    // NON-MATCHING: the original's minimums are in the bso form (it keeps x and branches over
+    // the copy; see CLAUDE.md's float clamps)
+    float d = x <= y ? x : y;
+    d = d <= z ? d : z;
+    return d <= tol;
 }
 
-// NON-MATCHING: first draft (computes the largest angle difference and drops it)
+// Computes the largest angle difference and drops it. NON-MATCHING: a float test the original has
+// in the bso form (cror + bso; unsolved, see CLAUDE.md); 8 of 48 instructions differ (ours has 3
+// fewer), starting before the call to fmodf.
 void fn_801867A4(const Vec& a, const Vec& b)
 {
     float m = 0.0f;
@@ -467,8 +475,9 @@ void fn_801867A4(const Vec& a, const Vec& b)
     }
 }
 
-// NON-MATCHING: first draft. Applies operator op (see fn_80186F0C) to n inputs; sel is the
-// selected input in and the chosen one out, out the result (and the running sum for selectsum)
+// Applies operator op (see fn_80186F0C) to n inputs; sel is the selected input in and the chosen
+// one out, out the result (and the running sum for selectsum). fn_80186864 below has the
+// NON-MATCHING note.
 // a mod b, never negative
 static inline int fn_80186864_inline(int a, unsigned int b)
 {
@@ -599,7 +608,7 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     case 8:  // xor
         r = 0.0f;
         for (int k = 0; k < n; k++) {
-            if (v[k] != 0.0) {
+            if (v[k] != 0.0f) {
                 r = 1.0f - r;
             }
         }
@@ -664,10 +673,10 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
                 ok = a != b;
                 break;
             case 18:
-                ok = b < a;
+                ok = a > b;
                 break;
             case 19:
-                ok = b <= a;
+                ok = a >= b;
                 break;
             case 20:
                 ok = a < b;
@@ -696,7 +705,7 @@ struct Struct_80186F0C {
     int unk4;          // operator
 };
 
-// NON-MATCHING: first draft (operator by name, by binary search; 0 if unknown)
+// Operator by name, by binary search; 0 if unknown
 int fn_80186F0C(const char* name)
 {
     Struct_80186F0C ops[29] = {
@@ -706,10 +715,10 @@ int fn_80186F0C(const char* name)
         {"nor", 13}, {"not", 9}, {"notequal", 17}, {"or", 6}, {"plus", 1}, {"range", 22},
         {"select", 10}, {"selectsum", 11}, {"times", 3}, {"xnor", 14}, {"xor", 8},
     };
-    int lo = 0;
     int hi = 29;
+    int lo = 0;
     do {
-        int mid = (lo + hi) / 2;
+        int mid = (hi + lo) / 2;
         int c = strcmp(name, ops[mid].unk0);
         if (c == 0) {
             return ops[mid].unk4;
@@ -719,6 +728,8 @@ int fn_80186F0C(const char* name)
         } else {
             hi = mid;
         }
-    } while (hi > lo);
+    } while (lo < hi);
     return 0;
 }
+
+#include "elem/unk_static88.h"

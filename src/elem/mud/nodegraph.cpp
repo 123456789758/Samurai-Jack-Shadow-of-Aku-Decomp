@@ -108,9 +108,12 @@ static inline const char* fn_8010E6A4_rel(const void* p)
     return (*(const int*)p) + ((const char*)p);
 }
 
+// A self-relative pointer that can be null (1). Going through the plain accessor keeps both arms
+// of the test: the arm is two insns (the inline's result, then the copy), which jump.c's
+// conditional-set rewrite doesn't take.
 static inline const char* fn_8010E6A4_rel1(const void* p)
 {
-    return *(const int*)p == 1 ? 0 : (const char*)p + *(const int*)p;
+    return *(const int*)p == 1 ? 0 : fn_8010E6A4_rel(p);
 }
 
 // Reads from a cursor
@@ -153,46 +156,48 @@ void fn_8010E6A4(const char* name, Func_8010E6A4 create)
 
 Class_80110DEC* createNode(const Struct_80110DEC_Type* def, Class_8011127C* graph)
 {
-    // NON-MATCHING: first draft
 #line 182
     ELEM_SCOPE();
     std::map<Struct_8010E6A4_Key, Struct_8010E6A4>::iterator it =
         lbl_8035AA5C.find(Struct_8010E6A4_Key(fn_8010E6A4_rel(&def->unk0)));
-    Class_80110DEC* n;
-    if (it == lbl_8035AA5C.end() || !(n = (*it).second.unk4(def, graph->unk44))) {
+    if (it == lbl_8035AA5C.end()) {
         return 0;
     }
+    Struct_8010E6A4& e = (*it).second;
+    Class_80110DEC* n = e.unk4(def, graph->unk44);
+    if (!n) {
+        return 0;
+    }
+    n->unk10 = e.unk0;
     n->unk14 = (Struct_80110DEC_Type*)def;
     n->unk0 = graph;
-    n->unk10 = (*it).second.unk0;
     return n;
 }
 
 void Class_80110DEC::fn_8010E930(std::vector<char>& out)
 {
-    // NON-MATCHING: first draft
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     unsigned named = sa ? *(const unsigned short*)(sa + 8) : 0;
     int n = unk14->unk14;
+    int first = n - named;
     for (int i = 0; i < n; i++) {
-        if (i >= (int)(n - named) || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
-            const char* p = (const char*)&unk8[i];
-            out.insert(out.end(), p, p + sizeof(float));
+        if (i >= first || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
+            out.insert(out.end(), (char*)&unk8[i], (char*)(&unk8[i] + 1));
         }
     }
 }
 
 int Class_80110DEC::fn_8010EB24(Struct_8010EB24& in)
 {
-    // NON-MATCHING: first draft
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     unsigned named = sa ? *(const unsigned short*)(8 + sa) : 0;
     int n = unk14->unk14;
+    int first = n - named;
     for (int i = 0; i < n; i++) {
-        if (i >= (int)(n - named) || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
+        if (i >= first || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
             float v = 0.0f;
             fn_8010E6A4_read(in, &v, sizeof(v));
-            unk8[i] = v;
+            fn_80110D9C(i, v);
         }
     }
     return 1;
@@ -200,7 +205,7 @@ int Class_80110DEC::fn_8010EB24(Struct_8010EB24& in)
 
 const char* Class_80110DEC::fn_8010EC44(const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to strcmp.
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     if (sa) {
         const int* pairs = (const int*)fn_8010E6A4_rel1(sa + 4);
@@ -208,7 +213,7 @@ const char* Class_80110DEC::fn_8010EC44(const char* name)
         int hi = *(const unsigned short*)(sa + 10);
         while (lo < hi) {
             int mid = (lo + hi) >> 1;
-            unsigned int c = strcmp(name, fn_8010E6A4_rel(pairs + mid * 2));
+            int c = strcmp(name, fn_8010E6A4_rel(pairs + mid * 2));
             if (c == 0) {
                 return fn_8010E6A4_rel(pairs + mid * 2 + 1);
             }
@@ -231,7 +236,8 @@ Class_8011127C::~Class_8011127C()
 int Class_8011127C::init(const Struct_8011127C_Def* def, Struct_8010EB24* state, const Class_80107BB0_Vec4& cells,
                          int a, Class_80111804* alloc)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 165 of 359 instructions differ
+    // (ours has 7 fewer), starting before the call to __14Class_80181E2CPCciT1.
 #line 338
     ELEM_SCOPE();
     if (lbl_803BF040 > lbl_803BF03C) {
@@ -345,7 +351,7 @@ void Class_8011127C::fn_8010F35C()
 
 void Class_8011127C::fn_8010F48C(std::vector<char>& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 11 of 208 instructions differ (ours has 1 fewer).
     int v = 2;
     out.insert(out.end(), (const char*)&v, (const char*)(&v + 1));
     int n = unk30->unkC;
@@ -355,29 +361,40 @@ void Class_8011127C::fn_8010F48C(std::vector<char>& out)
     }
 }
 
+// The saved nodes' indices: a count and their self-relative offset
+struct Struct_8010F7CC_Ids {
+    const int* fn_8010F7CC_inline() const { return (const int*)((const char*)&unk4 + unk4); }
+    const int& operator[](int i) const { return fn_8010F7CC_inline()[i]; }
+
+    int unk0;
+    int unk4;
+};
+
 int Class_8011127C::fn_8010F7CC(Struct_8010EB24& in)
 {
-    // NON-MATCHING: first draft
     int v = 0;
     fn_8010E6A4_read(in, &v, sizeof(v));
-    if (2 == v) {
-        int n = 0;
-        fn_8010E6A4_read(in, &n, sizeof(n));
-        if (n == unk30->unkC) {
-            for (int i = 0; i < n; i++) {
-                if (!unk1C[((const int*)fn_8010E6A4_rel(&unk30->unk10))[i]]->fn_8010EB24(in)) {
-                    return 0;
-                }
-            }
-            return 1;
+    if (2 != v) {
+        return 0;
+    }
+    int n = 0;
+    fn_8010E6A4_read(in, &n, sizeof(n));
+    int count = n;
+    if (count != ((const Struct_8010F7CC_Ids*)&unk30->unkC)->unk0) {
+        return 0;
+    }
+    for (int i = 0; i < count; i++) {
+        if (!unk1C[(*(const Struct_8010F7CC_Ids*)&unk30->unkC)[i]]->fn_8010EB24(in)) {
+            return 0;
         }
     }
-    return 0;
+    return 1;
 }
 
 void Class_8011127C::updateNodegraph()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 92 of 161 instructions differ
+    // (ours has 1 fewer), starting before the call to __14Class_80181E2CPCciT1.
 #line 513
     ELEM_SCOPE();
     if (!(unk24 & 8) || unk34) {
@@ -405,7 +422,8 @@ void Class_8011127C::updateNodegraph()
             node->unkC = 0;
             node->fn_v06(flags);
             const Struct_80110DEC_Type* t = node->unk14;
-            for (int k = 0; k < t->unk16; k++) {
+            int count = t->unk16;
+            for (int k = 0; k < count; k++) {
                 const Struct_8010F93C_Link* l = (const Struct_8010F93C_Link*)fn_8010E6A4_rel1(&t->unk10) + k;
                 Class_80110DEC* dst = unk1C[l->unk12];
                 if (l->unkC != 0xFF) {
@@ -460,7 +478,6 @@ const char* Class_80110DEC::fn_80110E50()
 
 void Class_80110DEC::fn_80110E60()
 {
-    // NON-MATCHING: first draft
     fn_80110EA8((const float*)fn_8010E6A4_rel1(&unk14->unk8), unk14->unk14);
 }
 
@@ -489,11 +506,16 @@ int Class_80110DEC::fn_80110F7C(Struct_80110F74* ctx)
     return 1;
 }
 
+// Whether a float is finite (its exponent isn't all ones)
+static inline int fn_80110F84_inline(float f)
+{
+    return (*(int*)&f & 0x7F800000) - 0x7F800000 < 0;
+}
+
 int Class_80110DEC::fn_80110F84(int attr, float v)
 {
-    // NON-MATCHING: first draft
     int ok = 0;
-    if (attr >= 0 && attr < numAttributes() && (*(unsigned long*)&v & 0x7F800000) < 0x7F800000) {
+    if (attr >= 0 && attr < numAttributes() && fn_80110F84_inline(v)) {
         ok = 1;
     }
     if (!ok && attr >= 0) {
@@ -517,7 +539,6 @@ void Class_80110DEC::fn_80111008(int attr, float v)
 
 int Class_80110DEC::fn_801110B4(unsigned char attr)
 {
-    // NON-MATCHING: first draft
     const Struct_80110DEC_Type* t = unk14;
     int n = t->unk16;
     for (int k = 0; k < n; k++) {
@@ -535,7 +556,6 @@ int Class_80110DEC::numAttributes() const
 
 int Class_80110DEC::fn_80111124(const char* name)
 {
-    // NON-MATCHING: first draft
     const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
     if (sa) {
         const int* names = (const int*)fn_8010E6A4_rel1(sa);
@@ -550,20 +570,20 @@ int Class_80110DEC::fn_80111124(const char* name)
 
 const char* Class_80110DEC::fn_801111F0(int attr)
 {
-    // NON-MATCHING: first draft
-    const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
+    const Struct_80110DEC_Type* t = unk14;
+    int n = t->unk14;
+    const char* sa = fn_8010E6A4_rel1(&t->unkC);
     int k;
-    if (!sa || (k = attr + *(const unsigned short*)(sa + 8) - unk14->unk14) < 0) {
-        return ((const Class_80170984*)unk10)->fn_80171D04(attr)->unk4;
+    if (!(!sa || (k = attr + *(const unsigned short*)(sa + 8) - n) < 0)) {
+        return fn_8010E6A4_rel((const int*)fn_8010E6A4_rel1(sa) + k);
     }
-    return fn_8010E6A4_rel((const int*)fn_8010E6A4_rel1(sa) + k);
+    return ((const Class_80170984*)unk10)->fn_80171D04(attr)->unk4;
 }
 
 Class_8011127C::Class_8011127C(Class_80192DE8* mgr, int priority)
     : Class_80191558(mgr, priority), unk1C(0), unk20(0), unk24(0), unk28(0), unk2C(0), unk30(0), unk34(0),
       unk3C(0), unk40(0), unk44(0)
 {
-    // NON-MATCHING: first draft
     lbl_803BF040++;
 }
 
@@ -605,8 +625,8 @@ const char* Class_8011127C::fn_80111410()
 
 Class_80110DEC* Class_8011127C::fn_8011144C(const char* name)
 {
-    // NON-MATCHING: first draft
-    for (Class_80110DEC** p = unk1C; p != unk20; p++) {
+    Class_80110DEC** e = unk20;
+    for (Class_80110DEC** p = unk1C; p != e; p++) {
         if (!strcmp((*p)->fn_80110E50(), name)) {
             return *p;
         }
@@ -616,9 +636,13 @@ Class_80110DEC* Class_8011127C::fn_8011144C(const char* name)
 
 int Class_8011127C::fn_801114BC(const char* name)
 {
-    // NON-MATCHING: first draft
-    Class_80110DEC* n = fn_8011144C(name);
-    return n ? n->fn_801109C4() : 0;
+    // One variable holds the node, then its value: the original returns the null node itself
+    // (the lookup's 0) when there is none
+    int r = (int)fn_8011144C(name);
+    if (r) {
+        r = ((Class_80110DEC*)r)->fn_801109C4();
+    }
+    return r;
 }
 
 Class_80110DEC* Class_8011127C::fn_80111554(const char* name)
@@ -664,6 +688,7 @@ Class_8011BA24* Class_8011127C::fn_801116B4(const char* name)
 
 const Struct_8011175C* Class_8011127C::getDebugGraph()
 {
-    // NON-MATCHING: first draft
     return (const Struct_8011175C*)fn_8010E6A4_rel1(&unk30->unk1C);
 }
+
+#include "elem/unk_static88.h"

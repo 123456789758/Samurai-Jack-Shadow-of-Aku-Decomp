@@ -27,7 +27,7 @@ struct Struct_80110DEC_Type {
     unsigned short unk16;  // number of outputs
     int unk18;  // inputs (a list)
     int unk1C;  // the attribute that names a linked node, or -1
-    char unk20[0x32];
+    unsigned char unk20[0x32];
     char unk52;
 };
 
@@ -60,6 +60,10 @@ public:
 #include "elem/unk_801960B8_list.h"
 #include "elem/bent/unk_80190F58.h"
 #include "elem/mud/unk_80107BB0.h"
+
+// The graph's map (a map with no constructor of its own: its synthesized one is out of line)
+class Class_801119A4 : public std::map<int, int> {
+};
 
 // The graph: a timer task, with the list of its nodes' Lua handles as a second base
 class Class_8011127C : public Class_80191558, public Class_801960B8_List {
@@ -109,7 +113,7 @@ public:
     unsigned long* unk3C;    // a bit per node: dirty
     float* unk40;            // the attribute values
     Class_80111804* unk44;   // the allocator
-    std::map<int, int> unk48;
+    Class_801119A4 unk48;
 };
 
 // A node's fn_801109DC returns it as a transform node (elem/mud/unk_80116DBC.h), or null

@@ -4,9 +4,17 @@
 // CLAUDE.md).
 #include <new>
 #include <stdarg.h>
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/mud/unk_80116DBC.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
+#include "elem/mud/unk_80119DF0.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
@@ -58,7 +66,7 @@ public:
     Class_800FE1A0 unk30;
     void* unk3C;                // the effect graph resource
     void* unk40;                // the sound
-    Class_801960B8_Child unk44;
+    Class_801960B8_Ref<Class_800FDA70> unk44;  // the parent (in its list)
     int unk4C;
     int unk50;                  // running
     int unk54;                  // saved: running
@@ -66,44 +74,28 @@ public:
 
 int Class_80158928::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
-    char* t = (char*)unk14;
-    unk2C = t + 0x28 + *(int*)(t + 0x28);
+    const int* p = (const int*)((char*)unk14 + 0x28);
+    unk2C = (const char*)p + *p;
     if (!unk2C) {
         return 0;
     }
     unk3C = fn_8000E418(unk2C, 0);
-    char buf[0x104];
-    buf[0] = 0;
-    fn_8004E8B8(buf, "%s_sfx", unk2C);
-    unk40 = fn_8006CAE0(buf, 0);
-    Class_801960B8* list = *(Class_801960B8**)ctx;
-    if (unk44.unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)unk44.unk0;
-        while (*link != &unk44) {
-            link = &(*link)->unk4;
-        }
-        *link = unk44.unk4;
-    }
-    if (list) {
-        unk44.unk0 = list;
-        unk44.unk4 = list->unk0;
-        list->unk0 = &unk44;
-    } else {
-        unk44.unk4 = 0;
-        unk44.unk0 = 0;
-    }
+    Struct_80119DF0_Name buf;
+    fn_8004E8B8(buf.unk0, "%s_sfx", unk2C);
+    unk40 = fn_8006CAE0(buf.unk0, 0);
+    unk44.fn_801960B8_inline3(*(Class_801960B8**)ctx);
     return 1;
 }
 
 void Class_80158928::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 15 of 236 instructions differ, starting before the call to
+    // Class_800FE1A0::fn_800FDB24.
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/effectnode.cpp", 65, "updateNode");
-    if (!unk50) {
+    if (!unk54) {
         return;
     }
     if (flags & 0x11) {
@@ -111,9 +103,9 @@ void Class_80158928::fn_v06(unsigned long flags)
         if (unk8[4] != 0.0f) {
             on = fn_800FD568() != 0.0f;
         }
-        int was = unk50;
+        int changed = unk50 != on;
         unk50 = on;
-        if (was == on) {
+        if (!changed) {
             return;
         }
         if (on) {
@@ -170,7 +162,6 @@ void Class_80158928::fn_v06(unsigned long flags)
 
 void Class_80158928::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
     Class_80107BB0_Vec4 v = fn_80107BB0(this);
     out = v;
 }
@@ -195,7 +186,6 @@ public:
 
 void Class_80158E94::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     float* a = unk8;
     if (a[2] != 0.0f || (a[0] != 0.0f && a[1] != 0.0f)) {
         unk0->fn_801115E0(1);
@@ -212,8 +202,9 @@ void Class_80158E94::fn_v06(unsigned long flags)
             Class_800FDA70* p = (Class_800FDA70*)g->unk68.unk0;
             if (p) {
                 float v[10];
+                const float* s = unk8 + 14;
                 for (int i = 0; i < 10; i++) {
-                    v[i] = unk8[14 + i];
+                    v[i] = s[i];
                 }
                 p->fn_800FDAF4(v);
             }
@@ -234,23 +225,12 @@ int Class_80158E94::fn_801109FC()
     return (int)this;
 }
 
-Class_80158928::Class_80158928() : unk2C(0), unk3C(0), unk40(0), unk4C(0), unk50(0), unk54(1)
+Class_80158928::Class_80158928() : unk2C(0), unk4C(0), unk50(0), unk54(1)
 {
-    // NON-MATCHING: first draft
-    unk44.unk4 = 0;
-    unk44.unk0 = 0;
 }
 
 Class_80158928::~Class_80158928()
 {
-    // NON-MATCHING: first draft
-    if (unk44.unk0) {
-        Class_801960B8_Child** link = (Class_801960B8_Child**)unk44.unk0;
-        while (*link != &unk44) {
-            link = &(*link)->unk4;
-        }
-        *link = unk44.unk4;
-    }
 }
 
 // Formats into a 0x104-byte path
@@ -264,17 +244,16 @@ static void fn_80158A4C(char* buf, const char* fmt, ...)
 
 int Class_80158928::fn_80110F7C(Struct_80110F74* ctx)
 {
-    int ok = Class_800FD498::fn_80110F7C(ctx);
-    if (ok) {
-        unk4C = fn_801110B4(8);
+    if (!Class_800FD498::fn_80110F7C(ctx)) {
+        return 0;
     }
-    return ok != 0;
+    unk4C = fn_801110B4(8);
+    return 1;
 }
 
 // A bone of the effect graph (1..), or of the parent (0x10000..)
 int Class_80158928::fn_800FDAD4(const char* name)
 {
-    // NON-MATCHING: first draft
     Class_80110DEC* n = (Class_80110DEC*)Class_80110DEC::unk0->fn_801116B4(name);
     if (n) {
         return (unsigned short)n->unk4 + 1;
@@ -307,9 +286,10 @@ void Class_80158928::fn_800FDADC(int bone, Struct_800FDADC* out)
 
 void Class_80158928::fn_800FDAEC(Mat& m)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original fills the vector at 0x8(r1) frame-relative and passes its address
+    // straight in r4; ours fills it through the copy constructor's this (r8)
     m = fn_800FD588();
-    Vec v(unk8[1], unk8[2], unk8[3]);
+    Vec v(*(const Vec*)(unk8 + 1));
     fn_80195D10(m, v, *(Vec4*)m.unk0[3]);
 }
 
@@ -328,20 +308,26 @@ void Class_80158928::fn_800FDAF4(const float* v)
     fn_80110D58(0x80000000);
 }
 
-int Class_80158928::fn_8010EB24(Struct_8010EB24& in)
+// Reads up to size bytes and returns how many it read (the node graph's copy,
+// elem/mud/nodegraph.cpp)
+static inline unsigned long fn_80158928_read(Struct_8010EB24& in, void* dst, unsigned long size)
 {
-    // NON-MATCHING: first draft
-    int ok = Class_800FD498::fn_8010EB24(in);
-    unsigned long n = in.unk4 - in.unk0;
-    if (n > 4) {
-        n = 4;
+    unsigned long n = size;
+    if (n > (unsigned long)(in.unk4 - in.unk0)) {
+        n = in.unk4 - in.unk0;
     }
-    char* d = (char*)&unk54;
+    char* d = (char*)dst;
     const char* e = in.unk0 + n;
     while (in.unk0 < e) {
         *d++ = *in.unk0++;
     }
-    return n == 4 && ok;
+    return n;
+}
+
+int Class_80158928::fn_8010EB24(Struct_8010EB24& in)
+{
+    int ok = Class_800FD498::fn_8010EB24(in);
+    return fn_80158928_read(in, &unk54, 4) == 4 && ok;
 }
 
 Class_80158E94::Class_80158E94()
@@ -365,3 +351,5 @@ void* fn_80158F54(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'wave', a);
 }
+
+#include "elem/unk_static88.h"

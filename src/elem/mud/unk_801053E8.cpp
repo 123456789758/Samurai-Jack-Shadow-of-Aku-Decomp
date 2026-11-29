@@ -41,3 +41,5 @@ float Class_801053E8::fn_80105530()
     }
     return 0.0f;
 }
+
+#include "elem/unk_static88.h"

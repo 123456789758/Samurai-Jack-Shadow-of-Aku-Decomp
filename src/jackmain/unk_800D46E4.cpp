@@ -1,10 +1,14 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_800D46E4.cpp"
 // The sim's overlays (jackmain/unk_800D46E4.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the original has a small function at 800D6238 that frees a
-// string's buffer and returns 1, not reproduced)
+// NON-MATCHING: 1 of 30 functions still differ (each has a note). Also, the original has a small
+// function at 800D6238 that frees a string's buffer and returns 1, not reproduced.
 #include <new>
 #include <map>
 #include <string>
+#include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
@@ -35,7 +39,9 @@ Class_800D46E4::Class_800D46E4() : Class_80191558(fn_80084FC4(), 3)
 
 void Class_800D46E4::fn_800D4790(const char* name, Func_800D4790 done)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; an if/else is laid out the
+    // other way round; 48 of 196 instructions differ (ours has 1 more), starting before the call to
+    // __builtin_new.
     Class_800D63C0* o = new Class_800D63C0;
     if (unk30) {
         return;
@@ -84,7 +90,6 @@ void Class_800D46E4::fn_800D4CC8()
 
 void Class_800D46E4::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     Map_800D46E4::iterator it;
     for (it = unk1C.begin(); it != unk1C.end(); ++it) {
         Class_800D63C0* o = (*it).second;
@@ -92,8 +97,9 @@ void Class_800D46E4::fn_801916B8()
             if (!o->unk28) {
                 o->fn_800D7FE8();
             } else {
+                int a = o->unk2C;
                 if (unk2C) {
-                    unk2C(o->unk2C);
+                    unk2C(a);
                 }
                 delete o;
                 (*it).second = 0;
@@ -160,3 +166,5 @@ int lbl_803BEE24 = 0;
 int lbl_803BEE28 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

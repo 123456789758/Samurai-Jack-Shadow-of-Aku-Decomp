@@ -7,10 +7,17 @@
 #include <math.h>
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 #include "jackmain/JackArmor.h"
@@ -44,7 +51,8 @@ float lbl_80262350[16] = {0.0f};
 
 void Class_80088784::fn_80088784(int armorType)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 52 of 147 instructions differ (ours has 1 more), starting before the call to
+    // fn_801967E8.
     if (!unk1C.operator->()) {
         return;
     }
@@ -69,32 +77,29 @@ void Class_80088784::fn_80088784(int armorType)
         unk8 = 3;
         const char* name = unk0->unk0;
         Class_800683D4* p = unk1C.operator->();
-        Struct_800FB90C id = fn_8014A850(p);
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(p));
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
     }
 }
 
 void Class_80088784::fn_800889CC(int level)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 16 of 178 instructions differ (ours
+    // has 4 more), starting before the call to fn_8014A850.
     unk8 = level;
     if (!unk0) {
         return;
     }
     const char* name = 0;
     switch (level) {
-    case 1:
-        name = unk0->unk8;
+    case 3:
+        name = unk0->unk0;
         break;
     case 2:
         name = unk0->unk4;
         break;
-    case 3:
-        name = unk0->unk0;
+    case 1:
+        name = unk0->unk8;
         break;
     }
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
@@ -130,15 +135,15 @@ void Class_80088784::fn_800889CC(int level)
 
 int Class_80088784::fn_80088C84(int damage)
 {
-    // NON-MATCHING: first draft (deferred here, not in the original)
     if (!unk0) {
         return damage;
     }
     damage = (int)floorf((float)damage * (1.0f - unk0->unk14) + 0.5f);
-    if (unk24.unk20 == 0 || unk24.unk20 == 3) {
+    Class_800DFF98& t = unk24;
+    if (t.unk20 == 0 || t.unk20 == 3) {
         unkC++;
-        unk24.fn_800E01F8();
-        unk24.fn_800E0068(1.0f);
+        t.fn_800E01F8();
+        t.fn_800E0068(1.0f);
     }
     if (unkC >= unk0->unk10) {
         if (unk1C.operator->()) {
@@ -178,7 +183,8 @@ static inline void fn_80088D94_inline2(Struct_800F5360* b)
 
 void Class_80088784::fn_80088D94()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 136 of 390 instructions differ (ours has 10 fewer), starting before the call to
+    // Class_800F0F28::fn_800F4AFC.
     if (!unk1C.operator->()) {
         return;
     }
@@ -200,7 +206,6 @@ void Class_80088784::fn_80088D94()
 
 void Class_80088784::fn_800893AC()
 {
-    // NON-MATCHING: first draft
     if (!unk1C.operator->()) {
         return;
     }
@@ -222,9 +227,9 @@ void Class_80088784::fn_800893AC()
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("hair")) != 0) {
-        b->unk0.fn_80194CF0_inline3(0, lbl_8038AE7C.fn_80194CF0_inline2(0));
-        b->unk0.fn_80194CF0_inline3(1, lbl_8038AE7C.fn_80194CF0_inline2(1));
-        b->unk0.fn_80194CF0_inline3(2, lbl_8038AE7C.fn_80194CF0_inline2(2));
+        *(Vec4*)b->unk0[0] = lbl_8038AE7C.fn_80194CF0_inline2(0);
+        *(Vec4*)b->unk0[1] = lbl_8038AE7C.fn_80194CF0_inline2(1);
+        *(Vec4*)b->unk0[2] = lbl_8038AE7C.fn_80194CF0_inline2(2);
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("pony1")) != 0) {
@@ -282,3 +287,5 @@ int lbl_803BE81C = 0;
 int lbl_803BE820 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

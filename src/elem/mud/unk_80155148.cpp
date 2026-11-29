@@ -38,7 +38,7 @@ public:
     void fn_800F13A0(int anim, int flags);
     void fn_800F1F80(float t, const Mat& m);
     void fn_800F2A58();
-    void fn_800F2F94(float a, float b, Class_80133938* r, int pass, int c);
+    void fn_800F2F94(Class_80133938* r, int pass, int c, float a, float b);
     void fn_800F5384();
 
     char unk0[0x1B4];
@@ -80,20 +80,23 @@ Class_80155148::Class_80155148() : unk128(lbl_8038AE7C), unk168(0)
     Class_80133938::unk78_r = 5;
 }
 
+static inline void fn_80155254_inline(Class_80039DD0& b, Vec d)  // grows it by d on each side
+{
+    b.unk0 -= d;
+    b.unkC += d;
+}
+
 void Class_80155148::fn_80155254()
 {
-    // NON-MATCHING: the original's `-=` reads v's y and z at frame offsets (`0xc(r1)`), this one
-    // through the address register its `+=` uses
+    // NON-MATCHING: the original's `+=` reads d's y and z through the address register of its
+    // constructor, its `-=` at frame offsets; here both read the frame
     unk16C.fn_80039DD0();
     unk16C.fn_8017EA60(*(const Vec*)((char*)this + 0x7C));
-    Vec v(2.0f, 2.0f, 2.0f);
-    unk16C.unk0 -= v;
-    unk16C.unkC += v;
+    fn_80155254_inline(unk16C, Vec(2.0f, 2.0f, 2.0f));
 }
 
 int Class_80155148::fn_80155330(const char* name)
 {
-    // NON-MATCHING: first draft
     fn_801560A4();
     std::string s(name);
     s = s.substr(0, s.rfind("/body"));
@@ -109,7 +112,6 @@ int Class_80155148::fn_80155330(const char* name)
 
 void Class_80155148::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     unk168->fn_800F5384();
     unk168->fn_800F1F80(0.0f, lbl_8038AE7C);
     unk168->fn_800F2A58();
@@ -134,16 +136,20 @@ int Class_80155148::fn_80133928()
 
 Class_80155148::~Class_80155148()
 {
-    // NON-MATCHING: first draft
     fn_801560A4();
+}
+
+// Its position (as in platform.cpp): a `Vec` built at the frame base by an inline returning it is
+// filled frame-relative, where a local constructed in place goes through `this`
+static inline Vec fn_8014A37C_inline(const Mat& m)
+{
+    return Vec(m.unk0[3][0], m.unk0[3][1], m.unk0[3][2]);
 }
 
 void Class_80155148::fn_80155F4C(const Mat& m, const Class_80107BB0_Vec4& cells)
 {
-    // NON-MATCHING: first draft
     unk128 = m;
-    const Mat& w = unk128;
-    Vec pos(w.unk0[3][0], w.unk0[3][1], w.unk0[3][2]);
+    Vec pos = fn_8014A37C_inline(unk128);
     Struct_800FB90C c;
     if (cells.unk0 == cells.unk8) {
         c = lbl_803C0364;
@@ -169,7 +175,6 @@ int Class_80155148::fn_80156040(const char* name, int flags)
 
 void Class_80155148::fn_801560A4()
 {
-    // NON-MATCHING: first draft
     fn_801560EC();
     delete unk168;
     unk168 = 0;
@@ -195,11 +200,11 @@ void Class_80155148::fn_801338EC(int what, const void* arg)
     float t = 0.0f;
     if (what & 1) {
         fn_8016A9DC(m, 0);
-        unk168->fn_800F2F94(s, t, this, 0, 0);
+        unk168->fn_800F2F94(this, 0, 0, s, t);
     }
     if (what & 4) {
         fn_8016A9DC(m, 0);
-        unk168->fn_800F2F94(s, t, this, 1, 0);
+        unk168->fn_800F2F94(this, 1, 0, s, t);
     }
 }
 
@@ -217,3 +222,5 @@ void* fn_80156340(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'banm', a);
 }
+
+#include "elem/unk_static88.h"

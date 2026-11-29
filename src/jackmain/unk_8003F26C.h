@@ -14,7 +14,9 @@ class Class_800ECCE8;
 Quat fn_8003F3B0(float rate, const Quat& from, const Vec& dir, int* done);  // turns towards
 Quat fn_8003F4E4(float rate, const Quat& from, const Vec& dir, int* done);  // and pitches
 
-class Class_80044144 : public Class_80004D5C {
+// The behaviour tasks' scheduler (at 0x84) is a second base, not a member: the destructor calls
+// its destructor with in-charge 0, as GCC does for a base (2 for a member).
+class Class_80044144 : public Class_80004D5C, public Class_801844C4 {
 public:
     Class_80044144();
     virtual ~Class_80044144();
@@ -53,7 +55,7 @@ public:
     void fn_80047DC0(int lo, int hi);     // waits a random time
     void fn_80047E8C(float t);
     void fn_80048110(int anim, int gun);  // shoots at the player
-    void fn_80048488(float near, float speed, int frames, int anim, int dir);  // runs at the player
+    void fn_80048488(int frames, int anim, float near, int dir, float speed);  // runs at the player
     void fn_80048550(int anim, int a);  // fights in melee
     void fn_800485F0();
     void fn_800481B0(float t, int anim);
@@ -76,7 +78,7 @@ public:
     void fn_80049D84();
     void fn_80049FC4(float speed, float a, const Vec& to, int b);  // walks to
     void fn_8004A098(float speed, float a, const Vec& to, int b);  // flies to
-    void fn_8004A1E4(float t, int anim, int mode);
+    void fn_8004A1E4(int anim, int mode, float t);
     void fn_80046CA0();  // sidesteps
     void fn_800488B8(float rate, float hi, float lo);
     void fn_80049CE8();
@@ -114,7 +116,6 @@ public:
         return fn_8003F4E4(unk28->unk134->unk120 * s, from, dir, done);
     }
 
-    Class_801844C4 unk84;  // its behaviour tasks
     std::vector<int> unk90;  // the messages it ignores (just -1: all of them)
     int unkA0;  // the last message it took
     int unkA4;  // paused
@@ -162,15 +163,15 @@ public:
 #define JACK_BEHAVIOUR(name, fn) static Class_8004ABA4_Reg ELEM_RESTYPE_CAT(lbl_behaviour_, __LINE__)(name, fn)
 
 // jackmain/aicombat.cpp
-void fn_8003AAAC(float t, Class_80044144* ai, int anim, int a);
+void fn_8003AAAC(Class_80044144* ai, int anim, int a, float t);
 void fn_8003AD98(float t, Class_80044144* ai, const char* name, int n, int a);
 
 // jackmain/unk_8003F26C.cpp
 void fn_8003F26C(Class_80044144* ai, const int* msg);  // the default message handler
 Quat fn_800475E0(float heading, float rate, const Quat& from, int* done);   // turns to a heading
-int fn_800476E4(float r, Class_800683D4* c, const Vec& from, const Vec& to, Struct_80149624_Hit* hit,
+int fn_800476E4(Class_800683D4* c, float r, const Vec& from, const Vec& to, Struct_80149624_Hit* hit,
                 unsigned long mask);  // sweeps the character
-int fn_80047740(float r, const Vec& from, const Vec& to, Struct_80149624_Hit* hit);
+int fn_80047740(const Vec& from, float r, const Vec& to, Struct_80149624_Hit* hit);
 int fn_80042154(Class_80044144* ai);  // whether its fist went through the player this frame
 void fn_8004A290(Class_80044144* ai, Class_800683D4* from);  // is knocked back
 void fn_8004A328(Class_80044144* ai, const char* arg);  // "ouch"

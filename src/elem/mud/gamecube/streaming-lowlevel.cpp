@@ -34,8 +34,10 @@ struct AXPBADDR {
 };
 
 struct AXPBSRC {
-    unsigned long ratio;
-    unsigned short rest[5];
+    unsigned short ratioHi;
+    unsigned short ratioLo;
+    unsigned short currentAddressFrac;
+    unsigned short last_samples[4];
 };
 
 struct AXPBADPCM {
@@ -54,9 +56,9 @@ struct AXPBADPCMLOOP {
 };
 
 struct AXVPB {
-    char unk0[0x24];
+    char unk0[0x1C];
     unsigned long sync;
-    char unk28[0x11E];
+    char unk20[0x126];
     unsigned short unk146;  // state
     char unk148[0x60];
     unsigned short unk1A8;  // format
@@ -91,10 +93,10 @@ struct Struct_8014BEAC {
 
 Struct_8014BEAC* fn_8014BEAC(unsigned long size);
 void fn_8014C0B0(Struct_8014BEAC* b);
-void fn_8014C4F0(unsigned long aram, void* p, unsigned long n, void (*callback)(), int a);
-unsigned long fn_8013C260(unsigned long x, unsigned long a);
-unsigned long fn_8013C274(unsigned long x, unsigned long a);
-void fn_80191DC4(void* a, unsigned long size, void* b, unsigned long n, int channels, int unit);
+void fn_8014C4F0(unsigned long aram, const void* src, unsigned long size, void (*cb)(void* arg), void* arg);
+extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a);
+extern "C" int fn_8013C274(int x, int align);  // rounds up
+void fn_80191DC4(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize);
 void fn_80191DFC();
 void fn_80191E0C();
 
@@ -143,7 +145,7 @@ int Class_80153230::fn_8015326C()
 }
 
 struct Struct_80378F94 {
-    AXVPB* unk0;
+    AXVPB* volatile unk0;  // cleared by the voice's drop callback
     Struct_8014BEAC* unk4;
 };
 
@@ -164,22 +166,20 @@ int fn_80152FB0();
 
 int fn_80152644(int format, int channels, unsigned long rate, const AXPBADPCM* adpcm)
 {
-    // NON-MATCHING: first draft
 #line 109
     ELEM_ASSERT(s_nChannels <= MAX_CHANNELS);
+    lbl_803C02B4 = format;
     s_nChannels = channels;
     lbl_803BF1F4 = rate;
-    lbl_803C02B4 = format;
-    lbl_80378F38[0] = adpcm[0];
-    lbl_80378F38[1] = adpcm[1];
+    memcpy(lbl_80378F38, adpcm, sizeof(lbl_80378F38));
     switch (format) {
     case 0:
         lbl_803BF200 = 1;
         lbl_803BF1FC = rate;
         break;
     case 1:
-        lbl_803BF1FC = rate << 1;
         lbl_803BF200 = 2;
+        lbl_803BF1FC = rate << 1;
         break;
     case 2:
         lbl_803BF200 = 8;
@@ -194,11 +194,11 @@ int fn_80152644(int format, int channels, unsigned long rate, const AXPBADPCM* a
     }
     lbl_803BF1F8 = fn_8013C274(size, 0x20);
     for (int i = 0; i < channels; i++) {
-        (*(lbl_80378F94 + i)).unk4 = fn_8014BEAC(lbl_803BF1F8);
+        lbl_80378F94[i].unk4 = fn_8014BEAC(lbl_803BF1F8);
         if (!lbl_80378F94[i].unk4) {
-            for (int j = i - 1; j >= 0; j--) {
-                fn_8014C0B0(lbl_80378F94[j].unk4);
-                lbl_80378F94[j].unk4 = 0;
+            while (i-- > 0) {
+                fn_8014C0B0(lbl_80378F94[i].unk4);
+                lbl_80378F94[i].unk4 = 0;
             }
             return 0;
         }
@@ -207,16 +207,30 @@ int fn_80152644(int format, int channels, unsigned long rate, const AXPBADPCM* a
     return 1;
 }
 
+// A value clamped to a range
+static inline float fn_80152884_inline2(float v, float lo, float hi)
+{
+    float c;
+    if (v > lo) {
+        if (v < hi) {
+            c = v;
+        } else {
+            c = hi;
+        }
+    } else {
+        c = lo;
+    }
+    return c;
+}
+
 static inline unsigned short fn_80152884_inline(float db)
 {
-    float v = powf(10.0f, db * 0.05f) * 32767.0f;
-    float c = v > 0.0f ? (v < 32767.0f ? v : 32767.0f) : 0.0f;
+    float c = fn_80152884_inline2(powf(10.0f, db * 0.05f) * 32767.0f, 0.0f, 32767.0f);
     return (unsigned short)(int)floor(c + 0.5);
 }
 
 void fn_80152884(float left, float right)
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     lbl_803C02A4.fn_8015325C(fn_80152884_inline(left));
     lbl_803C02AC.fn_8015325C(fn_80152884_inline(right));
@@ -224,7 +238,6 @@ void fn_80152884(float left, float right)
 
 void fn_801529A0()
 {
-    // NON-MATCHING: first draft
     if (s_nChannels == 1) {
         if (lbl_80378F94[0].unk0) {
             AXPBMIX mix;
@@ -253,7 +266,6 @@ void fn_801529A0()
 // 0 not set up, 1 stopped, 2 playing, 3 a voice is missing
 int fn_80152BAC()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     if (!lbl_80378F94[0].unk4) {
         return 0;
@@ -263,84 +275,95 @@ int fn_80152BAC()
             return 3;
         }
     }
-    if (lbl_80378F94[0].unk0->unk146 == 0) {
-        return 1;
+    if (lbl_80378F94[0].unk0->unk146 != 0) {
+        return 2;
     }
-    return 2;
+    return 1;
 }
 
 // The play and write positions
 int fn_80152C58(unsigned long* play, unsigned long* write)
 {
-    // NON-MATCHING: first draft
-    int level = OSDisableInterrupts();
-    AXVPB* v = lbl_80378F94[0].unk0;
-    if (!v) {
-        *play = 0;
-        *write = 0;
-        OSRestoreInterrupts(level);
-        return 0;
+    // The (volatile) voice pointer is read once more, unused, between the address reads and the
+    // format test (perhaps a compiled-out debug print's argument).
+    Struct_80151A6C_Lock lock;
+    if (lbl_80378F94[0].unk0) {
+        unsigned long loop = *(const unsigned long*)&lbl_80378F94[0].unk0->loopAddressHi;
+        unsigned long n = *(const unsigned long*)&lbl_80378F94[0].unk0->currentAddressHi - loop;
+        lbl_80378F94[0].unk0;  // read again, unused
+        switch (lbl_80378F94[0].unk0->unk1A8) {
+        case 0x19:  // PCM8
+            break;
+        case 10:
+            n <<= 1;
+            break;
+        case 0:
+            n >>= 1;
+            break;
+        }
+        *play = n * s_nChannels;
+        if (lbl_80378F94[0].unk0->unk146 != 0) {
+            *write = fn_8013C260((n + (lbl_803BF1FC + 29) / 30) % lbl_803BF1F8, 0x20) * s_nChannels;
+        } else {
+            *write = n * s_nChannels;
+        }
+        return 1;
     }
-    unsigned short format = v->unk1A8;
-    long n = *(unsigned long*)&v->currentAddressHi - *(unsigned long*)&v->loopAddressHi;
-    if (format != 10) {
-        if (format == 0) {
-        n >>= 1;
-    }
-    } else {
-        n *= 2;
-    }
-    *play = n * s_nChannels;
-    if (v->unk146 != 0) {
-        n += (lbl_803BF1FC + 29) / 30;
-        *write = fn_8013C260(n % lbl_803BF1F8, 0x20) * s_nChannels;
-    } else {
-        *write = n * s_nChannels;
-    }
-    OSRestoreInterrupts(level);
-    return 1;
+    *play = 0;
+    *write = 0;
+    return 0;
 }
 
 static void fn_801532EC(void* p);
 
 AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
 {
-    // NON-MATCHING: first draft
     AXVPB* v = AXAcquireVoice(31, fn_801532EC, 0);
     if (!v) {
         return 0;
     }
-    AXPBADDR addr;
+    unsigned short format;
+    unsigned long loop;
+    unsigned long cur;
+    unsigned long end;
     switch (lbl_803C02B4) {
     case 0:
-        addr.format = 0x19;
+        format = 0x19;
         lbl_80378F38[channel].gain = 0x100;
-        addr.loopAddress = b->unk14;
-        addr.endAddress = addr.loopAddress + b->unk18 - 1;
+        cur = b->unk14;
+        end = cur + b->unk18 - 1;
+        loop = cur;
         break;
     case 1:
-        addr.format = 10;
+        format = 10;
         lbl_80378F38[channel].gain = 0x800;
-        addr.loopAddress = b->unk14 >> 1;
-        addr.endAddress = ((b->unk14 + b->unk18) >> 1) - 1;
+        cur = b->unk14 >> 1;
+        end = ((b->unk14 + b->unk18) >> 1) - 1;
+        loop = cur;
         break;
     case 2:
-        addr.format = 0;
-        addr.loopAddress = (b->unk14 << 1) + 2;
-        addr.endAddress = ((b->unk18 + b->unk14) << 1) - 1;
+        format = 0;
+        cur = (b->unk14 << 1) + 2;
+        end = ((b->unk14 + b->unk18) << 1) - 1;
+        loop = cur;
         break;
     default:
-        addr.format = 0;
-        addr.endAddress = 0;
-        addr.loopAddress = 0;
+        format = 0;
+        end = 0;
+        loop = 0;
+        cur = 0;
         break;
     }
+    AXPBADDR addr;
     addr.loopFlag = 1;
-    addr.currentAddress = addr.loopAddress;
+    addr.format = format;
+    addr.loopAddress = loop;
+    addr.endAddress = end;
+    addr.currentAddress = cur;
     AXSetVoiceAddr(v, &addr);
     AXPBSRC src;
     memset(&src, 0, sizeof(src));
-    src.ratio = (int)(lbl_803BF1F4 << 8) / 125;
+    *(unsigned long*)&src.ratioHi = (int)(lbl_803BF1F4 << 8) / 125;
     AXSetVoiceSrc(v, &src);
     AXSetVoiceAdpcm(v, &lbl_80378F38[channel]);
     AXSetVoiceType(v, 1);
@@ -351,14 +374,17 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
     AXPBMIX mix;
     memset(&mix, 0, sizeof(mix));
     if (s_nChannels == 1) {
-        mix.vR = 0x8000;
         mix.vL = 0x8000;
-    } else if (channel != 0) {
-        if (channel == 1) {
         mix.vR = 0x8000;
-    }
     } else {
-        mix.vL = 0x8000;
+        switch (channel) {
+        case 0:
+            mix.vL = 0x8000;
+            break;
+        case 1:
+            mix.vR = 0x8000;
+            break;
+        }
     }
     AXSetVoiceMix(v, &mix);
     return v;
@@ -366,7 +392,6 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
 
 int fn_80152FB0()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     for (int i = 0; i < s_nChannels; i++) {
         if (!lbl_80378F94[i].unk0) {
@@ -381,10 +406,8 @@ int fn_80152FB0()
 
 void fn_80153058()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
-    int i;
-    for (i = 0; i < s_nChannels; i++) {
+    for (int i = 0; i < s_nChannels; i++) {
         if (!lbl_80378F94[i].unk0) {
             return;
         }
@@ -399,13 +422,13 @@ void fn_80153058()
         AXSetVoiceMix(lbl_80378F94[0].unk0, &mix);
     } else {
         AXPBVE ve;
-        ve.currentVolume = 0;
+        ve.currentVolume = lbl_803C02A4.unk2;
         ve.currentDelta = 0;
         AXSetVoiceVe(lbl_80378F94[0].unk0, &ve);
         ve.currentVolume = lbl_803C02AC.unk2;
         AXSetVoiceVe(lbl_80378F94[1].unk0, &ve);
     }
-    for (i = 0; i < s_nChannels; i++) {
+    for (int i = 0; i < s_nChannels; i++) {
         AXSetVoiceState(lbl_80378F94[i].unk0, 1);
     }
 }
@@ -413,8 +436,8 @@ void fn_80153058()
 void fn_801532A8()
 {
     for (int i = 0; i < MAX_CHANNELS; i++) {
-        lbl_80378F94[i].unk4 = 0;
         lbl_80378F94[i].unk0 = 0;
+        lbl_80378F94[i].unk4 = 0;
     }
 }
 
@@ -426,18 +449,14 @@ unsigned long fn_801532DC()
 // A voice was dropped: forget it and stop the others
 static void fn_801532EC(void* p)
 {
-    // NON-MATCHING: first draft
     for (int i = 0; i < s_nChannels; i++) {
         if (p == lbl_80378F94[i].unk0) {
             lbl_80378F94[i].unk0 = 0;
         } else if (lbl_80378F94[i].unk0) {
             AXVPB* v = lbl_80378F94[i].unk0;
             AXSetVoiceState(v, 0);
-            unsigned short hi = v->loopAddressHi;
-            unsigned short lo = v->loopAddressLo;
+            *(unsigned long*)&v->currentAddressHi = *(const unsigned long*)&v->loopAddressHi;
             v->sync |= 0x10000;
-            v->currentAddressHi = hi;
-            v->currentAddressLo = lo;
         }
     }
 }
@@ -454,7 +473,6 @@ void fn_8015338C()
 
 void fn_80153408()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     for (int i = 0; i < s_nChannels; i++) {
         if (lbl_80378F94[i].unk0) {
@@ -466,21 +484,20 @@ void fn_80153408()
     }
 }
 
-static void fn_80153648();
+static void fn_80153648(void* arg);
 
 // Uploads part of a channel's buffer
 // C linkage: elem/bent/unk_80191CA8.cpp calls it
 extern "C" void fn_8015349C(int channel, int offset, void* q, int n)
 {
     unsigned char* p = (unsigned char*)q;
-    // NON-MATCHING: first draft
     DCStoreRange(p, n);
     fn_8014C4F0(lbl_80378F94[channel].unk4->unk14 + offset, p, n, fn_80153648, 0);
     if (offset == 0 && lbl_80378F94[channel].unk0) {
         AXPBADPCMLOOP loop;
-        loop.loop_yn2 = 0;
-        loop.loop_pred_scale = *p;
         loop.loop_yn1 = 0;
+        loop.loop_pred_scale = *p;
+        loop.loop_yn2 = 0;
         AXSetVoiceAdpcmLoop(lbl_80378F94[channel].unk0, &loop);
     }
 }
@@ -490,14 +507,14 @@ extern "C" int fn_80153668(int x, int a);
 unsigned long fn_8015353C(void* a, void* b, unsigned long n)
 {
     unsigned long m = fn_80153668(n, lbl_803BF200 * s_nChannels);
-    fn_80191DC4(a, lbl_803BF1F8, b, m, s_nChannels, lbl_803BF200);
+    fn_80191DC4((unsigned long)a, lbl_803BF1F8, (const char*)b, m, s_nChannels, lbl_803BF200);
     return m;
 }
 
 unsigned long fn_801535A0(void* a, unsigned long n)
 {
     unsigned long m = fn_80153668(n, lbl_803BF200 * s_nChannels);
-    fn_80191DC4(a, lbl_803BF1F8, 0, m, s_nChannels, lbl_803BF200);
+    fn_80191DC4((unsigned long)a, lbl_803BF1F8, 0, m, s_nChannels, lbl_803BF200);
     return m;
 }
 
@@ -516,7 +533,7 @@ unsigned long fn_80153634(unsigned long x, int a)
     return (x + a - 1) & -a;
 }
 
-static void fn_80153648()
+static void fn_80153648(void* arg)
 {
     fn_80191E0C();
 }

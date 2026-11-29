@@ -11,7 +11,12 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/effectGraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
+#include "elem/mud/cellportalgraph.h"
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/unk_8008D2AC.h"
@@ -87,14 +92,11 @@ static inline const char* fn_80111DB8_rel(const void* p)
 
 static inline const char* fn_80111DB8_rel1(const void* p)
 {
-    if (*(const int*)p == 1) {
-        return 0;
-    }
-    return (const char*)p + *(const int*)p;
+    return *(const int*)p == 1 ? 0 : fn_80111DB8_rel(p);
 }
 
-// A node's page. NON-MATCHING: first draft (the implicit destructors of the page and item classes
-// and the page base's copy differ in scheduling)
+// A node's page. NON-MATCHING: the implicit destructors of the page and item classes and the
+// page base's copy differ in scheduling.
 class Class_80111DB8 : public Class_8010AC9C {
 public:
     Class_80111DB8(Class_8011127C* g, Class_80110DEC* node);
@@ -178,15 +180,13 @@ static void fn_8011465C(Class_8010DED8* it)
 Class_8011470C::Class_8011470C(const Struct_80111DB8_Name& name, Class_80110DEC* node, Class_8011127C* g)
     : unk98(node), unk9C(g)
 {
-    // NON-MATCHING: first draft
-    *(Struct_80111DB8_Name*)unk20 = name;
+    *(Struct_80111DB8_Name*)unk20.unk0 = name;
     unk8C = fn_8011465C;
     unk90 = 0;
 }
 
 Class_801147F4::Class_801147F4(Class_8011127C* g, const char* name) : unk98(g), unkA0(name)
 {
-    // NON-MATCHING: first draft
     unk90 = 0;
     unk8C = fn_8010E3FC;
     fn_80112508();
@@ -219,7 +219,6 @@ static Map_80111AC4& fn_80111AC4()
 
 void Class_80111DB8::fn_80111B78(Struct_80111B78* type)
 {
-    // NON-MATCHING: first draft
     if (type) {
         fn_80111B78(type->unk0);
         Func_80111DB8& f = fn_80111AC4()[((const Class_80170984*)type)->fn_80171CFC()];
@@ -236,7 +235,6 @@ void fn_80111CAC(const char* type, Func_80111DB8 page)
 
 Class_80111DB8::Class_80111DB8(Class_8011127C* g, Class_80110DEC* node) : graph(g), unk180(node)
 {
-    // NON-MATCHING: first draft
 #line 120
     ELEM_ASSERT(graph->getDebugGraph() != 0);
     static int lbl_803BF050 = 0;
@@ -248,9 +246,9 @@ Class_80111DB8::Class_80111DB8(Class_8011127C* g, Class_80110DEC* node) : graph(
     unk164 = 0;
     unk160 = fn_80114578;
     Class_8010DED8* it = fn_8010A908("Node type: %s", ((const Class_80170984*)unk180->unk10)->fn_80171CFC());
-    it->unk84 = it->unk88 = 1;
-    it = fn_8010A908("Node index: %d", (unsigned short)unk180->unk4);
     it->unk88 = it->unk84 = 1;
+    Class_8010DED8* it2 = fn_8010A908("Node index: %d", (unsigned short)unk180->unk4);
+    it2->unk88 = it2->unk84 = 1;
     fn_80111B78((Struct_80111B78*)unk180->unk10);
     fn_80111F54();
     fn_801121DC();
@@ -259,7 +257,8 @@ Class_80111DB8::Class_80111DB8(Class_8011127C* g, Class_80110DEC* node) : graph(
 
 void Class_80111DB8::fn_80111F54()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 96 of 162 instructions differ (ours has 8 fewer), starting before the call to
+    // numAttributes.
     Class_80110DEC* n = unk180;
     int na = n->numAttributes();
     const char* sa = fn_80111DB8_rel1((const char*)n->unk14 + 0xC);  // the string attributes
@@ -308,7 +307,8 @@ void Class_80111DB8::fn_80111F54()
 
 void Class_80111DB8::fn_801121DC()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 43 of 91 instructions differ,
+    // starting before the call to __builtin_new.
     Class_8010DED8* m = new Class_8010DED8;
     m->unk88 = m->unk84 = 1;
     const char* t = (const char*)unk180->unk14;
@@ -331,7 +331,9 @@ void Class_80111DB8::fn_801121DC()
 
 void Class_80111DB8::fn_80112348()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
+    // other way round; 62 of 116 instructions differ (ours has 4 more), starting before the call to
+    // __builtin_new.
     Class_8010DED8* m = new Class_8010DED8;
     m->unk88 = m->unk84 = 1;
     const char* t = (const char*)unk180->unk14;
@@ -358,7 +360,8 @@ void Class_80111DB8::fn_80112348()
 
 void Class_801147F4::fn_80112508()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `subic. r3, r3, 0x1e` where ours has `subic. r0, r3, 0x1e`;
+    // the original has `li r3, 0x0` where ours has `li r0, 0x0` near the call to fn_80111360.
     const char* src;
     if (unk98.fn_801960B8_inline2()) {
         const Struct_8011175C* dbg = unk98.fn_801960B8_inline2()->getDebugGraph();
@@ -381,36 +384,34 @@ void Class_801147F4::fn_80112508()
 
 int Class_801147F4::fn_801125F4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 163 of 892 instructions differ (ours has 6 more), starting before the call to
+    // fn_80191BC0.
     if (!unk98.fn_801960B8_inline2()) {
         return 0;
     }
     Class_80156C58* fx = (Class_80156C58*)unk98.fn_801960B8_inline2()->fn_80110CDC();
     if (fx) {
-        char cells[0x104];
-        fn_80191BC0(cells, "<unknown>", sizeof(cells));
+        Class_8008D2AC<0x104> cells("<unknown>");
         if (lbl_803C020C && lbl_803C020C->renderer) {
             Class_80107BB0_Vec4 ids(fx->unk58);
-            if (!ids.fn_80107BB0_inline4()) {
-                fn_80191BC0(cells, "<none>", sizeof(cells));
+            if (ids.unk0 == ids.unk8) {
+                cells = "<none>";
             } else {
-                fn_80191BC0(cells, "", sizeof(cells));
-                const Struct_800FB90C* p = ids.unk0;
-                for (unsigned i = 0; i < ids.fn_80107BB0_inline4(); i++, p++) {
-                    Struct_800FB8C4* c = fn_800FB8C4(lbl_803C020C->renderer->unk60, p->unk0);
+                cells = "";
+                for (unsigned i = 0; i < ids.fn_80107BB0_inline4(); i++) {
+                    Struct_800FB8C4* c =
+                        (Struct_800FB8C4*)((Class_800FB764*)lbl_803C020C->renderer->unk60)->fn_800FB8C4(ids[i].unk0);
                     if (c) {
-                        if (c->unkD8) {
-                            fn_80191B14(cells, c->unkD8, sizeof(cells));
-                        }
-                        fn_80191B14(cells, " ", sizeof(cells));
+                        cells += c->unkD8;
+                        cells += " ";
                     } else {
-                        fn_80191B14(cells, " <0>", sizeof(cells));
+                        cells += " <0>";
                     }
                 }
             }
         }
         Class_8010DED8* it = new Class_8010DED8;
-        it->fn_8010AA38("Dynamic cells: %s", cells);
+        it->fn_8010AA38("Dynamic cells: %s", cells.unk0);
         it->unk88 = it->unk84 = 7;
         fn_8010A660(it);
     }
@@ -429,8 +430,7 @@ int Class_801147F4::fn_801125F4()
             std::vector<Class_80110DEC*> nodeStack;
             nodeStack.push_back(0);
             int i;
-            int count = dbg->unk4;
-            for (i = 0; count > i; i++) {
+            for (i = 0; (int)(dbg->unk4) > i; i++) {
                 short id = ((const unsigned short*)fn_80111DB8_rel(&dbg->unk8))[i];
                 Class_800FD498* node =
                     (Class_800FD498*)unk98.fn_801960B8_inline2()->fn_80111374(id)->fn_801109CC();
@@ -480,7 +480,8 @@ int Class_801147F4::fn_801125F4()
 
 int Class_801148FC::fn_v07(int open)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 28 of 103 instructions differ, starting before the call to
+    // Class_8010DED8::fn_8010AA38.
     if (open) {
         int n = lbl_803C020C->fxGraphs.size();
         fn_8010AA38("Select a dynamic nodegraph: %d total", n);
@@ -502,3 +503,5 @@ int Class_801148FC::fn_v07(int open)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

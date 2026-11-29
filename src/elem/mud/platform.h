@@ -195,7 +195,6 @@ inline void Class_80126214::fn_80128258(Mat& m) const
 
 inline Struct_8012883C Class_80126214::fn_801282C4() const
 {
-    // NON-MATCHING: first draft
     return unk198;
 }
 

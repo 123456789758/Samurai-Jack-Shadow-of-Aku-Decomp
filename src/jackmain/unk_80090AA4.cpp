@@ -2,16 +2,23 @@
 // The scripts' character functions: find_critter, find_player, make_critter, delete_critter,
 // warp_critter, tell_critter. Characters are passed to scripts by id. All names are placeholders
 // (see CLAUDE.md).
-// NON-MATCHING: the unit's .rodata has an unreferenced "basic_string" after the 48 zero bytes.
+// NON-MATCHING: 2 of 11 functions still differ (each has a note).
 #include <new>
 #include "elem/bent/unk_80194800.h"
 #include "elem/mud/elua.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "elem/unk_basicstring.h"
 
@@ -77,7 +84,8 @@ static int fn_800914F0(lua_State* L)
 // make_critter(species, locator): makes a character at a locator and returns its id
 static int fn_80090AA4(lua_State* L)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 53 of 181 instructions differ
+    // (ours has 4 fewer), starting before the call to lua_tostring.
     const char* species = lua_tostring(L, 1);
     const char* loc = lua_tostring(L, 2);
     if (!species) {
@@ -121,17 +129,18 @@ static int fn_80090AA4(lua_State* L)
     d.unk40 = 0;
     d.unk44 = 0;
     Class_800683D4* c = d.fn_8006C204(0);
-    if (!c) {
-        return 0;
+    if (c) {
+        lua_pushnumber(L, (float)c->unk188);
+        return 1;
     }
-    lua_pushnumber(L, (float)c->unk188);
-    return 1;
+    return 0;
 }
 
 // warp_critter(id, locator)
 static int fn_80090D78(lua_State* L)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 58 of 123 instructions differ
+    // (ours has 4 fewer), starting before the call to luaL_checktype.
     luaL_checktype(L, 1, LUA_TNUMBER);
     luaL_checktype(L, 2, LUA_TSTRING);
     int i = (int)lua_tonumber(L, 1);
@@ -207,3 +216,5 @@ int lbl_803BE930 = 0;
 int lbl_803BE934 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

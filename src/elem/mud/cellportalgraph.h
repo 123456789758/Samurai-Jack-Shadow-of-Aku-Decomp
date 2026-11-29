@@ -132,7 +132,7 @@ public:
     Struct_800FB90C fn_800F97A4();  // adds a cell
     void fn_800FB7C0(Class_80133938* object, const Struct_800FB90C* cell);
     void fn_800FB868(Class_80133938* r, const Struct_800FB90C* cell);
-    Struct_80132914_Zone* fn_800FB8C4(unsigned short id);
+    Struct_80132914_Zone* fn_800FB8C4(int id);
     Struct_800FB90C fn_800FB90C(Struct_80132914_Zone* cell);
     void fn_800FBA6C(Struct_80132914_Zone* cell, const Struct_8018227C_Planes* frustum);  // draws a cell
 

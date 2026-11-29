@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/game/unk_800EB5EC.cpp"
 // The AI cookies (game/unk_800EB5EC.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 2 of 23 functions still differ (each has a note).
 #include <new>
 #include <set>
 #include <string.h>
@@ -17,14 +17,14 @@ void fn_800EB5EC(Set_800EC88C* s)
 
 void fn_800EB670(Set_800EC88C* s, Class_800EC8B4* c)
 {
-    // NON-MATCHING: first draft
     s->erase(c);
     delete c;
 }
 
 int fn_800EB83C(Set_800EC88C* s, int flags, Class_80191A44_Vec<Class_800EC8B4*>& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 18 of 110 instructions differ (ours has 1 fewer), starting before the call to
+    // Class_80191A44::fn_80191AE0.
     out.fn_80191A44_inline5();
     for (Set_800EC88C::iterator it = s->begin(); it != s->end(); ++it) {
         if ((*it)->unk58 == flags) {
@@ -36,7 +36,8 @@ int fn_800EB83C(Set_800EC88C* s, int flags, Class_80191A44_Vec<Class_800EC8B4*>&
 
 int fn_800EB9F4(const char* names)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; 60 of 74 instructions differ (ours has 2 fewer),
+    // starting before the call to fn_80191BC0.
     if (!names || !*names) {
         return 0;
     }
@@ -95,3 +96,5 @@ int fn_800EC954(Set_800EC88C* s, const char* names, Class_80191A44_Vec<Class_800
 {
     return fn_800EB83C(s, fn_800EB9F4(names), out);
 }
+
+#include "elem/unk_static88.h"

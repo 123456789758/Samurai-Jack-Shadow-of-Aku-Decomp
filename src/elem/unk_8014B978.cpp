@@ -37,7 +37,8 @@ void fn_8014B978()
 // align: 0xF horizontal, 0xF0 vertical
 void fn_8014BA38(unsigned long align, const Struct_8014BD20& scale)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 113 of 158 instructions differ
+    // (ours has 11 fewer), starting before the call to fn_801692D0.
     int x, y, w, h;
     fn_801692D0(&x, &y, &w, &h);
     float fw = w;
@@ -47,11 +48,11 @@ void fn_8014BA38(unsigned long align, const Struct_8014BD20& scale)
     switch (align & 0xF) {
     case 0:
         goto vertical;
-    case 1:
-        f = -0.4f;
-        break;
     case 3:
         f = -0.5f;
+        break;
+    case 1:
+        f = -0.4f;
         break;
     case 2:
         f = 0.4f;
@@ -90,7 +91,6 @@ done:
 
 Struct_8014BD20 fn_8014BD20()
 {
-    // NON-MATCHING: first draft
     int x, y, w, h;
     fn_801692D0(&x, &y, &w, &h);
     return Struct_8014BD20(w, h);
@@ -101,7 +101,8 @@ static void* lbl_803BF1A4 = 0;
 
 void* fn_8014BDB0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 27 of 44 instructions differ (ours
+    // has 3 more), starting before the call to fn_800625E8.
     if (!lbl_803BF1A0) {
         lbl_803BF1A0 = 1;
         const char* names[] = {"interface/bookman old style14", "interface/courier18b", "interface/georgia14",

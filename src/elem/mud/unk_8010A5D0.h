@@ -6,6 +6,7 @@
 #include <vector>
 #include "elem/bent/unk_80194800.h"
 #include "elem/unk_801960B8_list.h"
+#include "elem/unk_8008D2AC.h"
 
 // Reference counted, deleted through the virtual destructor (its vtable is at 0x80228978)
 class Class_80107B24 {
@@ -122,7 +123,7 @@ public:
     char* fn_8010DA98();                      // name
     void fn_8010DAA0(int c);
     void fn_8010DAA8(int c);
-    void fn_8010DAB0(Func_8010DED8 f, int data);
+    Class_8010DED8* fn_8010DAB0(Func_8010DED8 f, int data);
     int fn_8010DACC() const;                  // open
     void fn_8010DAD4();                       // opens it
     int fn_8010DB1C();                        // closes it
@@ -141,7 +142,7 @@ public:
 
     Class_8010DED8* unkC;  // parent
     std::vector<Class_80107B24_Ref<Class_8010DED8> > unk10;
-    char unk20[0x64];   // name
+    Class_8008D2AC<0x64> unk20;   // name
     int unk84;          // color
     int unk88;          // its fixed color, or -1
     Func_8010DED8 unk8C;  // called when chosen
@@ -193,7 +194,7 @@ public:
     void fn_8010AEF4();            // draws it
     void fn_8010B454(float dt);    // reads the pad
     void fn_8010B9C8(int n);       // moves the selection
-    void fn_8010BD28(Class_80107B24_Ref<Class_8010DED8> item);  // scrolls to an item
+    void fn_8010BD28(Class_8010DED8* item);  // scrolls to an item
     void fn_8010E548(const char* title);
     void fn_8010E56C(Func_8010E56C f, int data);
     void fn_8010E578();

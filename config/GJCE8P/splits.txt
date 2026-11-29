@@ -16,11 +16,13 @@ jackmain/unk_800034C0.cpp:
 	.bss        start:0x802CABC0 end:0x802CABE0
 	.sdata      start:0x803BE2A0 end:0x803BE2F8
 	.sbss       start:0x803BF940 end:0x803BF980
+	.sdata2     start:0x803C0940 end:0x803C0998
 
 jackmain/unk_80004D5C.cpp:
 	.text       start:0x80004D5C end:0x80006514
 	.ctorsdtors start:0x802209A8 end:0x802209AC
 	.rodata     start:0x80220D60 end:0x80220EC8
+	.sdata2     start:0x803C0998 end:0x803C09F0
 
 jackmain/unk_80006514.cpp:
 	.text       start:0x80006514 end:0x8000E52C
@@ -29,12 +31,14 @@ jackmain/unk_80006514.cpp:
 	.data       start:0x8024B740 end:0x8024B868
 	.sdata      start:0x803BE2F8 end:0x803BE33C
 	.sbss       start:0x803BF980 end:0x803BF9B0
+	.sdata2     start:0x803C09F0 end:0x803C0A48
 
 jackmain/unk_8000E52C.cpp:
 	.text       start:0x8000E52C end:0x8001C5D0
 	.ctorsdtors start:0x802209B0 end:0x802209B4
 	.rodata     start:0x802219B8 end:0x80222B18
 	.sdata      start:0x803BE33C end:0x803BE398
+	.sdata2     start:0x803C0A48 end:0x803C0AA0
 
 jackmain/aicombat.cpp:
 	.text       start:0x8001C5D0 end:0x8003F26C
@@ -44,6 +48,7 @@ jackmain/aicombat.cpp:
 	.bss        start:0x802CABE0 end:0x802CAC84
 	.sdata      start:0x803BE398 end:0x803BE408
 	.sbss       start:0x803BF9B0 end:0x803BF9FC
+	.sdata2     start:0x803C0AA0 end:0x803C0AF8
 
 jackmain/unk_8003F26C.cpp:
 	.text       start:0x8003F26C end:0x8004A994
@@ -52,6 +57,7 @@ jackmain/unk_8003F26C.cpp:
 	.bss        start:0x802CAC84 end:0x802CACB0
 	.sdata      start:0x803BE408 end:0x803BE43C
 	.sbss       start:0x803BF9FC end:0x803BFA24
+	.sdata2     start:0x803C0AF8 end:0x803C0B50
 
 jackmain/unk_8004A994.cpp:
 	.text       start:0x8004A994 end:0x8004EAC4
@@ -60,6 +66,7 @@ jackmain/unk_8004A994.cpp:
 	.bss        start:0x802CACB0 end:0x802CACD0
 	.sdata      start:0x803BE43C end:0x803BE474
 	.sbss       start:0x803BFA24 end:0x803BFA74
+	.sdata2     start:0x803C0B50 end:0x803C0BA8
 
 jackmain/unk_8004EAC4.cpp:
 	.text       start:0x8004EAC4 end:0x80059A88
@@ -68,24 +75,28 @@ jackmain/unk_8004EAC4.cpp:
 	.bss        start:0x802CACD0 end:0x802CACE8
 	.sdata      start:0x803BE474 end:0x803BE48C
 	.sbss       start:0x803BFA74 end:0x803BFAC0
+	.sdata2     start:0x803C0BA8 end:0x803C0C00
 
 jackmain/unk_80059A88.cpp:
 	.text       start:0x80059A88 end:0x80059FAC
 	.ctorsdtors start:0x802209C4 end:0x802209C8
 	.rodata     start:0x80227270 end:0x80227390
 	.sdata      start:0x803BE48C end:0x803BE4B8
+	.sdata2     start:0x803C0C00 end:0x803C0C58
 
 jackmain/unk_80059FAC.cpp:
 	.text       start:0x80059FAC end:0x8005AC14
 	.ctorsdtors start:0x802209C8 end:0x802209CC
 	.rodata     start:0x80227390 end:0x80227540
 	.sdata      start:0x803BE4B8 end:0x803BE4E4
+	.sdata2     start:0x803C0C58 end:0x803C0CB0
 
 jackmain/unk_8005AC14.cpp:
 	.text       start:0x8005AC14 end:0x800616B8
 	.ctorsdtors start:0x802209CC end:0x802209D0
 	.rodata     start:0x80227540 end:0x80227F20
 	.sdata      start:0x803BE4E4 end:0x803BE510
+	.sdata2     start:0x803C0CB0 end:0x803C0D08
 
 jackmain/cardmenu.cpp:
 	.text       start:0x800616B8 end:0x80062640
@@ -94,6 +105,7 @@ jackmain/cardmenu.cpp:
 	.bss        start:0x802CACE8 end:0x802CACF4
 	.sdata      start:0x803BE530 end:0x803BE56C
 	.sbss       start:0x803BFAC0 end:0x803BFADC
+	.sdata2     start:0x803C0D08 end:0x803C0D60
 
 jackmain/unk_80062640.cpp:
 	.text       start:0x80062640 end:0x800654EC
@@ -103,12 +115,14 @@ jackmain/unk_80062640.cpp:
 	.bss        start:0x802CACF4 end:0x802CB30C
 	.sdata      start:0x803BE56C end:0x803BE5B4
 	.sbss       start:0x803BFADC end:0x803BFB04
+	.sdata2     start:0x803C0D60 end:0x803C0DB8
 
 jackmain/unk_800654EC.cpp:
 	.text       start:0x800654EC end:0x80065CA8
 	.ctorsdtors start:0x802209D8 end:0x802209DC
 	.rodata     start:0x80228990 end:0x80228A70
 	.sdata      start:0x803BE5B4 end:0x803BE5C8
+	.sdata2     start:0x803C0DB8 end:0x803C0E10
 
 jackmain/unk_80065CA8.cpp:
 	.text       start:0x80065CA8 end:0x8006BE88
@@ -117,12 +131,14 @@ jackmain/unk_80065CA8.cpp:
 	.bss        start:0x802CB30C end:0x802CB570
 	.sdata      start:0x803BE5C8 end:0x803BE5FC
 	.sbss       start:0x803BFB04 end:0x803BFB44
+	.sdata2     start:0x803C0E10 end:0x803C0E68
 
 jackmain/unk_8006C170.cpp:
 	.text       start:0x8006BE88 end:0x8006C36C
 	.ctorsdtors start:0x802209E0 end:0x802209E4
 	.rodata     start:0x8022A280 end:0x8022A338
 	.sdata      start:0x803BE5FC end:0x803BE628
+	.sdata2     start:0x803C0E68 end:0x803C0EC0
 
 jackmain/unk_8006C36C.cpp:
 	.text       start:0x8006C36C end:0x8006C418
@@ -133,6 +149,7 @@ jackmain/unk_8006C418.cpp:
 	.ctorsdtors start:0x802209E4 end:0x802209E8
 	.rodata     start:0x8022A3A0 end:0x8022A460
 	.sdata      start:0x803BE628 end:0x803BE658
+	.sdata2     start:0x803C0EC0 end:0x803C0F18
 
 jackmain/unk_8006CA04.cpp:
 	.text       start:0x8006CA04 end:0x8006CA10
@@ -149,17 +166,20 @@ jackmain/dynmusic.cpp:
 	.rodata     start:0x8022A4A8 end:0x8022A770
 	.sdata      start:0x803BE658 end:0x803BE668
 	.sbss       start:0x803BFB44 end:0x803BFB60
+	.sdata2     start:0x803C0F18 end:0x803C0F70
 
 jackmain/unk_8006EC50.cpp:
 	.text       start:0x8006EC50 end:0x8006F964
 	.ctorsdtors start:0x802209F0 end:0x802209F4
 	.rodata     start:0x8022A770 end:0x8022A8C8
 	.sdata      start:0x803BE668 end:0x803BE6A0
+	.sdata2     start:0x803C0F70 end:0x803C0FC8
 
 jackmain/unk_8006F964.cpp:
 	.text       start:0x8006F964 end:0x8007067C
 	.ctorsdtors start:0x802209F4 end:0x802209F8
 	.rodata     start:0x8022A8C8 end:0x8022AA40
+	.sdata2     start:0x803C0FC8 end:0x803C1020
 
 jackmain/frontend.cpp:
 	.text       start:0x8007067C end:0x8007B370
@@ -169,6 +189,7 @@ jackmain/frontend.cpp:
 	.bss        start:0x802CB570 end:0x802CF944
 	.sdata      start:0x803BE6A0 end:0x803BE710
 	.sbss       start:0x803BFB60 end:0x803BFC34
+	.sdata2     start:0x803C1020 end:0x803C1078
 
 jackmain/game.cpp:
 	.text       start:0x8007B370 end:0x80085230
@@ -177,6 +198,7 @@ jackmain/game.cpp:
 	.bss        start:0x802CF944 end:0x802D0710
 	.sdata      start:0x803BE710 end:0x803BE770
 	.sbss       start:0x803BFC34 end:0x803BFCD0
+	.sdata2     start:0x803C1078 end:0x803C10D0
 
 jackmain/unk_80085230.cpp:
 	.text       start:0x80085230 end:0x800855A8
@@ -189,17 +211,20 @@ jackmain/unk_800855A8.cpp:
 	.ctorsdtors start:0x80220A04 end:0x80220A08
 	.rodata     start:0x8022CFB8 end:0x8022D148
 	.sdata      start:0x803BE79C end:0x803BE7CC
+	.sdata2     start:0x803C10D0 end:0x803C1128
 
 jackmain/unk_80086B44.cpp:
 	.text       start:0x80086B44 end:0x80087C70
 	.ctorsdtors start:0x80220A08 end:0x80220A0C
 	.rodata     start:0x8022D148 end:0x8022D240
 	.sdata      start:0x803BE7CC end:0x803BE7F8
+	.sdata2     start:0x803C1128 end:0x803C1180
 
 jackmain/unk_80087C70.cpp:
 	.text       start:0x80087C70 end:0x80088784
 	.ctorsdtors start:0x80220A0C end:0x80220A10
 	.rodata     start:0x8022D240 end:0x8022D360
+	.sdata2     start:0x803C1180 end:0x803C11D8
 
 jackmain/JackArmor.cpp:
 	.text       start:0x80088784 end:0x80089A78
@@ -207,6 +232,7 @@ jackmain/JackArmor.cpp:
 	.rodata     start:0x8022D360 end:0x8022D778
 	.data       start:0x802622F0 end:0x80262390
 	.sdata      start:0x803BE7F8 end:0x803BE824
+	.sdata2     start:0x803C11D8 end:0x803C1230
 
 jackmain/unk_80089A78.cpp:
 	.text       start:0x80089A78 end:0x8008A768
@@ -214,6 +240,7 @@ jackmain/unk_80089A78.cpp:
 	.rodata     start:0x8022D778 end:0x8022D9C8
 	.data       start:0x80262390 end:0x802623E4
 	.sdata      start:0x803BE824 end:0x803BE850
+	.sdata2     start:0x803C1230 end:0x803C1288
 
 jackmain/unk_8008A768.cpp:
 	.text       start:0x8008A768 end:0x8008B878
@@ -221,6 +248,7 @@ jackmain/unk_8008A768.cpp:
 	.rodata     start:0x8022D9C8 end:0x8022DE00
 	.data       start:0x802623E4 end:0x8026D7A8
 	.sdata      start:0x803BE850 end:0x803BE87C
+	.sdata2     start:0x803C1288 end:0x803C12E0
 
 jackmain/unk_8008B878.cpp:
 	.text       start:0x8008B878 end:0x8008DA04
@@ -228,6 +256,7 @@ jackmain/unk_8008B878.cpp:
 	.rodata     start:0x8022DE00 end:0x8022E808
 	.sdata      start:0x803BE87C end:0x803BE8B0
 	.sbss       start:0x803BFCD0 end:0x803BFD3C
+	.sdata2     start:0x803C12E0 end:0x803C1338
 
 jackmain/unk_8008DA04.cpp:
 	.text       start:0x8008DA04 end:0x8008F984
@@ -235,18 +264,21 @@ jackmain/unk_8008DA04.cpp:
 	.rodata     start:0x8022E808 end:0x8022E9E0
 	.sdata      start:0x803BE8B0 end:0x803BE8DC
 	.sbss       start:0x803BFD3C end:0x803BFD70
+	.sdata2     start:0x803C1338 end:0x803C1390
 
 jackmain/unk_8008F984.cpp:
 	.text       start:0x8008F984 end:0x80090AA4
 	.ctorsdtors start:0x80220A24 end:0x80220A28
 	.rodata     start:0x8022E9E0 end:0x8022EAC8
 	.sdata      start:0x803BE8DC end:0x803BE90C
+	.sdata2     start:0x803C1390 end:0x803C13E8
 
 jackmain/unk_80090AA4.cpp:
 	.text       start:0x80090AA4 end:0x8009166C
 	.ctorsdtors start:0x80220A28 end:0x80220A2C
 	.rodata     start:0x8022EAC8 end:0x8022ED30
 	.sdata      start:0x803BE90C end:0x803BE938
+	.sdata2     start:0x803C13E8 end:0x803C1440
 
 jackmain/unk_8009166C.cpp:
 	.text       start:0x8009166C end:0x8009247C
@@ -254,12 +286,14 @@ jackmain/unk_8009166C.cpp:
 	.rodata     start:0x8022ED30 end:0x8022EFD8
 	.sdata      start:0x803BE938 end:0x803BE980
 	.sbss       start:0x803BFD70 end:0x803BFDA0
+	.sdata2     start:0x803C1440 end:0x803C1498
 
 jackmain/unk_8009247C.cpp:
 	.text       start:0x8009247C end:0x800938B8
 	.ctorsdtors start:0x80220A30 end:0x80220A34
 	.rodata     start:0x8022EFD8 end:0x8022F0C8
 	.sdata      start:0x803BE980 end:0x803BE98C
+	.sdata2     start:0x803C1498 end:0x803C14F0
 
 jackmain/missiontracker.cpp:
 	.text       start:0x800938B8 end:0x8009627C
@@ -269,6 +303,7 @@ jackmain/missiontracker.cpp:
 	.bss        start:0x802D0710 end:0x802D0EF0
 	.sdata      start:0x803BE98C end:0x803BE9B8
 	.sbss       start:0x803BFDA0 end:0x803BFDC8
+	.sdata2     start:0x803C14F0 end:0x803C1548
 
 jackmain/unk_8009627C.cpp:
 	.text       start:0x8009627C end:0x8009686C
@@ -276,6 +311,7 @@ jackmain/unk_8009627C.cpp:
 	.rodata     start:0x8022F930 end:0x8022F968
 	.bss        start:0x802D0EF0 end:0x802D0F00
 	.sdata      start:0x803BE9B8 end:0x803BE9C4
+	.sdata2     start:0x803C1548 end:0x803C15A0
 
 jackmain/options.cpp:
 	.text       start:0x8009686C end:0x80096F40
@@ -292,6 +328,7 @@ jackmain/pausemenu.cpp:
 	.bss        start:0x802D0F30 end:0x802D0F3C
 	.sdata      start:0x803BE9C8 end:0x803BEA14
 	.sbss       start:0x803BFDC8 end:0x803BFE00
+	.sdata2     start:0x803C15A0 end:0x803C15F8
 
 jackmain/unk_80099B2C.cpp:
 	.text       start:0x80099B2C end:0x8009AA9C
@@ -299,6 +336,7 @@ jackmain/unk_80099B2C.cpp:
 	.rodata     start:0x80230098 end:0x80230108
 	.data       start:0x8026D898 end:0x8026D9B4
 	.sdata      start:0x803BEA14 end:0x803BEA28
+	.sdata2     start:0x803C15F8 end:0x803C1650
 
 jackmain/pickup.cpp:
 	.text       start:0x8009AA9C end:0x8009E0B0
@@ -307,6 +345,7 @@ jackmain/pickup.cpp:
 	.bss        start:0x802D0F3C end:0x802D378C
 	.sdata      start:0x803BEA28 end:0x803BEA58
 	.sbss       start:0x803BFE00 end:0x803BFE14
+	.sdata2     start:0x803C1650 end:0x803C16A8
 
 jackmain/pignodes.cpp:
 	.text       start:0x8009E0B0 end:0x800A0344
@@ -314,6 +353,7 @@ jackmain/pignodes.cpp:
 	.rodata     start:0x802307F8 end:0x80230C18
 	.sdata      start:0x803BEA58 end:0x803BEA84
 	.sbss       start:0x803BFE14 end:0x803BFE18
+	.sdata2     start:0x803C16A8 end:0x803C1700
 
 jackmain/unk_800A0344.cpp:
 	.text       start:0x800A0344 end:0x800A4E94
@@ -322,6 +362,7 @@ jackmain/unk_800A0344.cpp:
 	.bss        start:0x802D378C end:0x802D3798
 	.sdata      start:0x803BEA84 end:0x803BEAE0
 	.sbss       start:0x803BFE18 end:0x803BFE38
+	.sdata2     start:0x803C1700 end:0x803C1758
 
 jackmain/unk_800A4E94.cpp:
 	.text       start:0x800A4E94 end:0x800BF41C
@@ -331,6 +372,7 @@ jackmain/unk_800A4E94.cpp:
 	.bss        start:0x802D3798 end:0x802D3A4C
 	.sdata      start:0x803BEAE0 end:0x803BEC6C
 	.sbss       start:0x803BFE38 end:0x803BFEE0
+	.sdata2     start:0x803C1758 end:0x803C17B0
 
 jackmain/unk_800BF41C.cpp:
 	.text       start:0x800BF41C end:0x800BF880
@@ -345,12 +387,14 @@ jackmain/unk_800BF880.cpp:
 	.bss        start:0x802D3A4C end:0x802D3A6C
 	.sdata      start:0x803BEC98 end:0x803BECC4
 	.sbss       start:0x803BFEE0 end:0x803BFEF4
+	.sdata2     start:0x803C17B0 end:0x803C1808
 
 jackmain/unk_800C1388.cpp:
 	.text       start:0x800C1388 end:0x800C3444
 	.ctorsdtors start:0x80220A60 end:0x80220A64
 	.rodata     start:0x80232AC8 end:0x80232C98
 	.sdata      start:0x803BECC4 end:0x803BECF0
+	.sdata2     start:0x803C1808 end:0x803C1860
 
 jackmain/savegame.cpp:
 	.text       start:0x800C3444 end:0x800C7038
@@ -368,6 +412,7 @@ jackmain/savegamemenu.cpp:
 	.bss        start:0x80357548 end:0x8035A3B0
 	.sdata      start:0x803BED24 end:0x803BED5C
 	.sbss       start:0x803BFF1C end:0x803BFF40
+	.sdata2     start:0x803C18C0 end:0x803C1918
 
 jackmain/unk_800C9BB4.cpp:
 	.text       start:0x800C9BB4 end:0x800CC354
@@ -376,18 +421,21 @@ jackmain/unk_800C9BB4.cpp:
 	.bss        start:0x8035A3B0 end:0x8035A3C0
 	.sdata      start:0x803BED5C end:0x803BED94
 	.sbss       start:0x803BFF40 end:0x803BFF74
+	.sdata2     start:0x803C1918 end:0x803C1970
 
 jackmain/unk_800CC354.cpp:
 	.text       start:0x800CC354 end:0x800CD51C
 	.ctorsdtors start:0x80220A70 end:0x80220A74
 	.rodata     start:0x802335C0 end:0x802336D0
 	.sdata      start:0x803BED94 end:0x803BEDC0
+	.sdata2     start:0x803C1970 end:0x803C19C8
 
 jackmain/spawnManager.cpp:
 	.text       start:0x800CD51C end:0x800D13C8
 	.ctorsdtors start:0x80220A74 end:0x80220A78
 	.rodata     start:0x802336D0 end:0x80233818
 	.sdata      start:0x803BEDC0 end:0x803BEDF0
+	.sdata2     start:0x803C19C8 end:0x803C1A20
 
 jackmain/species.cpp:
 	.text       start:0x800D13C8 end:0x800D46E4
@@ -395,18 +443,21 @@ jackmain/species.cpp:
 	.rodata     start:0x80233818 end:0x80233F88
 	.sdata      start:0x803BEDF0 end:0x803BEE20
 	.sbss       start:0x803BFF74 end:0x803BFFB4
+	.sdata2     start:0x803C1A20 end:0x803C1A78
 
 jackmain/unk_800D46E4.cpp:
 	.text       start:0x800D46E4 end:0x800D63C0
 	.ctorsdtors start:0x80220A7C end:0x80220A80
 	.rodata     start:0x80233F88 end:0x80234080
 	.sdata      start:0x803BEE20 end:0x803BEE2C
+	.sdata2     start:0x803C1A78 end:0x803C1AD0
 
 jackmain/unk_800D63C0.cpp:
 	.text       start:0x800D63C0 end:0x800DFEC0
 	.ctorsdtors start:0x80220A80 end:0x80220A84
 	.rodata     start:0x80234080 end:0x802343F8
 	.sdata      start:0x803BEE2C end:0x803BEE60
+	.sdata2     start:0x803C1AD0 end:0x803C1B28
 
 jackmain/unk_800DFEC0.cpp:
 	.text       start:0x800DFEC0 end:0x800E0204
@@ -417,6 +468,7 @@ jackmain/unk_800E0204.cpp:
 	.ctorsdtors start:0x80220A84 end:0x80220A88
 	.rodata     start:0x80234468 end:0x80234500
 	.sdata      start:0x803BEE60 end:0x803BEE6C
+	.sdata2     start:0x803C1B28 end:0x803C1B80
 
 jackmain/ui.cpp:
 	.text       start:0x800E0E98 end:0x800E7480
@@ -424,18 +476,21 @@ jackmain/ui.cpp:
 	.rodata     start:0x80234500 end:0x80235488
 	.bss        start:0x8035A3C0 end:0x8035A3CC
 	.sdata      start:0x803BEE6C end:0x803BEEC0
-	.sbss       start:0x803BFFB4 end:0x803BFFD0
+	.sbss       start:0x803BFFB4 end:0x803BFFCC
+	.sdata2     start:0x803C1B80 end:0x803C1BD8
 
 game/unk_800E7480.cpp:
 	.text       start:0x800E7480 end:0x800E7FA8
 	.ctorsdtors start:0x80220A8C end:0x80220A90
 	.rodata     start:0x80235488 end:0x80235528
-	.sbss       start:0x803BFFD0 end:0x803BFFE0
+	.sbss       start:0x803BFFCC end:0x803BFFE0
+	.sdata2     start:0x803C1BD8 end:0x803C1C30
 
 game/unk_800E7FA8.cpp:
 	.text       start:0x800E7FA8 end:0x800E9838
 	.ctorsdtors start:0x80220A90 end:0x80220A94
 	.rodata     start:0x80235528 end:0x802356E0
+	.sdata2     start:0x803C1C30 end:0x803C1C88
 
 game/unk_800E9838.cpp:
 	.text       start:0x800E9838 end:0x800EB5EC
@@ -443,12 +498,14 @@ game/unk_800E9838.cpp:
 	.rodata     start:0x802356E0 end:0x802358B0
 	.bss        start:0x8035A3CC end:0x8035A3EC
 	.sbss       start:0x803BFFE0 end:0x803BFFEC
+	.sdata2     start:0x803C1C88 end:0x803C1CE0
 
 game/unk_800EB5EC.cpp:
 	.text       start:0x800EB5EC end:0x800ECB38
 	.ctorsdtors start:0x80220A98 end:0x80220A9C
 	.rodata     start:0x802358B0 end:0x802359B8
 	.sbss       start:0x803BFFEC end:0x803BFFFC
+	.sdata2     start:0x803C1CE0 end:0x803C1D38
 
 game/unk_800ECB38.cpp:
 	.text       start:0x800ECB38 end:0x800EE050
@@ -460,11 +517,13 @@ game/unk_800EE050.cpp:
 	.text       start:0x800EE050 end:0x800F0344
 	.ctorsdtors start:0x80220AA0 end:0x80220AA4
 	.rodata     start:0x802359F0 end:0x80235CB0
+	.sdata2     start:0x803C1D38 end:0x803C1D90
 
 game/unk_800F0344.cpp:
 	.text       start:0x800F0344 end:0x800F0768
 	.rodata     start:0x80235CB0 end:0x80235CC8
 	.bss        start:0x8035A3FC end:0x8035A410
+	.sdata2     start:0x803C1D90 end:0x803C1DE8
 
 game/unk_800F0768.cpp:
 	.text       start:0x800F0768 end:0x800F54D0
@@ -473,17 +532,20 @@ game/unk_800F0768.cpp:
 	.bss        start:0x8035A410 end:0x8035A41C
 	.sdata      start:0x803BEF4C end:0x803BEF78
 	.sbss       start:0x803BFFFC end:0x803C000C
+	.sdata2     start:0x803C1DE8 end:0x803C1E40
 
 game/unk_800F54D0.cpp:
 	.text       start:0x800F54D0 end:0x800F6010
 	.ctorsdtors start:0x80220AA8 end:0x80220AAC
 	.rodata     start:0x80235DB8 end:0x80236048
 	.sbss       start:0x803C000C end:0x803C0020
+	.sdata2     start:0x803C1E40 end:0x803C1E98
 
 elem/mud/camerastack.cpp:
 	.text       start:0x800F6010 end:0x800F68DC
 	.ctorsdtors start:0x80220AAC end:0x80220AB0
 	.rodata     start:0x80236048 end:0x80236110
+	.sdata2     start:0x803C1E98 end:0x803C1EF0
 
 elem/mud/cellportalgraph.cpp:
 	.text       start:0x800F68DC end:0x800FBD6C
@@ -491,6 +553,7 @@ elem/mud/cellportalgraph.cpp:
 	.rodata     start:0x80236110 end:0x80236370
 	.sdata      start:0x803BEF78 end:0x803BEF94
 	.sbss       start:0x803C0020 end:0x803C0044
+	.sdata2     start:0x803C1EF0 end:0x803C1F48
 
 elem/mud/configtable.cpp:
 	.text       start:0x800FBD6C end:0x800FC630
@@ -499,6 +562,7 @@ elem/mud/configtable.cpp:
 elem/mud/unk_800FC630.cpp:
 	.text       start:0x800FC630 end:0x800FCC7C
 	.rodata     start:0x802363E0 end:0x80236400
+	.sdata2     start:0x803C1F48 end:0x803C1FA0
 
 elem/mud/unk_800FCC7C.cpp:
 	.text       start:0x800FCC7C end:0x800FCEF8
@@ -515,6 +579,7 @@ elem/mud/unk_800FD5E0.cpp:
 	.rodata     start:0x80236588 end:0x802365A0
 	.sdata      start:0x803BEF94 end:0x803BEFB0
 	.sbss       start:0x803C0044 end:0x803C006C
+	.sdata2     start:0x803C1FA0 end:0x803C1FF8
 
 elem/mud/unk_800FD99C.cpp:
 	.text       start:0x800FD99C end:0x800FDB24
@@ -525,22 +590,26 @@ elem/mud/unk_800FDB24.cpp:
 	.text       start:0x800FDB24 end:0x800FE754
 	.ctorsdtors start:0x80220AC0 end:0x80220AC4
 	.rodata     start:0x80236618 end:0x80236668
+	.sdata2     start:0x803C1FF8 end:0x803C2050
 
 elem/mud/unk_800FE754.cpp:
 	.text       start:0x800FE754 end:0x800FEB80
 	.rodata     start:0x80236668 end:0x80236780
+	.sdata2     start:0x803C2050 end:0x803C20A8
 
 elem/mud/unk_800FEB80.cpp:
 	.text       start:0x800FEB80 end:0x800FFE88
 	.ctorsdtors start:0x80220AC4 end:0x80220AC8
 	.rodata     start:0x80236780 end:0x80236830
 	.bss        start:0x8035A41C end:0x8035A438
+	.sdata2     start:0x803C20A8 end:0x803C2100
 
 elem/mud/unk_800FFE88.cpp:
 	.text       start:0x800FFE88 end:0x80100558
 	.ctorsdtors start:0x80220AC8 end:0x80220ACC
 	.rodata     start:0x80236830 end:0x80236880
 	.data       start:0x802B0100 end:0x802B0120
+	.sdata2     start:0x803C2100 end:0x803C2158
 
 elem/mud/gameshader.cpp:
 	.text       start:0x80100558 end:0x801051D4
@@ -550,10 +619,12 @@ elem/mud/gameshader.cpp:
 	.bss        start:0x8035A438 end:0x8035A738
 	.sdata      start:0x803BEFB0 end:0x803BF008
 	.sbss       start:0x803C006C end:0x803C0080
+	.sdata2     start:0x803C2158 end:0x803C21B0
 
 elem/mud/unk_801053E8.cpp:
 	.text       start:0x801051D4 end:0x80105550
 	.rodata     start:0x80236A58 end:0x80236A68
+	.sdata2     start:0x803C21B0 end:0x803C2208
 
 elem/mud/unk_80105550.cpp:
 	.text       start:0x80105550 end:0x801055C0
@@ -570,29 +641,33 @@ elem/mud/unk_80107440.cpp:
 	.rodata     start:0x80236DB0 end:0x80236E98
 	.bss        start:0x8035A738 end:0x8035AA44
 	.sbss       start:0x803C0080 end:0x803C0084
+	.sdata2     start:0x803C2208 end:0x803C2260
 
 elem/mud/unk_80107BB0.cpp:
 	.text       start:0x80107BB0 end:0x80107F98
 	.ctorsdtors start:0x80220AD8 end:0x80220ADC
 	.rodata     start:0x80236E98 end:0x80236EE0
+	.sdata2     start:0x803C2260 end:0x803C22B8
 
 elem/mud/unk_80107F98.cpp:
 	.text       start:0x80107F98 end:0x80108BA0
 	.ctorsdtors start:0x80220ADC end:0x80220AE0
 	.rodata     start:0x80236EE0 end:0x80236F90
+	.sdata2     start:0x803C22B8 end:0x803C2310
 
 elem/mud/unk_80108BA0.cpp:
 	.text       start:0x80108BA0 end:0x80108FD0
 	.ctorsdtors start:0x80220AE0 end:0x80220AE4
 	.rodata     start:0x80236F90 end:0x80237040
 	.sbss       start:0x803C00A4 end:0x803C00A8
+	.sdata2     start:0x803C2310 end:0x803C2368
 
 elem/mud/unk_80108FD0.cpp:
 	.text       start:0x80108FD0 end:0x801097B0
 	.ctorsdtors start:0x80220AE4 end:0x80220AE8
 	.rodata     start:0x80237040 end:0x802371B8
-	.sdata      start:0x803BF008 end:0x803BF018
-	.sbss       start:0x803C00A8 end:0x803C00C8
+	.sdata      start:0x803BF008 end:0x803BF00C
+	.sdata2     start:0x803C2368 end:0x803C23C0
 
 elem/mud/unk_801097B0.cpp:
 	.text       start:0x801097B0 end:0x801099C4
@@ -602,18 +677,21 @@ elem/mud/unk_801097B0.cpp:
 elem/mud/unk_801099C4.cpp:
 	.text       start:0x801099C4 end:0x80109E6C
 	.rodata     start:0x802371F0 end:0x80237258
+	.sdata2     start:0x803C23C0 end:0x803C2418
 
 elem/mud/unk_80109E6C.cpp:
 	.text       start:0x80109E6C end:0x8010A5D0
 	.ctorsdtors start:0x80220AEC end:0x80220AF0
 	.rodata     start:0x80237258 end:0x80237370
 	.bss        start:0x8035AA44 end:0x8035AA5C
+	.sdata2     start:0x803C2418 end:0x803C2470
 
 elem/mud/unk_8010A5D0.cpp:
 	.text       start:0x8010A5D0 end:0x8010E6A4
 	.ctorsdtors start:0x80220AF0 end:0x80220AF4
 	.rodata     start:0x80237370 end:0x802374E8
 	.sdata      start:0x803BF018 end:0x803BF03C
+	.sdata2     start:0x803C2470 end:0x803C24C8
 
 elem/mud/nodegraph.cpp:
 	.text       start:0x8010E6A4 end:0x80111A64
@@ -621,6 +699,7 @@ elem/mud/nodegraph.cpp:
 	.rodata     start:0x802374E8 end:0x802376C0
 	.bss        start:0x8035AA5C end:0x8035AA6C
 	.sdata      start:0x803BF03C end:0x803BF050
+	.sdata2     start:0x803C24C8 end:0x803C2520
 
 elem/mud/nodemenu.cpp:
 	.text       start:0x80111A64 end:0x80114CD4
@@ -629,11 +708,13 @@ elem/mud/nodemenu.cpp:
 	.bss        start:0x8035AA6C end:0x8035AA88
 	.sdata      start:0x803BF050 end:0x803BF0A8
 	.sbss       start:0x803C00C8 end:0x803C00E0
+	.sdata2     start:0x803C2520 end:0x803C2578
 
 elem/mud/unk_80114CD4.cpp:
 	.text       start:0x80114CD4 end:0x80116DBC
 	.ctorsdtors start:0x80220AFC end:0x80220B00
 	.rodata     start:0x80237B98 end:0x80237E60
+	.sdata2     start:0x803C2578 end:0x803C25D0
 
 elem/mud/unk_80116DBC.cpp:
 	.text       start:0x80116DBC end:0x8011F1C0
@@ -641,13 +722,14 @@ elem/mud/unk_80116DBC.cpp:
 	.rodata     start:0x80237E60 end:0x8023A090
 	.bss        start:0x8035AA88 end:0x8035AE4C
 	.sbss       start:0x803C00E0 end:0x803C0108
-	.sdata2     start:0x803C25D0 end:0x803C26E0
+	.sdata2     start:0x803C25D0 end:0x803C2630
 
 elem/mud/particlething.cpp:
 	.text       start:0x8011F1C0 end:0x8011FDF4
 	.ctorsdtors start:0x80220B04 end:0x80220B08
 	.rodata     start:0x8023A090 end:0x8023A2D0
 	.sbss       start:0x803C0108 end:0x803C0118
+	.sdata2     start:0x803C2630 end:0x803C2688
 
 elem/mud/unk_8011FDF4.cpp:
 	.text       start:0x8011FDF4 end:0x80120838
@@ -665,6 +747,7 @@ elem/mud/platform.cpp:
 	.rodata     start:0x8023A8E0 end:0x8023AA70
 	.bss        start:0x8035AE4C end:0x8035AE5C
 	.sbss       start:0x803C0118 end:0x803C0140
+	.sdata2     start:0x803C2688 end:0x803C26E0
 
 elem/mud/platformnode.cpp:
 	.text       start:0x80128BC0 end:0x80129D5C
@@ -758,7 +841,7 @@ elem/mud/shared.cpp:
 	.rodata     start:0x8023C0DC end:0x8023C1B0
 	.bss        start:0x8035C6E8 end:0x8035C708
 	.sbss       start:0x803C01F4 end:0x803C0204
-	.sdata2     start:0x803C26E0 end:0x803C2BB8
+	.sdata2     start:0x803C26E0 end:0x803C2740
 
 elem/mud/sim.cpp:
 	.text       start:0x80142760 end:0x801435C8
@@ -766,6 +849,7 @@ elem/mud/sim.cpp:
 	.rodata     start:0x8023C1B0 end:0x8023C2F0
 	.sdata      start:0x803BF154 end:0x803BF16C
 	.sbss       start:0x803C0204 end:0x803C020C
+	.sdata2     start:0x803C2740 end:0x803C2798
 
 elem/unk_801435C8.cpp:
 	.text       start:0x801435C8 end:0x80145348
@@ -773,23 +857,27 @@ elem/unk_801435C8.cpp:
 	.rodata     start:0x8023C2F0 end:0x8023C590
 	.bss        start:0x8035C708 end:0x8035C7E0
 	.sdata      start:0x803BF16C end:0x803BF1A0
+	.sdata2     start:0x803C2798 end:0x803C27F0
 
 elem/unk_80145348.cpp:
 	.text       start:0x80145348 end:0x80147104
 	.ctorsdtors start:0x80220B50 end:0x80220B54
 	.rodata     start:0x8023C590 end:0x8023C720
 	.bss        start:0x8035C7E0 end:0x8036C900
+	.sdata2     start:0x803C27F0 end:0x803C2848
 
 elem/unk_80147104.cpp:
 	.text       start:0x80147104 end:0x8014928C
 	.ctorsdtors start:0x80220B54 end:0x80220B58
 	.rodata     start:0x8023C720 end:0x8023CAB0
+	.sdata2     start:0x803C2848 end:0x803C28A0
 
 elem/unk_8014928C.cpp:
 	.text       start:0x8014928C end:0x8014AA04
 	.ctorsdtors start:0x80220B58 end:0x80220B5C
 	.rodata     start:0x8023CAB0 end:0x8023CD60
 	.sbss       start:0x803C020C end:0x803C0238
+	.sdata2     start:0x803C28A0 end:0x803C28F8
 
 elem/unk_8014AA04.cpp:
 	.text       start:0x8014AA04 end:0x8014B978
@@ -817,6 +905,7 @@ elem/mud/gamecube/memcard.cpp:
 	.bss        start:0x8036C9E0 end:0x80378F00
 	.sdata      start:0x803BF1B0 end:0x803BF1D0
 	.sbss       start:0x803C0240 end:0x803C027C
+	.sdata2     start:0x803C28F8 end:0x803C2950
 
 elem/mud/gamecube/unk_8014FA34.cpp:
 	.text       start:0x8014FA34 end:0x801500D4
@@ -838,9 +927,9 @@ elem/mud/gamecube/streaming-lowlevel.cpp:
 	.text       start:0x80152644 end:0x801536A0
 	.ctorsdtors start:0x80220B74 end:0x80220B78
 	.rodata     start:0x8023D6A0 end:0x8023D738
-	.bss        start:0x80378F38 end:0x80378FA8
-	.sdata      start:0x803BF1F0 end:0x803BF240
-	.sbss       start:0x803C02A4 end:0x803C02FC
+	.bss        start:0x80378F38 end:0x80378FA4
+	.sdata      start:0x803BF1F0 end:0x803BF204
+	.sbss       start:0x803C02A4 end:0x803C02B8
 
 elem/mud/audioducking.cpp:
 	.text       start:0x801536A0 end:0x80153C68
@@ -852,11 +941,13 @@ elem/mud/unk_80153C68.cpp:
 	.text       start:0x80153C68 end:0x80155148
 	.ctorsdtors start:0x80220B7C end:0x80220B80
 	.rodata     start:0x8023D838 end:0x8023D978
+	.sdata2     start:0x803C2950 end:0x803C29A8
 
 elem/mud/unk_80155148.cpp:
 	.text       start:0x80155148 end:0x80156398
 	.ctorsdtors start:0x80220B80 end:0x80220B84
 	.rodata     start:0x8023D978 end:0x8023DB70
+	.sdata2     start:0x803C29A8 end:0x803C2A00
 
 elem/mud/unk_80156398.cpp:
 	.text       start:0x80156398 end:0x80156C58
@@ -867,11 +958,13 @@ elem/mud/effectGraph.cpp:
 	.text       start:0x80156C58 end:0x80157DC8
 	.ctorsdtors start:0x80220B88 end:0x80220B8C
 	.rodata     start:0x8023DBA8 end:0x8023DC90
+	.sdata2     start:0x803C2A00 end:0x803C2A58
 
 elem/mud/effectnode.cpp:
 	.text       start:0x80157DC8 end:0x80158FAC
 	.ctorsdtors start:0x80220B8C end:0x80220B90
 	.rodata     start:0x8023DC90 end:0x8023DF08
+	.sdata2     start:0x803C2A58 end:0x803C2AB0
 
 elem/unk_80158FAC.cpp:
 	.text       start:0x80158FAC end:0x801592AC
@@ -882,6 +975,7 @@ elem/unk_801592AC.cpp:
 	.text       start:0x801592AC end:0x8015A22C
 	.ctorsdtors start:0x80220B94 end:0x80220B98
 	.rodata     start:0x8023E018 end:0x8023E068
+	.sdata2     start:0x803C2AB0 end:0x803C2B08
 
 elem/unk_8015A22C.cpp:
 	.text       start:0x8015A22C end:0x8015A394
@@ -905,6 +999,7 @@ elem/unk_8015AE30.cpp:
 	.ctorsdtors start:0x80220B9C end:0x80220BA0
 	.rodata     start:0x8023E298 end:0x8023E320
 	.bss        start:0x80378FF0 end:0x80379310
+	.sdata2     start:0x803C2B08 end:0x803C2B60
 
 elem/unk_8015D6A8.cpp:
 	.text       start:0x8015D6A8 end:0x8015DA50
@@ -935,6 +1030,7 @@ elem/unk_8015EC1C.cpp:
 	.rodata     start:0x8023E3DC end:0x8023E41C
 	.bss        start:0x8037EAC8 end:0x8037EAE8
 	.sbss       start:0x803C0310 end:0x803C0314
+	.sdata2     start:0x803C2B60 end:0x803C2BB8
 
 elem/unk_8015FB00.cpp:
 	.text       start:0x8015FB00 end:0x801605F4
@@ -972,7 +1068,7 @@ elem/unk_801697F4.cpp:
 	.ctorsdtors start:0x80220BC0 end:0x80220BC4
 	.rodata     start:0x8023E980 end:0x8023E9C4
 	.bss        start:0x803886CC end:0x80388B34
-	.sdata2     start:0x803C2C20 end:0x803C2CD8
+	.sdata2     start:0x803C2C20 end:0x803C2C80
 
 elem/unk_8016AD5C.cpp:
 	.text       start:0x8016AD5C end:0x8016C46C
@@ -1000,10 +1096,13 @@ elem/unk_8016EB18.cpp:
 	.ctorsdtors start:0x80220BD0 end:0x80220BD4
 	.rodata     start:0x8023EB00 end:0x8023EB28
 
+elem/unk_8023EB28.cpp:
+	.rodata     start:0x8023EB28 end:0x8023EB34
+
 elem/unk_8016F504.cpp:
 	.text       start:0x8016F504 end:0x80170590
 	.ctorsdtors start:0x80220BD4 end:0x80220BD8
-	.rodata     start:0x8023EB28 end:0x8023EB50
+	.rodata     start:0x8023EB34 end:0x8023EB50
 
 elem/unk_80170590.cpp:
 	.text       start:0x80170590 end:0x801708C0
@@ -1015,7 +1114,7 @@ elem/unk_801708C0.cpp:
 	.ctorsdtors start:0x80220BDC end:0x80220BE0
 	.rodata     start:0x8023EB5C end:0x80241DD8
 	.bss        start:0x80388B34 end:0x803890F4
-	.sbss       start:0x803C037C end:0x803C038C
+	.sbss       start:0x803C037C end:0x803C0380
 
 elem/unk_80171F9C.cpp:
 	.text       start:0x80171F9C end:0x80172468
@@ -1026,6 +1125,7 @@ elem/twig/Resource.cpp:
 	.ctorsdtors start:0x80220BE0 end:0x80220BE4
 	.rodata     start:0x80241E08 end:0x80241F38
 	.sbss       start:0x803C038C end:0x803C0394
+	.sdata2     start:0x803C2C80 end:0x803C2CD8
 
 elem/twig/table.cpp:
 	.text       start:0x8017404C end:0x80174594
@@ -1113,15 +1213,17 @@ elem/bent/unk_801844C4.cpp:
 elem/bent/unk_80184DD0.cpp:
 	.text       start:0x80184DD0 end:0x80187000
 	.rodata     start:0x80243578 end:0x80243838
-	.sdata2     start:0x803C2CE4 end:0x803C2F00
+	.sdata2     start:0x803C2CE4 end:0x803C2D48
 
 elem/bent/unk_80187000.cpp:
 	.text       start:0x80187000 end:0x80187B50
 	.rodata     start:0x80243838 end:0x80243B08
+	.sdata2     start:0x803C2D48 end:0x803C2DA0
 
 elem/bent/unk_80187B50.cpp:
 	.text       start:0x80187B50 end:0x8018A2F4
 	.rodata     start:0x80243B08 end:0x80243B94
+	.sdata2     start:0x803C2DA0 end:0x803C2DF8
 
 elem/bent/unk_8018A2F4.cpp:
 	.text       start:0x8018A2F4 end:0x8018A2F8
@@ -1130,6 +1232,7 @@ elem/bent/unk_8018A2F4.cpp:
 elem/bent/unk_8018A2F8.cpp:
 	.text       start:0x8018A2F8 end:0x8018BA3C
 	.rodata     start:0x80243BA0 end:0x80243E94
+	.sdata2     start:0x803C2DF8 end:0x803C2E50
 
 elem/bent/unk_8018BA3C.cpp:
 	.text       start:0x8018BA3C end:0x8018BB4C
@@ -1153,6 +1256,7 @@ elem/bent/unk_8018C6F0.cpp:
 elem/bent/unk_8018C784.cpp:
 	.text       start:0x8018C784 end:0x8018C888
 	.rodata     start:0x80244050 end:0x80244060
+	.sdata2     start:0x803C2E50 end:0x803C2EA8
 
 elem/bent/packablepool.cpp:
 	.text       start:0x8018C888 end:0x8018D1C4
@@ -1180,6 +1284,7 @@ elem/bent/unk_8018F7D0.cpp:
 	.rodata     start:0x80244254 end:0x80244288
 	.bss        start:0x803895B8 end:0x803895E0
 	.sbss       start:0x803C03E0 end:0x803C03E4
+	.sdata2     start:0x803C2EA8 end:0x803C2F00
 
 elem/bent/unk_80190F58.cpp:
 	.text       start:0x80190F58 end:0x80191A1C

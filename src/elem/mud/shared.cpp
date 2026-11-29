@@ -18,13 +18,13 @@ unsigned long fn_80193B24(const unsigned char* s, unsigned long n, unsigned long
 class Class_80142460_Name {
 public:
     enum { BUFFER_SIZE = 80 };
-    Class_80142460_Name() { unk0[0] = 0; }
+    Class_80142460_Name() { (*(unk0 + 0)) = 0; }
     Class_80142460_Name(const char* s)
     {
-        if (!s) {
-            unk0[0] = 0;
-        } else {
+        if (s) {
             fn_80191BC0(unk0, s, BUFFER_SIZE);
+        } else {
+            unk0[0] = 0;
         }
     }
     Class_80142460_Name(const Class_80142460_Name& o)
@@ -44,7 +44,7 @@ struct Struct_80142460_Hash {
     unsigned long operator()(const Class_80142460_Name& n) const { return fn_80193B24((const unsigned char*)n.unk0, strlen(n.unk0), 0); }
 };
 
-struct Struct_80142460_Eq {
+struct Struct_80142460_Eq : std::binary_function<Class_80142460_Name, Class_80142460_Name, bool> {
     bool operator()(const Class_80142460_Name& a, const Class_80142460_Name& b) const
     {
         return 0 == strcmp(a.unk0, b.unk0);
@@ -77,12 +77,17 @@ public:
 
 inline Class_80140FD8::Class_80140FD8() : unk0(0.0f) {}
 
-static const int lbl_803C26E0 = 1;  // the save format version
+// the save format version, and an unreferenced zero word after it
+// (extern: emitted where it is defined, so the file's .sdata2 objects come before
+// elem/unk_static88.h's block as in the original)
+extern const int lbl_803C26E0 = 1;
+extern const int lbl_803C26E4 = 0;
 
 // The name of a variable
 const char* fn_80140E00(const Class_80140FD8* v)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 23 of 73 instructions differ
+    // (ours has 3 fewer), starting before the call to __14Class_80142540.
     Map_80142460& m = fn_80141108_inline();
     for (Map_80142460::iterator it = m.begin(); m.end() != it; ++it) {
         if ((*it).second == v) {
@@ -94,13 +99,13 @@ const char* fn_80140E00(const Class_80140FD8* v)
 
 void fn_80140F24(Class_80140FD8* v, Class_80140F24* l)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 46 instructions differ (ours has 1 more), starting before the call to
+    // _M_deallocate.
     v->unk4.remove(l);
 }
 
 void Class_80140FD8::fn_80140FD8()
 {
-    // NON-MATCHING: first draft
     std::list<Class_80140F24*>::iterator it = unk4.begin();
     while (it != unk4.end()) {
         Class_80140F24* l = *it++;
@@ -110,7 +115,6 @@ void Class_80140FD8::fn_80140FD8()
 
 void fn_80141064(Class_80140FD8* v)
 {
-    // NON-MATCHING: first draft
     while (!v->unk4.empty()) {
         Class_80140F24* l = v->unk4.front();
         v->unk4.pop_front();
@@ -120,7 +124,6 @@ void fn_80141064(Class_80140FD8* v)
 
 Class_80140FD8* fn_80141108(const char* name)
 {
-    // NON-MATCHING: first draft
     Class_80140FD8*& v = fn_80141108_inline()[Class_80142460_Name(name)];
     if (v == 0) {
         v = new Class_80140FD8;
@@ -130,7 +133,6 @@ Class_80140FD8* fn_80141108(const char* name)
 
 void fn_801412A4(FILE* f)
 {
-    // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
     fwrite(&lbl_803C26E0, 4, 1, f);
     Map_80142460::iterator it;
@@ -146,7 +148,9 @@ void fn_801412A4(FILE* f)
 
 void fn_8014144C(FILE* f)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_80140FD8::fn_80140FD8 where ours inlines it; 33 of 208
+    // instructions differ (ours has 25 more), starting before the call to
+    // Class_80140FD8::fn_80140FD8.
     Map_80142460& m = fn_80141108_inline();
     Map_80142460::iterator it;
     for (it = m.begin(); it != m.end(); ++it) {
@@ -177,7 +181,6 @@ void fn_8014144C(FILE* f)
 
 void fn_80141728()
 {
-    // NON-MATCHING: first draft
     Map_80142460& m = fn_80141108_inline();
     Map_80142460::iterator it;
     for (it = m.begin(); it != m.end(); ++it) {
@@ -199,10 +202,12 @@ void fn_80141880(Class_80191A44_Vec<const char*>& out)  // lists the names
 
 void fn_801425D4(Class_80140FD8* v, Class_80140F24* l)  // adds a listener
 {
-    v->unk4.push_back(l);
+    v->unk4.push_front(l);
 }
 
 const char* fn_80142638(const Class_80140FD8* v)
 {
     return fn_80140E00(v);
 }
+
+#include "elem/unk_static88.h"

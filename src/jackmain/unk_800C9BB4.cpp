@@ -2,8 +2,7 @@
 // The game's outer flow: startup, the legal and Sega logos, the intro movies (skippable), the
 // title screen and attract movie, the game itself, the save menu, the adventure tally, the credits,
 // and the "no controller" / "no memory card" screens. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
-// 48 zero bytes)
+// NON-MATCHING: 4 of 18 functions still differ (each has a note).
 #include <new>
 #include "elem/unk_8008D2AC.h"
 #include <set>
@@ -17,9 +16,16 @@
 #include "elem/mud/elua.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/resourcemanager.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_800FFE88.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/game.h"
 #include "jackmain/missiontracker.h"
@@ -96,8 +102,8 @@ struct Struct_8014FBB8 {
 int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name);  // opens a movie
 float fn_8014FE60(const Struct_8014FBB8* ctx);  // its width
 float fn_8014FEA8(const Struct_8014FBB8* ctx);  // its height
-void fn_8014FFA4();  // stops it
-bool fn_8014FFD0();  // whether it is playing
+void fn_8014FFA4(const Struct_8014FBB8* ctx);  // stops it
+bool fn_8014FFD0(const Struct_8014FBB8* ctx);  // whether it is playing
 void fn_8014FFFC(const Struct_8014FBB8* ctx);  // shows its next frame
 
 int lbl_803BED7C = 0;  // the state
@@ -120,11 +126,10 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (*s) {
-        const Struct_80100058& g = font->fn_80100324(*s);
+    for (T q = s; *q; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
-        s++;
     }
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
@@ -142,11 +147,10 @@ static inline int fn_800C9BB4_inline(Class_80199134* pad, int i)
 
 int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero while it runs
 {
-    // NON-MATCHING: first draft
-    int playing = fn_8014FFD0();
+    int playing = fn_8014FFD0(lbl_803BFF40);
     if (playing) {
         if (!fn_80084E54()) {
-            fn_8014FFA4();
+            fn_8014FFA4(lbl_803BFF40);
         } else {
             fn_8014FFFC(lbl_803BFF40);
         }
@@ -154,7 +158,7 @@ int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero w
     for (int i = 0; i < 4; i++) {
         Class_80199134* pad = fn_801967A8(i);
         if (fn_800C9BB4_inline(pad, 7) || fn_800C9BB4_inline(pad, 8) || fn_800C9BB4_inline(pad, 0)) {
-            fn_8014FFA4();
+            fn_8014FFA4(lbl_803BFF40);
         }
     }
     return playing;
@@ -163,26 +167,33 @@ int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero w
 // Five blank frames
 static inline void fn_800C9D00_inline()
 {
-    for (int i = 5; i; i--) {
+    for (int i = 0; i < 5; i++) {
         fn_80169414();
         fn_801691D8(lbl_80389164, 3);
         fn_8016569C(1);
     }
 }
 
+static inline void fn_800C9D00_inline2(Class_80192DE8* t, float s)
+{
+    t->fn_80191084(t->unk0 + 1, s);
+}
+
 int fn_800C9D00(float dt, long long now)  // runs a step
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: loop.c hoists the block copy source address `r1+0x10` (the movie scale's
+    // temporary) out of the outer loop; the original keeps it per case (99.8%)
     fn_8007B4C0();
     for (;;) {
         switch (lbl_803BED7C) {
         case 0: {
             lbl_803BED7C = 1;
             Set_8035C6C0& files = fn_8007B3E8();
+            Set_8035C6C0::iterator it;
             files.clear();
             files.insert(Class_8013E05C_Name("lua.res"));
             files.insert(Class_8013E05C_Name("font.res"));
-            for (Set_8035C6C0::iterator it = files.begin(); it != files.end(); ++it) {
+            for (it = files.begin(); it != files.end(); ++it) {
                 fn_8013F118((*it).unk0, 1);
             }
             fn_8013CCDC(files, 1);
@@ -228,7 +239,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             fn_8007B4C0();
             lbl_803BFF48 += dt;
             Class_80192DE8* t = fn_80192DE8();
-            t->fn_80191084(t->unk0 + 1, 1.0f);
+            fn_800C9D00_inline2(t, 1.0f);
             if (lbl_803BFF48 < 1.0f) {
                 return 0;
             }
@@ -328,8 +339,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 m->unk0 = 0.0f;
                 m->unk10 = lbl_803BF118;
                 m->unk4 = 0.0f;
-                m->unk8.unk4 = 1.0f;
                 m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
                 lbl_803BFF40 = m;
             }
             if (!fn_8014FBB8(lbl_803BFF40, "movies/wb") && 5 == fn_801976B0()) {
@@ -359,8 +370,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 m->unk0 = 0.0f;
                 m->unk10 = lbl_803BF118;
                 m->unk4 = 0.0f;
-                m->unk8.unk4 = 1.0f;
                 m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
                 lbl_803BFF40 = m;
             }
             if (!fn_8014FBB8(lbl_803BFF40, "movies/adren_jan16") && 5 == fn_801976B0()) {
@@ -427,8 +438,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 m->unk0 = 0.0f;
                 m->unk10 = lbl_803BF118;
                 m->unk4 = 0.0f;
-                m->unk8.unk4 = 1.0f;
                 m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
                 lbl_803BFF40 = m;
             }
             if (!fn_8014FBB8(lbl_803BFF40, "movies/attract") && 5 == fn_801976B0()) {
@@ -492,13 +503,14 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 lbl_803BED7C = 0x21;
                 break;
             case 0:
+                return 0;
             default:
                 return 0;
             }
             break;
         case 0x1A: {
             Class_80192DE8* t = fn_80192DE8();
-            t->fn_80191084(t->unk0 + 1, 1.0f);
+            fn_800C9D00_inline2(t, 1.0f);
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
@@ -529,7 +541,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             // fall through
         case 0x1C: {
             Class_80192DE8* t = fn_80192DE8();
-            t->fn_80191084(t->unk0 + 1, 1.0f);
+            fn_800C9D00_inline2(t, 1.0f);
             fn_80169414();
             fn_801691D8(lbl_80389164, 3);
             fn_8014B978();
@@ -554,8 +566,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 m->unk0 = 0.0f;
                 m->unk10 = lbl_803BF118;
                 m->unk4 = 0.0f;
-                m->unk8.unk4 = 1.0f;
                 m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
                 lbl_803BFF40 = m;
             }
             if (!fn_8014FBB8(lbl_803BFF40, "movies/vocredits") && 5 == fn_801976B0()) {
@@ -585,8 +597,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 m->unk0 = 0.0f;
                 m->unk10 = lbl_803BF118;
                 m->unk4 = 0.0f;
-                m->unk8.unk4 = 1.0f;
                 m->unk8.unk0 = 1.0f;
+                m->unk8.unk4 = 1.0f;
                 lbl_803BFF40 = m;
             }
             if (!fn_8014FBB8(lbl_803BFF40, "movies/credits") && 5 == fn_801976B0()) {
@@ -689,7 +701,8 @@ int fn_800C9D00(float dt, long long now)  // runs a step
 // A message from the "frontend" string table, centred, line by line
 void fn_800CB1C0(const char* key)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the code is identical, but the frame has 0x20 more bytes of locals, allocated
+    // after expansion and never referenced (not caller-save areas); unknown
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
@@ -706,6 +719,7 @@ void fn_800CB1C0(const char* key)
     } else {
         text.unk0[0] = 0;
     }
+    float lh = 48.0f;
     Class_800FFE88* font = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
     fn_801002D4(font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
     int lines = 0;
@@ -714,7 +728,7 @@ void fn_800CB1C0(const char* key)
             lines++;
         }
     }
-    float y = lines * 48.0f * 0.5f;
+    float y = lines * lh * 0.5f;
     for (const char* s = text.unk0; s;) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
@@ -723,9 +737,10 @@ void fn_800CB1C0(const char* key)
         char line[0x70];
         strncpy(line, s, e - s);
         line[e - s] = 0;
+        float ny = y - lh;
         Struct_80078F5C at(-font->fn_801003C8(line) * 0.5f, y);
         fn_80078F5C(1.0f, font, at, line);
-        y -= 48.0f;
+        y = ny;
         if (!*e) {
             break;
         }
@@ -738,11 +753,12 @@ void fn_800CB1C0(const char* key)
 // The same with a string
 void fn_800CB450(const char* text)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: as fn_800CB1C0, 0x20 bytes of unused frame
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
     fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
+    float lh = 48.0f;
     Class_800FFE88* font = lbl_803BEF24;
     fn_801002D4(font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
     int lines = 0;
@@ -751,7 +767,7 @@ void fn_800CB450(const char* text)
             lines++;
         }
     }
-    float y = lines * 48.0f * 0.5f;
+    float y = lines * lh * 0.5f;
     for (const char* s = text; s;) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
@@ -760,9 +776,10 @@ void fn_800CB450(const char* text)
         char line[0x70];
         strncpy(line, s, e - s);
         line[e - s] = 0;
+        float ny = y - lh;
         Struct_80078F5C at(-font->fn_801003C8(line) * 0.5f, y);
         fn_80078F5C(1.0f, font, at, line);
-        y -= 48.0f;
+        y = ny;
         if (!*e) {
             break;
         }
@@ -824,7 +841,6 @@ long long fn_800CB620(float dt, long long now)
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
@@ -843,3 +859,5 @@ int lbl_803BED8C = 0;
 int lbl_803BED90 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

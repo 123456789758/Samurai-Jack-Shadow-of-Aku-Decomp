@@ -43,7 +43,6 @@ public:
 
 Struct_80147104::Struct_80147104(Class_8012FCD0* model) : unk4(0), unk8(0), unk0(model), unk2C(-1)
 {
-    // NON-MATCHING: the original calls the two map constructors (fn_80148264, fn_801482CC)
 }
 
 // A submenu that rebuilds its items when it's opened
@@ -118,8 +117,8 @@ public:
         unkB0 = step;
         unkB4 = wrap;
         fn_80148924(v);
-        unk90 = 0;
         unk8C = (Func_8010DED8)fn_801487A4;
+        unk90 = 0;
     }
     void fn_80148924(float v);
     void fn_801489F4(float min);
@@ -298,8 +297,8 @@ void Class_80148E4C::fn_80147390()
     Vec e;
     fn_80186538(e, (const Vec4&)q, 0);
     unk9C[0] = p.unk0;
-    unk9C[1] = p.unk4;
-    unk9C[2] = p.unk8;
+    unk9C[1] = p[1];
+    unk9C[2] = p[2];
     unk9C[3] = e.unk0 * 57.295776f;
     unk9C[4] = e.unk4 * 57.295776f;
     unk9C[5] = e.unk8 * 57.295776f;
@@ -316,7 +315,7 @@ static void fn_80147458(Class_801487F0* item, int data)
     const char* axes[3] = {"X", "Y", "Z"};
     *f = item->unkA4;
     name.fn_8008D2AC("%s %s: %.2f", kinds[i / 3], axes[i % 3], *f);
-    *(Struct_8010DA44*)item->unk20 = *(Struct_8010DA44*)name.unk0;
+    *(Struct_8010DA44*)item->unk20.unk0 = *(Struct_8010DA44*)name.unk0;
     if (t->unk94) {
         t->fn_80148EAC();
     }
@@ -324,13 +323,12 @@ static void fn_80147458(Class_801487F0* item, int data)
 
 void Class_80148E4C::fn_80148420(int open)
 {
-    // NON-MATCHING: the original calls fn_80147390 (ours is small enough to inline)
     fn_8010A5D0();
     if (open) {
         fn_80147390();
-        for (unsigned int i = 0; i < 6; i++) {
+        for (int i = 0; i < 6; i++) {
             Class_801487F0* item;
-            if ((i - 3) < 3) {
+            if ((unsigned int)(i - 3) < 3) {
                 item = new Class_801487F0("", (unk9C[i]), -180.0f, 180.0f, 120.0f, 1);
             } else {
                 item = new Class_801487F0("", unk9C[i], -3.4028235e38f, 3.4028235e38f, 2.0f, 0);
@@ -414,3 +412,5 @@ static void fn_80148CB8(Class_8010DED8* item, Struct_80147104* s)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

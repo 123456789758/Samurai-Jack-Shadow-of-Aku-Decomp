@@ -55,3 +55,5 @@ const char* fn_800967D8(int i)
 int lbl_803BE9B8 = 0;
 int lbl_803BE9BC = 0;
 int lbl_803BE9C0 = 0;
+
+#include "elem/unk_static88.h"

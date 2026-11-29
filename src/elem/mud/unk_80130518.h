@@ -145,7 +145,6 @@ inline Class_80131D94::Class_80131D94()
 
 inline Class_80131D94::~Class_80131D94()
 {
-    // NON-MATCHING: first draft
     if (!empty()) {
         Class_80131EE4& pool = fn_80131D28_inline();
         lbl_803BF0B8 -= unk10 - unk8;
@@ -170,35 +169,37 @@ inline void Class_80131D94::fn_80131EC0(int max)
     unk14 = max;
 }
 
-inline Class_80131EE4::Class_80131EE4(unsigned long size)
+inline Class_80131EE4::Class_80131EE4(unsigned long size) : unk0(0), unk4(0)
 {
-    // NON-MATCHING: first draft
-    unk4 = 0;
-    unk0 = 0;
     unk14 = unk10 = 0.0f;
-    unsigned long n = size / sizeof(Struct_80130518);
-    if (n) {
+    int n = size / sizeof(Struct_80130518);
+    if (n > 0) {
         unk0 = new Struct_80130518[n];
         unk4 = unk0 + n;
     }
 }
 
+// Takes the first range off the list, or 0
+static inline Class_80131D94* fn_80131EE4_inline(Class_80182020* l)
+{
+    Class_80182020* node = l->next;
+    if (node->empty()) {
+        return 0;
+    }
+    fn_80182258(node);
+    return static_cast<Class_80131D94*>(node);
+}
+
 inline Class_80131EE4::~Class_80131EE4()
 {
-    // NON-MATCHING: first draft
     for (;;) {
-        Class_80182020* node = unk8.next;
-        Class_80131D94* h = 0;
-        if (!node->empty()) {
-            fn_80182258(node);
-            h = static_cast<Class_80131D94*>(node);
-        }
+        Class_80131D94* h = fn_80131EE4_inline(&unk8);
         if (!h) {
             break;
         }
-        h->unk10 = 0;
         h->unk8 = 0;
         h->unkC = 0;
+        h->unk10 = 0;
     }
     if (unk0) {
         delete[] unk0;

@@ -3,6 +3,7 @@
 // instance), with texture transforms from other nodes. All names are placeholders (see
 // CLAUDE.md).
 #include <new>
+#include <map>
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/unk_80116DBC.h"
 #include "elem/unk_nodealloc.h"
@@ -19,13 +20,8 @@ ELEM_RESTYPE('node', 0x85, 0x20);
 
 // A self-relative pointer (1: none)
 struct Struct_8013FFBC_Ptr {
-    const char* fn_8013FFBC_inline() const
-    {
-        if (unk0 == 1) {
-            return 0;
-        }
-        return (const char*)this + unk0;
-    }
+    const char* fn_8013FFBC_rel() const { return (const char*)this + unk0; }
+    const char* fn_8013FFBC_inline() const { return unk0 == 1 ? 0 : fn_8013FFBC_rel(); }
     Struct_8013FFBC_Ptr() {}
     Struct_8013FFBC_Ptr(const Struct_8013FFBC_Ptr& o)
     {
@@ -94,20 +90,25 @@ struct Struct_8013F730 {
     Struct_8013FFBC unk58[4];
 };
 
+// The shared resources' copies (elem/mud/unk_80140190.cpp)
+typedef std::map<const void*, void*> Map_80140190;
+
 struct Struct_80110F74 {
     char unk0[0x4];
-    void* unk4;
+    Map_80140190* unk4;
 };
 
-void fn_80140190(void* a, Struct_8013F730* shared, Struct_8013F730* own);
+void fn_80140190(Map_80140190& m, const void* from, void* to);
 
-static inline Struct_8013F730* fn_8013F730_inline(void* p)  // a self-relative pointer
+static inline Struct_8013F730* fn_8013F730_rel(void* p)  // a self-relative pointer
 {
-    int off = *(int*)p;
-    if (1 == off) {
-        return 0;
-    }
-    return (Struct_8013F730*)((char*)p + off);
+    return (Struct_8013F730*)((char*)p + *(int*)p);
+}
+
+// 1 is the null offset
+static inline Struct_8013F730* fn_8013F730_inline(void* p)
+{
+    return *(int*)p == 1 ? 0 : fn_8013F730_rel(p);
 }
 
 class Class_801400AC : public Class_80110DEC {
@@ -122,16 +123,14 @@ public:
 
 int Class_801400AC::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
     if (!Class_80110DEC::fn_80110F74(ctx)) {
         return 0;
     }
     char* t = (char*)unk14;
     if (unk0->fn_80110CDC()) {
         unk1C = new Struct_8013F730;
-        Struct_8013F730* src = fn_8013F730_inline(t + 0x1C);
-        *unk1C = *src;
-        fn_80140190(ctx->unk4, fn_8013F730_inline(t + 0x1C), unk1C);
+        *unk1C = *fn_8013F730_inline(t + 0x1C);
+        fn_80140190(*ctx->unk4, fn_8013F730_inline(t + 0x1C), unk1C);
     } else {
         unk1C = fn_8013F730_inline(t + 0x1C);
     }
@@ -141,32 +140,36 @@ int Class_801400AC::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_801400AC::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original reads the bone id as base + scaled index (`lwzx`, base t + 0x20
+    // in a register) and swaps the matrix copy's source and destination registers (97%)
     char* t = (char*)unk14;
-    for (unsigned int i = 0; i < unk1C->unk54; i++) {
+    for (int i = 0; i < unk1C->unk54; i++) {
         Struct_8013FFBC* l = &unk1C->unk58[i];
         int a;
         switch (i) {
-        case 2:
-            a = 0x10;
-            break;
         case 1:
             a = 8;
             break;
+        case 2:
+            a = 0x10;
+            break;
         case 3:
             a = 0x18;
+            break;
+        case 0:
+            a = 0;
             break;
         default:
             a = 0;
             break;
         }
-        l->unkC = unk8[a];
-        l->unk8 = unk8[a + 1];
-        l->unk18 = unk8[a + 2];
-        l->unk1C = unk8[a + 3];
-        l->unk20.unk0 = unk8[a + 4];
-        l->unk20.unk4 = unk8[a + 5];
-        int id = *(int*)(t + 0x20 + i * 4);
+        l->unkC = fn_80110990(a);
+        l->unk8 = fn_80110990(a + 1);
+        l->unk18 = fn_80110990(a + 2);
+        l->unk1C = fn_80110990(a + 3);
+        l->unk20.unk0 = fn_80110990(a + 4);
+        l->unk20.unk4 = fn_80110990(a + 5);
+        int id = ((int*)(t + 0x20))[i];
         if (id != -1) {
             Class_8011BA24* x = unk0->fn_80111374(id)->fn_801109DC();
             if (x) {

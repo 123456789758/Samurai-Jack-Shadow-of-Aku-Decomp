@@ -24,7 +24,7 @@ struct Struct_80107BB0 {
 
 Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 87 of 170 instructions differ (ours has 16 fewer).
     Class_80107BB0_Vec4 v;
     Struct_80107BB0* s = (Struct_80107BB0*)n->unk0->fn_80110CDC();
     if (s) {
@@ -43,3 +43,5 @@ Quat fn_80107F2C(Class_800FD498* n)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

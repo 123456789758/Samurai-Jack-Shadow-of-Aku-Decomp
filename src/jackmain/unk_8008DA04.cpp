@@ -3,16 +3,23 @@
 // The lock-on reticle: a task that looks for a target around its character (the nearest one, the
 // one closest to where it faces, or a mix of both) and keeps the reticle effect on it, sized to
 // stay the same on screen. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: the unit's .rodata has an unreferenced "basic_string" after the 48 zero bytes,
-// and its .sbss 0x24 unreferenced bytes after the static float (803BFD4C-803BFD70).
+// NON-MATCHING: 4 of 29 functions still differ (each has a note), and the unit's .sbss has 0x24
+// unreferenced bytes after the static float (803BFD4C-803BFD70).
 #include <new>
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8017CF2C.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/mud/camerastack.h"
 #include "elem/mud/unk_800FCC7C.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
@@ -20,12 +27,13 @@
 #include "jackmain/vecops.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8008DA04.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" void PSMTX44Concat(const Mat* a, const Mat* b, Mat* ab);
 extern "C" float tanf(float x);
 void fn_801952B0(Mat& m, const Vec& t);  // a translation
 Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
-unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_8017D3F8_Vec& out);
+unsigned long fn_8014949C(Class_8017D3F8* tree, const Vec& p, float r, Class_8017D3F8_Vec& out);
 float fn_80194440(float* x, float target, float dt, float speed);  // moves x towards target
 int fn_800D4448(Struct_800683D4_Params* p);  // its health (jackmain/species.cpp)
 
@@ -77,34 +85,22 @@ Class_8008DA04::Class_8008DA04(Class_800683D4* c)
     : Class_80191558(c->Class_80191558::unk8, 8), unk20(0.3926991f), unk24(1.5707964f), unk28(c),
       unk54(0), unk58(0), unk5C(30.0f), unk60(0), unk64(30), unk68(0), unk88(0.0f, 0.0f, 0.0f)
 {
-    // NON-MATCHING: first draft
     fn_8008F8F8();
     fn_80191558_inline7(this);
 }
 
 Class_8008DA04::~Class_8008DA04()
 {
-    // NON-MATCHING: first draft
     fn_8008F904();
 }
 
 void Class_8008DA04::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
     if (unk40.operator->()) {
-        Class_80107BB0_Vec4 cells;
-        Struct_800FB90C id = fn_8014A850(unk40.operator->());
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(unk40.operator->()));
         out = cells;
     } else {
-        Class_80107BB0_Vec4 cells;
-        Struct_800FB90C id;
-        id = lbl_803C0364;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(lbl_803C0364);
         out = cells;
     }
 }
@@ -112,21 +108,24 @@ void Class_8008DA04::fn_v02(Class_80107BB0_Vec4& out)
 // The target's damage (0 to 1, smoothed while it stays the same target) and how bad it is (0-2)
 void Class_8008DA04::fn_800FDAF0(float* v)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 15 of 130 instructions differ (ours has 1 more), starting before the call to
+    // atexit.
     static Class_801960B8_Ref<Class_800683D4> last;
     static float damage;
     if (unk40.operator->()) {
-        float d = 1.0f - (float)unk40->unk22C / (float)fn_800D4448(unk40->unk134);
+        int hp = unk40->unk22C;
+        float d = 1.0f - (float)hp / (float)fn_800D4448(unk40->unk134);
         if (unk40.operator->() != last.operator->()) {
             damage = d;
         } else {
             fn_80194440(&damage, d, unk8->unk18, 8.0f);
         }
-        v[0] = damage;
-        if (damage > 0.666666f) {
+        float s = damage;
+        v[0] = s;
+        if (s > 0.666666f) {
             v[1] = 2.0f;
         } else {
-            v[1] = (damage > 0.333333f ? 1.0f : 0.0f);
+            v[1] = (s > 0.333333f ? 1.0f : 0.0f);
         }
         last.fn_801960B8_inline3(unk40.operator->());
     }
@@ -151,14 +150,12 @@ int Class_8008DA04::fn_8008F8D0()
 
 void Class_8008DA04::fn_801916B8()
 {
-    // NON-MATCHING: first draft
-    if (!fn_8008F8D0() || fn_8008F898()) {
+    if (!unk40.operator->() || fn_8008F898()) {
         fn_8008F2B4();
         fn_8008EA30();
     }
     fn_8008E2C0();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    fn_80191558_inline7(this);
 }
 
 static inline float fn_8008E2C0_inline2(float x, float lo, float hi)  // clamp
@@ -175,7 +172,8 @@ static inline Vec fn_8008E2C0_inline(const Mat& m, const Vec& v)  // transforms 
 
 void Class_8008DA04::fn_8008E2C0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 127 of 372 instructions
+    // differ, starting before the call to Class_800FE1A0::fn_800FE5E0.
     if (unk48.fn_800FE5E0() || !unk40.operator->()) {
         return;
     }
@@ -232,30 +230,27 @@ void Class_8008DA04::fn_8008E2C0()
 
 void Class_8008DA04::fn_8008E890(Class_800683D4* t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `addi r31, r1, 0x8` where ours has `addi r3, r1, 0x18`; the
+    // original has `addi r3, r1, 0x18` where ours has `li r4, 0x0` near the call to fn_8014A850.
     unk40 = t;
     if (unk40.operator->() && unk48.fn_800FE5E0()) {
-        Struct_800FB90C id = fn_8014A850(unk40.operator->());
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(unk40.operator->()));
         unk48.fn_800FE2E8("interface/fx_reticle_2", &cells, 0, this, 0, -1);
     }
 }
 
 void Class_8008DA04::fn_8008EA30()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to Class_8008DA04::fn_8008E890.
     Quat q0(unk78);
     float heading = fn_800FCC7C(q0);
     Vec p = unk28->unk7C;
     Class_8017D3F8_Vec found(0);
-    int n = fn_8014949C(unk5C, (Class_8017D3F8*)lbl_803C020C->things, p, found);
+    int n = fn_8014949C((Class_8017D3F8*)lbl_803C020C->things, p, unk5C, found);
     float nearest = 3.4028235e38f;
     float closest = 3.4028235e38f;
     for (int i = 0; i < n; i++) {
-        Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
+        Class_80149CAC* o = (Class_80149CAC*)found[i];
         Class_800683D4* t = (Class_800683D4*)o->fn_8014A2D8();
         if (!t || t == unk28.operator->() || t->unk134->unk1B4 || t->unk22C <= 0 ||
             (t->unk88 & 0x1000)) {
@@ -274,8 +269,9 @@ void Class_8008DA04::fn_8008EA30()
         Quat q = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_8014A354();
         r = fn_80194800_inline7(fn_800FCC7C(q) - fn_800FCC50(e), -3.1415927f, 3.1415927f);
         float view = r;
-        float fov = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0();
-        if (fov * 0.5f * 0.017453292f < fn_80194800_inline5(view) || fn_80194800_inline5(pitch) > unk20 ||
+        float k = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F5BF0() * 0.5f * 0.017453292f;
+        if (fn_80194800_inline5(view) > k ||
+            fn_80194800_inline5(pitch) > unk20 ||
             fn_80194800_inline5(yaw) > unk24) {
             continue;
         }
@@ -338,3 +334,5 @@ int lbl_803BE8D4 = 0;
 int lbl_803BE8D8 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

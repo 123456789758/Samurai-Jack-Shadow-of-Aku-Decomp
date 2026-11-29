@@ -4,11 +4,19 @@
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/unk_80149624.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -61,7 +69,8 @@ struct Struct_8006C418_Msg {
 
 void fn_8006C418(const Struct_8006C418_Box* b, const Struct_8006C418_Src* s)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 83 of 170 instructions differ
+    // (ours has 3 fewer), starting before the call to Class_80039DD0::fn_80039DD0.
     Class_80149CAC* self = s->unk4;
     int sight;
     if (self) {
@@ -84,8 +93,7 @@ void fn_8006C418(const Struct_8006C418_Box* b, const Struct_8006C418_Src* s)
         }
         if (sight && o->fn_8014A2D8()) {
             Struct_80149624_Hit h;
-            if (fn_80149624(0.0f, 0.1f, 0.1f, (Class_8017D3F8*)lbl_803C020C->things, self, self->unk7C, hit.unk0,
-                            0x3010, &h)) {
+            if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, self, self->unk7C, hit.unk0, 0.0f, 0.1f, 0.1f, 0x3010, &h)) {
                 continue;
             }
         }
@@ -95,3 +103,5 @@ void fn_8006C418(const Struct_8006C418_Box* b, const Struct_8006C418_Src* s)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

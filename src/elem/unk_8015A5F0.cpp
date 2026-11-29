@@ -34,11 +34,7 @@ public:
 
 class Class_8015A680 : public Class_801525B8 {
 public:
-    Class_8015A680(Class_801525B8* left, Class_801525B8* right) : unk4(left), unk8(right)
-    {
-        unk4->fn_80151F7C(-1.0f);
-        unk8->fn_80151F7C(1.0f);
-    }
+    Class_8015A680(Class_801525B8* left, Class_801525B8* right);
     virtual void fn_80151C50(float in, float attack, float sustain, float out)
     {
         unk4->fn_80151C50(in, attack, sustain, out);
@@ -85,14 +81,16 @@ public:
     }
     virtual void fn_80151F7C(float pan)
     {
-        // NON-MATCHING: first draft
         unk10 = log10f(fn_80194800_inline6((1.0f - pan) * 0.5f)) * 20.0f;
         unk14 = log10f(fn_80194800_inline6((pan + 1.0f) * 0.5f)) * 20.0f;
         fn_8015AB80();
     }
     virtual void fn_80150C58(float a, float b)
     {
-        // NON-MATCHING: first draft
+        // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+        // CLAUDE.md); the original has an extra `cror un, eq, gt`; the original has `bso 0x564`
+        // where ours has `bge fn_80150C58__14Class_8015A680ff+0x20` near the call to
+        // Class_8015A680::fn_8015AB80.
         float m = a;
         if (a < b) {
             m = b;
@@ -109,17 +107,14 @@ public:
     }
     virtual void fn_801520F4(const Vec& p)
     {
-        // NON-MATCHING: first draft
         fn_801969F4("Stereo sounds can't be 3d positioned.");
     }
     virtual void fn_8015218C(float d)
     {
-        // NON-MATCHING: first draft
         fn_801969F4("Stereo sounds can't be 3d positioned.");
     }
     virtual void fn_80152214(float d)
     {
-        // NON-MATCHING: first draft
         fn_801969F4("Stereo sounds can't be 3d positioned.");
     }
     virtual void fn_8015229C()
@@ -143,8 +138,13 @@ void Class_8015A680::fn_8015AB80()
     unk8->fn_80151EF0(unkC + unk14);
 }
 
+Class_8015A680::Class_8015A680(Class_801525B8* left, Class_801525B8* right) : unk4(left), unk8(right)
+{
+    left->fn_80151F7C(-1.0f);
+    right->fn_80151F7C(1.0f);
+}
+
 Class_801525B8* fn_8015AD40(Class_801525B8* left, Class_801525B8* right)
 {
-    // NON-MATCHING: first draft
     return new Class_8015A680(left, right);
 }

@@ -83,7 +83,8 @@ static inline int fn_8016EB18_inline4(const Struct_8016EB18_Keys& k, int n, floa
 
 float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 130 of 316 instructions differ (ours has 1 more), starting before the call to
+    // fmodf.
     if (c->unk2) {
         return c->unk4.unk0_f;
     }
@@ -204,7 +205,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
 
 float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 38 of 106 instructions differ (ours has 1 more).
     int n = c->unk4.unk0;
     if (t == c->unk4[n - 1].unk0) {
         return c->unk4[n - 1].unk4;
@@ -223,7 +224,7 @@ float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
 
 float fn_8016F1A8(float t, const Struct_8016EB18* c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 34 of 81 instructions differ.
     if (c->unk2) {
         return c->unk4.unk0_f;
     }
@@ -237,7 +238,6 @@ float fn_8016F1A8(float t, const Struct_8016EB18* c)
 
 Struct_8016EB18* fn_8016F2EC(const Struct_8016EB18* src)
 {
-    // NON-MATCHING: first draft
     Struct_8016EB18* c = new Struct_8016EB18;
     if (!c) {
         return 0;
@@ -250,7 +250,8 @@ Struct_8016EB18* fn_8016F2EC(const Struct_8016EB18* src)
     }
     *c = *src;
     memcpy(keys, sk->fn_8016EB18_inline(), sk->unk0 * sizeof(Struct_8016EB18_Key));
-    c->unk4.unk4 = (char*)keys - (char*)&c->unk4.unk4;
+    __typeof__(c->unk4)& r_unk4 = c->unk4;
+    r_unk4.unk4 = (char*)keys - (char*)&r_unk4.unk4;
     return c;
 }
 
@@ -262,22 +263,31 @@ Struct_8016EB18::~Struct_8016EB18()
 }
 
 // The index of a resource file: entries sorted by name
+// An index entry: its name (self-relative) and what it names
+struct Struct_8016F43C_Entry {
+    const char* fn_8016F43C_inline() const { return (const char*)&unk0 + unk0; }  // the name
+
+    int unk0;
+    char unk4[0x8];
+};
+
 struct Struct_8016F43C {
+    const Struct_8016F43C_Entry* fn_8016F43C_inline() const { return (const Struct_8016F43C_Entry*)((const char*)&unk4 + unk4); }
+    const Struct_8016F43C_Entry& operator[](int i) const { return fn_8016F43C_inline()[i]; }
+
     int unk0;  // number of entries
-    int unk4;  // the entries (self-relative to 8)
+    int unk4;  // the entries (self-relative)
 };
 
 void* fn_8016F43C(const Struct_8016F43C* d, const char* name)
 {
-    // NON-MATCHING: first draft
     int lo = 0;
     int hi = d->unk0;
     while (lo < hi) {
-        int mid = (hi + lo) >> 1;
-        const int* e = (const int*)((const char*)d + mid * 0xC + d->unk4 + 4);
-        int r = strcmp(name, (const char*)e + *e);
+        int mid = (lo + hi) >> 1;
+        int r = strcmp(name, (*d)[mid].fn_8016F43C_inline());
         if (r == 0) {
-            return (void*)e;
+            return (void*)&(*d)[mid];
         }
         if (r > 0) {
             lo = mid + 1;

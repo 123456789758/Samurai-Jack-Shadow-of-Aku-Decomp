@@ -12,8 +12,12 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8009247C.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('font', 1, 0x20);
@@ -55,7 +59,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...);
 // An item: a dark and a bright texture by name
 class Class_800621D0 : public Class_80098D7C {
 public:
-    Class_800621D0(const char* name, const Struct_80078F5C& size, void (*fn)(int), int arg);
+    Class_800621D0(const char* name, Struct_80078F5C size, void (*fn)(int), int arg);
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
     virtual void fn_80092ED8() {}
@@ -81,9 +85,9 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline Class_800621D0::Class_800621D0(const char* name, const Struct_80078F5C& size, void (*fn)(int), int arg)
+inline Class_800621D0::Class_800621D0(const char* name, Struct_80078F5C size, void (*fn)(int), int arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk1C[0] = 0;
     unk11C[0] = 0;
     unk10 = fn;
@@ -121,12 +125,14 @@ void fn_80062320(int a)  // "retry" / "yes"
 
 void Class_800621D0::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
+    // call to fn_8015DA50.
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
@@ -150,7 +156,8 @@ public:
 
 void Class_8006232C::fn_800617D4(int changed)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 15 of 261 instructions differ, starting before the call to
+    // Class_80092EF0::fn_80092FAC.
     if (m_bAlreadyInitted) {
         return;
     }
@@ -173,8 +180,8 @@ void Class_8006232C::fn_800617D4(int changed)
     unk1728->fn_80093218(-120.0f, 0.0f, -120.0f);
     unk1728->fn_800932B4();
     unk1728->fn_800930DC(-1);
-    lbl_803BFAC8 = lbl_803BFACC;
     unk1728->unk4 = -1;
+    lbl_803BFAC8 = lbl_803BFACC;
 }
 
 // Whether a button went down this frame
@@ -189,7 +196,7 @@ static inline int fn_80061BE8_inline(Class_80199134* pad, int i)
 
 int Class_8006232C::fn_80061BE8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 44 of 131 instructions differ, starting before the call to fn_801967A8.
     int moved = 0;
     float t = 0.05f;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
@@ -202,22 +209,21 @@ int Class_8006232C::fn_80061BE8()
         fn_800998D0(page);
     } else {
         for (int i = 0; i < 3; i++) {
-            Class_801991F8& s = pad->unk0[i];
             if (lbl_802CACE8[i]) {
-                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= -t && s.unk4 <= t) {
+                if (pad->unk0[i].unk0 >= -t && pad->unk0[i].unk0 <= t && pad->unk0[i].unk4 >= -t && pad->unk0[i].unk4 <= t) {
                 lbl_802CACE8[i] = 0;
             }
             } else {
-                if (s.unk0 < -t) {
+                if (pad->unk0[i].unk0 < -t) {
                     lbl_802CACE8[i] = 1;
                     fn_800998FC(page);
-                } else if (s.unk0 > t) {
+                } else if (pad->unk0[i].unk0 > t) {
                     lbl_802CACE8[i] = 1;
                     fn_80099940(page);
-                } else if (s.unk4 < -t) {
+                } else if (pad->unk0[i].unk4 < -t) {
                     lbl_802CACE8[i] = 1;
                     fn_800999E4(page);
-                } else if (s.unk4 > t) {
+                } else if (pad->unk0[i].unk4 > t) {
                     lbl_802CACE8[i] = 1;
                     fn_80099984(page);
                 } else {
@@ -237,7 +243,6 @@ Class_8006232C::Class_8006232C()
 
 void Class_8006232C::fn_80062364()
 {
-    // NON-MATCHING: first draft
     lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
     g_font = fn_800625E8("font/quagmiremedium32", 0);
 #line 150
@@ -257,7 +262,6 @@ void Class_8006232C::fn_80062428()
 
 void Class_8006232C::fn_80062468()
 {
-    // NON-MATCHING: first draft
 #line 213
     ELEM_ASSERT(m_bAlreadyInitted);
     lbl_803BFAC4 = (float)lbl_803BE530 / ((float)lbl_803BE534 * 0.5f);
@@ -286,3 +290,5 @@ void* fn_800625E8(const char* name, Class_8013EA5C* a)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

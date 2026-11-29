@@ -74,9 +74,12 @@ public:
 // Scheduler
 class Class_801844C4 : public Class_8018BE6C_List {
 public:
+    Class_801844C4();
+    ~Class_801844C4();
     void fn_801844C4();  // runs a step of every node
     void fn_801847B0();  // drops all nodes but the current one
     void fn_80184894();  // suspends all other nodes behind a task of the current one
+    Class_801844C4_Node* fn_80185164(Class_80184D48* task);  // moves the tasks before task to a node of their own
 
     Class_801844C4_Node* unk8;  // current node
 };

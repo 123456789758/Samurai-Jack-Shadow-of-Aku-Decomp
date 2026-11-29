@@ -1,17 +1,25 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_8008F984.cpp"
 // The board where enemies post rescue calls. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: the unit's .rodata has an unreferenced "basic_string" after the 48 zero bytes.
+// NON-MATCHING: 2 of 17 functions still differ (each has a note).
 #include <new>
 #include <vector>
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 #include "jackmain/unk_8008F984.h"
+#include "elem/unk_basicstring.h"
 
 bool Class_80090868::fn_80090844()
 {
@@ -25,7 +33,8 @@ void Class_80090868::fn_8009085C()
 
 void Class_80090868::fn_8008F984(Class_80044144* ai)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 264 instructions differ (ours has 1 more), starting before the call to
+    // fn_8018EECC.
     Vec c = ai->unk28->unk7C;
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
     Vec pp = p->unk7C;
@@ -41,7 +50,8 @@ void Class_80090868::fn_8008F984(Class_80044144* ai)
 
 void Class_80090868::fn_8008FDA0(Class_80044144* ai)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 23 of 257 instructions differ (ours has 1 more), starting before the call to
+    // fn_8018EECC.
     Vec c = ai->unk28->unk7C;
     Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
     Vec pp = p->unk7C;
@@ -127,3 +137,5 @@ int lbl_803BE904 = 0;
 int lbl_803BE908 = 0xB1BA;  // unreferenced
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

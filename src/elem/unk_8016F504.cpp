@@ -49,14 +49,6 @@ static inline Vec operator+(const Vec& a, const Vec& b)
     return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
 }
 
-static inline Vec& operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
-    return a;
-}
-
 static inline Vec operator/(const Vec& a, const Vec& b)
 {
     return Vec(a.unk0 / b.unk0, a.unk4 / b.unk4, a.unk8 / b.unk8);
@@ -87,7 +79,6 @@ static inline void fn_8016F504_inline(Mat& m, const Vec& v)  // moves the transl
 
 void fn_8016F504(const Struct_8016F504* j, const Vec& t, const Vec& r, const Vec& s, Mat& m)
 {
-    // NON-MATCHING: first draft
     Vec sp = -j->unk20;
     Vec a = j->unk20 + j->unk2C - j->unk38;
     Vec b = j->unk38 + j->unk44;
@@ -157,7 +148,8 @@ static inline Vec fn_8016F7FC_inline6(const Mat& m, const Vec& v)  // rotated
 
 void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Mat& m)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 157 of 754 instructions differ
+    // (ours has 1 more), starting before the call to PSMTX44Identity.
     const Vec& pv = j->unk38;
     switch (j->unk50) {
     case 0:
@@ -205,7 +197,7 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
         Vec y(z.unk4 * x.unk8 - z.unk8 * x.unk4, z.unk8 * x.unk0 - z.unk0 * x.unk8, z.unk0 * x.unk4 - z.unk4 * x.unk0);
         float sx = fn_80194800_inline6(Vec(m.unk0[0][0], m.unk0[0][1], m.unk0[0][2]).fn_80194800_inline2());
         if (l != 0.0f) {
-            float k = sx * fn_80194800_inline(l);
+            float k = fn_80194800_inline(l) * sx;
             x.fn_80194800_inline4(x.unk0 * k, x.unk4 * k, x.unk8 * k);
         }
         float sy = fn_80194800_inline6(Vec(m.unk0[1][0], m.unk0[1][1], m.unk0[1][2]).fn_80194800_inline2());
@@ -268,7 +260,7 @@ void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Ma
     case 6: {
         cam->fn_v01(m);
         float l = Vec(m.unk0[2][0], m.unk0[2][1], m.unk0[2][2]).fn_80194800_inline2();
-        if (fabsf(l - 1.0f) <= 0.001f) {
+        if (fabsf(l - 1.0f) <= 0.0001f) {
             break;
         }
         float k = fn_80194800_inline(l);
@@ -293,7 +285,10 @@ void fn_80170494(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, co
 void fn_80170504(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, const Vec& r, const Vec& s,
                  Mat& m, Mat& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; the original calls fn_8016F6C4 where ours inlines it;
+    // ours calls __ml, fn_80185EF4, fn_8018DC18 where the original inlines it; the original's stack
+    // frame is 0x50 bytes smaller; 71 of 81 instructions differ (ours has 57 more), starting before
+    // the call to fn_8016F6C4.
     Mat b;
     fn_8016F6C4(j, cam, t, r, s, m);
     fn_8016F7FC(j, cam, t, b);

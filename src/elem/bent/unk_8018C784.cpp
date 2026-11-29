@@ -50,3 +50,5 @@ void fn_8018C7FC(const char* path, void (*func)(const char*, void*), void* arg)
     }
     func(name, arg);
 }
+
+#include "elem/unk_static88.h"

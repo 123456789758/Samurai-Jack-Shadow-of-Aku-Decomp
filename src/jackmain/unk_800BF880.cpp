@@ -13,6 +13,9 @@
 #include "elem/mud/configtable.h"
 #include "elem/mud/elua.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_800BF880.h"
 
@@ -100,3 +103,5 @@ int lbl_803BECBC = 0;
 int lbl_803BECC0 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

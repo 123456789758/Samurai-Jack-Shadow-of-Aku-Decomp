@@ -20,7 +20,8 @@ ELEM_RESTYPE('indx', 4, 8);
 
 int fn_801976B0();
 void fn_80197864();
-void* fn_8016F43C(void* index, const char* name);
+struct Struct_8016F43C;
+void* fn_8016F43C(const Struct_8016F43C* index, const char* name);
 extern Class_8018D108* lbl_803BF118;  // the default pool
 extern void (*lbl_803C01CC)();
 
@@ -69,7 +70,7 @@ public:
     Class_8013EA5C(Class_8018D108* pool);
     Class_8013EA5C(const Class_8013EA5C& o);
     ~Class_8013EA5C();
-    Class_8013A414* fn_8013C620(const char* name, int permanent, int wait);  // loads a file
+    Class_8013A414* load(const char* name, int permanent, int wait);  // loads a file (the name is __FUNCTION__'s)
     void fn_8013C924();  // unloads them all
     Struct_8013C620* fn_8013EAF4(Class_8013A414* f);
     Struct_8013C620* fn_8013EB44(const char* name);
@@ -92,7 +93,6 @@ public:
 class Class_8013F0AC : public Class_80191558 {
 public:
     Class_8013F0AC();
-    virtual ~Class_8013F0AC();
     virtual void fn_801916B8();
 };
 
@@ -113,15 +113,14 @@ static inline Class_8013EA5C* fn_8013EF9C_inline()
 
 Class_8013EA5C* fn_8013C36C(int size, int count)
 {
-    // NON-MATCHING: first draft
     Class_8013EA5C s(size, count);
     lbl_803C01D4.push_back(s);
+    s.unk18 = 0;  // the list's copy owns the pool now
     return &lbl_803C01D4.back();
 }
 
 Class_8013EA5C* fn_8013C40C(Class_8018D108* pool)
 {
-    // NON-MATCHING: first draft
     Class_8013EA5C s(pool);
     lbl_803C01D4.push_back(s);
     return &lbl_803C01D4.back();
@@ -129,7 +128,6 @@ Class_8013EA5C* fn_8013C40C(Class_8018D108* pool)
 
 void fn_8013C4A0(Class_8013EA5C* s)
 {
-    // NON-MATCHING: first draft
     std::list<Class_8013EA5C>::iterator it;
     for (it = lbl_803C01D4.begin(); it != lbl_803C01D4.end(); ++it) {
         if (&*it == s) {
@@ -147,19 +145,25 @@ Class_8013EA5C::~Class_8013EA5C()
     }
 }
 
-Class_8013A414* Class_8013EA5C::fn_8013C620(const char* name, int permanent, int wait)
+Class_8013A414* Class_8013EA5C::load(const char* name, int permanent, int wait)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 27 of 193 instructions differ (ours has 1 fewer), starting before the call to
+    // __14Class_80181E2CPCciT1.
 #line 209
     ELEM_SCOPE();
-    Class_8013A414* f = fn_8013A698(name, permanent != 0, wait, unk0);
+    unsigned long p;
+    if (permanent) {
+        p = 1;
+    } else {
+        p = 0;
+    }
+    Class_8013A414* f = fn_8013A698(name, p, wait, unk0);
     unk4.push_back(Struct_8013C620(f, name, permanent, unk14));
     return f;
 }
 
 void Class_8013EA5C::fn_8013C924()
 {
-    // NON-MATCHING: first draft
     for (Struct_8013C620* e = fn_8013EF8C(); e != fn_8013EF94(); e++) {
         e->unk0->fn_8013A50C();
     }
@@ -170,7 +174,6 @@ void* fn_8013EFD4(const char* name, unsigned long type, Class_8013A414* f);
 
 void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
 {
-    // NON-MATCHING: first draft
     if (name && *name) {
         if (s) {
             if (s->unk14) {
@@ -201,10 +204,10 @@ void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
 
 void fn_8013CAF0()
 {
-    // NON-MATCHING: first draft
+    std::list<Class_8013A414*>::iterator next;
     std::list<Class_8013A414*>::iterator it = lbl_803C01DC.begin();
     while (it != lbl_803C01DC.end()) {
-        std::list<Class_8013A414*>::iterator next = it;
+        next = it;
         ++next;
         Class_8013A414* f = *it;
         if (f->fn_8013B8FC()->fn_8018BF70(1)) {
@@ -220,7 +223,7 @@ void fn_8013CAF0()
             fn_8013C060();
             Class_8013EA5C* p = fn_8013EF9C_inline();
             for (Set_8035C6C0::iterator n = lbl_8035C6C0.begin(); n != lbl_8035C6C0.end(); ++n) {
-                p->fn_8013C620((*n).unk0, 0, 0);
+                p->load((*n).unk0, 0, 0);
             }
             lbl_8035C6C0.clear();
         }
@@ -248,14 +251,16 @@ struct Struct_8013D6E8 {
 
 void fn_8013CCDC(const Set_8035C6C0& names, int wait)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours calls Class_8013EA5C::fn_8013EF94 where the original inlines it; the
+    // original's stack frame is 0x8 bytes smaller; 46 of 199 instructions differ (ours has 1 more),
+    // starting before the call to fn_8013C40C.
     Class_8013EA5C* p = fn_8013EF9C_inline();
     Struct_8013C620* end = std::remove_if(p->unk4.begin(), p->unk4.end(), Struct_8013D6E8(names));
     p->unk4.erase(end, p->unk4.end());
     Set_8035C6C0::iterator hint = lbl_8035C6C0.end();
     for (Set_8035C6C0::const_iterator n = names.begin(); n != names.end(); ++n) {
         const char* s = (*n).unk0;
-        if (p->fn_8013EF94() == std::find(p->fn_8013EF8C(), p->fn_8013EF94(), s)) {
+        if (std::find(p->fn_8013EF8C(), p->fn_8013EF94(), s) == p->fn_8013EF94()) {
             hint = lbl_8035C6C0.insert(hint, *n);
         }
     }
@@ -282,7 +287,6 @@ void fn_8013CFF4(Set_8035C6C0& out)
 
 int fn_8013D0B8(Class_8013EA5C* s)
 {
-    // NON-MATCHING: first draft
     if (s) {
         for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
             if (!e->unk0->fn_8013B720()) {
@@ -307,7 +311,6 @@ int fn_8013D0B8(Class_8013EA5C* s)
 
 void fn_8013D1DC(const char* name)
 {
-    // NON-MATCHING: first draft
     Set_8035C6C0 names;
     fn_8013CFF4(names);
     names.insert(Class_8013E05C_Name(name));
@@ -339,17 +342,20 @@ Class_8013EA5C::Class_8013EA5C(Class_8018D108* pool) : unk0(pool), unk14(1), unk
 
 Struct_8013C620* Class_8013EA5C::fn_8013EAF4(Class_8013A414* f)
 {
-    return std::find(fn_8013EF8C(), fn_8013EF94(), f);
+    Class_8013A414* const& k = f;
+    return std::find(fn_8013EF8C(), fn_8013EF94(), k);
 }
 
 Struct_8013C620* Class_8013EA5C::fn_8013EB44(const char* name)
 {
-    return std::find(fn_8013EF8C(), fn_8013EF94(), name);
+    const char* const& k = name;
+    return std::find(fn_8013EF8C(), fn_8013EF94(), k);
 }
 
 void Class_8013EA5C::fn_8013EB94(const char* name)
 {
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), name);
+    const char* const& k = name;
+    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
     if (e != fn_8013EF94()) {
         fn_8013EC74(e);
     }
@@ -357,7 +363,8 @@ void Class_8013EA5C::fn_8013EB94(const char* name)
 
 void Class_8013EA5C::fn_8013EC04(Class_8013A414* f)
 {
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), f);
+    Class_8013A414* const& k = f;
+    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
     if (e != fn_8013EF94()) {
         fn_8013EC74(e);
     }
@@ -394,8 +401,9 @@ void Class_8013EA5C::fn_8013EECC(int on)
 
 void Class_8013EA5C::fn_8013EF20(const char* name, int on)
 {
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), name);
-    if (fn_8013EF94() != e) {
+    const char* const& k = name;
+    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
+    if (e != fn_8013EF94()) {
         e->unk10C = on;
     }
 }
@@ -415,27 +423,30 @@ Class_8013EA5C* fn_8013EF9C()
     return fn_8013EF9C_inline();
 }
 
+static inline char* fn_8013EFD4_rel(int* p)  // a self-relative offset
+{
+    return (char*)p + *p;
+}
+
+// 1 is the null offset
+static inline char* fn_8013EFD4_rel1(int* p)
+{
+    return *p == 1 ? 0 : fn_8013EFD4_rel(p);
+}
+
 void* fn_8013EFD4(const char* name, unsigned long type, Class_8013A414* f)
 {
-    // NON-MATCHING: first draft
     if (f->fn_8013B720() == 2) {
         char* d = f->fn_8013B86C();
         if (!d) {
             return 0;
         }
-        int* r = (int*)fn_8016F43C(d, name);
+        int* r = (int*)fn_8016F43C((const Struct_8016F43C*)d, name);
         if (r && (unsigned long)r[1] == type) {
-            if (r[2] != 1) {
-                return (char*)&r[2] + r[2];
-            }
-            return 0;
+            return fn_8013EFD4_rel1(&r[2]);
         }
     }
     return 0;
-}
-
-Class_8013F0AC::~Class_8013F0AC()
-{
 }
 
 Class_8013F0AC::Class_8013F0AC() : Class_80191558(fn_80192DE8(), 9)
@@ -449,15 +460,19 @@ void Class_8013F0AC::fn_801916B8()
 
 void fn_8013F118(const char* name, int wait)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_8013EA5C::fn_8013EF8C, Class_8013EA5C::fn_8013EF94
+    // where ours inlines it; the original's stack frame is 0x8 bytes larger; 23 of 42 instructions
+    // differ (ours has 6 fewer), starting before the call to fn_8013C40C.
     Class_8013EA5C* p = fn_8013EF9C_inline();
     if (std::find(p->fn_8013EF8C(), p->fn_8013EF94(), name) != p->unk4.end()) {
         fn_801969F4("Can't permanently load a file that is already loaded: %s", name);
     }
-    p->fn_8013C620(name, 1, wait);
+    p->load(name, 1, wait);
 }
 
 void fn_8013F1C0(void (*f)())
 {
     lbl_803C01CC = f;
 }
+
+#include "elem/unk_static48.h"

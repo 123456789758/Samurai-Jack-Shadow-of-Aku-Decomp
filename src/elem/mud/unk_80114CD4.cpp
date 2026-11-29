@@ -86,6 +86,14 @@ static inline const char* fn_80114CD4_rel(const void* p)
     return (const char*)p + *(const int*)p;
 }
 
+// A list of node ids: a count and the array (self-relative)
+struct Struct_80115048_Ids {
+    const int* fn_80115048_inline() const { return (const int*)((const char*)&unk4 + unk4); }
+
+    int unk0;
+    int unk4;
+};
+
 static inline const char* fn_80114CD4_rel1(const void* p)
 {
     return *(const int*)p == 1 ? 0 : (const char*)p + *(const int*)p;
@@ -153,7 +161,6 @@ static inline int fn_80114CD4_inline4(int n)
 
 void fn_80114CD4(Class_80111DB8* page)
 {
-    // NON-MATCHING: first draft
     Class_800FD498* n = (Class_800FD498*)page->unk180;
     Class_8010DED8* m = fn_80114CD4_inline(1);
     Class_800FD1E0* t = n->unk1C;
@@ -173,7 +180,6 @@ void fn_80114CD4(Class_80111DB8* page)
 
 void fn_80114DF0(Class_80111DB8* page)
 {
-    // NON-MATCHING: first draft
     Class_8011BA24* n = (Class_8011BA24*)page->unk180;
     Class_80114CD4_Vec<Class_80110DEC*> v;
     for (Class_800FD498* c = n->Class_800FD1E0::unk40; c; c = c->unk20) {
@@ -187,7 +193,6 @@ void fn_80114DF0(Class_80111DB8* page)
 
 void fn_80115048(Class_80111DB8* page)
 {
-    // NON-MATCHING: first draft
     Class_80110DEC* n = page->unk180;
     const char* t = (const char*)n->unk14;
     Class_801320B0* ps = ((Class_8011C9D8*)n)->fn_8011CA70();
@@ -210,7 +215,8 @@ void fn_80115048(Class_80111DB8* page)
     }
     page->fn_8010A660(m);
     Class_80114CD4_Vec<Class_80110DEC*> v;
-    for (const int* p = (const int*)fn_80114CD4_rel(t + 0x38); p != (const int*)fn_80114CD4_rel(t + 0x38) + *(const int*)(t + 0x34); p++) {
+    for (const int* p = ((const Struct_80115048_Ids*)(t + 0x34))->fn_80115048_inline();
+         p != ((const Struct_80115048_Ids*)(t + 0x34))->fn_80115048_inline() + *(const int*)(t + 0x34); p++) {
         Class_80110DEC* const c = n->unk0->fn_80111374(*p);
         int len = strlen(c->fn_80110E50());
         v.fn_80114CD4_inline8(len);
@@ -221,7 +227,7 @@ void fn_80115048(Class_80111DB8* page)
 
 void fn_80115410(Class_80111DB8* page)
 {
-    // NON-MATCHING: first draft (the code matches, but it is emitted with the small functions)
+    // NON-MATCHING: the code matches, but it is emitted with the small functions.
     Class_80119CA0* n = (Class_80119CA0*)page->unk180;  // a levelSwitch node
     fn_80114CD4_inline6(page, "Cut Scene: %s", n->fn_8011DB90() ? n->fn_8011DB90() : "<none>");
     fn_80114CD4_inline6(page, "To Level: %s", n->fn_8011DBB4() ? n->fn_8011DBB4() : "<none>");
@@ -230,18 +236,19 @@ void fn_80115410(Class_80111DB8* page)
 
 void fn_8011551C(Class_80111DB8* page)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 272 of 664 instructions differ
+    // (ours has 1 fewer), starting before the call to Class_8010DED8::fn_8010A908.
     Class_80110DEC* n = page->unk180;
     const char* t = (const char*)n->unk14;
     const char* dbg = fn_80114CD4_rel1(t + 0x24);  // names and source, if there is debug info
-    const Class_80187B50* prog = (const Class_80187B50*)fn_80114CD4_rel(t + 0x20);
+    const Class_80187B50* prog = (const Class_80187B50*)((const Struct_80115048_Ids*)(t + 0x1C))->fn_80115048_inline();
     Class_8010DED8* it;
     int i;
     if (dbg) {
         it = page->fn_8010A908("MEL Expression:");
         fn_80114CD4_inline7(it, 1);
         for (i = 0; i < *(const int*)(dbg + 8); i++) {
-            it->fn_8010A908("%s", fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 0xC) + i));
+            it->fn_8010A908("%s", fn_80114CD4_rel(((const Struct_80115048_Ids*)(dbg + 8))->fn_80115048_inline() + i));
         }
     }
 
@@ -259,15 +266,14 @@ void fn_8011551C(Class_80111DB8* page)
     fn_80114CD4_inline7(it, 1);
     const float* vars = *(const float**)((char*)n + 0x1C);
     if (dbg) {
-        unsigned int w = 0;
-        for (i = 0; i < nv; i++) {
-            int len = strlen(fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + i));
-            if (w < len) {
-                w = len;
-            }
+        int w = 0;
+        for (int i = 0; i < nv; i++) {
+            int len = strlen(fn_80114CD4_rel(((const Struct_80115048_Ids*)dbg)->fn_80115048_inline() + i));
+            w = w < len ? len : w;
         }
         for (i = 0; i < nv; i++) {
-            it->fn_8010A908("%-*s : %f", w, fn_80114CD4_rel((const int*)fn_80114CD4_rel(dbg + 4) + i), vars[i]);
+            it->fn_8010A908("%-*s : %f", w, fn_80114CD4_rel(((const Struct_80115048_Ids*)dbg)->fn_80115048_inline() + i),
+                            vars[i]);
         }
     } else {
         d = fn_80114CD4_inline4(nv);
@@ -281,13 +287,12 @@ void fn_8011551C(Class_80111DB8* page)
     std::map<int, int> labels;
     for (int pc = 0; pc < len;) {
         int op = code[pc++];
-        if (op >= 2) {
-            if (op <= 7) {
-                pc++;
-            } else if (op <= 10) {
-                labels[pc + (signed char)code[pc]] = -1;
-                pc++;
-            }
+        if (op < 2) {
+        } else if (op <= 7) {
+            pc++;
+        } else if (op <= 10) {
+            labels[pc + (signed char)code[pc]] = -1;
+            pc++;
         }
     }
     i = 0;
@@ -334,8 +339,8 @@ void fn_8011551C(Class_80111DB8* page)
         case 6: {
             unsigned k = code[a];
             pc += 2;
-            Class_8008D2AC<0x20> name;
             Class_8008D2AC<0x40> desc;
+            Class_8008D2AC<0x20> name;
             name.fn_8008D2AC("output[%d]", k);
             for (int j = 0; j < *(const unsigned short*)(t + 0x16); j++) {
                 const Struct_80114CD4_Link* lk = (const Struct_80114CD4_Link*)fn_80114CD4_rel1(t + 0x10) + j;
@@ -402,3 +407,5 @@ void fn_80116BB8()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

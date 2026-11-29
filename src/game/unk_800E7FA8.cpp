@@ -1,12 +1,19 @@
 #line 2 "c:/ad/jack/src/game/unk_800E7FA8.cpp"
 // A character's gun (game/unk_800E7FA8.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 1 of 35 functions still differ (each has a note).
 #include <new>
 #include <string>
 #include <stdio.h>
 #include <string.h>
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_80107F98.h"
 #include "elem/twig/restype.h"
 #include "jackmain/unk_80065CA8.h"
@@ -27,7 +34,6 @@ int fn_800D435C(Struct_800683D4_Params* p);  // its damage (jackmain/species.cpp
 
 Class_800E8328* Class_800E8328::fn_800E94A4(const char* name, Class_800683D4* c)
 {
-    // NON-MATCHING: first draft
     Struct_800E8328_Params* p = fn_800EB4BC(name);
     if (p && p->unk58) {
         Class_800E8328* g = p->unk58(p, c);
@@ -58,13 +64,18 @@ void Class_800E8328::fn_800E95C4(Class_800C1388* proj)
 
 int Class_800E8328::fn_800E9674()
 {
+    // NON-MATCHING: the original's own copy lays out the else arm first (`if (t.unk20 != 1)`
+    // gives that), while the two callers that inline it need this order
     Class_800DFF98& t = unk48;
+    int r;
     if (t.unk20 == 1) {
-        return 0;
+        r = 0;
+    } else {
+        t.fn_800E01F8();
+        t.fn_800E0068(unk18->unk48 * (1.0f / 60.0f));
+        r = 1;
     }
-    t.fn_800E01F8();
-    t.fn_800E0068(unk18->unk48 * (1.0f / 60.0f));
-    return 1;
+    return r;
 }
 
 Class_800E8328::~Class_800E8328()
@@ -98,7 +109,6 @@ void Class_800E8328::fn_801916B8()
 
 void Class_800E8328::fn_800E81F4()
 {
-    // NON-MATCHING: first draft
     if (unk18) {
         if (!unk24.get()) {
             std::auto_ptr<Class_801089B0> e(new Class_801089B0);
@@ -115,7 +125,6 @@ void Class_800E8328::fn_800E81F4()
 
 void Class_800E8328::fn_800E8328(int barrel)
 {
-    // NON-MATCHING: first draft
     if (unk18) {
         if (barrel == 0 || barrel == 1) {
             unk24->fn_80108190(unk18->unk8, fn_800E933C(), "m_gun", 5);
@@ -134,7 +143,6 @@ void Class_800E8328::fn_800E8328(int barrel)
 
 void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct_800C1388_At* at)
 {
-    // NON-MATCHING: first draft
     printf("fire projectile.\n");
     Struct_801084EC_At from = unk24->fn_801084EC("m_muzzle");
     if (at != 0) {
@@ -156,7 +164,7 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
         d.unk18 = fn_800D435C(fn_800E933C()->unk134);
     }
     d.unk1C = unk18->unk40;
-    Class_800C1388* proj = fn_800C2FE0(unk18->unk3C, &d, fn_800E933C(), (const Struct_800C1388_At*)&from, v, a, b);
+    Class_800C1388* proj = fn_800C2FE0(&d, fn_800E933C(), (const Struct_800C1388_At*)&from, v, a, b, unk18->unk3C);
     if (unk40) {
         proj->fn_800C308C((Class_800683D4*)lbl_803C020C->playerCritter);
     }
@@ -190,7 +198,6 @@ void Class_800E8328::fn_800E88F0()
 
 void Class_800E8328::fn_800E89B8()
 {
-    // NON-MATCHING: first draft
     if (fn_800E9674()) {
         fn_800E8828();
         Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
@@ -206,7 +213,6 @@ void Class_800E8328::fn_800E89B8()
 
 void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
 {
-    // NON-MATCHING: first draft
     if (fn_800E9674()) {
         fn_800E8828();
         Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
@@ -222,7 +228,6 @@ void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
 
 void Class_800E8328::fn_800E8DC4()
 {
-    // NON-MATCHING: first draft
     Vec v = unk18->unk34 != 0.0f ? Vec(0.0f, 0.0f, -25.0f) : Vec(0.0f, 0.0f, 0.0f);
     Vec a(0.0f, 0.0f, 1.0f);
     fn_800E85FC(&a, &v, 1, 0);
@@ -248,3 +253,5 @@ struct Struct_800E9940_Reg {
 static Struct_800E9940_Reg lbl_800E9940_reg("default", fn_800E9700);
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

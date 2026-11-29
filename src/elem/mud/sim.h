@@ -5,7 +5,10 @@
 #include <vector>
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80190F58.h"
-#include "elem/mud/nodegraph.h"
+// Not the node graph header: six files that include this one have no "NULL" from it in .rodata
+// (elem/mud/nodegraph.h); the others include it themselves, in front of this header.
+class Class_80110DEC;
+class Class_8011127C;
 
 class Class_800F67EC;   // camera stack
 class Class_800FE7E4;   // fader
@@ -23,15 +26,7 @@ public:
 };
 
 struct Struct_801431E0 {
-    Struct_801431E0()
-    {
-        unk14 = 0;
-        unk0 = 0;
-        unk4 = 0;
-        unk8 = 0;
-        unkC = 0;
-        unk10 = 0;
-    }
+    Struct_801431E0();
 
     int unk0;
     int unk4;
@@ -46,6 +41,15 @@ struct Struct_80142760 {
     ~Struct_80142760() {}
 
     char unk0[0x10];
+};
+
+// Sixteen of them and a count (its constructor clears the count after the array: the store goes
+// through the array's address)
+struct Struct_80142760_List {
+    Struct_80142760_List() : unk100(0) {}
+
+    Struct_80142760 unk0[16];
+    int unk100;
 };
 
 // The renderer's parts that other files use
@@ -87,8 +91,7 @@ public:
     int unkFC;
     int unk100;
     std::vector<Class_80156C58*> fxGraphs;
-    Struct_80142760 unk114[16];
-    int unk214;
+    Struct_80142760_List unk114;
 };
 
 extern Class_80142760* lbl_803C020C;

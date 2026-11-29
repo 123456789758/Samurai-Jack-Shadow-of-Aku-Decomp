@@ -88,7 +88,7 @@ extern Struct_803BD8B0 lbl_803BD8B0[8][26];
 
 void fn_8016AD5C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 105 instructions differ (ours has 1 fewer).
     int i;
     int j;
     lbl_803C0920 = 0;
@@ -278,7 +278,7 @@ static inline void fn_8016B020_inline5(int b, void* p, void* w, void* idx, unsig
 
 void fn_8016B020(void* palette, void* skin)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 193 of 616 instructions differ, starting before the call to fn_8016AFFC.
     Mtx34* m = (Mtx34*)palette;
     Struct_8016B020* s = (Struct_8016B020*)skin;
     int blend = 0;
@@ -323,7 +323,7 @@ void fn_8016B020(void* palette, void* skin)
         LCLoadBlocks(lbl_803BE270[0], g->unk60, n);
         sizes[0] = n;
         LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1FU) >> 5);
-        for (; i < (unsigned int)(s->unk2 - 1); i++) {
+        for (; (unsigned int)(s->unk2 - 1) > i; i++) {
             int b = ((i + 1) & 1) * 2;
             g = &s->unkC[i];
             Struct_8016B020_G2* next = g + 1;
@@ -391,7 +391,6 @@ void fn_8016B020(void* palette, void* skin)
 
 void fn_8016B9C0()
 {
-    // NON-MATCHING: first draft
     if (!(PPCMfhid2() & 0x10000000)) {
         DCInvalidateRange((void*)0xE0000000, 0x4000);
         LCEnable();
@@ -414,10 +413,11 @@ void fn_8016B9C0()
     fn_8016AFD8(8, 4, 8, 4);
 }
 
-// clears n bytes (whole cache blocks); like the GQR setters, the asm returns by itself
+// clears n bytes (whole cache blocks); like the GQR setters, the asm returns by itself (its loop branch
+// is encoded: SN's assembler would leave a relocation on `bdnz+ .L_8016BA70`)
 void fn_8016BA64(void* p, unsigned long n)
 {
-    asm volatile("li r0, 0\n\tsrwi %1, %1, 5\n\tmtctr %1\n.L_8016BA70:\tdcbz r0, %0\n\taddi %0, %0, 0x20\n\tbdnz+ .L_8016BA70\n\tblr\n"
+    asm volatile("li r0, 0\n\tsrwi %1, %1, 5\n\tmtctr %1\n.L_8016BA70:\tdcbz r0, %0\n\taddi %0, %0, 0x20\n\t.long 0x4220FFF8\n\tblr\n"
                  "\t.globl fn_8016BA80\n\t.type fn_8016BA80, @function\n\t.size fn_8016BA80, 4\nfn_8016BA80:"
                  :
                  : "b"(p), "r"(n)
@@ -563,7 +563,7 @@ asm("	.globl fn_8016BB08\n"
     "	ps_madds1 f13, f13, f27, f17\n"
     "	psq_lu f10, 0x4(r6), 0, qr7\n"
     "	ps_madds1 f14, f14, f27, f18\n"
-    "	bdnz+ .L_8016BC38\n"
+    "	.long 0x4220FF60\n"  // bdnz+ .L_8016BC38 (SN's assembler would leave a relocation on it)
     "	psq_stu f11, 0x2(r7), 0, qr7\n"
     "	psq_stu f12, 0x4(r7), 1, qr7\n"
     "	psq_stu f13, 0x2(r7), 0, qr7\n"
@@ -713,7 +713,7 @@ asm("	.globl fn_8016BD30\n"
     "	ps_madds1 f14, f14, f27, f18\n"
     "	ps_madds0 f11, f13, f28, f11\n"
     "	ps_madds0 f12, f14, f28, f12\n"
-    "	bdnz+ .L_8016BE70\n"
+    "	.long 0x4220FF58\n"  // bdnz+ .L_8016BE70 (SN's assembler would leave a relocation on it)
     "	psq_stu f11, 0x2(r7), 0, qr7\n"
     "	psq_stu f12, 0x4(r7), 1, qr7\n"
     "	psq_stu f13, 0x2(r7), 0, qr7\n"
@@ -797,7 +797,7 @@ asm("	.globl fn_8016BF74\n"
     "	ps_madds1 f17, f4, f10, f13\n"
     "	ps_madds1 f18, f5, f10, f14\n"
     "	psq_lu f10, 0x4(r4), 0, qr7\n"
-    "	bdnz+ .L_8016C004\n"
+    "	.long 0x4220FFB4\n"  // bdnz+ .L_8016C004 (SN's assembler would leave a relocation on it)
     "	psq_stu f15, 0x2(r5), 0, qr7\n"
     "	psq_stu f16, 0x4(r5), 1, qr7\n"
     "	psq_stu f17, 0x2(r5), 0, qr7\n"
@@ -876,7 +876,7 @@ asm("	.globl fn_8016C080\n"
     "	psq_lu f10, 0x4(r4), 0, qr7\n"
     "	ps_madds0 f15, f17, f19, f15\n"
     "	ps_madds0 f16, f18, f19, f16\n"
-    "	bdnz+ .L_8016C120\n"
+    "	.long 0x4220FFAC\n"  // bdnz+ .L_8016C120 (SN's assembler would leave a relocation on it)
     "	psq_stu f15, 0x2(r5), 0, qr7\n"
     "	psq_stu f16, 0x4(r5), 1, qr7\n"
     "	psq_stu f17, 0x2(r5), 0, qr7\n"
@@ -965,7 +965,7 @@ asm("	.globl fn_8016C1A8\n"
     "	psq_st f22, 0xa(r21), 1, qr7\n"
     "	dcbst r0, r21\n"
     "	add r21, r20, r6\n"
-    "	bdnz+ .L_8016C234\n"
+    "	.long 0x4220FF74\n"  // bdnz+ .L_8016C234 (SN's assembler would leave a relocation on it)
     "	lfd f14, 0x8(r1)\n"
     "	lfd f15, 0x10(r1)\n"
     "	lfd f16, 0x18(r1)\n"
@@ -1061,7 +1061,7 @@ asm("	.globl fn_8016C300\n"
     "	psq_st f22, 0xa(r21), 1, qr7\n"
     "	dcbst r0, r21\n"
     "	add r21, r20, r6\n"
-    "	bdnz+ .L_8016C394\n"
+    "	.long 0x4220FF6C\n"  // bdnz+ .L_8016C394 (SN's assembler would leave a relocation on it)
     "	lfd f14, 0x8(r1)\n"
     "	lfd f15, 0x10(r1)\n"
     "	lfd f16, 0x18(r1)\n"

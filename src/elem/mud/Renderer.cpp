@@ -2,10 +2,12 @@
 #line 2 "c:/ad/jack/src/elem/mud/Renderer.cpp"
 // The renderer. All names are placeholders (see CLAUDE.md).
 #include <new>
+#include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include "elem/mud/Renderer.h"
 #include "elem/mud/gameshader.h"
 #include "elem/bent/unk_80180B00.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/cellportalgraph.h"
 #include "elem/unk_nodealloc.h"
 #include <algorithm>
 
@@ -73,14 +75,14 @@ struct Struct_800FB8C4 {
 
 Class_80133C4C::Class_80133C4C()
     : unk0(100), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0.0f, 0.0f, 0.0f), unk20(0.0f, 0.0f, 0.0f, 1.0f), unk60(0),
-      unk64(0.0f, 0.0f, 0.0f), unk70(lbl_803C0364.unk0)
+      unk64(0.0f, 0.0f, 0.0f), unk70(lbl_803C0364)
 {
     unk38 = 0.0f;
 }
 
 void Class_80133C4C::fn_80133D28(unsigned long mask, Vec_80133D28& items)
 {
-    // NON-MATCHING: first draft (unrolled four times by hand)
+    // Unrolled four times by hand. NON-MATCHING: 13 of 144 instructions differ.
     int prev = 0;
     int n = items.size();
     int rem = n % 4;
@@ -136,9 +138,13 @@ void Class_80133C4C::fn_80133D28(unsigned long mask, Vec_80133D28& items)
     }
 }
 
-void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
+void Class_80133C4C::initializeRenderer(const Struct_80133F68* level, void* a)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_800FB764::initializeGraph, __14Class_800FB764 where
+    // ours inlines it; ours calls fn_800F70E0, fn_800FB764 where the original inlines it; the
+    // original's stack frame is 0x8 bytes larger; an if/else is laid out the other way round; 80 of
+    // 147 instructions differ (ours has 6 fewer), starting before the call to
+    // __14Class_80181E2CPCciT1.
     ELEM_SCOPE();
     lbl_803BF0D4 = fn_800625BC("system/shadows/fadeout.tif", 0);
     unk60 = fn_800FB764(operator new(0x3C));
@@ -154,18 +160,18 @@ void Class_80133C4C::fn_80133F68(const Struct_80133F68* level, void* a)
     for (int i = 0; i < unk4; i++) {
         unk10[i].fn_801366E4((const char*)&level->unk2C + level->unk2C + i * 0x44, this, 1);
     }
-    unk70 = level->unk16;
+    unk70.fn_800FB868_inline2(level->unk16);
     float s = 1.0f / 100.0f;
     Vec c(level->unk8 * s, level->unkC * s, level->unk10 * s);
     unk64 = c;
     unkC = 0;
-    if (unk70 == 0xFFFF) {
+    if (!unk70.fn_800FB868_inline()) {
         return;
     }
-    Struct_800FB8C4* sky = (Struct_800FB8C4*)fn_800FB8C4(unk60);
+    Struct_800FB8C4* sky = (Struct_800FB8C4*)((Class_800FB764*)unk60)->fn_800FB8C4(unk70.unk0);
     sky->unkC = sky->unk0;
     if (sky->unk0->unk8 == 0) {
-            const float* rec = (const float*)((const char*)&level->unk1C + level->unk1C + unk70 * 0x44);
+            const float* rec = (const float*)((const char*)&level->unk1C + level->unk1C + unk70.unk0 * 0x44);
             unk20[0] = rec[6];
             unk20[1] = rec[7];
             unk20[2] = rec[8];
@@ -192,7 +198,8 @@ static inline Vec fn_801341B4_inline(const Class_80133938* r)
 
 void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 151 of 223 instructions differ
+    // (ours has 4 fewer), starting before the call to Class_80039DD0::fn_80039DD0.
     Class_80039DD0 box;
     const Vec& top = box.unkC;
     Struct_80133D28* p;
@@ -240,14 +247,13 @@ void Class_80133C4C::fn_801341B4(Struct_80133D28* begin, Struct_80133D28* end)
 
 void Class_80133C4C::fn_80134530()
 {
-    // NON-MATCHING: first draft
     int clear = unkC;
     if (lbl_803C018C.fn_80183234_inline() || lbl_803C0300.fn_80183234_inline()) {
         clear = 1;
     }
     fn_801691D8(unk20, clear ? 3 : 2);
     if (unk38 > 0.0f) {
-        fn_80164A84(unk34, unk38, *(const Vec4*)unk3C);
+        fn_80164A84(unk34, unk38, unk3C);
     } else {
         fn_80164910();
     }
@@ -267,7 +273,6 @@ void Class_80133C4C::fn_80134530()
 
 void Class_80133C4C::fn_80134678(void* a)
 {
-    // NON-MATCHING: first draft
     unk0++;
     unk14 = lbl_8037F094;
     unk94.clear();
@@ -278,10 +283,8 @@ void Class_80133C4C::fn_80134678(void* a)
 
 void Class_80133C4C::fn_801347B4(void* a, const Vec* eye)
 {
-    // NON-MATCHING: first draft
-    Struct_8016ACEC f;
-    f.unk100 = 0;
-    fn_800F9608(unk60, unk0, eye, &f, a, &unk74, &unk84);
+    Struct_8018227C_Planes f;
+    ((Class_800FB764*)unk60)->fn_800F9608(unk0, eye, &f, (Struct_80132914_Zone*)a, &unk74, &unk84);
     fn_801360A4(unk74);
     fn_80133D28(1, unk74);
     Class_801049C8::fn_80103B38();
@@ -292,18 +295,21 @@ void Class_80133C4C::fn_801347B4(void* a, const Vec* eye)
 
 void Class_80133C4C::fn_801348B0()
 {
-    // NON-MATCHING: first draft
-    if (unk70 != 0xFFFF) {
-        Struct_800FB8C4* sky = (Struct_800FB8C4*)fn_800FB8C4(unk60);
+    // NON-MATCHING: 39 of 119 instructions differ (ours has 6 fewer), starting before the call to
+    // Class_800FB764::fn_800FB8C4.
+    if (unk70.fn_800FB868_inline()) {
+        Struct_800FB8C4* sky = (Struct_800FB8C4*)((Class_800FB764*)unk60)->fn_800FB8C4(unk70.unk0);
         sky->unkC = sky->unk0;
         if (sky->unk0->unk8 != 0) {
             Mat saved = lbl_8037F0F0;
             Mat m = saved;
             Vec4 o(0.0f, 0.0f, 0.0f, 0.0f);
-            fn_80195D10(m, Vec(-unk64.unk0, -unk64.unk4, -unk64.unk8), o);
+            fn_80195D10(m, Vec(-unk64), o);
             fn_8016AA54(m);
             fn_801347B4(sky, &unk64);
             fn_8016AA54(saved);
         }
     }
 }
+
+#include "elem/unk_static48.h"

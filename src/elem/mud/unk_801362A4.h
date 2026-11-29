@@ -57,7 +57,7 @@ public:
     virtual ~Class_8013830C();
     virtual int fn_80133928() { return unk104; }
     void fn_801380A0() { unk104 = 1; }
-    virtual float fn_8013384C() { return unk138.unk0[unk138.fn_80107BB0_inline4() - 1].unk8; }
+    virtual float fn_8013384C() { return unk138[unk138.fn_80107BB0_inline4() - 1].unk8; }
     void fn_801380DC(const Mat& m)
     {
         unk78_r |= 0x10000;
@@ -71,10 +71,10 @@ public:
     virtual int fn_801338CC() { return 0; }
     virtual int fn_801338E0()
     {
-        if (!unk174) {
-            return -2;
+        if (unk174) {
+            return (int)unk108;
         }
-        return (int)unk108;
+        return -2;
     }
     virtual const Class_80039DD0* fn_v19()
     {

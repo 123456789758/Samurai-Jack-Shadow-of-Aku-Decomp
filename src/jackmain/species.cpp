@@ -3,8 +3,8 @@
 // into a list at startup, with each species' hit points and damage per difficulty, its attacks
 // ("species.<name>.attackInfo<n>"), and, when a level uses it, its model, animations and their
 // sounds. All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" and a
-// copy of STLport's prime list after the 48 zero bytes)
+// NON-MATCHING: 7 of 42 functions still differ (each has a note). Also, the unit's .rodata has an
+// unreferenced "basic_string" and a copy of STLport's prime list after the 48 zero bytes.
 #include <new>
 #include <list>
 #include <vector>
@@ -19,6 +19,9 @@
 #include "elem/mud/elua.h"
 #include "elem/mud/resourcemanager.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "elem/unk_basicstring.h"
@@ -73,7 +76,6 @@ static inline void fn_800D28E0_inline(char* dst, const char* s)  // a name field
 
 inline void fn_8006523C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x50, fmt, ap);
@@ -83,7 +85,6 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
 
 void fn_800D3F48()  // deletes the species
 {
-    // NON-MATCHING: first draft
     s_cleaningUpSpecies = 1;
     for (std::list<Struct_800683D4_Params*>::iterator it = lbl_803BFF74.begin(); it != lbl_803BFF74.end(); ++it) {
         delete *it;
@@ -100,7 +101,6 @@ void fn_800D3FC4(Struct_800683D4_Params* p, float a, float b, float c, float d) 
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);
@@ -110,7 +110,8 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 
 void* fn_800D408C(Struct_800683D4_Params* p, const char* name)  // an animation by name
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0x50` where
+    // ours has `addi r4, r4, [.rodata]+0x6c@l` near the call to fn_8004E8B8.
     if (!name || !*name) {
         return 0;
     }
@@ -127,7 +128,8 @@ void* fn_800D408C(Struct_800683D4_Params* p, const char* name)  // an animation 
 
 void* fn_800D4114(Struct_800683D4_Params* p, const char* name)  // a sound by name
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0xa0` where
+    // ours has `addi r4, r4, [.rodata]+0x80@l` near the call to fn_8004E8B8.
     if (!name || !*name) {
         return 0;
     }
@@ -144,21 +146,24 @@ void* fn_800D4114(Struct_800683D4_Params* p, const char* name)  // a sound by na
 
 void fn_800D419C(Struct_800683D4_Params* p, int anim, const char* name)  // sets an animation
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `mr r6, r31` where ours has `mr r3, r30`; ours has an extra
+    // `mr r6, r31` near the call to fn_8004E8B8.
     fn_800D2498(p, anim, name);
     p->unk254[anim] = (int)fn_800D408C(p, name);
 }
 
 int fn_800D423C(Struct_800683D4_Params* p, const char* name)  // an animation's number
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the format call's argument-order tie (as in fn_800D408C), and the first
+    // lookup's result stays in r3 in the original
     if (name && *name) {
         void* a = fn_800D408C(p, name);
-        if (a) {
-            for (int i = 0; i < 0xEF; i++) {
-                if (p->unk254[i] == (int)a) {
-                    return i;
-                }
+        if (!a) {
+            return -1;
+        }
+        for (int i = 0; i < 0xEF; i++) {
+            if (p->unk254[i] == (int)a) {
+                return i;
             }
         }
     }
@@ -222,7 +227,6 @@ int fn_800D4448(Struct_800683D4_Params* p)  // its health
 
 void fn_800D13C8()  // reads the species
 {
-    // NON-MATCHING: first draft
     Class_800FBE84 diff("difficulty");
     float hpNormal = diff.fn_800FC214("default_HP_Normal_perc", 0.0f);
     float dmNormal = diff.fn_800FC214("default_DM_Normal_perc", 0.0f);
@@ -345,7 +349,6 @@ void fn_800D13C8()  // reads the species
 
 Struct_800683D4_Params* fn_800D23EC(const char* name)  // a species by name
 {
-    // NON-MATCHING: first draft
     if (!strcmp(name, "zombie_new_1")) {
         name = "zombie_new_2";
     }
@@ -361,19 +364,17 @@ Struct_800683D4_Params* fn_800D23EC(const char* name)  // a species by name
 
 void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // finds an animation's sounds
 {
-    // NON-MATCHING: first draft
     if (!name || !*name) {
         return;
     }
-    char buf[0x104];
-    char* b = buf;
-    buf[0] = 0;
+    Class_8013E05C_Name buf;
     for (int i = 0; i <= 19; i++) {
         if (i == 0) {
-            fn_8004E8B8(buf, "%s/%s", p->unkA0, name);
+            fn_8004E8B8(buf.unk0, "%s/%s", p->unkA0, name);
         } else {
-            fn_8004E8B8(buf, "%s/%s_%c", p->unkA0, name, i + 0x60);
+            fn_8004E8B8(buf.unk0, "%s/%s_%c", p->unkA0, name, i + 0x60);
         }
+        char* b = buf.unk0;
         const Struct_801500D4_Data* s = (const Struct_801500D4_Data*)fn_8006CAE0(b, 0);
         if (s) {
             p->unk618->insert(std::make_pair(anim, s));
@@ -383,12 +384,12 @@ void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // find
 
 const Struct_801500D4_Data* fn_800D2588(const Struct_800683D4_Params* p, int anim)  // an animation's sound
 {
-    // NON-MATCHING: first draft
-    unsigned long n = p->unk618->count(anim);
+    // NON-MATCHING: 10 of 60 instructions differ, starting before the call to equal_range.
+    unsigned long n = p->unk618->count((int)anim);
     if (!n) {
         return 0;
     }
-    std::pair<Map_800D2498::iterator, Map_800D2498::iterator> r = p->unk618->equal_range(anim);
+    std::pair<Map_800D2498::iterator, Map_800D2498::iterator> r = p->unk618->equal_range((int)anim);
     int k = fn_801941C0(n);
     while (k--) {
         ++r.first;
@@ -398,23 +399,24 @@ const Struct_801500D4_Data* fn_800D2588(const Struct_800683D4_Params* p, int ani
 
 void fn_800D2678(Struct_800683D4_Params* p)  // loads its model and animations
 {
-    // NON-MATCHING: first draft
-    char path[0x104];
-    path[0] = 0;
-    fn_8004E8B8(path, "characters/%s", p->unk50);
-    void* model = fn_800BF22C(path, 0);
+    // NON-MATCHING: largely different code; the original calls fn_800D2498 where ours inlines it;
+    // ours calls fn_8004E8B8, fn_8006CAE0, insert_equal_noresize where the original inlines it; the
+    // original's stack frame is 0x20 bytes smaller; 116 of 205 instructions differ (ours has 51
+    // more), starting before the call to fn_8004E8B8.
+    Class_8013E05C_Name path;
+    fn_8004E8B8(path.unk0, "characters/%s", p->unk50);
+    void* model = fn_800BF22C(path.unk0, 0);
     if (!model) {
-        char res[0x104];
-        res[0] = 0;
-        fn_8004E8B8(res, "%s.res", path);
+        Class_8013E05C_Name res;
+        fn_8004E8B8(res.unk0, "%s.res", path.unk0);
         {
             Set_8035C6C0 files;
             fn_8013CFF4(files);
-            files.insert(Class_8013E05C_Name(res));
+            files.insert(res.unk0);
             fn_8013CCDC(files, 0);
             fn_80084DF4();
         }
-        model = fn_800BF22C(path, 0);
+        model = fn_800BF22C(path.unk0, 0);
     }
     if (model != p->unk250) {
         p->unk250 = model;
@@ -436,7 +438,7 @@ void fn_800D2678(Struct_800683D4_Params* p)  // loads its model and animations
 
 Struct_800683D4_Params::Struct_800683D4_Params(const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 48 of 126 instructions differ, starting before the call to fn_80191BC0.
     fn_800D28E0_inline(unk0, name);
     fn_800D28E0_inline(unk50, name);
     unkA0[0] = 0;
@@ -488,7 +490,6 @@ Struct_800683D4_Params::Struct_800683D4_Params(const char* name)
 
 Struct_800683D4_Params::~Struct_800683D4_Params()
 {
-    // NON-MATCHING: first draft
 #line 485
     ELEM_ASSERT(s_cleaningUpSpecies || (!"Species going away! Don't do this"));
 }
@@ -519,3 +520,5 @@ int lbl_803BEE18 = 0;
 int lbl_803BEE1C = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

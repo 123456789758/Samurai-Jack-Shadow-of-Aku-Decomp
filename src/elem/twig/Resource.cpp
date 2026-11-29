@@ -46,14 +46,15 @@ static struct Struct_80173CA8 {
 
 static bool fn_80173E58(const Struct_8017260C* a, const Struct_8017260C* b);
 
-// Checks that a type is known
-void fn_80172468(unsigned long typecode)
+// A type by code, which must exist (no return after the error: the value stays in r3 for the
+// path that skips it, and nothing calls this)
+Struct_8017260C* fn_80172468(unsigned long typecode)
 {
-    // NON-MATCHING: the original loads the looked-up value into r3 (r0 here); nothing calls this,
-    // so whether it returned something is unknown
-    if (!(*lbl_803C038C)[typecode]) {
-        fn_801969F4("unknown resource typecode: %.4s", &typecode);
+    Struct_8017260C* t = (*lbl_803C038C)[typecode];
+    if (t) {
+        return t;
     }
+    fn_801969F4("unknown resource typecode: %.4s", &typecode);
 }
 
 // A type by code
@@ -97,3 +98,5 @@ static bool fn_80173E58(const Struct_8017260C* a, const Struct_8017260C* b)
 {
     return a->typecode < b->typecode;
 }
+
+#include "elem/unk_static88.h"

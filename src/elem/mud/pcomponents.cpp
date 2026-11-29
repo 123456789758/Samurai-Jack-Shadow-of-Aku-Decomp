@@ -45,14 +45,6 @@ static inline Vec operator-(const Vec& a, const Vec& b)
     return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
 }
 
-static inline Vec& operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
-    return a;
-}
-
 static inline Vec fn_80121594_inline(const Mat& m, const Vec& v)  // transformed
 {
     Vec r;
@@ -157,7 +149,6 @@ static inline void fn_80120838_inline(Mat& m, const Vec4& a, const Vec4& b, cons
 
 static void fn_80120838(const Vec& dir, Mat& m)
 {
-    // NON-MATCHING: first draft
     Vec z = dir.fn_80194800_inline3();
     Vec x = fn_80194800(z).fn_80194800_inline3();
     Vec y = fn_80120838_inline2(z, x);
@@ -166,7 +157,9 @@ static void fn_80120838(const Vec& dir, Mat& m)
 
 void Class_80124E80::fn_v03(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x90 bytes larger; the original copies a struct
+    // field by field where ours copies words; 387 of 621 instructions differ (ours has 10 fewer),
+    // starting before the call to Class_8011FDF4::fn_801204C4.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Mat m;
@@ -183,9 +176,7 @@ void Class_80124E80::fn_v03(void* h, void* ps)
         prev = m;
     }
     float dt = psys->fn_80132440();
-    unkDC = unkD8 * dt + unkDC;
-    int n = (int)floor(unkDC);
-    unkDC -= n;
+    int n = unkD8.fn_8012518C_inline(dt);
     Struct_80130518* b;
     Struct_80130518* e;
     r->fn_80130518(n, b, e);
@@ -197,10 +188,10 @@ void Class_80124E80::fn_v03(void* h, void* ps)
     float t = psys->fn_80132484();
     float t0 = t - dt;
     const Struct_80124E80_Range& range = unk104;
-    if (range.unk0 >= range.unk4) {
-        psys->unkF4 = range.unk0;
-    } else {
+    if (!(range.unk0 >= range.unk4)) {
         psys->unkF4 = range.unk4;
+    } else {
+        psys->unkF4 = range.unk0;
     }
     for (int i = 0; i < count; i++) {
         Vec p(0.0f, 0.0f, 0.0f);
@@ -208,7 +199,7 @@ void Class_80124E80::fn_v03(void* h, void* ps)
         Struct_80130518& q = b[i];
         float f = (float)(i + 1) / (float)count;
         float age = f * (t - t0) + t0;
-        for (int k = 0; k < 3; k++) {
+        for (unsigned int k = 0; k < 3; k++) {
             v[k] = unkEC[k] + fn_8019412C(-unkF8[k], unkF8[k]);
             p[k] = fn_8019412C(-unkE0[k], unkE0[k]) + pos[k] - v[k] * age;
         }
@@ -232,16 +223,13 @@ void Class_80124E80::fn_v03(void* h, void* ps)
 
 void Class_8012518C::fn_v03(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     if (unkF4 <= 0) {
         return;
     }
     float dt = psys->fn_80132440();
-    unk9C = unk98 * dt + unk9C;
-    int n = (int)floor(unk9C);
-    unk9C -= n;
+    int n = unk98.fn_8012518C_inline(dt);
     if (!n) {
         return;
     }
@@ -355,7 +343,8 @@ static inline Quat fn_80121F50_inline(const Vec& axis, float ang)  // a rotation
 
 Vec Class_8012518C::fn_80121F50(int i, int n, const Vec& a, const Vec& b)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 89 of 188 instructions differ
+    // (ours has 1 fewer), starting before the call to fn_8019412C.
     float j = fn_8019412C(unkD0.unk0, unkD0.unk4) * 0.5f / (float)(n + 1);
     j = fn_8019412C(-j, j);
     float f = (float)(i + 1) / (float)(n + 1) + j;
@@ -379,10 +368,11 @@ Vec Class_8012518C::fn_80121F50(int i, int n, const Vec& a, const Vec& b)
 bool Class_8012518C::fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, const Vec& t0,
                                  const Vec& p1, const Vec& t1, float* carry)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 197 of 296 instructions differ
+    // (ours has 6 more), starting before the call to floor.
     Vec d = p1 - p0;
     float len = fn_80194800_inline6(d.fn_80194800_inline2());
-    if (len == 0.0f) {
+    if (len == 0.0) {
         return true;
     }
     float u = *carry * (1.0f / len);
@@ -430,7 +420,8 @@ bool Class_8012518C::fn_80122240(Class_80131D94* r, int* budget, const Vec& p0, 
 
 void Class_801253DC::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 33 of 154 instructions differ (ours has 3 fewer), starting before the call to
+    // Class_801320B0::fn_80132484.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
@@ -450,7 +441,7 @@ void Class_801253DC::fn_v02(void* h, void* ps)
         } while (p != e);
     } else {
         float r2 = unkA0 * unkA0;
-        Vec c = fn_80121594_inline(m, fn_80120394());
+        const Vec& c = fn_80121594_inline(m, fn_80120394());
         dir *= dt;
         do {
             float d2 = (p->unk0 - c).fn_80194800_inline2();
@@ -464,7 +455,8 @@ void Class_801253DC::fn_v02(void* h, void* ps)
 
 void Class_8012549C::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 31 of 141 instructions differ (ours has 4 fewer), starting before the call to
+    // Class_801320B0::fn_80132484.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
@@ -499,7 +491,8 @@ void Class_8012549C::fn_v02(void* h, void* ps)
 Class_80125544::Class_80125544(float bounce, float friction, const Struct_80122B64_Plane& pl)
     : unk98(bounce), unk9C(friction)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 39 of 67 instructions differ
+    // (ours has 12 fewer), starting before the call to __14Class_8011FDF4.
     Mat m;
     fn_80120838(Vec(pl.unk0), m);
     Vec t(pl.unk0.unk0 * -pl.unk10, pl.unk0.unk4 * -pl.unk10, pl.unk0.unk8 * -pl.unk10);
@@ -522,7 +515,8 @@ static inline float fn_80125544_inline2(const Vec4& pl, const Vec& q)  // distan
 
 void Class_80125544::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 24 of 155 instructions differ (ours has 2 fewer), starting before the call to
+    // Class_801320B0::fn_80132484.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
@@ -541,7 +535,8 @@ void Class_80125544::fn_v02(void* h, void* ps)
         if (vd < 0.0f) {
             if (fn_80125544_inline2(plane, p->unk0 + p->unk10 * dt) <= 0.0f) {
                 Vec vn = n * vd;
-                p->unk10 = (p->unk10 - vn) * unk9C + -vn * unk98;
+                Vec t = p->unk10 - vn;
+                p->unk10 = t * unk9C + -vn * unk98;
             }
         }
         p++;
@@ -550,7 +545,8 @@ void Class_80125544::fn_v02(void* h, void* ps)
 
 void Class_80125650::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original copies the end pointer for the loop too (r6), and its first loads
+    // come in another register order
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
@@ -563,18 +559,20 @@ void Class_80125650::fn_v02(void* h, void* ps)
     fn_80120A78_concat(m, fn_801204C4(), psys->fn_801204C8());
     Vec c = fn_80121594_inline(m, fn_80120394());
     float r2 = unk98 * unk98;
+    Struct_80130518* q = p;
     do {
-        Vec d = p->unk0 + p->unk10 * dt - c;
-        float vd = fn_80125544_inline(d, p->unk10);
+        Vec d = q->unk0 + q->unk10 * dt - c;
+        float vd = fn_80125544_inline(d, q->unk10);
         if (vd < 0.0f) {
             float d2 = fn_80125544_inline(d, d);
             if (d2 <= r2) {
                 d *= vd / d2;
-                p->unk10 = (p->unk10 - d) * unkA0 + -d * unk9C;
+                Vec t = q->unk10 - d;
+                q->unk10 = t * unkA0 + -d * unk9C;
             }
         }
-        p++;
-    } while (p != e);
+        q++;
+    } while (q != e);
 }
 
 static inline Vec fn_80125790_inline(const Mat& m, const Vec& v)  // rotated
@@ -586,7 +584,9 @@ static inline Vec fn_80125790_inline(const Mat& m, const Vec& v)  // rotated
 
 void Class_80125790::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; an if/else is laid out the
+    // other way round; 81 of 237 instructions differ (ours has 1 fewer), starting before the call
+    // to Class_8011FDF4::fn_801204C4.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* e = r->unkC;
@@ -624,7 +624,7 @@ void Class_80125790::fn_v02(void* h, void* ps)
 
 void Class_80125824::fn_v04(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 180 instructions differ, starting before the call to find_if.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* b = r->unk8;
@@ -648,7 +648,8 @@ void Class_80125824::fn_v04(void* h, void* ps)
 
 void Class_801258E8::fn_v04(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 8 of 239 instructions differ (ours has 1 more), starting before the call to
+    // Class_8011FDF4::fn_801204C4.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Struct_80130518* b = r->unk8;
@@ -665,7 +666,9 @@ void Class_801258E8::fn_v04(void* h, void* ps)
 
 void Class_80125000::fn_v03(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0xc0 bytes larger; an if/else is laid out the
+    // other way round; 430 of 674 instructions differ (ours has 8 fewer), starting before the call
+    // to Class_8011FDF4::fn_801204C4.
     Class_80131D94* r = (Class_80131D94*)h;
     Class_801320B0* psys = (Class_801320B0*)ps;
     Mat m;
@@ -682,9 +685,7 @@ void Class_80125000::fn_v03(void* h, void* ps)
         prev = m;
     }
     float dt = psys->fn_80132440();
-    unkE0 = unkDC * dt + unkE0;
-    int n = (int)floor(unkE0);
-    unkE0 -= n;
+    int n = unkDC.fn_8012518C_inline(dt);
     int nb = unk118->fn_v06();
     Struct_80130518* b;
     Struct_80130518* e;
@@ -738,7 +739,6 @@ void Class_80125000::fn_v03(void* h, void* ps)
 
 void Class_80124E80::fn_v01(const void* color)
 {
-    // NON-MATCHING: first draft
     Class_801201F0::fn_v01(color);
     fn_8016A9DC(fn_801204C4(), 0);
     fn_8015AFBC(Class_80039DD0(-unkE0, unkE0), Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_8038AE7C);
@@ -765,7 +765,6 @@ void Class_8012518C::fn_80125B24(Class_8011FDF4* t)
 
 void Class_80125364::fn_v02(void* h, void* ps)
 {
-    // NON-MATCHING: first draft
     Class_80131D94* r = (Class_80131D94*)h;
     float dt = ((Class_801320B0*)ps)->fn_80132484();
     Struct_80130518* e = r->unkC;
@@ -781,13 +780,11 @@ Class_801253DC::Class_801253DC(float s) : unk98(s), unk9C(s), unkA0(0.0f)
 
 Class_801253DC::Class_801253DC(const Vec& a) : unkA0(0.0f)
 {
-    // NON-MATCHING: first draft
     Mat m;
     fn_80120838(a, m);
     fn_8012039C(m);
-    float l = fn_80194800_inline6((a.unk0 * a.unk0) + (a.unk8 * a.unk8) + a.unk4 * a.unk4);
-    unk98 = l;
-    unk9C = l;
+    float l = fn_80194800_inline6(a.fn_80194800_inline2());
+    unk98 = unk9C = l;
 }
 
 Class_8012549C::Class_8012549C(float s, const Vec& p) : unk98(s), unk9C(0.0f)
@@ -804,7 +801,6 @@ void Class_801258E8::fn_v01(const void* color)
 
 void Class_80125000::fn_v01(const void* color)
 {
-    // NON-MATCHING: first draft
     Class_801201F0::fn_v01(color);
     fn_8016A9DC(fn_801204C4(), 0);
     fn_8015AFBC(Class_80039DD0(-unkE4, unkE4), Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_8038AE7C);

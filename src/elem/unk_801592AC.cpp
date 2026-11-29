@@ -75,7 +75,6 @@ Struct_801596AC* fn_801593E0(Class_8018BE6C_List* list, int id);  // defined at 
 
 void Class_80159690::fn_801592AC()
 {
-    // NON-MATCHING: first draft
     Class_80182020 tmp;
     if (next != this) {
         Class_80182020* first = next;
@@ -114,11 +113,9 @@ void Class_80159690::fn_801592AC()
 
 Vec Class_80159690::fn_80159430(const char* bone)
 {
-    // NON-MATCHING: first draft
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
-        if (e->unk8.fn_800F4A60(bone)) {
-            return e->unk8.fn_800F52B8(bone);
+        if (static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4A60(bone)) {
+            return static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F52B8(bone);
         }
     }
     return Vec(0.0f, 0.0f, 0.0f);
@@ -126,7 +123,7 @@ Vec Class_80159690::fn_80159430(const char* bone)
 
 void Class_80159690::fn_801594D8(const Vec4& a, const Vec4& b)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 22 of 34 instructions differ.
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
         Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
         e->unk8.unk5C = a;
@@ -136,19 +133,19 @@ void Class_80159690::fn_801594D8(const Vec4& a, const Vec4& b)
 
 void Class_80159690::fn_80159560(float t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 48 instructions differ, starting before the call to
+    // Class_800F0F28::fn_800F40F0.
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
-        const Mat* m = &lbl_8038AE7C;
         Struct_800FDADC b;
-        if (e->unk1BC) {
-            e->unk1BC->unk8.fn_800F40F0(e->unk208, &b);
+        const Mat* m = &lbl_8038AE7C;
+        if (static_cast<Struct_801596AC*>(&*it)->unk1BC) {
+            static_cast<Struct_801596AC*>(&*it)->unk1BC->unk8.fn_800F40F0(static_cast<Struct_801596AC*>(&*it)->unk208, &b);
             if (b.unk70) {
                 m = &b.unk0;
             }
         }
-        e->unk8.fn_800F1F80(t, *m);
-        e->unk8.fn_800F2A58();
+        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F1F80(t, *m);
+        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F2A58();
     }
 }
 
@@ -199,7 +196,6 @@ Struct_801596AC* Class_80159690::fn_801597E4(int id)
 
 void* Class_80159690::fn_80159804(const char* bone)
 {
-    // NON-MATCHING: first draft
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
         void* b = static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4A60(bone);
         if (b) {
@@ -368,9 +364,8 @@ void Class_80159690::fn_80159EF4()
 
 void Class_80159690::fn_80159F58(int x, int y, int z, float a, float b)
 {
-    // NON-MATCHING: first draft
     for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F2F94(a, b, (Class_80133938*)x, y, z);
+        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F2F94((Class_80133938*)x, y, z, a, b);
     }
 }
 
@@ -456,3 +451,6 @@ Struct_801596AC* fn_801593E0(Class_8018BE6C_List* list, int id)
     }
     return 0;
 }
+
+#include "elem/unk_static48.h"
+#include "elem/unk_static88.h"

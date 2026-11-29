@@ -11,13 +11,13 @@ typedef Class_80191A44_Vec<int> Class_80174594_Vec;
 
 static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i, Class_80174594_Vec& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 36 of 186 instructions differ, starting before the call to fn_8018079C.
     for (;;) {
         int stop = 0;
         const Struct_80174594_Node* n = &t->unk8[i];
         int first = 0;
         int second = 0;
-        switch (n->unk1C | n->fn_8018079C(p)) {
+        switch ((unsigned int)(n->unk1C | n->fn_8018079C(p))) {
         case 3:
             i = n->unk1A;
             fn_80174594(t, p, n->unk18, out);
@@ -73,13 +73,14 @@ static void fn_80174594(const Struct_80174594* t, const short* p, unsigned int i
 
 static void fn_8017487C(const Struct_80174594* t, const Class_8017E668& b, unsigned int i, Class_80174594_Vec& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 52 of 198 instructions differ (ours has 5 fewer), starting before the call to
+    // fn_80180854.
     for (;;) {
         int stop = 0;
         const Struct_80174594_Node* n = &t->unk8[i];
         int first = 0;
         int second = 0;
-        switch (n->unk1C | n->fn_80180854(b)) {
+        switch ((unsigned int)(n->unk1C | n->fn_80180854(b))) {
         case 1:
         case 9:
         case 0x11:
@@ -163,7 +164,7 @@ static inline void fn_80174D4C_inline(Class_80039DD0& b, const Vec& lo, const Ve
 
 void fn_80174D4C(const Struct_80174594* t, Class_80039DD0& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 56 of 126 instructions differ (ours has 6 more).
     if (t->unk0) {
         const Struct_80174594_Node& n = t->unk8[0];
         fn_80174D4C_inline(out, Vec((n.unk6[0] < n.unk0[0] ? n.unk6[0] : n.unk0[0]), (n.unk6[1] < n.unk0[1] ? n.unk6[1] : n.unk0[1]),
@@ -178,7 +179,7 @@ void fn_80174D4C(const Struct_80174594* t, Class_80039DD0& out)
 static void fn_80174F2C(const Struct_80174594* t, const Class_8017FBE4& b, const Struct_80174594_Node* n,
                         Class_80174594_Vec& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 8 of 137 instructions differ, starting before the call to fn_80174F2C.
     int m = b.fn_80180214(*n);
     if (m & 1) {
         if (n->unk1C & 4) {

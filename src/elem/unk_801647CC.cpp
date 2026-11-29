@@ -7,6 +7,16 @@
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
 
+// The static initializer ends with an empty counted loop of 10 and the file has no storage for
+// it: ten objects of a size-0 class with an empty constructor.
+struct Struct_801647CC {
+    Struct_801647CC() {}
+
+    char unk0[0];
+};
+
+static Struct_801647CC lbl_801647CC[10];
+
 struct Struct_80164834;
 extern Struct_80164834 lbl_8037F3BC;
 
@@ -32,7 +42,13 @@ int fn_80164840(int fmt)
 
 int fn_80164894(int fmt)
 {
-    // NON-MATCHING: first draft
+    // The original keeps the `cmpwi` with no branch: its two returns only became identical
+    // after CSE (a value computed from `fmt`, known to be 3 there) and were merged after
+    // reload. `fmt + 6` stands for whatever that value was; a literal 9 drops the test.
+    switch (fmt) {
+    case 3:
+        return fmt + 6;
+    }
     return 9;
 }
 

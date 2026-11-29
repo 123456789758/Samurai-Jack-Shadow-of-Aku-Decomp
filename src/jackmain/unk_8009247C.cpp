@@ -43,8 +43,8 @@ public:
     int unk10;  // pictures
     int unk14;  // frames shown
     int unk18;  // frames per picture
-    char unk1C[0x50];  // the name
-    char unk6C[0x50];  // the current file
+    Class_8008D2AC<0x50> unk1C;  // the name
+    Class_8008D2AC<0x50> unk6C;  // the current file
     void* unkBC;  // its texture
 };
 
@@ -57,11 +57,10 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (*s) {
-        const Struct_80100058& g = font->fn_80100324(*s);
+    for (T q = s; *q; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
-        s++;
     }
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
@@ -69,8 +68,8 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 
 void Class_8009301C::fn_8009247C()
 {
-    // NON-MATCHING: first draft (64 RTL insns: deferred and inlined into fn_80092FBC here; the
-    // original keeps it out of line, first in the file)
+    // NON-MATCHING: 64 RTL insns, so deferred and inlined into fn_80092FBC here; the original keeps
+    // it out of line, first in the file.
     int n = unk10C.size();
     for (int i = 0; i < n; i++) {
         delete unk10C[i];
@@ -85,7 +84,8 @@ void Class_8009301C::fn_800924E4(Class_80098D7C* item)
 
 void Class_8009301C::fn_8009263C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 62 of 150 instructions differ
+    // (ours has 4 fewer), starting before the call to strncpy.
     int lines = 0;
     for (const char* p = unkC.unk0; *p; p++) {
         if (*p == '\n') {
@@ -118,7 +118,8 @@ void Class_8009301C::fn_8009263C()
 
 void Class_8009301C::fn_80092894()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
+    // call to fn_8015DA50.
     for (Class_80098D7C** p = unk10C.begin(); p != unk10C.end(); p++) {
         (*p)->fn_800616B8();
     }
@@ -199,21 +200,22 @@ void Class_8009301C::fn_800930DC(int i)
     }
 }
 
+// Places an item (the position is passed by value)
+static inline void fn_8009314C_inline(Class_80098D7C* it, Struct_80078F5C p) { it->unk4 = p; }
+
 void Class_8009301C::fn_8009314C(float x, float top, float bottom)
 {
     unsigned int n = unk10C.size() - 1;
     float step = (bottom - top) / (float)n;
     for (int k = 0; k < unk10C.size(); k++) {
-        Struct_8009314C p(x, step * (float)k + top);
-        unk10C[k]->unk4 = p;
+        fn_8009314C_inline(unk10C[k], Struct_8009314C(x, step * (float)k + top));
     }
 }
 
 void Class_8009301C::fn_80093218(float x, float y, float step)
 {
     for (int k = 0; k < unk10C.size(); k++) {
-        Struct_8009314C p(x, step * (float)k + y);
-        unk10C[k]->unk4 = p;
+        fn_8009314C_inline(unk10C[k], Struct_8009314C(x, step * (float)k + y));
     }
 }
 
@@ -234,7 +236,6 @@ void Class_8009301C::fn_80093328()
 
 void Class_8009301C::fn_80093390(const char* title)
 {
-    // NON-MATCHING: first draft
     Class_800FBE84 t("frontend");
     char gc[80];
     gc[0] = 0;
@@ -245,7 +246,6 @@ void Class_8009301C::fn_80093390(const char* title)
 
 void Class_8009301C::fn_8009345C(const char* title, int arg)
 {
-    // NON-MATCHING: first draft
     Class_800FBE84 t("frontend");
     char gc[80];
     gc[0] = 0;
@@ -254,24 +254,14 @@ void Class_8009301C::fn_8009345C(const char* title, int arg)
     fn_8006211C(unkC.unk0, t.fn_800FC2A4(gc, unkC.unk0), arg);
 }
 
-void Class_8009301C::fn_80093524(const Struct_80078F5C& pos)
+void Class_8009301C::fn_80093524(Struct_80078F5C pos)
 {
     unk120 = pos;
 }
 
 Class_80093538::Class_80093538(const char* name, int frames, int rate)
+    : unk10(frames), unk14(0), unk18(rate), unk1C(name), unkBC(0)
 {
-    // NON-MATCHING: first draft
-    unk10 = frames;
-    unk14 = 0;
-    unk18 = rate;
-    if (name) {
-        fn_80191BC0(unk1C, name, 0x50);
-    } else {
-        unk1C[0] = 0;
-    }
-    unk6C[0] = 0;
-    unkBC = 0;
     fn_80062104();
 }
 
@@ -285,8 +275,8 @@ void Class_80093538::fn_800616B8()
 
 void Class_80093538::fn_80062104()
 {
-    fn_8006523C(unk6C, "%s%02d.tif", unk1C, unk14 / unk18);
-    unkBC = fn_800625BC(unk6C, 0);
+    fn_8006523C(unk6C.unk0, "%s%02d.tif", unk1C.unk0, unk14 / unk18);
+    unkBC = fn_800625BC(unk6C.unk0, 0);
     if (++unk14 / unk18 == unk10) {
         unk14 = 0;
     }
@@ -319,3 +309,5 @@ inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
 int lbl_803BE980 = 0;
 int lbl_803BE984 = 0;
 int lbl_803BE988 = 0;
+
+#include "elem/unk_static88.h"

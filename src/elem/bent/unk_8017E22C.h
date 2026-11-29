@@ -9,18 +9,19 @@ class Class_80039DD0 {
 public:
     Class_80039DD0() { fn_80039DD0(); }
     Class_80039DD0(const Vec& lo, const Vec& hi) : unk0(lo), unkC(hi) {}
+    Class_80039DD0(float lo, float hi)
+    {
+        unk0.fn_80194800_inline4(lo, lo, lo);
+        unkC.fn_80194800_inline4(hi, hi, hi);
+    }
     void fn_80039DD0();  // makes it empty
     bool fn_80039DD0_inline() const { return unk0.unk0 > unkC.unk0; }  // empty
     const Vec& fn_80039DD0_inline2() const { return unk0; }  // min
     const Vec& fn_80039DD0_inline3() const { return unkC; }  // max
     void fn_80039DD0_inline4(const Vec& d)  // grows it by d on each side
     {
-        unk0.unk0 -= d.unk0;
-        unk0.unk4 -= d.unk4;
-        unk0.unk8 -= d.unk8;
-        unkC.unk0 += d.unk0;
-        unkC.unk4 += d.unk4;
-        unkC.unk8 += d.unk8;
+        unk0 -= d;
+        unkC += d;
     }
     bool operator==(const Class_80039DD0& b) const { return unk0 == b.unk0 && unkC == b.unkC; }
     int fn_8017E7B0(const Vec& p) const;                              // contains the point
@@ -35,7 +36,7 @@ public:
     int fn_80180914(const Vec& c, float r) const;                     // overlaps the sphere
     float fn_80180974(const Vec& p) const;                            // distance
     Vec fn_80180A04() const;                                          // random point
-    void fn_80180A80(float s);                                        // scales it
+    Class_80039DD0& fn_80180A80(float s);                                        // scales it
 
     Vec unk0;  // min
     Vec unkC;  // max

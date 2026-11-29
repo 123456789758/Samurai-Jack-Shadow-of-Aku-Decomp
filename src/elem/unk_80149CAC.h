@@ -6,6 +6,7 @@
 // declared so far. All names are placeholders (see CLAUDE.md).
 #include "elem/bent/unk_80190F58.h"
 #include "elem/bent/unk_801960B8.h"
+#include "elem/unk_801960B8_list.h"
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/bent/unk_8017E22C.h"
@@ -34,7 +35,7 @@ struct Struct_80149CAC {
     void* unk50[2];
 };
 
-class Class_80149CAC : public Struct_80149CAC, public Class_80191558, public Class_801960B8 {
+class Class_80149CAC : public Struct_80149CAC, public Class_80191558, public Class_801960B8_List {
 public:
     Class_80149CAC();
     virtual ~Class_80149CAC();  // fn_8014A4B4

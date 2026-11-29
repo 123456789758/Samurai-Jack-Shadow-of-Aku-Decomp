@@ -64,7 +64,7 @@ void fn_80107440(Class_8010DED8* item)
     // NON-MATCHING: the file's code is right, but its last functions come out as the lookup's
     // copy, _._14Class_80107B24 and then _M_deallocate; the original instantiates _M_deallocate
     // one round earlier at the end of the file (before the vtable walk emits Class_80107B24's)
-    const char* name = item->unk20;
+    const char* name = item->unk20.unk0;
     static Struct_80107440 lbl_8035A738;
     if (strncmp(name, "movies/scenes/", 14) == 0) {
         lbl_8035A738.unk0.fn_80107440_inline(name);
@@ -124,3 +124,5 @@ inline void* fn_800F01D8(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'minf', a);
 }
+
+#include "elem/unk_static88.h"

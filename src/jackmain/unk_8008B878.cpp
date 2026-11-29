@@ -7,6 +7,10 @@
 // after lbl_803BFCD0.
 #include <new>
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/platform.h"
@@ -14,11 +18,15 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_8008D2AC.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_800034C0.h"
 #include "jackmain/unk_800DFF98.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/unk_800D46E4.h"
+#include "elem/unk_basicstring.h"
 
 
 extern Class_801053E8 lbl_803BFDA4;  // health bought (jackmain/missiontracker.cpp)
@@ -28,7 +36,7 @@ extern Class_801053E8 lbl_803BFDAC;  // zen bought
 // A message with a type, a sender and a value (0x20: the sword got better, 0x25: a switch or lock
 // was used, 0x26: a shrine was used)
 struct Struct_8008B878_Msg {
-    Struct_8008B878_Msg(int type, Class_80149CAC* from, int value)
+    Struct_8008B878_Msg(int type, Class_80149CAC* from, const int& value)
     {
         unk0 = type;
         unk4 = from;
@@ -55,16 +63,8 @@ struct Struct_8008D558_Msg {
 // A hit message (type 3)
 struct Struct_8008D468_Hit {
     Struct_8008D468_Hit(Class_80149CAC* from, const Vec& p, float amount, int kind, int a, int b)
+        : unk0(3), unk4(from), unk8(p), unk14(amount), unk18(kind), unk1C(a), unk20(b)
     {
-        unk0 = 3;
-        unk4 = from;
-        unk8.unk0 = p.unk0;
-        unk8.unk4 = p.unk4;
-        unk8.unk8 = p.unk8;
-        unk14 = amount;
-        unk18 = kind;
-        unk1C = a;
-        unk20 = b;
     }
 
     int unk0;
@@ -123,6 +123,7 @@ public:
     float unk1D0;  // delay before it can be used again (0: never)
     int unk1D4;  // used
     Class_800DFF98 unk1D8;
+    char unk1FC[4];  // the allocation is 0x200 (sim objects are sized to a multiple of 8)
 };
 
 // A lock: opened with a key
@@ -135,6 +136,7 @@ public:
     virtual void fn_8014A464(const void* e);
 
     int unk1D0;  // open
+    char unk1D4[4];  // the allocation is 0x1D8 (sim objects are sized to a multiple of 8)
 };
 
 // Hurts the player once when touched
@@ -309,7 +311,6 @@ Class_8008CF1C::Class_8008CF1C(const Struct_8012742C* p) : Class_80126214(p)
 
 void Class_8008CF1C::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (m->unk0 == 0) {
         if (unk1D4) {
@@ -333,7 +334,6 @@ Class_8008D024::Class_8008D024(const Struct_8012742C* p) : Class_80126214(p)
 // The health shrine's answer
 void fn_8008D068(int yes)
 {
-    // NON-MATCHING: first draft
     lbl_803BE89C = 0;
     lbl_803BFCD0->unk1C = 1;
     lbl_803BFCD0->unk18 = 1;
@@ -349,7 +349,6 @@ void fn_8008D068(int yes)
 // The zen shrine's answer
 void fn_8008D12C(int yes)
 {
-    // NON-MATCHING: first draft
     lbl_803BE89C = 0;
     lbl_803BFCD0->unk1C = 1;
     lbl_803BFCD0->unk18 = 1;
@@ -365,7 +364,6 @@ void fn_8008D12C(int yes)
 // The power shrine's answer
 void fn_8008D1F0(int yes)
 {
-    // NON-MATCHING: first draft
     lbl_803BE89C = 0;
     lbl_803BFCD0->unk1C = 1;
     lbl_803BFCD0->unk18 = 1;
@@ -380,7 +378,6 @@ void fn_8008D1F0(int yes)
 // The sword shrine's answer
 void fn_8008B878(int yes)
 {
-    // NON-MATCHING: first draft
     Class_80093A94* t = g_pMissionTracker;
     unsigned int element = t->m_whichRealm;
     lbl_803BE89C = 0;
@@ -410,38 +407,39 @@ void fn_8008B878(int yes)
 
 int Class_8008D024::fn_8008BA24()
 {
-    // NON-MATCHING: first draft
     Class_8008D2AC<64> query;
+    Class_8008D2AC<64>* q = &query;
     void (*answer)(int);
     lbl_803BE89C = 1;
     lbl_803BFCD0->unk1C = 0;
     lbl_803C020C->unkDC->unk14 = 0;
     switch (unk1D0) {
     case 0:
-        query.fn_8008D2AC("health_%d_query", g_pMissionTracker->unk88 + 1);
+        q->fn_8008D2AC("health_%d_query", g_pMissionTracker->unk88 + 1);
         answer = fn_8008D068;
         break;
     case 1:
-        query.fn_8008D2AC("zen_%d_query", g_pMissionTracker->unk90 + 1);
+        q->fn_8008D2AC("zen_%d_query", g_pMissionTracker->unk90 + 1);
         answer = fn_8008D12C;
         break;
     case 2:
-        query.fn_8008D2AC("power_%d_query", g_pMissionTracker->unk8C + 1);
+        q->fn_8008D2AC("power_%d_query", g_pMissionTracker->unk8C + 1);
         answer = fn_8008D1F0;
         break;
     case 3:
-        query.fn_8008D2AC("sword_%d_query", g_pMissionTracker->unk8C + 1);
+        q->fn_8008D2AC("sword_%d_query", g_pMissionTracker->unk8C + 1);
         answer = fn_8008B878;
         break;
     }
     lbl_803BE8A0 = this;
-    fn_800D622C()->fn_800D4790(query.unk0, answer);
+    fn_800D622C()->fn_800D4790(q->unk0, answer);
     return 1;
 }
 
 void Class_8008D024::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 21 of 235 instructions differ (ours has 2 more), starting before the call to
+    // Class_80093A94::fn_80095838.
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (lbl_803BE89C) {
         return;
@@ -530,14 +528,19 @@ void Class_8008D024::fn_8014A464(const void* e)
     }
 }
 
+// Class_800DFF98::fn_800DFF6C (the timer is done), inlined
+static inline int fn_8008B878_inline2(const Class_800DFF98& t)
+{
+    return t.unk20 == 3;
+}
+
 void Class_8008C664::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (m->unk0 == 0) {
         lbl_803BFCD0->unk1C = 1;
         lbl_803BFCD0->unk18 = 1;
-        if (unk1D0 != 0.0f && unk1D8.unk20 == 3) {
+        if (unk1D0 != 0.0f && fn_8008B878_inline2(unk1D8)) {
             unk1D8.fn_800E01F8();
             unk1D4 = 0;
         }
@@ -557,7 +560,6 @@ void Class_8008C664::fn_8014A464(const void* e)
 
 void Class_8008C700::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (m->unk0 == 0) {
         lbl_803BFCD0->unk1C = 1;
@@ -578,7 +580,7 @@ void Class_8008C700::fn_8014A464(const void* e)
 
 void Class_8008C784::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 14 of 60 instructions differ.
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (m->unk0 != 2) {
         return;
@@ -592,7 +594,6 @@ void Class_8008C784::fn_8014A464(const void* e)
 
 void Class_8008C808::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
     const Struct_800034C0_Msg0* m = (const Struct_800034C0_Msg0*)e;
     if (m->unk0 != 2) {
         return;
@@ -615,7 +616,7 @@ ELEM_RESTYPE('levl', 0x23, 0x20);
 
 void fn_801260E4(const char* name, Func_80126214 f);  // elem/mud/platform.cpp
 
-// Registers a platform type (a first draft, like ELEM_RESTYPE)
+// Registers a platform type (like ELEM_RESTYPE)
 class Class_801260E4_Reg {
 public:
     Class_801260E4_Reg(const char* name, Func_80126214 f) { fn_801260E4(name, f); }
@@ -650,3 +651,5 @@ int lbl_803BE8A8 = 0;
 int lbl_803BE8AC = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

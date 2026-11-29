@@ -3,18 +3,25 @@
 // jackmain/pignodes.cpp) and made nearest first, as long as fewer than maxSurroundingCritter are
 // around or a queued one is nearer than the farthest one it made (which then goes). All names are
 // placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
-// 48 zero bytes)
+// NON-MATCHING: 11 of 32 functions still differ (each has a note).
 #include <new>
 #include <vector>
 #include <algorithm>
 #include "elem/bent/debug.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/spawnManager.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -47,7 +54,6 @@ bool fn_800CD51C(Class_800683D4* a, Class_800683D4* b)  // a is nearer to the pl
 
 Class_800CD5D4::Class_800CD5D4() : Class_80191558(fn_80084FBC(), 5)
 {
-    // NON-MATCHING: first draft
     unk28.clear();
     unk18.clear();
     unk38 = 0;
@@ -58,7 +64,6 @@ Class_800CD5D4::Class_800CD5D4() : Class_80191558(fn_80084FBC(), 5)
 
 Class_800CD5D4::~Class_800CD5D4()
 {
-    // NON-MATCHING: first draft
     unk18.clear();
     unk28.clear();
     if (fn_80191558_inline()) {
@@ -113,7 +118,8 @@ void Class_800CD5D4::fn_800D1248()
 
 Class_800683D4* Class_800CD5D4::fn_800CE00C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 84 of 342 instructions differ (ours has 20 more), starting before the call to
+    // Struct_8006C170::fn_8006C204.
     int ok = 0;
     if (unk28.empty()) {
         return 0;
@@ -141,12 +147,11 @@ Class_800683D4* Class_800CD5D4::fn_800CE00C()
 
 void Class_800CD5D4::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     fn_800D1218();
     fn_800D1248();
     Vec p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
-    float queued = 100.0f;
     float farthest = 100.0f;
+    float queued = 100.0f;
     if (!unk28.empty()) {
         unk40 = unk28.begin();
     } else {
@@ -198,3 +203,5 @@ int lbl_803BEDE8 = 0;
 int lbl_803BEDEC = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

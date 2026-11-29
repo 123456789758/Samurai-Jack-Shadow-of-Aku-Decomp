@@ -8,11 +8,15 @@
 
 class Class_800EC8B4 : public Class_8017DEF8 {
 public:
+    ~Class_800EC8B4() {}
     int unk58;  // flags
     int unk5C;  // what it was made for (the critter generator's point)
 };
 
-typedef std::set<Class_800EC8B4*> Set_800EC88C;
+// A set with no constructor of its own: its synthesized one is out of line
+class Class_800ECAA4 : public std::set<Class_800EC8B4*> {
+};
+typedef Class_800ECAA4 Set_800EC88C;
 
 void fn_800EB5EC(Set_800EC88C* s);  // deletes the set
 void fn_800EB670(Set_800EC88C* s, Class_800EC8B4* c);  // removes and deletes one

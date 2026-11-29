@@ -3,6 +3,10 @@
 // (see CLAUDE.md).
 #include <new>
 #include <stdarg.h>
+#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
@@ -39,7 +43,6 @@ void Class_800FE1A0::fn_800FDB24(void* res, void* sound, const Class_80107BB0_Ve
                                  unsigned long flags, Class_800FDA70* parent, const Mat* m,
                                  Class_80192DE8* mgr, int priority)
 {
-    // NON-MATCHING: first draft
     fn_800FDDC8();
     if (!res && !sound) {
         return;
@@ -71,9 +74,13 @@ void Class_800FE1A0::fn_800FDB24(void* res, void* sound, const Class_80107BB0_Ve
     }
 }
 
+inline Class_80156C58* Class_800FE1A0::fn_800FE1A0_inline()
+{
+    return static_cast<Class_80156C58*>(fn_801960B8_inline2());
+}
+
 void Class_800FE1A0::fn_800FDDC8()
 {
-    // NON-MATCHING: first draft
     if (!fn_800FE1A0_inline()) {
         return;
     }
@@ -102,10 +109,9 @@ void Class_800FE1A0::fn_800FE22C(const char* name, const Class_80107BB0_Vec4* ce
                                  Class_80192DE8* mgr, int priority)
 {
     if (name && *name) {
-        char buf[0x104];
-        buf[0] = 0;
-        fn_8004E8B8(buf, "%s_sfx", name);
-        void* sound = fn_8006CAE0(buf, 0);
+        Struct_80119DF0_Name buf;
+        fn_8004E8B8(buf.unk0, "%s_sfx", name);
+        void* sound = fn_8006CAE0(buf.unk0, 0);
         fn_800FDB24(fn_8000E418(name, 0), sound, cells, flags, parent, m, mgr, priority);
     }
 }
@@ -119,10 +125,9 @@ void Class_800FE1A0::fn_800FE2E8(const char* name, const Class_80107BB0_Vec4* ce
     }
     Class_80192DE8* mgr = lbl_803C020C->unkB0;
     if (name && *name) {
-        char buf[0x104];
-        buf[0] = 0;
-        fn_8004E8B8(buf, "%s_sfx", name);
-        void* sound = fn_8006CAE0(buf, 0);
+        Struct_80119DF0_Name buf;
+        fn_8004E8B8(buf.unk0, "%s_sfx", name);
+        void* sound = fn_8006CAE0(buf.unk0, 0);
         fn_800FDB24(fn_8000E418(name, 0), sound, cells, flags, parent, m, mgr, priority);
     }
 }
@@ -164,18 +169,18 @@ void Class_800FE1A0::fn_800FE4EC(const char* bone)
 
 int Class_800FE1A0::fn_800FE538()
 {
-    if (!fn_800FE1A0_inline()) {
-        return 0;
+    if (fn_800FE1A0_inline()) {
+        return fn_80111634(fn_800FE1A0_inline());
     }
-    return fn_80111634(fn_800FE1A0_inline());
+    return 0;
 }
 
 Class_80110DEC* Class_800FE1A0::fn_800FE58C(const char* name)
 {
-    if (!fn_800FE1A0_inline()) {
-        return 0;
+    if (fn_800FE1A0_inline()) {
+        return (Class_80110DEC*)fn_800FE1A0_inline()->fn_801116B4(name);
     }
-    return (Class_80110DEC*)fn_800FE1A0_inline()->fn_801116B4(name);
+    return 0;
 }
 
 bool Class_800FE1A0::fn_800FE5E0()
@@ -206,3 +211,6 @@ void* fn_800FE6FC(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'node', a);
 }
+
+#include "elem/unk_static48.h"
+#include "elem/unk_static88.h"

@@ -44,7 +44,6 @@ static const char error_char = 0;
 
 float Class_80174228::fn_8017404C(int row, int col, const float& def) const
 {
-    // NON-MATCHING: first draft
     if (row < 0 || col < 0) {
 #line 56
         ELEM_ASSERT_MSG(&def!=&error_double, "missing entry in config table");
@@ -57,17 +56,23 @@ float Class_80174228::fn_8017404C(int row, int col, const float& def) const
     if (w == 0) {
         return def;
     }
+    int num = (w & 0x80000000) != ((w << 1) & 0x80000000);
     unsigned long bits = w << 1;
-    if ((w & 0x80000000) == (bits & 0x80000000)) {
+    if (!num) {
         fn_801969F4("expecting number for %s/%s (%d/%d)\ngot '%s'\n", fn_80174228(row, 0, &error_char),
                     columnLabels[col].fn_80174228_inline(), row, col, (const char*)&w + w);
     }
     return *(float*)&bits;
 }
 
+// A number's bits read as a float
+static inline float fn_80174228_inline2(const unsigned long& b)
+{
+    return *(const float*)&b;
+}
+
 const char* Class_80174228::fn_80174228(int row, int col, const char* def) const
 {
-    // NON-MATCHING: first draft
     if (row < 0 || col < 0) {
 #line 84
         ELEM_ASSERT_MSG(def!=&error_char, "missing entry in config table");
@@ -78,27 +83,23 @@ const char* Class_80174228::fn_80174228(int row, int col, const char* def) const
     ELEM_ASSERT(col < columnLabels.size());
     const unsigned long& w = unkC[row * columnLabels.size() + col];
     if (w == 0) {
-        if (def == &error_char) {
-            def = "";
-        }
-        return def;
+        return def != &error_char ? def : "";
     }
     if ((w & 0x80000000) != (w & 0x40000000) << 1) {
-        unsigned long bits = w << 1;
         fn_801969F4("expecting string for %s/%s (%d/%d)\ngot %g\n", fn_80174228(row, 0, &error_char),
-                    columnLabels[col].fn_80174228_inline(), row, col, *(float*)&bits);
+                    columnLabels[col].fn_80174228_inline(), row, col, fn_80174228_inline2(w << 1));
     }
     return (const char*)&w + w;
 }
 
 int Class_80174228::fn_80174450(const char* name) const
 {
-    // NON-MATCHING: first draft
-    if (name && *name) {
-        for (int i = 0; i < nrows; i++) {
-            if (!strcmp(fn_80174228(i, 0, &error_char), name)) {
-                return i;
-            }
+    if (!name || !*name) {
+        return -1;
+    }
+    for (int i = 0; i < nrows; i++) {
+        if (!strcmp(fn_80174228(i, 0, &error_char), name)) {
+            return i;
         }
     }
     return -1;

@@ -2,6 +2,7 @@
 // A particle system in the world: a simulated object (it updates the system at its two intervals)
 // and a renderable (in the cells its bounds touch). All names are placeholders (see CLAUDE.md).
 #include <new>
+#include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_80183234.h"
 #include "elem/mud/unk_80132524.h"
@@ -24,7 +25,7 @@ ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 ELEM_RESTYPE('levl', 0x23, 0x20);
 
-Class_80183234 lbl_803C0108("no particles (on load)", 0, 0, 2, 0);  // main() sets it (-noparticles)
+Class_80183234 lbl_803C0108("no particles [on load]", 0, 0, 2, 0);  // main() sets it (-noparticles)
 
 // A particle system
 class Class_80130DB4 : public Class_8011FDF4 {
@@ -69,7 +70,7 @@ public:
     Class_80130DB4* fn_8011FCC8();
     const Class_80130DB4* fn_8011FCD0() const;
     void fn_8011FD20();
-    void fn_8011FD4C();
+    void fn_8011FD4C(const Mat& m);  // moves it
 
     Class_80130DB4* unk128;  // the particle system
     float unk12C;            // time to the next update
@@ -108,7 +109,9 @@ extern Struct_803C020C* lbl_803C020C;
 Class_8011F1C0::Class_8011F1C0(Class_80130DB4* psystem)
     : unk128(psystem), unk134(1.0f / 60.0f), unk138(1.0f / 15.0f), unk13C(0.0f), unk140(3.4028235e38f)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x10 bytes larger; 23 of 119 instructions differ
+    // (ours has 3 fewer), starting before the call to __14Class_80149CAC.
     fn_80191644(psystem->unk94);
     unk10_b = 10;
     Class_80133938::unk78_r = 4;
@@ -130,7 +133,8 @@ Class_8011F1C0::Class_8011F1C0(Class_80130DB4* psystem)
 
 Class_8011F1C0::~Class_8011F1C0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 27 of 72 instructions differ
+    // (ours has 1 more), starting before the call to Class_800FB764::fn_800FB868.
     void* cells = lbl_803C020C->unkD8->unk60;
     for (Struct_800FB90C* p = unk148.unk0; p != unk148.unk8; p++) {
         Struct_800FB90C c = *p;
@@ -144,7 +148,12 @@ Class_8011F1C0::~Class_8011F1C0()
 
 void Class_8011F1C0::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_801320B0::fn_80130DB4, Class_801320B0::fn_801322CC
+    // where ours inlines it; ours calls Class_80130DB4::fn_80130DB4, Class_80130DB4::fn_801322CC
+    // where the original inlines it; a float test the original has in the bso form (cror + bso;
+    // unsolved, see CLAUDE.md); the original's stack frame is 0x8 bytes smaller; 47 of 107
+    // instructions differ (ours has 2 fewer), starting before the call to
+    // Class_801320B0::fn_801322CC.
     if (lbl_803C0108.fn_80183234_inline() != 0) {
         return;
     }
@@ -175,7 +184,7 @@ void Class_8011F1C0::fn_801916B8()
 
 void Class_8011F1C0::fn_8011F664(float t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
     unk134 = t;
     if (unk12C > t) {
         unk12C = t;
@@ -191,7 +200,7 @@ void Class_8011F1C0::fn_8011F664(float t)
 
 void Class_8011F1C0::fn_8011F76C(float t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
     unk138 = t;
     if (unk130 > t) {
         unk130 = t;
@@ -207,7 +216,8 @@ void Class_8011F1C0::fn_8011F76C(float t)
 
 void Class_8011F1C0::fn_8011F874(const Class_80107BB0_Vec4& cells)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 58 instructions differ
+    // (ours has 3 fewer), starting before the call to Class_800FB764::fn_800FB868.
     Struct_803C020C_D8* r = lbl_803C020C->unkD8;
     Struct_800FB90C* p;
     for (p = unk148.unk0; p != unk148.unk8; p++) {
@@ -268,9 +278,9 @@ void Class_8011F1C0::fn_8011FD20()
     unk128->fn_80130F34(unk158);
 }
 
-void Class_8011F1C0::fn_8011FD4C()
+void Class_8011F1C0::fn_8011FD4C(const Mat& m)
 {
-    unk128->fn_801204C4();
+    unk128->fn_8012039C(m);
     unk128->fn_80130F34(unk158);
 }
 
@@ -280,3 +290,5 @@ Quat Class_8011F1C0::fn_8014A354() const
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -11,8 +11,9 @@ its function with the most sites. The planner gives such functions shards of the
 swept by its own worker on its own copy, then spliced together and checked with one more build)
 and lanes (parallel builds in one round, each trying a different site of the same function).
 Tasks run largest first. Sites that were tried and rejected are remembered (build/matchkit/cache)
-as long as their function's text is unchanged, so a later sweep only tries what is new (--fresh
-forgets).
+as long as their function's text and their rule's version are unchanged (rule_versions), so a
+later sweep only tries what is new, and an edited rule retries only its own sites (--fresh
+forgets everything). Workers save their rejections every round, so a stopped sweep keeps them.
 """
 import hashlib
 import json
@@ -32,6 +33,24 @@ EPS = 1e-4
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.jsonl")
 CACHE = os.path.join(build.WORK, "cache")
 BUILDS_PER_SITE = 2.5  # variants plus verification, measured
+
+
+_slots = None  # a sweep's build slots (one per job), shared by every worker's lanes
+
+
+def _init_worker(slots):
+    global _slots
+    _slots = slots
+
+
+def _build(unit, text, wd):
+    """A trial build inside one of the sweep's slots: the lanes of all workers together never
+    run more builds than there are jobs, so a shard can have many lanes and still only uses
+    the cores the others leave free (at the end of a sweep, all of them)."""
+    if _slots is None:
+        return build.score_text(unit, text, wd)
+    with _slots:
+        return build.score_text(unit, text, wd)
 
 
 def _fsum(fns: Dict[str, build.Fn], names) -> float:
@@ -65,14 +84,102 @@ def _cache_file(unit_name):
     return os.path.join(CACHE, unit_name.replace("/", "_") + ".json")
 
 
-def _load_cache(unit_name):
+PARTS = os.path.join(CACHE, "parts")  # rejections written by workers as they go
+_versions = None
+
+
+def rule_versions() -> Dict[str, str]:
+    """A hash per rule of what decides its sites and verdicts: its own code (a learned rule's
+    definition), the shared helpers of rules.py, the C++ reader and the scoring method. A
+    cached rejection only counts while its rule's version is unchanged, so editing one rule
+    retries just that rule's sites."""
+    global _versions
+    if _versions is None:
+        import inspect
+        from . import ccode, cexpr, rules as R
+        allr = all_rules()
+        shared = inspect.getsource(R)
+        own = {}
+        for name, r in allr.items():
+            if hasattr(r, "p"):  # learned
+                own[name] = json.dumps(r.p.d, sort_keys=True)
+            else:
+                own[name] = inspect.getsource(type(r))
+                shared = shared.replace(own[name], "")
+        shared += inspect.getsource(ccode) + inspect.getsource(cexpr) + build.SCORING
+        if any(hasattr(r, "p") for r in allr.values()):
+            from . import learn
+            shared += inspect.getsource(learn.Pattern) + inspect.getsource(learn.PatternRule)
+        _versions = {n: hashlib.sha1((shared + o).encode("utf-8")).hexdigest()[:8] for n, o in own.items()}
+    return _versions
+
+
+def _parts_of(unit_name):
+    pre = unit_name.replace("/", "_") + "."
+    try:
+        return [os.path.join(PARTS, n) for n in os.listdir(PARTS) if n.startswith(pre)]
+    except OSError:
+        return []
+
+
+def _read_entries(unit_name) -> Dict[str, str]:
+    """Rejected site key -> the version of its rule when it was rejected (the main file, then
+    what stopped or running workers saved). A list is the old format, from before versions:
+    its entries count as current."""
+    out: Dict[str, str] = {}
     p = _cache_file(unit_name)
     if os.path.exists(p):
         try:
-            return set(json.load(open(p, encoding="utf-8")))
+            d = json.load(open(p, encoding="utf-8"))
         except ValueError:
-            return set()
-    return set()
+            d = {}
+        if isinstance(d, list):
+            vs = rule_versions()
+            out = {k: vs.get(k.split("|")[0], "") for k in d}
+        else:
+            out = d.get("bad", {})
+    for part in _parts_of(unit_name):
+        try:
+            for line in open(part, encoding="utf-8"):
+                k, _, v = line.rstrip("\n").rpartition("\t")
+                if k:
+                    out[k] = v
+        except OSError:
+            pass
+    return out
+
+
+def _load_cache(unit_name):
+    vs = rule_versions()
+    return {k for k, v in _read_entries(unit_name).items() if v and vs.get(k.split("|")[0]) == v}
+
+
+def _save_part(unit_name, shard, keys):
+    """Appends a worker's new rejections, so a stopped sweep keeps them."""
+    if not keys:
+        return
+    vs = rule_versions()
+    os.makedirs(PARTS, exist_ok=True)
+    p = os.path.join(PARTS, "%s.%d.%d.txt" % (unit_name.replace("/", "_"), shard, os.getpid()))
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("".join("%s\t%s\n" % (k, vs.get(k.split("|")[0], "")) for k in keys))
+
+
+def _store_cache(unit_name, new_keys):
+    """Folds the parts and new rejections into the unit's file; drops entries of old versions."""
+    vs = rule_versions()
+    ent = {k: v for k, v in _read_entries(unit_name).items() if v and vs.get(k.split("|")[0]) == v}
+    for k in new_keys:
+        ent[k] = vs.get(k.split("|")[0], "")
+    os.makedirs(CACHE, exist_ok=True)
+    tmp = _cache_file(unit_name) + ".tmp"
+    json.dump({"bad": dict(sorted(ent.items()))}, open(tmp, "w", encoding="utf-8"))
+    os.replace(tmp, _cache_file(unit_name))
+    for part in _parts_of(unit_name):
+        try:
+            os.remove(part)
+        except OSError:
+            pass
 
 
 def _ftext_hash(c: Ctx, f):
@@ -85,7 +192,8 @@ def _span(site):
 
 
 def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=None, lanes=1,
-               fresh=False, max_rounds=400, time_limit=1200):
+               fresh=False, max_rounds=400, time_limit=1200, save=False):
+    """save: append each round's rejections to the cache as it goes (sweeps that write)."""
     t0 = time.time()
     unit = build.units()[unit_name]
     rules = all_rules()
@@ -97,7 +205,7 @@ def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=
            "compiles": 1, "rounds": 0, "error": None, "before": None, "after": None, "rejected": []}
     mine = {tuple(k) for k in funcs} if funcs is not None else set(_fkeys(Ctx(src)))
     res["funcs"] = sorted(mine)
-    base = build.score_text(unit, src, wds[0])
+    base = _build(unit, src, wds[0])
     if base is None:
         res["error"] = "does not compile"
         return res
@@ -162,7 +270,7 @@ def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=
         if best:
             keep = sorted(best.items())
             cand = apply_edits(src, [e for _, (g, v) in keep for e in v])
-            new = build.score_text(unit, cand, wds[0])
+            new = _build(unit, cand, wds[0])
             res["compiles"] += 1
             if new is not None and _no_drop(base, new) and build.total(new) > build.total(base) + EPS:
                 accepted = [k for k, _ in keep]
@@ -171,14 +279,15 @@ def sweep_unit(unit_name: str, rule_names: List[str], shard=0, nshards=1, funcs=
                 # last in the file first, so the earlier sites' offsets stay valid
                 for k, (g, v) in sorted(keep, key=lambda kv: -min(e[0] for e in kv[1][1])):
                     trial = apply_edits(cand, v)
-                    n1 = build.score_text(unit, trial, wds[0])
+                    n1 = _build(unit, trial, wds[0])
                     res["compiles"] += 1
                     if n1 is not None and _no_drop(new, n1) and build.total(n1) > build.total(new) + EPS:
                         accepted.append(k)
                         cand, new = trial, n1
-        for k, (s, sy, ck, _) in enumerate(picks):
-            if k not in accepted:
-                res["rejected"].append(ck)
+        new_rej = [ck for k, (_, _, ck, _) in enumerate(picks) if k not in accepted]
+        res["rejected"] += new_rej
+        if save:
+            _save_part(unit_name, shard, new_rej)
         if not accepted:
             continue
         for k in accepted:
@@ -211,7 +320,7 @@ def _try_group(unit, src, base, picks, group, vi, best, wd, res, lock):
     if not group:
         return
     edits = [e for k in group for e in picks[k][0].variants[vi]]
-    new = build.score_text(unit, apply_edits(src, edits), wd)
+    new = _build(unit, apply_edits(src, edits), wd)
     with lock:
         res["compiles"] += 1
     if new is None:
@@ -313,12 +422,15 @@ def plan(unit_names, rule_names, jobs, fresh):
     for u, chains in units.items():
         heavy = [ch for ch in chains if ch[0] > target][:jobs - 1]
         rest = chains[len(heavy):]
-        shards = [([key], min(8, math.ceil(t / target))) for t, key in heavy]
+        # lanes only take a build slot while they build, so a heavy shard gets one per job:
+        # it shares the cores while other tasks run and has them all once they are done
+        # (started longest first by the time they'd take with their share of the cores)
+        shards = [([key], jobs, min(8, math.ceil(t / target))) for t, key in heavy]
         if rest:
-            shards.append(([key for _, key in rest], 1))
-        for i, (keys, lanes) in enumerate(shards):
+            shards.append(([key for _, key in rest], 1, 1))
+        for i, (keys, lanes, share) in enumerate(shards):
             chain = max(t for t, k in chains if k in set(keys))
-            tasks.append((chain / lanes, u, i, len(shards), keys, lanes))
+            tasks.append((chain / share, u, i, len(shards), keys, lanes))
     tasks.sort(key=lambda t: -t[0])
     return [t[1:] for t in tasks]
 
@@ -369,14 +481,15 @@ def run(unit_names: List[str], rule_names: List[str], jobs=None, dry=False, quie
     stamp = time.strftime("%Y%m%d-%H%M%S")
     undo = os.path.join(build.WORK, "undo", stamp)
     tasks = plan(unit_names, rule_names, jobs, fresh)
-    # lanes are threads inside a worker: leave room for them
-    extra = min(jobs // 2, sum(t[4] - 1 for t in tasks))
-    procs = max(1, jobs - extra)
+    # one worker per job; the slots keep the builds of all workers' lanes to `jobs` at a time
+    import multiprocessing
+    slots = multiprocessing.Manager().BoundedSemaphore(jobs)
+    procs = max(1, min(jobs, len(tasks)))
     by_unit: Dict[str, list] = {}
     results = []
     wd = build.workdir("merge_%d" % os.getpid())
-    with ProcessPoolExecutor(max_workers=procs) as ex:
-        futs = {ex.submit(sweep_unit, u, rule_names, i, k, keys, lanes, fresh): (u, i, k)
+    with ProcessPoolExecutor(max_workers=procs, initializer=_init_worker, initargs=(slots,)) as ex:
+        futs = {ex.submit(sweep_unit, u, rule_names, i, k, keys, lanes, fresh, save=not dry): (u, i, k)
                 for u, i, k, keys, lanes in tasks}
         for fu in as_completed(futs):
             u, i, k = futs[fu]
@@ -431,9 +544,8 @@ def _finish_unit(u, parts, wd, dry, undo):
     rej = set()
     for p in parts:
         rej.update(p.get("rejected", []))
-    if rej and not dry:
-        os.makedirs(CACHE, exist_ok=True)
-        json.dump(sorted(_load_cache(u) | rej), open(_cache_file(u), "w", encoding="utf-8"))
+    if not dry:
+        _store_cache(u, rej)
     return ur
 
 

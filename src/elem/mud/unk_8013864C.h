@@ -19,7 +19,7 @@ public:
     Vec4 fn_80138A6C() const;  // the plane it falls on
     void fn_80138CCC(Mat& out);  // the texture matrix
     int fn_80138ED8();  // renders the caster into the texture
-    void fn_8013911C(const Mat& m, void* tex, float alpha, int type);  // a fixed shadow
+    void fn_8013911C(const Mat& m, void* tex, float alpha, int type, int unused);  // a fixed shadow
     int fn_8013935C(const Vec& eye, float& dist);  // close enough to draw
     void fn_80139D70();
     int fn_80139E34();
@@ -71,9 +71,10 @@ public:
     Class_80139D7C* unk1B8;  // the next one drawn this frame (elem/mud/gameshader.cpp)
     struct Struct_80104F50* unk1BC;  // what it falls on this frame
     int unk1C0;  // texture size
+    char unk1C4[4];  // the allocation is 0x1C8 bytes (an 8-aligned member somewhere)
 };
 
-extern int lbl_803C25D0;  // the shadow texture size
+extern const int lbl_803C25D0;  // the shadow texture size (elem/mud/unk_80116DBC.cpp)
 
 // Inline in the header: the character constructor inlines it (jackmain/unk_80065CA8.cpp)
 inline Class_80139D7C::Class_80139D7C() : unk1B8(0), unk1BC(0)

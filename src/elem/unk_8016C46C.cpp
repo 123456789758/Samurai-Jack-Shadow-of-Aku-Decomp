@@ -128,7 +128,7 @@ asm("	.globl fn_8016C46C\n"
     "	psq_l f7, 0x16(r4), 1, qr7\n"
     "	ps_merge00 f1, f1, f6\n"
     "	ps_merge00 f4, f4, f7\n"
-    "	bdnz+ .L_8016C4F0\n"
+    "	.long 0x4220FF28\n"  // bdnz+ .L_8016C4F0 (SN's assembler would leave a relocation on it)
     "	psq_stu f16, 0x8(r5), 0, qr0\n"
     "	psq_stu f17, 0x8(r5), 0, qr0\n"
     "	lfd f14, 0x8(r1)\n"
@@ -226,7 +226,7 @@ asm("	.globl fn_8016C600\n"
     "	psq_l f7, 0x2c(r4), 1, qr0\n"
     "	ps_merge00 f1, f1, f6\n"
     "	ps_merge00 f4, f4, f7\n"
-    "	bdnz+ .L_8016C684\n"
+    "	.long 0x4220FF50\n"  // bdnz+ .L_8016C684 (SN's assembler would leave a relocation on it)
     "	psq_stu f16, 0x8(r5), 0, qr0\n"
     "	psq_stu f17, 0x8(r5), 0, qr0\n"
     "	lfd f14, 0x8(r1)\n"
@@ -360,7 +360,7 @@ asm("	.globl fn_8016C76C\n"
     "	ps_muls0 f8, f8, f13\n"
     "	ps_muls1 f9, f9, f13\n"
     "	ps_merge00 f4, f4, f18\n"
-    "	bdnz+ .L_8016C848\n"
+    "	.long 0x4220FF18\n"  // bdnz+ .L_8016C848 (SN's assembler would leave a relocation on it)
     "	psq_stu f8, 0x8(r7), 0, qr0\n"
     "	psq_stu f9, 0x8(r7), 0, qr0\n"
     "	lfd f14, 0x8(r1)\n"
@@ -384,12 +384,14 @@ asm("	.globl fn_8016C76C\n"
     "	.size fn_8016C76C,.-fn_8016C76C\n");
 
 // a self-relative pointer, 1 for none
+static inline const char* fn_8016C984_rel(const int* p)
+{
+    return (const char*)p + *p;
+}
+
 static inline const char* fn_8016C984_inline(const int* p)
 {
-    if (*p != 1) {
-        return (const char*)p + *p;
-    }
-    return 0;
+    return *p == 1 ? 0 : fn_8016C984_rel(p);
 }
 
 // A self-relative array: its number of elements and where they are (a skeleton's joints, 0x28
@@ -412,7 +414,8 @@ struct Struct_8016C984_Joint {
 
 int fn_8016C984(const Struct_8016C984* s)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 50 instructions differ (ours has 1 more), starting before the call to
+    // fn_8016CE8C.
     int n = s->unk0;
     for (int i = 0; i < n; i++) {
         if (!fn_8016CE8C((unsigned long)((const Struct_8016C984_Joint*)s->fn_8016C984_inline2())[i].unkC.fn_8016C984_inline2(), 4)) {
@@ -453,10 +456,11 @@ struct Struct_8016CA48 {
     float unk4[12];
 };
 
-void fn_8016CA48(float t, const Struct_8016CA48* rest, const Struct_8016CA48_Anim* a, float* out, unsigned int lo,
+void fn_8016CA48(const Struct_8016CA48* rest, const Struct_8016CA48_Anim* a, float t, float* out, unsigned int lo,
                  unsigned int hi)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 32 of 113 instructions differ (ours has 1 fewer), starting before the call to
+    // memmove.
     if (rest) {
         float v[12];
         std::copy(rest->unk4 + lo, rest->unk4 + hi, v + lo);
@@ -499,7 +503,8 @@ struct Struct_8016CC7C {
 
 void fn_8016CC7C(const Struct_8016CC7C_Joint* j, const Struct_8016CC7C* k, const Vec& parentScale, Mat& m)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 25 of 53 instructions differ
+    // (ours has 1 fewer), starting before the call to __ml.
     Quat q = j->unk20 * k->unk0 * j->unk10;
     q.fn_8018EDFC(k->unk20, m);
     if (j->unkB) {
@@ -512,7 +517,6 @@ void fn_8016CC7C(const Struct_8016CC7C_Joint* j, const Struct_8016CC7C* k, const
 // A skeleton's joint by name
 const int* fn_8016CD50(const Struct_8016C984* s, const char* name)
 {
-    // NON-MATCHING: first draft
     for (const int* p = (const int*)s->fn_8016C984_inline2(); p != (const int*)s->fn_8016C984_inline2() + s->unk0 * 0x28; p += 0x28) {
         if (!strcmp((const char*)p + *p, name)) {
             return p;
@@ -524,9 +528,10 @@ const int* fn_8016CD50(const Struct_8016C984* s, const char* name)
 // A mesh's part by name
 const int* fn_8016CDE4(const char* mesh, const char* name)
 {
-    // NON-MATCHING: first draft
-    const Struct_8016C984* s = (const Struct_8016C984*)(mesh + 0x10);
-    for (const int* p = (const int*)s->fn_8016C984_inline2(); p != (const int*)s->fn_8016C984_inline2() + s->unk0 * 0xD; p += 0xD) {
+    for (const int* p = (const int*)((const Struct_8016C984*)(mesh + 0x10))->fn_8016C984_inline2();
+         p != (const int*)((const Struct_8016C984*)(mesh + 0x10))->fn_8016C984_inline2() +
+                  ((const Struct_8016C984*)(mesh + 0x10))->unk0 * 0xD;
+         p += 0xD) {
         if (!strcmp((const char*)p + *p, name)) {
             return p;
         }

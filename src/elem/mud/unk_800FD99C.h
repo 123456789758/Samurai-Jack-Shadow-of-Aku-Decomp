@@ -22,7 +22,14 @@ struct Struct_800FDADC {
     int unk70;
 };
 
-class Class_800FDA70 {
+// Holds the children list: derived constructors store it before the vptr, so it belongs to a base
+// (see CLAUDE.md)
+class Class_800FDA70_Base {
+public:
+    Class_801960B8_List unk0;  // its children
+};
+
+class Class_800FDA70 : public Class_800FDA70_Base {
 public:
     virtual void fn_800FDAEC(Mat& m);  // its matrix
     virtual void fn_v02(Class_80107BB0_Vec4& out) = 0;
@@ -35,8 +42,6 @@ public:
     virtual void fn_800FDA80(Class_80133938* r);  // attaches a renderable
     virtual void fn_800FDA84(Class_80133938* r);  // detaches it
     virtual ~Class_800FDA70();
-
-    Class_801960B8_List unk0;  // its children
 };
 
 inline int Class_800FDA70::fn_800FDA70()

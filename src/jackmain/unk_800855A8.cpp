@@ -7,14 +7,22 @@
 #include <stdlib.h>
 #include <hash_map>
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/game.h"
 #include "jackmain/vecops.h"
 
 #include "elem/bent/unk_80193B24.h"
+#include "elem/unk_basicstring.h"
 
 typedef std::hash_map<const char*, int, Struct_800855A8_Hash, Struct_800855A8_Eq> Map_800855A8;
 
@@ -81,7 +89,6 @@ static Class_800855A8* lbl_803BE7BC = 0;
 
 Class_800855A8::Class_800855A8() : unk0(100)
 {
-    // NON-MATCHING: first draft
     int health = fn_8006C2DC(lbl_802D06FC.unk4)->unk198;
     unk0["damage"] = health / 10;
     unk0["damage10"] = health / 10;
@@ -94,7 +101,8 @@ Class_800855A8::Class_800855A8() : unk0(100)
 
 void Class_800855A8::fn_80085C40(const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 130 of 232 instructions
+    // differ (ours has 2 more), starting before the call to strlen.
     if (name && strlen(name) && unk0.find(name) != unk0.end()) {
         int damage = unk0[name];
         Class_800683D4* player = (Class_800683D4*)lbl_803C020C->playerCritter;
@@ -136,3 +144,5 @@ int lbl_803BE7C4 = 0;
 int lbl_803BE7C8 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -122,6 +122,8 @@ struct Struct_800683D4_Params {
 
 // A bone of a weapon: its position and radius (0: not used)
 struct Struct_80086B44_Res {
+    const Vec& fn_80086B44_inline() const { return unk0; }  // the position
+
     Vec unk0;
     float unkC;
 };
@@ -291,7 +293,7 @@ public:
     float fn_8006B7F0();  // its most honor
     void fn_8006B858(int a);
     int fn_8006B860();
-    void fn_8006B868(int n);  // gives it keys
+    int fn_8006B868(int n);  // gives it keys
     void fn_8006B87C(int n);
     int fn_8006B884();
     void fn_8006B8CC(Vec* p, Vec* d);  // where it was last hit
@@ -374,7 +376,7 @@ public:
     virtual Class_80149CAC* fn_80006208();
 
     void fn_8006A810();
-    Vec fn_8006A814();  // velocity
+    void fn_8006A814(const Vec& v);  // sets the velocity
 
     Vec unk0;  // velocity
 };

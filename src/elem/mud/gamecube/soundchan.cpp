@@ -36,8 +36,10 @@ struct AXPBADDR {
 };
 
 struct AXPBSRC {
-    unsigned long ratio;
-    char unk4[0xA];
+    unsigned short ratioHi;
+    unsigned short ratioLo;
+    unsigned short currentAddressFrac;
+    unsigned short last_samples[4];
 };
 
 extern "C" {
@@ -104,7 +106,8 @@ struct Struct_8014BEAC {
 Struct_8014BEAC* fn_8014BEAC(unsigned long size);
 void fn_8014C614(unsigned long aram, void* src, unsigned long size);
 void fn_801529A0();
-void* fn_8015AD40(void* a, void* b);  // a stereo pair
+class Class_801525B8;
+Class_801525B8* fn_8015AD40(Class_801525B8* a, Class_801525B8* b);  // a stereo pair
 
 // A sound channel
 class Class_801525B8 {
@@ -132,7 +135,6 @@ class Class_80151A6C : public Class_801525B8, public Class_80182020_Node<Class_8
 public:
     Class_80151A6C()
     {
-        released = 1;
         unkC = 0;
         unk14 = 0;
         unk18 = 0;
@@ -142,6 +144,7 @@ public:
         unk28 = 0;
         unk2C = 0;
         unk30 = 0;
+        released = 1;
         unk3C = 0;
     }
     virtual ~Class_80151A6C() {}
@@ -258,7 +261,6 @@ void fn_80151ACC(void* v);
 
 Class_8015253C::~Class_8015253C()
 {
-    // NON-MATCHING: first draft
 }
 
 inline const Struct_801500D4_Data* Class_80151A6C::fn_80151A54() const
@@ -298,9 +300,17 @@ inline void Class_80151A6C::fn_80151B08()
 
 inline void Class_80151A6C::fn_80151B64()
 {
-    // NON-MATCHING: first draft
-    unsigned int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
-    unkBC = v < -0x3BFFFFF ? -0x3C00000 : (v < 0 ? v : 0);
+    int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
+    int c;
+    if (v > -0x3C00000) {
+        c = 0;
+        if (c > v) {
+            c = v;
+        }
+    } else {
+        c = -0x3C00000;
+    }
+    unkBC = c;
 }
 
 inline void Class_80151A6C::fn_80151BEC()
@@ -310,51 +320,53 @@ inline void Class_80151A6C::fn_80151BEC()
 
 inline void Class_80151A6C::fn_80151C50(float in, float attack, float sustain, float out)
 {
-    // NON-MATCHING: first draft
-    unk6C = out;
-    unk64 = attack;
-    unk68 = sustain;
     unk60 = in;
+    float* e = &unk60;
+    e[1] = attack;
+    e[2] = sustain;
+    e[3] = out;
 }
 
 int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
-    // NON-MATCHING: first draft
 #line 246
     ELEM_ASSERT(released);
     unkC = d;
     unk10 = c;
     unk14 = is3D;
     unk18 = loop;
-    unk30 = 0;
-    unk48 = 1;
     released = 0;
     unk3C = 0;
+    unk30 = 0;
+    unk48 = 1;
     Vec& r = unk4C;
     r.unk0 = 0.0f;
-    r.unk8 = 0.0f;
     r.unk4 = 0.0f;
+    r.unk8 = 0.0f;
     unk58 = 1.0f;
     unk5C = 100.0f;
-    unk60 = 0.0f;
-    unk6C = 0.0f;
-    unk64 = 0.0f;
-    unk68 = 0.0f;
-    unsigned long off = unkC->unk78[ch];
+    float* e = &unk60;
+    e[0] = 0.0f;
+    e[1] = 0.0f;
+    e[2] = 0.0f;
+    e[3] = 0.0f;
+    unsigned long pos = unkC->unk78[ch];
+    unsigned long off;
     unsigned short format;
     unsigned long zero;
     switch (unkC->unk4) {
     case 0:
-        off <<= 1;
+        off = pos << 1;
         format = 0;
         zero = (lbl_803BF1DC->unk14 << 1) + 2;
         break;
     case 1:
-        off >>= 1;
+        off = pos >> 1;
         format = 10;
         zero = lbl_803BF1DC->unk14 >> 1;
         break;
     case 2:
+        off = pos;
         format = 0x19;
         zero = lbl_803BF1DC->unk14;
         break;
@@ -376,25 +388,25 @@ int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800
         unk20 = unk1C;
         unk24 = unk28;
     }
-    long rate = unkC->unk8;
+    unsigned long ratio = ((unsigned long)unkC->unk8 << 8) / 125;
     AXPBADDR addr;
+    addr.format = format;
     addr.loopFlag = (unsigned short)unk18;
     if (unk18) {
-        addr.endAddress = unk24;
         addr.loopAddress = unk20;
+        addr.endAddress = unk24;
     } else {
-        addr.endAddress = unk28;
         addr.loopAddress = zero;
+        addr.endAddress = unk28;
     }
     addr.currentAddress = unk1C;
-    addr.format = format;
     AXSetVoiceAddr(unk2C, &addr);
     if (!unkC->unk4) {
         AXSetVoiceAdpcm(unk2C, unkC->unk1C + ch * 0x2E);
     }
     AXPBSRC src;
     memset(&src, 0, sizeof(src));
-    src.ratio = (rate << 8) / 125;
+    *(unsigned long*)&src.ratioHi = ratio;
     AXSetVoiceSrc(unk2C, &src);
     if (!unkC->unk4) {
         AXSetVoiceAdpcmLoop(unk2C, unkC->unk1C + ch * 0x2E + 0x28);
@@ -438,7 +450,6 @@ static inline Vec operator-(const Vec& a, const Vec& b)
 
 void Class_80151A6C::fn_801504C8()
 {
-    // NON-MATCHING: first draft
     if (!unk14 || (!lbl_803BF1E4 && !unk48)) {
         return;
     }
@@ -448,17 +459,20 @@ void Class_80151A6C::fn_801504C8()
     unk88.art3d.unkC = 0.0f;
     float dist = fn_80194800_inline6(d.fn_80194800_inline2());
     float final = lbl_802B0D1C[lbl_803C0294.fn_80183234_inline()];
-    float db = final;
-    if (dist < unk5C) {
-        db = 0.0f;
-        if (dist > unk58) {
-            if (lbl_803C0290.fn_80183234_inline() == 0) {
-                db = (dist - unk58) / (unk5C - unk58) * (final - 0.0f) + 0.0f;
-            } else if (lbl_803C0290.fn_80183234_inline() == 1) {
-                db = (logf(dist / unk58) / logf(unk5C / unk58)) * final;
-            }
+    float db = 0.0f;
+    if (dist >= unk5C) {
+        db = final;
+    } else if (dist > unk58) {
+        switch (lbl_803C0290.fn_80183234_inline()) {
+        case 0:
+            db = (dist - unk58) / (unk5C - unk58) * (final - 0.0f) + 0.0f;
+            break;
+        case 1:
+            db = (logf(dist / unk58) / logf(unk5C / unk58)) * final;
+            break;
         }
     }
+    // NON-MATCHING: the original's clamp is the cror/bso form (see CLAUDE.md, float clamps)
     float att = db / -6.0f;
     if (att < 0.01f) {
         att = 0.01f;
@@ -471,17 +485,25 @@ void Class_80151A6C::fn_801504C8()
 
 void Class_80151A6C::fn_801506D8()
 {
-    // NON-MATCHING: first draft
     if (unk30) {
         if (!unk34) {
-            if (!*(int*)((char*)unk2C + 0x8)) {
+            if (!*(unsigned short*)((char*)unk2C + 0x146)) {
                 unk30 = 0;
                 AXSetVoiceCurrentAddr(unk2C, unk1C);
                 unk10->fn_800F05AC();
             } else {
                 fn_801504C8();
                 int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
-                unkBC = v < -0x3BFFFFF ? -0x3C00000 : (v < 0 ? v : 0);
+                int c;
+                if (v > -0x3C00000) {
+                    c = 0;
+                    if (c > v) {
+                        c = v;
+                    }
+                } else {
+                    c = -0x3C00000;
+                }
+                unkBC = c;
                 unkDC = (int)floor((unk44 + unk10->fn_800F0540()) * 78643200.0f + 0.5);
                 switch (unk70) {
                 case 0:
@@ -519,7 +541,6 @@ void Class_80151A6C::fn_801506D8()
 
 void Class_80151A6C::fn_801508EC()
 {
-    // NON-MATCHING: first draft
 #line 545
     ELEM_ASSERT(!released);
     if (unk3C || unk30) {
@@ -539,7 +560,6 @@ void Class_80151A6C::fn_801508EC()
 
 void Class_80151A6C::fn_80150A58()
 {
-    // NON-MATCHING: first draft
     int n = (int)floor(unk64 * 1000.0f / 5.0f + 0.5);
     if (n < 0) {
         n = 0;
@@ -557,42 +577,40 @@ void Class_80151A6C::fn_80150A58()
 
 void Class_80151A6C::fn_80150B20()
 {
-    // NON-MATCHING: first draft
 #line 602
     ELEM_ASSERT(!released);
     Struct_80151A6C_Lock lock;
     if (unk3C || !unk30) {
         return;
     }
-    if (!unk34) {
-            int n = (int)floor(unk6C * 1000.0f / 5.0f + 0.5);
-            if (n < 0) {
-                n = 0;
-            }
-            if (n) {
-                unkCC = -0x1F40000;
-                unk70 = 3;
-                unkC8 = (-0x1F40000 - unkD0) / n;
-            } else {
-                AXSetVoiceState(unk2C, 0);
-                unk30 = 0;
-                unk10->fn_800F05AC();
-            }
-            return;
-        }
-    unk30 = 0;
+    if (unk34) {
+        unk30 = 0;
+        return;
+    }
+    int n = (int)floor(unk6C * 1000.0f / 5.0f + 0.5);
+    if (n < 0) {
+        n = 0;
+    }
+    if (n) {
+        unkCC = -0x1F40000;
+        unk70 = 3;
+        unkC8 = (-0x1F40000 - unkD0) / n;
+    } else {
+        AXSetVoiceState(unk2C, 0);
+        unk30 = 0;
+        unk10->fn_800F05AC();
+    }
 }
 
 void Class_80151A6C::fn_80150C58(float a, float b)
 {
-    // NON-MATCHING: first draft
     if (lbl_803C029C) {
         fn_80151F7C(0.0f);
-        fn_80151EF0((b + a) * 0.5f);
+        fn_80151EF0((a + b) * 0.5f);
     } else {
         float p = powf(10.0f, a - b);
         float pan = (1.0f - p) / (p + 1.0f);
-        float g = sqrtf((1.0f - pan) * 0.5f);
+        float g = fn_80194800_inline6((1.0f - pan) * 0.5f);
         float db = a - log10f(g) * 20.0f;
         fn_80151F7C(pan);
         fn_80151EF0(db);
@@ -602,7 +620,6 @@ void Class_80151A6C::fn_80150C58(float a, float b)
 // A channel to play a sound's channel ch on, or 0
 Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
 {
-    // NON-MATCHING: first draft
     Class_80151A6C* s = 0;
     if (!lbl_80378F00.empty()) {
         s = lbl_80378F00.fn_80182020_inline();
@@ -610,11 +627,11 @@ Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A
             Struct_80151A6C_Lock lock;
             fn_801821CC(&lbl_803C0288, s);
             lbl_803BF1E0++;
-            return s;
+        } else {
+            s->fn_80151B08();
+            lbl_80378F00.fn_80182020_inline3(s);
+            s = 0;
         }
-        s->fn_80151B08();
-        lbl_80378F00.fn_80182020_inline3(s);
-        s = 0;
     }
     return s;
 }
@@ -623,7 +640,6 @@ void fn_80152458();
 
 void fn_80150EC8()
 {
-    // NON-MATCHING: first draft
     AIInit(0);
     AXInit();
     MIXInit();
@@ -654,9 +670,9 @@ void fn_80150EC8()
 
 int Class_8015253C::fn_8018C664(Class_8018C5B0* obj)
 {
-    // NON-MATCHING: first draft
     int ok = 1;
-    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+    Class_80182020_It it(0);
+    for (it = Class_80182020_It(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
         if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
             const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
             char* lo = *(char**)((char*)obj + 8);
@@ -671,8 +687,8 @@ int Class_8015253C::fn_8018C664(Class_8018C5B0* obj)
 
 void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
 {
-    // NON-MATCHING: first draft
-    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
+    Class_80182020_It it(0);
+    for (it = Class_80182020_It(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
         if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
             const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
             char* lo = *(char**)((char*)obj + 8);
@@ -793,7 +809,6 @@ void fn_80151240()
 
 inline void Class_80151A6C::fn_80151C68()
 {
-    // NON-MATCHING: first draft
     int n = (int)floor(unk60 * 1000.0f / 5.0f + 0.5);
     if (n < 0) {
         n = 0;
@@ -810,17 +825,15 @@ inline void Class_80151A6C::fn_80151C68()
 
 inline void Class_80151A6C::fn_80151D08()
 {
-    // NON-MATCHING: first draft
     int t = (int)floor(unk68 * 655360.0f + 0.5);
+    unkD0 = t;
+    unkCC = t;
     unk70 = 2;
     unkC8 = 0;
-    unkCC = t;
-    unkD0 = t;
 }
 
 inline void Class_80151A6C::fn_80151D74()
 {
-    // NON-MATCHING: first draft
     Struct_80151A6C_Lock lock;
     if (unk3C || !unk30) {
         return;
@@ -873,12 +886,20 @@ inline void Class_80151A6C::fn_80151EF0(float db)
 
 inline void Class_80151A6C::fn_80151F7C(float pan)
 {
-    // NON-MATCHING: first draft
 #line 687
     ELEM_ASSERT(!released);
     if (!unk3C && !unk14 && !lbl_803C029C) {
-        unsigned int p = (int)floor(pan * 64.0f + 0.5) + 0x40;
-        unk88.pan.unk8 = p < 1 ? 0 : (p < 0x7F ? p : 0x7F);
+        int p = (int)floor(pan * 64.0f + 0.5) + 0x40;
+        int c;
+        if (p > 0) {
+            c = 0x7F;
+            if (c > p) {
+                c = p;
+            }
+        } else {
+            c = 0;
+        }
+        unk88.pan.unk8 = c;
     }
 }
 
@@ -927,7 +948,6 @@ int fn_80152480();
 // Plays a sound: a channel, or a stereo pair for a stereo sound
 Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
 {
-    // NON-MATCHING: first draft
     if (!fn_80152480()) {
         return 0;
     }
@@ -936,13 +956,12 @@ Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, in
         Class_801525B8* b = fn_80150DA0(d, 1, c, loop, 0);
         if (a) {
             if (b) {
-                Class_801525B8* r = (Class_801525B8*)fn_8015AD40(a, b);
-                if (r) {
-                    return r;
+                Class_801525B8* r = fn_8015AD40(a, b);
+                if (!r) {
+                    a->fn_8015229C();
+                    b->fn_8015229C();
                 }
-                a->fn_8015229C();
-                b->fn_8015229C();
-                return 0;
+                return r;
             }
             a->fn_8015229C();
         }
@@ -1008,3 +1027,5 @@ Struct_8014BEAC* fn_801525B0()
 {
     return lbl_803BF1DC;
 }
+
+#include "elem/unk_bittables.h"

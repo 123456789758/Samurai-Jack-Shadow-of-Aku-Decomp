@@ -2,8 +2,7 @@
 // The save game: four slots in one memory card file ("SAMJACK"), the checkpoints, the node
 // graphs' saved state per level, and the card checks the menus use. All names are placeholders
 // (see CLAUDE.md).
-// NON-MATCHING: first draft (also: the .sdata2 table after "SAMJACK" and the unreferenced
-// "basic_string" after the 48 zero bytes are missing)
+// NON-MATCHING: 9 of 38 functions still differ (each has a note).
 #include <new>
 #include <set>
 #include <vector>
@@ -12,8 +11,16 @@
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/resourcemanager.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
+#include "elem/mud/unk_80119DF0.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/JackArmor.h"
 #include "jackmain/missiontracker.h"
@@ -145,6 +152,8 @@ struct Struct_802D40A4 {
 
 // A save file on a card
 struct Struct_802D40D4 {
+    Struct_802D40D4() {}
+    Struct_802D40D4(mc::Slot s) { unk0 = s; }
     mc::Slot unk0;
     Struct_8014CA14_Name unk4;
 };
@@ -155,7 +164,9 @@ struct Struct_802D4118 {
     Struct_800C6E18 unk10[4];
 };
 
-static const char lbl_803C1860[] = "SAMJACK";  // the file name
+// the file name. extern: emitted where it is defined, so it comes before elem/unk_static88.h's
+// block in .sdata2 as in the original (a static one is emitted at the end of the file, after it)
+extern const char lbl_803C1860[] = "SAMJACK";
 
 Struct_802D40A4 lbl_802D40A4;
 std::vector<mc::Slot> lbl_802D40B4;  // the cards
@@ -172,16 +183,15 @@ int lbl_803BED14 = 0;  // the card is busy
 
 Struct_800C6E18::Struct_800C6E18()
 {
-    // NON-MATCHING: first draft
     unk30 = 50;
     unk38 = 25;
-    unk3C = -1;
-    unk40 = 3;
+    unk0 = 0;
     unk1AC = 0;
     unk1B0 = 0;
-    unk0 = 0;
-    unk28 = -1;
     unk24 = -1;
+    unk28 = -1;
+    unk3C = -1;
+    unk40 = 3;
     unk2C = 0;
     unk34 = 0;
     unk44 = 0;
@@ -191,22 +201,23 @@ Struct_800C6E18::Struct_800C6E18()
 
 int fn_800C34C4()
 {
-    // NON-MATCHING: first draft
     int state;
     fn_8014F5B8(mc::SLOT_A, &state);
-    if (fn_8014F8D0() == 11) {
-        std::vector<Struct_8014CA14_Name> names;
-        fn_8014E2F4(mc::SLOT_A, "SJACK???", &names);
-        if (fn_8014F8D0() == 11) {
-            return 1;
-        }
+    if (fn_8014F8D0() != 11) {
+        return 0;
     }
-    return 0;
+    std::vector<Struct_8014CA14_Name> names;
+    fn_8014E2F4(mc::SLOT_A, "SJACK???", &names);
+    if (fn_8014F8D0() != 11) {
+        return 0;
+    }
+    return 1;
 }
 
 int fn_800C35D8(int slot)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 47 of 168 instructions differ (ours has 2 fewer), starting before the call to
+    // Class_80093A94::fn_800960D0.
     fn_80084BFC();
     static Struct_802CF974 req;
     req.unk0.unk0[0] = 0;
@@ -258,7 +269,8 @@ struct Struct_800C3878_Msg {
 
 int fn_800C3878(int slot, const char* spot)
 {
-    // NON-MATCHING: first draft
+    // The start spot is set written out (its address is added after the null test), the level
+    // through the name buffer's setter
     if (lbl_803BEB90) {
         lbl_803BEB90->fn_8008B764();
     }
@@ -277,15 +289,19 @@ int fn_800C3878(int slot, const char* spot)
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
     s->unk2C = a;
     int b;
-    char b2[8];
+    char b2[4];
     Struct_800C3878_Msg m2(0x13, &b, b2);
     ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m2);
     s->unk34 = b;
     lbl_803C020C->fn_80143240(spot);
-    static Struct_802CF974 req;
+    static Struct_80119DF0 req;
     req.unk0.unk0[0] = 0;
-    req.unk208 = spot;
-    req.unk104 = lbl_803C020C->unkC;
+    if (spot) {
+        fn_80191BC0(req.unk208.unk0, spot, sizeof(req.unk208.unk0));
+    } else {
+        req.unk208.unk0[0] = 0;
+    }
+    req.unk104.fn_80119DF0_inline2(lbl_803C020C->unkC);
     lbl_803C020C->unkDC->unk10 = (int)&req;
     return 1;
 }
@@ -370,7 +386,8 @@ static inline int fn_800C3BB0_inline(const Struct_800C6E18* s, const char* level
 
 int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, const Struct_80133F68* res)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 58 of 121 instructions differ
+    // (ours has 3 fewer), starting before the call to strlen.
     int i = fn_800C3BB0_inline(s, level);
     if (i == -1) {
         return 0;
@@ -397,7 +414,8 @@ int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, co
 
 int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 62 of 131 instructions differ (ours
+    // has 5 fewer), starting before the call to Class_8011127C::fn_8010F48C.
     std::vector<char> data;
     graph->fn_8010F48C(data);
     int i;
@@ -428,7 +446,8 @@ int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
 
 int fn_800C3FA0(int a)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 234 of 947 instructions differ
+    // (ours has 2 fewer), starting before the call to fn_8014F5B8.
     lbl_802D40B4.clear();
     for (int i = 0; i < 1; i++) {
         int state;
@@ -509,15 +528,16 @@ int fn_800C3FA0(int a)
     if (lbl_802D40E4.size()) {
         return 1;
     }
-    if (lbl_802D40C4.size() == 0) {
-        return 3;
+    if (lbl_802D40C4.size() != 0) {
+        return 5;
     }
-    return 5;
+    return 3;
 }
 
 int fn_800C4E6C(void* buf)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 207 of 718 instructions differ
+    // (ours has 4 fewer), starting before the call to fn_8014F5B8.
     lbl_802D40B4.clear();
     for (int i = 0; i < 1; i++) {
         int state;
@@ -596,38 +616,43 @@ int fn_800C4E6C(void* buf)
     case 11:
         break;
     }
-    if (!fits) {
-        return 3;
+    if (fits) {
+        return 1;
     }
-    return 1;
+    return 3;
 }
 
 int fn_800C6C20(int* done)
 {
-    // NON-MATCHING: first draft
     lbl_803BED14 = 1;
     int r = fn_8014F8B8(0);
     if (r == 0) {
         *done = 0;
         return 14;
     }
-    int ret;
     if (r == 11) {
-        ret = 2;
-    } else if (r == 1) {
-        ret = 4;
-    } else if (r == 2) {
-        ret = 10;
-    } else if (r == 6) {
-        ret = 3;
-    } else {
         lbl_803BED14 = 0;
-        fn_800C6ED4();
-        return 15;
+        *done = 1;
+        return 2;
+    }
+    if (r == 1) {
+        lbl_803BED14 = 0;
+        *done = 1;
+        return 4;
+    }
+    if (r == 2) {
+        lbl_803BED14 = 0;
+        *done = 1;
+        return 10;
+    }
+    if (r == 6) {
+        lbl_803BED14 = 0;
+        *done = 1;
+        return 3;
     }
     lbl_803BED14 = 0;
-    *done = 1;
-    return ret;
+    fn_800C6ED4();
+    return 15;
 }
 
 int fn_800C6CD4(int* done)
@@ -649,7 +674,8 @@ int fn_800C6CD4(int* done)
 
 int fn_800C6D48(Struct_800C6E18* s, const char* level, int add)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 29 of 52 instructions differ
+    // (ours has 5 fewer), starting before the call to strlen.
     int i;
     for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].unk0); i++) {
         if (!strlen(s->unk1B4[i].unk0)) {
@@ -688,26 +714,23 @@ void fn_800C6E84(int a)
 
 void fn_800C6EA4()
 {
-    // NON-MATCHING: first draft
     fn_8014EA94(mc::SLOT_A, lbl_803C1860);
-    fn_8014F8D0();
     fn_800C6ED4();
+    fn_8014F8D0();
 }
 
 void fn_800C6ED4()
 {
 }
 
-void fn_800C6ED8()
+void fn_800C6ED8(int status)
 {
 }
 
 void fn_800C59A4()
 {
-    // NON-MATCHING: first draft
-    Struct_802D40D4 f;
-    f.unk0 = mc::SLOT_A;
-    fn_80191BC0(f.unk4.unk0, "SAMJACK", sizeof(f.unk4.unk0));
+    Struct_802D40D4 f(mc::SLOT_A);
+    f.unk4.fn_8014CA14_inline("SAMJACK");
     lbl_802D40F4 = f;
     for (int i = 0; i < 4; i++) {
         fn_800C6B40(i);
@@ -716,7 +739,8 @@ void fn_800C59A4()
 
 int fn_800C5AC0(int slot, int* done)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x38 bytes smaller; 100 of 256 instructions
+    // differ (ours has 5 more), starting before the call to __15Struct_8014F978.
     Struct_8014F978 save;
     save.unk0.fn_8014CA14_inline("Samurai Jack");
     save.unk20.fn_8014CA14_inline("Save Game");
@@ -764,7 +788,6 @@ int fn_800C5AC0(int slot, int* done)
 
 int fn_800C5EAC(int slot, int* same)
 {
-    // NON-MATCHING: first draft
     int state;
     fn_8014F5B8((mc::Slot)slot, &state);
     if (fn_8014F8D0() == 11) {
@@ -776,29 +799,31 @@ int fn_800C5EAC(int slot, int* same)
         fn_8014E910((mc::Slot)slot, lbl_803C1860, &id, 2, 1);
         switch (fn_8014F8D0()) {
         case 11:
+            // empty loops over the two id bytes: compiled-out debug prints of both ids
+            for (int i = 0; i < 2; i++) {
+            }
+            for (int i = 0; i < 2; i++) {
+            }
             *same = !memcmp(&id, &lbl_80357538, 2);
             return 0;
         case 1:
             *same = 0;
             return 4;
         case 2:
-            *same = 0;
-            return 12;
         case 3:
-            *same = 0;
-            return 12;
         case 4:
-            *same = 0;
-            return 12;
         case 5:
             *same = 0;
             return 12;
         case 8:
-            *same = 0;
-            return 12;
         case 9:
             *same = 0;
             return 12;
+        case 0:
+        case 6:
+        case 7:
+        case 12:
+            break;
         }
     }
     return 15;
@@ -815,3 +840,4 @@ int lbl_803BED1C = 0;
 int lbl_803BED20 = 0;
 
 #include "elem/unk_static48.h"
+#include "elem/unk_static88.h"

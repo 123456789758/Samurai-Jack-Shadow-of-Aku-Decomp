@@ -13,13 +13,11 @@ static Map_800FEB80 lbl_8035A41C;
 
 void fn_800FEB80(const char* name, unsigned long bits)
 {
-    // NON-MATCHING: first draft
     lbl_8035A41C[name] = bits;
 }
 
 void fn_800FEC74()
 {
-    // NON-MATCHING: first draft
     lbl_8035A41C["player"] = 0x1000000;
     lbl_8035A41C["camera"] = 0x2000000;
     lbl_8035A41C["thing"] = 0x4000000;
@@ -58,3 +56,5 @@ unsigned long fn_800FF15C(const char* s)
     }
     return bits;
 }
+
+#include "elem/unk_static88.h"

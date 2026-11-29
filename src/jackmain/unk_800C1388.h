@@ -29,8 +29,8 @@ struct Struct_800C1388_At {
 // A projectile in flight: a transform node (its effect is attached to it) and a task
 class Class_800C1388 : public Class_800FDA70, public Class_80191558 {
 public:
-    Class_800C1388(float r, const Struct_800C2FE0* desc, Class_800683D4* owner, const Struct_800C1388_At* at,
-                   const Vec* v, const Vec* a, int b);
+    Class_800C1388(const Struct_800C2FE0* desc, Class_800683D4* owner, const Struct_800C1388_At* at,
+                   const Vec* v, const Vec* a, int b, float r);
     virtual void fn_v02(Class_80107BB0_Vec4& out);
     virtual int fn_800C1C2C(Struct_80149624_Hit* hit);  // it hit something; nonzero: it is gone
     virtual void fn_800C317C();  // it timed out
@@ -84,7 +84,7 @@ public:
 };
 
 // Fires a projectile (jackmain/unk_800C1388.cpp)
-Class_800C1388* fn_800C2FE0(float r, const Struct_800C2FE0* desc, Class_800683D4* owner,
-                            const Struct_800C1388_At* at, const Vec* v, const Vec* a, int b);
+Class_800C1388* fn_800C2FE0(const Struct_800C2FE0* desc, Class_800683D4* owner,
+                            const Struct_800C1388_At* at, const Vec* v, const Vec* a, int b, float r);
 
 #endif

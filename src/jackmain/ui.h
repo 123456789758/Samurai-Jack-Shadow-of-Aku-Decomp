@@ -4,6 +4,7 @@
 // and villagers (they fade in when they change), keys, the armor and sword icons, the letterbox,
 // the boss meters, the rescue/relic totals screen and the adventure tally. A task of the game's
 // scheduler; the game keeps one in lbl_803BEE8C. All names are placeholders (see CLAUDE.md).
+#include "elem/unk_8008D2AC.h"
 #include "elem/bent/unk_80190F58.h"
 #include "elem/bent/unk_80194800.h"
 #include "elem/unk_80183234.h"
@@ -15,10 +16,7 @@ class Class_80088214;
 class Class_800E7D00;
 
 // A boss's name (unk_800E0E98 sets the first character)
-struct Struct_800E0E98_Name {
-    Struct_800E0E98_Name() { unk0[0] = 0; }
-    char unk0[0x50];
-};
+typedef Class_8008D2AC<0x50> Struct_800E0E98_Name;  // a name
 
 // A boss meter's value
 struct Struct_800E0E98_Value {
@@ -111,7 +109,7 @@ public:
     void fn_800E71A0();  // next realm
     void fn_800E71C4();  // previous mission
     void fn_800E71DC();  // next mission
-    void fn_800E722C(float v, int bossNum);  // a boss meter's value
+    void fn_800E722C(int bossNum, float v);  // a boss meter's value
     void fn_800E7360(int bossNum, const char* name);  // its name
 
     float unk18;  // iconVelocity

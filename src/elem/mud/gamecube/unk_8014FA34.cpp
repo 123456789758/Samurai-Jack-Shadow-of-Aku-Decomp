@@ -5,6 +5,7 @@
 #include <new>
 #include <string.h>
 #include <stdarg.h>
+#include "elem/mud/unk_80119DF0.h"
 #include "elem/bent/memdebug.h"
 #include "elem/twig/restype.h"
 
@@ -90,7 +91,8 @@ static void fn_8014FD50(void* p);
 
 void fn_8014FA34(const float* scale)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 38 of 98 instructions differ (ours has 1 more), starting before the call to
+    // BinkDoFrame.
     if (!BinkDoFrame(lbl_803BF1D0)) {
         lbl_803C027C = lbl_803C027C == 0;
         Struct_80169170 fb;
@@ -154,22 +156,22 @@ static const Struct_8014FBB8_Sound lbl_8023D1EC = {fn_8014FD1C, fn_8014FD50};
 // Opens <name>.bik
 int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 24 of 66 instructions differ,
+    // starting before the call to BinkSetSoundSystem.
     lbl_803BF1D4 = ctx->unk10;
     RADSetMemory(fn_8014FD78, fn_8014FE0C);
     Struct_8014FBB8_Sound s = lbl_8023D1EC;
     BinkSetSoundSystem((void*)BinkOpenNGCSound, &s);
-    char path[0x104];
-    path[0] = 0;
-    fn_8004E8B8(path, "%s.bik", name);
-    for (unsigned long i = 0; i < strlen(path); i++) {
-        if (path[i] == '\\') {
-            path[i] = '/';
+    Struct_80119DF0_Name path;
+    fn_8004E8B8(path.unk0, "%s.bik", name);
+    for (unsigned long i = 0; i < strlen(path.unk0); i++) {
+        if (path.unk0[i] == '\\') {
+            path.unk0[i] = '/';
         }
     }
     const char* msg;
     if (fn_801976B0() == 0) {
-        lbl_803BF1D0 = BinkOpen(path, 0);
+        lbl_803BF1D0 = BinkOpen(path.unk0, 0);
         if (lbl_803BF1D0) {
             return 1;
         }
@@ -201,7 +203,6 @@ static void fn_8014FD50(void* p)
 
 static void* fn_8014FD78(unsigned long size)
 {
-    // NON-MATCHING: first draft
     void* b = 0;
     if (lbl_803BF1D4) {
         b = lbl_803BF1D4->fn_v01(size + 0x20);
@@ -229,22 +230,18 @@ static void fn_8014FE0C(void* q)
 
 float fn_8014FE60(const Struct_8014FBB8* ctx)
 {
-    // NON-MATCHING: first draft
-    float w = 1.0f;
-    if (lbl_803BF1D0) {
-        w = lbl_803BF1D0->unk0;
+    if (!lbl_803BF1D0) {
+        return 1.0f;
     }
-    return w;
+    return lbl_803BF1D0->unk0;
 }
 
 float fn_8014FEA8(const Struct_8014FBB8* ctx)
 {
-    // NON-MATCHING: first draft
-    float h = 1.0f;
-    if (lbl_803BF1D0) {
-        h = lbl_803BF1D0->unk4;
+    if (!lbl_803BF1D0) {
+        return 1.0f;
     }
-    return h;
+    return lbl_803BF1D0->unk4;
 }
 
 // Formats into a 0x104-byte path (unused here)
@@ -257,19 +254,18 @@ static void fn_8014FEF0(char* buf, const char* fmt, ...)
     buf[0x103] = 0;
 }
 
-void fn_8014FFA4()
+void fn_8014FFA4(const Struct_8014FBB8* ctx)  // ctx is unused
 {
     BinkClose(lbl_803BF1D0);
     lbl_803BF1D0 = 0;
 }
 
-bool fn_8014FFD0()
+bool fn_8014FFD0(const Struct_8014FBB8* ctx)  // ctx is unused
 {
-    // NON-MATCHING: first draft
-    if (lbl_803BF1D0) {
-        return lbl_803BF1D0->unkC < lbl_803BF1D0->unk8;
+    if (!lbl_803BF1D0) {
+        return false;
     }
-    return false;
+    return lbl_803BF1D0->unkC < lbl_803BF1D0->unk8;
 }
 
 void fn_8014FFFC(const Struct_8014FBB8* ctx)

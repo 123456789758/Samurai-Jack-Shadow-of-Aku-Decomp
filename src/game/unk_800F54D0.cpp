@@ -58,7 +58,8 @@ void Class_800F5AE0::fn_800F54D0()
 
 void Class_800F5DFC::fn_8006F964(float dt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 62 instructions differ (ours has 2 fewer), starting before the call to
+    // fn_800FCBB8.
     Struct_800F54D0_Sim* sim = (Struct_800F54D0_Sim*)lbl_803C020C;
     *sim->unkDC = unkB8;
     if (unkBC && sim->playerThing) {
@@ -73,13 +74,11 @@ void Class_800F5DFC::fn_8006F964(float dt)
 
 Class_800F5AE0::Class_800F5AE0() : unk90(0.0f, 0.0f, 0.0f), unk9C(0.0f, 0.0f, 0.0f, 1.0f), unkAC(70.0f), unkB0(0)
 {
-    // NON-MATCHING: first draft
     fn_8014A8FC(0x2000000);
 }
 
 void Class_800F5AE0::fn_800F5B70(const Vec& p, const Quat& rot, Struct_80132914_Zone* cell)
 {
-    // NON-MATCHING: first draft
     fn_8014A62C(this, p, cell);
     unk90 = p;
     Quat& r = unk9C;
@@ -97,7 +96,6 @@ float Class_800F5AE0::fn_800F5BF0()
 
 void Class_800F5AE0::fn_800F5BF8(Vec& pos, Quat& rot)
 {
-    // NON-MATCHING: first draft
     rot = fn_8014A354();
     Class_80149CAC* t = (Class_80149CAC*)fn_8014A3B4();
     if (t) {
@@ -148,7 +146,6 @@ void Class_800F5DFC::fn_800F5EAC(const Struct_800FB90C& cell)
 
 void Class_800F5DFC::fn_800F5F1C(const Vec& p, const Quat& rot)
 {
-    // NON-MATCHING: first draft
     if (unkC0) {
         fn_8014A62C(this, p, unk78);
     } else {
@@ -174,3 +171,5 @@ int Class_800F5DFC::fn_8014A3B4()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

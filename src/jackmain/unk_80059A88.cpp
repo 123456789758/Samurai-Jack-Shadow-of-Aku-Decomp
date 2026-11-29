@@ -7,6 +7,9 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_8003F26C.h"
 #include "elem/unk_basicstring.h"
 
@@ -59,8 +62,9 @@ void Class_80059ED8::fn_8006A7FC(const int* msg)
 
 Class_80044144* fn_80059F28(Class_80004D5C* old)
 {
-    // NON-MATCHING: first draft
     return new Class_80059ED8(old);
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

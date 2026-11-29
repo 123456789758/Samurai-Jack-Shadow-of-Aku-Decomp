@@ -8,12 +8,20 @@
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_801960B8_list.h"
 #include "elem/bent/unk_8017CF2C.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/unk_800FCC7C.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80004D5C.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -34,19 +42,19 @@ Class_80004D5C::Class_80004D5C()
     : unk2C(0), unk34(0.0f, 0.0f, 0.0f), unk40(0.0f, 0.0f, 0.0f), unk4C(0.0f, 0.0f, 0.0f, 1.0f),
       unk70(0.0f, 0.0f, 1.0f), unk7C(0), unk80(0)
 {
-    // NON-MATCHING: first draft
 }
 
 void Class_80004D5C::fn_80004E38()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 102 of 200 instructions differ
+    // (ours has 6 fewer), starting before the call to fn_80149624.
     Class_800683D4* c = unk28;
     Vec from = c->unk7C + Vec(0.0f, 0.0f, 2.0f);
     Vec to = from - Vec(0.0f, 0.0f, 10.0f);
     Struct_800683D4_Params* p = c->unk134;
     float r = c->fn_8014A3BC();
     Struct_80149624_Hit hit;
-    if (fn_80149624(0.0f, r, r * p->unkF8, (Class_8017D3F8*)lbl_803C020C->things, c, from, to, 0x2010, &hit)) {
+    if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, from, to, 0.0f, r, r * p->unkF8, 0x2010, &hit)) {
         unk2C = hit.unk3C;
         unk40 = hit.unk0;
         unk34 = unk2C.fn_801960B8_inline2()->fn_8014A8BC(unk40);
@@ -56,22 +64,27 @@ void Class_80004D5C::fn_80004E38()
     }
 }
 
+// A character's position, by value (as in unk_800A4E94.cpp)
+static inline Vec fn_800BE6BC_inline(const Class_800683D4* c)
+{
+    return c->unk7C;
+}
+
 void Class_80004D5C::fn_80005158(const Quat& rot)
 {
-    // NON-MATCHING: first draft
     Class_800683D4* c = unk28;
     bool moved = false;
     if (unk2C.fn_801960B8_inline2() && (unk2C.fn_801960B8_inline2()->unk88 & 0x20000000)) {
         float h = c->fn_8014A3BC() * c->unk134->unkF8;
         Vec p = unk2C.fn_801960B8_inline2()->fn_8014A8DC(unk34);
-        if (!(p == unk40)) {
+        if (p != unk40) {
             unk40 = p;
-            moved = true;
             c->fn_800683D4(0.0f, unk40 + Vec(0.0f, 0.0f, h), rot);
+            moved = true;
         }
     }
     if (!moved) {
-        c->fn_800683D4(0.0f, Vec(unk28->unk7C), rot);
+        c->fn_800683D4(0.0f, fn_800BE6BC_inline(unk28), rot);
     }
 }
 
@@ -93,7 +106,9 @@ void Class_80004D5C::fn_80005318(const Quat& rot)
 
 int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, int b)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
+    // other way round; 161 of 334 instructions differ (ours has 4 fewer), starting before the call
+    // to __15Struct_80099B2C.
     Class_800683D4* c = unk28;
     float r = c->fn_8014A3BC();
     float h = r * c->unk134->unkF8;
@@ -147,7 +162,9 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
 
 void Class_80004D5C::fn_8000593C(float t, float g, Struct_80099B2C* m, const Vec& pos, const Vec& v)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; the original's stack frame is 0x30 bytes larger; the
+    // original copies a struct field by field where ours copies words; 90 of 87 instructions differ
+    // (ours has 1 fewer), starting before the call to Struct_80099B2C::fn_80099B2C.
     m->unk0 = unk28;
     m->unk4 = 0.5f;
     m->unk8 = 1.0f;
@@ -166,7 +183,8 @@ void Class_80004D5C::fn_8000593C(float t, float g, Struct_80099B2C* m, const Vec
 
 int Class_80004D5C::fn_80005A98(int anim, int keep)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the two array tests after the switch load the element into r9 and index
+    // with r0; the original the other way round.
     Struct_800683D4_Params* p = unk28->unk134;
     int lo;
     int hi;
@@ -183,35 +201,37 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         lo = 0x1D;
         hi = 0x20;
         break;
+    case 0x84:
+        lo = 0x84;
+        hi = 0x90;
+        break;
     case 0x52:
         lo = 0x52;
         hi = 0x54;
         break;
-    case 99:
-        lo = 99;
-        hi = 0x66;
-        break;
-    case 0x2A:
-        return p->unk254[0x2A] ? 0x2A : 0x28;
     case 0x70:
         lo = 0x70;
         hi = 0x79;
         break;
-    case 0x84:
-        lo = 0x84;
-        hi = 0x90;
+    case 0x2A:
+        return p->unk254[0x2A] ? 0x2A : 0x28;
+    case 99:
+        lo = 99;
+        hi = 0x66;
         break;
     case 0xA5:
         lo = 0xA5;
         hi = 0xA7;
         break;
-    case 0xA2:
-    case 0xA3:
-        return p->unk254[anim] ? anim : 0xA1;
     case 0xCF:
         lo = 0xCF;
         hi = 0xD2;
         break;
+    case 0xA2:
+    case 0xA3:
+        if (!p->unk254[anim]) {
+            return 0xA1;
+        }
     default:
         return anim;
     }
@@ -292,7 +312,7 @@ void Class_80004D5C::fn_80006220(Class_800683D4* c, const Struct_8006C170* desc)
     if (c) {
         fn_80191644(c->Class_80191558::unk8);
         fn_801913F0(5);
-        unk80 = unk8->unk0;
+        unk80 = fn_80191558_inline5()->unk0;
     }
     unk28 = c;
 }
@@ -348,9 +368,12 @@ void Class_80004D5C::fn_8000644C(float speed)
     }
 }
 
+// An animation id (the switch below is on an enum: its decision tree is the plain median one)
+enum Enum_8000647C {};
+
 float Class_80004D5C::fn_8000647C(float d, int anim) const
 {
-    switch (anim) {
+    switch ((Enum_8000647C)anim) {
     case 0x28:
     case 0x30:
         return d / (unk28->unk134->unk114 * unk28->unk144);
@@ -360,3 +383,5 @@ float Class_80004D5C::fn_8000647C(float d, int anim) const
     }
     return 1.0f;
 }
+
+#include "elem/unk_static88.h"

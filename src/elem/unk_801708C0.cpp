@@ -36,7 +36,7 @@ public:
     Class_80170984(const Class_80170984* parent, const char* name, int count, int repeat,
                    const Struct_80170984_Attr* attrs, int copy = 0);
     ~Class_80170984();
-    inline const char* fn_80171CFC() const;  // name
+    const char* fn_80171CFC() const;  // name
     const Struct_80170984_Attr* fn_80171D04(int i) const;  // an attribute by index
     const Struct_80170984_Attr* fn_80171D68(const char* name) const;  // by name
 
@@ -50,7 +50,6 @@ public:
 };
 
 struct Struct_80170984_Less {
-        // NON-MATCHING: first draft
     bool operator()(const Class_80170984* a, const Class_80170984* b) const
     {
         return strcmp(a->fn_80171CFC(), b->fn_80171CFC()) < 0;
@@ -58,6 +57,13 @@ struct Struct_80170984_Less {
     bool operator()(const Class_80170984* a, const char* b) const { return strcmp(a->fn_80171CFC(), b) < 0; }
     bool operator()(const char* a, const Class_80170984* b) const { return strcmp(a, b->fn_80171CFC()) < 0; }
 };
+
+// Adds a type to a list sorted by name (the original instantiates its search before the vector's
+// destructor and the search by name, so this was defined first)
+static inline void fn_80170984_inline2(std::vector<Class_80170984*>& v, Class_80170984* t)
+{
+    v.insert(std::lower_bound(v.begin(), v.end(), t, Struct_80170984_Less()), t);
+}
 
 // The types, sorted by name
 static inline std::vector<Class_80170984*>& fn_80170984_inline()
@@ -69,10 +75,10 @@ static inline std::vector<Class_80170984*>& fn_80170984_inline()
 // A type by name
 const Class_80170984* fn_801708C0(const char* name)
 {
-    // NON-MATCHING: first draft
     std::vector<Class_80170984*>& v = fn_80170984_inline();
-    std::vector<Class_80170984*>::iterator it = std::lower_bound(v.begin(), v.end(), name, Struct_80170984_Less());
-    if (it != v.end() && !Struct_80170984_Less()(name, *it)) {
+    const char* key = name;
+    std::vector<Class_80170984*>::iterator it = std::lower_bound(v.begin(), v.end(), key, Struct_80170984_Less());
+    if (it != v.end() && !Struct_80170984_Less()(key, *it)) {
         return *it;
     }
     return 0;
@@ -81,7 +87,6 @@ const Class_80170984* fn_801708C0(const char* name)
 Class_80170984::Class_80170984(const Class_80170984* parent, const char* name, int count, int repeat,
                                const Struct_80170984_Attr* attrs, int copy)
 {
-    // NON-MATCHING: first draft
     unk4 = name;
     unkC = count;
     unk10 = repeat;
@@ -97,63 +102,56 @@ Class_80170984::Class_80170984(const Class_80170984* parent, const char* name, i
         unk4 = strdup(unk4);
         int n = unkC - unk8;
         Struct_80170984_Attr* a = new Struct_80170984_Attr[n];
-        Struct_80170984_Attr* p = a;
-        for (unsigned int i = n; i > 0; i--) {
-            *p = *attrs++;
-            p->unk4 = strdup(p->unk4);
-            p++;
+        for (int i = 0; i < n; i++) {
+            a[i] = attrs[i];
+            a[i].unk4 = strdup(a[i].unk4);
         }
         unk14 = a;
     }
-    std::vector<Class_80170984*>& v = fn_80170984_inline();
-    v.insert(std::lower_bound(v.begin(), v.end(), this, Struct_80170984_Less()), this);
+    fn_80170984_inline2(fn_80170984_inline(), this);
 }
 
 Class_80170984::~Class_80170984()
 {
-    // NON-MATCHING: first draft
     std::vector<Class_80170984*>& v = fn_80170984_inline();
     v.erase(std::lower_bound(v.begin(), v.end(), this, Struct_80170984_Less()));
     if (unk18) {
         free((void*)unk4);
-        for (int i = 0; i < unkC - unk8; i++) {
+        int n = unkC - unk8;
+        for (int i = 0; i < n; i++) {
             free((void*)unk14[i].unk4);
         }
         delete[] (Struct_80170984_Attr*)unk14;
     }
 }
 
-inline const char* Class_80170984::fn_80171CFC() const
+const char* Class_80170984::fn_80171CFC() const
 {
     return unk4;
 }
 
 const Struct_80170984_Attr* Class_80170984::fn_80171D04(int i) const
 {
-    // NON-MATCHING: first draft
-    const Class_80170984* t = this;
-    while (i < t->unk8) {
-        t = t->unk0;
+    if (i < unk8) {
+        return unk0->fn_80171D04(i);
     }
-    if (i >= t->unkC) {
-        int r = t->unk10;
-        return &t->unk14[(t->unkC - r) + (i - t->unkC) % r];
+    if (i < unkC) {
+        return &unk14[i - unk8];
     }
-    return &t->unk14[i - t->unk8];
+    int r = unk10;
+    return &unk14[(unkC - r) + (i - unkC) % r];
 }
 
 const Struct_80170984_Attr* Class_80170984::fn_80171D68(const char* name) const
 {
-    // NON-MATCHING: first draft
-    const Class_80170984* t = this;
-    do {
-        for (int i = 0; (t->unkC - t->unk8) > i; i++) {
-            if (!strcmp(t->unk14[i].unk4, name)) {
-                return &t->unk14[i];
-            }
+    for (int i = 0; i < unkC - unk8; i++) {
+        if (!strcmp(unk14[i].unk4, name)) {
+            return &unk14[i];
         }
-        t = t->unk0;
-    } while (t);
+    }
+    if (unk0) {
+        return unk0->fn_80171D68(name);
+    }
     return 0;
 }
 

@@ -29,7 +29,8 @@ inline const Struct_80100058& Class_800FFE88::fn_800FFE88_inline(int c)
 
 float Class_800FFE88::fn_800FFE88(const int* s)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 29 of 58 instructions differ
+    // (ours has 3 more).
     float w = 0.0f;
     for (int c = *s++; c; c = *s++) {
         w += fn_800FFE88_inline(c).unk18;
@@ -39,10 +40,9 @@ float Class_800FFE88::fn_800FFE88(const int* s)
 
 float Class_800FFE88::fn_800FFF64(const int* s, int n)
 {
-    // NON-MATCHING: first draft
     float w = 0.0f;
-    for (int i = 0; i < n; i++, s++) {
-        w += fn_800FFE88_inline(*s).unk18;
+    while (n-- > 0) {
+        w += fn_800FFE88_inline(*s++).unk18;
     }
     return w;
 }
@@ -62,7 +62,6 @@ void fn_8015DF84(const Vec& p0, const Struct_8015DA50_UV& t0, const Vec& p1, con
 // Draws a glyph at pos, with right and up as the axes of one texel
 void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const Vec& right)
 {
-    // NON-MATCHING: first draft
     float x0 = g.unk10;
     float y0 = g.unk12;
     float x1 = g.unk10 + g.unk14;
@@ -78,16 +77,23 @@ void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const 
     fn_8015DF84(p0, t0, p1, t1, p2, t2, p3, t3);
 }
 
+// A self-relative pointer
+static inline void* fn_801002D4_rel(const int* p)
+{
+    return (char*)p + *p;
+}
+
+// The font's texture (none: 0)
+static inline void* fn_801002D4_inline(const Class_800FFE88* f)
+{
+    return f->unk0 == 1 ? 0 : fn_801002D4_rel(&f->unk0);
+}
+
 // Selects the font's texture with a color
 void fn_801002D4(Class_800FFE88* f, const void* color)
 {
-    // NON-MATCHING: first draft
-    void fn_8015DA50(const void* color, void* tex, float a, int b, int c);
-    void* tex = 0;
-    if (f->unk0 != 1) {
-        tex = (char*)f + f->unk0;
-    }
-    fn_8015DA50(color, tex, 0.0f, 0, 0);
+    void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int c);
+    fn_8015DA50(*(const Vec4*)color, fn_801002D4_inline(f), 0.0f, 0, 0);
 }
 
 const Struct_80100058& Class_800FFE88::fn_80100324(char c)
@@ -101,26 +107,38 @@ const Struct_80100058& Class_800FFE88::fn_80100324(char c)
 
 const Struct_80100058& Class_800FFE88::fn_80100350(int c)
 {
-    // NON-MATCHING: first draft
-    return fn_800FFE88_inline(c);
+    for (int i = 0; i < unk18.unk0; i++) {
+        const Struct_800FFE88_Range& r = ((const Struct_800FFE88_Range*)unk18.fn_800FFE88_inline2())[i];
+        int j = c - r.unk0;
+        if (0 > j) {
+            return lbl_802B0100;
+        }
+        if (j < r.unk4.unk0) {
+            return ((const Struct_80100058*)r.unk4.fn_800FFE88_inline2())[j];
+        }
+    }
+    return lbl_802B0100;
 }
 
 float Class_800FFE88::fn_801003C8(const char* s)
 {
-    // NON-MATCHING: first draft
     float w = 0.0f;
-    while (*s) {
-        w += fn_80100324(*s++).unk18;
+    char c;
+    for (; (c = *s) != 0; s++) {
+        w += fn_80100324(c).unk18;
     }
     return w;
 }
 
 float Class_800FFE88::fn_80100474(const char* s, int n)
 {
-    // NON-MATCHING: first draft
     float w = 0.0f;
-    for (unsigned int i = 0; n > i; i++) {
-        w += fn_80100324(*s++).unk18;
+    const char* p = s;
+    while (n-- > 0) {
+        w += fn_80100324(*p).unk18;
+        p++;
     }
     return w;
 }
+
+#include "elem/unk_static88.h"

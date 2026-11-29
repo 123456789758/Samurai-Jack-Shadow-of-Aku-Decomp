@@ -167,7 +167,8 @@ void fn_8018F144(const Mat& m, Mat& out);  // inverse
 // A texture resource made at run time
 // A self-relative pointer (1: none)
 struct Struct_80166F34_Ptr {
-    void* fn_80166F34_inline() const { return unk0 == 1 ? 0 : (char*)this + unk0; }
+    void* fn_80166F34_inline3() const { return (char*)this + unk0; }
+    void* fn_80166F34_inline() const { return unk0 == 1 ? 0 : fn_80166F34_inline3(); }
     void fn_80166F34_inline2(void* p)
     {
         if (p) {
@@ -282,12 +283,27 @@ struct Struct_8037F45C {
 };
 
 Vec lbl_8037F094;  // the eye
-float lbl_8037F0A0[4][4];
-float lbl_8037F0B0[4][4];
-float lbl_8037F0F0[4][4];  // the model
-float lbl_8037F130[4][4];  // the view
-float lbl_8037F3B0[4][4];
-int lbl_8037F3BC[4];  // statistics: triangles, vertices, textures, texture size
+Quat lbl_8037F0A0;  // the camera's rotation
+Mat lbl_8037F0B0;  // the projection
+Mat lbl_8037F0F0;  // the model
+// The view matrices (a stack of ten: elem/unk_801697F4.cpp sets entry i). Not an array of Mat: that
+// adds an empty construction loop to the static initializer, which the original doesn't have. But
+// the original's .bss has it among the objects with constructors (in definition order), so it had
+// a class type with one: a struct with an empty constructor reproduces both.
+struct Struct_8037F130 {
+    Struct_8037F130() {}
+    float unk0[10][4][4];
+};
+Struct_8037F130 lbl_8037F130;
+Vec lbl_8037F3B0;
+// The statistics (triangles, vertices, textures, texture size; elem/unk_801647CC.cpp returns its
+// address). The original's .bss has it among the class objects (in definition order), not with the
+// plain arrays at the end, so it had a class type: an empty constructor stands in for that.
+struct Struct_80164834 {
+    Struct_80164834() {}
+    int unk0[4];
+};
+Struct_80164834 lbl_8037F3BC;
 Class_8037F3CC lbl_8037F3CC;
 Struct_8037F44C lbl_8037F44C;
 Struct_803C033C lbl_803C033C(0.0f, 0.0f);  // (in .sbss)
@@ -296,13 +312,20 @@ extern Vec4 lbl_80389154;
 extern Vec4 lbl_80389164;  // the background color
 Vec4 lbl_8037F474 = lbl_80389164;  // the clear color in use
 Vec4 lbl_8037F484 = lbl_80389164;  // the clear color
-float lbl_8037F494[4];  // the viewport before a render target
+Vec4 lbl_8037F494;  // the viewport before a render target (a class object, like lbl_8037F3BC)
 Vec4 lbl_8037F4A4;  // a render target's clear color
+// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp; see the water code below)
+Mat lbl_8037F4B4;
+Mat lbl_8037F4F4;
+Vec4 lbl_8037F534;
+Vec4 lbl_8037F544;  // the color at full depth
 int lbl_803BF26C = 0;
 int lbl_803BF270 = 0;  // vertex lighting: 0 none, 1-2 lit, 3 environment mapped
+int lbl_803BF274 = 0;  // unreferenced
 void* lbl_803BF278 = 0;
 void* lbl_803BF27C = 0;  // computed texture coordinates
 void* lbl_803BF280 = 0;  // computed colors
+int lbl_803BF284 = 0;  // unreferenced
 Struct_80166F34* lbl_803BF288 = 0;  // the render target
 int lbl_803BF28C = 0;
 int lbl_803BF290 = 0;
@@ -310,14 +333,22 @@ Struct_80166F34* lbl_803BF294 = 0;  // the copy of the frame
 Struct_80166F34* lbl_803BF298 = 0;
 int lbl_803BF29C = 0;
 float lbl_803BF2A0 = 0.0f;
-unsigned long lbl_803BF2A4 = 0;  // the last GX verify message
+unsigned long lbl_803BF2A4 = 0xFFFFFFFF;  // the last GX verify message (none yet)
 unsigned long lbl_803BF2A8 = 0;  // its repeats
 int lbl_803BF2AC = 0;  // a draw is pending
 unsigned short lbl_803BF2B0 = 0;  // the scratch buffer in use
 unsigned short lbl_803BF2B2 = 0;  // draw sync token
 int lbl_803BF2B4 = 0;
+// Six unreferenced words at the end of the file's .sdata (how they were grouped is unknown)
+int lbl_803BF2B8 = 0;
+int lbl_803BF2BC = 0;
+int lbl_803BF2C0 = 0;
+int lbl_803BF2C4 = 0;
+int lbl_803BF2C8 = 0;
+int lbl_803BF2CC = 0;
 GXFifoObj* lbl_803C032C;
 int lbl_803C0344;  // the frame buffer drawn to
+int lbl_803C0348;  // the clip mode set (elem/unk_801605F4.cpp)
 void* lbl_803C034C[2];  // scratch buffers
 int lbl_803C0354;  // the scratch buffer's use
 int lbl_803C0358;  // its size
@@ -326,15 +357,12 @@ extern int lbl_803C0908;
 extern unsigned char lbl_803C090C;
 extern unsigned char lbl_803C0905;
 extern int lbl_803C091C;  // clip mode
-extern int lbl_803C0348;
 extern const void* lbl_803C0920;  // the vertex description
-extern const unsigned char lbl_8023E748[];
-extern const unsigned char lbl_8023E778[];
-extern const unsigned char lbl_8023E7A8[];
-extern const unsigned char lbl_8023E7D8[];
-extern const unsigned char lbl_8023E800[];
-extern const unsigned char lbl_8023E828[];
-extern const int lbl_802B14A8[];  // primitives
+// the SDK's vertex description list entry
+struct GXVtxDescList {
+    int attr;
+    int type;
+};
 // the SDK's vertex attribute format list entry
 struct GXVtxAttrFmtList {
     int attr;
@@ -342,8 +370,30 @@ struct GXVtxAttrFmtList {
     int type;
     unsigned char frac;
 };
-extern const GXVtxAttrFmtList* const lbl_802B148C[7];  // vertex formats
-extern const int lbl_8023E960[];  // vertex formats
+
+// The vertex descriptions (position, normal, colors, texture coordinates; 0xFF ends a list) and
+// the attribute formats. File-scope static tables: the original has them at the end of .rodata,
+// after the static initializer's constants.
+static const GXVtxDescList lbl_8023E748[] = {{9, 3}, {10, 3}, {11, 3}, {13, 3}, {14, 3}, {0xFF, 3}};
+static const GXVtxDescList lbl_8023E778[] = {{9, 3}, {11, 3}, {12, 3}, {13, 3}, {14, 3}, {0xFF, 3}};
+static const GXVtxDescList lbl_8023E7A8[] = {{9, 1}, {10, 1}, {11, 1}, {13, 1}, {14, 1}, {0xFF, 1}};
+static const GXVtxDescList lbl_8023E7D8[] = {{9, 3}, {10, 3}, {13, 3}, {14, 3}, {0xFF, 3}};
+static const GXVtxDescList lbl_8023E800[] = {{9, 1}, {10, 1}, {13, 1}, {14, 1}, {0xFF, 1}};
+static const GXVtxDescList lbl_8023E828[] = {{9, 3}, {10, 3}, {13, 3}, {14, 3}, {0xFF, 3}};
+static const GXVtxAttrFmtList lbl_8023E850[] = {
+    {9, 1, 3, 11}, {10, 0, 3, 14}, {13, 1, 4, 0}, {14, 1, 4, 0}, {0xFF, 1, 4, 0},
+};
+static const GXVtxAttrFmtList lbl_8023E8A0[] = {
+    {9, 1, 4, 0}, {10, 0, 4, 0}, {11, 1, 5, 0}, {12, 1, 5, 0}, {13, 1, 4, 0}, {14, 1, 4, 0}, {0xFF, 1, 4, 0},
+};
+static const GXVtxAttrFmtList lbl_8023E910[] = {
+    {9, 1, 4, 0}, {10, 0, 4, 0}, {13, 1, 4, 0}, {14, 1, 4, 0}, {0xFF, 1, 4, 0},
+};
+static const int lbl_8023E960[8] = {0, 1, 2, 3, 4};  // vertex formats
+
+// The attribute format lists by vertex format, and the primitives by type (in .data: not const)
+const GXVtxAttrFmtList* lbl_802B148C[7] = {lbl_8023E8A0, lbl_8023E850, lbl_8023E910};
+int lbl_802B14A8[7] = {0xB8, 0xB8, 0xA8, 0xB0, 0x90, 0x98, 0xA0};  // points, lines, ..., fans
 
 static inline int fn_80164910_inline(float c)  // a color component as a byte
 {
@@ -374,16 +424,14 @@ void* fn_80169464(int size);  // takes scratch memory
 
 void fn_80164910()
 {
-    // NON-MATCHING: first draft
     GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(lbl_80389164));
 }
 
 void fn_80164A84(float start, float end, const Vec4& color)
 {
-    // NON-MATCHING: first draft
     extern int* lbl_803C0304;  // "render/fog"
     if (end > 0.0f && lbl_803C0304[1]) {
-        GXSetFog(2, start, end, 0.1f, 1000.0f, fn_80164910_inline2(color));
+        GXSetFog(2, start, end, 0.1f, 10000.0f, fn_80164910_inline2(color));
     } else {
         GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(lbl_80389164));
     }
@@ -391,7 +439,6 @@ void fn_80164A84(float start, float end, const Vec4& color)
 
 void fn_80164D7C(int level, unsigned long id, const char* msg)
 {
-    // NON-MATCHING: first draft
     if (id == lbl_803BF2A4) {
         lbl_803BF2A8++;
         if (lbl_803BF2A8 % 500 == 0) {
@@ -403,6 +450,7 @@ void fn_80164D7C(int level, unsigned long id, const char* msg)
         OSReport("   ... %d duplicate%s suppressed\n", lbl_803BF2A8, !(lbl_803BF2A8 < 2) ? "s" : "");
     }
     lbl_803BF2A8 = 0;
+    lbl_803BF2A4 = id;
     const char* l;
     switch (level) {
     case 0:
@@ -421,24 +469,25 @@ void fn_80164D7C(int level, unsigned long id, const char* msg)
         l = "<unknown>";
         break;
     }
-    lbl_803BF2A4 = id;
     char buf[260];
     sprintf(buf, "GXvf/%d %s: ", id, l);
     int n = strlen(buf);
+    int m = 0x3C;
     int w = n;
-    if (w < 0x3C) {
-        w = 0x3C;
+    if (w < m) {
+        w = m;
     }
+    int line = w + 0x14;
     int left = strlen(msg);
-    int k = w + 0x14 - n;
-    if (left < k) {
+    int k = line - n;
+    if (k > left) {
         k = left;
     }
     OSReport("%s%.*s\n", buf, k, msg);
     for (left -= k; left; left -= k) {
         msg += k;
-        k = w + 0x14 - n;
-        if (left < k) {
+        k = line - n;
+        if (k > left) {
             k = left;
         }
         OSReport("%*s%.*s\n", n, "", k, msg);
@@ -455,7 +504,8 @@ Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt);
 
 void fn_80164F74(float gamma, const Struct_8037F3CC* mode)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 56 of 361 instructions differ (ours has 1 fewer), starting before the call to
+    // GXGetNumXfbLines.
     fn_8016AD5C();
     (Struct_8037F3CC&)lbl_8037F3CC = *mode;
     switch (lbl_8037F3CC.unk10) {
@@ -572,7 +622,8 @@ void fn_80165518(const float* v)
 
 int fn_8016569C(int clear)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 24 of 211 instructions differ (ours has 3 fewer), starting before the call to
+    // GXSetZMode.
     if (lbl_8037F3CC.unk34) {
         int x = (int)lbl_8037F44C.unk0[2] - lbl_803BF294->unkC * 2;
         GXSetTexCopySrc(x / 2, 0, lbl_803BF294->unkC * 2, lbl_803BF294->unkE * 2);
@@ -604,8 +655,8 @@ int fn_8016569C(int clear)
     VISetNextFrameBuffer(lbl_8037F45C.unkC[lbl_803C0344]);
     VIFlush();
     VIWaitForRetrace();
-    lbl_803BF26C = 0;
     lbl_803BF2AC = 1;
+    lbl_803BF26C = 0;
     extern int lbl_803BF268;
     lbl_803BF268++;
     return 0;
@@ -634,15 +685,33 @@ static inline void fn_801659E8_inline(int fmt, int attr, int cnt, int type, unsi
     }
 }
 
+// A vertex format's attributes from a list (the cached GXSetVtxAttrFmtv)
+static inline void fn_801659E8_inline2(int fmt, const GXVtxAttrFmtList* a)
+{
+    Struct_803BD8B0* row = lbl_803BD8B0[fmt];
+    for (; a->attr != 0xFF; a++) {
+        int attr = a->attr;
+        int cnt = a->cnt;
+        int type = a->type;
+        unsigned char frac = a->frac;
+        Struct_803BD8B0* s = &row[attr];
+        if (s->unk0 != cnt || s->unk4 != type || s->unk8 != frac) {
+            s->unk0 = cnt;
+            s->unk4 = type;
+            s->unk8 = frac;
+            GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
+        }
+    }
+}
+
 void fn_801659E8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original reuses the loop test's load of `attr` in the body and reads the
+    // entry through a second pointer register (`mr r6, r31`); ours reloads it.
     for (int fmt = 0; fmt < 7; fmt++) {
         const GXVtxAttrFmtList* a = lbl_802B148C[fmt];
         if (a) {
-            for (; a->attr != 0xFF; a++) {
-                fn_801659E8_inline(fmt, a->attr, a->cnt, a->type, a->frac);
-            }
+            fn_801659E8_inline2(fmt, a);
         }
     }
     fn_80165AD8(0, 0, 0, 1);
@@ -662,7 +731,6 @@ void fn_80168BD0(int n, const void* v, int kind);
 
 void fn_80165AD8(int n, int kind, const void* v, int direct)
 {
-    // NON-MATCHING: first draft
     if (kind == 0) {
         if (lbl_803BF270) {
             lbl_803BF27C = fn_80169464((((n + 1) * 8 & ~0xF) + 0x1F) & ~0x1F);
@@ -686,7 +754,8 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
         fn_801659E8_inline(lbl_8023E960[0], 10, 0, 4, 0);
         fn_801659E8_inline(lbl_8023E960[0], 13, 1, 4, 0);
         fn_801659E8_inline(lbl_8023E960[0], 14, 1, 4, 0);
-    } else if (kind != 1 && kind == 2) {
+    } else if (kind == 1) {
+    } else if (kind == 2) {
         if (direct) {
             fn_80165AD8_inline(lbl_8023E800);
         } else {
@@ -703,27 +772,6 @@ void fn_80165AD8(int n, int kind, const void* v, int direct)
     }
 }
 
-// an inline: fn_80165AD8 calls its out-of-line copy, the later functions inline it
-inline void* fn_80169464(int size)
-{
-    if (size > lbl_803C0358 && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1) {
-        OSPanic(__FILE__, 0x5C8, "");
-    }
-    size = (size + 0x1F) & ~0x1F;
-    if (size > lbl_803C0358 - lbl_803C0354) {
-        GXSetDrawSync(lbl_803BF2B2);
-        GXFlush();
-        while ((lbl_803BF2B2 - GXReadDrawSync()) > 1) {
-        }
-        lbl_803BF2B2++;
-        lbl_803C0354 = 0;
-        lbl_803BF2B0 = (lbl_803BF2B0 + 1) & 1;
-    }
-    void* p = ((char*)lbl_803C034C[lbl_803BF2B0]) + lbl_803C0354;
-    lbl_803C0354 += size;
-    return p;
-}
-
 // A display list mesh
 struct Struct_80165E7C {
     int unk0;  // positions (self-relative offsets)
@@ -736,26 +784,27 @@ struct Struct_80165E7C {
     unsigned char unk16;
 };
 
-extern const unsigned char lbl_8023E67C[][8];  // position formats: type, stride, fraction
-extern const unsigned char lbl_8023E694[][8];  // texture coordinate formats
+// Position and texture coordinate formats: the component type (a word), the stride and the
+// fraction bits
+extern const unsigned char lbl_8023E67C[3][8] = {{0, 0, 0, 4, 12, 0}, {0, 0, 0, 3, 6, 10}, {0, 0, 0, 1, 3, 10}};
+extern const unsigned char lbl_8023E694[2][8] = {{0, 0, 0, 4, 8, 0}, {0, 0, 0, 3, 4, 12}};
 
 void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt);
 void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt);
 
-static inline const void* fn_80165E7C_inline(const int* off)  // a self-relative offset
+static inline const void* fn_80165E7C_rel(const int* off)  // a self-relative offset
 {
-    const void* p;
-    if (*off == 1) {
-        p = 0;
-    } else {
-        p = (const char*)off + *off;
-    }
-    return p;
+    return (const char*)off + *off;
+}
+
+// 1 is the null offset
+static inline const void* fn_80165E7C_inline(const int* off)
+{
+    return *off == 1 ? 0 : fn_80165E7C_rel(off);
 }
 
 void fn_80165E7C(int a, int b, Struct_80165E7C* m, const void* list, const void* c)
 {
-    // NON-MATCHING: first draft
     switch (lbl_803BF270) {
     case 0:
         break;
@@ -815,7 +864,6 @@ void fn_80166870(const Struct_80166870* skin);
 
 // A draw call
 struct Struct_80166508 {
-    // NON-MATCHING: first draft
     unsigned short unk0;  // 1 skinned, 2 a display list, 4 direct
     short unk2;  // primitive
     int unk4;
@@ -829,7 +877,8 @@ struct Struct_80166508 {
 
 void fn_80166508(const Struct_80166508* d)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 19 of 77 instructions differ (ours has 7 more), starting before the call to
+    // fn_8016ABFC.
     unsigned short f = d->unk0;
     if (f & 1) {
         fn_8016ABFC(d->unk18[0], Vec(0.0f, 0.0f, 0.0f));
@@ -849,7 +898,7 @@ void fn_80166508(const Struct_80166508* d)
             }
             fn_80165E7C(d->unk8, d->unkC, (Struct_80165E7C*)d->unk14, d->unk10, (const void*)d->unk4);
             GXCallDisplayList(d->unk10, d->unk4);
-            lbl_8037F3BC[0] += d->unk8;
+            lbl_8037F3BC.unk0[0] += d->unk8;
         } else {
             fn_80166620(d->unk4, (const unsigned short*)d->unk10, d->unk8, d->unk14, d->unkC, d->unk2, (f >> 2) & 1);
         }
@@ -866,7 +915,7 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
         lbl_803C091C = lbl_803C0348;
         GXSetClipMode(lbl_803C0348);
     }
-    lbl_8037F3BC[0] += nVertices;
+    lbl_8037F3BC.unk0[0] += nVertices;
     fn_80165AD8(nVertices, kind, v, direct);
     if (kind == 0) {
         if (!direct) {
@@ -946,6 +995,29 @@ struct Struct_80166870_List {
     int unk4;
 };
 
+// an inline: fn_80165AD8 calls its out-of-line copy, the later functions inline it. Defined after
+// fn_80166620 (which doesn't use it): its assert string follows that function's constants in .rodata.
+inline void* fn_80169464(int size)
+{
+    do {
+        if (!(size <= lbl_803C0358) && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1)
+            OSPanic(__FILE__, 0x5C8, "");
+    } while (0);
+    size = (size + 0x1F) & ~0x1F;
+    if (size > lbl_803C0358 - lbl_803C0354) {
+        GXSetDrawSync(lbl_803BF2B2);
+        GXFlush();
+        while ((lbl_803BF2B2 - GXReadDrawSync()) > 1) {
+        }
+        lbl_803BF2B2++;
+        lbl_803C0354 = 0;
+        lbl_803BF2B0 = (lbl_803BF2B0 + 1) & 1;
+    }
+    void* p = ((char*)lbl_803C034C[lbl_803BF2B0]) + lbl_803C0354;
+    lbl_803C0354 += size;
+    return p;
+}
+
 struct Struct_80166870 {
     Struct_80166870_List<Struct_80166870_G1> unk0;   // the single-matrix groups
     Struct_80166870_List<Struct_80166870_G2> unk8;   // the two-matrix groups
@@ -1011,15 +1083,16 @@ struct Struct_803886A4 {
     float unk24;  // blends with the previous positions when positive
 };
 
-extern Struct_8037F554 lbl_8037F554[150];
-extern Struct_80381AD4 lbl_80381AD4[150];
-extern Struct_80385ECC lbl_80385ECC[150];
-extern Struct_803886A4 lbl_803886A4;
+Struct_8037F554 lbl_8037F554[150];
+Struct_80381AD4 lbl_80381AD4[150];
+Struct_80385ECC lbl_80385ECC[150];
+Struct_803886A4 lbl_803886A4;
 extern float lbl_8037BAC8[256][4][3];  // the matrix palette
 
 void fn_80166870(const Struct_80166870* skin)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 96 of 434 instructions differ (ours has 1 more), starting before the call to
+    // fn_801967E8.
     int n = skin->unk0.unk0;
     if (150 < n) {
         n = 150;
@@ -1102,12 +1175,13 @@ void fn_80166870(const Struct_80166870* skin)
     fn_801659E8_inline(lbl_8023E960[1], 10, 0, 3, lbl_803886A4.unk6);
     DCFlushRangeNoSync(buf, skin->unk24 * 0xC);
     GXCallDisplayList(fn_80166870_inline(&skin->unk2C), skin->unk28);
-    lbl_8037F3BC[1] += skin->unk24;
+    lbl_8037F3BC.unk0[1] += skin->unk24;
 }
 
 Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 11 of 52 instructions differ (ours has 4 fewer), starting before the call to
+    // __builtin_new.
     Struct_80166F34* t = new Struct_80166F34;
     void* img = fn_8018BA84(0x20, GXGetTexBufferSize(w, h, fn_80164840(fmt), 0, 0), "c:/ad/jack/src/elem/bent/memdebug.h",
                             0x4E);
@@ -1126,18 +1200,17 @@ Struct_80166F34* fn_80166F34(unsigned short w, unsigned short h, int fmt)
 
 int fn_80167004(Struct_80166F34* t)
 {
-    // NON-MATCHING: first draft
-    lbl_8037F494[0] = lbl_8037F44C.unk0[0];
-    lbl_8037F494[3] = lbl_8037F44C.unk0[3];
-    lbl_8037F494[1] = lbl_8037F44C.unk0[1];
-    lbl_8037F494[2] = lbl_8037F44C.unk0[2];
-    float v[4];
+    lbl_8037F494.unk0 = lbl_8037F44C.unk0[0];
+    lbl_8037F494.unk4 = lbl_8037F44C.unk0[1];
+    lbl_8037F494.unk8 = lbl_8037F44C.unk0[2];
+    lbl_8037F494.unkC = lbl_8037F44C.unk0[3];
+    Vec4 v;
     v[0] = 0.0f;
     v[1] = 0.0f;
     v[2] = t->unkC;
-    v[3] = t->unkE;
     lbl_803BF288 = t;
-    fn_80165518(v);
+    v[3] = t->unkE;
+    fn_80165518(&v.unk0);
     if (lbl_803BF2B4) {
         GXSetCopyClear(fn_80164910_inline2(lbl_8037F4A4), 0xFFFFFF);
         GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
@@ -1158,14 +1231,13 @@ int fn_80167004(Struct_80166F34* t)
 
 void fn_80167464()
 {
-    // NON-MATCHING: first draft
     GXSetCopyClear(fn_80164910_inline2(lbl_80389164), 0xFFFFFF);
     GXSetTexCopySrc(0, 0, lbl_803BF288->unkC, lbl_803BF288->unkE);
     GXSetTexCopyDst(lbl_803BF288->unkC, lbl_803BF288->unkE, fn_80164840(lbl_803BF288->unk8), 0);
     GXCopyTex(lbl_803BF288->unk14.fn_80166F34_inline(), 1);
     lbl_803BF288 = 0;
-    fn_80165518(lbl_8037F494);
-    GXSetScissor(0, 0, (int)lbl_8037F494[2], (int)lbl_8037F494[3]);
+    fn_80165518(&lbl_8037F494.unk0);
+    GXSetScissor(0, 0, (int)lbl_8037F494.unk8, (int)lbl_8037F494.unkC);
     GXInvalidateTexAll();
 }
 
@@ -1189,19 +1261,22 @@ static inline Vec fn_80167674_inline(Mat& m)
 
 void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
 {
-    // NON-MATCHING: first draft
-    unsigned int n = (*(const unsigned short*)((const char*)list + 2) + 1) & ~1;
+    // NON-MATCHING: the original reads lbl_803BF27C for the last two calls through its address
+    // in a register (`li r30, lbl_803BF27C@sda21`, set after the switch); a reference local
+    // there is hoisted to the top and takes a saved register of its own
+    const unsigned short* idx = (const unsigned short*)((const char*)list + 4);
+    int n = (*(const unsigned short*)((const char*)list + 2) + 1) & ~1;
     unsigned long size = (n * 8 + 0x1F) & ~0x1F;
     lbl_803BF27C = fn_80169464(size);
-    Mat view = *(const Mat*)lbl_8037F130;
-    fn_80195D10(view, *(const Vec*)lbl_8037F3B0, *(Vec4*)view.unk0[3]);
+    Mat view = *(const Mat*)lbl_8037F130.unk0[0];
+    fn_80195D10(view, lbl_8037F3B0, *(Vec4*)view.unk0[3]);
     Mat inv = view;
     Vec eye = fn_80167674_inline(inv);
     Mat mv;
     if (lbl_803BF270 == 1) {
         mv = view;
     } else {
-        mv = view * *(const Mat*)lbl_8037F0F0;
+        mv = view * lbl_8037F0F0;
     }
     int kind = 0;
     switch (fmt) {
@@ -1219,7 +1294,7 @@ void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
         break;
     }
     fn_8016AFFC(6, 6, 6, 6);
-    fn_8016C76C(&eye, (const unsigned short*)((const char*)list + 4), fn_80165E7C_inline(&m->unk0),
+    fn_8016C76C(&eye, idx, fn_80165E7C_inline(&m->unk0),
                 fn_80165E7C_inline(&m->unk4), lbl_803BF27C, n >> 1, mv.unk0, kind);
     fn_8016AFD8(8, 4, 8, 4);
     DCFlushRangeNoSync(lbl_803BF27C, size);
@@ -1229,9 +1304,7 @@ void fn_80167674(Struct_80165E7C* m, const void* list, const void* b, int fmt)
 // rows are the environment map's scale (and the fresnel term in z), the refraction's scale (and the
 // waves' height and frequency), the environment map's offset, and the waves' direction and phase;
 // the second's are the screen's scale (and the refraction's offset in z) and, in row 2, its offset
-extern Mat lbl_8037F4B4;
-extern Mat lbl_8037F4F4;
-extern Vec4 lbl_8037F544;  // the color at full depth
+// (lbl_8037F4B4, lbl_8037F4F4 and the color at full depth lbl_8037F544, defined at the top)
 
 
 // A 2D vector (texture coordinates). The original copies it as words: a user-written copy
@@ -1278,7 +1351,7 @@ static inline Vec operator-(const Vec& a, const Vec& b)
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, b.unk8 + a.unk8);
+    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
 }
 
 static inline Vec4 operator-(const Vec4& a, const Vec4& b)
@@ -1310,7 +1383,7 @@ static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const V
     fn_80195D10(mvp, p, c);
     c.unkC = 1.0f / c.unkC;
     const Vec2& dir = *(const Vec2*)lbl_8037F4B4.unk0[3];
-    float k = cosf((w.unk0 * dir.unk0 + w.unk4 * dir.unk4 + (*(lbl_8037F4B4.unk0 + 3))[2]) * lbl_8037F4B4.unk0[1][2]);
+    float k = cosf((w.unk0 * dir.unk0 + w.unk4 * dir.unk4 + (*(lbl_8037F4B4.unk0 + 3))[2]) * (*(lbl_8037F4B4.unk0 + 1))[2]);
     Vec n;
     Vec2& g = (Vec2&)n;  // the slope
     g = dir * k;
@@ -1330,12 +1403,12 @@ static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const V
     Vec4 col;
     float f = -(fabsf(dot) * lbl_8037F4B4.unk0[0][2] - 1.0f);
     col.unkC = f * f;
-    Vec2 env = e * *(const Vec2*)lbl_8037F4B4.unk0[0] + *(const Vec2*)lbl_8037F4B4.unk0[2];
+    Vec2 env = e * *(const Vec2*)lbl_8037F4B4.unk0[0] + *(const Vec2*)(*(lbl_8037F4B4.unk0 + 2));
     (Vec&)col = (const Vec&)delta * a + (const Vec&)white;
-    e.unk4 += lbl_8037F4F4.unk0[0][2];
+    e.unk4 += (*(lbl_8037F4F4.unk0 + 0))[2];
     Vec2 refr = e * *(const Vec2*)lbl_8037F4B4.unk0[1] * c.unkC;
     e = (const Vec2&)c * c.unkC + *(const Vec2*)lbl_8037F4F4.unk0[2];
-    e = e * *(const Vec2*)lbl_8037F4F4.unk0[0] + refr;
+    e = refr + (e * *(const Vec2*)lbl_8037F4F4.unk0[0]);
     e.unk4 = fn_80167B30_inline4(e.unk4, 0.93359375f);
     t0[i] = e;
     t1[i] = env;
@@ -1346,9 +1419,11 @@ static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const V
 // Environment mapping on the CPU for a list of vertices with 16-bit (format 1) or float (0) positions
 void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x68 bytes smaller; the original copies a struct
+    // field by field where ours copies words; an if/else is laid out the other way round; 744 of
+    // 1064 instructions differ (ours has 58 fewer), starting before the call to fn_801967E8.
     const unsigned short* e = (const unsigned short*)((const char*)list + 4);
-    int n = *(const unsigned short*)((const char*)list + 2);
+    unsigned int n = *(const unsigned short*)((const char*)list + 2);
     unsigned long nv = (n + 1) & ~1;
     unsigned long t = (~0x1F) & (nv * 8 + 0x1F);
     unsigned long size = (t << 1) + ((nv * 4 + 0x1F) & ~0x1F);
@@ -1358,18 +1433,18 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
     const char* pos = (const char*)fn_80165E7C_inline(&m->unk0);
     const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->unk8);
     Mat cam;
-    ((const Quat*)lbl_8037F0A0)->fn_8018EDFC(lbl_8037F094, cam);
+    lbl_8037F0A0.fn_8018EDFC(lbl_8037F094, cam);
     Vec2* t0 = (Vec2*)lbl_803BF278;
     Vec2* t1 = (Vec2*)lbl_803BF27C;
     unsigned long* cl = (unsigned long*)lbl_803BF280;
     Vec right = *(const Vec*)cam.unk0[0];
     Vec up = *(const Vec*)cam.unk0[1];
     Vec eye = *(const Vec*)cam.unk0[3];
-    Mat model = *(const Mat*)lbl_8037F130;
-    fn_80195D10(model, *(const Vec*)lbl_8037F3B0, *(Vec4*)model.unk0[3]);
-    Mat mvp = model * *(const Mat*)lbl_8037F0F0 * *(const Mat*)lbl_8037F0B0;
-    Vec4 white(1.0f, 1.0f, 1.0f, 1.0f);
+    Mat model = *(const Mat*)lbl_8037F130.unk0[0];
+    fn_80195D10(model, lbl_8037F3B0, *(Vec4*)model.unk0[3]);
+    Mat mvp = model * lbl_8037F0F0 * lbl_8037F0B0;
     Vec4 delta;
+    Vec4 white(1.0f, 1.0f, 1.0f, 1.0f);
     delta = lbl_8037F544 - white;
     int i;
     switch (fmt) {
@@ -1396,14 +1471,13 @@ void fn_80167B30(Struct_80165E7C* m, const void* list, const void* b, int fmt)
 
 void fn_80168BD0(int n, const void* v, int kind)
 {
-    // NON-MATCHING: first draft
-    Mat inv = *(const Mat*)lbl_8037F130;
+    Mat inv = *(const Mat*)lbl_8037F130.unk0[0];
     Vec eye = fn_80167674_inline(inv);
     Mat mv;
     if (lbl_803BF270 == 1) {
-        mv = *(const Mat*)lbl_8037F130;
+        mv = *(const Mat*)lbl_8037F130.unk0[0];
     } else {
-        mv = *(const Mat*)lbl_8037F130 * *(const Mat*)lbl_8037F0F0;
+        mv = *(const Mat*)lbl_8037F130.unk0[0] * lbl_8037F0F0;
     }
     if (kind == 4) {
         fn_8016C46C(&eye, v, lbl_803BF27C, n >> 1, mv.unk0);
@@ -1415,7 +1489,6 @@ void fn_80168BD0(int n, const void* v, int kind)
 
 void fn_80168E78()
 {
-    // NON-MATCHING: first draft
     if (lbl_8037F3CC.unk38) {
         int w = (int)lbl_8037F44C.unk0[2];
         int x = (w - lbl_803BF298->unkC * 2) / 2;
@@ -1437,15 +1510,16 @@ struct Struct_80169170 {
     int unk14;
 };
 
-void fn_80169170(Struct_80169170* out)
+Struct_80169170* fn_80169170(Struct_80169170* out)
 {
-    // NON-MATCHING: first draft
-    out->unk0 = (*(lbl_8037F45C.unkC + 0));
-    out->unk4 = lbl_8037F45C.unkC[1];
+    const Struct_8037F45C& g = lbl_8037F45C;
+    out->unk0 = (*(g.unkC + 0));
+    out->unk4 = g.unkC[1];
     out->unk8 = lbl_8037F3CC.unk14;
     out->unkC = lbl_8037F3CC.unk18;
     out->unk10 = lbl_8037F3CC.unk14 * 2;
     out->unk14 = lbl_8037F3CC.unk14 * lbl_8037F3CC.unk18 * 2;
+    return out;
 }
 
 void fn_801691C8(float f, int on)
@@ -1460,27 +1534,20 @@ void fn_801691D4(const Vec4& c, int flags)  // empty (jackmain/game.cpp passes a
 
 void fn_801691D8(const Vec4& c, int flags)
 {
-    // NON-MATCHING: the original keeps the four float compares (and the flag tests before them),
-    // though nothing depends on them; ours drops them
+    // The original keeps the flag tests and the four float compares though nothing depends on
+    // them: both outcomes did something that only flow removed (after the jump passes), perhaps
+    // a compiled-out debug print. The dead stores to the masked flags stand in for it.
     lbl_8037F484.unk0 = c.unk0;
     lbl_803BF290 = flags;
     lbl_8037F484.unk4 = c.unk4;
     lbl_8037F484.unk8 = c.unk8;
     lbl_8037F484.unkC = c.unkC;
-    if ((flags & lbl_803BF28C) != flags) {
-        return;
-    }
-    if (!(flags & lbl_803BF28C & 1)) {
-        return;
-    }
-    if (c.unk0 != lbl_8037F474.unk0) {
-        return;
-    }
-    if (c.unk4 != lbl_8037F474.unk4) {
-        return;
-    }
-    if (c.unk8 != lbl_8037F474.unk8) {
-        return;
+    int m = flags & lbl_803BF28C;
+    if (m == flags && (m & 1) && c.unk0 == lbl_8037F474.unk0
+        && c.unk4 == lbl_8037F474.unk4 && c.unk8 == lbl_8037F474.unk8 && c.unkC == lbl_8037F474.unkC) {
+        m = 0;
+    } else {
+        m = 1;
     }
 }
 
@@ -1530,9 +1597,8 @@ void fn_801692D0(int* x, int* y, int* w, int* h)
 
 void fn_80169340(int x, int y, int w, int h)
 {
-    // NON-MATCHING: first draft
-    float v[4] = {(float)x, (float)y, (float)w, (float)h};
-    fn_80165518(v);
+    Vec4 v((float)x, (float)y, (float)w, (float)h);
+    fn_80165518(&v.unk0);
 }
 
 int fn_801693F0()
@@ -1552,26 +1618,21 @@ Struct_8037F3CC* fn_80169408()
 
 void fn_80169414()
 {
-    memset(lbl_8037F3BC, 0, sizeof(lbl_8037F3BC));
+    memset(&lbl_8037F3BC, 0, sizeof(lbl_8037F3BC));
     lbl_803BF26C = 1;
     fn_801605C4();
     fn_80165518(lbl_8037F44C.unk0);
     lbl_803BF290 = 0;
 }
 
-extern void* lbl_803886AC;
-extern void* lbl_803886B0;
-extern void* lbl_803886B4;
-
 void fn_80169550()
 {
-    // NON-MATCHING: first draft
-    lbl_803886B4 = lbl_80385ECC;
-    lbl_803886AC = lbl_8037F554;
-    lbl_803886B0 = lbl_80381AD4;
+    lbl_803886A4.unk8 = lbl_8037F554;
+    lbl_803886A4.unkC = lbl_80381AD4;
+    lbl_803886A4.unk10 = lbl_80385ECC;
     lbl_803C0358 = 0x30000;
-    for (void** p = lbl_803C034C; p < lbl_803C034C + 2; p++) {
-        *p = fn_8018BA84(0x20, lbl_803C0358 + 0x3F, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
+    for (int i = 0; i < 2; i++) {
+        lbl_803C034C[i] = fn_8018BA84(0x20, lbl_803C0358 + 0x3F, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
     }
     lbl_803C0354 = 0;
     fn_8016B9C0();
@@ -1579,9 +1640,8 @@ void fn_80169550()
 
 void fn_801695E8()
 {
-    // NON-MATCHING: first draft
-    for (void** p = lbl_803C034C; p < lbl_803C034C + 2; p++) {
-        fn_8018BAD8(*p);
+    for (int i = 0; i < 2; i++) {
+        fn_8018BAD8(lbl_803C034C[i]);
     }
 }
 
@@ -1589,9 +1649,9 @@ void fn_80169694(Struct_80166F34* t, int a);
 
 void fn_80169628(Struct_80166F34* t)
 {
-    // NON-MATCHING: first draft
     fn_80169694(t, 0);
-    fn_8018BAD8((char*)&t->unk14 + t->unk14.unk0);
+    Struct_80166F34_Ptr* p = &t->unk14;
+    fn_8018BAD8((char*)p + p->unk0);
     delete t;
 }
 
@@ -1626,7 +1686,6 @@ Struct_80166F34* fn_801696C4()
 
 void fn_801696CC()
 {
-    // NON-MATCHING: first draft
     if (lbl_8037F3CC.unk38) {
         lbl_803BF298 = fn_80166F34(0x100, 0x100, 0x11);
     }
@@ -1634,11 +1693,11 @@ void fn_801696CC()
 
 void fn_8016970C()
 {
-    // NON-MATCHING: first draft
-    Struct_80166F34* t = lbl_803BF298;
     if (lbl_8037F3CC.unk38) {
-        fn_80169694(lbl_803BF298, 0);
-        fn_8018BAD8((char*)&t->unk14 + t->unk14.unk0);
+        Struct_80166F34* t = lbl_803BF298;
+        fn_80169694(t, 0);
+        const int* p = &t->unk14.unk0;
+        fn_8018BAD8((char*)p + *p);
         delete t;
         lbl_803BF298 = 0;
     }
@@ -1654,3 +1713,5 @@ unsigned short fn_80169784(short x, short a)
     return (x + a - 1) & -a;
 }
 
+
+#include "elem/unk_static48.h"

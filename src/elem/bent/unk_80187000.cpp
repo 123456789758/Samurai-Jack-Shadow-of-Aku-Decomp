@@ -78,10 +78,12 @@ static inline float fn_80187000_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = x * (-(e * e * x - lbl_803BF300) * (lbl_803BF2F4 * e));
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+    float t = e * e;
+    float h = e * lbl_803BF2F4;
+    e = -(t * x - lbl_803BF300) * h;
+    float r = x * e;
+    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
+    return r;
 }
 
 static inline float fn_80187000_inline2(float x, float lo, float hi)
@@ -101,10 +103,10 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
     const unsigned char* pc = code + code[0] * 4 + 4;
     float stack[32];
     float* sp = stack;
-    float d2r = 0.017453292f;
-    float zero = 0.0f;
+    const float d2r = 0.017453292f;
+    const float zero = 0.0f;
     const float r2d = 57.295776f;
-    float one = 1.0f;
+    const float one = 1.0f;
     for (;;) {
         switch (*pc++) {
         case END:
@@ -247,7 +249,7 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
         {
             float a = sp[-2];
             float b = sp[-1];
-            if (a <= b) {
+            if (b >= a) {
                 b = a;
             }
             *--sp = b;
@@ -461,3 +463,5 @@ const char* fn_801876A4(int op)
     }
     return "<unknown>";
 }
+
+#include "elem/unk_static88.h"

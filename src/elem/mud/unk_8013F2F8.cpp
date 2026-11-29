@@ -16,6 +16,16 @@ ELEM_RESTYPE('tern', 6, 0x20);
 ELEM_RESTYPE('ndbg', 4, 0x20);
 ELEM_RESTYPE('node', 0x85, 0x20);
 
+// The states' transition lists: their number, then where they are (each a self-relative
+// string of signed state numbers)
+struct Struct_8013F66C_List {
+    const int* fn_8013F66C_inline() const { return (const int*)((const char*)&unk4 + unk4); }
+    const int& operator[](int i) const { return fn_8013F66C_inline()[i]; }
+
+    int unk0;
+    int unk4;
+};
+
 class Class_8013F2F8 : public Class_80110DEC {
 public:
     virtual void fn_v06(unsigned long flags);
@@ -23,20 +33,17 @@ public:
     // The next enabled state after state (only backward ones, negative, unless done)
     int fn_8013F66C(int state, int done)
     {
-        // NON-MATCHING: first draft
-        char* t = (char*)unk14 + 0x20;
-        int* e = (int*)(t + *(int*)t) + (state - 1);
-        const char* p = (const char*)e + *e;
-        int c = *p;
-        while (c) {
-            p++;
+        const Struct_8013F66C_List& l = *(const Struct_8013F66C_List*)((const char*)unk14 + 0x1C);
+        const int& e = l[state - 1];
+        const char* p = (const char*)&e + e;
+        int c;
+        while ((c = *p++) != 0) {
             if (!done || c < 1) {
                 int s = c < 0 ? -c : c;
-                if (unk8[s * 4 + 1] != 0.0f) {
+                if (fn_80110990(s * 4 + 1) != 0.0f) {
                     return s;
                 }
             }
-            c = *p;
         }
         return 0;
     }
@@ -44,7 +51,9 @@ public:
 
 void Class_8013F2F8::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x8 bytes larger; 106 of 160 instructions differ
+    // (ours has 6 fewer).
     float* a = unk8;
     if (a[0] == 0.0f) {
         return;

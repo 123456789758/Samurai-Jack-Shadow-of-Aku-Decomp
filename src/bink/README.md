@@ -37,7 +37,12 @@ DOL:
   - `RADCB_unregister_2_callbacks` returns a signed value.
   - The logo movie is 0x3A00 bytes. Like n100f, the build extracts it from `main.dol`
     (`config.yml`), so its bytes are not in the repository.
-  - `GotoFrame`, `BinkOpen`, `BinkDoFrame` and `BinkSetSoundOnOff` still differ (`NON-MATCHING`).
+  - Going back to the first frame doesn't restart the sound in `GotoFrame`: it records the time
+    (`0x2F0`) and, when more than 300000 ticks have passed since the last time, sets a flag
+    (`0x2F4`) that makes the next `BinkDoFrame` restart it and reset the sync.
+  - `BinkSetSoundOnOff` doesn't play silence when the sound is switched off on the first frame
+    before it has been decompressed (`frame_num` 1, `last_decomp` not 1).
+  - `BinkOpen` still differs (`NON-MATCHING`).
 - **`yuv.cpp`**:
   - The colour offsets are locals instead of members of the YUV state `S`. `S` has the tile pitch
     and base right after the plane pointers (`yuvstate.h`).

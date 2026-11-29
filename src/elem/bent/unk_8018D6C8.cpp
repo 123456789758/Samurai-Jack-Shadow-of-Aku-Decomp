@@ -51,11 +51,12 @@ static inline float fn_8018D6C8_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = -(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4);
+    float t = e * e;
+    float h = e * lbl_803BF2F4;
+    e = -(t * x - lbl_803BF300) * h;
     float r = x * e;
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
+    return r;
 }
 
 
@@ -130,37 +131,36 @@ void Quat::fn_8018D824(const Mat& m)
 // The same for a matrix with a uniform scale
 void Quat::fn_8018D9FC(const Mat& m)
 {
-    // NON-MATCHING: not worked on yet beyond the first draft (see fn_8018D824)
-    Vec row(m.unk0[0][0], m.unk0[0][1], m.unk0[0][2]);
+    Vec row(fn_8018D824_inline(m, 0, 0), fn_8018D824_inline(m, 0, 1), fn_8018D824_inline(m, 0, 2));
     float scale = 1.0f / fn_8018D6C8_inline(row.fn_80194800_inline2());
-    float tr = (m.unk0[0][0] + (*(m.unk0 + 1))[1] + m.unk0[2][2]) * scale;
+    float tr = (fn_8018D824_inline(m, 0, 0) + fn_8018D824_inline(m, 1, 1) + fn_8018D824_inline(m, 2, 2)) * scale;
     if (tr > 0.0f) {
         float s = fn_8018D6C8_inline(tr + 1.0f);
         float t = scale * 0.5f / s;
-        unk0 = (m.unk0[1][2] - (*(m.unk0 + 2))[1]) * t;
-        unk4 = (m.unk0[2][0] - m.unk0[0][2]) * t;
-        unk8 = (m.unk0[0][1] - m.unk0[1][0]) * t;
+        unk0 = (fn_8018D824_inline(m, 1, 2) - fn_8018D824_inline(m, 2, 1)) * t;
+        unk4 = (fn_8018D824_inline(m, 2, 0) - fn_8018D824_inline(m, 0, 2)) * t;
+        unk8 = (fn_8018D824_inline(m, 0, 1) - fn_8018D824_inline(m, 1, 0)) * t;
         unkC = s * 0.5f;
     } else {
         int i = 0;
         int j = 1;
         int k = 2;
-        if (m.unk0[1][1] > m.unk0[0][0]) {
+        if (fn_8018D824_inline(m, 1, 1) > fn_8018D824_inline(m, 0, 0)) {
             i = 1;
             j = 2;
             k = 0;
         }
-        if (m.unk0[2][2] > m.unk0[i][i]) {
+        if (fn_8018D824_inline(m, 2, 2) > fn_8018D824_inline(m, i, i)) {
             i = 2;
             j = 0;
             k = 1;
         }
-        float s = fn_8018D6C8_inline(scale * (m.unk0[i][i] - m.unk0[j][j] - m.unk0[k][k]) + 1.0f);
+        float s = fn_8018D6C8_inline((fn_8018D824_inline(m, i, i) - fn_8018D824_inline(m, j, j) - fn_8018D824_inline(m, k, k)) * scale + 1.0f);
         float t = scale * 0.5f / s;
         (*this)[i] = s * 0.5f;
-        (*this)[j] = ((m.unk0[i])[j] + m.unk0[j][i]) * t;
-        (*this)[k] = (m.unk0[k][i] + m.unk0[i][k]) * t;
-        unkC = (m.unk0[j][k] - m.unk0[k][j]) * t;
+        (*this)[j] = (fn_8018D824_inline(m, i, j) + fn_8018D824_inline(m, j, i)) * t;
+        (*this)[k] = (fn_8018D824_inline(m, i, k) + fn_8018D824_inline(m, k, i)) * t;
+        unkC = (fn_8018D824_inline(m, j, k) - fn_8018D824_inline(m, k, j)) * t;
     }
 }
 
@@ -207,7 +207,7 @@ Vec Quat::fn_8018DCDC(int i) const
     float j2 = (*this)[j] + (*this)[j];
     (&v.unk0)[i] = 1.0f - ((k2 * (*this)[k]) + (j2 * (*this)[j]));
     (*((&v.unk0) + j)) = unkC * k2 + j2 * (*this)[i];
-    (&v.unk0)[k] = k2 * (*this)[i] - j2 * unkC;
+    (&v.unk0)[k] = (*this)[i] * k2 - j2 * unkC;
     return v;
 }
 
@@ -304,12 +304,19 @@ Quat fn_8018E230(const Quat& a, const Quat& b, const Vec& v, float t)
 }
 
 // Normalized linear interpolation
+static inline Quat fn_8018E558_inline(const Quat& a, const Quat& b)
+{
+    if (a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8 + a.unkC * b.unkC >= 0.0f) {
+        return b;
+    }
+    return Quat(-b.unk0, -b.unk4, -b.unk8, -b.unkC);
+}
+
 Quat fn_8018E558(const Quat& a, const Quat& b, float t)
 {
-    // NON-MATCHING: first draft; the temporaries are stored in a different order
-    Quat c = (a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8 + a.unkC * b.unkC >= 0.0f)
-                 ? b
-                 : Quat(-b.unk0, -b.unk4, -b.unk8, -b.unkC);
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 63 of 103 instructions differ
+    // (ours has 9 fewer).
+    Quat c = fn_8018E558_inline(a, b);
     Quat d(c.unk0 - a.unk0, c.unk4 - a.unk4, c.unk8 - a.unk8, c.unkC - a.unkC);
     Quat s(d.unk0 * t, d.unk4 * t, d.unk8 * t, d.unkC * t);
     Quat q(s.unk0 + a.unk0, a.unk4 + s.unk4, s.unk8 + a.unk8, a.unkC + s.unkC);
@@ -323,7 +330,9 @@ Quat fn_8018E558(const Quat& a, const Quat& b, float t)
 // Spherical linear interpolation
 Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x10 bytes larger; 98 of 142 instructions differ
+    // (ours has 5 fewer), starting before the call to acosf.
     Quat p = a;
     Quat q = b;
     float c = (p.unkC * q.unkC) + ((p.unk4 * q.unk4) + (p.unk0 * q.unk0) + p.unk8 * q.unk8);
@@ -389,7 +398,8 @@ void Quat::fn_8018E92C(const Vec& in, Vec& out) const
 // Packed as the index of the largest component (2 bits) and the other three (10 bits each)
 unsigned long Quat::fn_8018EA34() const
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 38 of 107 instructions differ
+    // (ours has 7 fewer), starting before the call to floor.
     int a = 0;
     int b = 1;
     int c = 2;
@@ -422,7 +432,7 @@ unsigned long Quat::fn_8018EA34() const
 
 void Quat::fn_8018EBE0(unsigned long packed)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 50 of 95 instructions differ.
     int big = packed >> 30;
     int a = big > 0 ? 0 : 1;
     int b = big > 1 ? 1 : 2;
@@ -555,7 +565,7 @@ void fn_8018F144(const Mat& m, Mat& out)
     tmp[2] = mat[6] * mat[15];
     tmp[3] = mat[14] * mat[7];
     tmp[4] = mat[6] * mat[11];
-    tmp[5] = mat[7] * mat[10];
+    tmp[5] = mat[10] * mat[7];
     tmp[6] = mat[2] * mat[15];
     tmp[7] = mat[14] * mat[3];
     tmp[8] = mat[2] * mat[11];
@@ -632,7 +642,7 @@ void fn_8018F5CC(const Mat& m, Mat& out)
     float m32 = m.unk0[3][2];
     float c00 = m22 * m11 - m21 * m12;
     float c01 = m02 * m21 - m22 * m01;
-    float c02 = m12 * m01 - m02 * m11;
+    float c02 = m01 * m12 - m02 * m11;
     float det = 1.0f / (m00 * c00 + m10 * c01 + m20 * c02);
     out.unk0[3][3] = 1.0f;
     out.unk0[2][3] = 0.0f;
@@ -641,19 +651,19 @@ void fn_8018F5CC(const Mat& m, Mat& out)
     out.unk0[0][0] = c00 * det;
     out.unk0[0][1] = c01 * det;
     out.unk0[0][2] = c02 * det;
-    out.unk0[1][0] = (m12 * m20 - m22 * m10) * det;
+    out.unk0[1][0] = (m12 * m20 - m10 * m22) * det;
     out.unk0[1][1] = (m22 * m00 - m02 * m20) * det;
     out.unk0[1][2] = (m10 * m02 - m12 * m00) * det;
     out.unk0[2][0] = (m10 * m21 - m20 * m11) * det;
     out.unk0[2][1] = (m20 * m01 - m00 * m21) * det;
     out.unk0[2][2] = (m00 * m11 - m10 * m01) * det;
-    out.unk0[3][0] = ((m10 * m31 * m22 + m20 * m11 * m32 + m30 * m21 * m12) -
+    out.unk0[3][0] = ((m10 * m31 * m22 + m20 * m11 * m32 + m12 * (m30 * m21)) -
                       (m10 * m21 * m32 + m20 * m31 * m12 + m30 * m11 * m22)) *
                      det;
     out.unk0[3][1] = ((m00 * m21 * m32 + m20 * m31 * m02 + m30 * m01 * m22) -
                       (m00 * m31 * m22 + m20 * m01 * m32 + m30 * m21 * m02)) *
                      det;
     out.unk0[3][2] = ((m00 * m31 * m12 + m10 * m01 * m32 + m30 * m11 * m02) -
-                      (m00 * m11 * m32 + m10 * m31 * m02 + m30 * m01 * m12)) *
+                      (m00 * m11 * m32 + m10 * m31 * m02 + m12 * (m30 * m01))) *
                      det;
 }

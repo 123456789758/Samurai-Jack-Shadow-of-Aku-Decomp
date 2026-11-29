@@ -69,6 +69,9 @@ struct Struct_800F32A0_Mesh {
 
 // A detail level
 struct Struct_800F32A0_Lod {
+    const Struct_800F32A0_Mesh* fn_800F32A0_inline() const { return (const Struct_800F32A0_Mesh*)((const char*)&unk4 + unk4); }
+    const Struct_800F32A0_Mesh& operator[](int i) const { return fn_800F32A0_inline()[i]; }
+
     int unk0;  // number of meshes
     int unk4;  // the meshes (from unk4)
     int unk8;
@@ -117,6 +120,8 @@ struct Struct_800F4A60 {
 
 // A track's joint (or attachment point) and its key hint
 struct Struct_800F1768 {
+    Struct_800F1768() : unk0(-1), unk2(0) {}  // no joint
+
     short unk0;
     unsigned short unk2;
 };
@@ -154,10 +159,10 @@ public:
     void fn_800F1F80(float t, const Mat& m);  // poses it
     void fn_800F28D4();  // the joints' matrices
     void fn_800F2A58();  // poses the attachment points
-    void fn_800F2F94(float alpha, float lod, Class_80133938* r, int a, int b);  // draws it
+    void fn_800F2F94(Class_80133938* r, int a, int b, float alpha, float lod);  // draws it
     void fn_800F32A0(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int a, int b);
-    void fn_800F36FC(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int a, int b);
-    int fn_800F3BB4(float scale, const Mat& m, const void* box, const Mat* mats, void* out);  // swept test
+    void fn_800F36FC(Class_80133938* r, float alpha, const Struct_800F32A0_Lod* lod, int a, int b);
+    int fn_800F3BB4(const Mat& m, float scale, const void* box, const Mat* mats, void* out);  // swept test
     void fn_800F3E54(float scale, Class_80039DD0& out);  // its bounds
     void fn_800F40F0(int bone, Struct_800FDADC* out);  // a bone
     Struct_800F4A60* fn_800F4A60(const char* bone);

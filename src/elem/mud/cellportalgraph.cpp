@@ -159,7 +159,9 @@ inline Struct_80132914_Zone::Struct_80132914_Zone() : unk8(0), unkC(0)
 
 void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zone* cells)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original copies a struct field by field where ours copies words; an if/else
+    // is laid out the other way round; 74 of 390 instructions differ (ours has 8 fewer), starting
+    // before the call to memcpy.
     unk98.unk0 = rec->unk4;
     memcpy(unk98.unk4, (const char*)&rec->unk8 + rec->unk8, rec->unk4 * sizeof(Vec));
     fn_800F68DC_inline4(unk98.unkC4, unk98.unk4[0], unk98.unk4[1], unk98.unk4[2]);
@@ -187,7 +189,6 @@ void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zon
 
 Class_800FB764::~Class_800FB764()
 {
-    // NON-MATCHING: first draft
     delete unk14;
     delete[] unk28;
     delete[] unk24;
@@ -210,7 +211,8 @@ void Struct_80132914_Zone::fn_800FB70C(Class_800FB764* graph, const Struct_800FB
 
 void Class_800FB764::initializeGraph(const Struct_80133F68* level, int n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 33 of 210 instructions differ (ours has 2 fewer), starting before the call to
+    // Class_800FB5C8::fn_800F68DC.
 #line 151
     ELEM_SCOPE();
     unk14 = new Class_80182020_Free<Struct_800F70E0_Entry>(n);
@@ -232,7 +234,8 @@ void Class_800FB764::initializeGraph(const Struct_80133F68* level, int n)
 
 void Class_800FB764::fn_800F7428(const Struct_80133F68* level)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 47 of 121 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_8015F9A0.
     for (int i = 0; i < unk20; i++) {
         const Struct_800FB70C* rec = (const Struct_800FB70C*)((const char*)&level->unk1C + level->unk1C) + i;
         for (int j = 0; j < rec->unk3C; j++) {
@@ -264,16 +267,16 @@ void Class_800FB764::fn_800FB868(Class_80133938* r, const Struct_800FB90C* cell)
     }
 }
 
-Struct_80132914_Zone* Class_800FB764::fn_800FB8C4(unsigned short id)
+Struct_80132914_Zone* Class_800FB764::fn_800FB8C4(int id)
 {
-    // NON-MATCHING: first draft
     if (id == 0xFFFF) {
         return 0;
     }
     if (id < unk20) {
         return &unk28[id];
     }
-    return unk2C[id - unk20];
+    id -= unk20;
+    return unk2C[id];
 }
 
 // Not emitted; its find comes before the cell graph's own, after the first vector's allocator
@@ -285,7 +288,6 @@ static inline bool fn_800FB024_inline(Class_80139D7C* s, Class_80133938* r)
 
 Struct_800FB90C Class_800FB764::fn_800FB90C(Struct_80132914_Zone* cell)
 {
-    // NON-MATCHING: first draft
     Struct_800FB90C id;
     if (cell) {
         if (unk28 <= cell && cell < unk28 + unk20) {
@@ -294,7 +296,7 @@ Struct_800FB90C Class_800FB764::fn_800FB90C(Struct_80132914_Zone* cell)
         }
         std::vector<Struct_80132914_Zone*>::iterator it = std::find(unk2C.begin(), unk2C.end(), cell);
         if (it != unk2C.end()) {
-            id.unk0 = (it - unk2C.begin()) + unk20;
+            id.fn_800FB868_inline2((it - unk2C.begin()) + unk20);
             return id;
         }
     }
@@ -314,7 +316,10 @@ int Struct_80132914_Zone::fn_800FB9C0(const Class_80039DD0& box)
 
 void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_8018227C_Planes* frustum)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x8 bytes smaller; an if/else is laid out the other
+    // way round; 224 of 583 instructions differ (ours has 4 fewer), starting before the call to
+    // fn_8016ACF8.
     Struct_8018227C_Planes view(*fn_8016ACF8());
     OSGetTime();
     cell->unkC = cell->unk0.next;
@@ -409,7 +414,8 @@ void Class_800FB764::fn_800FBA6C(Struct_80132914_Zone* cell, const Struct_801822
 
 void Class_800FB764::fn_800F7F28(Struct_80132914_Zone* cell, Class_800FB5C8* p, const Struct_8018227C_Planes* frustum)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 28 of 78 instructions differ, starting before the call to
+    // Class_800FB764::fn_800F8060.
     if (!p->fn_800FB628() && p->fn_800FB664()) {
         p->fn_800FB6AC(1);
         float d = fn_800F68DC_inline3(p->unk98.unkC4, unk0);
@@ -430,7 +436,6 @@ void Class_800FB764::fn_800F7F28(Struct_80132914_Zone* cell, Class_800FB5C8* p, 
 void Class_800FB764::fn_800F8060(Struct_80132914_Zone* cell, Class_800FB5C8* p, const Struct_8018227C_Planes* frustum,
                                  int side)
 {
-    // NON-MATCHING: first draft
     Struct_8018227C_Planes f;
     if (fn_800F8230(p, frustum, &f, side)) {
         p->unk174 = fn_80194800_inline6(fn_80187F40(unk0, p->unk98.unk4[0], p->unk98.unk4[1], p->unk98.unk4[2], 0));
@@ -443,33 +448,24 @@ void Class_800FB764::fn_800F8060(Struct_80132914_Zone* cell, Class_800FB5C8* p, 
         if (!fog || p->unk174 < p->unk18C) {
             fn_800FBA6C(side ? p->unk170 : p->unk16C, &f);
             if (!fog && !lbl_803C0030.fn_80183234_inline()) {
-                return;
+                goto done;
             }
         }
         fn_800F8804(p);
     }
-}
-
-static inline float fn_800FBB30_inline(float x)  // square root
-{
-    float r = x * fn_80194800_inline(x);
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+done:;
 }
 
 float Struct_800FBB30::fn_800FBB30(const Vec& p, float min) const
 {
-    // NON-MATCHING: first draft
-    float d = fn_800FBB30_inline(fn_80187F40(p, unk4[0], unk4[1], unk4[2], 0));
+    float d = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[1], unk4[2], 0));
     if (d < min) {
         return d;
     }
     for (int i = 2; i < unk0 - 1; i++) {
-        float e = fn_800FBB30_inline(fn_80187F40(p, unk4[0], unk4[i], unk4[i + 1], 0));
+        float e = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[i], unk4[i + 1], 0));
         if (e < min) {
-            d = e;
-            break;
+            return e;
         }
         if (e < d) {
             d = e;
@@ -480,7 +476,8 @@ float Struct_800FBB30::fn_800FBB30(const Vec& p, float min) const
 
 int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes* in, Struct_8018227C_Planes* out, int side)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 54 of 232 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_80187F40.
     Struct_800FBB30 poly = p->unk98;
     if (fabsf(fn_800F68DC_inline3(p->unk98.unkC4, unk0)) < 1.0f && poly.fn_800FBB30(unk0, 1.0f) < 1.0f) {
         *out = *in;
@@ -518,7 +515,7 @@ int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes*
 
 void Class_800FB764::fn_800F85D0(const Struct_8018D264& plane, const Struct_800FBB30* in, Struct_800FBB30* out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 57 of 141 instructions differ, starting before the call to fn_8018D318.
     Struct_800FBB30 r;
     r.unk0 = 0;
     int j = in->unk0 - 1;
@@ -540,14 +537,15 @@ void Class_800FB764::fn_800F85D0(const Struct_8018D264& plane, const Struct_800F
 
 void Class_800FB764::fn_800F8804(Class_800FB5C8* p)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the corner loads come out in another order (register allocation)
     if (p->unk0 != unk18) {
         p->unk0 = unk18;
         Struct_80133D28 e;
-        Vec c((p->unk7C_r.unk0.unk0 + p->unk7C_r.unkC.unk0) * 0.5f, (p->unk7C_r.unk0.unk4 + p->unk7C_r.unkC.unk4) * 0.5f,
-              (p->unk7C_r.unk0.unk8 + p->unk7C_r.unkC.unk8) * 0.5f);
         e.unk0 = p;
         e.unk4 = 0;
+        const Vec& lo = p->unk7C_r.fn_80039DD0_inline2();
+        const Vec& hi = p->unk7C_r.fn_80039DD0_inline3();
+        Vec c((lo.unk0 + hi.unk0) * 0.5f, (lo.unk4 + hi.unk4) * 0.5f, (lo.unk8 + hi.unk8) * 0.5f);
         e.unk8 = fn_80194800_inline6(fn_800F68DC_inline2(c, unk0));
         unk10->push_back(e);
     }
@@ -570,7 +568,8 @@ static inline float fn_80133920_inline(float x, float lo, float hi)  // clamp
 
 void Class_800FB5C8::fn_80133920(int what, const void* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 52 of 169 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_8016A9DC.
     if (unk17C == lbl_80389154) {
         return;
     }
@@ -587,7 +586,7 @@ void Class_800FB5C8::fn_80133920(int what, const void* arg)
     unsigned short idx[16];
     Struct_80166620_Vert v[16];
     for (int i = 15; i >= 0; i--) {
-        (*(idx + i)) = i;
+        (idx[i]) = i;
     }
     const Struct_800FB684_Color* col = fn_800FB684();
     Vec4 c(col->unk0, col->unk4, col->unk8, a);
@@ -646,7 +645,8 @@ static inline float fn_800F8FC0_inline3(const Vec& a, const Vec& b)  // dot prod
 
 int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone** cell, Vec* hit, float* t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 62 of 153 instructions
+    // differ.
     float tmin = -1.0f;
     if (!t) {
         t = &tmin;
@@ -689,7 +689,6 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
 
 Struct_80132914_Zone* Struct_80132914_Zone::fn_800FBC50(const Vec& from, const Vec& to)
 {
-    // NON-MATCHING: first draft
     Struct_80132914_Zone* cell = this;
     float t = -1.0f;
     int i;
@@ -710,18 +709,21 @@ Struct_80132914_Zone* Struct_80132914_Zone::fn_800FBC50(const Vec& from, const V
     return cell;
 }
 
+// The first free entry, or 0
+static inline Struct_800F70E0_Entry* fn_800F9224_inline(Class_80182020_Free<Struct_800F70E0_Entry>* pool)
+{
+    if (pool->empty()) {
+        return 0;
+    }
+    return static_cast<Struct_800F70E0_Entry*>(static_cast<Class_80182020_Node<Struct_800F70E0_Entry>*>(pool->next));
+}
+
 void Struct_80132914_Zone::fn_800F9224(Class_80133938* addItem)
 {
-    // NON-MATCHING: first draft
 #line 946
     ELEM_ASSERT(addItem);
     Class_80182020_Free<Struct_800F70E0_Entry>* pool = unk10->unk14;
-    Struct_800F70E0_Entry* e;
-    if (pool->empty()) {
-        e = 0;
-    } else {
-        e = static_cast<Struct_800F70E0_Entry*>(static_cast<Class_80182020_Node<Struct_800F70E0_Entry>*>(pool->next));
-    }
+    Struct_800F70E0_Entry* e = fn_800F9224_inline(pool);
     if (e) {
         e->unk60 = addItem;
         fn_80182200(&unk0, e);
@@ -778,12 +780,11 @@ void Class_800FB764::fn_800F9608(int frame, const Vec* eye, const Struct_8018227
 
 Struct_800FB90C Class_800FB764::fn_800F97A4()
 {
-    // NON-MATCHING: first draft
     Struct_80132914_Zone* z = new Struct_80132914_Zone;
     z->unk10 = this;
     unk2C.push_back(z);
     Struct_800FB90C id;
-    id.unk0 = unk20 + (unk2C.end() - unk2C.begin()) - 1;
+    id.fn_800FB868_inline2(unk20 + (unk2C.end() - unk2C.begin()) - 1);
     return id;
 }
 
@@ -812,7 +813,8 @@ static inline void fn_800F99D4_inline(Struct_80132914_Zone* z, Class_80139D7C* s
 
 void Struct_80132914_Zone::fn_800F99D4(int frame)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours calls fn_8018D3E4 where the original inlines it; 123 of 718 instructions
+    // differ (ours has 3 more), starting before the call to fn_8018D3E4.
     if (unkD4 == frame) {
         return;
     }
@@ -901,7 +903,9 @@ static inline Vec fn_800FA500_inline2(const Vec& a, const Vec& b, float t)  // f
 
 void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; the original copies a struct
+    // field by field where ours copies words; 222 of 580 instructions differ (ours has 3 fewer),
+    // starting before the call to Class_80133938::fn_80132D34.
     int changed = s->unkA4;
     s->unkA4 = 0;
     if (!changed) {
@@ -931,7 +935,7 @@ void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
     bool found = false;
     hit.unk3C = 0;
     for (unsigned long i = 0; i < objs.fn_80191A44_inline(); i++) {
-        Class_800FA500* o = (Class_800FA500*)objs.fn_80191A44_inline2()[i];
+        Class_800FA500* o = (Class_800FA500*)objs[i];
         if (o != caster && !o->fn_8014A2D8() && (!o->fn_8014A3C8() || !fn_800FA500_inline3(o)) &&
             o->fn_8014A8A4(&seg, &hit) && hit.unk18 <= best) {
             found = true;
@@ -947,3 +951,5 @@ void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
         fn_800F99D4_inline(this, s, b);
     }
 }
+
+#include "elem/unk_static88.h"

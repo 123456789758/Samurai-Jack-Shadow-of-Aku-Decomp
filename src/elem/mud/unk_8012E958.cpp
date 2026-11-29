@@ -130,36 +130,23 @@ public:
 
 void Class_8012EC6C::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
-    Struct_800FB90C id = fn_8014A850(unk14);
-    Class_80107BB0_Vec4 v;
-    if (id.fn_800FB868_inline()) {
-        v.fn_80107BB0_inline2(id);
-    }
+    Class_80107BB0_Vec4 v(fn_8014A850(unk14));
     out = v;
 }
 
-static inline void operator-=(Vec& a, const Vec& b)
+static inline void fn_8012EA68_inline(Class_80039DD0& b, Vec d)  // grows it by d on each side
 {
-    a.unk0 -= b.unk0;
-    a.unk4 -= b.unk4;
-    a.unk8 -= b.unk8;
-}
-
-static inline void operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
+    b.unk0 -= d;
+    b.unkC += d;
 }
 
 void Class_8012FCD0::fn_8012EA68()
 {
+    // NON-MATCHING: the original's `+=` reads d's y and z through the address register of its
+    // constructor, its `-=` at frame offsets; here both read the frame
     unk140.fn_80039DD0();
     unk140.fn_8017EA60(Class_80149CAC::unk7C);
-    Vec d(2.0f, 2.0f, 2.0f);
-    unk140.unk0 -= d;
-    unk140.unkC += d;
+    fn_8012EA68_inline(unk140, Vec(2.0f, 2.0f, 2.0f));
 }
 
 void* fn_8013037C(const char* name, const char* list);
@@ -168,7 +155,6 @@ void* fn_8013044C(const char* name, const char* list);
 // Adds a channel with a model
 int Class_8012FCD0::fn_8012EB44(const char* name, void* a, void* b)
 {
-    // NON-MATCHING: first draft
     void* res = fn_8013037C(name, "animlist");
     if (!res) {
         return -1;
@@ -187,11 +173,11 @@ int Class_8012FCD0::fn_8012EB44(const char* name, void* a, void* b)
         break;
     }
     c->unk14 = unk138;
-    c->unk24 = 0;
-    c->unk4.set(0);
+    c->unk18 = 0;
     c->unk1C = 0;
     c->unk20 = 0;
-    c->unk18 = 0;
+    c->unk24 = 0;
+    c->unk4.set(0);
     if (!unk128.fn_801596AC(c->unk0, res, (int)a, (const char*)b)) {
         operator delete(c);
         return -1;
@@ -206,10 +192,9 @@ int Class_8012FCD0::fn_8012EB44(const char* name, void* a, void* b)
 // Attaches an effect to a channel's model
 int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
 {
-    // NON-MATCHING: first draft
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (channel == c->unk0) {
-            void* model = unk128.fn_8015A12C(c->unk0);
+        if (c->unk0 == channel) {
+            void* model = unk128.fn_8015A12C(channel);
             if (model) {
                 Class_8012EC6C* e = new Class_8012EC6C;
                 e->unk18 = model;
@@ -234,7 +219,6 @@ int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
 
 void Class_8012FCD0::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     unk128.fn_80159EF4();
     int state;
     do {
@@ -252,8 +236,8 @@ void Class_8012FCD0::fn_801916B8()
             void* model = unk128.fn_8015A12C(c->unk0);
             unsigned long f = fn_800F4F2C(model);
             if (!f || (f & 0x10)) {
-                Struct_8012FEBC* q;
-                if (!c->unk1C || !(q = c->unk1C->unk8)) {
+                Struct_8012FEBC* q = c->unk1C;
+                if (!q || !(q = q->unk8)) {
                     q = c->unk18;
                 }
                 if (q->unk0) {
@@ -304,7 +288,8 @@ static inline Vec operator+(const Vec& a, const Vec& b)
 
 void Class_8012FCD0::fn_801338EC(int what, const void* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 27 of 563 instructions differ (ours has 1 fewer), starting before the call to
+    // puts.
     Mat m;
     fn_v22(m);
     float alpha = 1.0f;
@@ -314,7 +299,7 @@ void Class_8012FCD0::fn_801338EC(int what, const void* arg)
         if (what & 1) {
             if (c->unk4.test(0)) {
                 fn_8016A9DC(m, 0);
-                model->fn_800F2F94(alpha, lod, this, 0, 0);
+                model->fn_800F2F94(this, 0, 0, alpha, lod);
             }
             {
                 Class_8008D2AC<64> s;
@@ -372,7 +357,7 @@ void Class_8012FCD0::fn_801338EC(int what, const void* arg)
         }
         if ((what & 4) && c->unk4.test(0)) {
             fn_8016A9DC(m, 0);
-            model->fn_800F2F94(alpha, lod, this, 1, 0);
+            model->fn_800F2F94(this, 1, 0, alpha, lod);
         }
     }
 }
@@ -429,7 +414,6 @@ Class_8012FCD0::Class_8012FCD0() : unk128(lbl_803C020C->scheduler), unk138(0), u
 
 Class_8012FCD0::~Class_8012FCD0()
 {
-    // NON-MATCHING: first draft
     fn_80130078(-1);
     fn_801301D0(-1);
     unk128.fn_8015A074(2);
@@ -450,7 +434,6 @@ void Class_8012FCD0::fn_8012FE5C(const Vec& pos, const Quat& q)
 // Queues an animation on a channel (or all of them)
 int Class_8012FCD0::fn_8012FEBC(const char* name, int channel, int loop)
 {
-    // NON-MATCHING: first draft
     void* res = fn_8013044C(name, "animlist");
     if (!res) {
         return 0;
@@ -477,7 +460,6 @@ int Class_8012FCD0::fn_8012FEBC(const char* name, int channel, int loop)
 // Queues a stop
 int Class_8012FCD0::fn_8012FFA4(int channel)
 {
-    // NON-MATCHING: first draft
     int r = 0;
     for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
         if (channel == -1 || c->unk0 == channel) {

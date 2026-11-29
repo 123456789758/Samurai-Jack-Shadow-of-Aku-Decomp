@@ -170,26 +170,17 @@ const Mat& Class_8011FDF4::fn_801204C8()
 
 void Class_8011FDF4::fn_8012057C(const Vec& d)
 {
-    // NON-MATCHING: first draft
-    bool moved = false;
-    if (d.unk0 != 0.0f || d.unk4 != 0.0f || d.unk8 != 0.0f) {
-        moved = true;
-    }
-    if (moved) {
+    if (d != Vec(0.0f, 0.0f, 0.0f)) {
         unk0.unk0[3][0] += d.unk0;
         unk0.unk0[3][1] += d.unk4;
-        unk8C = 1;
         unk0.unk0[3][2] += d.unk8;
+        unk8C = 1;
     }
 }
 
 void Class_8011FDF4::fn_80120610(const Vec& d)
 {
-    bool moved = false;
-    if (d.unk0 != 0.0f || d.unk4 != 0.0f || d.unk8 != 0.0f) {
-        moved = true;
-    }
-    if (moved) {
+    if (d != Vec(0.0f, 0.0f, 0.0f)) {
         fn_80195D10(unk0, d, *(Vec4*)unk0.unk0[3]);
         unk8C = 1;
     }
@@ -197,11 +188,7 @@ void Class_8011FDF4::fn_80120610(const Vec& d)
 
 void Class_8011FDF4::fn_8012069C(const Quat& q)
 {
-    bool turned = false;
-    if (q.unk0 != 0.0f || q.unk4 != 0.0f || q.unk8 != 0.0f || q.unkC != 1.0f) {
-        turned = true;
-    }
-    if (turned) {
+    if (q != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
         Mat r;
         q.fn_8018DC18(r);
         PSMTX44Concat(unk0.unk0, r.unk0, unk0.unk0);
@@ -211,11 +198,7 @@ void Class_8011FDF4::fn_8012069C(const Quat& q)
 
 void Class_8011FDF4::fn_80120754(const Quat& q)
 {
-    bool turned = false;
-    if (q.unk0 != 0.0f || q.unk4 != 0.0f || q.unk8 != 0.0f || q.unkC != 1.0f) {
-        turned = true;
-    }
-    if (turned) {
+    if (q != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
         Mat r;
         q.fn_8018DC18(r);
         PSMTX44Concat(r.unk0, unk0.unk0, unk0.unk0);

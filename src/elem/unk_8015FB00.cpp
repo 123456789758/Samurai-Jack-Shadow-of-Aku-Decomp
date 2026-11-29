@@ -192,8 +192,12 @@ int fn_8015FB00(float a, Struct_8015FB00* s, unsigned long count, Struct_8012D5A
 // A material
 class Class_80160590 : public Class_801641F0 {
 public:
-    Class_80160590() {}
+    Class_80160590();
 };
+
+Class_80160590::Class_80160590()
+{
+}
 
 void fn_801605C0()
 {

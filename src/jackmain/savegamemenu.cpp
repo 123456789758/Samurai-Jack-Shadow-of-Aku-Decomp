@@ -2,7 +2,7 @@
 // The save menu: the "save?" questions and the memory card problems (no card, no space, format,
 // broken or corrupt card, ...), one page each, with the same picture items as the card menu
 // (jackmain/cardmenu.cpp). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 4 of 36 functions still differ (each has a note).
 #include <new>
 #include <string>
 #include <stdio.h>
@@ -13,14 +13,22 @@
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_80190F58.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_80078F5C.h"
 #include "jackmain/unk_8009247C.h"
 #include "jackmain/savegame.h"
 #include "jackmain/savegamemenu.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('font', 1, 0x20);
@@ -109,7 +117,6 @@ public:
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
@@ -120,7 +127,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
 inline Class_800C95BC::Class_800C95BC(const char* name, const Struct_80078F5C& size, void (*fn)(Class_800C9990*),
                                       Class_800C9990* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk1C[0] = 0;
     unk11C[0] = 0;
     unk10 = fn;
@@ -148,12 +155,14 @@ inline void Class_800C95BC::fn_80092EDC()
 
 void Class_800C95BC::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
+    // call to fn_8015DA50.
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFF1C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
@@ -162,7 +171,6 @@ void Class_800C95BC::fn_800616B8()
 
 void Class_800C9990::fn_800C7154(int check)
 {
-    // NON-MATCHING: first draft
     if (fn_800C6E5C() == 9) {
         unk172C = 13;
         return;
@@ -172,16 +180,13 @@ void Class_800C9990::fn_800C7154(int check)
     const char* spot;
     const char* level;
     if (req) {
-        level = req->unk104;
         spot = req->unk208;
+        level = req->unk104;
     } else {
         spot = 0;
         level = "levels/village/village_1";
     }
     switch (r) {
-    case 5:
-        unk172C = 8;
-        return;
     case 0: {
         int done;
         if (fn_800C6A54(lbl_803BE6E4, spot, level, check, &done) == 12) {
@@ -200,11 +205,14 @@ void Class_800C9990::fn_800C7154(int check)
         unk172C = 3;
         return;
     }
+    case 3:
+        unk172C = 6;
+        return;
     case 4:
         unk172C = 7;
         return;
-    case 3:
-        unk172C = 6;
+    case 5:
+        unk172C = 8;
         return;
     case 9:
         unk172C = 9;
@@ -253,6 +261,8 @@ void fn_800C975C(Class_800C9990* m)  // back
 {
     if (m->unk1724) {
         m->unk172C = 1;
+    } else {
+        m->unk172C = 0;
     }
 }
 
@@ -282,52 +292,60 @@ void fn_800C97FC(Class_800C9990* m)  // "ok": deletes the bad save
     fn_800C6EA4();
     if (m->unk1724) {
         m->unk172C = 1;
+    } else {
+        m->unk172C = 0;
     }
 }
 
 int fn_800C983C(Class_8009301C* page)  // while saving
 {
-    // NON-MATCHING: first draft
+    Class_800C9990& menu = lbl_80357554;
     int done;
     int r = fn_800C6C20(&done);
-    fn_800C6ED8();
+    fn_800C6ED8(r);
+    int result = 0;
+    int next = menu.unk172C;
     switch (r) {
     case 2:
-        return 1;
-    case 3:
-        lbl_80357554.unk172C = 6;
-        return 0;
-    case 14:
-        return 0;
-    case 10:
-        lbl_80357554.unk172C = 12;
-        return 0;
-    case 15:
-        lbl_80357554.unk172C = 14;
-        return 0;
+        result = 1;
+        break;
     case 4:
+    case 15:
+        next = 14;
+        break;
+    case 10:
+        next = 12;
+        break;
+    case 3:
+        next = 6;
+        break;
+    case 14:
         break;
     default:
-        fn_800C6ED8();
+        fn_800C6ED8(r);
+        next = 14;
+        result = 0;
         break;
     }
-    lbl_80357554.unk172C = 14;
-    return 0;
+    menu.unk172C = next;
+    return result;
 }
 
 int fn_800C98F8(Class_8009301C* page)  // while formatting
 {
-    // NON-MATCHING: first draft
+    Class_800C9990& menu = lbl_80357554;
     int done;
     if (!fn_800C6CD4(&done)) {
-        lbl_80357554.unk172C = 15;
-    } else if (done) {
+        menu.unk172C = 15;
+        return 0;
+    }
+    if (done) {
         lbl_803BE6E4 = 0;
         lbl_803BED10 = 1;
         for (int i = 0; i < 4; i++) {
             fn_800C6B40(i);
         }
-        lbl_80357554.fn_800C7154(1);
+        menu.fn_800C7154(1);
     }
     return 0;
 }
@@ -344,7 +362,6 @@ Class_800C9990::Class_800C9990() : m_bAlreadyInitted(0), unk1728(0)
 
 void Class_800C9990::fn_800C99CC()
 {
-    // NON-MATCHING: first draft
     lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
     g_font = fn_800625E8("font/quagmiremedium32", 0);
 #line 489
@@ -367,7 +384,8 @@ void Class_800C9990::fn_800C9A90()
 
 void Class_800C9990::fn_800C7334(int fromMenu)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 763 of 1638 instructions differ (ours has 6 fewer), starting before the call to
+    // fn_800625BC.
     unk172C = 0;
     unk1724 = fromMenu;
     if (fromMenu) {
@@ -567,7 +585,6 @@ void Class_800C9990::fn_800C7334(int fromMenu)
 
 void Class_800C9990::fn_800C8CCC()
 {
-    // NON-MATCHING: first draft
 #line 933
     ELEM_ASSERT(m_bAlreadyInitted);
     if (unk1728) {
@@ -600,7 +617,7 @@ static inline int fn_800C8E20_inline(Class_80199134* pad, int i)
 
 int Class_800C9990::fn_800C8E20()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 37 of 175 instructions differ, starting before the call to fn_801967A8.
     static int pushed[3];
     if (unk172C == 2) {
         return 1;
@@ -625,22 +642,21 @@ int Class_800C9990::fn_800C8E20()
         fn_800998D0(page);
     } else {
         for (int i = 0; i < 3; i++) {
-            Class_801991F8& s = pad->unk0[i];
             if (pushed[i]) {
-                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= -t && s.unk4 <= t) {
+                if (pad->unk0[i].unk0 >= -t && pad->unk0[i].unk0 <= t && pad->unk0[i].unk4 >= -t && pad->unk0[i].unk4 <= t) {
                 pushed[i] = 0;
             }
             } else {
-                if (s.unk0 < -t) {
+                if (pad->unk0[i].unk0 < -t) {
                     pushed[i] = 1;
                     fn_800998FC(page);
-                } else if (s.unk0 > t) {
+                } else if (pad->unk0[i].unk0 > t) {
                     pushed[i] = 1;
                     fn_80099940(page);
-                } else if (s.unk4 < -t) {
+                } else if (pad->unk0[i].unk4 < -t) {
                     pushed[i] = 1;
                     fn_800999E4(page);
-                } else if (s.unk4 > t) {
+                } else if (pad->unk0[i].unk4 > t) {
                     pushed[i] = 1;
                     fn_80099984(page);
                 }
@@ -669,3 +685,5 @@ int lbl_803BED54 = 0;
 int lbl_803BED58 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -8,6 +8,10 @@
 #include <string.h>
 #include <stdlib.h>
 #include "elem/mud/platform.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/bent/unk_8017CF2C.h"
@@ -193,14 +197,6 @@ static inline Vec fn_8014A37C_inline(const Mat& m)  // its position
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
     return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
-}
-
-static inline Vec& operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
-    return a;
 }
 
 static inline void fn_8014A8A4_inline(float m[4][4], float x, float y, float z)
@@ -555,3 +551,5 @@ void fn_80128B0C(Class_80194548* a, T* p, int n)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

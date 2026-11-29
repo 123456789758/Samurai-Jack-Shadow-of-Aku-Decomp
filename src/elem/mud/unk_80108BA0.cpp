@@ -111,3 +111,5 @@ static unsigned long* fn_80108F78(const char* name, Class_8013EA5C* a)
 {
     return (unsigned long*)fn_8013C9B0(name, 'lua!', a);
 }
+
+#include "elem/unk_static88.h"

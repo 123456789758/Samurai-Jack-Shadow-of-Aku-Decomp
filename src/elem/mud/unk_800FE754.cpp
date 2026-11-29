@@ -65,7 +65,7 @@ Class_800FE754::~Class_800FE754()
 
 void Class_800FE754::fn_800FE884(float seconds, const Class_80182A08_Color& c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 34 of 61 instructions differ.
     unk1C = 0.0f;
     unk24 = c;
     fn_800FE754_inline2(this);
@@ -80,7 +80,7 @@ void Class_800FE754::fn_800FE884(float seconds, const Class_80182A08_Color& c)
 
 void Class_800FE754::fn_800FE978(float seconds, const Class_80182A08_Color& c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 33 of 61 instructions differ.
     unk1C = 1.0f;
     unk24 = c;
     fn_800FE754_inline2(this);
@@ -103,15 +103,19 @@ const Class_80182A08_Color& Class_800FE754::fn_800FEA84()
     return unk24;
 }
 
+static inline float fn_800FE754_inline3(float a, float b, float t)  // a + t * b
+{
+    return a + t * b;
+}
+
 float Class_800FE754::fn_800FEA8C()
 {
-    // NON-MATCHING: first draft
-    return unk24.unkC * -100.0f + 0.0f;
+    return fn_800FE754_inline3(0.0f, -100.0f, unk24.unkC);
 }
 
 void Class_800FE754::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours turns a branch into fsel; 14 of 54 instructions differ (ours has 3 fewer).
     float a = unk24.unkC + unk20;
     if (a > 0.0f) {
         unk24.unkC = (a < 1.0f ? a : 1.0f);
@@ -124,3 +128,5 @@ void Class_800FE754::fn_801916B8()
         fn_80191558_inline7(this);
     }
 }
+
+#include "elem/unk_static88.h"

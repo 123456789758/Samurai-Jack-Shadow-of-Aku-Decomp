@@ -8,14 +8,23 @@
 #include <string.h>
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_800FCC7C.h"
 #include "elem/mud/unk_8009FC00.h"
 #include "elem/twig/restype.h"
+class Class_80183234;
+extern Class_80183234 lbl_803BFE14;  // declared before its class is complete: absolute addressing
 #include "elem/unk_80183234.h"
 #include "jackmain/vecops.h"
 #include "jackmain/game.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/pickup.h"
@@ -150,7 +159,6 @@ Class_8009FC28::Class_8009FC28() : unk64(1), unk68(0), unk48(0), unk4C(0), unk50
 
 Class_8009FC28::~Class_8009FC28()
 {
-    // NON-MATCHING: first draft
     if (unk54) {
         Set_800EC88C* paths = (Set_800EC88C*)lbl_803C020C->unk100;
         for (int i = 0; i < nPoints; i++) {
@@ -187,7 +195,8 @@ Class_80183234 lbl_803BFE14("no critters [on load]", 0, 0, 2, 0);
 
 int Class_8009FC28::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 20 of 160 instructions differ (ours has 4 fewer), starting before the call to
+    // Class_800FD498::fn_80110F74.
     if (!Class_800FD498::fn_80110F74(ctx)) {
         return 0;
     }
@@ -247,7 +256,9 @@ int Class_8009FC28::fn_80110F74(Struct_80110F74* ctx)
 
 void Class_8009FC28::fn_8009E330(int i, int* made)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
+    // other way round; 77 of 416 instructions differ (ours has 5 fewer), starting before the call
+    // to Class_80110DEC::fn_80111124.
     Class_80142760* sim = lbl_803C020C;
     const Struct_8009E0B0_Def* def = fn_8009FC28_inline(this);
     int effects = Class_80110DEC::unk8[4] != 0.0f;
@@ -357,7 +368,8 @@ void Class_8009FC28::fn_8009E330(int i, int* made)
 
 int Class_8009FC28::fn_8009E9B0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 96 of 161 instructions differ
+    // (ours has 9 more), starting before the call to Class_8009FC28::fn_8009E330.
     int made;
     fn_8009E330(unk60, &made);
     if (made) {
@@ -382,7 +394,6 @@ int Class_8009FC28::fn_8009E9B0()
 
 void Class_8009FC28::fn_800FCE6C(int index)
 {
-    // NON-MATCHING: first draft
     int alive = (int)Class_80110DEC::unk8[7];
     int total = (int)Class_80110DEC::unk8[6];
     if (alive > 0) {
@@ -397,7 +408,7 @@ void Class_8009FC28::fn_800FCE6C(int index)
     unk58[index]--;
     int n = unk58[index];
     int z = 0;
-    if (n > 0) {
+    if (z < n) {
         z = n;
     }
     unk58[index] = z;
@@ -405,7 +416,8 @@ void Class_8009FC28::fn_800FCE6C(int index)
 
 void Class_8009FC28::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 79 of 340 instructions differ (ours
+    // has 3 fewer), starting before the call to fn_80195C18.
     if (unk54) {
         if (!(flags & 0x40000000)) {
             return;
@@ -536,17 +548,19 @@ Struct_8009F438 Class_8009FC28::fn_8009F438(int i)
 
 void Class_8009FC28::fn_8010E930(std::vector<char>& out)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to Class_80110DEC::fn_80111008.
     int all = 0;
     for (int i = 0; i < nPoints; i++) {
         int n = unk58[i];
         unk58[i] = 0;
         all += n;
     }
+    int used = (int)Class_80110DEC::unk8[7] - all;
     int total = (int)Class_80110DEC::unk8[6] - all;
-    fn_80111008(7, (float)((int)Class_80110DEC::unk8[7] - all));
+    fn_80111008(7, (float)used);
     fn_80111008(6, (float)total);
-    out.insert(out.end(), (char*)&total, (char*)(&total + 1));
+    int v = total;
+    out.insert(out.end(), (char*)&v, (char*)(&v + 1));
 }
 
 void Class_8009FC28::fn_8009FF18(FILE* f)
@@ -558,7 +572,8 @@ void Class_8009FC28::fn_8009FF18(FILE* f)
 
 void Class_8009FC28::fn_v02(int i)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 45 of 63 instructions differ
+    // (ours has 8 fewer), starting before the call to Class_80110DEC::fn_80111008.
     float killed = Class_80110DEC::unk8[8];
     fn_80111008(7, (float)((int)Class_80110DEC::unk8[7] - 1));
     fn_80111008(8, (float)(killed + 1));
@@ -594,19 +609,24 @@ int Class_8009FC28::fn_800A0164()
     return nPoints;
 }
 
+// Reads up to size bytes (the node graph's copy, elem/mud/nodegraph.cpp)
+static inline void fn_8010EB24_read(Struct_8010EB24& in, void* dst, unsigned long size)
+{
+    unsigned long n = size;
+    if (n > (unsigned long)(in.unk4 - in.unk0)) {
+        n = in.unk4 - in.unk0;
+    }
+    char* d = (char*)dst;
+    const char* e = in.unk0 + n;
+    while (in.unk0 < e) {
+        *d++ = *in.unk0++;
+    }
+}
+
 int Class_8009FC28::fn_8010EB24(Struct_8010EB24& in)
 {
-    // NON-MATCHING: first draft
     int n = 0;
-    char* p = (char*)&n;
-    int k = 4;
-    if ((unsigned int)(in.unk4 - in.unk0) < 4) {
-        k = in.unk4 - in.unk0;
-    }
-    const char* e = in.unk0 + k;
-    while (in.unk0 < e) {
-        *p++ = *in.unk0++;
-    }
+    fn_8010EB24_read(in, &n, sizeof(n));
     fn_80111008(6, (float)n);
     return 1;
 }
@@ -628,3 +648,5 @@ int lbl_803BEA7C = 0;
 int lbl_803BEA80 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

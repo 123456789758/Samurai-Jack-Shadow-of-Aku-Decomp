@@ -1,15 +1,32 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FC630.cpp"
 // Rotations from angles and directions (the angles themselves are in elem/mud/unk_800FCC7C.cpp).
 // All names are placeholders (see CLAUDE.md).
+#include <new>
 #include "elem/mud/unk_800FCC7C.h"
 
 // Heading about Z, then pitch about X, then roll about Y
+// Rotations about one axis, returned by value (filled frame-relative; a `Quat` constructed in
+// place at the frame base goes through `this`)
+static inline Quat fn_800FC630_inline(float a)  // about Z
+{
+    return Quat(0.0f, 0.0f, sinf(a * 0.5f), cosf(a * 0.5f));
+}
+
+static inline Quat fn_800FC630_inline2(float a)  // about X
+{
+    return Quat(sinf(a * 0.5f), 0.0f, 0.0f, cosf(a * 0.5f));
+}
+
+static inline Quat fn_800FC630_inline3(float a)  // about Y
+{
+    return Quat(0.0f, sinf(a * 0.5f), 0.0f, cosf(a * 0.5f));
+}
+
 Quat fn_800FC630(float heading, float pitch, float roll)
 {
-    // NON-MATCHING: first draft
-    Quat qh(0.0f, 0.0f, sinf(heading * 0.5f), cosf(heading * 0.5f));
-    Quat qp(sinf(pitch * 0.5f), 0.0f, 0.0f, cosf(pitch * 0.5f));
-    Quat qr(0.0f, sinf(roll * 0.5f), 0.0f, cosf(roll * 0.5f));
+    Quat qh = fn_800FC630_inline(heading);
+    Quat qp = fn_800FC630_inline2(pitch);
+    Quat qr = fn_800FC630_inline3(roll);
     return qh * qp * qr;
 }
 
@@ -54,7 +71,8 @@ static inline Quat fn_800FC738_inline5(const Vec& dir, float roll)
 // Looks along dir with up as the Z axis
 Quat fn_800FC738(const Vec& dir, const Vec& up)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 7 of 163 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_800FCC50.
     float t = (up.unk0 * dir.unk0 + up.unk4 * dir.unk4 + up.unk8 * dir.unk8) / dir.fn_80194800_inline2();
     Vec u;
     u.unk0 = up.unk0 - dir.unk0 * t;
@@ -66,13 +84,11 @@ Quat fn_800FC738(const Vec& dir, const Vec& up)
 
 Quat fn_800FC9C4(const Quat& q, const Vec& up)
 {
-    // NON-MATCHING: first draft
     return fn_800FC738_inline4(q, up);
 }
 
 Quat fn_800FCBB8(const Vec& dir, float roll)
 {
-    // NON-MATCHING: first draft
     return fn_800FC738_inline5(dir, roll);
 }
 
@@ -85,3 +101,5 @@ float fn_800FCC50(const Vec& v)
 {
     return atan2f(-v.unk0, v.unk4);
 }
+
+#include "elem/unk_static88.h"

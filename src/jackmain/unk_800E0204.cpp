@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_800E0204.cpp"
 // A full-screen picture (jackmain/unk_800E0204.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING (unit): every function matches; the unit still needs a link check (trylink.py)
+// before it can be marked Matching.
 #include <new>
 #include <set>
 #include "elem/bent/unk_80194800.h"
@@ -40,7 +41,6 @@ struct Struct_800E0204_Tex {
 
 Class_800E0204::Class_800E0204(const char* name, int a)
 {
-    // NON-MATCHING: first draft
     Set_8035C6C0 files;
     files.insert(Class_8013E05C_Name("front/logos.res"));
     fn_8013CCDC(files, 0);
@@ -65,7 +65,6 @@ Class_800E0204::Class_800E0204(const char* name, int a)
 
 void Class_800E0204::fn_800E0410()
 {
-    // NON-MATCHING: first draft
     fn_80169414();
     fn_801691D8(lbl_80389164, 3);
     fn_8014B978();
@@ -102,3 +101,5 @@ inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
 int lbl_803BEE60 = 0;
 int lbl_803BEE64 = 0;
 int lbl_803BEE68 = 0;
+
+#include "elem/unk_static88.h"

@@ -6,10 +6,17 @@
 #include <string>
 #include <vector>
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_80149624.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 
 extern "C" void PSMTX44Concat(const Mat* a, const Mat* b, Mat* ab);
@@ -19,7 +26,6 @@ extern const Vec4 lbl_80389174;  // red (elem/bent/unk_8018246C.cpp)
 Class_80086B44::Class_80086B44(Class_800683D4* c, void (*hit)(Class_800683D4* c, int i, Struct_80149624_Hit* h))
     : unk2A0(c)
 {
-    // NON-MATCHING: first draft
     unk3F8 = hit;
     unk2A0->unk288 = this;
     fn_800871B4(-1);
@@ -32,7 +38,8 @@ Class_80086B44::~Class_80086B44()
 
 int Class_80086B44::fn_80086D70(int i, int again)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 29 of 275 instructions differ (ours has 2 more), starting before the call to
+    // fn_80149624.
     if (i == -1) {
         int r = 0;
         for (int j = 0; j < 21; j++) {
@@ -60,8 +67,7 @@ int Class_80086B44::fn_80086D70(int i, int again)
         Struct_80149624_Hit hit;
         Vec a = last;
         Vec b = cur;
-        if (fn_80149624(0.0f, p.unkC, p.unkC, (Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), a,
-                        b, 0x10, &hit)
+        if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), a, b, 0.0f, p.unkC, p.unkC, 0x10, &hit)
             && (again || !fn_80087A4C(i, hit.unk3C))) {
             if (unk3F8) {
                 unk3F8(unk2A0.operator->(), i, &hit);
@@ -88,7 +94,8 @@ void Class_80086B44::fn_800871B4(int i)
 
 Struct_80086B44_Res Class_80086B44::fn_80087250(int i) return r
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger and it copies the position
+    // field by field where ours copies words (ours has 8 fewer instructions).
     if (unk2A8[i].empty()) {
         r.unk0.unk8 = 0.0f;
         r.unkC = 0.0f;
@@ -147,22 +154,22 @@ int Class_80086B44::fn_800879DC(int i)
 
 int Class_80086B44::fn_800879EC(float r, const Vec& from, const Vec& to, Struct_80149624_Hit* hit, unsigned long mask)
 {
-    // NON-MATCHING: first draft
-    return fn_80149624(0.0f, r, r, (Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), from, to, mask, hit);
+    // NON-MATCHING: register allocation differs near the call to fn_80149624.
+    return fn_80149624((Class_8017D3F8*)lbl_803C020C->things, unk2A0.operator->(), from, to, 0.0f, r, r, mask, hit);
 }
 
 int Class_80086B44::fn_80087A4C(int i, Class_80149CAC* target)
 {
-    // NON-MATCHING: first draft
+    int j;
     if (i == -1) {
-        for (int j = 0; j < 21; j++) {
+        for (j = 0; j < 21; j++) {
             if (fn_80087A4C(j, target)) {
                 return 1;
             }
         }
     } else {
-        for (unsigned int k = 0; k < unk0[i].size(); k++) {
-            if (unk0[i][k].unk0 == target) {
+        for (j = 0; j < unk0[i].size(); j++) {
+            if (unk0[i][j].unk0 == target) {
                 return 1;
             }
         }
@@ -190,3 +197,5 @@ int lbl_803BE7F0 = 0;
 int lbl_803BE7F4 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

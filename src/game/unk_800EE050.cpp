@@ -4,7 +4,7 @@
 // animations, the models shown and the animations playing (numbered in their labels), and the
 // "Super-Deluxe Character Preview Tool" (elem/unk_80147104.cpp). All names are placeholders (see
 // CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 4 of 36 functions still differ (each has a note).
 #include <new>
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_80149624.h"
@@ -114,13 +114,13 @@ public:
 
 Class_800EFCE4::Class_800EFCE4(const char* name) : unk98(name)
 {
-    *(Class_8008D2AC<100>*)unk20 = unk98;
+    unk20 = unk98;
 }
 
 void Class_800EFCE4::fn_800EFE54()
 {
     unkFC.unk0[0] = 0;
-    *(Class_8008D2AC<100>*)unk20 = unk98;
+    unk20 = unk98;
 }
 
 // A model: a submenu of its animations
@@ -172,22 +172,26 @@ static inline int* fn_800EE1A0_inline(int* p)
 
 void Class_800EFCE4::fn_800EE050(int n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls this out of line (its RTL is over the inlining limit) and
+    // shares one copy of the last call between the arms (cross-jumped); writing that call in each
+    // arm keeps it out of line here too, but our two copies differ in how they set r3
     Class_8008D2AC<100> s;
     Class_8008D2AC<100>& f = unkFC;
     if (!f.unk0[0]) {
         f.fn_8008D2AC("%d", n);
+        s.fn_8008D2AC("%s [%s]", unk98.unk0, f.unk0);
     } else {
         s.fn_8008D2AC("%s, %d", f.unk0, n);
         f = s;
+        s.fn_8008D2AC("%s [%s]", unk98.unk0, f.unk0);
     }
-    s.fn_8008D2AC("%s [%s]", unk98.unk0, f.unk0);
-    *(Class_8008D2AC<100>*)unk20 = s;
+    unk20 = s;
 }
 
 void Class_800EFF2C::fn_800EE1A0()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 52 of 133 instructions differ (ours has 3 fewer), starting before the call to
+    // fn_8013D1DC.
     fn_8013D1DC("animlist.res");
     char* list = (char*)fn_800F01D8("animlist", 0);
     if (list) {
@@ -218,7 +222,8 @@ void Class_800EFF2C::fn_800EE1A0()
 
 void Class_800EE768::fn_800EE3B4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: only offsets or constants differ near the call to fn_800FCBB8; the original has
+    // `stfs f0, 0x4(r31)` where ours has `stfs f0, 0xc(r1)` near the call to fn_800FCBB8.
     if (!unk98) {
         return;
     }
@@ -244,7 +249,7 @@ void Class_800EE768::fn_800EE3B4()
     Vec from = pos + Vec(0.0f, 0.0f, 2.0f);
     Vec to = from - Vec(0.0f, 0.0f, 10.0f);
     Struct_80149624_Hit hit;
-    if (fn_80149624(0.0f, 0.0f, 0.0f, (Class_8017D3F8*)lbl_803C020C->things, unk98, from, to, 0x2010, &hit)) {
+    if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, unk98, from, to, 0.0f, 0.0f, 0.0f, 0x2010, &hit)) {
         pos = from + (to - from) * hit.unk18;
     }
     unk98->fn_8012FDFC(pos, q, cell);
@@ -252,7 +257,6 @@ void Class_800EE768::fn_800EE3B4()
 
 Class_800EE768::Class_800EE768() : unk98(0), unk9C(0), unkA0(0)
 {
-    // NON-MATCHING: first draft
     fn_8010AA38("Character preview...");
     unk90 = 0;
     unk8C = fn_8010E3FC;
@@ -260,13 +264,16 @@ Class_800EE768::Class_800EE768() : unk98(0), unk9C(0), unkA0(0)
 
 Class_800EE768::~Class_800EE768()
 {
-    // NON-MATCHING: first draft
-    unk94 = fn_v07(0);
+    // the call goes through the vtable: called on `this` it would be resolved statically (the
+    // dynamic type is fixed in a destructor), so the original reached it through a pointer
+    Class_800EE768* self = this;
+    unk94 = self->fn_v07(0);
 }
 
 int Class_800EE768::fn_v07(int open)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 31 of 193 instructions differ, starting before the call to
+    // Class_8010DED8::fn_8010A660.
     if (open) {
         unk98 = new Class_8012FCD0;
         fn_800EE3B4();
@@ -311,7 +318,6 @@ int Class_800EE768::fn_v07(int open)
 
 void Class_800EE768::fn_800EED84(Class_800EFCE4* anim)
 {
-    // NON-MATCHING: first draft
     if (unk98 && unk98->fn_8012FEBC(anim->unk98.unk0, -1, unkC4)) {
         unkA4.push_back(Class_80107B24_Ref<Class_800EFCE4>(anim));
         anim->fn_800EE050(unkA4.size());
@@ -320,7 +326,6 @@ void Class_800EE768::fn_800EED84(Class_800EFCE4* anim)
 
 void Class_800EE768::fn_800EF070()
 {
-    // NON-MATCHING: first draft
     for (Class_80107B24_Ref<Class_800EFCE4>* it = unkA4.begin(); it != unkA4.end(); it++) {
         (*it)->fn_800EFE54();
     }
@@ -332,7 +337,6 @@ void Class_800EE768::fn_800EF070()
 
 void Class_800EE768::fn_800EF1A4(Class_800EFF2C* body)
 {
-    // NON-MATCHING: first draft
     if (unk98) {
         fn_800EF498();
         if (unk98->fn_8012EB44(body->unk98.unk0, (void*)-1, 0) != -1) {
@@ -344,7 +348,6 @@ void Class_800EE768::fn_800EF1A4(Class_800EFF2C* body)
 
 void Class_800EE768::fn_800EF498()
 {
-    // NON-MATCHING: first draft
     fn_800EF070();
     for (Class_80107B24_Ref<Class_800EFF2C>* it = unkB4.begin(); it != unkB4.end(); it++) {
         (*it)->fn_800EFE54();
@@ -357,13 +360,13 @@ void Class_800EE768::fn_800EF498()
 
 void Class_800EE768::fn_800EF5D0()
 {
-    // NON-MATCHING: first draft
     if (unk98) {
-        if (!unk9C.unk0) {
+        Class_80107B24_Ref<Class_801484B8>& p = unk9C;
+        if (!p.unk0) {
             if (!unkA0) {
                 unkA0 = new Struct_80147104(unk98);
             }
-            unk9C = new Class_801484B8(unkA0);
+            p = new Class_801484B8(unkA0);
         }
         fn_8010E4E0()->unk170->fn_8010BFCC(Class_80107B24_Ref<Class_8010AC9C>(unk9C.unk0));
     }
@@ -393,7 +396,7 @@ static void fn_800F0090(Class_8010DED8* item, int* blend)
     *blend ^= 1;
     Class_8008D2AC<100> s;
     s.fn_8008D2AC("Blend animation transitions: %s", *blend ? "true" : "false");
-    *(Class_8008D2AC<100>*)item->unk20 = s;
+    item->unk20 = s;
 }
 
 void Class_800EE768::fn_800F0150()
@@ -411,3 +414,5 @@ inline void* fn_800F01D8(const char* name, Class_8013EA5C* a)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

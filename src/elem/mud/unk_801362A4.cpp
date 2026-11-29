@@ -30,6 +30,8 @@ class Class_801049C8 {  // a shader
 public:
     Class_801049C8();
     ~Class_801049C8() {}
+    void fn_80103ECC(const Struct_80137210* p, int a);  // draws p
+    void fn_8010406C(const Struct_80137210* p, int a);
 
     char unk0[0x100];
     int* unk100;
@@ -45,8 +47,6 @@ void fn_80104A64(Class_801049C8* s, float a);
 void fn_80104A80(Class_801049C8* s, float a);
 int fn_80104F20(Class_801049C8* s);
 void fn_80103608(Class_801049C8* s, const Vec4& c);
-void fn_80103ECC(Class_801049C8* s, const Struct_80137210* p, int a);
-void fn_8010406C(Class_801049C8* s, const Struct_80137210* p, int a);
 
 extern unsigned long lbl_803C0038;  // the frame
 extern int lbl_803C0190;  // the item has the previous one's material
@@ -68,18 +68,22 @@ inline Struct_801362A4::Struct_801362A4(const Struct_801362A4& o)
 }
 
 // A relative pointer (1 is none)
+static inline const void* fn_801362A4_rel(const int* p)
+{
+    return (const char*)p + *p;
+}
+
 static inline const void* fn_801362A4_inline(const int* p)
 {
-    if (*p != 1) {
-        return (const char*)p + *p;
-    }
-    return 0;
+    return *p == 1 ? 0 : fn_801362A4_rel(p);
 }
 
 bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
 {
-    // NON-MATCHING: first draft
-    if (unk54 != o.unk54 || unk30 != o.unk30) {
+    if (unk54 != o.unk54) {
+        return false;
+    }
+    if (unk30 != o.unk30) {
         return false;
     }
     for (int i = 0; i < unk30; i++) {
@@ -93,18 +97,20 @@ bool Struct_801362A4::fn_801362A4(const Struct_801362A4& o) const
     } else {
         same = std::equal((Class_80139D7C* const*)unk0.unk0, (Class_80139D7C* const*)unk0.unk8, (Class_80139D7C* const*)o.unk0.unk0);
     }
-    if (same && unk4C == o.unk4C) {
-        if (unk48 != o.unk48) {
-            return false;
-        }
-        return unk50 == o.unk50;
+    if (!same) {
+        return false;
     }
-    return false;
+    if (unk4C != o.unk4C) {
+        return false;
+    }
+    if (unk48 != o.unk48) {
+        return false;
+    }
+    return unk50 == o.unk50;
 }
 
 Struct_801362A4* Class_801362A4::fn_801363AC(const Struct_801362A4& k)
 {
-    // NON-MATCHING: first draft
     unk10 = unk0.find(k.unk54);
     if (unk10 != unk0.end()) {
         while (unk10 != unk0.end() && (*unk10).first == k.unk54) {
@@ -119,12 +125,11 @@ Struct_801362A4* Class_801362A4::fn_801363AC(const Struct_801362A4& k)
 
 Struct_801362A4* Class_801362A4::fn_801364D4(const Struct_801362A4& k)
 {
-    // NON-MATCHING: first draft
     Struct_801362A4* n = new Struct_801362A4(k);
     n->unk64 = new Class_801049C8;
+    n->unk5C = 0;
     n->unk58 = 0;
     n->unk60 = 1;
-    n->unk5C = 0;
     unk0.insert(Map_801362A4::value_type(k.unk54, n));
     return n;
 }
@@ -180,7 +185,8 @@ struct Struct_801366E4 {
 
 void Class_8013830C::fn_801366E4(const void* data, Class_80133C4C* r, int zones)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 132 instructions differ, starting before the call to
+    // Class_800FB764::fn_800FB8C4.
     const Struct_801366E4* d = (const Struct_801366E4*)data;
     unk104 = 0;
     unk74_r = 1.0f;
@@ -218,14 +224,16 @@ void Class_8013830C::fn_801366E4(const void* data, Class_80133C4C* r, int zones)
 
 Class_8013830C::~Class_8013830C()
 {
-    // NON-MATCHING: first draft
     fn_80136B88(0, 0);
     fn_801368F4_inline(unk108);
 }
 
 void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Struct_80132914_Zone::fn_800F945C where ours inlines it;
+    // ours calls fn_800F945C where the original inlines it; the original's stack frame is 0x8 bytes
+    // larger; 47 of 94 instructions differ (ours has 5 fewer), starting before the call to
+    // Struct_80132914_Zone::fn_800F945C.
     if (n > 7) {
         n = 7;
     }
@@ -250,7 +258,7 @@ void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
             unk110.fn_80107BB0_inline3(unk110.unk8 - 1, unk110.unk8);
         }
     }
-    for (; n > 0; n--) {
+    for (int i = 0; i < n; i++) {
         Struct_80132914_Zone* z = *zones++;
         if (z) {
             z->fn_800F9224(this);
@@ -261,7 +269,10 @@ void Class_8013830C::fn_80136B88(Struct_80132914_Zone** zones, int n)
 
 void Class_8013830C::fn_801338E8(const float* view)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_801049C8::fn_801041B8, Class_801049C8::fn_80104A64,
+    // Class_801049C8::fn_80104A80 where ours inlines it; ours calls fn_801041B8, fn_80104A64,
+    // fn_80104A80 where the original inlines it; the original's stack frame is 0x8 bytes smaller;
+    // 88 of 324 instructions differ, starting before the call to memset.
     unk78_r &= ~0x200D;
     if (unkF0 * unkF4 <= 0.0f) {
         unk174 = 0;
@@ -342,9 +353,16 @@ test:
     }
 }
 
+// A self-relative array: its number, then where it is
+struct Struct_801338EC_Arr {
+    const char* fn_801338EC_inline() const { return (const char*)&unk4 + unk4; }
+
+    int unk0;
+    int unk4;
+};
+
 void Class_8013830C::fn_801338EC(int what, const void* arg)
 {
-    // NON-MATCHING: first draft
     if (unk174) {
         fn_8016A9DC(unk98, 0);
         unk178.unk18 = &unk98;
@@ -354,22 +372,22 @@ void Class_8013830C::fn_801338EC(int what, const void* arg)
             const int* r = (const int*)unk174;
             Struct_80137210 p;
             p.unk0 = 2;
-            p.unk4 = r[2];
+            const Struct_801338EC_Arr& a = *(const Struct_801338EC_Arr*)(r + 2);
+            p.unk4 = a.unk0;
             p.unk8 = r[4];
             p.unkC = r[5];
             p.unk2 = 5;
-            p.unk10 = (const char*)&r[3] + r[3];
+            p.unk10 = a.fn_801338EC_inline();
             p.unk14 = fn_801362A4_inline(r + 6);
             p.unk1C = unk174 + 0x24;
-            fn_80103ECC(unk108->unk64, &p, 0);
+            unk108->unk64->fn_80103ECC(&p, 0);
             unk108->unk64->unk10C = 0;
         } else {
-            Struct_801362A4* k = unk108;
-            if (!lbl_803C01A0.fn_80183234_inline() || lbl_803C0038 != k->unk5C || !lbl_803C0190) {
-                fn_80103ECC(k->unk64, &unk178, 1);
+            if (!lbl_803C01A0.fn_80183234_inline() || unk108->unk5C != lbl_803C0038 || !lbl_803C0190) {
+                unk108->unk64->fn_80103ECC(&unk178, 1);
                 unk108->unk5C = lbl_803C0038;
             } else {
-                fn_8010406C(k->unk64, &unk178, 1);
+                unk108->unk64->fn_8010406C(&unk178, 1);
             }
         }
     }
@@ -377,23 +395,21 @@ void Class_8013830C::fn_801338EC(int what, const void* arg)
 
 void Class_8013830C::fn_80138284(const std::map<const void*, void*>& remap)
 {
-    // NON-MATCHING: first draft
     int n = unk138.fn_80107BB0_inline4();
-    for (Struct_80136D00_Level* l = unk138.unk0; n > 0; n--, l++) {
-        l->unk4 = fn_80140264(remap, fn_801362A4_inline((const int*)l->unk0 + 1));
+    for (int i = 0; i < n; i++) {
+        unk138[i].unk4 = fn_80140264(remap, fn_801362A4_inline((const int*)unk138[i].unk0 + 1));
     }
 }
 
 Class_8013830C::Class_8013830C()
 {
-    // NON-MATCHING: first draft
-    unk170 = 0.0f;
-    unk174 = 0;
-    unkF8 = unkF4 = unkF0 = 0.0f;
+    unkF0 = unkF4 = unkF8 = 0.0f;
+    unkFC = 0;
     unk100 = 0;
     unk104 = 0;
+    unk170 = 0.0f;
     unk108 = 0;
-    unkFC = 0;
+    unk174 = 0;
     memset(&unk178, 0, sizeof(unk178));
 }
 
@@ -401,7 +417,11 @@ void Class_8013830C::fn_80133924(int what, void* arg)
 {
     if (what != 0x800) {
         fn_8016A9DC(unk98, 0);
-        fn_80103ECC((Class_801049C8*)arg, &unk178, (unk78_r & 0x1000000) != 0);
+        int s = 0;
+        if (unk78_r & 0x1000000) {
+            s = 1;
+        }
+        ((Class_801049C8*)arg)->fn_80103ECC(&unk178, s);
     }
 }
 

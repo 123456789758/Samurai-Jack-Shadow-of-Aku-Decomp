@@ -240,21 +240,25 @@ static inline int fn_80145348_inline3(int x, unsigned long n)
 }
 
 // x clamped to [lo, hi]
+// The smaller of two counts (an inline: the original keeps a second, redundant branch on the
+// same compare in fn_80145CE0)
+static inline int fn_80145CE0_inline(int a, int b)
+{
+    if (a > b) {
+        a = b;
+    }
+    return a;
+}
+
 static inline float fn_80145FDC_inline(float x, float lo, float hi)
 {
-    float v = lo;
-    if (x > lo) {
-        v = hi;
-        if (x < hi) {
-            v = x;
-        }
-    }
-    return v;
+    return x > lo ? (x < hi ? x : hi) : lo;
 }
 
 void fn_80145348()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 109 instructions differ (ours has 1 more), starting before the call to
+    // fn_80182258.
     if (lbl_8035C7E0.unk28) {
         return;
     }
@@ -307,7 +311,6 @@ void fn_801454F8()
 
 void fn_801455AC()
 {
-    // NON-MATCHING: first draft
     float base = lbl_8035C7E0.unk0->fn_800F0518();
     float db;
     if (lbl_8035C7E0.unkDC != 0.0f) {
@@ -319,30 +322,29 @@ void fn_801455AC()
     float r = fn_80145FDC_inline(lbl_8035C7E0.unkF8 + db, -100.0f, 0.0f);
     if (l != lbl_8035C7E0.unkFC || r != lbl_8035C7E0.unk100) {
         fn_80152884(l, r);
-        lbl_8035C7E0.unk100 = r;
         lbl_8035C7E0.unkFC = l;
+        lbl_8035C7E0.unk100 = r;
     }
 }
 
 void fn_801456D8()
 {
-    // NON-MATCHING: first draft
     if (!lbl_8035C7E0.unkC4 && lbl_8035C7E0.unk28) {
         Struct_80145348_Hdr* h = lbl_8035C7E0.unk28->unk10C;
         if (!fn_80152644(h->unk0, h->unk2, h->unk4, (const AXPBADPCM*)&h->unk10)) {
             Struct_80145348* t = lbl_8035C7E0.unk28;
-            lbl_8035C7E0.unk30 = 0;
             lbl_8035C7E0.unk28 = 0;
             lbl_8035C7E0.unk38 = 0;
             lbl_8035C7E0.unk3C = 0;
+            lbl_8035C7E0.unk30 = 0;
             lbl_8035C7E0.unk8.fn_80182020_inline3(t);
             lbl_8035C7E0.unk1C--;
         } else {
             lbl_8035C7E0.unkC4 = fn_801532DC();
-            lbl_8035C7E0.unkD4 = 0;
             lbl_8035C7E0.unkC8 = 0;
             lbl_8035C7E0.unkCC = 0;
             lbl_8035C7E0.unkD0 = 0;
+            lbl_8035C7E0.unkD4 = 0;
             lbl_8035C7E0.unk4C = lbl_8035C7E0.unk28->unk10C->unk0;
             lbl_8035C7E0.unk50 = lbl_8035C7E0.unk28->unk10C->unk2;
             lbl_8035C7E0.unk54 = lbl_8035C7E0.unk28->unk10C->unk4;
@@ -356,12 +358,14 @@ void fn_801456D8()
 
 void fn_80145848(int* a, int* b)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original reads the list head's next through the symbol in the loop
+    // (`lwz r4, lbl_8035C7E0+0x44@l(r27)`, the high parts hoisted); ours through the base register
+    // (as in elem/unk_801605F4.cpp's fn_801645E8)
     switch (fn_80152BAC()) {
     case 0:
     case 1:
-        *b = 0;
         *a = 0;
+        *b = 0;
         break;
     case 3:
         if (!lbl_8035C7E0.unk44.empty()) {
@@ -394,7 +398,7 @@ void fn_80145848(int* a, int* b)
 
 void fn_8014594C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 19 of 67 instructions differ (ours has 4 fewer).
     unsigned long play;
     unsigned long end;
     if (fn_80152C58(&play, &end)) {
@@ -412,7 +416,8 @@ void fn_8014594C()
 
 void fn_80145A58()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 15 of 95 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_801821CC.
     if (!lbl_8035C7E0.unk40 && lbl_8035C7E0.unk28 && lbl_8035C7E0.unk28->unk114) {
         if (lbl_8035C7E0.unk34) {
             return;
@@ -452,7 +457,8 @@ void fn_80145A58()
 
 void fn_80145BD4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `cmpwi r0, 0x0` where ours has `xori r0, r0, 0x1`; the
+    // original has an extra `li r0, 0x1`.
     if (!lbl_8035C7E0.unkB8) {
         return;
     }
@@ -473,7 +479,6 @@ void fn_80145BD4()
 
 void fn_80145CE0()
 {
-    // NON-MATCHING: first draft
     if (lbl_8035C7E0.unk34 || lbl_8035C7E0.unkB8 || lbl_8035C7E0.unkBC) {
         return;
     }
@@ -481,20 +486,17 @@ void fn_80145CE0()
     if (n == 0) {
         if (lbl_8035C7E0.unk28 && !lbl_8035C7E0.unk30) {
             lbl_8035C7E0.unk28->unk11C = lbl_8035C7E0.unkD0;
-            lbl_8035C7E0.unk30 = 0;
+            lbl_8035C7E0.unk28 = 0;
             lbl_8035C7E0.unk38 = 0;
             lbl_8035C7E0.unk3C = 0;
-            lbl_8035C7E0.unk28 = 0;
+            lbl_8035C7E0.unk30 = 0;
         }
     } else if (lbl_8035C7E0.unkB4) {
         int free = fn_80145348_inline3(lbl_8035C7E0.unkCC - lbl_8035C7E0.unkD0 - 1, lbl_8035C7E0.unkC4) - 0xFFF;
         if (free > 0) {
             int used = fn_80145348_inline3(lbl_8035C7E0.unkD0 - lbl_8035C7E0.unkCC, lbl_8035C7E0.unkC4);
-            int m = n;
-            if (n > free) {
-                m = free;
-            }
-            if (n <= free || used < 0x2000 || free > 0x1FFF) {
+            int m = fn_80145CE0_inline(n, free);
+            if (n <= free || used < 0x2000 || m > 0x1FFF) {
                 if (lbl_8035C7E0.unk28->empty()) {
                     lbl_8035C7E0.unk28->unk11C = -1;
                     fn_801821CC(&lbl_8035C7E0.unk44, lbl_8035C7E0.unk28);
@@ -515,7 +517,6 @@ void fn_80145CE0()
 
 void fn_80145EA4()
 {
-    // NON-MATCHING: first draft
     if (lbl_8035C7E0.unkB8) {
         return;
     }
@@ -532,15 +533,8 @@ void fn_80145EA4()
 
 void fn_80145FDC()
 {
-    // NON-MATCHING: first draft
     if (lbl_8035C7E0.unkDC != lbl_8035C7E0.unkE0) {
-        float step;
-        if (lbl_8035C7E0.unkE4 != 0.0f) {
-            step = lbl_8035C7E0.unkE8.fn_80193504() / lbl_8035C7E0.unkE4;
-        } else {
-            step = 1.0f;
-        }
-        step = copysignf(step, lbl_8035C7E0.unkE0 - lbl_8035C7E0.unkDC);
+        float step = copysignf(lbl_8035C7E0.unkE4 != 0.0f ? lbl_8035C7E0.unkE8.fn_80193504() / lbl_8035C7E0.unkE4 : 1.0f, lbl_8035C7E0.unkE0 - lbl_8035C7E0.unkDC);
         lbl_8035C7E0.unkE8.unk0 = OSGetTime();
         lbl_8035C7E0.unkDC = fn_80145FDC_inline(lbl_8035C7E0.unkDC + step, 0.0f, 1.0f);
     }
@@ -548,7 +542,6 @@ void fn_80145FDC()
 
 void fn_801460B0()
 {
-    // NON-MATCHING: first draft
     if (lbl_8035C7E0.unkE0 != 0.0f) {
         return;
     }
@@ -575,7 +568,6 @@ void fn_801460B0()
 
 void fn_80146154()
 {
-    // NON-MATCHING: first draft
     fn_80145348();
     fn_801454F8();
     fn_801456D8();
@@ -626,7 +618,6 @@ end:
 
 void fn_801462F4()
 {
-    // NON-MATCHING: first draft
     lbl_8035C7E0.unk4 = fn_8013A698("streams.res", 2, 1, 0);
     if (lbl_8035C7E0.unk4->fn_8013B720() != 2) {
         lbl_8035C7E0.unk4->fn_8013A50C();
@@ -639,7 +630,7 @@ void fn_801462F4()
 
 int fn_801463C0(const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 21 of 74 instructions differ, starting before the call to fn_8016F43C.
     if (!lbl_8035C7E0.unk4) {
         return 0;
     }
@@ -665,7 +656,6 @@ int fn_801463C0(const char* name)
 
 void fn_801464E8(float t)
 {
-    // NON-MATCHING: first draft
     lbl_8035C7E0.unkD8 = t;
     lbl_8035C7E0.unk18 = 1;
     Class_8018BE6C_It it;
@@ -682,7 +672,6 @@ void fn_801464E8(float t)
 
 void fn_801465C0(float t)
 {
-    // NON-MATCHING: first draft
     lbl_8035C7E0.unk18 = 0;
     lbl_8035C7E0.unkE4 = t;
     if (lbl_8035C7E0.unkE0 != 0.0f) {
@@ -703,7 +692,6 @@ void fn_801465C0(float t)
 
 std::string fn_801466D0()
 {
-    // NON-MATCHING: first draft
     int pending = 0;
     Class_8018BE6C_It it;
     for (it = lbl_8035C7E0.unk20.begin(); it != lbl_8035C7E0.unk20.end(); ++it) {
@@ -714,9 +702,9 @@ std::string fn_801466D0()
         buffered++;
     }
     std::string str;
-    fn_80192208(str, "pending=%d, lbl_8035C7E0.openFile%s0, fmtCompat=%s, buffered=%d\n", pending, lbl_8035C7E0.unk28 ? "!=" : "==",
+    fn_80192208(str, "pending=%d, s.openFile%s0, fmtCompat=%s, buffered=%d\n", pending, lbl_8035C7E0.unk28 ? "!=" : "==",
                 lbl_8035C7E0.unkB4 ? "true" : "false", buffered);
-    fn_80192208(str, "lbl_8035C7E0.fade=%.2f, lbl_8035C7E0.readyToPlay=%s\n", lbl_8035C7E0.unkDC, lbl_8035C7E0.unk40 ? "true" : "false");
+    fn_80192208(str, "s.fade=%.2f, s.readyToPlay=%s\n", lbl_8035C7E0.unkDC, lbl_8035C7E0.unk40 ? "true" : "false");
     fn_80192208(str, "bufsize=0x%08x, play=0x%08x, end=0x%08x, cleared=0x%08x", lbl_8035C7E0.unkC4, lbl_8035C7E0.unkCC, lbl_8035C7E0.unkD0,
                 lbl_8035C7E0.unkD4);
     return str;
@@ -787,4 +775,12 @@ void Class_80146E8C::fn_801916B8()
     fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
 }
 
+// This file's copy of the round-up (calls go to elem/mud/ResourceFile.cpp's fn_8013C274)
+extern "C" int fn_80147010(int x, int align)
+{
+    return (x + align - 1) & -align;
+}
+
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

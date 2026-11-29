@@ -99,14 +99,16 @@ public:
     char unk94[0x4];
 };
 
+static inline Vec fn_8014A8A4_inline2() { return Vec(0.0f, 0.0f, 1.0f); }  // up
+
 int Class_8010A38C::fn_8014A8A4(const void* p, void* q)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the axis scaling loads in another register order
     const Struct_80109E6C* seg = (const Struct_80109E6C*)p;
     Struct_80109E6C_Hit* hit = (Struct_80109E6C_Hit*)q;
     if (!lbl_8035AA44.fn_8017E7B0(seg->unk1C) || !lbl_8035AA44.fn_8017E7B0(seg->unk28)) {
         hit->unk0 = seg->unk1C;
-        hit->unkC = Vec(0.0f, 0.0f, 1.0f);
+        hit->unkC = fn_8014A8A4_inline2();
         hit->unk18 = 0.0f;
         hit->unk1C = 0.0f;
         hit->unk20 = Struct_80109E6C_Surface(seg->unk18 | 0x8000);
@@ -182,3 +184,5 @@ Class_80149CAC* fn_8010A528(void* terrain)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

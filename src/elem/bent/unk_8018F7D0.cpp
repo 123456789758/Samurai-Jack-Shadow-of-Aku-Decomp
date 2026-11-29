@@ -11,10 +11,12 @@ static inline float fn_8018FD38_inline(float x)  // square root
 {
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float r = ((e * lbl_803BF2F4) * (-(x * (e * e) - lbl_803BF300))) * x;
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
+    float t = e * e;
+    float h = e * lbl_803BF2F4;
+    e = -(t * x - lbl_803BF300) * h;
+    float r = x * e;
+    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
+    return r;
 }
 
 static inline float fn_80190CE0_inline(float a, float b)  // max
@@ -184,3 +186,5 @@ void fn_80190DFC(float* c, float* d)
         *d = m->unk24 ? m->unk1C : 0.0f;
     }
 }
+
+#include "elem/unk_static88.h"

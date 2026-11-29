@@ -21,7 +21,7 @@ class Class_80170984 {
 public:
     int* fn_80171D68(const char* name) const;  // an attribute by name
 };
-void fn_80109AF4(Class_80192DE8* mgr, unsigned char priority, int ref);
+int fn_80109AF4(Class_80192DE8* mgr, int priority, int ref);
 
 // A node's Lua handle: it is in the graph's list until the graph goes away
 class Class_80108FD0 : public Class_801960B8_Child {
@@ -106,7 +106,6 @@ static inline int fn_8010918C_inline(Class_80110DEC* n, const char* key)
 
 static int fn_8010918C(lua_State* L)
 {
-    // NON-MATCHING: first draft
     const char* key = lua_tostring(L, 2);
     Class_80108FD0* h = (Class_80108FD0*)lua_touserdata(L, 1);
     if (!key || !h) {
@@ -131,18 +130,21 @@ static int fn_8010918C(lua_State* L)
 
 static int fn_80109288(lua_State* L)
 {
-    // NON-MATCHING: file order: the code matches, but it is deferred here, not in the original
     Class_80108FD0* h = (Class_80108FD0*)lua_touserdata(L, 1);
     const char* key = lua_tostring(L, 2);
     float v = lua_tonumber(L, 3);
-    if (key && h && h->fn_80108FD0_inline2()) {
-        Class_80110DEC* n = h->fn_80108FD0_inline2()->fn_80111374(h->unk8);
-        int i = fn_8010918C_inline(n, key);
-        if (i < 0) {
-            return 0;
-        }
-        n->fn_80111008(i, v);
+    if (!key) {
+        return 0;
     }
+    if (!h || !h->fn_80108FD0_inline2()) {
+        return 0;
+    }
+    Class_80110DEC* n = h->fn_80108FD0_inline2()->fn_80111374(h->unk8);
+    int i = fn_8010918C_inline(n, key);
+    if (i < 0) {
+        return 0;
+    }
+    n->fn_80111008(i, v);
     return 0;
 }
 
@@ -156,41 +158,6 @@ public:
     int unk1C;  // the script's registry reference
     int unk20;  // started
 };
-
-// A self-relative offset (1 means none)
-static inline void* fn_80109370_inline(int* p)
-{
-    if (1 == (*p)) {
-        return 0;
-    }
-    return (char*)p + *p;
-}
-
-// Loads the script
-int Class_801096B4::fn_80110F74(Struct_80110F74* ctx)
-{
-    // NON-MATCHING: first draft
-    lua_State* L = lbl_803C00A4;
-    unsigned long* b = (unsigned long*)fn_80109370_inline((int*)((char*)unk14 + 0x1C));
-    unsigned long size = b[0];
-    if (luaL_loadbuffer(L, b[1] + 4 + (const char*)b, size, (const char*)(fn_80110E50())) == 0) {
-        int base = lua_gettop(L);
-        lua_pushliteral(L, "_TRACEBACK");
-        lua_rawget(L, LUA_GLOBALSINDEX);
-        lua_insert(L, base);
-        int status = lua_pcall(L, 0, 1, base);
-        lua_remove(L, base);
-        lua_pushstring(L, "import_parent");
-        lua_gettable(L, LUA_GLOBALSINDEX);
-        lua_pushstring(L, unk0->fn_80111410());
-        lua_pcall(L, 1, 1, 0);
-        lua_setfenv(L, -2);
-        if (status == 0) {
-            unk1C = luaL_ref(L, LUA_REGISTRYINDEX);
-        }
-    }
-    return 1;
-}
 
 static int fn_801095C0(lua_State* L)
 {
@@ -216,13 +183,49 @@ static int fn_80109624(lua_State* L)
     return 1;
 }
 
+// A self-relative offset
+static inline void* fn_80109370_rel(int* p)
+{
+    return (char*)p + *p;
+}
+
+// The same, 1 meaning none
+static inline void* fn_80109370_inline(int* p)
+{
+    return *p == 1 ? 0 : fn_80109370_rel(p);
+}
+
+// Loads the script
+int Class_801096B4::fn_80110F74(Struct_80110F74* ctx)
+{
+    lua_State* L = lbl_803C00A4;
+    unsigned long* b = (unsigned long*)fn_80109370_inline((int*)((char*)unk14 + 0x1C));
+    unsigned long size = b[0];
+    if (luaL_loadbuffer(L, b[1] + 4 + (const char*)b, size, (const char*)(fn_80110E50())) == 0) {
+        int base = lua_gettop(L);
+        lua_pushliteral(L, "_TRACEBACK");
+        lua_rawget(L, LUA_GLOBALSINDEX);
+        lua_insert(L, base);
+        int status = lua_pcall(L, 0, 1, base);
+        lua_remove(L, base);
+        lua_pushstring(L, "import_parent");
+        lua_gettable(L, LUA_GLOBALSINDEX);
+        lua_pushstring(L, unk0->fn_80111410());
+        lua_pcall(L, 1, 1, 0);
+        lua_setfenv(L, -2);
+        if (status == 0) {
+            unk1C = luaL_ref(L, LUA_REGISTRYINDEX);
+        }
+    }
+    return 1;
+}
+
 Class_801096B4::Class_801096B4() : unk1C(LUA_NOREF), unk20(0)
 {
 }
 
 void Class_801096B4::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
     if (unk8[0] != 0.0f && !unk20) {
         unk20 = 1;
         fn_80108FD0((lua_State*)(lbl_803C00A4), this);
@@ -232,3 +235,5 @@ void Class_801096B4::fn_v06(unsigned long flags)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_8009166C.cpp"
 // The game's main(): the command line, startup, and the frame loop (one or two 60 Hz steps per
 // drawn frame). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: the unit's .rodata has an unreferenced "basic_string" after the 48 zero bytes,
-// and its .sbss 0x1C unreferenced bytes (803BFD7C-803BFD88, 803BFD90-803BFDA0).
+// NON-MATCHING: 2 of 7 functions still differ (each has a note), and the unit's .sbss has 0x1C
+// unreferenced bytes (803BFD7C-803BFD88, 803BFD90-803BFDA0).
 #include <new>
 #include <stdlib.h>
 #include <string.h>
@@ -15,11 +15,19 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "jackmain/unk_8000E4D0.h"
 #include "jackmain/game.h"
 #include "jackmain/options.h"
 #include "elem/unk_atof.h"
+#include "elem/unk_basicstring.h"
 
 extern "C" void OSResetSystem(int reset, unsigned long resetCode, int forceMenu);
 extern "C" int strcasecmp(const char* a, const char* b);
@@ -91,7 +99,8 @@ float lbl_803BE970 = 0.0f;  // the time left over from the last frame
 // How many steps to run this frame
 int fn_8009166C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours turns a branch into fsel; 11 of 70 instructions differ (ours has 3 fewer),
+    // starting before the call to Class_80193504::fn_80193504.
     if (lbl_803BFC8C.fn_80183234_inline()) {
         return 1;
     }
@@ -109,9 +118,16 @@ int fn_8009166C()
 
 static void fn_80092424(const char* msg);
 
+// Two strings the original has unreferenced in .rodata among main's: "english" right after "jack3"
+// (a default language?) and "Update" before the frame loop's strings (a compiled-out timer?). This
+// empty inline stands in for whatever took them.
+static inline void fn_8009166C_note(const char* s) {}
+
 int main(int argc, char** argv)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls OSGetTime where ours inlines it; the original's stack frame
+    // is 0x8 bytes smaller; 202 of 596 instructions differ (ours has 2 fewer), starting before the
+    // call to __main.
     int nosound = 0;
     int i = 1;
     fn_80196BB0(fn_80092424);
@@ -124,6 +140,7 @@ int main(int argc, char** argv)
     fn_8007B4C0();
     lbl_802D06FC.unk0 = "d:\\";
     lbl_802D06FC.unk4 = "jack3";
+    fn_8009166C_note("english");
     lbl_802D06FC.unk8 = 0;
     lbl_802D06FC.unkC = 0;
     fn_80191A1C(new char[0x10000], 0x10000);
@@ -270,6 +287,7 @@ int main(int argc, char** argv)
         long long now = OSGetTime();
         int quit = 0;
         float t = 0.0f;
+        fn_8009166C_note("Update");
         for (int k = 0; k < steps; k++) {
             if (fn_800C9D00(1.0f / 60.0f, now)) {
                 quit = 1;
@@ -329,3 +347,5 @@ int lbl_803BE978 = 0;
 int lbl_803BE97C = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

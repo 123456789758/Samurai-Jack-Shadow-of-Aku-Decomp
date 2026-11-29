@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/game/unk_800E7480.cpp"
 // The screen pictures (game/unk_800E7480.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 1 of 22 functions still differ (each has a note).
 #include <new>
 #include <list>
 #include <math.h>
@@ -18,13 +18,11 @@ void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // s
 void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
 inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
 
-std::list<Class_800E7D00*> lbl_803BFFD0;
+std::list<Class_800E7D00*> lbl_803BFFCC;
 
 void Class_800E7D00::fn_800E7CD8(float x, float y, Struct_80078F5C& p)
 {
-    p.unk0 = x;
-    p.unk4 = y;
-    fn_800E7E30(x, y);
+    fn_800E7E30(p.unk0, p.unk4);
 }
 
 Class_800E7D00::Class_800E7D00(float x, float y, float w, float h, const char* name, int a)
@@ -34,10 +32,10 @@ Class_800E7D00::Class_800E7D00(float x, float y, float w, float h, const char* n
     unk10 = w;
     unk14 = h;
     unk20 = a;
-    unk1C = 0.0f;
     unk18 = 0.0f;
+    unk1C = 0.0f;
     unk0 = fn_800625BC(name, 0);
-    unk4 = lbl_803BFFD0.end();
+    unk4 = lbl_803BFFCC.end();
     fn_800E7654();
 }
 
@@ -48,7 +46,7 @@ Class_800E7D00::~Class_800E7D00()
 
 int Class_800E7D00::fn_800E7DCC()
 {
-    return unk4 != lbl_803BFFD0.end();
+    return unk4 != lbl_803BFFCC.end();
 }
 
 void Class_800E7D00::fn_800E7DF8(const char* name)
@@ -82,7 +80,6 @@ void Class_800E7D00::fn_800E7E54()
 
 Class_800E7D00::Class_800E7D00(Class_800FBE84& t)
 {
-    // NON-MATCHING: first draft
     unk8 = t.fn_800FBE84_inline("x", 0);
     unkC = t.fn_800FBE84_inline("y", 0);
     unk10 = t.fn_800FBE84_inline("w", 0);
@@ -91,74 +88,71 @@ Class_800E7D00::Class_800E7D00(Class_800FBE84& t)
     unk1C = 0;
     unk20 = t.fn_800FBE84_inline("origin", 0);
     unk0 = fn_800625BC(t.fn_800FC2A4("texturename", 0), 0);
-    unk4 = lbl_803BFFD0.end();
+    unk4 = lbl_803BFFCC.end();
     fn_800E7654();
 }
 
 void Class_800E7D00::fn_800E7654()
 {
-    // NON-MATCHING: first draft
-    if (unk4 == lbl_803BFFD0.end()) {
-        lbl_803BFFD0.push_back(this);
-        unk4 = --lbl_803BFFD0.end();
+    if (unk4 == lbl_803BFFCC.end()) {
+        lbl_803BFFCC.push_back(this);
+        unk4 = lbl_803BFFCC.end();
+        --unk4;
     }
 }
 
 void Class_800E7D00::fn_800E76D4()
 {
-    // NON-MATCHING: first draft
-    if (unk4 != lbl_803BFFD0.end()) {
-        lbl_803BFFD0.erase(unk4);
+    if (unk4 != lbl_803BFFCC.end()) {
+        lbl_803BFFCC.erase(unk4);
+        unk4 = lbl_803BFFCC.end();
     }
-    unk4 = lbl_803BFFD0.end();
 }
 
 void fn_800E7750()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: sched1's interblock scheduling moves the inlined draw's argument setups
+    // (r3, r5, r6) from the loop body into the loop test block; the original keeps them in the
+    // body. The loop is a haifa region here (74 insns and notes, the limit is 100); in the
+    // original it apparently wasn't, and its body's insn order differs slightly as well (with
+    // -fno-sched-interblock ours sets r3 first), so its inline structure was different.
     std::list<Class_800E7D00*>::iterator it;
-    for (it = lbl_803BFFD0.begin(); it != lbl_803BFFD0.end(); ++it) {
+    for (it = lbl_803BFFCC.begin(); it != lbl_803BFFCC.end(); ++it) {
         (*it)->fn_800E7E54();
     }
 }
 
 float fn_800E7840(float x, int origin)
 {
-    // NON-MATCHING: first draft
     Struct_8014BD20 s = fn_8014BD20();
-    float k;
-    switch (origin & 0xF) {
-    case 2:
-        k = 0.49f;
-        break;
+    switch ((unsigned int)(origin & 0xF)) {
+    case 1:
+        return x + (int)floor(s.unk0 * -0.49f + 0.5);
+    case 0:
     default:
         return x;
-    case 1:
-        k = -0.49f;
-        break;
+    case 2:
+        return x + (int)floor(s.unk0 * 0.49f + 0.5);
     }
-    return x + (int)floor(s.unk0 * k + 0.5);
 }
 
 float fn_800E7908(float y, int origin)
 {
-    // NON-MATCHING: first draft
     Struct_8014BD20 s = fn_8014BD20();
-    float k;
-    switch (origin & 0xF0) {
-    case 0x20:
-        k = 0.49f;
-        break;
+    switch ((unsigned int)(origin & 0xF0)) {
+    case 0x10:
+        return y + (int)floor(s.unk4 * -0.49f + 0.5);
+    case 0:
     default:
         return y;
-    case 0x10:
-        k = -0.49f;
-        break;
+    case 0x20:
+        return y + (int)floor(s.unk4 * 0.49f + 0.5);
     }
-    return y + (int)floor(s.unk4 * k + 0.5);
 }
 
 inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'surf', a);
 }
+
+#include "elem/unk_static88.h"

@@ -11,9 +11,17 @@ template <class T, int N>
 class Class_80107BB0_Vec {
 public:
     T* begin() { return unk0; }
+    T& operator[](int i) { return begin()[i]; }  // the index stays a parameter (subi before the scale)
     // through begin(): the end pointer's store then addresses the frame directly, which lets a
     // push right after it fold its null test and reload
     Class_80107BB0_Vec() : unk8(begin()) {}
+    // The cells of one id: empty for the no-cell id (the cell overrides' `fn_v02`)
+    explicit Class_80107BB0_Vec(T x) : unk8(begin())
+    {
+        if (x.fn_800FB868_inline()) {
+            fn_80107BB0_inline2(x);
+        }
+    }
     Class_80107BB0_Vec(const Class_80107BB0_Vec& o)
     {
         T* p = unk0;
@@ -27,14 +35,22 @@ public:
     ~Class_80107BB0_Vec() { fn_80107BB0_inline3(unk0, unk8); }
     Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
     {
-        T* p = unk0;
-        const T* q = o.unk0;
         const T* e = o.unk8;
+        const T* q = o.unk0;
+        T* p = unk0;
         while (q != e) {
             new (p++) T(*q++);
         }
         unk8 = p;
         return *this;
+    }
+    void fn_80107BB0_inline7(const T* q, const T* e)  // copies a range into an empty one
+    {
+        T* p = unk0;
+        while (q != e) {
+            new (p++) T(*q++);
+        }
+        unk8 = p;
     }
     void fn_80107BB0_inline(const T* b, const T* e)
     {

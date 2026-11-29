@@ -113,3 +113,5 @@ void Class_80109D80::fn_80191640()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

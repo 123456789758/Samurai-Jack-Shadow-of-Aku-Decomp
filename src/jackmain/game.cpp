@@ -22,11 +22,18 @@
 #include "elem/bent/vallocator.h"
 #include "elem/mud/configtable.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/camerastack.h"
 #include "elem/mud/unk_801053E8.h"
 #include "elem/mud/shared.h"
 #include "elem/mud/resourcemanager.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/mud/unk_80116DBC.h"
 #include "elem/mud/gameshader.h"
@@ -53,6 +60,47 @@
 #include "elem/unk_8014B978.h"
 #include "jackmain/ui.h"
 #include "game/unk_800EB5EC.h"
+#include "elem/unk_basicstring.h"
+
+// The scheduler priorities' names. The original has them unreferenced in .rodata right after the
+// bone names, before the first function's constants: string literals of an unused inline are
+// emitted where it is parsed (a switch would also leave a jump table, which the original doesn't
+// have). What really used them is unknown (a compiled-out debug print per priority, like
+// fn_8007B468's colour?); this inline stands in for it.
+inline const char* fn_8007B468_name(int priority)
+{
+    if (priority == 0) {
+        return "SCHED_FREE";
+    }
+    if (priority == 1) {
+        return "SCHED_INPUT";
+    }
+    if (priority == 2) {
+        return "SCHED_LUA";
+    }
+    if (priority == 3) {
+        return "SCHED_MAIN_NODEGRAPH";
+    }
+    if (priority == 4) {
+        return "SCHED_BEFORE_CRITTER";
+    }
+    if (priority == 5) {
+        return "SCHED_CRITTER";
+    }
+    if (priority == 6) {
+        return "SCHED_CRITTER_AI (physics)";
+    }
+    if (priority == 7) {
+        return "SCHED_CRITTER_FXMARKERS (syncSkeleton)";
+    }
+    if (priority == 8) {
+        return "SCHED_FX";
+    }
+    if (priority == 9) {
+        return "SCHED_PARTICLES";
+    }
+    return "SCHED_PURGE";
+}
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('gshd', 9, 0x20);
@@ -100,7 +148,7 @@ class Class_80039DD0;
 class Class_80133C4C {
 public:
     Class_80133C4C();
-    void fn_80133F68(const Struct_80133F68* level, void* a);  // sets it up
+    void initializeRenderer(const Struct_80133F68* level, void* a);  // sets it up
     void fn_80134530();  // draws the frame
     void fn_80134678(void* a);  // gathers what is visible
     void fn_80135F48();  // shuts it down
@@ -143,6 +191,7 @@ public:
 class Class_8014A46C {
 public:
     Class_8014A46C();
+    ~Class_8014A46C() {}
     char unk0[0x68];
 };
 void fn_8014A99C(Class_8014A46C* l);  // updates it
@@ -156,7 +205,7 @@ class Class_80064364 {
 public:
     Class_80064364();
     ~Class_80064364();
-    void fn_80062B34(float dt, int game);  // update
+    void fn_80062B34(int game, float dt);  // update
     void fn_80064424();  // draws the menu
     char unk0[0x1C];
 };
@@ -385,7 +434,7 @@ inline void fn_80083F48_inline(std::hash_map<const char*, float, std::hash<const
     delete c;
 }
 
-std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq> persistantFloatValues(100);
+std::hash_map<const char*, float, std::hash<const char*>, Struct_802D0698_Eq> persistantFloatValues;  // the default constructor (100 buckets); (100) swaps two registers
 std::hash_map<const char*, unsigned char, std::hash<const char*>, Struct_802D0698_Eq> persistantByteValues(100);
 std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq> persistantBoolValues(100);
 Set_8035C6C0 lbl_802D06EC;
@@ -418,15 +467,18 @@ Set_8035C6C0& fn_8007B3E8()
 
 static void fn_8007B468(int priority)  // before each priority's tasks
 {
-    // NON-MATCHING: first draft
+    // The colour is built and never used (a compiled-out debug draw). Case 9 keeps its compare
+    // with no branch: its body was only removed late (by flow, after the jump passes); the dead
+    // store stands in for whatever it was.
     switch (priority) {
     case 2: {
-        Vec4 c(0.0f, 1.0f, 0.0f, 1.0f);
+        Vec4 c(0.5f, 1.0f, 0.0f, 1.0f);
         break;
     }
     case 6:
         break;
     case 9:
+        priority = 0;
         break;
     }
 }
@@ -498,7 +550,6 @@ void fn_8007BDA0();
 
 Class_8007B584::Class_8007B584() : Class_80191558(0, 0xB)
 {
-    // NON-MATCHING: first draft
     unk20 = 0;
     unk28 = 0;
     unk30[0] = 0;
@@ -551,7 +602,8 @@ Class_8007B584::Class_8007B584() : Class_80191558(0, 0xB)
 
 Class_8007B584::~Class_8007B584()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 40 of 242 instructions differ (ours has 3 more), starting before the call to
+    // _M_erase.
     if (lbl_803BEE8C) {
         delete lbl_803BEE8C;
     }
@@ -604,7 +656,6 @@ Class_8007B584::~Class_8007B584()
 
 void fn_8007BDA0()  // reads the shared node values that persist
 {
-    // NON-MATCHING: first draft
     lua_State* L = lbl_803C00A4;
     lua_pushstring(L, "sharednodes");
     lua_gettable(L, -10001);
@@ -650,31 +701,27 @@ void fn_8007BDA0()  // reads the shared node values that persist
 
 void Class_8007B584::fn_8007C308(const char* level, const char* spot)
 {
-    // NON-MATCHING: first draft
+    Class_8008D2AC<0x104> name;  // unused
     Class_80142760* sim = lbl_803C020C;
-    if (!fn_80084B74(level)) {
-        if (!fn_80084B74(0)) {
-            if (fn_80084B74("levels/frontend_level")) {
-            level = "levels/frontend_level";
-        } else if (fn_80084B74("levels/village/village_1")) {
-            level = "levels/village/village_1";
-        } else if (fn_80084B74("levels/test/mavor")) {
-            level = "levels/test/mavor";
-        } else {
-            fn_801969F4("can't find a level to go to.");
-        }
-        } else {
-            level = 0;
-        }
-        spot = 0;
+    if (fn_80084B74(level)) {
+        fn_8007D730(level, spot, 0);
+    } else if (fn_80084B74(0)) {
+        fn_8007D730(0, 0, 0);
+    } else if (fn_80084B74("levels/frontend_level")) {
+        fn_8007D730("levels/frontend_level", 0, 0);
+    } else if (fn_80084B74("levels/village/village_1")) {
+        fn_8007D730("levels/village/village_1", 0, 0);
+    } else if (fn_80084B74("levels/test/mavor")) {
+        fn_8007D730("levels/test/mavor", 0, 0);
+    } else {
+        fn_801969F4("can't find a level to go to.");
     }
-    fn_8007D730(level, spot, 0);
     for (int i = 0; i < sim->levelGraph->fn_80111360(); i++) {
         Class_80110DEC* n = (Class_80110DEC*)sim->levelGraph->fn_80111374(i)->fn_80110A2C();
         if (n) {
-            int other = strcmp((const char*)n + 0x26, sim->unk5C);
-            n->fn_80111008(5, !other ? 1.0f : 0.0f);
-            if (!other) {
+            int same = strcmp((const char*)n + 0x26, sim->unk5C) == 0;
+            n->fn_80111008(5, same ? 1.0f : 0.0f);
+            if (same) {
                 n->fn_80111008(6, 1.0f);
             }
         }
@@ -689,7 +736,11 @@ Class_800683D4* Class_8007B584::fn_8008481C()
 int Class_8007B584::fn_80084824(const char* level, int toShell)
 {
     if (fn_80084B74(level)) {
-        fn_80191BC0(unk138, toShell ? "return-to-shell" : "", 0x104);
+        if (toShell) {
+            fn_8007F538_inline2(unk138, "return-to-shell", 0x104);
+        } else {
+            fn_8007F538_inline2(unk138, "", 0x104);
+        }
         fn_8007D730(level, 0, 1);
         return 1;
     }
@@ -698,7 +749,6 @@ int Class_8007B584::fn_80084824(const char* level, int toShell)
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);
@@ -706,27 +756,26 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...)
     buf[0x103] = 0;
 }
 
-int fn_80084A10();
+int fn_80084A10(int unused);
 
-int fn_80084978()  // the memory card changed: asks what to do
+int fn_80084978(int a)  // the memory card changed: asks what to do
 {
     lbl_803BFCCC->fn_800617D4(1);
-    int r = fn_80084A10();
+    int r = fn_80084A10(a);
     lbl_803BFCCC->fn_80062428();
     return r;
 }
 
-int fn_800849C4()  // no memory card: asks what to do
+int fn_800849C4(int a)  // no memory card: asks what to do
 {
     lbl_803BFCCC->fn_800617D4(0);
-    int r = fn_80084A10();
+    int r = fn_80084A10(a);
     lbl_803BFCCC->fn_80062428();
     return r;
 }
 
-int fn_80084A10()  // runs the memory card menu until something is chosen
+int fn_80084A10(int unused)  // runs the memory card menu until something is chosen
 {
-    // NON-MATCHING: first draft
     while (!lbl_803BFAC0) {
         fn_80169414();
         fn_801691D8(lbl_80389164, 3);
@@ -744,7 +793,6 @@ int fn_80084A10()  // runs the memory card menu until something is chosen
 
 inline void fn_8006211C(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x100, fmt, ap);
@@ -765,7 +813,6 @@ const char* fn_80142638(const Class_80140FD8* v);  // a shared variable's name
 
 void fn_8007C49C(Class_80140FD8* v)  // keeps a shared variable's value
 {
-    // NON-MATCHING: first draft
     const char* name = fn_80142638(v);
     if (persistantFloatValues.find(name) != persistantFloatValues.end()) {
         persistantFloatValues[name] = v->unk0;
@@ -778,7 +825,6 @@ void fn_8007C49C(Class_80140FD8* v)  // keeps a shared variable's value
 
 void fn_8007C9B0(Class_80140FD8* v)  // gives a shared variable its kept value
 {
-    // NON-MATCHING: first draft
     const char* name = fn_80142638(v);
     if (persistantFloatValues.find(name) != persistantFloatValues.end()) {
         v->fn_80140FD8_inline(persistantFloatValues[name]);
@@ -791,7 +837,9 @@ void fn_8007C9B0(Class_80140FD8* v)  // gives a shared variable its kept value
 
 void fn_8007CF1C()  // shows the loading screen until the files are loaded
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls fn_8007B4C0 where ours inlines it; ours calls
+    // OSGetResetButtonState, OSResetSystem, VIFlush where the original inlines it; 70 of 175
+    // instructions differ (ours has 39 more), starting before the call to __builtin_new.
     char name[0x108];
     name[0] = 0;
     Class_800E7D00* text = new Class_800E7D00(-128.0f, -64.0f, 256.0f, 128.0f, "loading/loading_text.tif", 0);
@@ -832,7 +880,8 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
 
 int fn_8007D13C()  // shows the saving screen until it is saved
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 16 of 132 instructions differ (ours has 3 fewer), starting before the call to
+    // fn_801967A8.
     Class_8008D2AC<0x104> name;
     Class_800E7D00* text = new Class_800E7D00(-128.0f, -64.0f, 256.0f, 128.0f, "loading/saving_text.tif", 0);
     Class_800E7D00* jack = new Class_800E7D00(-32.0f, 70.0f, 64.0f, 64.0f, "", 0);
@@ -883,7 +932,8 @@ int fn_8007D13C()  // shows the saving screen until it is saved
 
 void fn_8007D34C(Struct_800C6E18* s)  // gives the persistant values their saved values
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 31 of 253 instructions differ (ours has 4 more), starting before the call to
+    // _M_skip_to_next.
     if (s->unk104B4 == persistantBoolValues.size()) {
         int* p = s->unk104B8;
         for (std::hash_map<const char*, bool, std::hash<const char*>, Struct_802D0698_Eq>::iterator it =
@@ -929,11 +979,8 @@ struct Struct_8022C024 {
 // A self-relative pointer (1: none)
 template <class T>
 struct Struct_8007D730_Ptr {
-    T* fn_8007D730_inline() const { if (unk0 == 1) {
-        return 0;
-    } else {
-        return (T*)((const char*)this + unk0);
-    } }
+    T* fn_8007D730_rel() const { return (T*)((const char*)this + unk0); }
+    T* fn_8007D730_inline() const { return unk0 == 1 ? 0 : fn_8007D730_rel(); }
     operator T*() const { return fn_8007D730_inline(); }
     int unk0;
 };
@@ -974,7 +1021,9 @@ static inline int fn_8007D730_inline(const char* s, const char* prefix)
 
 void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x18 bytes larger; an if/else is laid out the
+    // other way round; 261 of 1373 instructions differ (ours has 10 fewer), starting before the
+    // call to __builtin_new.
     if (!lbl_803BEE8C) {
         lbl_803BEE8C = new Class_800E0E98;
     }
@@ -1050,11 +1099,11 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
     if (!level) {
         char msg[0x100];
         msg[0] = 0;
-        fn_8006211C(msg, "Can't find levelName %s", levelName);
+        fn_8006211C(msg, "Can't find level %s", levelName);
 #line 1250
         ELEM_ASSERT_MSG(level, msg);
     }
-    ((Class_80133C4C*)sim->renderer)->fn_80133F68((const Struct_80133F68*)level, (void*)3000);
+    ((Class_80133C4C*)sim->renderer)->initializeRenderer((const Struct_80133F68*)level, (void*)3000);
     sim->unkFC = (int)fn_800CD3C0();
     sim->unk100 = (int)fn_800EC88C();
     sim->levelGraph = new Class_8011127C(sim->scheduler, 4);
@@ -1248,7 +1297,8 @@ void Class_8007B584::fn_8007D730(const char* levelName, const char* spot, int as
 
 void Class_8007B584::fn_8007ECA4(int save)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 23 of 425 instructions differ (ours has 3 fewer), starting before the call to
+    // fn_801465C0.
     Class_80142760* sim = lbl_803C020C;
     if (!sim->levelGraph) {
         return;
@@ -1363,8 +1413,8 @@ void Class_8007B584::fn_8007ECA4(int save)
     sim->unk100 = 0;
     ((Class_80133C4C*)sim->renderer)->fn_80135F48();
     if (lbl_803BEE8C) {
-        lbl_803BEE8C->fn_800E722C(0.0f, 0);
-        lbl_803BEE8C->fn_800E722C(0.0f, 1);
+        lbl_803BEE8C->fn_800E722C(0, 0.0f);
+        lbl_803BEE8C->fn_800E722C(1, 0.0f);
         lbl_803BEE8C->unk2C8 = 1;
     }
 }
@@ -1386,9 +1436,15 @@ void fn_8007F348(float aspect, const float* size)  // a viewport of that shape i
     }
 }
 
+// A compiled-out timer bar: the original keeps each phase's colour (built, never used) and its
+// name, an unreferenced string in .rodata at that point ("Advance Camera", "Setup Frame", "Render")
+static inline void fn_8007F538_timer(const char* name, const Vec4& colour) {}
+
 int Class_8007B584::fn_8007F538(float dt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_8018D71C::__aml where ours inlines it; ours calls __ml
+    // where the original inlines it; 242 of 787 instructions differ (ours has 10 more), starting
+    // before the call to fn_80169414.
     Class_80142760* sim = lbl_803C020C;
     fn_80169414();
     if (fn_801692B4()) {
@@ -1398,6 +1454,7 @@ int Class_8007B584::fn_8007F538(float dt)
     Class_800F5AE0* cam = (Class_800F5AE0*)sim->cameraStack->fn_800F681C();
     if (!unk28 && unk2C == 0.0f) {
         Vec4 c1(0.0f, 1.0f, 1.0f, 1.0f);
+        fn_8007F538_timer("Advance Camera", c1);
         if (cam) {
             cam->fn_8006F964(dt);
         }
@@ -1412,6 +1469,7 @@ int Class_8007B584::fn_8007F538(float dt)
     }
     {
         Vec4 c2(0.0f, 0.5f, 0.0f, 1.0f);
+        fn_8007F538_timer("Setup Frame", c2);
     }
     float fov = cam ? cam->fn_800F5BF0() * 0.017453292f : 1.0471976f;
     float t = tanf(fov * 0.5f);
@@ -1428,7 +1486,7 @@ int Class_8007B584::fn_8007F538(float dt)
             q = q * fn_8007F538_inline(q.fn_8018EF6C(), fn_8019412C(-sy, sy));
         }
         fn_80169DC8(Quat(0.70710677f, 0.0f, 0.0f, 0.70710677f) * q.fn_8018D71C_inline2(), -eye);
-        *(Struct_803886CC*)sim->unk114 = *fn_8016ACEC();
+        *(Struct_803886CC*)&sim->unk114 = *fn_8016ACEC();
         Struct_8014A3D4 best;
         best.unkC = lbl_80389154;
         best.unk2C = 1;
@@ -1440,7 +1498,7 @@ int Class_8007B584::fn_8007F538(float dt)
         Class_80039DD0 box(cam->fn_800F59E4(), cam->fn_800F59E4());
         fn_8014928C((Class_8017D3F8*)sim->things, box, found);
         for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
-            Class_80149CAC* o = (Class_80149CAC*)found.fn_80191A44_inline2()[i];
+            Class_80149CAC* o = (Class_80149CAC*)found[i];
             Struct_8014A3D4 info;
             Struct_80149A1C_Hit h;
             if (o->fn_8014A8B4((int)cam, (void*)&cam->fn_800F59E4(), 0x20, &h)) {
@@ -1455,6 +1513,7 @@ int Class_8007B584::fn_8007F538(float dt)
     }
     {
         Vec4 c3(0.0f, 1.0f, 0.0f, 1.0f);
+        fn_8007F538_timer("Render", c3);
     }
     ((Class_80133C4C*)sim->renderer)->fn_80134530();
     if (!unk34C) {
@@ -1497,25 +1556,22 @@ int Class_8007B584::fn_8007F538(float dt)
         fn_8014B978();
         fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
         Class_800FBE84 cfg("frontend");
-        char key[0x100];
-        key[0] = 0;
+        Class_8008D2AC<0xFC> key;
         char name[0x100];
         fn_8007F538_inline2(name, "pulled_controller", 0x100);
-        char msg[0x100];
-        msg[0] = 0;
-        fn_8007F538_inline2(msg, cfg.fn_800FC2A4(name, name), 0x100);
-        fn_8006211C(key, "gc_%s", name);
-        fn_8007F538_inline2(msg, cfg.fn_800FC2A4(key, msg), 0x100);
-        lbl_803BEE8C->fn_800E553C(msg);
+        Class_8008D2AC<0xFC> msg;
+        fn_8007F538_inline2(msg.unk0, cfg.fn_800FC2A4(name, name), 0x100);
+        fn_8006211C(key.unk0, "gc_%s", name);
+        fn_8007F538_inline2(msg.unk0, cfg.fn_800FC2A4(key.unk0, msg.unk0), 0x100);
+        lbl_803BEE8C->fn_800E553C(msg.unk0);
     }
     if (!fn_80084E54()) {
         fn_80081D70();
     }
     if (lbl_803BFC8C.fn_80183234_inline() && (lbl_803BE758 = lbl_803BE758 != 1) != 0) {
-        char shot[0x10];
-        shot[0] = 0;
-        fn_8006211C(shot, "frame%05d.tga", lbl_803BE754++);
-        fn_80169670(shot);
+        Class_8008D2AC<0xC> shot;
+        fn_8006211C(shot.unk0, "frame%05d.tga", lbl_803BE754++);
+        fn_80169670(shot.unk0);
     }
     lbl_803BFA44++;
     return fn_8016569C(1);
@@ -1523,7 +1579,9 @@ int Class_8007B584::fn_8007F538(float dt)
 
 void Class_8007B584::fn_801916B8()  // advances the time of day
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls fn_8007B4C0 where ours inlines it; ours calls
+    // OSGetResetButtonState, OSResetSystem, VIFlush where the original inlines it; 43 of 146
+    // instructions differ (ours has 40 more), starting before the call to fn_80131D28.
     Class_80142760* sim = lbl_803C020C;
     float len;
     if (lbl_803BFCB0.fn_80183234_inline()) {
@@ -1554,9 +1612,16 @@ void Class_8007B584::fn_801916B8()  // advances the time of day
     fn_8007B584_inline(this);
 }
 
+// Two strings the original has unreferenced in .rodata among this function's ("Town_W1_Movie" after
+// "levels/water/w1", "auto save on level load" after "last-save-spot"): compiled-out code took
+// them. This empty inline stands in for it; what it was is unknown.
+static inline void fn_80080304_note(const char* s) {}
+
 int Class_8007B584::fn_80080304()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls _M_erase where ours inlines it; the original's stack frame
+    // is 0x10 bytes larger; an if/else is laid out the other way round; 214 of 1238 instructions
+    // differ (ours has 29 fewer), starting before the call to fn_801692B4.
     Class_80142760* sim = lbl_803C020C;
     if (fn_801692B4()) {
         return 9;
@@ -1569,7 +1634,7 @@ int Class_8007B584::fn_80080304()
         unk2C = w;
         return 0;
     }
-    unk24->fn_80062B34(1.0f, (int)this);
+    unk24->fn_80062B34((int)this, 1.0f);
     Struct_801431E0* req = lbl_803C020C->unkDC;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     if (!pad->unk88) {
@@ -1671,7 +1736,7 @@ int Class_8007B584::fn_80080304()
     }
     } else {
         if (unk28) {
-            for (unsigned int i = 0; i < 4; i++) {
+            for (int i = 0; i < 4; i++) {
                 if (fn_80078834_inline(fn_801967A8(i), 7)) {
                     lbl_803BFF44 = i;
                     unk28 = 0;
@@ -1733,6 +1798,7 @@ int Class_8007B584::fn_80080304()
                 }
                 if (strcmp(what, "start-playing") == 0 && fn_80084B74("levels/water/w1")) {
                     level = "levels/water/w1";
+                    fn_80080304_note("Town_W1_Movie");
                 } else {
                     level = sim->unkC;
                 }
@@ -1742,6 +1808,7 @@ int Class_8007B584::fn_80080304()
         } else {
             if (what) {
                 if (strcmp(what, "last-save-spot") == 0) {
+                    fn_80080304_note("auto save on level load");
                     fn_8007ECA4(0);
                     fn_8007C308(0, 0);
                     goto done;
@@ -1919,7 +1986,6 @@ int Class_8007B584::fn_80080304()
 
 void fn_8008165C()  // makes the game
 {
-    // NON-MATCHING: first draft
     Class_8008D2AC<0x104> name;  // unused: only its constructor's store is left
     Set_8035C6C0& files = fn_8007B3E8();
     files.clear();
@@ -1956,7 +2022,10 @@ void fn_8008165C()  // makes the game
 
 void fn_80081C6C()  // the disc error messages
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: largely different code; the original calls fn_8007B4C0 where ours inlines it;
+    // ours calls OSGetResetButtonState, OSResetSystem, VIFlush where the original inlines it; an
+    // if/else is laid out the other way round; 62 of 102 instructions differ (ours has 37 more),
+    // starting before the call to OSReport.
     OSReport("in pdcemNL\n");
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     int s = fn_801976B0();
@@ -1992,15 +2061,14 @@ void fn_80081C6C()  // the disc error messages
 
 void fn_80081D70()  // the disc error messages
 {
-    // NON-MATCHING: first draft
     OSReport("in pdcem\n");
     fn_801967A8(lbl_803BFF44)->unk60[0] = 0.0f;
     Class_800FBE84 cfg("disccovermsg");
     Class_8008D2AC<0x180> text;  // not used (a compiled-out message?)
     switch (fn_801976B0()) {
-    case 3:
-        fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
-                    "Shadow of Aku Game Disc.");
+    case 5:
+        fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube "
+                    "Instruction\nBooklet for more information.");
         break;
     case 2:
         fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
@@ -2010,15 +2078,29 @@ void fn_80081D70()  // the disc error messages
                     "Jack: The Shadow of Aku.");
         lbl_803BE734 = fn_80192DE8()->unk0;
         break;
-    case 5:
-        fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube "
-                    "Instruction\nBooklet for more information.");
+    case 3:
+        fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
+                    "Shadow of Aku Game Disc.");
         break;
     case 4:
         fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
                     "for\nmore information.");
         break;
     }
+}
+
+// Three font names that the original has unreferenced in .rodata after the disc messages (a
+// compiled-out debug print's fonts?); like fn_8007B468_name, an unused inline stands in for
+// whatever used them.
+inline const char* fn_80081D70_font(int i)
+{
+    if (i == 0) {
+        return "fontred";
+    }
+    if (i == 1) {
+        return "fontgreen";
+    }
+    return "fontblue";
 }
 
 void Class_8007B584::fn_80084BB8(const char* level)
@@ -2081,13 +2163,14 @@ void fn_80084DF4()  // waits for the files to load
 
 int fn_80084E54()  // whether the disc is fine
 {
-    int s = fn_801976B0();
-    if (s == 1) {
+    switch (fn_801976B0()) {
+    case 1:
         lbl_803BE734 = fn_80192DE8()->unk0;
         return 0;
-    }
-    if (s == 0) {
+    case 0:
         return 1;
+    case 5:
+        return 0;
     }
     return 0;
 }
@@ -2170,3 +2253,5 @@ void* fn_80085150(const char* name, Class_8013EA5C* a)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

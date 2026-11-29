@@ -62,6 +62,11 @@ public:
     long long unk0;
 };
 
+static inline float fn_801435C8_inline(float x, float lo, float hi)  // clamps
+{
+    return x > lo ? (x < hi ? x : hi) : lo;
+}
+
 // A sound instance (the interface is at 0x8)
 class Class_80143BA0 : public Class_80182020, public Class_801452A8 {
 public:
@@ -74,20 +79,11 @@ public:
     }
     virtual Struct_801452DC fn_801449A8()
     {
-        // NON-MATCHING: first draft
         return unk1C;
     }
     virtual void fn_801449D4(float db)
     {
-        // NON-MATCHING: first draft
-        float v = -100.0f;
-        if (db > -100.0f) {
-            v = 0.0f;
-            if (db < 0.0f) {
-                v = db;
-            }
-        }
-        unk2C = v;
+        unk2C = fn_801435C8_inline(db, -100.0f, 0.0f);
         unk14 |= 2;
     }
     virtual float fn_80144A10() { return unk2C; }
@@ -98,21 +94,13 @@ public:
     }
     virtual void fn_80144A2C(float pan)
     {
-        // NON-MATCHING: first draft
-        float v = -1.0f;
-        if (pan > -1.0f) {
-            v = 1.0f;
-            if (pan < 1.0f) {
-                v = pan;
-            }
-        }
-        unk34 = v;
+        unk34 = fn_801435C8_inline(pan, -1.0f, 1.0f);
         unk14 |= 0x10;
     }
     virtual void fn_80144A68(float d)
     {
-        // NON-MATCHING: first draft
-        if (!(d >= 0.0f)) {
+        // NON-MATCHING: the original tests d >= 0 (cror, bso) and keeps d in f1 (see CLAUDE.md, bso)
+        if (d < 0.0f) {
             d = 0.0f;
         }
         unk50 = d;
@@ -120,8 +108,8 @@ public:
     }
     virtual void fn_80144A94(float d)
     {
-        // NON-MATCHING: first draft
-        if (!(d >= 0.0f)) {
+        // NON-MATCHING: the original tests d >= 0 (cror, bso) and keeps d in f1 (see CLAUDE.md, bso)
+        if (d < 0.0f) {
             d = 0.0f;
         }
         unk54 = d;
@@ -195,7 +183,6 @@ public:
 
 // The sound instances: playing ones and free ones
 class Class_80143A28 {
-        // NON-MATCHING: first draft
 public:
     ~Class_80143A28();
     Class_80143BA0* fn_80144E60(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D);
@@ -223,7 +210,6 @@ public:
     virtual int fn_8018C664(Class_8018C5B0* obj);
     virtual ~Class_801438F0()
     {
-        // NON-MATCHING: first draft
     }
 };
 
@@ -295,14 +281,14 @@ void fn_80144DF8(const void* p, unsigned long size)
 
 void fn_80144E30(int* counts)
 {
-    // NON-MATCHING: first draft
+    Class_80143A28& s = lbl_8035C708;
     int* n3D = counts;
     int* n = counts + 1;
     if (n3D) {
-        *n3D = lbl_8035C708.unk10;
+        *n3D = s.unk10;
     }
     if (n) {
-        *n = lbl_8035C708.unk14;
+        *n = s.unk14;
     }
 }
 
@@ -337,14 +323,14 @@ void Class_80143A28::fn_80144F48(Class_80143BA0* s)
 
 void Class_80144C1C::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     float t = unk18.fn_80193504();
     float dt = t - unk20;
     unk20 = t;
     lbl_803BF16C = 0;
     Class_8018BE6C_It it;
+    Class_8018BE6C_It next(0);
     for (it = lbl_8035C708.unk0.begin(); it != lbl_8035C708.unk0.end();) {
-        Class_8018BE6C_It next = it;
+        next = it;
         ++next;
         static_cast<Class_80143BA0&>(*it).fn_80143BA0(dt);
         it = next;
@@ -433,7 +419,6 @@ Class_80143A28::~Class_80143A28()
 
 void Class_80143BA0::fn_80143BA0(float dt)
 {
-    // NON-MATCHING: first draft
     if (unk14 & 0x2000) {
         unk14 &= ~0x12000;
     }
@@ -481,8 +466,7 @@ void Class_80143BA0::fn_80143BA0(float dt)
                     if (!(unk14 & 0x20000)) {
                         fn_80145124();
                         unk14 &= ~0x10000;
-                        unk14 &= ~0x1F7;
-                        return;
+                        goto done;
                     }
                     goto start;
                 }
@@ -561,6 +545,7 @@ void Class_80143BA0::fn_80143BA0(float dt)
                 unk14 &= ~0x10000;
             }
         }
+    done:
         unk14 &= ~0x1F7;
     } else {
         if (unk64) {
@@ -581,14 +566,14 @@ void Class_80143BA0::fn_80143BA0(float dt)
 
 void Class_80143BA0::fn_80144430(float dt)
 {
-    // NON-MATCHING: first draft
     int audible;
     if (fn_80144954()) {
         const Vec& l = fn_8015250C();
-        float dx = unk38.unk0 - l.unk0;
-        float dy = unk38.unk4 - l.unk4;
-        float dz = unk38.unk8 - l.unk8;
-        audible = (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
+        const Vec& p = unk38;
+        float dx = p.unk0 - l.unk0;
+        float dy = p.unk4 - l.unk4;
+        float dz = p.unk8 - l.unk8;
+        audible = (dx * dx + dy * dy + dz * dz) < (unk54 * unk54);
     } else {
         audible = 1;
     }
@@ -641,7 +626,6 @@ Class_801452A8* fn_8014458C(const Struct_801500D4_Data* d, unsigned long flags, 
 
 int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
 {
-    // NON-MATCHING: first draft
     unkC = d;
     unk10 = c;
     unsigned long f = 0;
@@ -655,38 +639,38 @@ int Class_80143BA0::fn_80144FC0(const Struct_801500D4_Data* d, Class_800F04A4* c
     unk18 = -1.0f;
     Struct_801452DC& ref = unk1C;
     ref.unk0 = 0.0f;
-    ref.unkC = 0.0f;
     ref.unk4 = 0.0f;
     ref.unk8 = 0.0f;
+    ref.unkC = 0.0f;
     unk2C = 0.0f;
     unk34 = 0.0f;
     Vec& r = unk38;
     r.unk0 = 0.0f;
-    r.unk8 = 0.0f;
     r.unk4 = 0.0f;
+    r.unk8 = 0.0f;
     __typeof__(unk44)& q = unk44;
     q.unk0 = 0.0f;
-    q.unk8 = 0.0f;
     q.unk4 = 0.0f;
-    unk30 = 0.0f;
+    q.unk8 = 0.0f;
     unk50 = 15.0f;
     unk54 = 100.0f;
     unk58 = 0.25f;
+    unk5C = 1.0f;
     unk60 = 1.0f;
     unk64 = 0;
-    unk5C = 1.0f;
+    unk30 = 0.0f;
     return 1;
 }
 
 int Class_80143BA0::fn_80145084()
 {
-    // NON-MATCHING: first draft
     if (fn_80144954()) {
         const Vec& l = fn_8015250C();
-        float dx = unk38.unk0 - l.unk0;
-        float dy = unk38.unk4 - l.unk4;
-        float dz = unk38.unk8 - l.unk8;
-        return (unk54 * unk54) > (dx * dx + dy * dy + dz * dz);
+        const Vec& p = unk38;
+        float dx = p.unk0 - l.unk0;
+        float dy = p.unk4 - l.unk4;
+        float dz = p.unk8 - l.unk8;
+        return (dx * dx + dy * dy + dz * dz) < (unk54 * unk54);
     }
     return 1;
 }
@@ -730,3 +714,5 @@ void Struct_801452DC::fn_801452DC(float in, float attack, float sustain, float o
     unk8 = sustain;
     unkC = out;
 }
+
+#include "elem/unk_static88.h"

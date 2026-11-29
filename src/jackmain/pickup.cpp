@@ -9,10 +9,17 @@
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/bent/unk_8017CF2C.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/mud/unk_800FCC7C.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_80149624.h"
@@ -139,7 +146,8 @@ inline Class_8009D984::Class_8009D984(Class_8009B8BC* p, Vec pos, Vec v, Vec a, 
       unk3C(pos, fn_8014A850((Class_80149CAC*)lbl_803C020C->playerCritter).unk0), unk4C(a), unk58(0), unk5C(0.0f),
       unk60(pos), unk6C(0), unk70(0)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 66 of 168 instructions differ
+    // (ours has 3 fewer), starting before the call to __14Class_80191558P14Class_80192DE8i.
     unk20.fn_801960B8_inline3(p);
     p->unkA0 = 1;
     fn_80191558_inline7(this);
@@ -182,18 +190,14 @@ void Class_8009D984::fn_8009AA9C()
 
 void Class_8009D984::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
-    Class_80107BB0_Vec4 cells;
-    Struct_800FB90C id = fn_8014A850((Class_80149CAC*)lbl_803C020C->playerThing);
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
-    }
+    Class_80107BB0_Vec4 cells(fn_8014A850((Class_80149CAC*)lbl_803C020C->playerCritter));
     out = cells;
 }
 
 void Class_8009D984::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 219 of 711 instructions differ (ours has 4 more), starting before the call to
+    // Class_8009D984::fn_8009AA9C.
     const float full = 1.0f;
     Class_8009B8BC* p = unk20.operator->();
     if (!p) {
@@ -227,8 +231,7 @@ void Class_8009D984::fn_801916B8()
             unk30 += unk4C * dt;
             Vec to = unk3C.unk0 + unk30 * fn_80191558_inline5()->unk18;
             Struct_80149624_Hit hit;
-            int r = fn_80149624(0.0f, 0.5f, 0.5f, (Class_8017D3F8*)lbl_803C020C->things, ((Class_80149CAC*)lbl_803C020C->playerCritter), from, to, 0x10,
-                                &hit);
+            int r = fn_80149624((Class_8017D3F8*)lbl_803C020C->things, ((Class_80149CAC*)lbl_803C020C->playerCritter), from, to, 0.0f, 0.5f, 0.5f, 0x10, &hit);
             unk3C.unk0 = to;
             fn_8009AA9C();
             if (unk3C.unk0.unk8 < ((Class_80149CAC*)lbl_803C020C->playerCritter)->fn_8014A2F0().unk8 - 100.0f) {
@@ -260,7 +263,7 @@ void Class_8009D984::fn_801916B8()
         unk4C = target - from;
         l = unk4C.fn_80194800_inline2();
         if (l != 0.0f) {
-            unk4C *= (a + 1.0f) * fn_80194800_inline(l);
+            unk4C *= fn_80194800_inline(l) * (a + 1.0f);
         }
         if (a > 8000.0f) {
             unk30 = unk4C * fn_80191558_inline5()->unk18;
@@ -290,11 +293,11 @@ void Class_8009D984::fn_801916B8()
 
 const char* fn_8009B7AC(const char* name)
 {
-    // NON-MATCHING: first draft
     std::list<char*>::iterator it;
-    for (it = lbl_803BFE00.begin(); it != lbl_803BFE00.end(); it++) {
-        if (!strcmp(*it, name)) {
-            return *it;
+    for (it = lbl_803BFE00.begin(); it != lbl_803BFE00.end(); ++it) {
+        char* e = *it;
+        if (!strcmp(e, name)) {
+            return e;
         }
     }
     return 0;
@@ -302,8 +305,8 @@ const char* fn_8009B7AC(const char* name)
 
 Class_8009B83C::Class_8009B83C(const char* name)
 {
-    // NON-MATCHING: first draft (out of line and called in the original; here it is small enough to be
-    // deferred and inlined into fn_8009DD9C)
+    // NON-MATCHING: out of line and called in the original; here it is small enough (72 RTL insns,
+    // limit 80) to be deferred and inlined into fn_8009DD9C.
     if (name) {
         fn_80191BC0(unk0, name, 0x50);
     } else {
@@ -315,7 +318,9 @@ Class_8009B83C::Class_8009B83C(const char* name)
 Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
     : unk90(d.unk0), unk98(d.unk4), unk9C(d.unk8)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours calls Class_8017DEF8::fn_8017DEF8 where the original inlines it; the
+    // original's stack frame is 0x18 bytes smaller; 360 of 609 instructions differ (ours has 11
+    // fewer), starting before the call to __14Class_80149CAC.
     int fresh = 1;
     if (d.unk0 && d.unk0->fn_v05(d.unk4)) {
         unkA0 = 0;
@@ -365,9 +370,15 @@ Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
     ((Class_8014AA04*)lbl_803C020C->thingsToDelete)->fn_8014B7DC(this);
 }
 
+static inline Vec operator*(const Vec& a, const Vec& b)  // component by component
+{
+    return Vec(a.unk0 * b.unk0, a.unk4 * b.unk4, a.unk8 * b.unk8);
+}
+
 int Class_8009B8BC::fn_8014A8A4(const void* p, void* q)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original keeps 0.0f in a saved FPR from before the position call (used by
+    // the surface and the normalization), and loads `to` after the stores of `from`
     struct Seg {
         char unk0[0x8];
         float unk8;  // radius
@@ -379,33 +390,33 @@ int Class_8009B8BC::fn_8014A8A4(const void* p, void* q)
     };
     const Seg* s = (const Seg*)p;
     Struct_80149624_Hit* hit = (Struct_80149624_Hit*)q;
-    if ((s->unk18 & 0x80) && !unkA0) {
-        fn_8014A3BC();
-        float k = (s->unk8 + 0.1f) / (s->unkC + 0.1f);
-        Vec a(s->unk1C.unk0, s->unk1C.unk4, s->unk1C.unk8 * k);
-        Vec b(s->unk28.unk0, s->unk28.unk4, s->unk28.unk8 * k);
-        Vec c = fn_8014A2F0();
-        Vec at(c.unk0 * 1.0f, c.unk4 * 1.0f, c.unk8 * k);
-        if (fn_80188E88(s->unk8, 0.1f, a, b, at, at, (Struct_80188E88*)hit)) {
-            hit->unk20.unk0 = 0x8011;
-            hit->unk20.unk10 = 0;
-            hit->unk20.unk4 = Vec(0.0f, 0.0f, 0.0f);
-            hit->unk0.unk8 *= 1.0f / k;
-            hit->unk40.unk8 *= 1.0f / k;
-            hit->unkC.unk8 *= k;
-            float l = hit->unkC.fn_80194800_inline2();
-            if (l != 0.0f) {
-                hit->unkC *= fn_80194800_inline(l);
-            }
-            return 1;
-        }
+    if (!(s->unk18 & 0x80) || unkA0) {
+        return 0;
     }
-    return 0;
+    fn_8014A3BC();
+    float k = (s->unk8 + 0.1f) / (s->unkC + 0.1f);
+    const Vec& from = s->unk1C;
+    Vec a(from.unk0, from.unk4, from.unk8 * k);
+    const Vec& to = s->unk28;
+    Vec b(to.unk0, to.unk4, to.unk8 * k);
+    Vec at = fn_8014A2F0() * Vec(1.0f, 1.0f, k);
+    if (!fn_80188E88(s->unk8, 0.1f, a, b, at, at, (Struct_80188E88*)hit)) {
+        return 0;
+    }
+    hit->unk20 = Struct_80149624_Mat(0x8011);
+    hit->unk0.unk8 *= 1.0f / k;
+    hit->unk40.unk8 *= 1.0f / k;
+    hit->unkC.unk8 *= k;
+    float l = hit->unkC.fn_80194800_inline2();
+    if (l != 0.0f) {
+        hit->unkC *= fn_80194800_inline(l);
+    }
+    return 1;
 }
 
 void Class_8009B8BC::fn_8014A464(const void* e)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 12 of 409 instructions differ, starting before the call to strlen.
     const Struct_8009C488_Msg* msg = (const Struct_8009C488_Msg*)e;
     if (msg->unk0 != 2) {
         return;
@@ -456,7 +467,8 @@ Struct_8009DD24::Struct_8009DD24(int kind, const char* name, const char* fx, int
 
 void fn_8009DD9C()  // puts every kind's name in the list
 {
-    // NON-MATCHING: first draft (see the name's constructor)
+    // NON-MATCHING: ours inlines the name's constructor, which the original calls (see the
+    // constructor).
     for (Struct_8009DD24* k = lbl_802D0F3C; k < lbl_802D0F3C + 30; k++) {
         new Class_8009B83C(k->unk4.unk0);
     }
@@ -534,3 +546,5 @@ int lbl_803BEA50 = 0;
 int lbl_803BEA54 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -44,7 +44,7 @@ static inline void fn_80132524_inline(Class_80133938* r)
 
 Class_80133938::~Class_80133938()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 19 of 144 instructions differ, starting before the call to memmove.
     fn_80132524_inline(this);
 }
 
@@ -53,26 +53,34 @@ static inline Vec operator+(const Vec& a, const Vec& b)
     return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, b.unk8 + a.unk8);
 }
 
+static inline Vec operator*(float s, const Vec& v)
+{
+    return Vec(v.unk0 * s, v.unk4 * s, v.unk8 * s);
+}
+
 void Class_80133938::fn_80132764(Class_8015EC1C* l)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 36 of 108 instructions differ (ours has 1 fewer), starting before the call to
+    // find.
     if (!l || 0 == (l->unk2C & 1)) {
         return;
     }
     if (fn_80133928() ? l->unk2C & 8 : l->unk2C & 4) {
         return;
     }
-    Class_8015EC1C** p = std::find(unk50.unk0, unk50.unk8, l);
-    if (p == unk50.unk8) {
+    __typeof__(unk50)& v = unk50;
+    Class_8015EC1C** p = std::find(v.unk0, v.unk8, l);
+    if (p == v.unk8) {
         return;
     }
-    if (unk50.fn_80107BB0_inline4() < 5) {
-        unk50.fn_80107BB0_inline6(l);
+    unsigned long max = 5;
+    if (v.fn_80107BB0_inline4() < max) {
+        v.fn_80107BB0_inline6(l);
     } else {
-        Vec c = (unk7C_r.unk0 + unk7C_r.unkC) * 0.5f;
+        Vec c = 0.5f * (unk7C_r.unk0 + unk7C_r.unkC);
         float d = fn_8015F838(l, c);
         float m = 3.4028235e38f;
-        for (p = unk50.unk0; p != unk50.unk8; p++) {
+        for (p = v.unk0; p != v.unk8; p++) {
             if (fn_8015F838(*p, c) < m) {
                 m = fn_8015F838(*p, c);
             }
@@ -85,7 +93,8 @@ void Class_80133938::fn_80132764(Class_8015EC1C* l)
 
 void Class_80133938::fn_80132914(Struct_80132914_Zone** zones)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 119 of 264 instructions differ
+    // (ours has 5 fewer), starting before the call to memmove.
     if (fn_80133928()) {
         return;
     }
@@ -122,10 +131,10 @@ void Class_80133938::fn_80132914(Struct_80132914_Zone** zones)
 
 void Class_80133938::fn_80132D34(Class_80139D7C* c)
 {
-    // NON-MATCHING: first draft
-    Class_80139D7C** p = std::find(unk8.unk0, unk8.unk8, c);
-    if (p != unk8.unk8) {
-        unk8.fn_80107BB0_inline3(p, p + 1);
+    Class_80107BB0_Vec<Class_80139D7C*, 10>& v = unk8;
+    Class_80139D7C** p = std::find(v.unk0, v.unk8, c);
+    if (p != v.unk8) {
+        v.fn_80107BB0_inline3(p, p + 1);
         unk78_r |= 2;
     }
 }
@@ -137,21 +146,23 @@ Class_80133938::Class_80133938() : unk0(-1), unk38(0), unk70(0), unk78_r(0x10001
 
 void Class_80133938::fn_801339AC(Class_8015EC1C* l)
 {
-    // NON-MATCHING: first draft
     Class_80107BB0_Vec<Class_8015EC1C*, 6>& v = unk50;
     Class_8015EC1C** p = std::find(v.unk0, v.unk8, l);
     if (p != v.unk8) {
-        std::copy(p + 1, v.unk8, p + 1);  // (the original copies onto itself: the light stays)
+        v.fn_80107BB0_inline3(p + 1, p + 1);  // erases nothing (a bug in the original: the light stays)
     }
 }
 
 void Class_80133938::fn_80133A0C(Class_80139D7C* c)
 {
-    // NON-MATCHING: first draft
     if (fn_80133930()) {
-        Class_80139D7C** p = std::find(unk8.unk0, unk8.unk8, c);
-        if (p == unk8.unk8 && unk8.fn_80107BB0_inline4() < 10) {
-            unk8.fn_80107BB0_inline2(c);
+        __typeof__(unk8)& v = unk8;
+        Class_80139D7C** p = std::find(v.unk0, v.unk8, c);
+        // the bound is a variable: a literal `< 10` folds to `<= 9`, the original keeps
+        // `cmplwi 10` + `bge`
+        unsigned long max = 10;
+        if (p == v.unk8 && v.fn_80107BB0_inline4() < max) {
+            v.fn_80107BB0_inline6(c);
             unk78_r |= 2;
         }
     }
@@ -159,7 +170,6 @@ void Class_80133938::fn_80133A0C(Class_80139D7C* c)
 
 void Class_80133938::fn_80133AB8(Class_8015EC1C* l, const Vec& p, int first, int max, float* w)
 {
-    // NON-MATCHING: first draft
     for (int i = first; i < unk38; i++) {
         if (unk3C[i] == l) {
             return;
@@ -186,7 +196,8 @@ void Class_80133938::fn_80133AB8(Class_8015EC1C* l, const Vec& p, int first, int
 
 void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 63 of 271 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_80180914.
     int n = fn_80133858(zones);
     if (n < 2) {
         n = 1;
@@ -230,5 +241,5 @@ void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
 
 Quat Class_80133938::fn_8014A354() const
 {
-    // NON-MATCHING: first draft (the original returns without writing the result)
+    // The original returns without writing the result
 }

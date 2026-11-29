@@ -32,7 +32,7 @@ struct Struct_80149624_Hit {
     Vec unk40;
 };
 
-int fn_80149624(float t, float r, float h, Class_8017D3F8* tree, Class_80149CAC* self, const Vec& from,
-                const Vec& to, unsigned long mask, Struct_80149624_Hit* hit);
+int fn_80149624(Class_8017D3F8* tree, Class_80149CAC* self, const Vec& from, const Vec& to, float t,
+                float r, float h, unsigned long mask, Struct_80149624_Hit* hit);
 
 #endif

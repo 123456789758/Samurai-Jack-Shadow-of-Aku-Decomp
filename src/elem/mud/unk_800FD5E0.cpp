@@ -42,22 +42,8 @@ static inline float fn_800FD5E0_inline(float x, float lo, float hi)
     return x > lo ? (x < hi ? x : hi) : lo;
 }
 
-// Square root, 0 for 0
-static inline float fn_800FD5E0_inline2(float x)
-{
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float h = e * lbl_803BF2F4;
-    float r = (-(e * e * x - lbl_803BF300) * h) * x;
-    float s;
-    asm("fsel %0,%1,%2,%3" : "=f"(s) : "f"(r), "f"(r), "f"(x));
-    return s;
-}
-
 void fn_800FD5E0()
 {
-    // NON-MATCHING: register allocation in the distance and its square root (the original's
-    // first difference has x in f12 and z in f13)
     std::vector<Class_80182A08_Entry>& list = fn_8018310C();
     if (!lbl_803BEF94) {
         lbl_803C0044 = fn_8014BDB0();
@@ -77,7 +63,7 @@ void fn_800FD5E0()
             float dx = e.unk0.unk0 - eye.unk0;
             const float dy = e.unk0.unk4 - eye.unk4;
             float dz = e.unk0.unk8 - eye.unk8;
-            float d = fn_800FD5E0_inline2(dx * dx + dy * dy + dz * dz);
+            float d = fn_80194800_inline6(dx * dx + dy * dy + dz * dz);
             float s = fn_800FD5E0_inline(d, 1.0f, 15.0f) * 0.003125f;
             fn_801002D4(lbl_803C0044, &e.unkC);
             Struct_801564CC q(lbl_803C0044, e.unk0, e.unk0, up * s, right * s);
@@ -91,3 +77,5 @@ void fn_800FD8BC()
 {
     fn_8018310C().clear();
 }
+
+#include "elem/unk_static88.h"

@@ -3,7 +3,7 @@
 // four blended animation channels (each maps its tracks to joints by name), its detail levels'
 // meshes drawn with a material each, its bounds and swept test. All names are placeholders (see
 // CLAUDE.md).
-// NON-MATCHING: first draft
+// NON-MATCHING: 20 of 57 functions still differ (each has a note).
 #include <new>
 #include <math.h>
 #include <string.h>
@@ -26,11 +26,11 @@ ELEM_RESTYPE('gshd', 9, 0x20);
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 const Struct_8016CC7C_Joint* fn_8016CD50(const Struct_8016C984* m, const char* name);  // a joint by name
 const Struct_8016CA48* fn_8016CDE4(const char* m, const char* name);  // an attachment point by name
-void fn_8016CA48(float t, const Struct_8016CA48* p, const Struct_8016CA48_Anim* a, float* out, unsigned int lo,
+void fn_8016CA48(const Struct_8016CA48* p, const Struct_8016CA48_Anim* a, float t, float* out, unsigned int lo,
                  unsigned int hi);  // samples a point's tracks
 void fn_8016CC7C(const Struct_8016CC7C_Joint* j, const Struct_8016CC7C* pose, const Vec& parentScale, Mat& m);
 void fn_80171F9C(float t, float scale, const Struct_80171F9C* track, unsigned short* hint, float* out);
-void fn_8015EB6C();  // starts a skinned mesh's matrices
+void fn_8015EB6C(int n);  // starts a skinned mesh's matrices
 void fn_8015EA58(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix, mirrored
 void fn_8015EB70(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix
 void fn_8015EBE8();
@@ -46,12 +46,14 @@ static int lbl_803BEF4C = 0;  // the last joint found by name
 static int lbl_803BEF50 = 0;  // the last attachment point found by name
 
 // A self-relative offset (1 is none)
+static inline const void* fn_800F0768_rel(const int* p)
+{
+    return (const char*)p + *p;
+}
+
 static inline const void* fn_800F0768_inline(const int* p)
 {
-    if (*p != 1) {
-        return (const char*)p + *p;
-    }
-    return 0;
+    return *p == 1 ? 0 : fn_800F0768_rel(p);
 }
 
 static inline const Struct_8016CC7C_Joint* fn_800F0768_inline2(const Struct_8016C984* m, int i)  // a joint
@@ -64,9 +66,18 @@ static inline const Struct_8016CA48* fn_800F0768_inline3(const Struct_8016C984* 
     return (const Struct_8016CA48*)(m->unk10.fn_8016C984_inline() + i * sizeof(Struct_8016CA48));
 }
 
+// A self-relative list of offsets: the number, then where they are
+struct Struct_800F1768_List {
+    const int* fn_800F1768_inline() const { return (const int*)((const char*)&unk4 + unk4); }
+    const int& operator[](int i) const { return fn_800F1768_inline()[i]; }
+
+    int unk0;
+    int unk4;
+};
+
 static inline const Struct_800F32A0_Lod* fn_800F0768_inline4(const Struct_8016C984* m, int i)  // a detail level
 {
-    return (const Struct_800F32A0_Lod*)fn_800F0768_inline(&((const int*)m->unk8.fn_8016C984_inline())[i]);
+    return (const Struct_800F32A0_Lod*)fn_800F0768_inline(&(*(const Struct_800F1768_List*)&m->unk8)[i]);
 }
 
 // The larger and the smaller of two values (fn_800F13A0's clamps)
@@ -160,7 +171,7 @@ struct Struct_800F1F80 {
 
 Struct_800F4A60* Class_800F0F28::fn_800F4A60(const char* bone)
 {
-    for (unsigned int i = 0; i < unk40->unk10.unk0; i++) {
+    for (int i = 0; i < unk40->unk10.unk0; i++) {
         const Struct_8016CA48* p = fn_800F0768_inline3(unk40, i);
         if (!strcmp((const char*)p + p->unk0, bone)) {
             return &unk4C[i];
@@ -201,10 +212,11 @@ Struct_800F4A60::Struct_800F4A60()
 
 void Class_800F0F28::fn_800F4CA0(float t, const char* name, int anim, float* out, unsigned long lo, unsigned long hi)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 12 of 65 instructions differ (ours has 2 fewer), starting before the call to
+    // fn_8016CDE4.
     const Struct_8016CA48_Anim* a = (const Struct_8016CA48_Anim*)anim;
     float c = fn_800F0768_inline5(t, 0.0f, a->unk10);
-    fn_8016CA48(c, fn_8016CDE4((const char*)unk40, name), a, out, lo, hi);
+    fn_8016CA48(fn_8016CDE4((const char*)unk40, name), a, c, out, lo, hi);
     if ((int)unk1B0 < 0) {
         if (lo < 9 && hi > 8) {
             out[8 - lo] = -out[8 - lo];
@@ -221,10 +233,12 @@ void Class_800F0F28::fn_800F4CA0(float t, const char* name, int anim, float* out
 void Class_800F0F28::fn_800F4DA4(float t, const Struct_800F4A60* p, int anim, float* out, unsigned long lo,
                                  unsigned long hi)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `lfs f12, lbl_80235D9C@l(r9)` where ours has `lfs f13,
+    // [.rodata]+0xcc@l(r9)`; the original has `lfs f13, 0x10(r5)` where ours has `lfs f1, 0x10(r5)`
+    // near the call to fn_8016CA48.
     const Struct_8016CA48_Anim* a = (const Struct_8016CA48_Anim*)anim;
     float c = fn_800F0768_inline6(t, 0.0f, a->unk10);
-    fn_8016CA48(c, p->unk0, a, out, lo, hi);
+    fn_8016CA48(p->unk0, a, c, out, lo, hi);
     if ((int)unk1B0 < 0) {
         if (lo < 9 && hi > 8) {
             out[8 - lo] = -out[8 - lo];
@@ -312,18 +326,17 @@ float Class_800F0F28::fn_800F4FF4()
 
 int Class_800F0F28::fn_800F5020(const char* name)
 {
-    // NON-MATCHING: first draft
-    const Struct_8016C984* m = unk40;
-    int i = lbl_803BEF4C;
-    if (i < m->unk0.unk0) {
-        const Struct_8016CC7C_Joint* j = fn_800F0768_inline2(m, i);
+    if (lbl_803BEF4C < unk40->unk0.unk0) {
+        const Struct_8016CC7C_Joint* j = fn_800F0768_inline2(unk40, lbl_803BEF4C);
         if (!strcmp((const char*)j + j->unk0, name)) {
-            return i;
+            return lbl_803BEF4C;
         }
     }
-    const Struct_8016CC7C_Joint* j = fn_8016CD50(unk40, name);
+    const Struct_8016C984* m = unk40;
+    const Struct_8016CC7C_Joint* j = fn_8016CD50(m, name);
+    int i;
     if (j) {
-        i = j - fn_800F0768_inline2(unk40, 0);
+        i = j - fn_800F0768_inline2(m, 0);
     } else {
         i = -1;
     }
@@ -335,8 +348,8 @@ int Class_800F0F28::fn_800F5020(const char* name)
 
 int Class_800F0F28::fn_800F50DC(const char* name)
 {
-    // NON-MATCHING: first draft
-    if (lbl_803BEF50 < unk40->unk10.unk0) {
+    __typeof__(unk40->unk10)& r_unk10 = unk40->unk10;
+    if (lbl_803BEF50 < r_unk10.unk0) {
         const Struct_8016CA48* p = fn_800F0768_inline3(unk40, lbl_803BEF50);
         if (!strcmp((const char*)p + p->unk0, name)) {
             return lbl_803BEF50;
@@ -366,11 +379,12 @@ void Class_800F0F28::fn_800F51A0(float s, int joint)
 
 void Class_800F0F28::fn_800F51C0(const char* name, int on)
 {
-    // NON-MATCHING: first draft
     int i = fn_800F5020(name);
-    float s = 1.0f;
+    float s;
     if (on) {
         s = 0.01f;
+    } else {
+        s = 1.0f;
     }
     Struct_8016CC7C_Joint* j = const_cast<Struct_8016CC7C_Joint*>(unk48[i].unkB0);
     j->unk30.unk0[4] = s;
@@ -380,7 +394,6 @@ void Class_800F0F28::fn_800F51C0(const char* name, int on)
 
 Vec Class_800F0F28::fn_800F52B8(const char* bone)
 {
-    // NON-MATCHING: first draft
     int n = unk40->unk10.unk0;
     for (int i = 0; i < n; i++) {
         const Struct_8016CA48* p = unk4C[i].unk0;
@@ -435,7 +448,8 @@ void* Class_800F0F28::fn_800F5468(int i)
 
 int Class_800F0F28::fn_800F0768(const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 31 of 91 instructions differ (ours has 2 fewer), starting before the call to
+    // strcmp.
     int n = unk40->unk10.unk0;
     for (int i = 0; i < n; i++) {
         const Struct_8016CA48* p = fn_800F0768_inline3(unk40, i);
@@ -457,14 +471,6 @@ int Class_800F0F28::fn_800F0768(const char* name)
     return 0;
 }
 
-static inline Vec& operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
-    return a;
-}
-
 void Struct_800F4A60::fn_800F08D4(Class_80039DD0& box, Mat& m) const
 {
     Vec e = Vec(*(const Vec*)&unk4.unk0[4]) * unk4.unk0[11];
@@ -479,7 +485,8 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
     : unk40((Struct_8016C984*)model), unk44(mgr), unk50(0), unk54(0.25f), unk58(0),
       unk5C(0.0f, 0.0f, 0.0f, 0.0f), unk6C(0.0f, 0.0f, 0.0f, 0.0f), unk7C(0), unk80(0)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 54 of 329 instructions differ,
+    // starting before the call to PSMTX44Identity.
     Struct_8016C984* m = (Struct_8016C984*)model;
     unk1B0 &= 0x3FFFFFFF;
     PSMTX44Identity(unk0.unk0);
@@ -489,11 +496,7 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
         const Struct_8016CC7C_Joint* j = fn_800F0768_inline2(m, i);
         int p = j->unk8;
         unk48[i].unkB0 = j;
-        if (p < 0) {
-            unk48[i].unkB4 = 0;
-        } else {
-            unk48[i].unkB4 = &unk48[p];
-        }
+        unk48[i].unkB4 = p >= 0 ? &unk48[p] : 0;
     }
     n = m->unk10.unk0;
     unk4C = new Struct_800F4A60[n];
@@ -501,8 +504,8 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
         unk4C[i].unk0 = fn_800F0768_inline3(m, i);
     }
     for (int i = 0; i < 4; i++) {
-        unk84[i].unk4 = 0;
         unk84[i].unk8 = 0;
+        unk84[i].unk4 = 0;
         unk84[i].unk14 = 0.0f;
     }
     int meshes = 0;
@@ -515,7 +518,7 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
     }
     unk194 = new Class_801049C8[meshes];
     unk198.clear();
-    for (unsigned int i = 0; i < meshes; i++) {
+    for (int i = 0; i < meshes; i++) {
         unk198.push_back(0);
     }
     unk1A8 = 0;
@@ -524,7 +527,8 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
 
 Vec Class_800F0F28::fn_800F0F28(float t, const char* bone, int anim)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 49 instructions differ (ours has 2 fewer), starting before the call to
+    // fn_8016CDE4.
     Vec v;
     fn_800F4CA0(t, bone, anim, &v.unk0, 8, 11);
     return v;
@@ -532,7 +536,9 @@ Vec Class_800F0F28::fn_800F0F28(float t, const char* bone, int anim)
 
 Vec Class_800F0F28::fn_800F0FEC(float t, const Struct_800F4A60* p, int anim)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `lfs f12, lbl_80235CE0@l(r9)` where ours has `lfs f13,
+    // [.rodata]+0xe8@l(r9)`; the original has `lfs f13, 0x10(r6)` where ours has `lfs f1, 0x10(r6)`
+    // near the call to fn_8016CA48.
     Vec v;
     fn_800F4DA4(t, p, anim, &v.unk0, 8, 11);
     return v;
@@ -547,7 +553,8 @@ static inline Vec fn_800F0768_inline7(const Quat& q, const Vec& v)  // rotates v
 
 void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 103 of 193 instructions differ, starting before the call to
+    // Class_800F0F28::fn_800F1B94.
     int k = unk50;
     if (anim) {
         for (int i = 0; i < 4; i++) {
@@ -574,8 +581,8 @@ void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
     const Struct_8016CA48* root = (const Struct_8016CA48*)fn_800F0768_inline(&unk40->unk18);
     Struct_8016CC7C p0;
     Struct_8016CC7C p1;
-    fn_8016CA48(was, root, a, p0.unk0, 0, 11);
-    fn_8016CA48(now, root, a, p1.unk0, 0, 11);
+    fn_8016CA48(root, a, was, p0.unk0, 0, 11);
+    fn_8016CA48(root, a, now, p1.unk0, 0, 11);
     if ((int)unk1B0 < 0) {
         p0.unk0[8] = -p0.unk0[8];
         p0.unk0[1] = -p0.unk0[1];
@@ -595,7 +602,8 @@ void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
 
 void Class_800F0F28::fn_800F13A0(int anim, int mode)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 46 of 245 instructions differ (ours
+    // has 3 more), starting before the call to Class_800F0F28::fn_800F1768.
     const Struct_8016CA48_Anim* a = (const Struct_8016CA48_Anim*)anim;
     unsigned long flags = mode;
     unk80 = 0;
@@ -635,7 +643,7 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
             c = &unk84[i];
             break;
         }
-        unsigned long f = (*(unk84 + i)).unk4;
+        unsigned long f = (unk84[i]).unk4;
         if (!f) {
             best = 0.0f;
             c = &unk84[i];
@@ -691,7 +699,7 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
         c->unk34.clear();
     }
     if (flags & 1) {
-        for (Struct_800F0768_Channel* p = unk84; (unk84 + 4) != p; p++) {
+        for (Struct_800F0768_Channel* p = unk84; p != (unk84 + 4); p++) {
             if (p->unk4 & 0x2000) {
                 p->unk14 = p->unk18;
             } else {
@@ -704,7 +712,7 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
 
 void Class_800F0F28::fn_800F1768(Struct_800F0768_Channel* c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to strcmp.
     if (!c->unk4) {
         return;
     }
@@ -712,18 +720,15 @@ void Class_800F0F28::fn_800F1768(Struct_800F0768_Channel* c)
     unsigned long n = a->unk0;
     c->unk24.resize(n);
     for (int i = 0; i < (int)n; i++) {
-        const int* o = (const int*)((const char*)&c->unk0->unk4 + c->unk0->unk4) + i;
-        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)o + *o);
+        const int& o = (*(const Struct_800F1768_List*)&c->unk0->unk0)[i];
+        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)&o + o);
         c->unk24[i].unk0 = fn_800F5020((const char*)t + t->unk0);
     }
     n = c->unk0->unk8;
-    Struct_800F1768 none;
-    none.unk0 = -1;
-    none.unk2 = 0;
-    c->unk34.resize(n, none);
+    c->unk34.resize(n);
     for (int i = 0; i < (int)n; i++) {
-        const int* o = (const int*)((const char*)&c->unk0->unkC + c->unk0->unkC) + i;
-        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)o + *o);
+        const int& o = (*(const Struct_800F1768_List*)&c->unk0->unk8)[i];
+        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)&o + o);
         c->unk34[i].unk0 = fn_800F50DC((const char*)t + t->unk0);
     }
 }
@@ -751,7 +756,9 @@ Vec Class_800F0F28::fn_800F1A54(const Struct_800F4A60* a)
 
 void Class_800F0F28::fn_800F1B94(Struct_800F0768_Channel* c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); an if/else is laid out the other way round; 23 of 121 instructions differ (ours
+    // has 7 fewer), starting before the call to fmodf.
     unsigned long f = c->unk4;
     if (!f) {
         return;
@@ -813,7 +820,6 @@ void Class_800F0F28::fn_800F1B94(Struct_800F0768_Channel* c)
 
 void Class_800F0F28::fn_800F1D78()
 {
-    // NON-MATCHING: first draft
     int n = unk40->unk0.unk0;
     int i;
     for (i = 0; i < n; i++) {
@@ -821,19 +827,13 @@ void Class_800F0F28::fn_800F1D78()
     }
     const Struct_800F32A0_Lod* l = fn_800F0768_inline4(unk40, unk58);
     for (i = 0; i < l->unk0; i++) {
-        const Struct_800F32A0_Mesh* m =
-            (const Struct_800F32A0_Mesh*)((const char*)&l->unk4 + l->unk4 + i * sizeof(Struct_800F32A0_Mesh));
-        int count = m->unk4;
+        const Struct_800F32A0_Mesh& m = (*l)[i];
+        int count = m.unk4;
         for (int j = 0; j < count; j++) {
-            int k = ((const int*)((const char*)&m->unk8 + m->unk8))[j];
-            if (k >= 0) {
-                while (!unk48[k].unkB9) {
-                    unk48[k].unkB9 = 1;
-                    k = unk48[k].unkB0->unk8;
-                    if (k < 0) {
-                        break;
-                    }
-                }
+            int k = (*(const Struct_800F1768_List*)&m.unk4)[j];
+            while (k >= 0 && !unk48[k].unkB9) {
+                unk48[k].unkB9 = 1;
+                k = unk48[k].unkB0->unk8;
             }
         }
     }
@@ -885,41 +885,42 @@ static inline Vec operator-(const Vec& a, const Vec& b)
 
 void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
 {
-    // NON-MATCHING: first draft
-    if (unk7C && dt >= 0.0f && unk7C + (int)(dt * 60.0f) >= (unsigned long)unk44->unk0) {
-        return;
-    }
-    fn_800F2A58();
-    unk0 = m;
-    if ((int)unk1B0 < 0) {
+    // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
+    // CLAUDE.md); the original's stack frame is 0x8 bytes larger; an if/else is laid out the other
+    // way round; 308 of 597 instructions differ (ours has 28 fewer), starting before the call to
+    // Class_800F0F28::fn_800F2A58.
+    if (!unk7C || dt < 0.0f || unk7C + (int)(dt * 60.0f) < (unsigned long)unk44->unk0) {
+        fn_800F2A58();
+        unk0 = m;
+        if ((int)unk1B0 < 0) {
         unk0.unk0[0][1] = -unk0.unk0[0][1];
         unk0.unk0[1][0] = -unk0.unk0[1][0];
         unk0.unk0[0][2] = -unk0.unk0[0][2];
         unk0.unk0[2][0] = -unk0.unk0[2][0];
         unk0.unk0[3][0] = -unk0.unk0[3][0];
     }
-    unk7C = unk44->unk0;
-    for (unsigned int i = 0; i < 4; i++) {
+        unk7C = unk44->unk0;
+        for (int i = 0; i < 4; i++) {
         fn_800F1B94(&unk84[i]);
     }
-    float total = 0.0f;
-    for (int i = 0; i < 4; i++) {
+        float total = 0.0f;
+        for (int i = 0; i < 4; i++) {
         if (unk84[i].unk4) {
             total += unk84[i].unk14;
         }
     }
-    if (total == 0.0f) {
+        if (total == 0.0f) {
         fn_800F1EB0();
         return;
     }
-    int n = unk40->unk0.unk0;
-    Class_800F0768_Buf<Struct_800F1F80> buf(n);
-    for (int i = 0; i < n; i++) {
+        int n = unk40->unk0.unk0;
+        Class_800F0768_Buf<Struct_800F1F80> buf(n);
+        for (int i = 0; i < n; i++) {
         for (int j = 0; j < 12; j++) {
             buf[i].unk30.unk0[j] = 0.0f;
         }
     }
-    for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < 4; k++) {
         Struct_800F0768_Channel* c = &unk84[k];
         if (!c->unk4) {
             continue;
@@ -984,11 +985,13 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
             aq = q;
         }
     }
-    for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n; i++) {
         unsigned long* a = (unsigned long*)buf[i].unk30.unk0;
         unsigned long* b = (unsigned long*)unk48[i].unk80.unk0;
         unsigned long ds = (b[5] ^ a[5]) | (b[4] ^ a[4]) | (b[6] ^ a[6]);
-        if ((b[10] ^ a[10]) | ((b[9] ^ a[9]) | ((b[0] ^ a[0]) | (b[1] ^ a[1]) | (b[2] ^ a[2]) | (b[3] ^ a[3]) | ds | (b[8] ^ a[8]))) | (b[11] ^ a[11])) {
+        if (!((b[10] ^ a[10]) | ((b[9] ^ a[9]) | ((b[1] ^ a[1]) | (b[0] ^ a[0]) | (b[2] ^ a[2]) | (b[3] ^ a[3]) | ds | (b[8] ^ a[8]))) | (b[11] ^ a[11]))) {
+            unk48[i].unkBB = 0;
+        } else {
             for (int j = 0; j < 12; j++) {
                 if (j != 7) {
                     b[j] = a[j];
@@ -996,16 +999,16 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
             }
             unk48[i].unkB8 = 0;
             unk48[i].unkBB = ds != 0;
-        } else {
-            unk48[i].unkBB = 0;
         }
     }
-    fn_800F28D4();
+        fn_800F28D4();
+    }
 }
 
 void Class_800F0F28::fn_800F28D4()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 23 of 97 instructions differ (ours has 4 fewer), starting before the call to
+    // fn_8016CC7C.
     int n = unk40->unk0.unk0;
     for (int i = 0; n> i; i++) {
         Struct_800F5360* b = &unk48[i];
@@ -1037,7 +1040,7 @@ void Class_800F0F28::fn_800F28D4()
 
 void Class_800F0F28::fn_800F2A58()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 92 of 335 instructions differ, starting before the call to memset.
     if (unk80 == (unsigned long)unk44->unk0) {
         return;
     }
@@ -1127,9 +1130,11 @@ void Class_800F0F28::fn_800F2A58()
     }
 }
 
-void Class_800F0F28::fn_800F2F94(float alpha, float lod, Class_80133938* r, int pass, int keep)
+void Class_800F0F28::fn_800F2F94(Class_80133938* r, int pass, int keep, float alpha, float lod)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original calls Class_800F0F28::fn_800F32A0 where ours inlines it; a float
+    // test the original has in the bso form (cror + bso; unsolved, see CLAUDE.md); 55 of 195
+    // instructions differ (ours has 7 fewer), starting before the call to floor.
     if (!lbl_803C0020.fn_80183234_inline() || (alpha < 1.0f && !pass)) {
         return;
     }
@@ -1180,7 +1185,7 @@ struct Struct_800F32A0_Draw {
 static inline void fn_800F32A0_inline(Class_800F0F28* p, const Struct_800F32A0_Mesh* m)
 {
     int n = m->unk4;
-    fn_8015EB6C();
+    fn_8015EB6C(n);
     const int* joints = (const int*)((const char*)&m->unk8 + m->unk8);
     if ((int)p->unk1B0 < 0 && p->unk1A8 != 0 && p->unk1AC == p->unk40->unk0.unk0) {
         for (int j = 0; j < n; j++) {
@@ -1198,12 +1203,13 @@ static inline void fn_800F32A0_inline(Class_800F0F28* p, const Struct_800F32A0_M
 
 void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int pass, int keep)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 167 of 279 instructions differ
+    // (ours has 6 fewer), starting before the call to Class_800F0F28::fn_800F36FC.
     if (alpha < 1.0f && !pass) {
         return;
     }
     if (alpha < 1.0f && pass && (unk1B0 & 0x40000000) && !keep) {
-        fn_800F36FC(alpha, r, lod, pass, keep);
+        fn_800F36FC(r, alpha, lod, pass, keep);
         return;
     }
     if (!lod) {
@@ -1262,9 +1268,10 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
     }
 }
 
-void Class_800F0F28::fn_800F36FC(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int pass, int keep)
+void Class_800F0F28::fn_800F36FC(Class_80133938* r, float alpha, const Struct_800F32A0_Lod* lod, int pass, int keep)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 166 of 302 instructions differ
+    // (ours has 7 fewer), starting before the call to Class_801049C8::fn_801041B8.
     if (!lod) {
         return;
     }
@@ -1283,8 +1290,8 @@ void Class_800F0F28::fn_800F36FC(float alpha, Class_80133938* r, const Struct_80
         int t = sh->fn_80104F20();
         if (keep || (pass ? t != 0 : t == 0)) {
             fn_800F32A0_inline(this, m);
-            Vec4 c1;
             Vec4 c0;
+            Vec4 c1;
             Vec4 c2;
             if (!draw) {
                 sh->fn_80103608(Vec4(0.6f, 0.6f, 0.6f, 0.6f));
@@ -1349,7 +1356,7 @@ static inline Vec fn_800F3BB4_inline(const Mat& m, const Vec& v)  // rotated
     return r;
 }
 
-int Class_800F0F28::fn_800F3BB4(float scale, const Mat& m, const void* b, const Mat* mats, void* o)
+int Class_800F0F28::fn_800F3BB4(const Mat& m, float scale, const void* b, const Mat* mats, void* o)
 {
     const Class_80039DD0* box = (const Class_80039DD0*)b;
     Struct_800F3BB4_Hit* out = (Struct_800F3BB4_Hit*)o;
@@ -1377,16 +1384,22 @@ int Class_800F0F28::fn_800F3BB4(float scale, const Mat& m, const void* b, const 
     return 0;
 }
 
+// Its position, by value (filled frame-relative; see elem/mud/platform.cpp)
+static inline Vec fn_800F3E54_inline(const Mat& m)
+{
+    return Vec(m.unk0[3][0], m.unk0[3][1], m.unk0[3][2]);
+}
+
 void Class_800F0F28::fn_800F3E54(float scale, Class_80039DD0& out)
 {
-    out.unk0.fn_80194800_inline4(3.4028235e38f, 3.4028235e38f, 3.4028235e38f);
-    out.unkC.fn_80194800_inline4(-3.4028235e38f, -3.4028235e38f, -3.4028235e38f);
+    out.fn_80039DD0();
     int n = unk40->unk0.unk0;
     for (int i = 0; n> i; i++) {
         Struct_800F5360* j = &unk48[i];
         float r = j->unk80.unk0[11] * scale;
         if (r > 0.0f) {
-            Vec c = *(const Vec*)j->unk40.unk0[3];
+            const Mat& m = j->unk40;
+            Vec c = fn_800F3E54_inline(m);
             Class_80039DD0 b(c - Vec(r, r, r), c + Vec(r, r, r));
             out.fn_8017EB0C(out, b);
         }
@@ -1415,9 +1428,9 @@ static inline void fn_800F40F0_inline(Vec& d, const Vec& s)  // a vector copied 
 
 void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
 {
-    // NON-MATCHING: first draft
     int i = bone & 0x3FFF;
-    switch (bone & 0xC000) {
+    bone &= 0xC000;
+    switch (bone) {
     case 0:
     default:
         out->unk6C = 0;
@@ -1441,6 +1454,8 @@ void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
             out->unk0.unk0[2][0] = -out->unk0.unk0[2][0];
             out->unk0.unk0[3][0] = -out->unk0.unk0[3][0];
         }
+        out->unk70 = 1;
+        out->unk6C = 1;
         break;
     }
     case 0x8000: {
@@ -1456,12 +1471,14 @@ void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
         out->unk40 = *(const Quat*)&p[0];
         fn_800F40F0_inline(out->unk60, *(const Vec*)&p[4]);
         fn_800F40F0_inline(out->unk50, *(const Vec*)&p[8]);
-        out->unk5C = p[11];
+        out->unk5C = a->unk4.unk0[11];
+        out->unk70 = 1;
+        out->unk6C = 1;
         break;
     }
     }
-    out->unk70 = 1;
-    out->unk6C = 1;
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

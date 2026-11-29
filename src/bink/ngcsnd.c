@@ -136,8 +136,6 @@ static void NGC_SoundVolume(BinkSnd* snd)
 
 static s32 NGC_SoundInit(BinkSnd* snd, u32 frames, u32 rate, u32 div)
 {
-    // NON-MATCHING: first draft (239 instructions to the DOL's 236; register allocation and the
-    // failure paths' layout differ)
     AXPBADPCM adpcm;
     u32 bytes;
     u32 i;
@@ -182,14 +180,14 @@ static s32 NGC_SoundInit(BinkSnd* snd, u32 frames, u32 rate, u32 div)
 
     if (snd->chans > 1)
     {
-        P->aram2 = P->aram + P->bufsize;
         P->buf2 = P->staging + P->chunk * snd->chans;
+        P->aram2 = P->aram + P->bufsize;
     }
 
-    P->sendpos = 0;
     P->pending = 0;
     P->shift = (snd->bits == 16);
     P->writepos = 0;
+    P->sendpos = 0;
 
     memset(&adpcm, 0, sizeof(adpcm));
     adpcm.gain = (snd->bits == 16) ? 0x800 : 0x100;
@@ -343,7 +341,7 @@ static void NGC_SoundPause(BinkSnd* snd)
 // Starts the next transfer when enough is pending and none is in flight
 static void fn_801C27B8(BinkSnd* snd)
 {
-    // NON-MATCHING: first draft; the DOL loads pending once and stores it before loading chunk
+    // NON-MATCHING: the DOL loads pending once and stores it before loading chunk.
     if (P->pending >= P->next && !P->paused && !P->busy)
     {
         ARQCallback cb;
@@ -380,70 +378,71 @@ static s32 Ready(BinkSnd* snd)
     u32 avail;
     u32 end;
 
-    // NON-MATCHING: first draft (132 instructions to the DOL's 137). The DOL's memset calls here
-    // have no crclr, unlike every other memset/memcpy call in the file.
-    if (P->paused || !snd->on || !P->voices[0] || P->status == 1)
-        return 0;
+    // NON-MATCHING: 132 instructions to the DOL's 137. The DOL's memset calls here have no crclr,
+    // unlike every other memset/memcpy call in the file.
+    if (!P->paused && snd->on && P->voices[0] && P->status != 1) {
 
-    if (P->status == 0)
-        return P->pending < P->prime;
+        if (P->status == 0)
+            return P->pending < P->prime;
 
-    fn_801C27B8(snd);
-    pos = fn_801C1E94(P);
-    P->lastpos = pos;
-    now = RADTimerRead();
+        fn_801C27B8(snd);
+        pos = fn_801C1E94(P);
+        P->lastpos = pos;
+        now = RADTimerRead();
 
-    if (now - P->lasttime >= P->timeout)
-        P->lasttime = now;
-    else {
-        P->lasttime = now;
-        if (pos < P->writepos)
-            avail = pos + P->bufsize - P->writepos;
-        else
-            avail = pos - P->writepos;
-        if (avail <= 1023)
-            avail = 0;
-        else
-            avail = (avail - 1024) & ~3;
+        if (now - P->lasttime >= P->timeout)
+            P->lasttime = now;
+        else {
+            P->lasttime = now;
+            if (pos < P->writepos)
+                avail = pos + P->bufsize - P->writepos;
+            else
+                avail = pos - P->writepos;
+            if (avail <= 1023)
+                avail = 0;
+            else
+                avail = (avail - 1024) & ~3;
 
-        if (avail < P->lowwater)
-        {
-            if (avail < P->chunk)
+            if (avail < P->lowwater)
+            {
+                if (avail < P->chunk)
+                    return 0;
+                if (P->prime > P->pending)
+                    return 1;
                 return 0;
-            if (P->prime > P->pending)
-                return 1;
-            return 0;
+            }
         }
-    }
 
-    // Starved: restart a chunk of silence after the play position
-    snd->starved = 1;
-    P->writepos = (pos / P->chunk + 1) * P->chunk;
-    if (P->writepos >= P->bufsize)
-        P->writepos -= P->bufsize;
-    end = P->writepos + P->chunk;
-    P->sendpos = P->writepos;
-    P->pending = P->chunk;
+        // Starved: restart a chunk of silence after the play position
+        snd->starved = 1;
+        P->writepos = (pos / P->chunk + 1) * P->chunk;
+        if (P->writepos >= P->bufsize)
+            P->writepos -= P->bufsize;
+        end = P->writepos + P->chunk;
+        P->sendpos = P->writepos;
+        P->pending = P->chunk;
 
-    if (end >= P->bufsize)
-    {
-        memset(P->buf + P->writepos, 0, P->bufsize - P->writepos);
-        memset(P->buf, 0, end - P->bufsize);
-        if (P->voices[1])
+        if (end >= P->bufsize)
         {
-            memset(P->buf2 + P->writepos, 0, P->bufsize - P->writepos);
-            memset(P->buf2, 0, end - P->bufsize);
+            memset(P->buf + P->writepos, 0, P->bufsize - P->writepos);
+            memset(P->buf, 0, end - P->bufsize);
+            if (P->voices[1])
+            {
+                memset(P->buf2 + P->writepos, 0, P->bufsize - P->writepos);
+                memset(P->buf2, 0, end - P->bufsize);
+            }
+            P->writepos = end - P->bufsize;
         }
-        P->writepos = end - P->bufsize;
+        else
+        {
+            memset(P->buf + P->writepos, 0, P->chunk);
+            if (P->voices[1])
+                memset(P->buf2 + P->writepos, 0, P->chunk);
+            P->writepos = end;
+        }
+        return 1;
     }
-    else
-    {
-        memset(P->buf + P->writepos, 0, P->chunk);
-        if (P->voices[1])
-            memset(P->buf2 + P->writepos, 0, P->chunk);
-        P->writepos = end;
-    }
-    return 1;
+    return 0;
 }
 
 static s32 Lock(BinkSnd* snd, u8** addr, u32* len)
@@ -553,17 +552,16 @@ static void Pan(BinkSnd* snd, s32 pan)
 
 static s32 SetOnOff(BinkSnd* snd, s32 status)
 {
-    // NON-MATCHING: first draft; same code, the reset stores are scheduled differently
     if (status)
     {
         if (snd->on == 0)
         {
             snd->on = 1;
-            P->sendpos = 0;
-            P->next = P->prime;
             P->pending = 0;
             P->writepos = 0;
             P->status = 0;
+            P->sendpos = 0;
+            P->next = P->prime;
             fn_801C1EB0(P, snd->bits, 1);
         }
     }
@@ -600,8 +598,8 @@ static void Close(BinkSnd* snd)
 
 static s32 Open(BinkSnd* snd, u32 freq, s32 bits, s32 chans, u32 flags, struct Bink* bink)
 {
-    // NON-MATCHING: first draft; freq and chans get each other's registers, and the DOL shares one
-    // NGC_SoundInit call between the two cases
+    // NON-MATCHING: freq and chans get each other's registers, and the DOL shares one NGC_SoundInit
+    // call between the two cases.
     s32 ok;
 
     memset(snd, 0, sizeof(*snd));
@@ -626,10 +624,11 @@ static s32 Open(BinkSnd* snd, u32 freq, s32 bits, s32 chans, u32 flags, struct B
     // the movie's frame count and frame rate, at Bink 0x08, 0x14 and 0x18
     ok = bink ? NGC_SoundInit(snd, ((u32*)bink)[2], ((u32*)bink)[5], ((u32*)bink)[6])
               : NGC_SoundInit(snd, 0, 0, 0);
-    if (!ok)
-        return 0;
-    snd->latency = 0;
-    return 1;
+    if (ok) {
+        snd->latency = 0;
+        return 1;
+    }
+    return 0;
 }
 
 BinkSndOpen BinkOpenNGCSound(u32 param)

@@ -105,13 +105,12 @@ int fn_8018227C(const Struct_8018227C_Planes* planes, const Struct_8018227C_Box*
 // 0 unless the box is completely in front of all planes
 int fn_80182360(const Struct_8018227C_Planes* planes, const Struct_8018227C_Box* box)
 {
-    // NON-MATCHING: the original hoists all six box loads out of the loop; here the copy of the
-    // max corner still loads y and z inside it
     for (int i = 0; i < planes->unk100; i++) {
         const Struct_8018227C_Plane& plane = planes->unk0[i];
         Class_8018227C_Vec v;
+        const Class_8018227C_Vec& max = box->unkC;
         Class_8018227C_Vec lo = box->unk0;
-        Class_8018227C_Vec hi = box->unkC;
+        Class_8018227C_Vec hi = max;
         if (plane.unk0[0] > 0.0f) {
             v[0] = lo[0];
         } else {

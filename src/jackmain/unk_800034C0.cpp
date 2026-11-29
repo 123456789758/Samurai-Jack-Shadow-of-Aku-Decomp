@@ -19,7 +19,7 @@ ELEM_RESTYPE('tern', 6, 0x20);
 
 extern int lbl_803BFF44;  // the player's pad
 float fn_80188960(const Vec4& plane, const Class_80039DD0& box);  // which side of the plane the box is on
-unsigned long fn_8014949C(float r, Class_8017D3F8* tree, const Vec& p, Class_8017D3F8_Vec& out);
+unsigned long fn_8014949C(Class_8017D3F8* tree, const Vec& p, float r, Class_8017D3F8_Vec& out);
 
 static inline const Class_80039DD0& fn_800034C0_inline(const Class_80149CAC* o)  // its bounds
 {
@@ -30,8 +30,9 @@ static inline const Class_80039DD0& fn_800034C0_inline(const Class_80149CAC* o) 
 Class_800034C0::Class_800034C0(Class_80142760* sim)
     : Class_80191558(sim->scheduler, 1), unk18(0), unk1C(1), unk20(sim), unk24(0), unk28(0)
 {
-    // NON-MATCHING: first draft
-    unk34 = unk38 = unk30 = 0.0f;
+    unk30 = 0.0f;
+    unk34 = 0.0f;
+    unk38 = 0.0f;
     unkC = unk8->unk0 + 1;
     fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
 }
@@ -80,11 +81,12 @@ int Class_800034C0::fn_80003578(const Class_80039DD0& box, float* out)
 
 int Class_800034C0::fn_80003B8C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 36 of 172 instructions differ (ours has 1 more), starting before the call to
+    // fn_8018EF1C.
     Vec pos = unk24->unk7C;
     Vec fwd = unk24->fn_8014A354().fn_8018EF1C();
     Class_8017D3F8_Vec found(0);
-    fn_8014949C(1.5f, (Class_8017D3F8*)unk20->things, pos + fwd * 1.5f, found);
+    fn_8014949C((Class_8017D3F8*)unk20->things, pos + fwd * 1.5f, 1.5f, found);
     unk28 = 0;
     float best = 3.4028235e38f;
     for (Class_8017DEF8** it = found.fn_80191A44_inline2(); it != found.fn_80191A44_inline2() + found.fn_80191A44_inline(); it++) {
@@ -176,8 +178,8 @@ void Class_800034C0::fn_801916B8()
                     lbl_802CABD0.unkC = 1;
                     unk20->unkDC->unk14 = (int)&lbl_802CABD0;
                 } else {
-                    unk28 = 0;
                     unk18 = 1;
+                    unk28 = 0;
                 }
             }
             break;
@@ -196,7 +198,7 @@ void Class_800034C0::fn_801916B8()
                 break;
             }
             t = unk28.fn_801960B8_inline2();
-            if ((t->unk8C & 1) == 0) {
+            if (!(t->unk8C & 1)) {
                 unk28 = 0;
                 unk18 = 1;
                 break;
@@ -229,7 +231,7 @@ void Class_800034C0::fn_801916B8()
             if (unk34 != x || unk38 != y) {
                 fn_80004C60(x, y, 1);
             }
-            if (button == 0.0f) {
+            if (button == 0.0) {
                 unk18 = 4;
             }
             break;
@@ -265,7 +267,7 @@ void Class_800034C0::fn_801916B8()
             }
             break;
         }
-        if (picked && unk30 == 0.0 && button != 0.0f) {
+        if (picked && unk30 == 0.0f && button != 0.0f) {
             pad->unk64[0] = 0.0f < pad->unk18[0];
         }
         unk30 = button;
@@ -275,3 +277,5 @@ void Class_800034C0::fn_801916B8()
     unkC = unk8->unk0 + 1;
     fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
 }
+
+#include "elem/unk_static88.h"

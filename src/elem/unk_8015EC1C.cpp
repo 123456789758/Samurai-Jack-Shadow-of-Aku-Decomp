@@ -27,13 +27,14 @@ int lbl_803C0310;  // number of lights
 
 void fn_8015ECBC(float r, Class_8015EC1C* l)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 29 of 115 instructions differ, starting before the call to powf.
     if (r < 0.0f) {
         r = -r;
         l->unk2C |= 0x10;
     } else {
         l->unk2C &= ~0x10;
     }
+    const float k = 3.0f;
     l->unk20 = Vec(0.0f, 0.0f, 0.0f);
     float d = 0.0f;
     if (!(r < 0.001f)) {
@@ -43,17 +44,17 @@ void fn_8015ECBC(float r, Class_8015EC1C* l)
             d = fn_80194800_inline6(3.4028235e38f);
             break;
         case 1:
-            l->unk20.unk4 = 1.0f / (r * 0.01f);
-            d = r * 0.01f * 3.0f;
+            r *= 0.01f;
+            l->unk20.unk4 = 1.0f / r;
+            d = r * k;
             break;
         case 2:
             r = powf(r, 0.6666667f);
-        case 3: {
-            float x = r * 0.0001f;
-            l->unk20.unk8 = 1.0f / x;
-            d = fn_80194800_inline6(x) * 3.0f;
+        case 3:
+            r *= 0.0001f;
+            l->unk20.unk8 = 1.0f / r;
+            d = fn_80194800_inline6(r) * k;
             break;
-        }
         }
     }
     l->unk38.unkC = d;
@@ -68,7 +69,8 @@ static inline int fn_8015EC1C_inline3(const Vec4& a, const Vec4& b)  // equal
 
 void fn_8015EE88(Class_8015EC1C* l, const Vec4& c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 22 of 69 instructions differ
+    // (ours has 5 fewer).
     if (fn_8015EC1C_inline3(c, Vec4(0.0f, 0.0f, 0.0f, 0.0f))) {
         l->unk2C &= ~1;
     }
@@ -81,7 +83,6 @@ void fn_8015EE88(Class_8015EC1C* l, const Vec4& c)
 
 Class_8015EC1C* fn_8015EF9C(int id, int hw)
 {
-    // NON-MATCHING: first draft
     if (hw) {
         id = lbl_8037EAC8.size() + 1;
         lbl_8037EAD8.push_back(id);
@@ -102,7 +103,6 @@ Class_8015EC1C* fn_8015EF9C(int id, int hw)
 
 void fn_8015F2A8(Class_8015EC1C* l)
 {
-    // NON-MATCHING: first draft
     Class_8015EC1C** it = std::find(lbl_8037EAC8.begin(), lbl_8037EAC8.end(), l);
     if (it != lbl_8037EAC8.end()) {
         lbl_8037EAC8.erase(it);
@@ -129,7 +129,6 @@ void fn_8015F2A8(Class_8015EC1C* l)
 
 void fn_8015F7D0(Class_8015EC1C* l, const Quat& q)
 {
-    // NON-MATCHING: first draft
     if (l->unk0 == 2) {
         l->unk14 = q.fn_8018EF6C();
         l->unk2C |= 0x20;
@@ -138,7 +137,6 @@ void fn_8015F7D0(Class_8015EC1C* l, const Quat& q)
 
 float fn_8015F838(Class_8015EC1C* l, const Vec& p)
 {
-    // NON-MATCHING: first draft
     const Vec4& c = l->unk38;
     float dx = c.unk0 - p.unk0;
     float dy = c.unk4 - p.unk4;
@@ -162,7 +160,6 @@ void fn_8015F8DC(Class_8015EC1C* l, int on)
 
 void fn_8015F904(Class_8015EC1C* l, const Vec& p)
 {
-    // NON-MATCHING: first draft
     if (l->unk0 != 1) {
         return;
     }
@@ -173,7 +170,6 @@ void fn_8015F904(Class_8015EC1C* l, const Vec& p)
 
 void fn_8015F960(Class_8015EC1C* l, const Vec& d)
 {
-    // NON-MATCHING: first draft
     if (l->unk0 != 2) {
         return;
     }
@@ -210,3 +206,5 @@ int fn_8015FA64()
 {
     return lbl_8037EAD8.size();
 }
+
+#include "elem/unk_static88.h"

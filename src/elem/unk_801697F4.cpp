@@ -68,8 +68,12 @@ GXLightObj lbl_80388914[8];
 Struct_8016A194* lbl_80388B14[8];
 extern GXLightObj lbl_803B98B0[8];  // the loaded lights
 extern unsigned char lbl_803C0924;  // number of channels
-extern unsigned long lbl_803C2C20;  // white
-extern unsigned long lbl_803C2C24;
+// white and black, and a frame rate that game/unk_800F0768.cpp reads
+// (extern: emitted where it is defined, so the file's .sdata2 objects come before
+// elem/unk_static88.h's block as in the original)
+extern const unsigned long lbl_803C2C20 = 0xFFFFFF00;
+extern const unsigned long lbl_803C2C24 = 0;
+extern const float lbl_803C2C28 = 60.0f;
 
 static inline void fn_801697F4_inline(Vec4& p, float x, float y, float z, float w)
 {
@@ -90,7 +94,7 @@ static inline void fn_801697F4_inline4(const Mat& m, int type)  // loads a copy 
 
 void fn_801697F4(float l, float r, float b, float t, float n, float f)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 59 of 235 instructions differ, starting before the call to fn_80195940.
     Mat m;
     fn_80195940(m, l, r, b, t, n, f);
     lbl_8037F0B0 = m;
@@ -107,8 +111,8 @@ void fn_801697F4(float l, float r, float b, float t, float n, float f)
         Vec v(c.unk0[i].unk0, c.unk0[i].unk4, c.unk0[i].unk8);
         Vec k = v.fn_80194800_inline3();
         c.unk0[i].unk0 = k.unk0;
-        c.unk0[i].unk4 = k.unk4;
         c.unk0[i].unk8 = k.unk8;
+        c.unk0[i].unk4 = k.unk4;
     }
 }
 
@@ -156,7 +160,6 @@ static inline Vec4 fn_8016A0B0_inline(const Mat& m, const Vec4& p)
 
 void fn_8016A0B0()
 {
-    // NON-MATCHING: first draft
     lbl_803887D0.unk100 = 0;
     for (int i = 0; i < lbl_803886CC.unk100; i++) {
         Vec4 v;
@@ -251,7 +254,9 @@ static inline Vec fn_8016A194_inline8(const Mat& m, const Vec& p)  // a point tr
 Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale, const Vec4& ambScale,
                   const Vec4& ambAdd, int vtxColor)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours calls memcmp where the original inlines it; the original's stack frame is
+    // 0x10 bytes smaller; 204 of 472 instructions differ (ours has 14 fewer), starting before the
+    // call to GXSetNumChans.
     if (lbl_803C0924 != 1) {
         lbl_803C0924 = 1;
         GXSetNumChans(1);
@@ -361,3 +366,5 @@ Struct_803886CC* fn_8016ACF8()
 {
     return &lbl_803887D0;
 }
+
+#include "elem/unk_static88.h"

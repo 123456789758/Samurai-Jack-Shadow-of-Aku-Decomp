@@ -9,6 +9,10 @@
 #include "elem/mud/unk_80132524.h"
 #include "elem/unk_8014928C.h"
 #include "elem/mud/unk_801362A4.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/bent/vallocator.h"
@@ -210,7 +214,7 @@ Class_80129D5C::Class_80129D5C()
       unk1E8(lbl_803C020C->unkBC ? (Class_80194548*)lbl_803C020C->unkBC : 0), unk1FC(0.5f), unk200(0.0f), unk204(1.0f),
       unk208(1.0f, 1.0f, 1.0f), unk214(1.0f, 1.0f, 1.0f), unk220(0.001f), unk238(6), unk239(0), unk23A(0), unk23C(0)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 72 of 211 instructions differ, starting before the call to __14Class_801049C8.
     fn_801916B8_inline(this);
     Class_80133938::unk78_r = 4;
     if (lbl_8035AE5C.empty()) {
@@ -224,7 +228,8 @@ Class_80129D5C::Class_80129D5C()
 
 Class_80129D5C::~Class_80129D5C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 10 of 95 instructions differ (ours has 1 fewer), starting before the call to
+    // Class_800FB764::fn_800FB868.
     Struct_80142760_Renderer* r = lbl_803C020C->renderer;
     for (const Struct_800FB90C* p = unk228.unk0; p != unk228.unk8; p++) {
         Struct_800FB90C c = *p;
@@ -234,7 +239,7 @@ Class_80129D5C::~Class_80129D5C()
 
 void Class_80129D5C::fn_8012A224()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 36 of 89 instructions differ (ours has 1 fewer).
     if (unk200 > 0.0f && unk1E8.fn_8012A388_inline2() &&
         unk1E8.fn_8012A388_inline3().unk18 - unk1E8.fn_8012A388_inline5().unk18 > unk200) {
         do {
@@ -261,7 +266,7 @@ static inline float fn_8012A388_inline(const Vec& a, const Vec& b)
 
 void Class_80129D5C::fn_8012A388(const Vec& a, const Vec& b, float t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 289 instructions differ, starting before the call to fn_801944E0.
     Struct_8012A388 p;
     p.unk0[0] = a;
     p.unk0[1] = b;
@@ -290,14 +295,6 @@ static inline Vec operator+(const Vec& a, const Vec& b)
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
     return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
-}
-
-static inline Vec& operator+=(Vec& a, const Vec& b)
-{
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
-    return a;
 }
 
 static inline float fn_8012A80C_inline(const Vec& a, const Vec& b)
@@ -427,7 +424,8 @@ static inline int fn_8012B4C8_inline2(int n, int hi)
 
 void Class_80129D5C::fn_8012B4C8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 29 of 258 instructions differ (ours has 2 fewer), starting before the call to
+    // fn_8012A80C.
     Vec cur[2] = {fn_8012B4C8_inline(unk1A8, Vec(0.0f, 0.0f, -unk1FC)), fn_8012B4C8_inline(unk1A8, Vec(0.0f, 0.0f, unk1FC))};
     float now = (float)(fn_80191558_inline5()->unk0 - unk23C) * fn_80191558_inline5()->unk18;
     Class_80039DD0 box(*(Class_80039DD0*)this);
@@ -454,16 +452,16 @@ void Class_80129D5C::fn_8012B4C8()
 
 void Class_80129D5C::fn_8012B8D0(const Class_80107BB0_Vec4& cells)
 {
-    // NON-MATCHING: first draft
     Struct_80142760_Renderer* r = lbl_803C020C->renderer;
     const Struct_800FB90C* p;
+    Struct_800FB90C c;
     for (p = unk228.unk0; p != unk228.fn_80107BB0_inline5(); p++) {
-        Struct_800FB90C c = *p;
+        c = *p;
         ((Class_800FB764*)r->unk60)->fn_800FB868(this, &c);
     }
     unk228 = cells;
     for (p = unk228.unk0; p != unk228.fn_80107BB0_inline5(); p++) {
-        Struct_800FB90C c = *p;
+        c = *p;
         ((Class_800FB764*)r->unk60)->fn_800FB7C0(this, &c);
     }
 }
@@ -506,7 +504,8 @@ static inline int fn_80133920_inline2(const Class_801049C8& s)
 
 void Class_80129D5C::fn_80133920(int what, const void* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 322 of 536 instructions differ (ours has 5 fewer), starting before the call to
+    // Class_80129D5C::fn_8012A224.
     fn_8012A224();
     if (!lbl_803C0140.fn_80183234_inline()) {
         lbl_8035AE6C.resize(0);
@@ -610,23 +609,24 @@ void Class_80129D5C::fn_8012D338(const Mat& m)
 
 void Class_80129D5C::fn_8012D368(const Mat& m)
 {
-    // NON-MATCHING: first draft
-    unk128 = m;
-    fn_8018F144(unk128, unk168);
+    // The matrix and its inverse through one pointer (the original addresses the inverse from it)
+    Mat* v = &unk128;
+    v[0] = m;
+    fn_8018F144(v[0], v[1]);
 }
 
 void Class_80129D5C::fn_8012D3FC(int axis)
 {
-    // NON-MATCHING: first draft
-    if (axis > 7 || axis < 6) {
-        return;
+    switch (axis) {
+    case 6:
+    case 7:
+        unk238 = axis;
+        break;
     }
-    unk238 = axis;
 }
 
 void Class_80129D5C::fn_8012D414()
 {
-    // NON-MATCHING: first draft
     Class_80039DD0 box;
     int n = unk1E8.fn_8012A388_inline2();
     for (int i = 0; i < n; i++) {
@@ -639,7 +639,6 @@ void Class_80129D5C::fn_8012D414()
 
 void Class_80129D5C::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     fn_801916B8_inline(this);
     fn_8012A224();
     fn_8012D414();

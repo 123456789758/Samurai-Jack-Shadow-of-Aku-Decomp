@@ -16,6 +16,13 @@
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/twig/restype.h"
 #include "jackmain/vecops.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_8000E4D0.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
@@ -84,13 +91,14 @@ void fn_8004AD9C(const char* name, Class_80044144_Handle handle)
 // "prefix_name" if there is one.
 void Class_80044144::fn_8004AF94(const char* script)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 54 of 339 instructions differ (ours
+    // has 6 fewer), starting before the call to Class_801844C4::fn_801847B0.
     Class_80044144_Make make = 0;
-    unk84.fn_801847B0();
+    fn_801847B0();
     const char* arg = "";
     char buf[264];
     buf[0] = 0;
-    Class_8018525C lock(&unk84);
+    Class_8018525C lock(this);
     const char* p = script;
     if (script) {
         do {
@@ -160,10 +168,7 @@ void fn_8004E17C(unsigned long flags)
 
 int Class_80044144::fn_8004E18C()
 {
-    if ((unkAC & ~lbl_803BE43C) != unkAC) {
-        return 1;
-    }
-    return 0;
+    return (unkAC & ~lbl_803BE43C) != unkAC;
 }
 
 int Class_80044144::fn_8004E1AC()
@@ -221,7 +226,7 @@ void Class_80044144::fn_8004E558(Class_80184D48* task)
 {
     if (task) {
         ((Class_8000E4D0*)task)->unkC = this;
-        fn_80185080(&unk84, task);
+        fn_80185080(this, task);
     }
 }
 
@@ -230,13 +235,12 @@ void Class_80044144::fn_8004E590(Class_80184D48* task)
 {
     if (task) {
         ((Class_8000E4D0*)task)->unkC = this;
-        fn_801850C4(&unk84, task);
+        fn_801850C4(this, task);
     }
 }
 
 Class_80044144::Class_80044144() : unkA4(0), unkA8(0)
 {
-    // NON-MATCHING: first draft
 }
 
 // Waits while the AI is paused, idling
@@ -247,28 +251,22 @@ public:
 
 int Class_8004E664::fn_801849B8()
 {
-    // NON-MATCHING: first draft
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
     if (unk10 == 0) {
         c->fn_8006AEFC(ai->fn_80005A98(1, 1), 2);
         unk10++;
     }
-    if ((ai->unkAC & ~lbl_803BE43C) != ai->unkAC) {
-        return 3;
-    }
-    return 1;
+    return ai->fn_8004E18C() ? 3 : 1;
 }
 
 Class_80044144::~Class_80044144()
 {
-    // NON-MATCHING: first draft
 }
 
 // Runs a step of the behaviours, unless the AI is paused, then runs again next frame
 void Class_80044144::fn_801916B8()
 {
-    // NON-MATCHING: first draft
     if (lbl_803BFA38.fn_80183234_inline() != 0) {
         if (!(lbl_803BE43C & 0x1000)) {
         lbl_803BE43C |= 0x1000;
@@ -279,14 +277,14 @@ void Class_80044144::fn_801916B8()
         }
     }
     if (fn_8004E18C() && unkA4 == 0) {
-        Class_8018525C lock(&unk84);
-        unk84.fn_80184894();
+        Class_8018525C lock(this);
+        fn_80184894();
         fn_8004E558(new Class_8004E664);
         unkA4 = 1;
     } else if (!fn_8004E18C() && unkA4) {
         unkA4 = 0;
     }
-    unk84.fn_801844C4();
+    fn_801844C4();
     fn_80191558_inline7(this);
 }
 
@@ -294,7 +292,8 @@ void Class_80044144::fn_801916B8()
 // unless it is one it ignores; message 0x27 starts a script
 void Class_80044144::fn_8006A7FC(const int* msg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 23 of 329 instructions differ (ours has 4 fewer), starting before the call to
+    // Class_80044144::fn_8004AF94.
     int* v = unk90.begin();
     unsigned long n = unk90.size();
     if (n == 1 && *v == -1) {
@@ -302,7 +301,7 @@ void Class_80044144::fn_8006A7FC(const int* msg)
     }
     int type = *msg;
     for (unsigned long i = 0; i < n; i++) {
-        if (type == *v++) {
+        if (type == v[i]) {
             return;
         }
     }
@@ -314,28 +313,27 @@ void Class_80044144::fn_8006A7FC(const int* msg)
         return;
     }
     Class_80044144_Handle handle = 0;
-    char name[264];
     const char* prefix = unk28->unk134->unk21C;
     if (prefix) {
-        fn_80191BC0(name, prefix, 0x104);
-        size_t l = strlen(name);
+        Class_8008D2AC<0x104> name(prefix);
+        size_t l = strlen(name.unk0);
         if ((int)(l + 1) < 0x104) {
-            name[l] = '_';
-            name[l + 1] = 0;
+            name.unk0[l] = '_';
+            name.unk0[l + 1] = 0;
         }
-        fn_80191B14(name, "message", 0x104);
-        handle = fn_8004AB18()[name];
+        name += "message";
+        handle = fn_8004AB18()[name.unk0];
     }
     if (!handle) {
-        fn_80191BC0(name, "message", 0x104);
-        handle = fn_8004AB18()[name];
+        Class_8008D2AC<0x104> name("message");
+        handle = fn_8004AB18()[name.unk0];
         if (!handle) {
             return;
         }
     }
     unkA0 = *msg;
-    Class_8018525C lock(&unk84);
-    unk84.fn_80184894();
+    Class_8018525C lock(this);
+    fn_80184894();
     handle(this, msg);
 }
 
@@ -353,14 +351,16 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...);
 
 void Class_80044144::fn_8004BC68()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original has `addi r30, r1, 0x8` where ours has `addi r23, r1, 0x8`; the
+    // original has an extra `mr r23, r30` near the call to __builtin_new.
     Class_8004C17C* t = new Class_8004C17C;
     Class_8008D2AC<0x104> name;
+    char* p = name.unk0;
     t->unk14 = 1.0f / 60.0f;
     fn_8004E8B8(name.unk0, "characters/%s/fx/fx_birth", unk28->unk134->unk50);
     t->unk18 = 1;
     if (!fn_8000E418(name.unk0, 0)) {
-        fn_8004E8B8(name.unk0, "fx/spawn_effects/fx_spawn_vortex");
+        fn_8004E8B8(p, "fx/spawn_effects/fx_spawn_vortex");
         if (unk28->unk25C && 2 < lbl_803BFA44 && unk28->unk134->unk1B4 == 0 && lbl_803BE440 == 0) {
             std::string s;
             s = "fx/sounds/fx_spawn_vortex_sfx";
@@ -374,7 +374,7 @@ void Class_80044144::fn_8004BC68()
     fn_8004E1B4();
     unk28->unk224 = 0.0f;
     unk28->unk260 = 1;
-    unk28->fn_80068728(name.unk0);
+    unk28->fn_80068728(p);
     unk28->fn_8006AEFC(0x38, 5);
     unk28->fn_8014A8FC(unk28->unk88 | 0x1000);
     fn_8004E558(t);
@@ -382,7 +382,6 @@ void Class_80044144::fn_8004BC68()
 
 int Class_8004C17C::fn_801849B8()
 {
-    // NON-MATCHING: first draft
     Class_800683D4* c = unkC->unk28;
     unk10++;
     if (c->unk25C != 0) {
@@ -407,22 +406,27 @@ int Class_8004C17C::fn_801849B8()
         c->unk224 = 1.0f;
         c->fn_8006AD64(unkC->unk28->unk134->unk100);
     }
-    if (unk18 != 0) {
-        if (!unkC->fn_800063C4()) {
-        return 3;
-    }
-    } else {
-        if (unk10 < 60) {
-            return 3;
+    int flag = unk18;
+    if (flag != 0) {
+        if (unkC->fn_800063C4()) {
+            if (c->unk134->unk1B4 == 0) {
+                unkC->unkAC = 0x1001;
+            }
+            Class_800683D4* me = unkC->unk28;
+            me->fn_8014A8FC(me->unk88 & ~0x1000);
+            c->unk260 = 0;
+            return 1;
         }
+    } else if (unk10 > 59) {
+        if (c->unk134->unk1B4 == 0) {
+            unkC->unkAC = 0x1001;
+        }
+        Class_800683D4* me = unkC->unk28;
+        me->fn_8014A8FC(me->unk88 & ~0x1000);
+        c->unk260 = 0;
+        return 1;
     }
-    if (c->unk134->unk1B4 == 0) {
-        unkC->unkAC = 0x1001;
-    }
-    Class_800683D4* me = unkC->unk28;
-    me->fn_8014A8FC(me->unk88 & ~0x1000);
-    c->unk260 = 0;
-    return 1;
+    return 3;
 }
 
 Class_80183234 lbl_803BFA38("suspendCritterAI", 0, 0, 2, 0);
@@ -432,7 +436,6 @@ Class_80183234 lbl_803BFA38("suspendCritterAI", 0, 0, 2, 0);
 // was born, and starts running this frame or the next
 void Class_80044144::fn_80006220(Class_800683D4* c, const Struct_8006C170* desc)
 {
-    // NON-MATCHING: first draft
     Class_80004D5C::fn_80006220(c, desc);
     unkAC = 0x1002;
     if (c->unk134->unk1B4 == 0 && desc->unk40 == 0) {
@@ -448,8 +451,8 @@ void Class_80044144::fn_80006220(Class_800683D4* c, const Struct_8006C170* desc)
             lbl_803BFA40++;
         }
         if (desc->unk40) {
-            Class_8018525C lock(&unk84);
-            unk84.fn_80184894();
+            Class_8018525C lock(this);
+            fn_80184894();
             fn_8004BC68();
         }
         fn_80191558_inline6();
@@ -458,7 +461,6 @@ void Class_80044144::fn_80006220(Class_800683D4* c, const Struct_8006C170* desc)
 
 Class_8004C17C::~Class_8004C17C()
 {
-    // NON-MATCHING: first draft
     if (lbl_803BE440) {
         lbl_803BE440->fn_80144B5C();
         lbl_803BE440->fn_80144BEC();
@@ -489,3 +491,5 @@ inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a)
 {
     return fn_8013C9B0(name, 'wave', a);
 }
+
+#include "elem/unk_static88.h"

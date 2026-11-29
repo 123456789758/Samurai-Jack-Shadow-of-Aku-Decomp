@@ -9,6 +9,8 @@ public:
     Class_801053E8();
     Class_801053E8(const char* name);
     Class_801053E8(const char* name, float v);
+    Class_801053E8(const Class_801053E8& o);  // never defined: it makes the handle BLKmode, so a
+                                              // temporary's address is used directly at each call
     void fn_80105488(const char* name, float v);  // binds it if it isn't yet
     static void fn_801054EC(const char* name, float v);
     float fn_80105530();

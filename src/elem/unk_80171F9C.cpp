@@ -80,7 +80,7 @@ void fn_80171F9C(float t, float scale, const Struct_80171F9C* c, unsigned short*
     int channels = keyed + ((c->unk6 >> 8) & 0xF);
     // Catmull-Rom style weights of the four keys
     float u = s * 3.0f - 1.0f;
-    float a = u * (1.0f - u) * -0.5;
+    float a = (1.0f - u) * u * -0.5;
     float b = s * (1.0f - s) * 4.5;
     float w3 = a * s;
     float w2 = b * u;

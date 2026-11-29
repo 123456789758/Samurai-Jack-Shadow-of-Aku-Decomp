@@ -4,6 +4,8 @@
 // of every level, the shrines' levels and prices, the swords, the pickups seen, and the copy kept
 // in a save slot. m_whichRealm is named by its assert. All names are placeholders (see CLAUDE.md).
 
+#include "elem/unk_8008D2AC.h"
+
 #define PD_MAX_PICKUP_TYPES 23  // named by an assert
 
 struct Struct_800C6E18;  // a save slot
@@ -22,6 +24,9 @@ struct Struct_800961F4 {
 
 class Class_80093A94 {
 public:
+    float fn_80093A94_inline() const { return unk94[unk88]; }  // the health boost
+    float fn_80093A94_inline3() const { return unkA4[unk8C]; }  // the power boost
+    float fn_80093A94_inline2() const { return unkB4[unk90]; }  // the zen boost
     Class_80093A94();
     ~Class_80093A94();
     void fn_800938B8(int n);  // n more villagers rescued
@@ -62,7 +67,7 @@ public:
     void fn_80096164(int movie, int seen);
 
     int unk0[4][5];  // the missions done, by realm
-    unsigned int m_whichRealm;
+    int m_whichRealm;
     unsigned int unk54;  // the mission
     int unk58;  // villagers rescued here
     int unk5C;  // in the other parts of this level
@@ -83,14 +88,17 @@ public:
     float unkA4[4];  // powerBoost0-3
     float unkB4[4];  // zenBoost0-3
     float unkC4[4];  // zenCost0-3
-    float unkD4[8];  // flame, crystal, ice and elec levels 1-2
+    float unkD4[2];  // flame levels 1-2
+    float unkDC[2];  // crystal levels 1-2
+    float unkE4[2];  // ice levels 1-2
+    float unkEC[2];  // elec levels 1-2
     int unkF4[4];  // the health levels' prices
     int unk104[4];  // the power levels'
     int unk114[4];  // the zen levels'
     int unk124[5];  // the swords' levels, by element (0: perma zen)
     int unk138[3];  // the movies seen
     Struct_800961F4 unk144[75];  // the levels
-    char unk1D64[0x50];  // the current level
+    Class_8008D2AC<0x50> unk1D64;  // the current level
     int unk1DB4[PD_MAX_PICKUP_TYPES];  // the pickups seen
     char unk1E10[75][0xA0];  // the debug lines
     int unk4CF0;  // the mission

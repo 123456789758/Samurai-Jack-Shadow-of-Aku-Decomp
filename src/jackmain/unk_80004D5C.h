@@ -3,16 +3,15 @@
 // A character's movement controller (jackmain/unk_80004D5C.cpp). All names are placeholders (see
 // CLAUDE.md).
 #include "elem/unk_801960B8_list.h"
+#include "elem/unk_80149624.h"
+#include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_80099B2C.h"
 
 // A contact message (type 2)
 struct Struct_80004D5C_Msg {
     Struct_80004D5C_Msg(Class_80149CAC* from, const Vec& p, const void* x)
+        : unk0(2), unk4(from), unk8(p), unk14(x)
     {
-        unk0 = 2;
-        unk4 = from;
-        unk8 = p;
-        unk14 = x;
     }
 
     int unk0;

@@ -90,3 +90,5 @@ int Class_800F67EC::fn_800F63D8()
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_800D63C0.cpp"
 // The help text overlays (jackmain/unk_800D63C0.h). All names are placeholders (see CLAUDE.md).
-// NON-MATCHING: first draft (also, the unit's .rodata has an unreferenced "basic_string" after the
-// 48 zero bytes)
+// NON-MATCHING: 9 of 42 functions still differ (each has a note).
 #include <new>
 #include <string>
 #include <vector>
@@ -11,6 +10,10 @@
 #include <math.h>
 #include "elem/bent/unk_801960B8.h"
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/configtable.h"
 #include "elem/mud/resourcemanager.h"
@@ -18,6 +21,9 @@
 #include "elem/unk_801435C8.h"
 #include "elem/unk_80149CAC.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_800D63C0.h"
 #include "elem/unk_8014B978.h"
@@ -61,11 +67,10 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (*s) {
-        const Struct_80100058& g = font->fn_80100324(*s);
+    for (T q = s; *q; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
-        s++;
     }
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
@@ -78,8 +83,8 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (s != e) {
-        const Struct_80100058& g = font->fn_80100324(*s++);
+    for (T q = s; q != e; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
     }
@@ -89,7 +94,7 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
 
 // A message to the player (13: an overlay stopped, 14: a blocking one started)
 struct Struct_800D63C0_Msg {
-    Struct_800D63C0_Msg(int type) {
+    Struct_800D63C0_Msg(const int& type) {
         unk0 = type;
         unk4 = 0;}
 
@@ -119,7 +124,6 @@ static inline int fn_800D7FE8_inline(Class_80199134* pad, int i)
 
 inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 {
-    // NON-MATCHING: first draft
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, 0x104, fmt, ap);
@@ -166,7 +170,6 @@ Class_800D63C0::~Class_800D63C0()
 
 void Class_800D63C0::fn_800D6558()
 {
-    // NON-MATCHING: first draft
     unk30.clear();
     unk58.clear();
     unkA8.clear();
@@ -182,7 +185,8 @@ void Class_800D63C0::fn_800D6558()
 
 void Class_800D63C0::fn_800D6688(const char* image, Class_800FBE84& t)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 97 of 260 instructions differ,
+    // starting before the call to fn_8004E8B8.
     char buf[0x104];
     buf[0] = 0;
     unk30.clear();
@@ -218,7 +222,9 @@ void Class_800D63C0::fn_800D6688(const char* image, Class_800FBE84& t)
 
 void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
+    // other way round; 169 of 411 instructions differ (ours has 12 fewer), starting before the call
+    // to Class_800FBE84::fn_800FC2A4.
     unk84 = (Class_800FFE88*)fn_800625E8(t.fn_800FC2A4("font", "interface/courier new14"), 0);
     if (!unk84) {
         unk84 = fn_8014BDB0();
@@ -263,7 +269,8 @@ void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const cha
 
 void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const char* name)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 77 of 321 instructions differ
+    // (ours has 4 fewer), starting before the call to Class_800FBE84::fn_800FC0D4.
     t.fn_800FC0D4(lbl_803BEE50);
     t.fn_800FBD6C(name);
     if (!audio) {
@@ -321,7 +328,6 @@ void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const cha
 
 int Class_800D63C0::fn_800D7608(const char* name)
 {
-    // NON-MATCHING: first draft
     unk10 = 0;
     unkA0 = 0;
     Class_800FBE84 t(lbl_803BEE50);
@@ -345,10 +351,10 @@ int Class_800D63C0::fn_800D7608(const char* name)
     t.fn_800FBD6C(name);
     std::string text;
     text = t.fn_800FC2A4("gamecube_text", "");
-    if (text.empty()) {
+    if (!text.size()) {
         text = t.fn_800FC2A4("text", "");
     }
-    if (!text.empty()) {
+    if (text.size()) {
         fn_800D6A98(text, t, name);
     }
     fn_800D7104(image, t, name);
@@ -360,31 +366,32 @@ int Class_800D63C0::fn_800D7608(const char* name)
 
 int Class_800D63C0::fn_800D7CF0()
 {
-    // NON-MATCHING: first draft
-    if (unk58.size() && unk68 != unk58.end()) {
-        if (unk6C && unk6C->fn_80144B7C()) {
-            unk6C->fn_80144B5C();
-        }
-        unk68++;
-        if (unk68 != unk58.end()) {
-            if (!(!*unk68)) {
-                unk6C = fn_8014458C(*unk68, 1, 0);
-                if (unk6C) {
-                    unk6C->fn_80144B28();
-                    unk6C->fn_80144BEC();
-                }
-            } else {
-                unk6C = 0;
-            }
-            return 0;
-        }
+    if (!unk58.size() || unk68 == unk58.end()) {
+        return 1;
     }
-    return 1;
+    if (unk6C && unk6C->fn_80144B7C()) {
+        unk6C->fn_80144B5C();
+    }
+    unk68++;
+    if (unk68 == unk58.end()) {
+        return 1;
+    }
+    if (!(!*unk68)) {
+        unk6C = fn_8014458C(*unk68, 1, 0);
+        if (unk6C) {
+            unk6C->fn_80144B28();
+            unk6C->fn_80144BEC();
+        }
+    } else {
+        unk6C = 0;
+    }
+    return 0;
 }
 
 void Class_800D63C0::fn_800D7E08()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 8 of 121 instructions differ (ours has 1 more), starting before the call to
+    // fn_8006CAE0.
     float t = unk10;
     for (Struct_800D63C0_Line* l = unkB8->unk0.begin(); l != unkB8->unk0.end(); l++) {
         if (l->unk24 == 0.0f) {
@@ -421,7 +428,8 @@ void Class_800D63C0::fn_800D7E08()
 
 int Class_800D63C0::fn_800D7FE8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 14 of 235 instructions differ (ours has 2 more), starting before the call to
+    // fn_801967A8.
     if (unkA0) {
         unkA0--;
     } else {
@@ -485,7 +493,9 @@ int Class_800D63C0::fn_800D7FE8()
 
 void Class_800D63C0::fn_800D838C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
+    // other way round; 104 of 260 instructions differ (ours has 7 fewer), starting before the call
+    // to fn_8015DA50.
     if (unk30.size()) {
         fn_8015DA50(lbl_80389154, *unk40, unk10 * 5.0f * (1.0f / 60.0f), 0, 0);
         fn_8015E284(unk44.unk0, unk44.unk4, unk4C.unk0, unk4C.unk4);
@@ -610,7 +620,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     float t = atof(std::string(cur.unk0, lt + 6, gt - (lt + 6)).c_str());
                     fn_800D879C_inline(page, cur, x, lt, gt);
                     cur.unk30 += t;
-                    page.unk20 += (int)(t * 60.0f);
+                    page.unk20 += (int)(t * 60.0);
                 } else if (cur.unk0.compare(lt, 4, "<br>") == 0) {
                     std::string save(cur.unk0);
                     cur.unk0.erase(lt);
@@ -621,11 +631,11 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     if (cur.unk24 > 0.01f) {
                         page.unk20 += (int)(cur.unk0.size() / (cur.unk24 * (1.0f / 60.0f)));
                     }
+                    cur.unk30 = 0.0f;
                     cur.unk2C = 0;
                     cur.unk28 = 0;
                     cur.unk38 = 0;
                     cur.unk0 = save;
-                    cur.unk30 = 0.0f;
                     cur.unk0.erase(0, gt + 1);
                 } else if (cur.unk0.compare(lt, 7, "<settab") == 0) {
                     tab = atoi(std::string(cur.unk0, lt + 7, gt - (lt + 7)).c_str());
@@ -633,10 +643,10 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     cur.unk0.erase(lt, gt - lt + 1);
                 } else if (cur.unk0.compare(lt, 5, "<tab>") == 0) {
                     fn_800D879C_inline(page, cur, x, lt, gt);
-                    if (!cur.unk28) {
-                        x = ceilf((x + 1.0f) / (float)tab) * (float)tab;
-                    } else {
+                    if (cur.unk28) {
                         x = ceilf(x / (float)tab) * (float)tab;
+                    } else {
+                        x = ceilf((x + 1.0f) / (float)tab) * (float)tab;
                     }
                     cur.unk28 += (int)x;
                 } else if (cur.unk0.compare(lt, 5, "<font") == 0) {
@@ -679,14 +689,14 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     const char* tn = c.fn_800FC2A4("texturename", 0);
                     void* tex;
                     if (!(!tn || !(tex = fn_800625BC(tn, 0)))) {
-                        fn_800D879C_inline(page, cur, x, lt, gt);
                         Struct_800D63C0_Icon icon;
+                        fn_800D879C_inline(page, cur, x, lt, gt);
+                        icon.unk14 = page.unk20;
                         icon.unk0 = tex;
                         icon.unk4 = x + unk74;
                         icon.unk8 = y;
                         icon.unkC = w;
                         icon.unk10 = h;
-                        icon.unk14 = page.unk20;
                         page.unk10.push_back(icon);
                         x += w;
                         cur.unk28 = (int)x;
@@ -765,3 +775,5 @@ int lbl_803BEE58 = 0;
 int lbl_803BEE5C = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

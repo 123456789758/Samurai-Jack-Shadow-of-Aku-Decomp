@@ -22,7 +22,8 @@ public:
     Class_80191A44_Vec(unsigned long size) : Class_80191A44(size), unkC(0) {}
     ~Class_80191A44_Vec()
     {
-        for (T* p = fn_80191A44_inline2() + unkC; p != fn_80191A44_inline2();) {
+        T* b = fn_80191A44_inline2();
+        for (T* p = b + unkC; p != b;) {
             --p;
             p->~T();
         }
@@ -30,6 +31,7 @@ public:
     unsigned long fn_80191A44_inline() const { return unkC; }  // size
     T* fn_80191A44_inline2() const { return (T*)unk4; }        // begin
     T* fn_80191A44_inline7(unsigned long i) const { return (T*)(i * sizeof(T) + (unsigned long)unk4); }
+    T& operator[](unsigned long i) const { return fn_80191A44_inline2()[i]; }
     void fn_80191A44_inline3(unsigned long n)  // resize
     {
         if (n < unkC) {
@@ -156,6 +158,38 @@ public:
     Class_8017D084* unk0;  // root
     Class_8017DEF8 unk8;   // sentinel leaf (empty box)
 };
+
+// Finds the leaves in a box, as a vector of the leaf class T
+template <class T>
+inline unsigned long fn_8017D8E0_inline(Class_8017D3F8& tree, const Class_80039DD0& q, Class_80191A44_Vec<T*>& out)
+{
+    out.fn_80191A44_inline5();
+    Class_8017D3F8_Vec& leaves = (Class_8017D3F8_Vec&)out;
+    for (unsigned long i = 0; i < out.fn_80191A44_inline(); i++) {
+        leaves.fn_80191A44_inline2()[i] = *(out.fn_80191A44_inline2() + i);
+    }
+    tree.fn_8017D8E0(q, leaves);
+    for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
+        out.fn_80191A44_inline2()[i] = static_cast<T*>(leaves.fn_80191A44_inline2()[i]);
+    }
+    return out.fn_80191A44_inline();
+}
+
+// The same with a Class_8017FBE4 query
+template <class T>
+inline unsigned long fn_8017D9C0_inline(Class_8017D3F8& tree, const Class_8017FBE4& q, Class_80191A44_Vec<T*>& out)
+{
+    out.fn_80191A44_inline5();
+    Class_8017D3F8_Vec& leaves = (Class_8017D3F8_Vec&)out;
+    for (unsigned long i = 0; i < out.fn_80191A44_inline(); i++) {
+        leaves.fn_80191A44_inline2()[i] = *(out.fn_80191A44_inline2() + i);
+    }
+    tree.fn_8017D9C0(q, leaves);
+    for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
+        out.fn_80191A44_inline2()[i] = static_cast<T*>(leaves.fn_80191A44_inline2()[i]);
+    }
+    return out.fn_80191A44_inline();
+}
 
 // Puts to in from's place among p's children
 inline void Class_8017D3F8::fn_8017E22C(Class_8017D084_Node* p, Class_8017D084* from, Class_8017D084* to)

@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 VERSION = "GJCE8P"
 WORK = os.path.join(ROOT, "build", "matchkit")
 OBJDIFF = os.path.join(ROOT, "build", "tools", "objdiff-cli.exe")
+SCORING = "report-generate-1"  # change when the scoring changes: cached sweep rejections expire
 
 
 @dataclass
@@ -118,6 +119,25 @@ def _fixup_module():
         spec = importlib.util.spec_from_file_location("mw_object_fixup", os.path.join(ROOT, "tools", "mw_object_fixup.py"))
         _fx = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_fx)
+        # global_functions parses all of symbols.txt (most of the fixup's 47 ms): remember its
+        # answer per unit while symbols.txt and splits.txt are unchanged
+        orig, memo = _fx.global_functions, {}
+
+        def global_functions(path, kind="function"):
+            found = _fx.unit_config(path)
+            if found is None:
+                return orig(path, kind)
+            stamp = []
+            for n in ("symbols.txt", "splits.txt"):
+                try:
+                    stamp.append(os.stat(os.path.join(found[0], n)).st_mtime_ns)
+                except OSError:
+                    stamp.append(None)
+            key = (found, kind, tuple(stamp))
+            if key not in memo:
+                memo[key] = orig(path, kind)
+            return memo[key]
+        _fx.global_functions = global_functions
     return _fx
 
 
@@ -126,33 +146,48 @@ class Fn:
     name: str       # mangled
     demangled: str
     size: int
-    pct: float      # objdiff match percent (0 when it has no counterpart)
+    pct: float      # the progress report's fuzzy match percent (0 when it has no counterpart)
 
 
-# objdiff's JSON is large (instructions and all); the sweep only needs each target function's
-# name, size and match percent, which this finds in the left half without parsing the rest
-_SYM = re.compile(r'[{]"name":"([^"]*)"(?:,"demangled_name":"([^"]*)")?(?:,"address":"[0-9]+")?'
-                  r',"size":"([0-9]+)"(?:,"flags":[0-9]+)?(?:,"target_symbol":[0-9]+)?'
-                  r'(?:,"match_percent":([0-9.eE+-]+))?,"instructions"')
 _memo: Dict[str, Dict[str, "Fn"]] = {}  # object bytes -> scores (identical code, same scores)
 
 
 def score_obj(unit: Unit, obj: str, workdir: str, force=False) -> Dict[str, Fn]:
-    """Scores per function. force: always run objdiff (callers that read workdir/diff.json)."""
+    """Scores per function. force: always run objdiff (callers that read workdir/diff.json).
+
+    The scores come from `objdiff report generate` on a one-unit project, which is what the
+    progress report runs: `objdiff diff` scores with other settings and can disagree by a few
+    points on a function (2 on unk_801605F4.cpp's material setup), in either direction."""
     data = open(obj, "rb").read()
     key = unit.name + ":" + hashlib.sha1(data).hexdigest()
     if key in _memo and not force:
         return _memo[key]
-    out_json = os.path.join(workdir, "diff.json")
-    r = subprocess.run([OBJDIFF, "diff", "-1", unit.target_obj, "-2", obj, "-o", out_json,
-                        "--format", "json"], cwd=ROOT, capture_output=True, text=True)
+    if force:
+        out_json = os.path.join(workdir, "diff.json")
+        r = subprocess.run([OBJDIFF, "diff", "-1", unit.target_obj, "-2", obj, "-o", out_json,
+                            "--format", "json"], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("objdiff failed: " + r.stderr[-500:])
+    proj = os.path.join(workdir, "report")
+    os.makedirs(proj, exist_ok=True)
+    cfg = {"min_version": "2.0.0-beta.5", "units": [{
+        "name": unit.name, "metadata": {"complete": False},
+        "target_path": os.path.relpath(unit.target_obj, proj).replace("\\", "/"),
+        "base_path": os.path.relpath(os.path.abspath(obj), proj).replace("\\", "/")}]}
+    with open(os.path.join(proj, "objdiff.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f)
+    out = os.path.join(proj, "report.json")
+    r = subprocess.run([OBJDIFF, "report", "generate", "-p", proj, "-o", out], cwd=ROOT,
+                       capture_output=True, text=True)
     if r.returncode:
-        raise RuntimeError("objdiff failed: " + r.stderr[-500:])
-    text = open(out_json, encoding="utf-8").read()
-    left = text[:text.find(',"right":{')]
+        raise RuntimeError("objdiff report failed: " + r.stderr[-500:])
+    rep = json.load(open(out, encoding="utf-8"))
     fns = {}
-    for m in _SYM.finditer(left):
-        fns[m.group(1)] = Fn(m.group(1), m.group(2) or m.group(1), int(m.group(3)), float(m.group(4) or 0.0))
+    for u in rep.get("units", []):
+        for f in u.get("functions", []):
+            name = f["name"]
+            fns[name] = Fn(name, f.get("metadata", {}).get("demangled_name") or name, int(f.get("size", 0)),
+                           float(f.get("fuzzy_match_percent") or 0.0))
     if len(_memo) > 2000:
         _memo.clear()
     _memo[key] = fns

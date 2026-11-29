@@ -6,9 +6,16 @@
 #include <new>
 #include <string.h>
 #include "elem/bent/unk_80194800.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
@@ -37,6 +44,13 @@ const char* lbl_8026240C[8] = {
     "characters/jack3/fx/fx_swordtrail_upgrade_2a", "characters/jack3/fx/fx_swordtrail_upgrade_3a",
     "characters/jack3/fx/fx_swordtrail_upgrade_0b", "characters/jack3/fx/fx_swordtrail_upgrade_1b",
     "characters/jack3/fx/fx_swordtrail_upgrade_2b", "characters/jack3/fx/fx_swordtrail_upgrade_3b",
+};
+
+// Unreferenced binary data after the trail tables (little-endian, the same layout as
+// unk_80062640.cpp's lbl_8024BC28), extracted from main.dol at build time. What it is and
+// which file really owns it are unknown: no code or data points into it.
+unsigned char lbl_8026242C[0xB37C] = {
+#include "jackmain/lbl_8026242C.inc"
 };
 
 class Class_8008A768 : public Class_800FDA70, public Class_80191558 {
@@ -69,14 +83,11 @@ public:
 Class_8008A768::Class_8008A768(Class_800683D4* c)
     : Class_80191558(c->Class_80191558::unk8, 8), unk2C(0), unk48(c)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 53 of 127 instructions differ (ours has 1 fewer), starting before the call to
+    // fn_8014A850.
     unk54 = 0;
     unk50 = 0;
-    Struct_800FB90C id = fn_8014A850(unk48.operator->());
-    Class_80107BB0_Vec4 cells;
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
-    }
+    Class_80107BB0_Vec4 cells(fn_8014A850(unk48.operator->()));
     unk20.fn_800FE22C("characters/jack3/fx/fx_sword", &cells, 8, this, 0,
                       unk48->Class_80191558::unk8, 8);
     fn_80191558_inline6();
@@ -84,21 +95,16 @@ Class_8008A768::Class_8008A768(Class_800683D4* c)
 
 void Class_8008A768::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
     if (!unk48.operator->()) {
         return;
     }
-    Class_80107BB0_Vec4 cells;
-    Struct_800FB90C id = fn_8014A850(unk48.operator->());
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
-    }
+    Class_80107BB0_Vec4 cells(fn_8014A850(unk48.operator->()));
     out = cells;
 }
 
 void Class_8008A768::fn_801916B8()
 {
-    // NON-MATCHING: first draft (deferred here, not in the original)
+    // NON-MATCHING: deferred here, not in the original.
     Struct_800FB90C id = fn_8014A850(unk48.operator->());
     if (id.unk0 == lbl_803C0364.unk0) {
         fn_80191558_inline6();
@@ -110,11 +116,15 @@ void Class_8008A768::fn_801916B8()
 
 void Class_8008A768::fn_8008AB6C()
 {
-    // NON-MATCHING: first draft
     if (!unk48.operator->()) {
         return;
     }
-    int bone = unk48->fn_800FDAD4(unk2C ? "m_gun" : "sheath_sword");
+    int bone;
+    if (unk2C) {
+        bone = unk48->fn_800FDAD4("m_gun");
+    } else {
+        bone = unk48->fn_800FDAD4("sheath_sword");
+    }
     Struct_800FDADC b;
     unk48->fn_800FDADC(bone, &b);
     Mat m;
@@ -127,32 +137,26 @@ void Class_8008A768::fn_8008AB6C()
 
 void Class_8008A768::fn_8008ACAC()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 28 of 149 instructions differ (ours has 2 fewer), starting before the call to
+    // fn_8014A850.
     if (!unk48.operator->()) {
         return;
     }
     if (unk50 == 0) {
         const char* name = lbl_8026240C[unk54];
-        Struct_800FB90C id = fn_8014A850(unk48.operator->());
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(unk48.operator->()));
         unk30.fn_800FE2E8(name, &cells, 0, unk48.operator->(), 0, -1);
     } else {
         const char* name = lbl_802623F8[unk50];
-        Struct_800FB90C id = fn_8014A850(unk48.operator->());
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(unk48.operator->()));
         unk30.fn_800FE2E8(name, &cells, 0, unk48.operator->(), 0, -1);
     }
 }
 
 void Class_8008A768::fn_8008AF00()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 27 of 162 instructions differ
+    // (ours has 2 fewer), starting before the call to Class_800FE1A0::fn_800FE5E0.
     if (!unk48.operator->() || !unk3C.fn_800FE5E0()) {
         return;
     }
@@ -161,19 +165,11 @@ void Class_8008A768::fn_8008AF00()
         unk20.fn_800FE3B8(1);
         unk20.fn_800FDDC8();
         const char* name = lbl_802623E4[unk50];
-        Struct_800FB90C id = fn_8014A850(p);
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
-        }
+        Class_80107BB0_Vec4 cells(fn_8014A850(p));
         unk3C.fn_800FE22C(name, &cells, 0, p, 0, fn_80084FB4(), 9);
     } else {
         if (unk50 == 0 && unk20.fn_800FE5E0()) {
-            Struct_800FB90C id = fn_8014A850(p);
-            Class_80107BB0_Vec4 cells;
-            if (id.fn_800FB868_inline()) {
-                cells.fn_80107BB0_inline2(id);
-            }
+            Class_80107BB0_Vec4 cells(fn_8014A850(p));
             unk20.fn_800FE22C("characters/jack3/fx/fx_sword", &cells, 8, this, 0, fn_80084FB4(), 8);
         }
     }
@@ -181,17 +177,13 @@ void Class_8008A768::fn_8008AF00()
 
 void Class_8008A768::fn_8008B188()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 21 of 80 instructions differ, starting before the call to fn_8014A850.
     if (!unk48.operator->() || unk3C.fn_800FE5E0()) {
         return;
     }
     unk3C.fn_800FE3B8(1);
     unk3C.fn_800FDDC8();
-    Struct_800FB90C id = fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter);
-    Class_80107BB0_Vec4 cells;
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
-    }
+    Class_80107BB0_Vec4 cells(fn_8014A850((Class_800683D4*)lbl_803C020C->playerCritter));
     unk20.fn_800FE2E8("characters/jack3/fx/fx_sword", &cells, 8, this, 0, -1);
 }
 
@@ -206,7 +198,6 @@ ELEM_RESTYPE('node', 0x85, 0x20);
 
 Class_8008A768::~Class_8008A768()
 {
-    // NON-MATCHING: first draft
     unk20.fn_800FE3B8(1);
 }
 
@@ -265,3 +256,5 @@ int lbl_803BE874 = 0;
 int lbl_803BE878 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

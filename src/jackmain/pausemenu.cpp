@@ -14,11 +14,15 @@
 #include "elem/mud/unk_800FFE88.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8009247C.h"
 #include "jackmain/options.h"
 #include "jackmain/pausemenu.h"
 #include "jackmain/ui.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('surf', 0x21, 0x80);
 ELEM_RESTYPE('font', 1, 0x20);
@@ -91,11 +95,10 @@ Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_8007
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    while (*s) {
-        const Struct_80100058& g = font->fn_80100324(*s);
+    for (T q = s; *q; q++) {
+        const Struct_80100058& g = font->fn_80100324(*q);
         fn_80100058(g, p, up, right);
         p.unk0 = scale * g.unk18 + p.unk0;
-        s++;
     }
     r.unk0 = p.unk0;
     r.unk4 = p.unk4;
@@ -192,11 +195,11 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
 
 Class_80098E4C::Class_80098E4C(const char* name, Struct_80078F5C size, void (*fn)(void*), void* arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk10 = fn;
-    unk21C = arg;
     unk1C[0] = 0;
     unk11C[0] = 0;
+    unk21C = arg;
     unk220.unk0 = size.unk0;
     unk220.unk4 = size.unk4;
     fn_8006211C(unk1C, "pausemenu/%sdark.tif", name);
@@ -222,15 +225,15 @@ Class_80098F88::Class_80098F88(const char* name, const Struct_80078F5C& size, vo
                                void (*update)(Class_80098F88*, void*), void* arg)
     : Class_80098E4C(name, size, fn, arg)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
+    unk228 = update;
     unk22C = arg;
     unk230[0] = 0;
-    unk228 = update;
 }
 
 Class_80099074::Class_80099074(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk1C.unk0 = size.unk0;
     unk1C.unk4 = size.unk4;
     unk24 = value;
@@ -280,7 +283,7 @@ void Class_80099074::fn_80062108()
 
 Class_80099260::Class_80099260(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
     unk1C.unk0 = size.unk0;
     unk1C.unk4 = size.unk4;
     unk24 = value;
@@ -330,12 +333,14 @@ void Class_80099260::fn_80062108()
 
 void Class_80098E4C::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
+    // call to fn_8015DA50.
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
         fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
@@ -344,7 +349,7 @@ void Class_80098E4C::fn_800616B8()
 
 void Class_80098F88::fn_800616B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 14 of 141 instructions differ, starting before the call to fn_801967E8.
 #line 181
     ELEM_ASSERT(g_font);
     fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
@@ -368,17 +373,17 @@ void Class_80098F88::fn_800616B8()
 
 void Class_80099074::fn_800616B8()
 {
-    const Struct_80078F5C& p = unk4;
-    // NON-MATCHING: first draft
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
     }
+    const Struct_80078F5C& p = unk4;
     fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0.0f, 0xC0000, 0);
     fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
     fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
@@ -391,17 +396,17 @@ void Class_80099074::fn_800616B8()
 
 void Class_80099260::fn_800616B8()
 {
-    // NON-MATCHING: first draft
-    const Struct_80078F5C& p = unk4;
     if (unk0) {
+        const Struct_80078F5C& at = unk4;
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
     } else {
         fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        fn_8015E284(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
     }
+    const Struct_80078F5C& p = unk4;
     fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0.0f, 0xC0000, 0);
     fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
     fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
@@ -414,7 +419,6 @@ void Class_80099260::fn_800616B8()
 
 void Class_800996E4::fn_80097744()
 {
-    // NON-MATCHING: first draft
     lbl_803BFC18 = fn_800625BC("pausemenu/select_violet.tif", 0);
     lbl_803BFC1C = fn_800625BC("pausemenu/back_blue.tif", 0);
     lbl_803BFDE0 = fn_800625BC("pausemenu/offlomedhi.tif", 0);
@@ -501,7 +505,8 @@ void fn_80099664(int on)  // rumble
 
 void Class_800996E4::fn_8009786C()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 77 of 852 instructions differ, starting before the call to
+    // Class_800FBE84::fn_800FC214.
     if (m_bAlreadyInitted) {
         return;
     }
@@ -608,7 +613,6 @@ void Class_800996E4::fn_8009971C()
 
 void Class_800996E4::fn_80099770()
 {
-    // NON-MATCHING: first draft
 #line 777
     ELEM_ASSERT(m_bAlreadyInitted);
     lbl_803BFDCC = (float)lbl_803BE9E8 / ((float)lbl_803BE9EC * 0.5f);
@@ -657,7 +661,6 @@ void fn_80099984(Class_8009301C* page)  // up
 
 void fn_800999E4(Class_8009301C* page)  // down
 {
-    // NON-MATCHING: first draft
     if ((unsigned int)++page->unk11C >= page->unk10C.size()) {
         page->unk11C = page->unk10C.size() - 1;
     } else {
@@ -678,7 +681,9 @@ static inline int fn_800985BC_inline(Class_80199134* pad, int i)
 
 int Class_800996E4::fn_800985BC()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: ours calls Class_8009301C::fn_800930DC, fn_80079434 where the original inlines
+    // it; the original's stack frame is 0x8 bytes larger; 61 of 211 instructions differ, starting
+    // before the call to fn_801967A8.
     int moved = 0;
     float t = 0.05f;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
@@ -749,3 +754,5 @@ int lbl_803BEA0C = 0;
 int lbl_803BEA10 = 0;
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

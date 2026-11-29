@@ -80,11 +80,22 @@ Speed: a round costs a few builds however many functions it covers, so a unit's 
 its function with the most sites. The planner gives such functions shards of their own (swept on
 separate copies, spliced back together and checked with one more build) and lanes (parallel
 builds in one round, each trying a different site of that function); tasks start longest first,
-on the core count minus 2. A batch that doesn't compile is halved until the bad site is found.
-Builds skip the Python start of the fixup (it runs in-process), objects identical to an earlier
-build reuse its scores, and only the per-function numbers are read from objdiff's JSON. Sites a
+on the core count minus 2. Builds take one of the sweep's slots (one per job, shared by every
+worker), and a heavy shard has a lane per job: while other tasks run it gets its share of the
+cores, and once they are done (the tail of a sweep, one or two big units) it has all of them.
+A batch that doesn't compile is halved until the bad site is found.
+Builds skip the Python start of the fixup (it runs in-process, with its symbols.txt lookup
+remembered while symbols.txt and splits.txt are unchanged), objects identical to an earlier
+build reuse its scores, and only the per-function numbers are read from objdiff's JSON.
+Tried and dropped: building several sites of one function together and rejecting them all
+when its code comes out unchanged (the sites the rules' filters let through usually change the
+code, so the batches split down to single sites and cost more builds), and emptying the
+functions after the one being swept (the heaviest functions sit late in their files). Sites a
 sweep rejected are remembered in `build/matchkit/cache` (keyed by the function's text, so editing
-the function forgets them), so later sweeps only try new sites; `--fresh` retries everything.
+the function forgets them, and by a hash of the rule's code, the shared helpers, the C++ reader
+and `build.SCORING`, so editing a rule retries only its sites), so later sweeps only try new
+sites; `--fresh` retries everything. Workers append their rejections every round
+(`cache/parts/`, folded into the unit's file when it finishes), so a stopped sweep keeps them.
 The planner's time per site is each unit's measured seconds per round from earlier sweeps
 (`build/matchkit/cache/timing/`, written by each worker every few rounds, so a stopped sweep keeps them), or an
 estimate from the object size; a shard that hits the 20-minute limit is listed in the summary
@@ -122,7 +133,9 @@ the original does double-precision arithmetic.
 - `ccode.py`: tokens, statements and function definitions of a source (no external parser).
 - `cexpr.py`: subexpression spans, so placeholders only ever cover whole expressions.
 - `build.py`: units from `build.ninja`, trial compiles (ProDG + `mw_object_fixup.py`, which takes
-  the unit from `MW_FIXUP_AS`), objdiff scores per function.
+  the unit from `MW_FIXUP_AS`), scores per function from `objdiff report generate` on a one-unit
+  project (the progress report's numbers; `objdiff diff` scores differently, by up to a few
+  points per function).
 - `learn.py`: explaining a change with known rules, learning pattern rules.
 - `sweep.py`: the parallel sweep.
 - `focus.py`: `diff`, `solve` and `pick`.

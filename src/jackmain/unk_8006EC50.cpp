@@ -5,12 +5,20 @@
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
+#include <vector>
+#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/unk_80190F58.h"
+#include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "jackmain/vecops.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effectGraph.h"
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8006EC50.h"
+#include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE('wave', 5, 0x20);
 ELEM_RESTYPE('sdta', 1, 0x20);
@@ -36,16 +44,8 @@ int lbl_803BE69C = 0;
 // A hit message (type 3)
 struct Struct_8006EE80_Msg {
     Struct_8006EE80_Msg(Class_800683D4* from, const Vec& p, float amount, int kind, int a, int b)
+        : unk0(3), unk4(from), unk8(p), unk14(amount), unk18(kind), unk1C(a), unk20(b)
     {
-        unk4 = from;
-        unk8.unk0 = p.unk0;
-        unk8.unk4 = p.unk4;
-        unk8.unk8 = p.unk8;
-        unk14 = amount;
-        unk18 = kind;
-        unk1C = a;
-        unk20 = b;
-        unk0 = 3;
     }
 
     int unk0;
@@ -60,14 +60,8 @@ struct Struct_8006EE80_Msg {
 // A knockback message (type 0x29)
 struct Struct_8006EE80_Push {
     Struct_8006EE80_Push(Class_800683D4* from, const Vec& v, int damage)
+        : unk0(0x29), unk4(from), unk8(v), unk14(damage), unk18(v)
     {
-        unk4 = from;
-        unk8.unk0 = v.unk0;
-        unk8.unk4 = v.unk4;
-        unk8.unk8 = v.unk8;
-        unk14 = damage;
-        unk18 = v;
-        unk0 = 0x29;
     }
 
     int unk0;
@@ -100,10 +94,12 @@ static inline void fn_8006EC50_inline(Class_80191558* t)
 
 void Class_8006F59C::fn_8006EC50()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: register allocation differs near the call to fn_801952B0.
     Mat m;
-    fn_801952B0(m, unk20.unk0);
-    PSMTX44Concat(unk30.unk0, m.unk0, m.unk0);
+    Mat* pm = &m;
+    Class_800FE1A0& n = unk90;
+    fn_801952B0(*pm, unk20.unk0);
+    PSMTX44Concat(unk30.unk0, pm->unk0, pm->unk0);
     const char* fx = unk8C;
     {
         Struct_800FB90C id;
@@ -112,14 +108,13 @@ void Class_8006F59C::fn_8006EC50()
         if (id.fn_800FB868_inline()) {
             cells.fn_80107BB0_inline2(id);
         }
-        unk90.fn_800FE22C(fx, &cells, 3, this, &m, fn_80084FBC(), 7);
+        n.fn_800FE22C(fx, &cells, 3, this, pm, fn_80084FBC(), 7);
     }
     fn_8006EC50_inline(this);
 }
 
 void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
 {
-    // NON-MATCHING: first draft
     Struct_800FB90C id;
     id.fn_800FB868_inline2(unk20.unkC);
     Class_80107BB0_Vec4 cells;
@@ -131,7 +126,7 @@ void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
 
 void Class_8006F59C::fn_801916B8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 37 of 259 instructions differ (ours has 2 more).
     if (unk90.fn_800FE5E0()) {
         fn_8006F8F8(this);
         return;
@@ -140,7 +135,7 @@ void Class_8006F59C::fn_801916B8()
     float d = fn_vecops_inline3(p->unk7C, unk20.unk0);
     if (unk88 > d - p->fn_8014A3BC()) {
         if (!unk7C || (unk88 - unk84 < d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) &&
-                       fabs(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8) < unk80)) {
+                       fabsf(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8) < unk80)) {
         p = (Class_800683D4*)lbl_803C020C->playerCritter;
         if (p->unk18C != 99 && p->unk18C != 0x57 && !p->unk1B8) {
             p->fn_8014A464(&Struct_8006EE80_Msg2A(unk70));
@@ -173,12 +168,10 @@ Class_8006F59C::Class_8006F59C(const char* fx, const Struct_8006F56C* where, con
     : Class_80191558(fn_80084FBC(), 5), unk20(*where), unk30(m), unk70(from), unk74(kind), unk78(amount),
       unk7C(flat), unk80(height), unk84(inner), unk8C(fx)
 {
-    // NON-MATCHING: first draft
 }
 
 Class_8006F59C::~Class_8006F59C()
 {
-    // NON-MATCHING: first draft (the original inlines the transform node's destructor)
 }
 
 Class_8006F59C* Class_8006F59C::fn_8006F780(const char* fx, const Struct_8006F56C* where, Class_800683D4* from,
@@ -199,3 +192,5 @@ void Class_8006F59C::fn_8006F8F8(Class_8006F59C* z)
 }
 
 #include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

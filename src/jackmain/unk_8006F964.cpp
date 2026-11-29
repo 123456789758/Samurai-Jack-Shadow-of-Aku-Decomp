@@ -90,7 +90,8 @@ static inline int fn_8006F964_inline4(Class_80199134* pad, int i)
 
 void Class_800704C4::fn_8006F964(float dt)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 560 instructions differ
+    // (ours has 4 more), starting before the call to fn_801967A8.
     Vec move;
     Class_80199134* pad = fn_801967A8(lbl_803BFF44);
     move.unk0 = pad->unk0[0].unk0;
@@ -180,7 +181,6 @@ int Class_800704C4::fn_800704BC()
 
 Class_800704C4::Class_800704C4()
 {
-    // NON-MATCHING: first draft
     unkBC = 0;
     lbl_803C020C->cameraStack->fn_800F60D0((Class_800F60D0_Camera*)this);
     unkC0 = 1;
@@ -190,7 +190,6 @@ Class_800704C4::Class_800704C4()
 
 Class_800704C4::~Class_800704C4()
 {
-    // NON-MATCHING: first draft
     if (unkC0) {
         lbl_803C020C->cameraStack->fn_800F62BC((Class_800F60D0_Camera*)this);
     }
@@ -203,3 +202,5 @@ void Class_800704C4::fn_800705E4()
     unkC0 = 0;
     fn_80149D58();
 }
+
+#include "elem/unk_static88.h"

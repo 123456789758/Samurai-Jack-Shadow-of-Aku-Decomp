@@ -3,7 +3,10 @@
 // The mover: moves a character's capsule through the world (jackmain/unk_80099B2C.cpp). All
 // names are placeholders (see CLAUDE.md).
 #include "elem/unk_80149624.h"
-#include "jackmain/unk_80065CA8.h"
+
+// Not the character header: the mover's file has none of the character header's statics
+// (the bone names, the node graph's "NULL") in its .rodata, so it didn't include it. Files that
+// need both include the character header in front of this one.
 
 // What the mover works on (jackmain/unk_80099B2C.cpp)
 // It has no user constructor: every file that makes one emits a copy of the implicit one (calls
@@ -11,7 +14,7 @@
 struct Struct_80099B2C {
     void fn_80099B2C();  // moves it
 
-    Class_800683D4* unk0;
+    Class_80149CAC* unk0;  // the character, as a sim object
     float unk4;  // radius
     float unk8;  // height
     float unkC;  // time

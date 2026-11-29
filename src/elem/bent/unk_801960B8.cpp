@@ -118,11 +118,7 @@ void Class_8019675C::fn_801916B8()
             pad->unk0[0] = fn_801960B8_inline3(s->stickX, s->stickY);
             pad->unk0[1] = fn_801960B8_inline3(s->substickX, s->substickY);
             pad->unk18[8] = 0.0f;
-            if ((s->button & 0x100)) {
-                pad->unk18[0] = 1.0f;
-            } else {
-                pad->unk18[0] = 0.0f;
-            }
+            pad->unk18[0] = (s->button & 0x100) ? 1.0f : 0.0f;
             pad->unk18[1] = (s->button & 0x200) ? 1.0f : 0.0f;
             pad->unk18[2] = (s->button & 0x400) ? 1.0f : 0.0f;
             pad->unk18[3] = (s->button & 0x800) ? 1.0f : 0.0f;

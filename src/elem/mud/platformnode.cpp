@@ -110,7 +110,7 @@ public:
 };
 
 // The platform
-static inline Class_80126214* fn_80129BB0_inline(const Class_80129BB0* n)
+static inline Class_80126214* fn_80129BB0_inline(const Class_80129BB0* const& n)
 {
     return n->unk40.fn_80129BB0_inline2();
 }
@@ -177,7 +177,6 @@ static inline void fn_80129BB0_inline9(int* p, const void* v)
 
 Class_80129BB0::~Class_80129BB0()
 {
-    // NON-MATCHING: first draft
     if (fn_80129BB0_inline(this)) {
         fn_80129C98(fn_80129BB0_inline(this)->unk1B8, fn_80129BB0_inline(this));
     }
@@ -185,7 +184,8 @@ Class_80129BB0::~Class_80129BB0()
 
 int Class_80129BB0::fn_80110F74(Struct_80110F74* ctx)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 75 of 236 instructions differ (ours
+    // has 21 fewer), starting before the call to __14Class_80181E2CPCciT1.
     Class_80181E2C scope("c:/ad/jack/src/elem/mud/platformnode.cpp", 44, "init");
     if (Class_800FD498::fn_80110F74(ctx) == 0) {
         return 0;
@@ -267,7 +267,8 @@ void Class_80129BB0::fn_801916B8()
 
 void Class_80129BB0::fn_v06(unsigned long flags)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 13 of 126 instructions differ (ours has 1 more), starting before the call to
+    // Class_800FD498::fn_800FD568.
     if (!fn_80129BB0_inline(this)) {
         return;
     }
@@ -307,7 +308,7 @@ void Class_80129BB0::fn_v06(unsigned long flags)
 
 void Class_80129BB0::fn_801294D8()
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: 26 of 100 instructions differ (ours has 6 fewer).
     Struct_8012883C p;
     p.unk0 = 0xC000;
     p.unk10 = fn_80129BB0_rel((const char*)unk14 + 0x34);
@@ -339,7 +340,9 @@ void Class_80129BB0::fn_801294D8()
 
 void Class_80129BB0::fn_80129668(int i, const void* v)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x8 bytes larger; an if/else is laid out the
+    // other way round; 60 of 76 instructions differ (ours has 4 fewer), starting before the call to
+    // fn_80140264.
     const char* t = (const char*)unk14;
     for (int k = 0; k < fn_80129BB0_inline10(t, 0x20); k++) {
         const char* part = fn_80129BB0_inline6(t, k);
@@ -356,7 +359,8 @@ void Class_80129BB0::fn_80129668(int i, const void* v)
 
 const void* Class_80129BB0::fn_80129798(int i)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: an if/else is laid out the other way round; 40 of 61 instructions differ (ours
+    // has 4 fewer), starting before the call to fn_80140264.
     const char* t = (const char*)unk14;
     if (*(const int*)(t + 0x20)) {
         const char* part = fn_80129BB0_inline6(t, 0);
@@ -378,7 +382,8 @@ const void* Class_80129BB0::fn_80129798(int i)
 
 void Class_80129BB0::fn_v01(const Struct_8012988C* e)
 {
-    // NON-MATCHING: first draft
+    // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 25 of 134 instructions differ
+    // (ours has 1 fewer), starting before the call to fn_8015A568.
     switch (e->unk0) {
     case 0:
         fn_80111008(3, (float)fn_8015A568(e));
