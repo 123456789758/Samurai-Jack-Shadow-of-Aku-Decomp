@@ -16,13 +16,13 @@ Quat fn_8003F4E4(float rate, const Quat& from, const Vec& dir, int* done);  // a
 
 // The behaviour tasks' scheduler (at 0x84) is a second base, not a member: the destructor calls
 // its destructor with in-charge 0, as GCC does for a base (2 for a member).
-class Class_80044144 : public Class_80004D5C, public Class_801844C4 {
+class Class_80044144 : public Class_80004D5C, public BehaviorScheduler {
 public:
     Class_80044144();
     virtual ~Class_80044144();
     virtual void fn_80006220(Class_800683D4* c, const Struct_8006C170* desc);  // sets the character
     virtual void fn_8006A7FC(const int* msg);  // takes a message
-    virtual void fn_801916B8();
+    virtual void update();
 
     void fn_8004AF94(const char* script);  // starts the behaviours of a script
     void fn_8004BC68();                    // fades it in
@@ -35,7 +35,7 @@ public:
     void fn_8004E3B0(int type);             // ignores a message
     void fn_8004E548(int* a);
     int* fn_8004E550();
-    void fn_8004E590(Class_80184D48* task);  // adds a behaviour task in a node of its own
+    void fn_8004E590(BehaviorTask* task);  // adds a behaviour task in a node of its own
     void fn_800416E4(int a);
     void fn_800477C8();                   // waits until it stands on something
     void fn_800479B8();
@@ -88,7 +88,7 @@ public:
     void fn_8004A618();
     void fn_8004A6A4();
     void fn_8004A730();
-    void fn_8004E558(Class_80184D48* task);  // adds a behaviour task
+    void fn_8004E558(BehaviorTask* task);  // adds a behaviour task
     void fn_8005AB2C();  // waits while the character rides something (jackmain/unk_80059FAC.cpp)
     // jackmain/unk_8005AC14.cpp
     void fn_800606C0();          // the gas plant dies
@@ -139,7 +139,7 @@ void fn_8004E16C(unsigned long flags);  // pauses the AI for these
 void fn_8004E17C(unsigned long flags);
 
 // A behaviour task of an AI controller
-class Class_8000E4D0 : public Class_80184D48 {
+class Class_8000E4D0 : public BehaviorTask {
 public:
     Class_8000E4D0() : unkC(0), unk10(0) {}
     virtual ~Class_8000E4D0() {}
@@ -169,9 +169,9 @@ void fn_8003AD98(float t, Class_80044144* ai, const char* name, int n, int a);
 // jackmain/unk_8003F26C.cpp
 void fn_8003F26C(Class_80044144* ai, const int* msg);  // the default message handler
 Quat fn_800475E0(float heading, float rate, const Quat& from, int* done);   // turns to a heading
-int fn_800476E4(Class_800683D4* c, float r, const Vec& from, const Vec& to, Struct_80149624_Hit* hit,
+int fn_800476E4(Class_800683D4* c, float r, const Vec& from, const Vec& to, SweepHit* hit,
                 unsigned long mask);  // sweeps the character
-int fn_80047740(const Vec& from, float r, const Vec& to, Struct_80149624_Hit* hit);
+int fn_80047740(const Vec& from, float r, const Vec& to, SweepHit* hit);
 int fn_80042154(Class_80044144* ai);  // whether its fist went through the player this frame
 void fn_8004A290(Class_80044144* ai, Class_800683D4* from);  // is knocked back
 void fn_8004A328(Class_80044144* ai, const char* arg);  // "ouch"

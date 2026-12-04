@@ -2,220 +2,217 @@
 #line 2 "c:/ad/jack/src/elem/mud/nodegraph.cpp"
 // The node graph: the registry of node types, creating a graph's nodes from its resource, saving
 // and loading their state, and the update that runs the dirty nodes and pushes their outputs
-// along the links (through curves). Also the base node's defaults and accessors. The names that
-// are known come from asserts and profiler scopes; all others are placeholders (see CLAUDE.md).
+// along the links (through curves). Also the base node's defaults and accessors
+// (elem/mud/nodegraph.h).
+#include "elem/macros.h"
 #include <new>
 #include <map>
 #include <vector>
 #include <string.h>
 #include "elem/mud/nodegraph.h"
+#include "elem/mud/nodeinitcontext.h"
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80180B00.h"
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-
-// What a node's init gets
-struct Struct_80110F74 {
-    Struct_80110F74(int a, std::map<int, int>* m, const Class_80107BB0_Vec4& cells, Class_80111804* alloc)
-        : unk0(a), unk4(m), unk8(cells), unk14(alloc)
-    {
-    }
-
-    int unk0;
-    std::map<int, int>* unk4;  // the graph's (only in the first pass)
-    Class_80107BB0_Vec4 unk8;  // the cells
-    Class_80111804* unk14;
-};
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 // A link from a node's attribute to another's (in the resource)
-struct Struct_8010F93C_Link {
-    float unk0;  // scale before the curve
-    int unk4;    // the curve (self-relative, 1 for none)
-    float unk8;  // scale after it
-    unsigned char unkC;  // the source attribute, or 0xFF
-    unsigned char unkD;  // the destination attribute
-    short unkE;
-    unsigned short unk10;  // the source node
-    unsigned short unk12;  // the destination node
-    int unk14;  // the next input (self-relative, 1 for none)
+struct NodeLink {
+    /* 0x00 */ float mScale;  // before the curve
+    /* 0x04 */ int mCurve;  // self-relative, 1 for none
+    /* 0x08 */ float mOutputScale;  // after it
+    /* 0x0C */ unsigned char mSource;  // the attribute, or 0xFF
+    /* 0x0D */ unsigned char mTarget;  // the attribute
+    /* 0x0E */ short unkE;
+    /* 0x10 */ unsigned short mSourceNode;
+    /* 0x12 */ unsigned short mTargetNode;
+    /* 0x14 */ int mNext;  // the target's next input (self-relative, 1 for none)
 };
 
 // An attribute of a node type (twig)
-struct Struct_80171D04 {
-    int unk0;
-    const char* unk4;  // name
-    unsigned long unk8;  // flags: 0x100 saved
+struct NodeAttributeInfo {
+    /* 0x00 */ int mId;
+    /* 0x04 */ const char* mName;  // the name
+    /* 0x08 */ unsigned long mType;  // flags: 0x100 saved
 };
 
 // The registry's key
-struct Struct_8010E6A4_Key {
-    Struct_8010E6A4_Key(const char* s)
+struct NodeTypeName {
+    NodeTypeName(const char* text)
     {
-        if (s) {
-            fn_80191BC0(unk0, s, sizeof(unk0));
+        if (text) {
+            strlcpy(mText, text, sizeof(mText));
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
-    Struct_8010E6A4_Key(const Struct_8010E6A4_Key& o)
+    NodeTypeName(const NodeTypeName& other)
     {
-        if (o.unk0) {
-            fn_80191BC0(unk0, o.unk0, sizeof(unk0));
+        if (other.mText) {
+            strlcpy(mText, other.mText, sizeof(mText));
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
 
-    char unk0[0x104];
+    /* 0x000 */ char mText[0x104];
 };
 
-inline bool operator<(const Struct_8010E6A4_Key& a, const Struct_8010E6A4_Key& b)
+inline bool operator<(const NodeTypeName& left, const NodeTypeName& right)
 {
-    return 0 > strcmp(a.unk0, b.unk0);
+    return 0 > strcmp(left.mText, right.mText);
 }
 
-typedef Class_80110DEC* (*Func_8010E6A4)(const Struct_80110DEC_Type* def, Class_80111804* alloc);
+typedef Node* (*NodeCreateFunc)(const NodeDef* def, NodeAllocator* allocator);
 
 // A registered node type
-struct Struct_8010E6A4 {
-    void* unk0;  // its type (twig)
-    Func_8010E6A4 unk4;  // creates a node
+struct NodeType {
+    /* 0x00 */ void* mType;  // a NodeTypeInfo
+    /* 0x04 */ NodeCreateFunc mCreate;
 };
 
-void* fn_801708C0(const char* name);  // a type by name
+void* findNodeTypeInfo(const char* name);  // a type by name
 // A node type (elem/unk_801708C0.cpp)
-class Class_80170984 {
+class NodeTypeInfo {
 public:
-    const Struct_80171D04* fn_80171D04(int attr) const;  // an attribute
+    const NodeAttributeInfo* getAttribute(int attr) const;  // an attribute
 };
 float fn_8016EB18(const void* curve, float x, int* hint);  // evaluates a curve
 
-static std::map<Struct_8010E6A4_Key, Struct_8010E6A4> lbl_8035AA5C;
-static int lbl_803BF03C = 500;  // the most graphs there can be
-static int lbl_803BF040 = 0;    // number of graphs
+static std::map<NodeTypeName, NodeType> s_nodeTypes;
+static int s_maxGraphs = 500;
+static int s_graphCount = 0;
 
-static inline const char* fn_8010E6A4_rel(const void* p)
+// A self-relative pointer
+static inline const char* relative(const void* ptr)
 {
-    return (*(const int*)p) + ((const char*)p);
+    return (*(const int*)ptr) + ((const char*)ptr);
 }
 
 // A self-relative pointer that can be null (1). Going through the plain accessor keeps both arms
 // of the test: the arm is two insns (the inline's result, then the copy), which jump.c's
 // conditional-set rewrite doesn't take.
-static inline const char* fn_8010E6A4_rel1(const void* p)
+static inline const char* relativeOrNull(const void* ptr)
 {
-    return *(const int*)p == 1 ? 0 : fn_8010E6A4_rel(p);
+    return *(const int*)ptr == 1 ? 0 : relative(ptr);
 }
 
-// Reads from a cursor
-static inline void fn_8010E6A4_read(Struct_8010EB24& in, void* dst, unsigned long size)
+// Reads up to size bytes (no more than are left)
+static inline void readBytes(ReadCursor& in, void* dest, unsigned long size)
 {
-    unsigned long n = size;
-    if (n > (unsigned long)(in.unk4 - in.unk0)) {
-        n = in.unk4 - in.unk0;
+    unsigned long count = size;
+    if (count > (unsigned long)(in.mEnd - in.mPos)) {
+        count = in.mEnd - in.mPos;
     }
-    char* d = (char*)dst;
-    const char* e = in.unk0 + n;
-    while (in.unk0 < e) {
-        *d++ = *in.unk0++;
+    char* out = (char*)dest;
+    const char* end = in.mPos + count;
+    while (in.mPos < end) {
+        *out++ = *in.mPos++;
     }
 }
 
+// 0x80111804 (Node*), 0x8011183C (unsigned long), 0x80111874 (float), 0x801118AC (NamedNode)
 template <class T>
-T* fn_80111804(Class_80111804* a, int n)
+T* allocArray(NodeAllocator* allocator, int count)
 {
-    return (T*)a->fn_v01(n * sizeof(T));
+    return (T*)allocator->fn_v01(count * sizeof(T));
 }
 
+// 0x801118E4 (Node)
 template <class T>
-void fn_801118E4(Class_80111804* a, T* p)
+void destroyObject(NodeAllocator* allocator, T* object)
 {
-    if (p) {
-        p->~T();
-        a->fn_v03(p);
+    if (object) {
+        object->~T();
+        allocator->fn_v03(object);
     }
 }
 
-// Registers a node type
-void fn_8010E6A4(const char* name, Func_8010E6A4 create)
+// 0x8010E6A4
+// Registers a node type (elem/mud/unk_801055C0.cpp registers the engine's)
+void registerNodeType(const char* name, NodeCreateFunc create)
 {
-    Struct_8010E6A4 e;
-    e.unk0 = fn_801708C0(name);
-    e.unk4 = create;
-    lbl_8035AA5C[Struct_8010E6A4_Key(name)] = e;
+    NodeType type;
+    type.mType = findNodeTypeInfo(name);
+    type.mCreate = create;
+    s_nodeTypes[NodeTypeName(name)] = type;
 }
 
-Class_80110DEC* createNode(const Struct_80110DEC_Type* def, Class_8011127C* graph)
+// 0x8010E7FC
+// real (profiler scope)
+Node* createNode(const NodeDef* def, NodeGraph* graph)
 {
-#line 182
-    ELEM_SCOPE();
-    std::map<Struct_8010E6A4_Key, Struct_8010E6A4>::iterator it =
-        lbl_8035AA5C.find(Struct_8010E6A4_Key(fn_8010E6A4_rel(&def->unk0)));
-    if (it == lbl_8035AA5C.end()) {
+    ELEM_SCOPE(182);
+    std::map<NodeTypeName, NodeType>::iterator found =
+        s_nodeTypes.find(NodeTypeName(relative(&def->mTypeName)));
+    if (found == s_nodeTypes.end()) {
         return 0;
     }
-    Struct_8010E6A4& e = (*it).second;
-    Class_80110DEC* n = e.unk4(def, graph->unk44);
-    if (!n) {
+    NodeType& type = (*found).second;
+    Node* node = type.mCreate(def, graph->mAllocator);
+    if (!node) {
         return 0;
     }
-    n->unk10 = e.unk0;
-    n->unk14 = (Struct_80110DEC_Type*)def;
-    n->unk0 = graph;
-    return n;
+    node->mType = type.mType;
+    node->mDef = (NodeDef*)def;
+    node->mGraph = graph;
+    return node;
 }
 
-void Class_80110DEC::fn_8010E930(std::vector<char>& out)
+// 0x8010E930
+// The attributes flagged as saved and the named ones
+void Node::saveState(std::vector<char>& out)
 {
-    const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
-    unsigned named = sa ? *(const unsigned short*)(sa + 8) : 0;
-    int n = unk14->unk14;
-    int first = n - named;
-    for (int i = 0; i < n; i++) {
-        if (i >= first || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
-            out.insert(out.end(), (char*)&unk8[i], (char*)(&unk8[i] + 1));
+    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&mDef->mStrings);
+    unsigned namedCount = strings ? strings->mNamedCount : 0;
+    int count = mDef->mAttributeCount;
+    int firstNamed = count - namedCount;
+    for (int i = 0; i < count; i++) {
+        if (i >= firstNamed || (((const NodeTypeInfo*)mType)->getAttribute(i)->mType & 0x100)) {
+            out.insert(out.end(), (char*)&mAttributes[i], (char*)(&mAttributes[i] + 1));
         }
     }
 }
 
-int Class_80110DEC::fn_8010EB24(Struct_8010EB24& in)
+// 0x8010EB24
+int Node::loadState(ReadCursor& in)
 {
-    const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
-    unsigned named = sa ? *(const unsigned short*)(8 + sa) : 0;
-    int n = unk14->unk14;
-    int first = n - named;
-    for (int i = 0; i < n; i++) {
-        if (i >= first || (((const Class_80170984*)unk10)->fn_80171D04(i)->unk8 & 0x100)) {
-            float v = 0.0f;
-            fn_8010E6A4_read(in, &v, sizeof(v));
-            fn_80110D9C(i, v);
+    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&mDef->mStrings);
+    unsigned namedCount = strings ? strings->mNamedCount : 0;
+    int count = mDef->mAttributeCount;
+    int firstNamed = count - namedCount;
+    for (int i = 0; i < count; i++) {
+        if (i >= firstNamed || (((const NodeTypeInfo*)mType)->getAttribute(i)->mType & 0x100)) {
+            float value = 0.0f;
+            readBytes(in, &value, sizeof(value));
+            storeAttribute(i, value);
         }
     }
     return 1;
 }
 
-const char* Class_80110DEC::fn_8010EC44(const char* name)
+const char* Node::fn_8010EC44(const char* name)
 {
     // NON-MATCHING: register allocation differs near the call to strcmp.
-    const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
+    const char* sa = relativeOrNull(&mDef->mStrings);
     if (sa) {
-        const int* pairs = (const int*)fn_8010E6A4_rel1(sa + 4);
+        const int* pairs = (const int*)relativeOrNull(sa + 4);
         int lo = 0;
         int hi = *(const unsigned short*)(sa + 10);
         while (lo < hi) {
             int mid = (lo + hi) >> 1;
-            int c = strcmp(name, fn_8010E6A4_rel(pairs + mid * 2));
+            int c = strcmp(name, relative(pairs + mid * 2));
             if (c == 0) {
-                return fn_8010E6A4_rel(pairs + mid * 2 + 1);
+                return relative(pairs + mid * 2 + 1);
             }
             if (c < 0) {
                 hi = mid;
@@ -227,187 +224,189 @@ const char* Class_80110DEC::fn_8010EC44(const char* name)
     return 0;
 }
 
-Class_8011127C::~Class_8011127C()
+// 0x8010ED10
+NodeGraph::~NodeGraph()
 {
-    lbl_803BF040--;
-    fn_8010F35C();
+    s_graphCount--;
+    freeNodes();
 }
 
-int Class_8011127C::init(const Struct_8011127C_Def* def, Struct_8010EB24* state, const Class_80107BB0_Vec4& cells,
-                         int a, Class_80111804* alloc)
+int NodeGraph::init(const NodeGraphDef* def, ReadCursor* state, const CellList& cells,
+                         int a, NodeAllocator* alloc)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 165 of 359 instructions differ
     // (ours has 7 fewer), starting before the call to __14Class_80181E2CPCciT1.
-#line 338
-    ELEM_SCOPE();
-    if (lbl_803BF040 > lbl_803BF03C) {
+    ELEM_SCOPE(338);
+    if (s_graphCount > s_maxGraphs) {
         return 0;
     }
-    unk30 = def;
-    unk44 = alloc;
-    int n = def->unk0;
-    unk1C = fn_80111804<Class_80110DEC*>(alloc, n);
-    if (!unk1C) {
+    mDef = def;
+    mAllocator = alloc;
+    int n = def->mNodeCount;
+    mNodes = allocArray<Node*>(alloc, n);
+    if (!mNodes) {
         return 0;
     }
     int words = (n + 31) >> 5;
-    unk20 = unk1C;
-    unk3C = fn_80111804<unsigned long>(unk44, words);
-    if (!unk3C) {
+    mNodesEnd = mNodes;
+    mDirtyBits = allocArray<unsigned long>(mAllocator, words);
+    if (!mDirtyBits) {
         return 0;
     }
-    memset(unk3C, 0xFF, words << 2);
-    const int* types = (const int*)fn_8010E6A4_rel(&unk30->unk4);
+    memset(mDirtyBits, 0xFF, words << 2);
+    const int* types = (const int*)relative(&mDef->mNodeDefs);
     int total = 0;
     int i;
     for (i = 0; i < n; i++) {
-        total += ((const Struct_80110DEC_Type*)fn_8010E6A4_rel(types + i))->unk14;
+        total += ((const NodeDef*)relative(types + i))->mAttributeCount;
     }
-    unk40 = fn_80111804<float>(unk44, total);
-    if (!unk40) {
+    mAttributes = allocArray<float>(mAllocator, total);
+    if (!mAttributes) {
         return 0;
     }
     int k = 0;
     for (i = 0; i < n; i++) {
-        const Struct_80110DEC_Type* t =
-            (const Struct_80110DEC_Type*)fn_8010E6A4_rel((const int*)fn_8010E6A4_rel(&unk30->unk4) + i);
-        Class_80110DEC* node = createNode(t, this);
+        const NodeDef* t =
+            (const NodeDef*)relative((const int*)relative(&mDef->mNodeDefs) + i);
+        Node* node = createNode(t, this);
         if (!node) {
             return 0;
         }
-        node->unk4 = i;
-        node->unk8 = unk40 + k;
-        node->fn_80110EA8((const float*)fn_8010E6A4_rel1(&node->unk14->unk8), node->unk14->unk14);
-        *unk20++ = node;
-        k += t->unk14;
+        node->mIndex = i;
+        node->mAttributes = mAttributes + k;
+        node->setAttributes((const float*)relativeOrNull(&node->mDef->mInitialValues), node->mDef->mAttributeCount);
+        *mNodesEnd++ = node;
+        k += t->mAttributeCount;
     }
     if (state) {
-        fn_8010F7CC(*state);
+        loadState(*state);
     }
-    unk28 = unk30->unk14;
-    if (unk28) {
-        unk2C = fn_80111804<Struct_8011127C_Name>(unk44, unk28);
-        if (!unk2C) {
+    mNamedCount = mDef->mNamedCount;
+    if (mNamedCount) {
+        mNamed = allocArray<NamedNode>(mAllocator, mNamedCount);
+        if (!mNamed) {
             return 0;
         }
-        memset(unk2C, 0, unk28 << 3);
-        for (i = 0; i < unk28; i++) {
-            const int* e = (const int*)fn_8010E6A4_rel(&unk30->unk18) + i * 2;
-            unk2C[i].unk0 = fn_8010E6A4_rel(e + 1);
-            if (!unk2C[i].unk0) {
+        memset(mNamed, 0, mNamedCount << 3);
+        for (i = 0; i < mNamedCount; i++) {
+            const int* e = (const int*)relative(&mDef->mNamedNodes) + i * 2;
+            mNamed[i].mName = relative(e + 1);
+            if (!mNamed[i].mName) {
                 return 0;
             }
-            unk2C[i].unk4 = unk1C[e[0]];
+            mNamed[i].mNode = mNodes[e[0]];
         }
     }
-    Struct_80110F74 ctx(a, &unk48, cells, unk44);
+    NodeInitContext ctx(a, &mRemap, cells, mAllocator);
     for (i = 0; i < n; i++) {
-        if (!unk1C[i]->fn_80110F74(&ctx)) {
+        if (!mNodes[i]->init(&ctx)) {
             return 0;
         }
     }
-    ctx.unk4 = 0;
+    ctx.mRemap = 0;
     for (i = 0; i < n; i++) {
-        if (!unk1C[i]->fn_80110F7C(&ctx)) {
+        if (!mNodes[i]->postInit(&ctx)) {
             return 0;
         }
     }
-    unk34 = 0;
-    if (fn_80191558_inline()) {
-        fn_801913F8();
+    mUpToDate = 0;
+    if (isScheduled()) {
+        unlink();
     }
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
-    unk24 |= 8;
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
+    mFlags |= 8;
     return 1;
 }
 
-void Class_8011127C::fn_8010F35C()
+// 0x8010F35C
+void NodeGraph::freeNodes()
 {
-    unk24 = 0;
-    int n = fn_80111360();
-    for (int i = 0; i < n; i++) {
-        fn_801118E4(unk44, unk1C[i]);
+    mFlags = 0;
+    int count = getNodeCount();
+    for (int i = 0; i < count; i++) {
+        destroyObject(mAllocator, mNodes[i]);
     }
-    if (unk40) {
-        unk44->fn_v03(unk40);
-        unk40 = 0;
+    if (mAttributes) {
+        mAllocator->fn_v03(mAttributes);
+        mAttributes = 0;
     }
-    if (unk1C) {
-        unk44->fn_v03(unk1C);
-        unk1C = 0;
-        unk20 = 0;
+    if (mNodes) {
+        mAllocator->fn_v03(mNodes);
+        mNodes = 0;
+        mNodesEnd = 0;
     }
-    if (unk3C) {
-        unk44->fn_v03(unk3C);
-        unk3C = 0;
+    if (mDirtyBits) {
+        mAllocator->fn_v03(mDirtyBits);
+        mDirtyBits = 0;
     }
-    if (unk2C) {
-        unk44->fn_v03(unk2C);
-        unk2C = 0;
+    if (mNamed) {
+        mAllocator->fn_v03(mNamed);
+        mNamed = 0;
     }
-    unk28 = 0;
+    mNamedCount = 0;
 }
 
-void Class_8011127C::fn_8010F48C(std::vector<char>& out)
+void NodeGraph::fn_8010F48C(std::vector<char>& out)
 {
     // NON-MATCHING: 11 of 208 instructions differ (ours has 1 fewer).
     int v = 2;
     out.insert(out.end(), (const char*)&v, (const char*)(&v + 1));
-    int n = unk30->unkC;
+    int n = mDef->mSavedCount;
     out.insert(out.end(), (const char*)&n, (const char*)(&n + 1));
     for (int i = 0; i < n; i++) {
-        unk1C[((const int*)fn_8010E6A4_rel(&unk30->unk10))[i]]->fn_8010E930(out);
+        mNodes[((const int*)relative(&mDef->mSavedNodes))[i]]->saveState(out);
     }
 }
 
 // The saved nodes' indices: a count and their self-relative offset
-struct Struct_8010F7CC_Ids {
-    const int* fn_8010F7CC_inline() const { return (const int*)((const char*)&unk4 + unk4); }
-    const int& operator[](int i) const { return fn_8010F7CC_inline()[i]; }
+struct SavedNodeIds {
+    const int* begin() const { return (const int*)((const char*)&mOffset + mOffset); }
+    const int& operator[](int i) const { return begin()[i]; }
 
-    int unk0;
-    int unk4;
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mOffset;
 };
 
-int Class_8011127C::fn_8010F7CC(Struct_8010EB24& in)
+// 0x8010F7CC
+// Version 2: the count, then each saved node's state
+int NodeGraph::loadState(ReadCursor& in)
 {
-    int v = 0;
-    fn_8010E6A4_read(in, &v, sizeof(v));
-    if (2 != v) {
+    int version = 0;
+    readBytes(in, &version, sizeof(version));
+    if (2 != version) {
         return 0;
     }
-    int n = 0;
-    fn_8010E6A4_read(in, &n, sizeof(n));
-    int count = n;
-    if (count != ((const Struct_8010F7CC_Ids*)&unk30->unkC)->unk0) {
+    int saved = 0;
+    readBytes(in, &saved, sizeof(saved));
+    int count = saved;
+    if (count != ((const SavedNodeIds*)&mDef->mSavedCount)->mCount) {
         return 0;
     }
     for (int i = 0; i < count; i++) {
-        if (!unk1C[(*(const Struct_8010F7CC_Ids*)&unk30->unkC)[i]]->fn_8010EB24(in)) {
+        if (!mNodes[(*(const SavedNodeIds*)&mDef->mSavedCount)[i]]->loadState(in)) {
             return 0;
         }
     }
     return 1;
 }
 
-void Class_8011127C::updateNodegraph()
+void NodeGraph::updateNodegraph()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 92 of 161 instructions differ
     // (ours has 1 fewer), starting before the call to __14Class_80181E2CPCciT1.
-#line 513
-    ELEM_SCOPE();
-    if (!(unk24 & 8) || unk34) {
+    ELEM_SCOPE(513);
+    if (!(mFlags & 8) || mUpToDate) {
         return;
     }
-    unk34 = 1;
+    mUpToDate = 1;
     unsigned long bits = 0;
-    int n = fn_80111360();
+    int n = getNodeCount();
     int i = 0;
     while (n > i) {
         if (!(i & 31)) {
-            bits = unk3C[i >> 5];
-            unk3C[i >> 5] = 0;
+            bits = mDirtyBits[i >> 5];
+            mDirtyBits[i >> 5] = 0;
         }
         if (!bits) {
             i = (i & ~31) + 32;
@@ -416,279 +415,310 @@ void Class_8011127C::updateNodegraph()
         const unsigned int j = i++;
         unsigned long b = bits & 1;
         bits >>= 1;
-        Class_80110DEC* node;
-        if (b && (node = unk1C[j])->unkC) {
-            unsigned long flags = node->unkC;
-            node->unkC = 0;
-            node->fn_v06(flags);
-            const Struct_80110DEC_Type* t = node->unk14;
-            int count = t->unk16;
+        Node* node;
+        if (b && (node = mNodes[j])->mDirtyFlags) {
+            unsigned long flags = node->mDirtyFlags;
+            node->mDirtyFlags = 0;
+            node->updateNode(flags);
+            const NodeDef* t = node->mDef;
+            int count = t->mOutputCount;
             for (int k = 0; k < count; k++) {
-                const Struct_8010F93C_Link* l = (const Struct_8010F93C_Link*)fn_8010E6A4_rel1(&t->unk10) + k;
-                Class_80110DEC* dst = unk1C[l->unk12];
-                if (l->unkC != 0xFF) {
-                    float v = node->unk8[l->unkC] * l->unk0;
-                    const void* curve = fn_8010E6A4_rel1(&l->unk4);
+                const NodeLink* l = (const NodeLink*)relativeOrNull(&t->mOutputs) + k;
+                Node* dst = mNodes[l->mTargetNode];
+                if (l->mSource != 0xFF) {
+                    float v = node->mAttributes[l->mSource] * l->mScale;
+                    const void* curve = relativeOrNull(&l->mCurve);
                     if (curve) {
                         int hint = -1;
                         v = fn_8016EB18(curve, v, &hint);
                     }
-                    unsigned d = l->unkD;
-                    v *= l->unk8;
-                    if (dst->unk8[d] != v) {
-                        dst->unk8[d] = v;
-                        dst->fn_80110D58(d < 30 ? 1 << d : 0x80000000);
+                    unsigned d = l->mTarget;
+                    v *= l->mOutputScale;
+                    if (dst->mAttributes[d] != v) {
+                        dst->mAttributes[d] = v;
+                        dst->markDirty(d < 30 ? 1 << d : 0x80000000);
                     }
                 } else {
-                    dst->fn_80110D58(0x80000000);
+                    dst->markDirty(0x80000000);
                 }
             }
             unsigned s = (j & 31) + 1;
             if (s < 32) {
-                unsigned long more = unk3C[j >> 5] >> s;
+                unsigned long more = mDirtyBits[j >> 5] >> s;
                 bits |= more;
-                unk3C[j >> 5] ^= more << s;
+                mDirtyBits[j >> 5] ^= more << s;
             }
         }
     }
 }
 
-void Class_8011127C::fn_8010FBC0(unsigned long flags)
+// 0x8010FBC0
+// Clearing 2 restarts the updates
+void NodeGraph::clearFlags(unsigned long flags)
 {
-    unk24 &= ~flags;
+    mFlags &= ~flags;
     if (flags & 2) {
-        fn_80191558_inline2(this);
+        scheduleNextFrameIfIdle(this);
     }
 }
 
 // The small functions, emitted after the static initializer (after the header's inlines)
 
-Class_80110DEC::Class_80110DEC() : unk0(0), unk8(0), unkC(0xFFFFFFFF), unk10(0), unk14(0)
+// 0x80110DEC
+Node::Node() : mGraph(0), mAttributes(0), mDirtyFlags(0xFFFFFFFF), mType(0), mDef(0)
 {
 }
 
-Class_80110DEC::~Class_80110DEC()
+// 0x80110E1C
+Node::~Node()
 {
 }
 
-const char* Class_80110DEC::fn_80110E50()
+// 0x80110E50
+const char* Node::getName()
 {
-    return fn_8010E6A4_rel(&unk14->unk4);
+    return relative(&mDef->mName);
 }
 
-void Class_80110DEC::fn_80110E60()
+// 0x80110E60
+void Node::resetAttributes()
 {
-    fn_80110EA8((const float*)fn_8010E6A4_rel1(&unk14->unk8), unk14->unk14);
+    setAttributes((const float*)relativeOrNull(&mDef->mInitialValues), mDef->mAttributeCount);
 }
 
-void Class_80110DEC::fn_80110EA8(const float* values, int nValues)
+// 0x80110EA8
+void Node::setAttributes(const float* values, int nValues)
 {
-#line 100
-    ELEM_ASSERT_MSG(nValues==numAttributes(), "Attribute count mismatch.");
-    memcpy(unk8, values, nValues * sizeof(float));
+    ELEM_ASSERT_MSG(100, nValues==numAttributes(), "Attribute count mismatch.");
+    memcpy(mAttributes, values, nValues * sizeof(float));
 }
 
-float* Class_80110DEC::fn_80110F38(int* n)
+// 0x80110F38
+float* Node::getAttributes(int* count)
 {
-    if (n) {
-        *n = numAttributes();
+    if (count) {
+        *count = numAttributes();
     }
-    return unk8;
+    return mAttributes;
 }
 
-int Class_80110DEC::fn_80110F74(Struct_80110F74* ctx)
+// 0x80110F74
+int Node::init(NodeInitContext* ctx)
 {
     return 1;
 }
 
-int Class_80110DEC::fn_80110F7C(Struct_80110F74* ctx)
+// 0x80110F7C
+int Node::postInit(NodeInitContext* ctx)
 {
     return 1;
 }
 
 // Whether a float is finite (its exponent isn't all ones)
-static inline int fn_80110F84_inline(float f)
+static inline int isFinite(float value)
 {
-    return (*(int*)&f & 0x7F800000) - 0x7F800000 < 0;
+    return (*(int*)&value & 0x7F800000) - 0x7F800000 < 0;
 }
 
-int Class_80110DEC::fn_80110F84(int attr, float v)
+// 0x80110F84
+int Node::isValidAttribute(int attr, float value)
 {
-    int ok = 0;
-    if (attr >= 0 && attr < numAttributes() && fn_80110F84_inline(v)) {
-        ok = 1;
+    int valid = 0;
+    if (attr >= 0 && attr < numAttributes() && isFinite(value)) {
+        valid = 1;
     }
-    if (!ok && attr >= 0) {
+    if (!valid && attr >= 0) {
         numAttributes();  // in a debug message
     }
-    return ok;
+    return valid;
 }
 
-void Class_80110DEC::fn_80111008(int attr, float v)
+// 0x80111008
+void Node::setAttribute(int attr, float value)
 {
-    if (unk8[attr] == v) {
+    if (mAttributes[attr] == value) {
         return;
     }
-    unk8[attr] = v;
+    mAttributes[attr] = value;
     if ((unsigned)attr < 30) {
-        fn_80110D58(1 << attr);
+        markDirty(1 << attr);
     } else {
-        fn_80110D58(0x80000000);
+        markDirty(0x80000000);
     }
 }
 
-int Class_80110DEC::fn_801110B4(unsigned char attr)
+// 0x801110B4
+int Node::hasOutput(unsigned char attr)
 {
-    const Struct_80110DEC_Type* t = unk14;
-    int n = t->unk16;
-    for (int k = 0; k < n; k++) {
-        if (((const Struct_8010F93C_Link*)fn_8010E6A4_rel1(&t->unk10))[k].unkC == attr) {
+    const NodeDef* def = mDef;
+    int count = def->mOutputCount;
+    for (int i = 0; i < count; i++) {
+        if (((const NodeLink*)relativeOrNull(&def->mOutputs))[i].mSource == attr) {
             return 1;
         }
     }
     return 0;
 }
 
-int Class_80110DEC::numAttributes() const
+// 0x80111118
+int Node::numAttributes() const
 {
-    return unk14->unk14;
+    return mDef->mAttributeCount;
 }
 
-int Class_80110DEC::fn_80111124(const char* name)
+// 0x80111124
+int Node::getAttributeIndex(const char* name)
 {
-    const char* sa = fn_8010E6A4_rel1(&unk14->unkC);
-    if (sa) {
-        const int* names = (const int*)fn_8010E6A4_rel1(sa);
-        for (int i = 0; i < (*(const unsigned short*)(sa + 8)); i++) {
-            if (!strcmp(name, fn_8010E6A4_rel(names + i))) {
-                return unk14->unk14 - *(const unsigned short*)(sa + 8) + i;
+    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&mDef->mStrings);
+    if (strings) {
+        const int* names = (const int*)relativeOrNull(&strings->mNames);
+        for (int i = 0; i < strings->mNamedCount; i++) {
+            if (!strcmp(name, relative(names + i))) {
+                return mDef->mAttributeCount - strings->mNamedCount + i;
             }
         }
     }
     return -1;
 }
 
-const char* Class_80110DEC::fn_801111F0(int attr)
+// 0x801111F0
+// A named attribute's own name, or the node type's attribute name
+const char* Node::getAttributeName(int attr)
 {
-    const Struct_80110DEC_Type* t = unk14;
-    int n = t->unk14;
-    const char* sa = fn_8010E6A4_rel1(&t->unkC);
-    int k;
-    if (!(!sa || (k = attr + *(const unsigned short*)(sa + 8) - n) < 0)) {
-        return fn_8010E6A4_rel((const int*)fn_8010E6A4_rel1(sa) + k);
+    const NodeDef* def = mDef;
+    int count = def->mAttributeCount;
+    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&def->mStrings);
+    int named;
+    if (!(!strings || (named = attr + strings->mNamedCount - count) < 0)) {
+        return relative((const int*)relativeOrNull(&strings->mNames) + named);
     }
-    return ((const Class_80170984*)unk10)->fn_80171D04(attr)->unk4;
+    return ((const NodeTypeInfo*)mType)->getAttribute(attr)->mName;
 }
 
-Class_8011127C::Class_8011127C(Class_80192DE8* mgr, int priority)
-    : Class_80191558(mgr, priority), unk1C(0), unk20(0), unk24(0), unk28(0), unk2C(0), unk30(0), unk34(0),
-      unk3C(0), unk40(0), unk44(0)
+// 0x8011127C
+NodeGraph::NodeGraph(TaskManager* manager, int priority)
+    : Task(manager, priority), mNodes(0), mNodesEnd(0), mFlags(0), mNamedCount(0), mNamed(0), mDef(0), mUpToDate(0),
+      mDirtyBits(0), mAttributes(0), mAllocator(0)
 {
-    lbl_803BF040++;
+    s_graphCount++;
 }
 
-void Class_8011127C::fn_801916B8()
+// 0x801112FC
+// Runs every frame
+void NodeGraph::update()
 {
     updateNodegraph();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-int Class_8011127C::fn_80111360() const
+// 0x80111360
+int NodeGraph::getNodeCount() const
 {
-    return unk20 - unk1C;
+    return mNodesEnd - mNodes;
 }
 
-Class_80110DEC* Class_8011127C::fn_80111374(int id)
+// 0x80111374
+Node* NodeGraph::getNode(int index)
 {
-    return unk1C[id];
+    return mNodes[index];
 }
 
-Class_80110DEC* Class_8011127C::fn_80111384(int id)
+// 0x80111384
+Node* NodeGraph::getNodeAlt(int index)
 {
-    return unk1C[id];
+    return mNodes[index];
 }
 
-void Class_8011127C::fn_80111394(const void* arg)
+// 0x80111394
+void NodeGraph::setCells(const void* cells)
 {
-    int n = unk20 - unk1C;
-    for (int i = 0; i < n; i++) {
-        unk1C[i]->fn_801109C0(arg);
+    int count = mNodesEnd - mNodes;
+    for (int i = 0; i < count; i++) {
+        mNodes[i]->setCells(cells);
     }
 }
 
-const char* Class_8011127C::fn_80111410()
+// 0x80111410
+const char* NodeGraph::getName()
 {
-    const Struct_8011175C* dbg = getDebugGraph();
-    return dbg ? fn_8010E6A4_rel(dbg) : "<unknown>";
+    const DebugGraph* debug = getDebugGraph();
+    return debug ? relative(debug) : "<unknown>";
 }
 
-Class_80110DEC* Class_8011127C::fn_8011144C(const char* name)
+// 0x8011144C
+Node* NodeGraph::findNode(const char* name)
 {
-    Class_80110DEC** e = unk20;
-    for (Class_80110DEC** p = unk1C; p != e; p++) {
-        if (!strcmp((*p)->fn_80110E50(), name)) {
-            return *p;
+    Node** end = mNodesEnd;
+    for (Node** entry = mNodes; entry != end; entry++) {
+        if (!strcmp((*entry)->getName(), name)) {
+            return *entry;
         }
     }
     return 0;
 }
 
-int Class_8011127C::fn_801114BC(const char* name)
+// 0x801114BC
+int NodeGraph::findFollower(const char* name)
 {
     // One variable holds the node, then its value: the original returns the null node itself
     // (the lookup's 0) when there is none
-    int r = (int)fn_8011144C(name);
-    if (r) {
-        r = ((Class_80110DEC*)r)->fn_801109C4();
+    int result = (int)findNode(name);
+    if (result) {
+        result = ((Node*)result)->findFollower();
     }
-    return r;
+    return result;
 }
 
-Class_80110DEC* Class_8011127C::fn_80111554(const char* name)
+// 0x80111554
+Node* NodeGraph::findNodeContaining(const char* name)
 {
-    int n = unk20 - unk1C;
-    for (int i = 0; i < n; i++) {
-        Class_80110DEC* node = unk1C[i];
-        if (strstr(node->fn_80110E50(), name)) {
+    int count = mNodesEnd - mNodes;
+    for (int i = 0; i < count; i++) {
+        Node* node = mNodes[i];
+        if (strstr(node->getName(), name)) {
             return node;
         }
     }
     return 0;
 }
 
-void Class_8011127C::fn_801115E0(unsigned long flags)
+// 0x801115E0
+void NodeGraph::setFlags(unsigned long flags)
 {
-    unk24 |= flags;
-    if ((flags & 2) && fn_80191558_inline()) {
-        fn_801913F8();
+    mFlags |= flags;
+    if ((flags & 2) && isScheduled()) {
+        unlink();
     }
 }
 
-Class_80110DEC* Class_8011127C::fn_80111634(const char* name)
+// 0x80111634
+Node* NodeGraph::findNamedNode(const char* name)
 {
-    for (int i = 0; i < unk28; i++) {
-        if (!strcmp(name, unk2C[i].unk0)) {
-            return unk2C[i].unk4;
+    for (int i = 0; i < mNamedCount; i++) {
+        if (!strcmp(name, mNamed[i].mName)) {
+            return mNamed[i].mNode;
         }
     }
     return 0;
 }
 
-Class_8011BA24* Class_8011127C::fn_801116B4(const char* name)
+// 0x801116B4
+TransformNode* NodeGraph::findTransformNode(const char* name)
 {
-    for (Class_80110DEC** p = unk1C; p != unk20; p++) {
-        Class_8011BA24* x = (*p)->fn_801109DC();
-        if (x && (*p)->unk14->unk52 && !strcmp((*p)->fn_80110E50(), name)) {
-            return x;
+    for (Node** entry = mNodes; entry != mNodesEnd; entry++) {
+        TransformNode* transform = (*entry)->asTransformNode();
+        if (transform && (*entry)->mDef->unk52 && !strcmp((*entry)->getName(), name)) {
+            return transform;
         }
     }
     return 0;
 }
 
-const Struct_8011175C* Class_8011127C::getDebugGraph()
+// 0x8011175C
+const DebugGraph* NodeGraph::getDebugGraph()
 {
-    return (const Struct_8011175C*)fn_8010E6A4_rel1(&unk30->unk1C);
+    return (const DebugGraph*)relativeOrNull(&mDef->mDebugGraph);
 }
 
 #include "elem/unk_static88.h"

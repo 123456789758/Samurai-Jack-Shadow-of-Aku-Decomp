@@ -4,6 +4,7 @@
 // placeholders (see CLAUDE.md).
 // NON-MATCHING: every function matches, but the map's _M_erase is instantiated after the deferred
 // functions (the original: right after __node_alloc's pair; CLAUDE.md, STLport template order)
+#include "elem/macros.h"
 #include <new>
 #include <map>
 #include <string>
@@ -21,14 +22,14 @@
 
 extern "C" int strcasecmp(const char* a, const char* b);
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 std::vector<Struct_800BFB80*> lbl_802D3A5C;  // the types
 
@@ -51,7 +52,7 @@ Struct_800BFB80::Struct_800BFB80() : unk0(0), unk4(0), unk8(0), unkC(0), unk10(0
 
 void fn_800BFD00()
 {
-    lua_State* L = lbl_803C00A4;
+    lua_State* L = g_luaState;
     lua_pushstring(L, "powerup");
     lua_gettable(L, LUA_GLOBALSINDEX);
     lua_pushstring(L, "type");
@@ -61,13 +62,13 @@ void fn_800BFD00()
         const char* name = lua_tostring(L, -2);
         Struct_800BFB80* t = new Struct_800BFB80;
         t->unk0 = name;
-        Class_800FBE84 cfg("powerup.type");
-        cfg.fn_800FBD6C(name);
-        t->unk4 = cfg.fn_800FC2A4("icon", 0);
-        t->unk8 = cfg.fn_800FC2A4("icon3d", 0);
-        t->unk10 = cfg.fn_800FBE84_inline("duration", 0);
-        t->unkC = cfg.fn_800FC2A4("effect", 0);
-        const char* b = cfg.fn_800FC2A4("behavior", "default");
+        ConfigTable cfg("powerup.type");
+        cfg.descend(name);
+        t->unk4 = cfg.getString("icon", 0);
+        t->unk8 = cfg.getString("icon3d", 0);
+        t->unk10 = cfg.getInt("duration", 0);
+        t->unkC = cfg.getString("effect", 0);
+        const char* b = cfg.getString("behavior", "default");
         t->unk14 = fn_800BF8FC()[b];
         lua_settop(L, -2);
     }

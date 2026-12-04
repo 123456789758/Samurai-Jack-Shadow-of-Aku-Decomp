@@ -1,281 +1,299 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80190F58.cpp"
-// The timer/event manager: tasks wait in per-frame buckets (or a far list), and when their frame
-// comes they are moved to the list of their priority, sorted by id and updated. All names are
-// placeholders (see CLAUDE.md).
+// The task scheduler (elem/bent/unk_80190F58.h).
 #include <new>
-
+#include "elem/macros.h"
 #include "elem/bent/unk_80190F58.h"
 
-unsigned long lbl_803BF350 = 0;  // last id
+unsigned long g_lastTaskId = 0;
 
-void Class_80191558::fn_80191498(int delay)
+// 0x80191498
+void Task::schedule(int delay)
 {
-    Class_80192DE8* mgr = unk8;
-    int frame = mgr->unk0 + delay;
-    unkC = frame;
+    TaskManager* manager = mManager;
+    int frame = manager->mFrame + delay;
+    mFrame = frame;
     if (delay == 0) {
-        if (mgr->unk8 < 0) {
-            fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        if (manager->mRunningPriority < 0) {
+            linkBefore(manager->mFrameLists + (frame & 63));
         } else {
-            fn_80191558_inline4(mgr->unk1C + unk10_b);
+            linkBefore(manager->mPriorityLists + mPriority);
         }
     } else if ((unsigned long)delay < 64) {
-        fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        linkBefore(manager->mFrameLists + (frame & 63));
     } else {
-        fn_80191558_inline4(&mgr->unk91C);
+        linkBefore(&manager->mLaterList);
     }
 }
 
-void Class_80191558::fn_8019150C()
+// 0x8019150C
+void Task::unschedule()
 {
-    if (fn_80191558_inline()) {
-        fn_801913F8();
+    if (isScheduled()) {
+        unlink();
     }
 }
 
-float Class_80191558::fn_8019154C() const
+// 0x8019154C
+float Task::getFrameTime() const
 {
-    return unk8->unk18;
+    return mManager->mScaledFrameTime;
 }
 
-Class_80191558::Class_80191558() : unk0(0), unk4(0), unk8(0), unkC(0), unk10(++lbl_803BF350)
+// 0x80191558
+Task::Task() : mNext(0), mPrev(0), mManager(0), mFrame(0), mId(++g_lastTaskId)
 {
-    unk10_b = 0;
+    mPriority = 0;
 }
 
-Class_80191558::Class_80191558(Class_80192DE8* mgr, int priority)
-    : unk0(0), unk4(0), unk8(mgr), unkC(0), unk10(++lbl_803BF350)
+// 0x80191594
+Task::Task(TaskManager* manager, int priority)
+    : mNext(0), mPrev(0), mManager(manager), mFrame(0), mId(++g_lastTaskId)
 {
-    unk10_b = priority;
+    mPriority = priority;
 }
 
-Class_80191558::~Class_80191558()
+// 0x801915D0
+Task::~Task()
 {
-    fn_8019150C();
+    unschedule();
 }
 
-void Class_80191558::fn_80191640()
+// 0x80191640
+void Task::onRemoved()
 {
 }
 
-void Class_80191558::fn_80191644(Class_80192DE8* mgr)
+// 0x80191644
+void Task::setManager(TaskManager* manager)
 {
-    fn_8019150C();
-    unk8 = mgr;
+    unschedule();
+    mManager = manager;
 }
 
-int Class_80191558::fn_80191688(Class_80192DE8_Node* list) const
+// 0x80191688
+int Task::isInList(TaskList* list) const
 {
-    for (Class_80191558* p = list->unk0; p != list; p = p->unk0) {
-        if (p == this) {
+    for (Task* task = list->mNext; task != list; task = task->mNext) {
+        if (task == this) {
             return 1;
         }
     }
     return 0;
 }
 
-void Class_80192DE8_Node::fn_801916B8()
+// 0x801916B8
+void TaskList::update()
 {
 }
 
-Class_80191558* fn_80190F58(Class_80191558* list, unsigned long n);
+Task* mergeSortTasks(Task* list, unsigned long count);
 
-void Class_80192DE8_Node::fn_801916BC()
+// 0x801916BC
+void TaskList::sortById()
 {
-    unsigned long n = 0;
+    unsigned long count = 0;
     int sorted = 1;
     unsigned long last = 0;
-    for (Class_80191558* p = unk0; p != this; p = p->unk0) {
-        if (p->unk10 < last) {
+    for (Task* task = mNext; task != this; task = task->mNext) {
+        if (task->mId < last) {
             sorted = 0;
         }
-        last = p->unk10;
-        n++;
+        last = task->mId;
+        count++;
     }
-    if (!sorted && n > 1) {
-        unk4->unk0 = 0;
-        unk0 = fn_80190F58(unk0, n);
-        Class_80191558* prev = this;
-        for (Class_80191558* p = unk0; p != 0; p = p->unk0) {
-            p->unk4 = prev;
-            prev = p;
+    if (!sorted && count > 1) {
+        mPrev->mNext = 0;
+        mNext = mergeSortTasks(mNext, count);
+        Task* prev = this;
+        for (Task* task = mNext; task != 0; task = task->mNext) {
+            task->mPrev = prev;
+            prev = task;
         }
-        prev->unk0 = this;
-        unk4 = prev;
+        prev->mNext = this;
+        mPrev = prev;
     }
 }
 
-// Merge sort of a null-terminated list of n (>= 2) tasks by id
-Class_80191558* fn_80190F58(Class_80191558* list, unsigned long n)
+// 0x80190F58
+// Merge sort of a null-terminated list of count (>= 2) tasks by id
+Task* mergeSortTasks(Task* list, unsigned long count)
 {
-    if (n == 2) {
-        Class_80191558* first = list->unk0;
-        if (list->unk10 < first->unk10) {
+    if (count == 2) {
+        Task* second = list->mNext;
+        if (list->mId < second->mId) {
             return list;
         }
-        first->unk0 = list;
-        list->unk0 = 0;
-        return first;
+        second->mNext = list;
+        list->mNext = 0;
+        return second;
     }
-    // Split after the first n / 2
-    Class_80191558* b = list;
-    for (unsigned long i = n / 2 - 1; i != 0; i--) {
-        b = b->unk0;
+    // Split after the second count / 2
+    Task* other = list;
+    for (unsigned long i = count / 2 - 1; i != 0; i--) {
+        other = other->mNext;
     }
-    Class_80191558* p = b->unk0;
-    b->unk0 = 0;
-    b = p;
-    if (n > 3) {
-        list = fn_80190F58(list, n / 2);
+    Task* rest = other->mNext;
+    other->mNext = 0;
+    other = rest;
+    if (count > 3) {
+        list = mergeSortTasks(list, count / 2);
     }
-    b = fn_80190F58(b, n - n / 2);
+    other = mergeSortTasks(other, count - count / 2);
     // Merge, taking runs from either list
-    Class_80191558* head;
-    Class_80191558* prev;
+    Task* head;
+    Task* prev;
     unsigned long key;
-    if (list->unk10 < b->unk10) {
+    if (list->mId < other->mId) {
         head = list;
-    take_a:
-        key = b->unk10;
+    take_list:
+        key = other->mId;
         do {
             prev = list;
-            list = list->unk0;
+            list = list->mNext;
             if (list == 0) {
-                goto a_end;
+                goto list_end;
             }
-        } while (list->unk10 < key);
-        prev->unk0 = b;
-        goto take_b;
-    a_end:
-        prev->unk0 = b;
+        } while (list->mId < key);
+        prev->mNext = other;
+        goto take_other;
+    list_end:
+        prev->mNext = other;
         return head;
     } else {
-        head = b;
-    take_b:
-        key = list->unk10;
+        head = other;
+    take_other:
+        key = list->mId;
         do {
-            prev = b;
-            b = b->unk0;
-            if (b == 0) {
-                goto b_end;
+            prev = other;
+            other = other->mNext;
+            if (other == 0) {
+                goto other_end;
             }
-        } while (b->unk10 < key);
-        prev->unk0 = list;
-        goto take_a;
-    b_end:
-        prev->unk0 = list;
+        } while (other->mId < key);
+        prev->mNext = list;
+        goto take_list;
+    other_end:
+        prev->mNext = list;
         return head;
     }
 }
 
-void Class_80192DE8::fn_80191084(unsigned long frame, float scale)
+// 0x80191084
+void TaskManager::advance(unsigned long frame, float scale)
 {
-    unk18 = unk14 * scale;
-    while ((unsigned long)unk4 < frame) {
-        unk0 = unk4++;
-        int last = unk0 + 63;
-        Class_80192DE8_Node* bucket = &unk31C[last & 63];
-        for (Class_80191558* t = unk91C.unk0; t != &unk91C;) {
-            Class_80191558* next = t->unk0;
-            if (t->unkC == last) {
-                t->fn_801913F8();
-                t->fn_80191558_inline4(bucket);
+    mScaledFrameTime = mFrameTime * scale;
+    while ((unsigned long)mEndFrame < frame) {
+        mFrame = mEndFrame++;
+        // The far list's tasks for the frame that now enters the buckets
+        int last = mFrame + 63;
+        TaskList* bucket = &mFrameLists[last & 63];
+        for (Task* task = mLaterList.mNext; task != &mLaterList;) {
+            Task* next = task->mNext;
+            if (task->mFrame == last) {
+                task->unlink();
+                task->linkBefore(bucket);
             }
-            t = next;
+            task = next;
         }
         // The tasks of this frame go to the lists of their priority
-        Class_80192DE8_Node* cur = &unk31C[unk0 & 63];
-        if (cur->unk0 != cur) {
-            Class_80191558* next = cur->unk0;
+        TaskList* current = &mFrameLists[mFrame & 63];
+        if (current->mNext != current) {
+            Task* next = current->mNext;
             do {
-                Class_80191558* t = next;
-                next = next->unk0;
-                Class_80192DE8_Node* list = &unk1C[t->unk10_b];
-                t->unk0 = list;
-                t->unk4 = list->unk4;
-                t->unk4->unk0 = t;
-                list->unk4 = t;
-            } while (next != cur);
-            cur->unk4 = cur->unk0 = cur;
-            for (unk8 = 0; unk8 < 32; unk8++) {
-                Class_80192DE8_Node* list = &unk1C[unk8];
-                if (list->unk0 != list) {
-                    if (unk10) {
-                        unk10(unk8);
+                Task* task = next;
+                next = next->mNext;
+                TaskList* list = &mPriorityLists[task->mPriority];
+                task->mNext = list;
+                task->mPrev = list->mPrev;
+                task->mPrev->mNext = task;
+                list->mPrev = task;
+            } while (next != current);
+            current->mPrev = current->mNext = current;
+            for (mRunningPriority = 0; mRunningPriority < ARRAY_SIZE(mPriorityLists); mRunningPriority++) {
+                TaskList* list = &mPriorityLists[mRunningPriority];
+                if (list->mNext != list) {
+                    if (mBeforePriority) {
+                        mBeforePriority(mRunningPriority);
                     }
-                    list->fn_801916BC();
+                    list->sortById();
                     do {
-                        Class_80191558* t = list->unk0;
-                        list->unk0 = t->unk0;
-                        list->unk0->unk4 = list;
-                        t->unk0 = 0;
-                        t->unk4 = 0;
-                        t->fn_801916B8();
-                        if (unkC) {
-                            unkC();
+                        Task* task = list->mNext;
+                        list->mNext = task->mNext;
+                        list->mNext->mPrev = list;
+                        task->mNext = 0;
+                        task->mPrev = 0;
+                        task->update();
+                        if (mAfterUpdate) {
+                            mAfterUpdate();
                         }
-                    } while (list->unk0 != list);
+                    } while (list->mNext != list);
                 }
             }
         }
     }
-    unk8 = -1;
-    unk0 = unk4;
+    mRunningPriority = -1;
+    mFrame = mEndFrame;
 }
 
-Class_80192DE8::~Class_80192DE8()
+// 0x8019176C
+TaskManager::~TaskManager()
 {
-    fn_80191838();
+    removeAll();
 }
 
-void Class_80192DE8::fn_80191838()
+// 0x80191838
+void TaskManager::removeAll()
 {
-    for (int i = 0; i < 32; i++) {
-        fn_801918B0(&unk1C[i]);
+    for (int i = 0; i < ARRAY_SIZE(mPriorityLists); i++) {
+        removeList(&mPriorityLists[i]);
     }
-    for (int i = 0; i < 64; i++) {
-        fn_801918B0(&unk31C[i]);
+    for (int i = 0; i < ARRAY_SIZE(mFrameLists); i++) {
+        removeList(&mFrameLists[i]);
     }
-    fn_801918B0(&unk91C);
+    removeList(&mLaterList);
 }
 
-void Class_80192DE8::fn_801918B0(Class_80192DE8_Node* list)
+// 0x801918B0
+void TaskManager::removeList(TaskList* list)
 {
-    while (list->unk0 != list) {
-        Class_80191558* t = list->unk0;
-        t->unk4->unk0 = t->unk0;
-        t->unk0->unk4 = t->unk4;
-        t->unk4 = t->unk0 = 0;
-        t->fn_80191640();
+    while (list->mNext != list) {
+        Task* task = list->mNext;
+        task->mPrev->mNext = task->mNext;
+        task->mNext->mPrev = task->mPrev;
+        task->mPrev = task->mNext = 0;
+        task->onRemoved();
     }
 }
 
-int Class_80192DE8::fn_80191930(unsigned long frame, unsigned long priority)
+// 0x80191930
+int TaskManager::hasPassed(unsigned long frame, unsigned long priority)
 {
-    if (frame < (unsigned long)unk0) {
+    if (frame < (unsigned long)mFrame) {
         return 0;
     }
-    if (frame < (unsigned long)unk4) {
-        return (unsigned long)unk8 < priority;
+    if (frame < (unsigned long)mEndFrame) {
+        return (unsigned long)mRunningPriority < priority;
     }
     return 1;
 }
 
-Class_80192DE8_Node* Class_80192DE8::fn_8019196C(unsigned long frame, unsigned long priority)
+// 0x8019196C
+TaskList* TaskManager::listFor(unsigned long frame, unsigned long priority)
 {
-    if (frame < (unsigned long)unk4) {
-        return &unk1C[priority];
+    if (frame < (unsigned long)mEndFrame) {
+        return &mPriorityLists[priority];
     }
-    if (frame < (unsigned long)unk4 + 64) {
-        return &unk31C[frame & 63];
+    if (frame < (unsigned long)mEndFrame + 64) {
+        return &mFrameLists[frame & 63];
     }
-    return &unk91C;
+    return &mLaterList;
 }
 
-void Class_80191558::fn_801919B4(unsigned long frame)
+// 0x801919B4
+void Task::scheduleAt(unsigned long frame)
 {
-    unkC = frame;
-    fn_80191558_inline4(unk8->fn_8019196C(frame, unk10_b));
+    mFrame = frame;
+    linkBefore(mManager->listFor(frame, mPriority));
 }
 
 // Last: the zero block comes after this file's own constants in .rodata (see unk_static48.h)

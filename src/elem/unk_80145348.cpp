@@ -2,7 +2,9 @@
 // Streamed music: tracks ('musc' entries of "streams.res") are queued by name, read in pieces
 // into a buffer and copied from there into the stream's ring buffer in ARAM
 // (elem/mud/gamecube/streaming-lowlevel.cpp), with a fade in and out. A timer task runs the
-// update every frame. All names are placeholders (see CLAUDE.md).
+// update every frame. streaming::queueLength and the streamer's names from the debug text are
+// real; the other names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <string.h>
@@ -12,346 +14,352 @@ void* operator new[](unsigned int size, const char* file, int line);
 #include "elem/bent/unk_80190F58.h"
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/unk_8008D2AC.h"
+#include "elem/bent/gamecube/disk.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('musc', 2, 8);
-ELEM_RESTYPE('mdat', 2, 0x1000);
-ELEM_RESTYPE('indx', 4, 8);
+ELEM_RESTYPE(FOURCC('m', 'u', 's', 'c'), 2, 8);
+ELEM_RESTYPE(FOURCC('m', 'd', 'a', 't'), 2, 0x1000);
+ELEM_RESTYPE(FOURCC('i', 'n', 'd', 'x'), 4, 8);
 
 extern "C" long long OSGetTime();
-extern "C" int fn_8013C274(int x, int align);  // rounds x up
-void fn_80192208(std::string& s, const char* fmt, ...);  // appends
+extern "C" int roundUp(int value, int align);
+void stringAppendf(std::string& str, const char* fmt, ...);
 
 class Class_800F04A4;
-class Class_8018D108;
+class PackablePoolBase;
 struct AXPBADPCM;
 #include "game/unk_800F0344.h"  // the sound buses
 
 // A resource file (elem/mud/ResourceFile.cpp)
-class Class_8013A414 {
+class ResourceFile {
 public:
-    virtual ~Class_8013A414();
-    virtual int fn_8013B720();  // state: 0 loading, 1 failed, 2 loaded
-    virtual const char* fn_8013B728();  // name
-    virtual char* fn_8013B86C();  // data
-    virtual void* fn_8013B8FC();
-    virtual void fn_8013B904(int offset, void* buf, unsigned long n, void* cb);
-    virtual void fn_8013AEF0(void* out);
-    virtual void fn_8013A50C();  // releases it
+    virtual ~ResourceFile();
+    virtual int getState();  // 0 loading, 1 failed, 2 loaded
+    virtual const char* getName();
+    virtual char* getData();
+    virtual void* getBlock();
+    virtual void readStreamed(int offset, void* buf, unsigned long size, void* callback);
+    virtual void getUsage(void* out);
+    virtual void release();
 };
 
-Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Class_8018D108* pool);
+ResourceFile* loadResourceFile(const char* name, unsigned long flags, int wait, PackablePoolBase* pool);
 
-// An entry of a resource file's directory
-struct Struct_80145348_Entry {
-    int unk0;
-    unsigned long unk4;  // type
-    int unk8;  // the data (self-relative)
+// An entry of a resource file's index
+struct IndexEntry {
+    /* 0x00 */ int mName;  // self-relative
+    /* 0x04 */ unsigned long mType;
+    /* 0x08 */ int mData;  // self-relative
 };
 
 // elem/unk_8016EB18.cpp: finds a name in a resource file's index
-struct Struct_8016F43C;
-void* fn_8016F43C(const Struct_8016F43C* d, const char* name);
+struct ResourceIndex;
+void* findIndexEntry(const ResourceIndex* index, const char* name);
 
 // The low-level stream (elem/mud/gamecube/streaming-lowlevel.cpp)
-int fn_80152644(int a, int b, unsigned long rate, const AXPBADPCM* adpcm);  // opens it
-void fn_80152884(float left, float right);  // volume
-int fn_80152BAC();  // state
-int fn_80152C58(unsigned long* play, unsigned long* end);
-int fn_80152FB0();
-void fn_80153058();
-void fn_801532A8();
-unsigned long fn_801532DC();  // the ring buffer's size
-void fn_8015338C();
-void fn_80153408();  // closes it
-int fn_8015353C(void* pos, void* src, unsigned long n);  // copies to ARAM
-int fn_801535A0(void* pos, unsigned long n);  // clears
-int fn_80153600();  // the copy is done
+int openMusicStream(int a, int b, unsigned long rate, const AXPBADPCM* adpcm);
+void setMusicVolume(float left, float right);
+int getMusicState();
+int getMusicPositions(unsigned long* play, unsigned long* end);
+int acquireStreamVoices();
+void startMusicVoices();
+void resetStreamChannels();
+unsigned long getMusicBufferSize();  // the ring buffer's size
+void stopMusicVoices();
+void closeMusicStream();
+int uploadMusic(void* pos, void* src, unsigned long size);  // copies to ARAM
+int uploadSilence(void* pos, unsigned long size);
+int pollUpload();  // whether the copy is done
 
 // A stopwatch (elem/bent/timer.cpp)
-class Class_80193504 {
+class Stopwatch {
 public:
-    Class_80193504() { unk0 = OSGetTime(); }
-    float fn_80193504();  // seconds since it was started
+    Stopwatch() { mStart = OSGetTime(); }
+    float elapsed();  // seconds since it was started
 
-    long long unk0;
+    /* 0x00 */ long long mStart;
 };
 
-// A track's format
-struct Struct_80145348_Fmt {
-    char unk0[0x5C];
+// A track's sample format (the ADPCM parameters)
+struct TrackFormat {
+    /* 0x00 */ char unk0[0x5C];
 };
 
-struct Struct_80145348_Hdr {
-    unsigned short unk0;
-    unsigned short unk2;
-    unsigned long unk4;  // sample rate
-    int unk8;  // size
-    int unkC;  // offset
-    Struct_80145348_Fmt unk10;
+// A 'musc' entry
+struct TrackHeader {
+    /* 0x00 */ unsigned short unk0;
+    /* 0x02 */ unsigned short unk2;
+    /* 0x04 */ unsigned long sampleRate;
+    /* 0x08 */ int size;
+    /* 0x0C */ int offset;  // in the file
+    /* 0x10 */ TrackFormat format;
 };
 
 // A queued track
-struct Struct_80145348 : public Class_80182020 {
-    Class_8008D2AC<0x104> unk8;  // name
-    Struct_80145348_Hdr* unk10C;
-    int unk110;
-    int unk114;  // stopped
-    int unk118;  // paused
-    int unk11C;  // where it ends in the ring buffer, or -1
+struct StreamTrack : public CircularNode {
+    /* 0x000 CircularNode */
+    /* 0x008 */ FixedString<0x104> name;
+    /* 0x10C */ TrackHeader* header;
+    /* 0x110 */ int skipped;  // stopped before it was read
+    /* 0x114 */ int stopped;
+    /* 0x118 */ int play;  // fade it in once it is buffered
+    /* 0x11C */ int endPos;  // where it ends in the ring buffer, or -1
 };
 
 // Runs the update every frame
-class Class_80146E8C : public Class_80191558 {
+class StreamUpdater : public Task {
 public:
-    Class_80146E8C();
-    virtual void fn_801916B8();
+    // 0x80146E6C: the implicit destructor
+
+    StreamUpdater();
+    virtual void update();
 };
 
-Class_80146E8C::Class_80146E8C() : Class_80191558(fn_80192DE8(), 0x14) {}
+// 0x80146E8C
+StreamUpdater::StreamUpdater() : Task(getTaskManager(), 0x14) {}
 
-// The streamer
-class Class_80146B78 {
+// The streamer. The debug text (getStreamingInfo) names openFile, fade and readyToPlay; the other
+// names are made up in the same style.
+class Streamer {
 public:
-    Class_80146B78() : unk8(16)
+    // 0x80146B78: the implicit destructor
+
+    Streamer() : trackPool(16)
     {
-        unk0 = fn_800F03EC(2);
-        unk100 = 0.0f;
-        unkF0 = 0;
-        unk4 = 0;
-        unk18 = 0;
-        unk1C = 0;
-        unk28 = 0;
-        unk2C = 0;
-        unk30 = 0;
-        unk34 = 0;
-        unk38 = 0;
-        unk3C = 0;
-        unk40 = 0;
+        bus = fn_800F03EC(2);
+        rightVolume = 0.0f;
+        suspended = 0;
+        file = 0;
+        playing = 0;
+        trackCount = 0;
+        openFile = 0;
+        readOffset = 0;
+        readLeft = 0;
+        readPending = 0;
+        bufferedBytes = 0;
+        copiedBytes = 0;
+        readyToPlay = 0;
         unk50 = 0;
-        unk54 = 0;
-        unkB4 = 0;
-        unkB8 = 0;
-        unkBC = 0;
-        unkC0 = 0;
-        unkC4 = 0;
-        unkC8 = 0;
-        unkCC = 0;
-        unkD0 = 0;
-        unkD4 = 0;
-        unkD8 = 0.0f;
-        unkDC = 0.0f;
-        unkE0 = 0.0f;
-        unkE4 = 0.0f;
-        unkF4 = 0.0f;
-        unkF8 = 0.0f;
-        unkFC = 0.0f;
+        sampleRate = 0;
+        fmtCompat = 0;
+        uploadPending = 0;
+        stopPending = 0;
+        uploadSize = 0;
+        bufSize = 0;
+        lastPlay = 0;
+        play = 0;
+        end = 0;
+        cleared = 0;
+        fadeInTime = 0.0f;
+        fade = 0.0f;
+        fadeTarget = 0.0f;
+        fadeTime = 0.0f;
+        leftLevel = 0.0f;
+        rightLevel = 0.0f;
+        leftVolume = 0.0f;
     }
 
-    Class_800F04A4* unk0;
-    Class_8013A414* unk4;
-    Class_80182020_Free<Struct_80145348> unk8;
-    int unk18;  // paused
-    int unk1C;  // tracks in use
-    Class_8018BE6C_List unk20;  // queued
-    Struct_80145348* unk28;  // the one being read
-    int unk2C;  // read offset
-    int unk30;  // left to read
-    int unk34;  // a read is pending
-    int unk38;  // bytes in the buffer
-    int unk3C;  // bytes copied from it
-    int unk40;  // ready to play
-    Class_8018BE6C_List unk44;  // buffered
-    int unk4C;
-    int unk50;
-    unsigned long unk54;
-    Struct_80145348_Fmt unk58;
-    int unkB4;  // the format is compatible
-    int unkB8;  // a copy is pending
-    int unkBC;
-    int unkC0;  // the size of the copy
-    unsigned long unkC4;  // the ring buffer's size
-    int unkC8;  // play position last frame
-    int unkCC;  // play position
-    int unkD0;  // end
-    int unkD4;  // cleared up to here
-    float unkD8;  // fade in time
-    float unkDC;  // fade
-    float unkE0;  // what it fades to
-    float unkE4;  // fade time
-    Class_80193504 unkE8;
-    int unkF0;
-    float unkF4;
-    float unkF8;
-    float unkFC;
-    float unk100;
-    Class_80146E8C unk104;
+    /* 0x000 */ Class_800F04A4* bus;
+    /* 0x004 */ ResourceFile* file;  // "streams.res"
+    /* 0x008 */ CircularPool<StreamTrack> trackPool;
+    /* 0x018 */ int playing;  // new tracks fade in once buffered
+    /* 0x01C */ int trackCount;  // in use
+    /* 0x020 */ ListHead queued;
+    /* 0x028 */ StreamTrack* openFile;  // real (debug text): the one being read
+    /* 0x02C */ int readOffset;
+    /* 0x030 */ int readLeft;
+    /* 0x034 */ int readPending;
+    /* 0x038 */ int bufferedBytes;  // in the read buffer
+    /* 0x03C */ int copiedBytes;  // of those, copied to ARAM
+    /* 0x040 */ int readyToPlay;  // real (debug text)
+    /* 0x044 */ ListHead buffered;  // the tracks in the ring buffer
+    /* 0x04C */ int unk4C;  // the stream's format: the open track's header fields
+    /* 0x050 */ int unk50;
+    /* 0x054 */ unsigned long sampleRate;
+    /* 0x058 */ TrackFormat format;
+    /* 0x0B4 */ int fmtCompat;  // the read track's format is the stream's (debug text)
+    /* 0x0B8 */ int uploadPending;  // a copy to ARAM
+    /* 0x0BC */ int stopPending;  // the read track stopped during a copy
+    /* 0x0C0 */ int uploadSize;
+    /* 0x0C4 */ unsigned long bufSize;  // the ring buffer's (debug text)
+    /* 0x0C8 */ int lastPlay;  // the play position last frame
+    /* 0x0CC */ int play;  // ring buffer positions (debug text): played up to here
+    /* 0x0D0 */ int end;  // written up to here
+    /* 0x0D4 */ int cleared;  // cleared up to here
+    /* 0x0D8 */ float fadeInTime;
+    /* 0x0DC */ float fade;  // real (debug text)
+    /* 0x0E0 */ float fadeTarget;
+    /* 0x0E4 */ float fadeTime;
+    /* 0x0E8 */ Stopwatch fadeClock;
+    /* 0x0F0 */ int suspended;  // the voices are stopped
+    /* 0x0F4 */ float leftLevel;  // added to the bus volume (dB)
+    /* 0x0F8 */ float rightLevel;
+    /* 0x0FC */ float leftVolume;  // last set
+    /* 0x100 */ float rightVolume;
+    /* 0x104 */ StreamUpdater updater;
 };
 
-class Class_80146ED8;
-extern Class_80146ED8 lbl_803C0218;
+class StreamReadCallback;
+extern StreamReadCallback s_readCallback;
 
-// Told when a read is done
-class Class_8013B904_Cb {
+// The streamed reads' callback
+class StreamReadCallback : public DiskCallback {
 public:
-    virtual void fn_8013B0B0(int n) = 0;
+    virtual void onDone(int result);
 };
 
-class Class_80146ED8 : public Class_8013B904_Cb {
-public:
-    virtual void fn_8013B0B0(int n);
-};
+Streamer s_streamer;
+char s_readBuffer[0x10000] __attribute__((aligned(32)));
+StreamReadCallback s_readCallback;
 
-Class_80146B78 lbl_8035C7E0;
-char lbl_8035C900[0x10000] __attribute__((aligned(32)));  // read buffer
-Class_80146ED8 lbl_803C0218;
-
-// takes the first one off a list
-static inline Struct_80145348* fn_80145348_inline(Class_80182020* list)
+// Takes the first one off a list
+static inline StreamTrack* popFront(CircularNode* list)
 {
-    Class_80182020* const node = list->next;
+    CircularNode* const node = list->next;
     if (node->empty()) {
         return 0;
     }
-    fn_80182258(node);
-    return static_cast<Struct_80145348*>(node);
+    unlinkNode(node);
+    return static_cast<StreamTrack*>(node);
 }
 
-// whether x is in (lo, hi] on the ring
-static inline bool fn_80145348_inline2(int lo, int hi, int x)
+// Whether value is in (lo, hi] on the ring
+static inline bool inRingRange(int lo, int hi, int value)
 {
-    const int t = (lo < x) != (hi < x);
+    const int between = (lo < value) != (hi < value);
     if (hi < lo) {
-        return !t;
+        return !between;
     }
-    return t;
+    return between;
 }
 
-// x mod n, for negative x too
-static inline int fn_80145348_inline3(int x, unsigned long n)
+// value mod size, for a negative value too
+static inline int ringMod(int value, unsigned long size)
 {
-    if (x < 0) {
-        unsigned long y = x + 1;
-        unsigned long r = (n - y) % n + 1;
-        return n - r;
+    if (value < 0) {
+        unsigned long back = value + 1;
+        unsigned long rest = (size - back) % size + 1;
+        return size - rest;
     }
 
-    return (unsigned long)x % n;
+    return (unsigned long)value % size;
 }
 
-// x clamped to [lo, hi]
 // The smaller of two counts (an inline: the original keeps a second, redundant branch on the
-// same compare in fn_80145CE0)
-static inline int fn_80145CE0_inline(int a, int b)
+// same compare in uploadBuffered)
+static inline int minCount(int count, int limit)
 {
-    if (a > b) {
-        a = b;
+    if (count > limit) {
+        count = limit;
     }
-    return a;
+    return count;
 }
 
-static inline float fn_80145FDC_inline(float x, float lo, float hi)
+static inline float clampValue(float value, float lo, float hi)
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > lo ? (value < hi ? value : hi) : lo;
 }
 
 void fn_80145348()
 {
     // NON-MATCHING: 10 of 109 instructions differ (ours has 1 more), starting before the call to
-    // fn_80182258.
-    if (lbl_8035C7E0.unk28) {
+    // unlinkNode.
+    if (s_streamer.openFile) {
         return;
     }
-    if (!lbl_8035C7E0.unk40 && !lbl_8035C7E0.unk20.empty()) {
-        while (static_cast<Struct_80145348*>(lbl_8035C7E0.unk20.next)->unk114) {
-            Struct_80145348* t = fn_80145348_inline(&lbl_8035C7E0.unk20);
-            if (lbl_8035C7E0.unk44.empty()) {
-                lbl_8035C7E0.unk8.fn_80182020_inline3(t);
-                lbl_8035C7E0.unk1C--;
+    if (!s_streamer.readyToPlay && !s_streamer.queued.empty()) {
+        while (static_cast<StreamTrack*>(s_streamer.queued.next)->stopped) {
+            StreamTrack* t = popFront(&s_streamer.queued);
+            if (s_streamer.buffered.empty()) {
+                s_streamer.trackPool.release(t);
+                s_streamer.trackCount--;
             } else {
-                t->unk110 = 1;
-                fn_801821CC(&lbl_8035C7E0.unk44, t);
+                t->skipped = 1;
+                moveToBack(&s_streamer.buffered, t);
             }
-            if (lbl_8035C7E0.unk20.empty()) {
+            if (s_streamer.queued.empty()) {
                 break;
             }
         }
     }
-    if (!lbl_8035C7E0.unk20.empty()) {
-        Struct_80145348* t = fn_80145348_inline(&lbl_8035C7E0.unk20);
-        lbl_8035C7E0.unk28 = t;
-        lbl_8035C7E0.unk2C = t->unk10C->unkC;
-        lbl_8035C7E0.unk30 = t->unk10C->unk8;
-        if (lbl_8035C7E0.unkC4) {
-            Struct_80145348_Hdr* h = t->unk10C;
-            if (h->unk0 == lbl_8035C7E0.unk4C && h->unk2 == lbl_8035C7E0.unk50 && h->unk4 == lbl_8035C7E0.unk54 && memcmp(&h->unk10, &lbl_8035C7E0.unk58, sizeof(Struct_80145348_Fmt)) == 0) {
-                lbl_8035C7E0.unkB4 = 1;
+    if (!s_streamer.queued.empty()) {
+        StreamTrack* t = popFront(&s_streamer.queued);
+        s_streamer.openFile = t;
+        s_streamer.readOffset = t->header->offset;
+        s_streamer.readLeft = t->header->size;
+        if (s_streamer.bufSize) {
+            TrackHeader* h = t->header;
+            if (h->unk0 == s_streamer.unk4C && h->unk2 == s_streamer.unk50 && h->sampleRate == s_streamer.sampleRate && memcmp(&h->format, &s_streamer.format, sizeof(TrackFormat)) == 0) {
+                s_streamer.fmtCompat = 1;
             } else {
-                lbl_8035C7E0.unkB4 = 0;
+                s_streamer.fmtCompat = 0;
             }
         }
     }
 }
 
-void fn_801454F8()
+// 0x801454F8
+void startRead()
 {
-    if (!lbl_8035C7E0.unk28 || lbl_8035C7E0.unk34) {
+    if (!s_streamer.openFile || s_streamer.readPending) {
         return;
     }
-    if (lbl_8035C7E0.unk3C < lbl_8035C7E0.unk38 || !lbl_8035C7E0.unk30) {
+    if (s_streamer.copiedBytes < s_streamer.bufferedBytes || !s_streamer.readLeft) {
         return;
     }
-    int n = fn_8013C274(lbl_8035C7E0.unk30, 0x800);
-    if (n > 0x10000) {
-        n = 0x10000;
+    int size = roundUp(s_streamer.readLeft, 0x800);
+    if (size > 0x10000) {
+        size = 0x10000;
     }
-    lbl_8035C7E0.unk4->fn_8013B904(lbl_8035C7E0.unk2C, lbl_8035C900, n, &lbl_803C0218);
-    lbl_8035C7E0.unk34 = 1;
+    s_streamer.file->readStreamed(s_streamer.readOffset, s_readBuffer, size, &s_readCallback);
+    s_streamer.readPending = 1;
 }
 
-void fn_801455AC()
+// 0x801455AC
+void applyMusicVolume()
 {
-    float base = lbl_8035C7E0.unk0->fn_800F0518();
+    float base = s_streamer.bus->fn_800F0518();
     float db;
-    if (lbl_8035C7E0.unkDC != 0.0f) {
-        db = log10f(lbl_8035C7E0.unkDC) * 20.0f + base;
+    if (s_streamer.fade != 0.0f) {
+        db = log10f(s_streamer.fade) * 20.0f + base;
     } else {
         db = base + -100.0f;
     }
-    float l = fn_80145FDC_inline(lbl_8035C7E0.unkF4 + db, -100.0f, 0.0f);
-    float r = fn_80145FDC_inline(lbl_8035C7E0.unkF8 + db, -100.0f, 0.0f);
-    if (l != lbl_8035C7E0.unkFC || r != lbl_8035C7E0.unk100) {
-        fn_80152884(l, r);
-        lbl_8035C7E0.unkFC = l;
-        lbl_8035C7E0.unk100 = r;
+    float left = clampValue(s_streamer.leftLevel + db, -100.0f, 0.0f);
+    float right = clampValue(s_streamer.rightLevel + db, -100.0f, 0.0f);
+    if (left != s_streamer.leftVolume || right != s_streamer.rightVolume) {
+        setMusicVolume(left, right);
+        s_streamer.leftVolume = left;
+        s_streamer.rightVolume = right;
     }
 }
 
-void fn_801456D8()
+// 0x801456D8
+void openStream()
 {
-    if (!lbl_8035C7E0.unkC4 && lbl_8035C7E0.unk28) {
-        Struct_80145348_Hdr* h = lbl_8035C7E0.unk28->unk10C;
-        if (!fn_80152644(h->unk0, h->unk2, h->unk4, (const AXPBADPCM*)&h->unk10)) {
-            Struct_80145348* t = lbl_8035C7E0.unk28;
-            lbl_8035C7E0.unk28 = 0;
-            lbl_8035C7E0.unk38 = 0;
-            lbl_8035C7E0.unk3C = 0;
-            lbl_8035C7E0.unk30 = 0;
-            lbl_8035C7E0.unk8.fn_80182020_inline3(t);
-            lbl_8035C7E0.unk1C--;
+    if (!s_streamer.bufSize && s_streamer.openFile) {
+        TrackHeader* trackHeader = s_streamer.openFile->header;
+        if (!openMusicStream(trackHeader->unk0, trackHeader->unk2, trackHeader->sampleRate, (const AXPBADPCM*)&trackHeader->format)) {
+            StreamTrack* track = s_streamer.openFile;
+            s_streamer.openFile = 0;
+            s_streamer.bufferedBytes = 0;
+            s_streamer.copiedBytes = 0;
+            s_streamer.readLeft = 0;
+            s_streamer.trackPool.release(track);
+            s_streamer.trackCount--;
         } else {
-            lbl_8035C7E0.unkC4 = fn_801532DC();
-            lbl_8035C7E0.unkC8 = 0;
-            lbl_8035C7E0.unkCC = 0;
-            lbl_8035C7E0.unkD0 = 0;
-            lbl_8035C7E0.unkD4 = 0;
-            lbl_8035C7E0.unk4C = lbl_8035C7E0.unk28->unk10C->unk0;
-            lbl_8035C7E0.unk50 = lbl_8035C7E0.unk28->unk10C->unk2;
-            lbl_8035C7E0.unk54 = lbl_8035C7E0.unk28->unk10C->unk4;
-            lbl_8035C7E0.unk58 = lbl_8035C7E0.unk28->unk10C->unk10;
-            lbl_8035C7E0.unkB4 = 1;
-            lbl_8035C7E0.unk28->unk11C = -1;
-            fn_801821CC(&lbl_8035C7E0.unk44, lbl_8035C7E0.unk28);
+            s_streamer.bufSize = getMusicBufferSize();
+            s_streamer.lastPlay = 0;
+            s_streamer.play = 0;
+            s_streamer.end = 0;
+            s_streamer.cleared = 0;
+            s_streamer.unk4C = s_streamer.openFile->header->unk0;
+            s_streamer.unk50 = s_streamer.openFile->header->unk2;
+            s_streamer.sampleRate = s_streamer.openFile->header->sampleRate;
+            s_streamer.format = s_streamer.openFile->header->format;
+            s_streamer.fmtCompat = 1;
+            s_streamer.openFile->endPos = -1;
+            moveToBack(&s_streamer.buffered, s_streamer.openFile);
         }
     }
 }
@@ -359,29 +367,29 @@ void fn_801456D8()
 void fn_80145848(int* a, int* b)
 {
     // NON-MATCHING: the original reads the list head's next through the symbol in the loop
-    // (`lwz r4, lbl_8035C7E0+0x44@l(r27)`, the high parts hoisted); ours through the base register
+    // (`lwz r4, s_streamer+0x44@l(r27)`, the high parts hoisted); ours through the base register
     // (as in elem/unk_801605F4.cpp's fn_801645E8)
-    switch (fn_80152BAC()) {
+    switch (getMusicState()) {
     case 0:
     case 1:
         *a = 0;
         *b = 0;
         break;
     case 3:
-        if (!lbl_8035C7E0.unk44.empty()) {
+        if (!s_streamer.buffered.empty()) {
             do {
-                if (static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next)->unk11C == -1) {
+                if (static_cast<StreamTrack*>(s_streamer.buffered.next)->endPos == -1) {
                     break;
                 }
-                lbl_8035C7E0.unk8.fn_80182020_inline3(static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next));
-                lbl_8035C7E0.unk1C--;
-            } while (!lbl_8035C7E0.unk44.empty());
+                s_streamer.trackPool.release(static_cast<StreamTrack*>(s_streamer.buffered.next));
+                s_streamer.trackCount--;
+            } while (!s_streamer.buffered.empty());
         }
-        lbl_8035C7E0.unkCC = 0;
+        s_streamer.play = 0;
 
-        lbl_8035C7E0.unkD0 = 0;
-        lbl_8035C7E0.unkD4 = 0;
-        if (fn_80152FB0()) {
+        s_streamer.end = 0;
+        s_streamer.cleared = 0;
+        if (acquireStreamVoices()) {
             *a = 0;
             *b = 0;
         } else {
@@ -401,15 +409,15 @@ void fn_8014594C()
     // NON-MATCHING: 19 of 67 instructions differ (ours has 4 fewer).
     unsigned long play;
     unsigned long end;
-    if (fn_80152C58(&play, &end)) {
-        int old = lbl_8035C7E0.unkCC;
-        lbl_8035C7E0.unkCC = play;
-        lbl_8035C7E0.unkC8 = old;
-        if (fn_80145348_inline2(old, end, lbl_8035C7E0.unkD0)) {
-            lbl_8035C7E0.unkD0 = end;
+    if (getMusicPositions(&play, &end)) {
+        int old = s_streamer.play;
+        s_streamer.play = play;
+        s_streamer.lastPlay = old;
+        if (inRingRange(old, end, s_streamer.end)) {
+            s_streamer.end = end;
         }
-        if (fn_80145348_inline2(lbl_8035C7E0.unkC8, end, lbl_8035C7E0.unkD4)) {
-            lbl_8035C7E0.unkD4 = end;
+        if (inRingRange(s_streamer.lastPlay, end, s_streamer.cleared)) {
+            s_streamer.cleared = end;
         }
     }
 }
@@ -417,41 +425,41 @@ void fn_8014594C()
 void fn_80145A58()
 {
     // NON-MATCHING: 15 of 95 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_801821CC.
-    if (!lbl_8035C7E0.unk40 && lbl_8035C7E0.unk28 && lbl_8035C7E0.unk28->unk114) {
-        if (lbl_8035C7E0.unk34) {
+    // moveToBack.
+    if (!s_streamer.readyToPlay && s_streamer.openFile && s_streamer.openFile->stopped) {
+        if (s_streamer.readPending) {
             return;
         }
-        if (lbl_8035C7E0.unk28->empty()) {
-            fn_801821CC(&lbl_8035C7E0.unk44, lbl_8035C7E0.unk28);
+        if (s_streamer.openFile->empty()) {
+            moveToBack(&s_streamer.buffered, s_streamer.openFile);
         }
-        if (lbl_8035C7E0.unkB8) {
-            lbl_8035C7E0.unkBC = 1;
+        if (s_streamer.uploadPending) {
+            s_streamer.stopPending = 1;
         } else {
-            lbl_8035C7E0.unk28 = 0;
-            lbl_8035C7E0.unk38 = 0;
-            lbl_8035C7E0.unk3C = 0;
-            lbl_8035C7E0.unk30 = 0;
-            lbl_8035C7E0.unkBC = 0;
+            s_streamer.openFile = 0;
+            s_streamer.bufferedBytes = 0;
+            s_streamer.copiedBytes = 0;
+            s_streamer.readLeft = 0;
+            s_streamer.stopPending = 0;
         }
     }
-    while (!lbl_8035C7E0.unk44.empty()) {
-        Struct_80145348* t = static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next);
-        if (t == lbl_8035C7E0.unk28) {
+    while (!s_streamer.buffered.empty()) {
+        StreamTrack* t = static_cast<StreamTrack*>(s_streamer.buffered.next);
+        if (t == s_streamer.openFile) {
             break;
         }
 
-        int end = t->unk11C;
-        if (!t->unk110 && (!t->unk114 || lbl_8035C7E0.unk40)) {
+        int end = t->endPos;
+        if (!t->skipped && (!t->stopped || s_streamer.readyToPlay)) {
             if (end == -1) {
                 return;
             }
-            if (!fn_80145348_inline2(lbl_8035C7E0.unkC8, lbl_8035C7E0.unkCC, end)) {
+            if (!inRingRange(s_streamer.lastPlay, s_streamer.play, end)) {
                 return;
             }
         }
-        lbl_8035C7E0.unk8.fn_80182020_inline3(t);
-        lbl_8035C7E0.unk1C--;
+        s_streamer.trackPool.release(t);
+        s_streamer.trackCount--;
     }
 }
 
@@ -459,326 +467,345 @@ void fn_80145BD4()
 {
     // NON-MATCHING: the original has `cmpwi r0, 0x0` where ours has `xori r0, r0, 0x1`; the
     // original has an extra `li r0, 0x1`.
-    if (!lbl_8035C7E0.unkB8) {
+    if (!s_streamer.uploadPending) {
         return;
     }
-    if (!fn_80153600()) {
+    if (!pollUpload()) {
         return;
     }
-    lbl_8035C7E0.unkB8 = 0;
-    if (!lbl_8035C7E0.unkC0) {
+    s_streamer.uploadPending = 0;
+    if (!s_streamer.uploadSize) {
         return;
     }
-    lbl_8035C7E0.unk3C += lbl_8035C7E0.unkC0;
-    int e = fn_80145348_inline3(lbl_8035C7E0.unkD0 + lbl_8035C7E0.unkC0, lbl_8035C7E0.unkC4);
-    if (fn_80145348_inline2(lbl_8035C7E0.unkD0 - 1, e, lbl_8035C7E0.unkD4)) {
-        lbl_8035C7E0.unkD4 = e;
+    s_streamer.copiedBytes += s_streamer.uploadSize;
+    int e = ringMod(s_streamer.end + s_streamer.uploadSize, s_streamer.bufSize);
+    if (inRingRange(s_streamer.end - 1, e, s_streamer.cleared)) {
+        s_streamer.cleared = e;
     }
-    lbl_8035C7E0.unkD0 = e;
+    s_streamer.end = e;
 }
 
-void fn_80145CE0()
+// 0x80145CE0
+void uploadBuffered()
 {
-    if (lbl_8035C7E0.unk34 || lbl_8035C7E0.unkB8 || lbl_8035C7E0.unkBC) {
+    if (s_streamer.readPending || s_streamer.uploadPending || s_streamer.stopPending) {
         return;
     }
-    int n = lbl_8035C7E0.unk38 - lbl_8035C7E0.unk3C;
-    if (n == 0) {
-        if (lbl_8035C7E0.unk28 && !lbl_8035C7E0.unk30) {
-            lbl_8035C7E0.unk28->unk11C = lbl_8035C7E0.unkD0;
-            lbl_8035C7E0.unk28 = 0;
-            lbl_8035C7E0.unk38 = 0;
-            lbl_8035C7E0.unk3C = 0;
-            lbl_8035C7E0.unk30 = 0;
+    int count = s_streamer.bufferedBytes - s_streamer.copiedBytes;
+    if (count == 0) {
+        if (s_streamer.openFile && !s_streamer.readLeft) {
+            s_streamer.openFile->endPos = s_streamer.end;
+            s_streamer.openFile = 0;
+            s_streamer.bufferedBytes = 0;
+            s_streamer.copiedBytes = 0;
+            s_streamer.readLeft = 0;
         }
-    } else if (lbl_8035C7E0.unkB4) {
-        int free = fn_80145348_inline3(lbl_8035C7E0.unkCC - lbl_8035C7E0.unkD0 - 1, lbl_8035C7E0.unkC4) - 0xFFF;
+    } else if (s_streamer.fmtCompat) {
+        int free = ringMod(s_streamer.play - s_streamer.end - 1, s_streamer.bufSize) - 0xFFF;
         if (free > 0) {
-            int used = fn_80145348_inline3(lbl_8035C7E0.unkD0 - lbl_8035C7E0.unkCC, lbl_8035C7E0.unkC4);
-            int m = fn_80145CE0_inline(n, free);
-            if (n <= free || used < 0x2000 || m > 0x1FFF) {
-                if (lbl_8035C7E0.unk28->empty()) {
-                    lbl_8035C7E0.unk28->unk11C = -1;
-                    fn_801821CC(&lbl_8035C7E0.unk44, lbl_8035C7E0.unk28);
+            int used = ringMod(s_streamer.end - s_streamer.play, s_streamer.bufSize);
+            int size = minCount(count, free);
+            if (count <= free || used < 0x2000 || size > 0x1FFF) {
+                if (s_streamer.openFile->empty()) {
+                    s_streamer.openFile->endPos = -1;
+                    moveToBack(&s_streamer.buffered, s_streamer.openFile);
                 }
-                int w = fn_8015353C((void*)lbl_8035C7E0.unkD0, &lbl_8035C900[lbl_8035C7E0.unk3C], m);
-                if (w < 1) {
-                    lbl_8035C7E0.unk38 = 0;
-                    lbl_8035C7E0.unk3C = 0;
-                    lbl_8035C7E0.unk30 = 0;
+                int written = uploadMusic((void*)s_streamer.end, &s_readBuffer[s_streamer.copiedBytes], size);
+                if (written < 1) {
+                    s_streamer.bufferedBytes = 0;
+                    s_streamer.copiedBytes = 0;
+                    s_streamer.readLeft = 0;
                 } else {
-                    lbl_8035C7E0.unkB8 = 1;
-                    lbl_8035C7E0.unkC0 = w;
+                    s_streamer.uploadPending = 1;
+                    s_streamer.uploadSize = written;
                 }
             }
         }
     }
 }
 
-void fn_80145EA4()
+// 0x80145EA4
+void clearAhead()
 {
-    if (lbl_8035C7E0.unkB8) {
+    if (s_streamer.uploadPending) {
         return;
     }
-    if (fn_80145348_inline3(lbl_8035C7E0.unkD4 - lbl_8035C7E0.unkCC, lbl_8035C7E0.unkC4) < 0x2000) {
-        int k = fn_80145348_inline3(lbl_8035C7E0.unkCC - lbl_8035C7E0.unkD4 - 1, lbl_8035C7E0.unkC4) - 0xFFF;
-        int n = fn_801535A0((void*)lbl_8035C7E0.unkD4, k);
-        if (n > 0) {
-            lbl_8035C7E0.unkB8 = 1;
-            lbl_8035C7E0.unkC0 = 0;
-            lbl_8035C7E0.unkD4 = fn_80145348_inline3(lbl_8035C7E0.unkD4 + n, lbl_8035C7E0.unkC4);
+    if (ringMod(s_streamer.cleared - s_streamer.play, s_streamer.bufSize) < 0x2000) {
+        int size = ringMod(s_streamer.play - s_streamer.cleared - 1, s_streamer.bufSize) - 0xFFF;
+        int written = uploadSilence((void*)s_streamer.cleared, size);
+        if (written > 0) {
+            s_streamer.uploadPending = 1;
+            s_streamer.uploadSize = 0;
+            s_streamer.cleared = ringMod(s_streamer.cleared + written, s_streamer.bufSize);
         }
     }
 }
 
-void fn_80145FDC()
+// 0x80145FDC
+void updateMusicFade()
 {
-    if (lbl_8035C7E0.unkDC != lbl_8035C7E0.unkE0) {
-        float step = copysignf(lbl_8035C7E0.unkE4 != 0.0f ? lbl_8035C7E0.unkE8.fn_80193504() / lbl_8035C7E0.unkE4 : 1.0f, lbl_8035C7E0.unkE0 - lbl_8035C7E0.unkDC);
-        lbl_8035C7E0.unkE8.unk0 = OSGetTime();
-        lbl_8035C7E0.unkDC = fn_80145FDC_inline(lbl_8035C7E0.unkDC + step, 0.0f, 1.0f);
+    if (s_streamer.fade != s_streamer.fadeTarget) {
+        float step = copysignf(s_streamer.fadeTime != 0.0f ? s_streamer.fadeClock.elapsed() / s_streamer.fadeTime : 1.0f, s_streamer.fadeTarget - s_streamer.fade);
+        s_streamer.fadeClock.mStart = OSGetTime();
+        s_streamer.fade = clampValue(s_streamer.fade + step, 0.0f, 1.0f);
     }
 }
 
-void fn_801460B0()
+// 0x801460B0
+void checkFadedOut()
 {
-    if (lbl_8035C7E0.unkE0 != 0.0f) {
+    if (s_streamer.fadeTarget != 0.0f) {
         return;
     }
-    if (lbl_8035C7E0.unkDC == 0.0f) {
-        lbl_8035C7E0.unk40 = 0;
+    if (s_streamer.fade == 0.0f) {
+        s_streamer.readyToPlay = 0;
         return;
     }
-    Struct_80145348* t;
-    if (!lbl_8035C7E0.unk44.empty()) {
-        t = static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next);
-    } else if (lbl_8035C7E0.unk28) {
-        t = lbl_8035C7E0.unk28;
-    } else if (!lbl_8035C7E0.unk20.empty()) {
-        t = static_cast<Struct_80145348*>(lbl_8035C7E0.unk20.next);
+    StreamTrack* track;
+    if (!s_streamer.buffered.empty()) {
+        track = static_cast<StreamTrack*>(s_streamer.buffered.next);
+    } else if (s_streamer.openFile) {
+        track = s_streamer.openFile;
+    } else if (!s_streamer.queued.empty()) {
+        track = static_cast<StreamTrack*>(s_streamer.queued.next);
     } else {
-        t = 0;
+        track = 0;
     }
-    if (t && t->unk114) {
+    if (track && track->stopped) {
         return;
     }
-    lbl_8035C7E0.unk40 = 0;
-    lbl_8035C7E0.unkDC = 0.0f;
+    s_streamer.readyToPlay = 0;
+    s_streamer.fade = 0.0f;
 }
 
-void fn_80146154()
+// 0x80146154
+void updateStreaming()
 {
     fn_80145348();
-    fn_801454F8();
-    fn_801456D8();
-    int a = 0;
-    int b = 0;
-    fn_80145848(&a, &b);
-    if (a) {
+    startRead();
+    openStream();
+    int active = 0;
+    int busy = 0;
+    fn_80145848(&active, &busy);
+    if (active) {
         fn_8014594C();
     }
     fn_80145A58();
     fn_80145BD4();
-    if (!b) {
-        fn_80145CE0();
+    if (!busy) {
+        uploadBuffered();
     }
-    if (!lbl_8035C7E0.unk40 && !lbl_8035C7E0.unk44.empty() && !static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next)->unk114 &&
-        static_cast<Struct_80145348*>(lbl_8035C7E0.unk44.next)->unk118) {
-        lbl_8035C7E0.unkE4 = lbl_8035C7E0.unkD8;
-        lbl_8035C7E0.unkE8.unk0 = OSGetTime();
-        lbl_8035C7E0.unk40 = 1;
-        lbl_8035C7E0.unkE0 = 1.0f;
+    if (!s_streamer.readyToPlay && !s_streamer.buffered.empty() && !static_cast<StreamTrack*>(s_streamer.buffered.next)->stopped &&
+        static_cast<StreamTrack*>(s_streamer.buffered.next)->play) {
+        s_streamer.fadeTime = s_streamer.fadeInTime;
+        s_streamer.fadeClock.mStart = OSGetTime();
+        s_streamer.readyToPlay = 1;
+        s_streamer.fadeTarget = 1.0f;
     }
-    if (a) {
-        fn_80145EA4();
-        fn_80145FDC();
-        fn_801455AC();
-        if (lbl_8035C7E0.unk44.empty() || lbl_8035C7E0.unkF0) {
-            fn_8015338C();
+    if (active) {
+        clearAhead();
+        updateMusicFade();
+        applyMusicVolume();
+        if (s_streamer.buffered.empty() || s_streamer.suspended) {
+            stopMusicVoices();
         }
     } else {
-        if (lbl_8035C7E0.unk40) {
-            if (!lbl_8035C7E0.unkC4) {
+        if (s_streamer.readyToPlay) {
+            if (!s_streamer.bufSize) {
                 goto end;
             }
-            if (lbl_8035C7E0.unkD0 != lbl_8035C7E0.unkCC && !lbl_8035C7E0.unk44.empty() && !lbl_8035C7E0.unkF0) {
-                fn_80145EA4();
-                fn_801455AC();
-                fn_80153058();
+            if (s_streamer.end != s_streamer.play && !s_streamer.buffered.empty() && !s_streamer.suspended) {
+                clearAhead();
+                applyMusicVolume();
+                startMusicVoices();
             }
         }
-        if (lbl_8035C7E0.unkC4 && lbl_8035C7E0.unk44.empty()) {
-            fn_80153408();
-            lbl_8035C7E0.unkC4 = 0;
+        if (s_streamer.bufSize && s_streamer.buffered.empty()) {
+            closeMusicStream();
+            s_streamer.bufSize = 0;
         }
     }
 end:
-    fn_801460B0();
+    checkFadedOut();
 }
 
-void fn_801462F4()
+// 0x801462F4
+void initStreaming()
 {
-    lbl_8035C7E0.unk4 = fn_8013A698("streams.res", 2, 1, 0);
-    if (lbl_8035C7E0.unk4->fn_8013B720() != 2) {
-        lbl_8035C7E0.unk4->fn_8013A50C();
-        lbl_8035C7E0.unk4 = 0;
+    s_streamer.file = loadResourceFile("streams.res", 2, 1, 0);
+    if (s_streamer.file->getState() != 2) {
+        s_streamer.file->release();
+        s_streamer.file = 0;
     } else {
-        fn_801532A8();
-        lbl_8035C7E0.unk104.fn_80191558_inline6();
+        resetStreamChannels();
+        s_streamer.updater.start();
     }
 }
 
 int fn_801463C0(const char* name)
 {
-    // NON-MATCHING: 21 of 74 instructions differ, starting before the call to fn_8016F43C.
-    if (!lbl_8035C7E0.unk4) {
+    // NON-MATCHING: 21 of 74 instructions differ, starting before the call to findIndexEntry.
+    if (!s_streamer.file) {
         return 0;
     }
-    char* dir = lbl_8035C7E0.unk4->fn_8013B86C();
+    char* dir = s_streamer.file->getData();
     if (!dir) {
         return 0;
     }
-    Struct_80145348_Entry* e = (Struct_80145348_Entry*)fn_8016F43C((const Struct_8016F43C*)dir, name);
-    if (!e || e->unk4 != 'musc' || lbl_8035C7E0.unk8.empty()) {
+    IndexEntry* e = (IndexEntry*)findIndexEntry((const ResourceIndex*)dir, name);
+    if (!e || e->mType != FOURCC('m', 'u', 's', 'c') || s_streamer.trackPool.empty()) {
         return 0;
     }
-    Struct_80145348* t = lbl_8035C7E0.unk8.fn_80182020_inline();
-    t->unk8 = name;
-    t->unk114 = 0;
-    int* d = &e->unk8;
-    t->unk10C = (Struct_80145348_Hdr*)((char*)d + *d);
-    t->unk110 = 0;
-    t->unk118 = lbl_8035C7E0.unk18;
-    fn_801821CC(&lbl_8035C7E0.unk20, t);
-    lbl_8035C7E0.unk1C++;
+    StreamTrack* t = s_streamer.trackPool.acquire();
+    t->name = name;
+    t->stopped = 0;
+    int* d = &e->mData;
+    t->header = (TrackHeader*)((char*)d + *d);
+    t->skipped = 0;
+    t->play = s_streamer.playing;
+    moveToBack(&s_streamer.queued, t);
+    s_streamer.trackCount++;
     return 1;
 }
 
-void fn_801464E8(float t)
+// 0x801464E8
+void playMusic(float fadeIn)
 {
-    lbl_8035C7E0.unkD8 = t;
-    lbl_8035C7E0.unk18 = 1;
-    Class_8018BE6C_It it;
-    for (it = lbl_8035C7E0.unk20.begin(); it != lbl_8035C7E0.unk20.end(); ++it) {
-        static_cast<Struct_80145348&>(*it).unk118 = 1;
+    s_streamer.fadeInTime = fadeIn;
+    s_streamer.playing = 1;
+    ListIterator it;
+    for (it = s_streamer.queued.begin(); it != s_streamer.queued.end(); ++it) {
+        static_cast<StreamTrack&>(*it).play = 1;
     }
-    if (lbl_8035C7E0.unk28 && !lbl_8035C7E0.unk28->unk114) {
-        lbl_8035C7E0.unk28->unk118 = 1;
+    if (s_streamer.openFile && !s_streamer.openFile->stopped) {
+        s_streamer.openFile->play = 1;
     }
-    for (it = lbl_8035C7E0.unk44.begin(); it != lbl_8035C7E0.unk44.end(); ++it) {
-        static_cast<Struct_80145348&>(*it).unk118 = 1;
+    for (it = s_streamer.buffered.begin(); it != s_streamer.buffered.end(); ++it) {
+        static_cast<StreamTrack&>(*it).play = 1;
     }
 }
 
-void fn_801465C0(float t)
+// 0x801465C0
+void stopMusic(float fadeOut)
 {
-    lbl_8035C7E0.unk18 = 0;
-    lbl_8035C7E0.unkE4 = t;
-    if (lbl_8035C7E0.unkE0 != 0.0f) {
-        lbl_8035C7E0.unkE8.unk0 = OSGetTime();
-        lbl_8035C7E0.unkE0 = 0.0f;
+    s_streamer.playing = 0;
+    s_streamer.fadeTime = fadeOut;
+    if (s_streamer.fadeTarget != 0.0f) {
+        s_streamer.fadeClock.mStart = OSGetTime();
+        s_streamer.fadeTarget = 0.0f;
     }
-    Class_8018BE6C_It it;
-    for (it = lbl_8035C7E0.unk20.begin(); it != lbl_8035C7E0.unk20.end(); ++it) {
-        static_cast<Struct_80145348&>(*it).unk114 = 1;
+    ListIterator it;
+    for (it = s_streamer.queued.begin(); it != s_streamer.queued.end(); ++it) {
+        static_cast<StreamTrack&>(*it).stopped = 1;
     }
-    if (lbl_8035C7E0.unk28) {
-        lbl_8035C7E0.unk28->unk114 = 1;
+    if (s_streamer.openFile) {
+        s_streamer.openFile->stopped = 1;
     }
-    for (it = lbl_8035C7E0.unk44.begin(); it != lbl_8035C7E0.unk44.end(); ++it) {
-        static_cast<Struct_80145348&>(*it).unk114 = 1;
+    for (it = s_streamer.buffered.begin(); it != s_streamer.buffered.end(); ++it) {
+        static_cast<StreamTrack&>(*it).stopped = 1;
     }
 }
 
-std::string fn_801466D0()
+// 0x801466D0
+std::string getStreamingInfo()
 {
     int pending = 0;
-    Class_8018BE6C_It it;
-    for (it = lbl_8035C7E0.unk20.begin(); it != lbl_8035C7E0.unk20.end(); ++it) {
+    ListIterator it;
+    for (it = s_streamer.queued.begin(); it != s_streamer.queued.end(); ++it) {
         pending++;
     }
     int buffered = 0;
-    for (it = lbl_8035C7E0.unk44.begin(); it != lbl_8035C7E0.unk44.end(); ++it) {
+    for (it = s_streamer.buffered.begin(); it != s_streamer.buffered.end(); ++it) {
         buffered++;
     }
     std::string str;
-    fn_80192208(str, "pending=%d, s.openFile%s0, fmtCompat=%s, buffered=%d\n", pending, lbl_8035C7E0.unk28 ? "!=" : "==",
-                lbl_8035C7E0.unkB4 ? "true" : "false", buffered);
-    fn_80192208(str, "s.fade=%.2f, s.readyToPlay=%s\n", lbl_8035C7E0.unkDC, lbl_8035C7E0.unk40 ? "true" : "false");
-    fn_80192208(str, "bufsize=0x%08x, play=0x%08x, end=0x%08x, cleared=0x%08x", lbl_8035C7E0.unkC4, lbl_8035C7E0.unkCC, lbl_8035C7E0.unkD0,
-                lbl_8035C7E0.unkD4);
+    stringAppendf(str, "pending=%d, s.openFile%s0, fmtCompat=%s, buffered=%d\n", pending, s_streamer.openFile ? "!=" : "==",
+                s_streamer.fmtCompat ? "true" : "false", buffered);
+    stringAppendf(str, "s.fade=%.2f, s.readyToPlay=%s\n", s_streamer.fade, s_streamer.readyToPlay ? "true" : "false");
+    stringAppendf(str, "bufsize=0x%08x, play=0x%08x, end=0x%08x, cleared=0x%08x", s_streamer.bufSize, s_streamer.play, s_streamer.end,
+                s_streamer.cleared);
     return str;
 }
 
-void Class_80146ED8::fn_8013B0B0(int n)
+// 0x80146ED8
+void StreamReadCallback::onDone(int result)
 {
-    if (n < 1) {
-        lbl_8035C7E0.unk30 = 0;
-        lbl_8035C7E0.unk3C = 0;
-        lbl_8035C7E0.unk38 = 0;
+    if (result < 1) {
+        s_streamer.readLeft = 0;
+        s_streamer.copiedBytes = 0;
+        s_streamer.bufferedBytes = 0;
     } else {
-        int left = lbl_8035C7E0.unk30;
-        int m = left;
-        if (m > n) {
-            m = n;
+        int left = s_streamer.readLeft;
+        int size = left;
+        if (size > result) {
+            size = result;
         }
-        lbl_8035C7E0.unk30 = left - m;
-        lbl_8035C7E0.unk2C += m;
-        lbl_8035C7E0.unk3C = 0;
-        lbl_8035C7E0.unk38 = m;
+        s_streamer.readLeft = left - size;
+        s_streamer.readOffset += size;
+        s_streamer.copiedBytes = 0;
+        s_streamer.bufferedBytes = size;
     }
-    lbl_8035C7E0.unk34 = 0;
+    s_streamer.readPending = 0;
 }
 
-void fn_80146F48(Class_800F04A4* c)
+// 0x80146F48
+void setMusicBus(Class_800F04A4* bus)
 {
-    lbl_8035C7E0.unk0 = c;
+    s_streamer.bus = bus;
 }
 
-void fn_80146F54(float left, float right)
+// 0x80146F54
+void setMusicBalance(float left, float right)
 {
-    lbl_8035C7E0.unkF4 = left;
-    lbl_8035C7E0.unkF8 = right;
+    s_streamer.leftLevel = left;
+    s_streamer.rightLevel = right;
 }
 
-int fn_80146F68()
+// 0x80146F68
+int isMusicPlaying()
 {
-    return lbl_8035C7E0.unk18;
+    return s_streamer.playing;
 }
 
-void fn_80146F74()
+// 0x80146F74
+void suspendMusic()
 {
-    lbl_8035C7E0.unkF0 = 1;
+    s_streamer.suspended = 1;
 }
 
-void fn_80146F84()
+// 0x80146F84
+void resumeMusic()
 {
-    lbl_8035C7E0.unkF0 = 0;
+    s_streamer.suspended = 0;
 }
 
-int fn_80146F94()
+// 0x80146F94
+int isMusicSuspended()
 {
-    return lbl_8035C7E0.unkF0;
+    return s_streamer.suspended;
 }
 
 namespace streaming {
-int queueLength()  // the name is from an assert in jackmain/dynmusic.cpp
+// 0x80146FA0
+int queueLength()  // real (an assert in jackmain/dynmusic.cpp)
 {
-    return lbl_8035C7E0.unk1C;
+    return s_streamer.trackCount;
 }
 }
 
-void Class_80146E8C::fn_801916B8()
+// 0x80146FAC
+void StreamUpdater::update()
 {
-    fn_80146154();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    updateStreaming();
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-// This file's copy of the round-up (calls go to elem/mud/ResourceFile.cpp's fn_8013C274)
-extern "C" int fn_80147010(int x, int align)
+// 0x80147010
+// This file's copy of the round-up (calls go to elem/mud/ResourceFile.cpp's roundUp)
+extern "C" int fn_80147010(int value, int align)
 {
-    return (x + align - 1) & -align;
+    return (value + align - 1) & -align;
 }
 
 #include "elem/unk_static48.h"

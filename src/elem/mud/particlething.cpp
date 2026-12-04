@@ -1,6 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/mud/particlething.cpp"
 // A particle system in the world: a simulated object (it updates the system at its two intervals)
-// and a renderable (in the cells its bounds touch). All names are placeholders (see CLAUDE.md).
+// and a renderable (in the cells its bounds touch). ParticleThing follows the file name
+// and the setting's name is real; the other names are made up.
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include "elem/unk_80149CAC.h"
@@ -10,283 +12,282 @@
 #include "elem/mud/unk_8011FDF4.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/mud/cellportalgraph.h"
+#include "elem/mud/sim.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-Class_80183234 lbl_803C0108("no particles [on load]", 0, 0, 2, 0);  // main() sets it (-noparticles)
+SettingHandle g_noParticles("no particles [on load]", 0, 0, 2, 0);  // main() sets it (-noparticles)
 
 // A particle system
-class Class_80130DB4 : public Class_8011FDF4 {
+class ParticleSystem : public ParticleTransform {
 public:
-    void fn_80130DB4();  // emits (the second interval)
-    void fn_80130F34(Class_80039DD0& bounds);
-    void fn_801322CC();  // updates (the first interval)
+    void simulate();
+    void fn_80130F34(AABox& bounds);
+    void emit();
     void fn_80132380();
 
-    Class_80192DE8* unk94;
+    /* 0x94 */ TaskManager* mManager;
 };
 
-struct Struct_803C020C_D8 {
-    char unk0[0x60];
-    void* unk60;  // the cell graph
-};
+void addRenderable(void* cells, Renderable* r, const unsigned short* cell);  // adds it to a cell
+void removeRenderable(void* cells, Renderable* r, const unsigned short* cell);  // removes it
 
-struct Struct_803C020C {
-    char unk0[0xD8];
-    Struct_803C020C_D8* unkD8;
-};
-
-void fn_800FB7C0(void* cells, Class_80133938* r, const unsigned short* cell);  // adds it to a cell
-void fn_800FB868(void* cells, Class_80133938* r, const unsigned short* cell);  // removes it
-
-class Class_8011F1C0 : public Class_8014A6C8 {
+class ParticleThing : public RenderableThing {
 public:
-    Class_8011F1C0(Class_80130DB4* psys);
-    virtual ~Class_8011F1C0();
-    virtual void fn_801916B8();
-    virtual Quat fn_8014A354() const;
+    ParticleThing(ParticleSystem* psys);
+    virtual ~ParticleThing();
+    virtual void update();
+    virtual Quat getRotation() const;
     virtual int fn_801338CC();
     virtual float fn_801338D4();
     virtual void fn_801338EC(int what, const void* arg);
-    virtual const Class_80039DD0* fn_v19();
+    virtual const AABox* fn_v19();
 
     void fn_8011F664(float t);
     void fn_8011F76C(float t);
-    void fn_8011F874(const Class_80107BB0_Vec4& cells);
+    void fn_8011F874(const CellList& cells);
     void fn_8011FCB8(float v);
-    void fn_8011FCC0(float v);
-    Class_80130DB4* fn_8011FCC8();
-    const Class_80130DB4* fn_8011FCD0() const;
-    void fn_8011FD20();
-    void fn_8011FD4C(const Mat& m);  // moves it
+    void setDrawDistance(float v);
+    ParticleSystem* getSystem();
+    const ParticleSystem* getSystem() const;
+    void updateBounds();
+    void setMatrix(const Mat& matrix);  // moves it
 
-    Class_80130DB4* unk128;  // the particle system
-    float unk12C;            // time to the next update
-    float unk130;            // time to the next emission
-    float unk134;            // update interval
-    float unk138;            // emission interval
-    float unk13C;
-    float unk140;            // the distance it's drawn up to
-    int unk144;              // the frame it was last run
-    Class_80107BB0_Vec4 unk148;  // its cells
-    char unk154[0x4];
-    Class_80039DD0 unk158;   // bounds
+    /* 0x128 */ ParticleSystem* mSystem;  // the particle system
+    /* 0x12C */ float mEmitTimer;            // time to the next emission (a frame)
+    /* 0x130 */ float mSimulateTimer;            // time to the next simulation step
+    /* 0x134 */ float mEmitInterval;            // 1/60 s
+    /* 0x138 */ float mSimulateInterval;            // 1/15 s
+    /* 0x13C */ float unk13C;
+    /* 0x140 */ float mDrawDistance;            // the distance it's drawn up to
+    /* 0x144 */ int mLastFrame;              // the frame it was last run
+    /* 0x148 */ CellList mCells;  // its cells
+    /* 0x154 */ char unk154[0x4];
+    /* 0x158 */ AABox mBounds;   // bounds
 };
 
-// Class_80191558::fn_80191498, inlined
-static inline void fn_8011F1C0_inline(Class_80191558* t, int delay)
+// Task::schedule, inlined
+static inline void scheduleTask(Task* t, int delay)
 {
-    Class_80192DE8* mgr = t->unk8;
-    int frame = mgr->unk0 + delay;
-    t->unkC = frame;
+    TaskManager* mgr = t->mManager;
+    int frame = mgr->mFrame + delay;
+    t->mFrame = frame;
     if (delay == 0) {
-        if (0 > mgr->unk8) {
-            t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        if (0 > mgr->mRunningPriority) {
+            t->linkBefore(mgr->mFrameLists + (frame & 63));
         } else {
-            t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
+            t->linkBefore(mgr->mPriorityLists + t->mPriority);
         }
     } else if ((unsigned long)delay < 64) {
-        t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        t->linkBefore(mgr->mFrameLists + (frame & 63));
     } else {
-        t->fn_80191558_inline4(&mgr->unk91C);
+        t->linkBefore(&mgr->mLaterList);
     }
 }
 
-extern Struct_803C020C* lbl_803C020C;
-
-Class_8011F1C0::Class_8011F1C0(Class_80130DB4* psystem)
-    : unk128(psystem), unk134(1.0f / 60.0f), unk138(1.0f / 15.0f), unk13C(0.0f), unk140(3.4028235e38f)
+ParticleThing::ParticleThing(ParticleSystem* psystem)
+    : mSystem(psystem), mEmitInterval(1.0f / 60.0f), mSimulateInterval(1.0f / 15.0f), unk13C(0.0f), mDrawDistance(3.4028235e38f)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x10 bytes larger; 23 of 119 instructions differ
-    // (ours has 3 fewer), starting before the call to __14Class_80149CAC.
-    fn_80191644(psystem->unk94);
-    unk10_b = 10;
-    Class_80133938::unk78_r = 4;
-#line 59
-    ELEM_ASSERT(psystem);
-    unk12C = unk134;
-    unk130 = unk138;
-    unk144 = Class_80191558::unk8->unk0;
-    float t = unk12C;
-    if (unk130 < t) {
-        t = unk130;
+    // (ours has 3 fewer), starting before the call to Thing's constructor.
+    setManager(psystem->mManager);
+    mPriority = 10;
+    Renderable::mRenderFlags = 4;
+    ELEM_ASSERT(59, psystem);
+    mEmitTimer = mEmitInterval;
+    mSimulateTimer = mSimulateInterval;
+    mLastFrame = Task::mManager->mFrame;
+    float t = mEmitTimer;
+    if (mSimulateTimer < t) {
+        t = mSimulateTimer;
     }
     int delay = (int)(t * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    fn_8011F1C0_inline(this, delay);
+    scheduleTask(this, delay);
 }
 
-Class_8011F1C0::~Class_8011F1C0()
+ParticleThing::~ParticleThing()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 27 of 72 instructions differ
-    // (ours has 1 more), starting before the call to Class_800FB764::fn_800FB868.
-    void* cells = lbl_803C020C->unkD8->unk60;
-    for (Struct_800FB90C* p = unk148.unk0; p != unk148.unk8; p++) {
-        Struct_800FB90C c = *p;
-        ((Class_800FB764*)cells)->fn_800FB868(this, &c);
+    // (ours has 1 more), starting before the call to CellPortalGraph::removeRenderable.
+    void* cells = g_sim->renderer->cellGraph;
+    for (CellId* p = mCells.mData; p != mCells.mEnd; p++) {
+        CellId c = *p;
+        ((CellPortalGraph*)cells)->removeRenderable(this, &c);
     }
-    if (unk128) {
-        delete unk128;
+    if (mSystem) {
+        delete mSystem;
     }
-    unk148.unk8 = unk148.unk0;
+    mCells.mEnd = mCells.mData;
 }
 
-void Class_8011F1C0::fn_801916B8()
+void ParticleThing::update()
 {
-    // NON-MATCHING: the original calls Class_801320B0::fn_80130DB4, Class_801320B0::fn_801322CC
-    // where ours inlines it; ours calls Class_80130DB4::fn_80130DB4, Class_80130DB4::fn_801322CC
+    // NON-MATCHING: the original calls ParticleSystem::emit, ParticleSystem::update
+    // where ours inlines it; ours calls ParticleSystem::emit, ParticleSystem::update
     // where the original inlines it; a float test the original has in the bso form (cror + bso;
     // unsolved, see CLAUDE.md); the original's stack frame is 0x8 bytes smaller; 47 of 107
     // instructions differ (ours has 2 fewer), starting before the call to
-    // Class_801320B0::fn_801322CC.
-    if (lbl_803C0108.fn_80183234_inline() != 0) {
+    // ParticleSystem::update.
+    if (g_noParticles.getValue() != 0) {
         return;
     }
-    int last = unk144;
-    unk144 = Class_80191558::unk8->unk0;
-    float dt = (float)(unk144 - last) * Class_80191558::unk8->unk18;
-    unk12C -= dt;
-    unk130 -= dt;
-    if (unk12C <= 0.00001f) {
-        unk12C = unk134;
-        unk128->fn_801322CC();
+    int last = mLastFrame;
+    mLastFrame = Task::mManager->mFrame;
+    float dt = (float)(mLastFrame - last) * Task::mManager->mScaledFrameTime;
+    mEmitTimer -= dt;
+    mSimulateTimer -= dt;
+    if (mEmitTimer <= 0.00001f) {
+        mEmitTimer = mEmitInterval;
+        mSystem->emit();
     }
-    if (unk130 <= 0.00001f) {
-        unk130 = unk138;
-        unk128->fn_80130DB4();
+    if (mSimulateTimer <= 0.00001f) {
+        mSimulateTimer = mSimulateInterval;
+        mSystem->simulate();
     }
-    fn_8011FD20();
-    float t = unk12C;
-    if (t > unk130) {
-        t = unk130;
+    updateBounds();
+    float t = mEmitTimer;
+    if (t > mSimulateTimer) {
+        t = mSimulateTimer;
     }
     int delay = (int)(t * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    fn_8011F1C0_inline(this, delay);
+    scheduleTask(this, delay);
 }
 
-void Class_8011F1C0::fn_8011F664(float t)
+void ParticleThing::fn_8011F664(float t)
 {
     // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
-    unk134 = t;
-    if (unk12C > t) {
-        unk12C = t;
+    mEmitInterval = t;
+    if (mEmitTimer > t) {
+        mEmitTimer = t;
     }
-    unsigned int delay = (int)(unk134 * 60.0f);
+    unsigned int delay = (int)(mEmitInterval * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    if (!Class_80191558::unk0 || (unsigned long)unkC > Class_80191558::unk8->unk0 + delay) {
-        fn_8011F1C0_inline(this, delay);
+    if (!Task::mNext || (unsigned long)mFrame > Task::mManager->mFrame + delay) {
+        scheduleTask(this, delay);
     }
 }
 
-void Class_8011F1C0::fn_8011F76C(float t)
+void ParticleThing::fn_8011F76C(float t)
 {
     // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
-    unk138 = t;
-    if (unk130 > t) {
-        unk130 = t;
+    mSimulateInterval = t;
+    if (mSimulateTimer > t) {
+        mSimulateTimer = t;
     }
-    unsigned int delay = (int)(unk138 * 60.0f);
+    unsigned int delay = (int)(mSimulateInterval * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
-    if (!Class_80191558::unk0 || (unsigned long)unkC > Class_80191558::unk8->unk0 + delay) {
-        fn_8011F1C0_inline(this, delay);
+    if (!Task::mNext || (unsigned long)mFrame > Task::mManager->mFrame + delay) {
+        scheduleTask(this, delay);
     }
 }
 
-void Class_8011F1C0::fn_8011F874(const Class_80107BB0_Vec4& cells)
+void ParticleThing::fn_8011F874(const CellList& cells)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 58 instructions differ
-    // (ours has 3 fewer), starting before the call to Class_800FB764::fn_800FB868.
-    Struct_803C020C_D8* r = lbl_803C020C->unkD8;
-    Struct_800FB90C* p;
-    for (p = unk148.unk0; p != unk148.unk8; p++) {
-        Struct_800FB90C c = *p;
-        ((Class_800FB764*)r->unk60)->fn_800FB868(this, &c);
+    // (ours has 3 fewer), starting before the call to CellPortalGraph::removeRenderable.
+    SimRenderer* r = g_sim->renderer;
+    CellId* p;
+    for (p = mCells.mData; p != mCells.mEnd; p++) {
+        CellId c = *p;
+        ((CellPortalGraph*)r->cellGraph)->removeRenderable(this, &c);
     }
-    unk148 = cells;
-    for (p = unk148.unk0; p != unk148.unk8; p++) {
-        Struct_800FB90C c = *p;
-        ((Class_800FB764*)r->unk60)->fn_800FB7C0(this, &c);
+    mCells = cells;
+    for (p = mCells.mData; p != mCells.mEnd; p++) {
+        CellId c = *p;
+        ((CellPortalGraph*)r->cellGraph)->addRenderable(this, &c);
     }
 }
 
-int Class_8011F1C0::fn_801338CC()
+// 0x8011FCA8
+int ParticleThing::fn_801338CC()
 {
     return 2;
 }
 
-float Class_8011F1C0::fn_801338D4()
+// 0x8011FCB0
+float ParticleThing::fn_801338D4()
 {
     return unk13C;
 }
 
-void Class_8011F1C0::fn_8011FCB8(float v)
+// 0x8011FCB8
+void ParticleThing::fn_8011FCB8(float value)
 {
-    unk13C = v;
+    unk13C = value;
 }
 
-void Class_8011F1C0::fn_8011FCC0(float v)
+// 0x8011FCC0
+void ParticleThing::setDrawDistance(float distance)
 {
-    unk140 = v;
+    mDrawDistance = distance;
 }
 
-Class_80130DB4* Class_8011F1C0::fn_8011FCC8()
+// 0x8011FCC8
+ParticleSystem* ParticleThing::getSystem()
 {
-    return unk128;
+    return mSystem;
 }
 
-const Class_80130DB4* Class_8011F1C0::fn_8011FCD0() const
+// 0x8011FCD0
+const ParticleSystem* ParticleThing::getSystem() const
 {
-    return unk128;
+    return mSystem;
 }
 
-const Class_80039DD0* Class_8011F1C0::fn_v19()
+// 0x8011FCD8
+const AABox* ParticleThing::fn_v19()
 {
-    return &unk158;
+    return &mBounds;
 }
 
-void Class_8011F1C0::fn_801338EC(int what, const void* arg)
+// 0x8011FCE0
+void ParticleThing::fn_801338EC(int what, const void* arg)
 {
-    if (what == 4 && *(const float*)((const char*)arg + 8) <= unk140) {
-        unk128->fn_80132380();
+    if (what == 4 && *(const float*)((const char*)arg + 8) <= mDrawDistance) {
+        mSystem->fn_80132380();
     }
 }
 
-void Class_8011F1C0::fn_8011FD20()
+// 0x8011FD20
+void ParticleThing::updateBounds()
 {
-    unk128->fn_80130F34(unk158);
+    mSystem->fn_80130F34(mBounds);
 }
 
-void Class_8011F1C0::fn_8011FD4C(const Mat& m)
+// 0x8011FD4C
+void ParticleThing::setMatrix(const Mat& matrix)
 {
-    unk128->fn_8012039C(m);
-    unk128->fn_80130F34(unk158);
+    mSystem->setMatrix(matrix);
+    mSystem->fn_80130F34(mBounds);
 }
 
-Quat Class_8011F1C0::fn_8014A354() const
+// 0x8011FD88
+Quat ParticleThing::getRotation() const
 {
-    return Quat(unk128->fn_801204C4());
+    return Quat(mSystem->getMatrix());
 }
 
 #include "elem/unk_static48.h"

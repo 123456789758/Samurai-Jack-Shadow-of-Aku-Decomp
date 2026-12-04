@@ -1,15 +1,15 @@
 #line 2 "c:/ad/jack/src/elem/bent/gamecube/unk_801992F4.cpp"
 // R250 random number generator (Kirkpatrick & Stoll's shift-register generator: 250 words, taps at
 // 103/147). A default-constructed one is seeded from a shared generator mixed with rand().
-// All names are placeholders (see CLAUDE.md).
 #include <new>
 #include <stdlib.h>
+#include "elem/macros.h"
 
 #include "elem/bent/gamecube/unk_801992F4.h"
 
-static int lbl_803C0414;  // unused
+static int s_unused;
 
-static const u32 lbl_802448C4[250] = {
+static const u32 s_defaultSeed[250] = {
     0xFFDAED61, 0x03F21E8E, 0xF0C490B8, 0x6B749750, 0x1B05CE0B, 0xC99CB273,
     0x36E58169, 0xD1A26D2B, 0x96A23257, 0xCAE1843D, 0xDEB74C1C, 0x4AC864C8,
     0x6A8F568E, 0x04FCDE90, 0x76FFC6E7, 0x1079EE15, 0x73306D7B, 0xD901FE25,
@@ -54,55 +54,60 @@ static const u32 lbl_802448C4[250] = {
     0x971DFB08, 0xAA32671F, 0x24F22CD5, 0x0C423818,
 };
 
-Class_801992F4::Class_801992F4()
+// 0x801992F4
+R250::R250()
 {
-    static Class_801992F4 lbl_8038B74C(lbl_802448C4);
-    u32 seed[250];
-    for (int i = 0; i < 250; i++) {
-        seed[i] = lbl_8038B74C.fn_80199450();
+    static R250 shared(s_defaultSeed);
+    u32 seed[ARRAY_SIZE(mState)];
+    for (int i = 0; i < ARRAY_SIZE(seed); i++) {
+        seed[i] = shared.next();
         seed[i] ^= rand();
         seed[i] ^= rand() * 0xB267;
     }
-    fn_801993D4(seed);
+    setSeed(seed);
 }
 
-Class_801992F4::Class_801992F4(const u32* seed)
+// 0x801993A4
+R250::R250(const u32* seed)
 {
-    fn_801993D4(seed);
+    setSeed(seed);
 }
 
-void Class_801992F4::fn_801993D4(const u32* seed)
+// 0x801993D4
+void R250::setSeed(const u32* seed)
 {
     int i;
-    unk3E8 = 0;
-    for (i = 0; i < 250; i++) {
-        unk0[i] = seed[i];
+    mIndex = 0;
+    for (i = 0; i < ARRAY_SIZE(mState); i++) {
+        mState[i] = seed[i];
     }
     // Make the words linearly independent: word 3 + 7i gets bit 31 - i set and the bits above cleared
     u32 msb = 0x80000000;
     u32 mask = 0xFFFFFFFF;
     for (i = 0; i < 32; i++) {
-        int k = 7 * i + 3;
-        unk0[k] = (unk0[k] & mask) | msb;
+        int word = 7 * i + 3;
+        mState[word] = (mState[word] & mask) | msb;
         mask >>= 1;
         msb >>= 1;
     }
 }
 
-void Class_801992F4::fn_80199430(long long seed)
+// 0x80199430
+void R250::setIndex(long long seed)
 {
-    unk3E8 = (u32)seed % 250;
+    mIndex = (u32)seed % 250;
 }
 
-u32 Class_801992F4::fn_80199450()
+// 0x80199450
+u32 R250::next()
 {
-    int j = unk3E8 - 147;
-    if (j < 0) {
-        j = unk3E8 + 103;
+    int tap = mIndex - 147;
+    if (tap < 0) {
+        tap = mIndex + 103;
     }
-    u32 value = unk0[unk3E8] ^= unk0[j];
-    if (++unk3E8 == 250) {
-        unk3E8 = 0;
+    u32 value = mState[mIndex] ^= mState[tap];
+    if (++mIndex == 250) {
+        mIndex = 0;
     }
     return value;
 }

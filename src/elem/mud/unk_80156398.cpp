@@ -1,139 +1,134 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_80156398.cpp"
 // Drawing text with a font in 3D: a cursor that moves along the right axis, and down the up axis
-// for new lines. All names are placeholders (see CLAUDE.md).
+// for new lines (elem/mud/unk_80156398.h).
+#include "elem/macros.h"
 #include <new>
 #include <stdarg.h>
 #include "elem/mud/unk_800FFE88.h"
+#include "elem/mud/unk_80156398.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
 extern "C" int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
 
-struct Struct_801564CC {
-    Class_800FFE88* unk0;  // font
-    Vec unk4;              // the start of the line
-    Vec unk10;             // the cursor
-    Vec unk1C;             // up (one texel)
-    Vec unk28;             // right (one texel)
-};
-
-void fn_801568EC(Struct_801564CC& c, int lines);
-Vec fn_801569D8(Class_800FFE88* f, const Vec& pos, const Vec& up, const Vec& right, const char* b,
-                const char* e);
-Vec fn_80156B04(Class_800FFE88* f, const Vec& pos, const Vec& up, const Vec& right, const int* b,
-                const int* e);
-
-static inline float fn_80156398_inline(const Vec& a, const Vec& b)
+static inline float dotProduct(const Vec& first, const Vec& second)
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return first.mX * second.mX + first.mY * second.mY + first.mZ * second.mZ;
 }
 
-// Moves the cursor to column x (to the next line first if it's past it and wrap is set)
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(first.mX - second.mX, first.mY - second.mY, first.mZ - second.mZ);
 }
 
-static void fn_80156398(Struct_801564CC& c, int wrap, float x)
+// 0x80156398
+// Moves the cursor to a column (to the next line first if it's past it and wrap is set)
+static void moveToColumn(TextCursor& cursor, int wrap, float column)
 {
     if (wrap) {
-        if (fn_80156398_inline(c.unk10 - c.unk4, c.unk28) > x * c.unk28.fn_80194800_inline2()) {
-            fn_801568EC(c, 1);
+        if (dotProduct(cursor.mPosition - cursor.mLineStart, cursor.mRight) > column * cursor.mRight.lengthSquared()) {
+            newLines(cursor, 1);
         }
     }
-    c.unk10 = c.unk4 + c.unk28 * x;
+    cursor.mPosition = cursor.mLineStart + cursor.mRight * column;
 }
 
+// 0x801568EC
 // Moves the cursor down some lines (deferred, so emitted after the varargs printer; the loops
-// below inline it, the cursor move above calls it)
-void fn_801568EC(Struct_801564CC& c, int lines)
+// below inline it, moveToColumn calls it)
+void newLines(TextCursor& cursor, int count)
 {
-    c.unk4 -= c.unk1C * (float)(c.unk0->unk4 + c.unk0->unk14) * (float)lines;
-    c.unk10 = c.unk4;
+    cursor.mLineStart -= cursor.mUp * (float)(cursor.mFont->mHeight + cursor.mFont->mLineGap) * (float)count;
+    cursor.mPosition = cursor.mLineStart;
 }
 
-void fn_801564CC(Struct_801564CC& c, const char* s)
+// 0x801564CC
+void drawText3D(TextCursor& cursor, const char* text)
 {
     for (;;) {
-        const char* e = s;
-        while (*e && *e != '\n') {
-            e++;
+        const char* lineEnd = text;
+        while (*lineEnd && *lineEnd != '\n') {
+            lineEnd++;
         }
-        c.unk10 = fn_801569D8(c.unk0, c.unk10, c.unk1C, c.unk28, s, e);
-        if (!*e) {
+        cursor.mPosition = drawGlyphs(cursor.mFont, cursor.mPosition, cursor.mUp, cursor.mRight, text, lineEnd);
+        if (!*lineEnd) {
             break;
         }
-        s = e + 1;
-        fn_801568EC(c, 1);
+        text = lineEnd + 1;
+        newLines(cursor, 1);
     }
 }
 
-void fn_80156628(Struct_801564CC& c, const int* s)
+// 0x80156628
+void drawWideText3D(TextCursor& cursor, const int* text)
 {
     for (;;) {
-        const int* e = s;
-        while (*e && *e != '\n') {
-            e++;
+        const int* lineEnd = text;
+        while (*lineEnd && *lineEnd != '\n') {
+            lineEnd++;
         }
-        c.unk10 = fn_80156B04(c.unk0, c.unk10, c.unk1C, c.unk28, s, e);
-        if (!*e) {
+        cursor.mPosition = drawWideGlyphs(cursor.mFont, cursor.mPosition, cursor.mUp, cursor.mRight, text, lineEnd);
+        if (!*lineEnd) {
             break;
         }
-        s = e + 1;
-        fn_801568EC(c, 1);
+        text = lineEnd + 1;
+        newLines(cursor, 1);
     }
 }
 
-void fn_8015677C(Struct_801564CC& c, const char* fmt, ...)
+// 0x8015677C
+void printText3D(TextCursor& cursor, const char* format, ...)
 {
     char buf[256];
     va_list args;
-    va_start(args, fmt);  // both calls use it (a retry gets a used list)
-    if (vsnprintf(buf, sizeof(buf), fmt, args) < 0) {
-        char* p;
+    va_start(args, format);  // both calls use it (a retry gets a used list)
+    if (vsnprintf(buf, sizeof(buf), format, args) < 0) {
+        char* big;
         unsigned long size = 0x200;
         for (;;) {
-            p = new char[size];
-            if (vsnprintf(p, size, fmt, args) >= 0) {
+            big = new char[size];
+            if (vsnprintf(big, size, format, args) >= 0) {
                 break;
             }
             size *= 2;
-            delete p;
+            delete big;
         }
-        fn_801564CC(c, p);
-        delete p;
+        drawText3D(cursor, big);
+        delete big;
     } else {
-        fn_801564CC(c, buf);
+        drawText3D(cursor, buf);
     }
 }
 
-Vec fn_801569D8(Class_800FFE88* f, const Vec& pos, const Vec& up, const Vec& right, const char* b,
-                const char* e)
+// 0x801569D8
+Vec drawGlyphs(Font* font, const Vec& position, const Vec& up, const Vec& right, const char* begin,
+                const char* end)
 {
-    Vec p = pos;
-    while (b != e) {
-        const Struct_80100058& g = f->fn_80100324(*b++);
-        fn_80100058(g, p, up, right);
-        p += right * (float)g.unk18;
+    Vec cursor = position;
+    while (begin != end) {
+        const Glyph& glyph = font->getGlyph(*begin++);
+        drawGlyph(glyph, cursor, up, right);
+        cursor += right * (float)glyph.mAdvance;
     }
-    return p;
+    return cursor;
 }
 
-Vec fn_80156B04(Class_800FFE88* f, const Vec& pos, const Vec& up, const Vec& right, const int* b,
-                const int* e)
+// 0x80156B04
+Vec drawWideGlyphs(Font* font, const Vec& position, const Vec& up, const Vec& right, const int* begin,
+                const int* end)
 {
-    Vec p = pos;
-    while (b != e) {
-        const Struct_80100058& g = f->fn_80100350(*b++);
-        fn_80100058(g, p, up, right);
-        p += right * (float)g.unk18;
+    Vec cursor = position;
+    while (begin != end) {
+        const Glyph& glyph = font->getGlyphByCode(*begin++);
+        drawGlyph(glyph, cursor, up, right);
+        cursor += right * (float)glyph.mAdvance;
     }
-    return p;
+    return cursor;
 }

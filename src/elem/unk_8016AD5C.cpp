@@ -2,8 +2,7 @@
 // Skinning through the locked cache: the matrix palette is applied to a skin's vertex groups
 // (one, two or three matrices per vertex) by paired-single routines, with the next group's input
 // loaded into one half of the locked cache while the other half is transformed and written back;
-// the GQR setters; and the reset of the GX state cache. All names are placeholders (see
-// CLAUDE.md).
+// the GQR setters; and the reset of the GX state cache. The names are made up.
 #include <new>
 #include "sn/asm_regs.h"
 
@@ -20,16 +19,16 @@ void LCStoreBlocks(void* dst, void* src, unsigned long n);
 unsigned long LCQueueWait(unsigned long n);
 
 // the paired-single transforms (hand-written assembly at the end of the file)
-void fn_8016BB08(void* g, void* m2, void* w, void* src, void* dst, int n);
-void fn_8016BD30(void* g, void* m2, void* w, void* src, void* dst, int n, const float* k);
-void fn_8016BF74(void* g, void* src, void* dst, int n);
-void fn_8016C080(void* g, void* src, void* dst, int n, const float* k);
-void fn_8016C1A8(void* g, int n, void* src, void* idx, void* w, void* w2);
-void fn_8016C300(void* g, int n, void* src, void* idx, void* w, void* w2, const float* k);
+void skinTwoMatrices(void* matrix, void* matrix2, void* weights, void* src, void* dst, int count);
+void skinTwoMatricesLerp(void* matrix, void* matrix2, void* weights, void* src, void* dst, int count, const float* k);
+void skinOneMatrix(void* matrix, void* src, void* dst, int count);
+void skinOneMatrixLerp(void* matrix, void* src, void* dst, int count, const float* k);
+void skinIndexed(void* palette, int count, void* src, void* indices, void* weights, void* weights2);
+void skinIndexedLerp(void* palette, int count, void* src, void* indices, void* weights, void* weights2, const float* k);
 }
 
 // The GX state cache (elem/unk_8015DA50.cpp and others)
-struct Struct_803B9190 {
+struct GXTevStageState {
     unsigned long unk0;
     char unk4[0x10];
     unsigned long unk14;
@@ -41,15 +40,15 @@ struct Struct_803B9190 {
     unsigned long unk48;
     char unk4C[0x8];
 };
-struct Struct_803B96D0 {
+struct GXTexGenState {
     unsigned long unk0;
     char unk4[0x10];
 };
-struct Struct_803B9890 {
+struct GXTevColorState {
     unsigned short unk0;
     char unk2[0x6];
 };
-struct Struct_803B9770 {
+struct GXChannelState {
     char unk0[0x4];
     unsigned char unk4;
     unsigned char unk5;
@@ -61,79 +60,79 @@ struct Struct_803B8DD0 {
     unsigned long unk0;
     char unk4[0xC];
 };
-struct Struct_803BD8B0 {
+struct VertexFormatCache {
     char unk0[0x8];
     unsigned char unk8;
     char unk9[0x3];
 };
 
-extern unsigned long lbl_803C0920;
-extern unsigned long lbl_803C08E4;
-extern unsigned char lbl_803C0919;
-extern unsigned long lbl_803C0914;
-extern unsigned long lbl_803C091C;
-extern unsigned long lbl_803C0910;
-extern unsigned char lbl_803C0905;
-extern unsigned char lbl_803C0906;
-extern unsigned char lbl_803C0918;
-extern unsigned char lbl_803C0924;
-extern Struct_803B9190 lbl_803B9190[16];
-extern Struct_803B96D0 lbl_803B96D0[8];
-extern Struct_803B9890 lbl_803B9890[4];
-extern Struct_803B9770 lbl_803B9770[9];
-extern unsigned long lbl_803B98B0[256][16];
-extern Struct_803B8DD0 lbl_803B8DD0[30];
-extern Struct_803B8DD0 lbl_803B8FB0[30];
-extern Struct_803BD8B0 lbl_803BD8B0[8][26];
+extern unsigned long g_vertexDesc;
+extern unsigned long g_blendType;
+extern unsigned char g_tevStageCount;
+extern unsigned long g_currentMatrix;
+extern unsigned long g_clipMode;
+extern unsigned long g_cullMode;
+extern unsigned char g_zCompLoc;
+extern unsigned char g_zCompare;
+extern unsigned char g_texGenCount;
+extern unsigned char g_channelCount;
+extern GXTevStageState g_tevStageStates[16];
+extern GXTexGenState g_texGenStates[8];
+extern GXTevColorState g_tevColorStates[4];
+extern GXChannelState g_channelStates[9];
+extern unsigned long g_loadedLights[256][16];
+extern Struct_803B8DD0 g_loadedPosMatrices[30];
+extern Struct_803B8DD0 g_loadedNrmMatrices[30];
+extern VertexFormatCache g_vertexFormatStates[8][26];
 
 void fn_8016AD5C()
 {
     // NON-MATCHING: 16 of 105 instructions differ (ours has 1 fewer).
     int i;
     int j;
-    lbl_803C0920 = 0;
-    lbl_803C0914 = 0xFFFFFFFF;
-    lbl_803C091C = 0xFFFFFFFF;
-    lbl_803C0910 = 0xFFFFFFFF;
-    lbl_803C08E4 = 0xFFFFFFFF;
-    lbl_803C0905 = 0xFF;
-    lbl_803C0906 = 0xFF;
-    lbl_803C0919 = 0xFF;
+    g_vertexDesc = 0;
+    g_currentMatrix = 0xFFFFFFFF;
+    g_clipMode = 0xFFFFFFFF;
+    g_cullMode = 0xFFFFFFFF;
+    g_blendType = 0xFFFFFFFF;
+    g_zCompLoc = 0xFF;
+    g_zCompare = 0xFF;
+    g_tevStageCount = 0xFF;
     for (i = 0; i < 16; i++) {
-        lbl_803B9190[i].unk0 = 0xFFFFFFFF;
-        lbl_803B9190[i].unk14 = 0xFFFFFFFF;
-        lbl_803B9190[i].unk24 = 0xFFFFFFFF;
-        lbl_803B9190[i].unk38 = 0xFFFFFFFF;
-        lbl_803B9190[i].unk48 = 0xFFFFFFFF;
+        g_tevStageStates[i].unk0 = 0xFFFFFFFF;
+        g_tevStageStates[i].unk14 = 0xFFFFFFFF;
+        g_tevStageStates[i].unk24 = 0xFFFFFFFF;
+        g_tevStageStates[i].unk38 = 0xFFFFFFFF;
+        g_tevStageStates[i].unk48 = 0xFFFFFFFF;
     }
-    lbl_803C0918 = 0xFF;
+    g_texGenCount = 0xFF;
     for (i = 0; i < 8; i++) {
-        lbl_803B96D0[i].unk0 = 0xFFFFFFFF;
+        g_texGenStates[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 4; i++) {
-        lbl_803B9890[i].unk0 = 0xFFFF;
+        g_tevColorStates[i].unk0 = 0xFFFF;
     }
-    lbl_803C0924 = 0xFF;
+    g_channelCount = 0xFF;
     for (i = 0; i < 9; i++) {
-        Struct_803B9770* e = &lbl_803B9770[i];
+        GXChannelState* e = &g_channelStates[i];
         e->unk4 = 1;
         e->unk5 = 1;
         e->unkA = 0xFF;
     }
     for (i = 0; i < 256; i++) {
-        unsigned long* p = lbl_803B98B0[i];
+        unsigned long* p = g_loadedLights[i];
         for (j = 0; j < 16; j++) {
             p[j] = 0xFFFFFFFF;
         }
     }
     for (i = 0; i < 30; i++) {
-        lbl_803B8DD0[i].unk0 = 0xFFFFFFFF;
+        g_loadedPosMatrices[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 30; i++) {
-        lbl_803B8FB0[i].unk0 = 0xFFFFFFFF;
+        g_loadedNrmMatrices[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 8; i++) {
-        Struct_803BD8B0* r = lbl_803BD8B0[i];
+        VertexFormatCache* r = g_vertexFormatStates[i];
         for (j = 0; j < 26; j++) {
             r[j].unk8 = 0xFF;
         }
@@ -142,44 +141,52 @@ void fn_8016AD5C()
 
 // The GQR setters: the load and store halves, each (scale, type), packed as the register wants.
 // The asm returns by itself; the compiler's own blr after it has a symbol of its own.
-void fn_8016AF00(int ls, int lt, int ss, int st)
+// 0x8016AF00
+void setGQR0(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\n\t.type fn_8016AF20, @function\n\t.size fn_8016AF20, 4\nfn_8016AF20:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\n\t.type fn_8016AF20, @function\n\t.size fn_8016AF20, 4\nfn_8016AF20:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AF24(int ls, int lt, int ss, int st)
+// 0x8016AF24
+void setGQR1(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\n\t.type fn_8016AF44, @function\n\t.size fn_8016AF44, 4\nfn_8016AF44:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\n\t.type fn_8016AF44, @function\n\t.size fn_8016AF44, 4\nfn_8016AF44:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AF48(int ls, int lt, int ss, int st)
+// 0x8016AF48
+void setGQR2(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\n\t.type fn_8016AF68, @function\n\t.size fn_8016AF68, 4\nfn_8016AF68:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\n\t.type fn_8016AF68, @function\n\t.size fn_8016AF68, 4\nfn_8016AF68:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AF6C(int ls, int lt, int ss, int st)
+// 0x8016AF6C
+void setGQR3(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\n\t.type fn_8016AF8C, @function\n\t.size fn_8016AF8C, 4\nfn_8016AF8C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\n\t.type fn_8016AF8C, @function\n\t.size fn_8016AF8C, 4\nfn_8016AF8C:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AF90(int ls, int lt, int ss, int st)
+// 0x8016AF90
+void setGQR4(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\n\t.type fn_8016AFB0, @function\n\t.size fn_8016AFB0, 4\nfn_8016AFB0:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\n\t.type fn_8016AFB0, @function\n\t.size fn_8016AFB0, 4\nfn_8016AFB0:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AFB4(int ls, int lt, int ss, int st)
+// 0x8016AFB4
+void setGQR5(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\n\t.type fn_8016AFD4, @function\n\t.size fn_8016AFD4, 4\nfn_8016AFD4:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\n\t.type fn_8016AFD4, @function\n\t.size fn_8016AFD4, 4\nfn_8016AFD4:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AFD8(int ls, int lt, int ss, int st)
+// 0x8016AFD8
+void setGQR6(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\n\t.type fn_8016AFF8, @function\n\t.size fn_8016AFF8, 4\nfn_8016AFF8:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\n\t.type fn_8016AFF8, @function\n\t.size fn_8016AFF8, 4\nfn_8016AFF8:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-void fn_8016AFFC(int ls, int lt, int ss, int st)
+// 0x8016AFFC
+void setGQR7(int loadScale, int loadType, int storeScale, int storeType)
 {
-    asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\n\t.type fn_8016B01C, @function\n\t.size fn_8016B01C, 4\nfn_8016B01C:" : : "r"((ls * 0x100 + lt) << 16 | ss * 0x100 + st));
+    asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\n\t.type fn_8016B01C, @function\n\t.size fn_8016B01C, 4\nfn_8016B01C:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
 struct Mtx34 {
@@ -234,51 +241,51 @@ struct Struct_8016B020 {
     float unk24;  // blends with the previous positions when positive
 };
 
-extern char* lbl_803BE270[4];  // locked cache buffers
-extern char* lbl_803BE280[2][3];
+extern char* g_lockedBuffers[4];  // locked cache buffers
+extern char* g_transformBuffers[2][3];
 
-void fn_8016BA64(void* p, unsigned long n);
+void zeroBlocks(void* dst, unsigned long size);
 
 // Transforms a group in the locked cache buffer b and stores it back to dst
 static inline void fn_8016B020_inline(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n)
 {
-    fn_8016BF74(g, lbl_803BE270[b] + g->unk3C, lbl_803BE270[b] + g->unk3C, g->unk3A);
-    LCStoreData(dst, lbl_803BE270[b], n);
+    skinOneMatrix(g, g_lockedBuffers[b] + g->unk3C, g_lockedBuffers[b] + g->unk3C, g->unk3A);
+    LCStoreData(dst, g_lockedBuffers[b], n);
 }
 
 static inline void fn_8016B020_inline2(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n,
                                        const float* k)
 {
-    fn_8016C080(g, lbl_803BE270[b] + g->unk3C, lbl_803BE270[b] + g->unk3C, g->unk3A, k);
-    LCStoreData(dst, lbl_803BE270[b], n);
+    skinOneMatrixLerp(g, g_lockedBuffers[b] + g->unk3C, g_lockedBuffers[b] + g->unk3C, g->unk3A, k);
+    LCStoreData(dst, g_lockedBuffers[b], n);
 }
 
 static inline void fn_8016B020_inline3(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n)
 {
-    fn_8016BB08(g, &g->unk30, lbl_803BE270[b + 1], lbl_803BE270[b] + g->unk72, lbl_803BE270[b] + g->unk72,
+    skinTwoMatrices(g, &g->unk30, g_lockedBuffers[b + 1], g_lockedBuffers[b] + g->unk72, g_lockedBuffers[b] + g->unk72,
                 g->unk70);
-    LCStoreBlocks(dst, lbl_803BE270[b], n);
+    LCStoreBlocks(dst, g_lockedBuffers[b], n);
 }
 
 static inline void fn_8016B020_inline4(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n,
                                        const float* k)
 {
-    fn_8016BD30(g, &g->unk30, lbl_803BE270[b + 1], lbl_803BE270[b] + g->unk72, lbl_803BE270[b] + g->unk72,
+    skinTwoMatricesLerp(g, &g->unk30, g_lockedBuffers[b + 1], g_lockedBuffers[b] + g->unk72, g_lockedBuffers[b] + g->unk72,
                 g->unk70, k);
-    LCStoreBlocks(dst, lbl_803BE270[b], n);
+    LCStoreBlocks(dst, g_lockedBuffers[b], n);
 }
 
 // Loads a group's positions, weights and indices into the locked cache buffers b
 static inline void fn_8016B020_inline5(int b, void* p, void* w, void* idx, unsigned long n)
 {
-    LCLoadBlocks(lbl_803BE280[b][0], p, (n * 0xC + 0x1F) >> 5);
-    LCLoadBlocks(lbl_803BE280[b][1], w, (n + 0xF) >> 4);
-    LCLoadBlocks(lbl_803BE280[b][2], idx, (n + 0x1F) >> 5);
+    LCLoadBlocks(g_transformBuffers[b][0], p, (n * 0xC + 0x1F) >> 5);
+    LCLoadBlocks(g_transformBuffers[b][1], w, (n + 0xF) >> 4);
+    LCLoadBlocks(g_transformBuffers[b][2], idx, (n + 0x1F) >> 5);
 }
 
 void fn_8016B020(void* palette, void* skin)
 {
-    // NON-MATCHING: 193 of 616 instructions differ, starting before the call to fn_8016AFFC.
+    // NON-MATCHING: 193 of 616 instructions differ, starting before the call to setGQR7.
     Mtx34* m = (Mtx34*)palette;
     Struct_8016B020* s = (Struct_8016B020*)skin;
     int blend = 0;
@@ -286,18 +293,18 @@ void fn_8016B020(void* palette, void* skin)
         blend = 1;
     }
     unsigned short sizes[4];
-    fn_8016AFFC(s->unk6, 7, s->unk6, 7);
+    setGQR7(s->unk6, 7, s->unk6, 7);
     if (s->unk0) {
         unsigned int i = 0;
         Struct_8016B020_G1* g = s->unk8;
         unsigned long n = g->unk3C + g->unk3A * 0xC;
-        LCLoadData(lbl_803BE270[0], g->unk30, n);
+        LCLoadData(g_lockedBuffers[0], g->unk30, n);
         sizes[0] = n;
         for (; i < (unsigned int)(s->unk0 - 1); i++) {
             Struct_8016B020_G1* next = s->unk8 + i + 1;
             n = next->unk3C + next->unk3A * 0xC;
             int b = ((i + 1) & 1) * 2;
-            LCLoadData(lbl_803BE270[b], next->unk30, n);
+            LCLoadData(g_lockedBuffers[b], next->unk30, n);
             sizes[(i + 1) & 1] = n;
             g = &s->unk8[i];
             g->unk0 = m[g->unk38];
@@ -320,18 +327,18 @@ void fn_8016B020(void* palette, void* skin)
         unsigned int i = 0;
         Struct_8016B020_G2* g = s->unkC;
         unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1FU) >> 5;
-        LCLoadBlocks(lbl_803BE270[0], g->unk60, n);
+        LCLoadBlocks(g_lockedBuffers[0], g->unk60, n);
         sizes[0] = n;
-        LCLoadBlocks(lbl_803BE270[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1FU) >> 5);
+        LCLoadBlocks(g_lockedBuffers[1], s->unkC->unk64, (s->unkC->unk70 * 2 + 0x1FU) >> 5);
         for (; (unsigned int)(s->unk2 - 1) > i; i++) {
             int b = ((i + 1) & 1) * 2;
             g = &s->unkC[i];
             Struct_8016B020_G2* next = g + 1;
             n = (next->unk72 + next->unk70 * 0xC + 0x1FU) >> 5;
-            LCLoadBlocks(lbl_803BE270[b], next->unk60, n);
+            LCLoadBlocks(g_lockedBuffers[b], next->unk60, n);
             sizes[(i + 1) & 1] = n;
             next = s->unkC + i + 1;
-            LCLoadBlocks(lbl_803BE270[b + 1], next->unk64, (next->unk70 * 2 + 0x1FU) >> 5);
+            LCLoadBlocks(g_lockedBuffers[b + 1], next->unk64, (next->unk70 * 2 + 0x1FU) >> 5);
             g->unk0 = m[g->unk6C];
             g->unk30 = m[g->unk6E];
             LCQueueWait(2);
@@ -353,7 +360,7 @@ void fn_8016B020(void* palette, void* skin)
     }
     if (s->unk4) {
         if (s->unk18) {
-            fn_8016BA64(s->unk14, s->unk18 + 0x1F);
+            zeroBlocks(s->unk14, s->unk18 + 0x1F);
         }
         unsigned int i = 0;
         Struct_8016B020_G3* g = s->unk10;
@@ -369,83 +376,88 @@ void fn_8016B020(void* palette, void* skin)
             g->unk0 = m[g->unk40];
             LCQueueWait(1);
             if (blend) {
-                fn_8016C300(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
-                            lbl_803BE280[i & 1][2], &s->unk24);
+                skinIndexedLerp(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+                            g_transformBuffers[i & 1][2], &s->unk24);
             } else {
-                fn_8016C1A8(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
-                            lbl_803BE280[i & 1][2]);
+                skinIndexed(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+                            g_transformBuffers[i & 1][2]);
             }
         }
         g = &s->unk10[i];
         g->unk0 = m[g->unk40];
         if (blend) {
-            fn_8016C300(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
-                        lbl_803BE280[i & 1][2], &s->unk24);
+            skinIndexedLerp(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+                        g_transformBuffers[i & 1][2], &s->unk24);
         } else {
-            fn_8016C1A8(g, g->unk42, lbl_803BE280[i & 1][0], g->unk38, lbl_803BE280[i & 1][1],
-                        lbl_803BE280[i & 1][2]);
+            skinIndexed(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+                        g_transformBuffers[i & 1][2]);
         }
         DCStoreRange(s->unk14, s->unk18 + 0x1F);
     }
 }
 
-void fn_8016B9C0()
+// 0x8016B9C0
+// Locks the cache and splits it into the transform buffers
+void initLockedCache()
 {
     if (!(PPCMfhid2() & 0x10000000)) {
         DCInvalidateRange((void*)0xE0000000, 0x4000);
         LCEnable();
     }
-    char* p = (char*)0xE0000000;
+    char* buffer = (char*)0xE0000000;
     unsigned int i;
     for (i = 0; i < 4; i++) {
-        lbl_803BE270[i] = p;
-        p += 0x1000;
+        g_lockedBuffers[i] = buffer;
+        buffer += 0x1000;
     }
-    p = (char*)0xE0000000;
+    buffer = (char*)0xE0000000;
     for (i = 0; i < 2; i++) {
-        lbl_803BE280[i][0] = p;
-        p += 0x1000;
-        lbl_803BE280[i][1] = p;
-        p += 0x800;
-        lbl_803BE280[i][2] = p;
-        p += 0x800;
+        g_transformBuffers[i][0] = buffer;
+        buffer += 0x1000;
+        g_transformBuffers[i][1] = buffer;
+        buffer += 0x800;
+        g_transformBuffers[i][2] = buffer;
+        buffer += 0x800;
     }
-    fn_8016AFD8(8, 4, 8, 4);
+    setGQR6(8, 4, 8, 4);
 }
 
-// clears n bytes (whole cache blocks); like the GQR setters, the asm returns by itself (its loop branch
+// 0x8016BA64
+// Clears size bytes (whole cache blocks); like the GQR setters, the asm returns by itself (its loop branch
 // is encoded: SN's assembler would leave a relocation on `bdnz+ .L_8016BA70`)
-void fn_8016BA64(void* p, unsigned long n)
+void zeroBlocks(void* dst, unsigned long size)
 {
     asm volatile("li r0, 0\n\tsrwi %1, %1, 5\n\tmtctr %1\n.L_8016BA70:\tdcbz r0, %0\n\taddi %0, %0, 0x20\n\t.long 0x4220FFF8\n\tblr\n"
                  "\t.globl fn_8016BA80\n\t.type fn_8016BA80, @function\n\t.size fn_8016BA80, 4\nfn_8016BA80:"
                  :
-                 : "b"(p), "r"(n)
+                 : "b"(dst), "r"(size)
                  : "r0", "ctr");
 }
 
-// writes zeros to main memory from the locked cache
-void fn_8016BA84(void* dst, unsigned long size)
+// 0x8016BA84
+// Writes zeros to main memory from the locked cache
+void zeroWithLockedCache(void* dst, unsigned long size)
 {
-    unsigned long n = (size + 0x1F) >> 5;
-    DCZeroRange(lbl_803BE270[0], 0x1000);
-    while (n != 0) {
-        if (n < 0x80) {
-            LCStoreBlocks(dst, lbl_803BE270[0], n);
+    unsigned long blocks = (size + 0x1F) >> 5;
+    DCZeroRange(g_lockedBuffers[0], 0x1000);
+    while (blocks != 0) {
+        if (blocks < 0x80) {
+            LCStoreBlocks(dst, g_lockedBuffers[0], blocks);
             return;
         }
-        LCStoreBlocks(dst, lbl_803BE270[0], 0);
+        LCStoreBlocks(dst, g_lockedBuffers[0], 0);
         dst = (char*)dst + 0x1000;
-        n -= 0x80;
+        blocks -= 0x80;
     }
 }
 
 // The transforms, hand-written (no compiler idiom in the bytes): positions and normals by one
 // matrix, blended between two matrices by weight, or summed into the output by index; the second
 // version of each also lerps with the previous result by k.
-asm("	.globl fn_8016BB08\n"
-    "	.type fn_8016BB08,@function\n"
-    "fn_8016BB08:\n"
+// 0x8016BB08
+asm("	.globl skinTwoMatrices\n"
+    "	.type skinTwoMatrices,@function\n"
+    "skinTwoMatrices:\n"
     "	stwu r1, -0xa0(r1)\n"
     "	stfd f14, 0x8(r1)\n"
     "	stfd f15, 0x10(r1)\n"
@@ -585,11 +597,12 @@ asm("	.globl fn_8016BB08\n"
     "	lwz r25, 0x78(r1)\n"
     "	addi r1, r1, 0xa0\n"
     "	blr\n"
-    "	.size fn_8016BB08,.-fn_8016BB08\n");
+    "	.size skinTwoMatrices,.-skinTwoMatrices\n");
 
-asm("	.globl fn_8016BD30\n"
-    "	.type fn_8016BD30,@function\n"
-    "fn_8016BD30:\n"
+// 0x8016BD30
+asm("	.globl skinTwoMatricesLerp\n"
+    "	.type skinTwoMatricesLerp,@function\n"
+    "skinTwoMatricesLerp:\n"
     "	stwu r1, -0xa0(r1)\n"
     "	stfd f14, 0x8(r1)\n"
     "	stfd f15, 0x10(r1)\n"
@@ -736,11 +749,12 @@ asm("	.globl fn_8016BD30\n"
     "	lfd f28, 0x80(r1)\n"
     "	addi r1, r1, 0xa0\n"
     "	blr\n"
-    "	.size fn_8016BD30,.-fn_8016BD30\n");
+    "	.size skinTwoMatricesLerp,.-skinTwoMatricesLerp\n");
 
-asm("	.globl fn_8016BF74\n"
-    "	.type fn_8016BF74,@function\n"
-    "fn_8016BF74:\n"
+// 0x8016BF74
+asm("	.globl skinOneMatrix\n"
+    "	.type skinOneMatrix,@function\n"
+    "skinOneMatrix:\n"
     "	stwu r1, -0x40(r1)\n"
     "	stfd f14, 0x8(r1)\n"
     "	stfd f15, 0x10(r1)\n"
@@ -809,11 +823,12 @@ asm("	.globl fn_8016BF74\n"
     "	lfd f18, 0x28(r1)\n"
     "	addi r1, r1, 0x40\n"
     "	blr\n"
-    "	.size fn_8016BF74,.-fn_8016BF74\n");
+    "	.size skinOneMatrix,.-skinOneMatrix\n");
 
-asm("	.globl fn_8016C080\n"
-    "	.type fn_8016C080,@function\n"
-    "fn_8016C080:\n"
+// 0x8016C080
+asm("	.globl skinOneMatrixLerp\n"
+    "	.type skinOneMatrixLerp,@function\n"
+    "skinOneMatrixLerp:\n"
     "	stwu r1, -0x40(r1)\n"
     "	stfd f14, 0x8(r1)\n"
     "	stfd f15, 0x10(r1)\n"
@@ -889,11 +904,12 @@ asm("	.globl fn_8016C080\n"
     "	lfd f19, 0x30(r1)\n"
     "	addi r1, r1, 0x40\n"
     "	blr\n"
-    "	.size fn_8016C080,.-fn_8016C080\n");
+    "	.size skinOneMatrixLerp,.-skinOneMatrixLerp\n");
 
-asm("	.globl fn_8016C1A8\n"
-    "	.type fn_8016C1A8,@function\n"
-    "fn_8016C1A8:\n"
+// 0x8016C1A8
+asm("	.globl skinIndexed\n"
+    "	.type skinIndexed,@function\n"
+    "skinIndexed:\n"
     "	stwu r1, -0xa0(r1)\n"
     "	stw r20, 0x58(r1)\n"
     "	stw r21, 0x60(r1)\n"
@@ -981,11 +997,12 @@ asm("	.globl fn_8016C1A8\n"
     "	lwz r22, 0x68(r1)\n"
     "	addi r1, r1, 0xa0\n"
     "	blr\n"
-    "	.size fn_8016C1A8,.-fn_8016C1A8\n");
+    "	.size skinIndexed,.-skinIndexed\n");
 
-asm("	.globl fn_8016C300\n"
-    "	.type fn_8016C300,@function\n"
-    "fn_8016C300:\n"
+// 0x8016C300
+asm("	.globl skinIndexedLerp\n"
+    "	.type skinIndexedLerp,@function\n"
+    "skinIndexedLerp:\n"
     "	stwu r1, -0xa0(r1)\n"
     "	stw r20, 0x58(r1)\n"
     "	stw r21, 0x60(r1)\n"
@@ -1078,5 +1095,5 @@ asm("	.globl fn_8016C300\n"
     "	lfd f24, 0x70(r1)\n"
     "	addi r1, r1, 0xa0\n"
     "	blr\n"
-    "	.size fn_8016C300,.-fn_8016C300\n");
+    "	.size skinIndexedLerp,.-skinIndexedLerp\n");
 

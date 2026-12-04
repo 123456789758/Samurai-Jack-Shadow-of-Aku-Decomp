@@ -1,43 +1,41 @@
 #line 2 "c:/ad/jack/src/elem/unk_8014AA04.cpp"
-// A set of simulated objects that owns them. All names are placeholders (see CLAUDE.md).
+// The sim objects to delete when the level is unloaded (elem/unk_8014AA04.h). The names are made
+// up.
+#include "elem/macros.h"
 #include <new>
 #include <set>
 #include "elem/unk_80149CAC.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
-class Class_8014AA04 {
-public:
-    void fn_8014AA04(Class_80149CAC* o);  // removes one
-    void fn_8014B7DC(Class_80149CAC* o);  // adds one
-    void fn_8014B83C();                   // deletes them all
-
-    std::set<Class_80149CAC*> unk0;
-};
+#include "elem/unk_8014AA04.h"
 
 // Defined first (deferred): its set templates come before the erase's.
-void Class_8014AA04::fn_8014B7DC(Class_80149CAC* o)
+// 0x8014B7DC
+void ThingSet::addThing(Thing* thing)
 {
-    std::pair<std::set<Class_80149CAC*>::iterator, bool> r;  // unused
-    r = unk0.insert(o);
+    std::pair<std::set<Thing*>::iterator, bool> result;  // unused
+    result = mThings.insert(thing);
 }
 
-void Class_8014AA04::fn_8014AA04(Class_80149CAC* o)
+// 0x8014AA04
+void ThingSet::removeThing(Thing* thing)
 {
-    unk0.erase(unk0.find(o));
+    mThings.erase(mThings.find(thing));
 }
 
-void Class_8014AA04::fn_8014B83C()
+// 0x8014B83C
+void ThingSet::deleteAll()
 {
-    std::set<Class_80149CAC*>::iterator it = unk0.begin();
-    while (it != unk0.end()) {
-        Class_80149CAC* o = *it;
+    std::set<Thing*>::iterator it = mThings.begin();
+    while (it != mThings.end()) {
+        Thing* thing = *it;
         ++it;
-        if (o) {
-            delete o;
+        if (thing) {
+            delete thing;
         }
     }
 }

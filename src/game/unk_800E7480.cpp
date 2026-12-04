@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/game/unk_800E7480.cpp"
 // The screen pictures (game/unk_800E7480.h). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 1 of 22 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <list>
 #include <math.h>
@@ -10,13 +11,13 @@
 #include "elem/unk_8014B978.h"
 #include "game/unk_800E7480.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('font', 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture (defined at the end)
 
 std::list<Class_800E7D00*> lbl_803BFFCC;
 
@@ -74,20 +75,20 @@ void Class_800E7D00::fn_800E7E48(float w, float h)
 
 void Class_800E7D00::fn_800E7E54()
 {
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk0, 0.0f, 0xC0000, 0);
-    fn_8015E284(fn_800E7840(unk8 - unk18, unk20), fn_800E7908(unkC - unk1C, unk20), unk10, unk14);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk0, 0.0f, 0xC0000, 0);
+    addRect(fn_800E7840(unk8 - unk18, unk20), fn_800E7908(unkC - unk1C, unk20), unk10, unk14);
 }
 
-Class_800E7D00::Class_800E7D00(Class_800FBE84& t)
+Class_800E7D00::Class_800E7D00(ConfigTable& t)
 {
-    unk8 = t.fn_800FBE84_inline("x", 0);
-    unkC = t.fn_800FBE84_inline("y", 0);
-    unk10 = t.fn_800FBE84_inline("w", 0);
-    unk14 = t.fn_800FBE84_inline("h", 0);
+    unk8 = t.getInt("x", 0);
+    unkC = t.getInt("y", 0);
+    unk10 = t.getInt("w", 0);
+    unk14 = t.getInt("h", 0);
     unk18 = 0;
     unk1C = 0;
-    unk20 = t.fn_800FBE84_inline("origin", 0);
-    unk0 = fn_800625BC(t.fn_800FC2A4("texturename", 0), 0);
+    unk20 = t.getInt("origin", 0);
+    unk0 = fn_800625BC(t.getString("texturename", 0), 0);
     unk4 = lbl_803BFFCC.end();
     fn_800E7654();
 }
@@ -124,35 +125,35 @@ void fn_800E7750()
 
 float fn_800E7840(float x, int origin)
 {
-    Struct_8014BD20 s = fn_8014BD20();
+    Size2D s = getScreenSize();
     switch ((unsigned int)(origin & 0xF)) {
     case 1:
-        return x + (int)floor(s.unk0 * -0.49f + 0.5);
+        return x + (int)floor(s.mWidth * -0.49f + 0.5);
     case 0:
     default:
         return x;
     case 2:
-        return x + (int)floor(s.unk0 * 0.49f + 0.5);
+        return x + (int)floor(s.mWidth * 0.49f + 0.5);
     }
 }
 
 float fn_800E7908(float y, int origin)
 {
-    Struct_8014BD20 s = fn_8014BD20();
+    Size2D s = getScreenSize();
     switch ((unsigned int)(origin & 0xF0)) {
     case 0x10:
-        return y + (int)floor(s.unk4 * -0.49f + 0.5);
+        return y + (int)floor(s.mHeight * -0.49f + 0.5);
     case 0:
     default:
         return y;
     case 0x20:
-        return y + (int)floor(s.unk4 * 0.49f + 0.5);
+        return y + (int)floor(s.mHeight * 0.49f + 0.5);
     }
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
 #include "elem/unk_static88.h"

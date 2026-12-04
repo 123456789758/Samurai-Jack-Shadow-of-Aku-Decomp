@@ -4,6 +4,7 @@
 // meshes drawn with a material each, its bounds and swept test. All names are placeholders (see
 // CLAUDE.md).
 // NON-MATCHING: 20 of 57 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include <string.h>
@@ -17,30 +18,30 @@
 #include "elem/twig/restype.h"
 #include "game/unk_800F0768.h"
 
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-const Struct_8016CC7C_Joint* fn_8016CD50(const Struct_8016C984* m, const char* name);  // a joint by name
-const Struct_8016CA48* fn_8016CDE4(const char* m, const char* name);  // an attachment point by name
+const Struct_8016CC7C_Joint* findSkeletonJoint(const Struct_8016C984* m, const char* name);  // a joint by name
+const Struct_8016CA48* findMeshPart(const char* m, const char* name);  // an attachment point by name
 void fn_8016CA48(const Struct_8016CA48* p, const Struct_8016CA48_Anim* a, float t, float* out, unsigned int lo,
                  unsigned int hi);  // samples a point's tracks
 void fn_8016CC7C(const Struct_8016CC7C_Joint* j, const Struct_8016CC7C* pose, const Vec& parentScale, Mat& m);
-void fn_80171F9C(float t, float scale, const Struct_80171F9C* track, unsigned short* hint, float* out);
+void fn_80171F9C(float t, float scale, const ChannelCurve* track, unsigned short* hint, float* out);
 void fn_8015EB6C(int n);  // starts a skinned mesh's matrices
-void fn_8015EA58(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix, mirrored
-void fn_8015EB70(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix
+void setPaletteProductMirrored(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix, mirrored
+void setPaletteProduct(int i, const float (*bind)[4], const float (*m)[4]);  // a matrix
 void fn_8015EBE8();
 Quat fn_8018DF30(const Quat& a, const Quat& b, int axis, float t);  // slerp
 Quat fn_8018E558(const Quat& a, const Quat& b, float t);            // nlerp
-void fn_80195C18(const Mat& m, const Vec& in, Vec& out);  // transforms a point
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
-extern Class_80183234 lbl_803C0020;  // render/critters
-extern const float lbl_8023E9E4[12];  // the tracks' scales (elem/unk_8016C46C.cpp)
-extern const float lbl_803C2C28;      // frames per second
+void transformPoint(const Mat& m, const Vec& in, Vec& out);  // transforms a point
+void rotateVector(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
+extern SettingHandle g_renderCritters;  // render/critters
+extern const float g_channelScales[12];  // the tracks' scales (elem/unk_8016C46C.cpp)
+extern const float g_frameRate;      // frames per second
 
 static int lbl_803BEF4C = 0;  // the last joint found by name
 static int lbl_803BEF50 = 0;  // the last attachment point found by name
@@ -127,12 +128,12 @@ static inline float fn_800F0768_inline6(float v, float lo, float hi)
 
 // A scratch block of n Ts
 template <class T>
-class Class_800F0768_Buf : public Class_80191A44 {
+class Class_800F0768_Buf : public ScratchBlock {
 public:
-    Class_800F0768_Buf(unsigned long n) : Class_80191A44(n * sizeof(T))
+    Class_800F0768_Buf(unsigned long n) : ScratchBlock(n * sizeof(T))
     {
-        T* first = (T*)unk4;
-        unsigned long cap = (unk8 - unk4) / sizeof(T);
+        T* first = (T*)mStart;
+        unsigned long cap = (mEnd - mStart) / sizeof(T);
         unsigned long m = n;
         if (m > cap) {
             m = cap;
@@ -144,12 +145,12 @@ public:
     }
     ~Class_800F0768_Buf()
     {
-        for (T* p = (T*)unk4 + unkC; p != (T*)unk4;) {
+        for (T* p = (T*)mStart + unkC; p != (T*)mStart;) {
             --p;
             p->~T();
         }
     }
-    T& operator[](int i) { return ((T*)unk4)[i]; }
+    T& operator[](int i) { return ((T*)mStart)[i]; }
 
     unsigned long unkC;
 };
@@ -193,7 +194,7 @@ Struct_800F5360* Class_800F0F28::fn_800F4AFC(const char* bone)
 
 Struct_800F5360::Struct_800F5360()
 {
-    unk0 = lbl_8038AE7C;
+    unk0 = g_identity;
     unkB0 = 0;
     unkB4 = 0;
     unkB8 = 0;
@@ -213,10 +214,10 @@ Struct_800F4A60::Struct_800F4A60()
 void Class_800F0F28::fn_800F4CA0(float t, const char* name, int anim, float* out, unsigned long lo, unsigned long hi)
 {
     // NON-MATCHING: 12 of 65 instructions differ (ours has 2 fewer), starting before the call to
-    // fn_8016CDE4.
+    // findMeshPart.
     const Struct_8016CA48_Anim* a = (const Struct_8016CA48_Anim*)anim;
     float c = fn_800F0768_inline5(t, 0.0f, a->unk10);
-    fn_8016CA48(fn_8016CDE4((const char*)unk40, name), a, c, out, lo, hi);
+    fn_8016CA48(findMeshPart((const char*)unk40, name), a, c, out, lo, hi);
     if ((int)unk1B0 < 0) {
         if (lo < 9 && hi > 8) {
             out[8 - lo] = -out[8 - lo];
@@ -333,7 +334,7 @@ int Class_800F0F28::fn_800F5020(const char* name)
         }
     }
     const Struct_8016C984* m = unk40;
-    const Struct_8016CC7C_Joint* j = fn_8016CD50(m, name);
+    const Struct_8016CC7C_Joint* j = findSkeletonJoint(m, name);
     int i;
     if (j) {
         i = j - fn_800F0768_inline2(m, 0);
@@ -357,7 +358,7 @@ int Class_800F0F28::fn_800F50DC(const char* name)
     }
     const Struct_8016C984* m = unk40;
     int i;
-    const Struct_8016CA48* p = fn_8016CDE4((const char*)m, name);
+    const Struct_8016CA48* p = findMeshPart((const char*)m, name);
     if (p) {
         i = p - fn_800F0768_inline3(m, 0);
     } else {
@@ -428,7 +429,7 @@ void Class_800F0F28::fn_800F5384()
 
 void Class_800F0F28::fn_800F53CC(int i, void* a)
 {
-    unk198[i] = (Struct_801049C8_Def*)a;
+    unk198[i] = (MaterialDef*)a;
 }
 
 void Class_800F0F28::fn_800F53DC()
@@ -443,7 +444,7 @@ void Class_800F0F28::fn_800F53DC()
 
 void* Class_800F0F28::fn_800F5468(int i)
 {
-    return unk194[i].unk100;
+    return unk194[i].mDef;
 }
 
 int Class_800F0F28::fn_800F0768(const char* name)
@@ -471,17 +472,17 @@ int Class_800F0F28::fn_800F0768(const char* name)
     return 0;
 }
 
-void Struct_800F4A60::fn_800F08D4(Class_80039DD0& box, Mat& m) const
+void Struct_800F4A60::fn_800F08D4(AABox& box, Mat& m) const
 {
     Vec e = Vec(*(const Vec*)&unk4.unk0[4]) * unk4.unk0[11];
-    box.unk0 = -e;
-    box.unkC = e;
+    box.mMin = -e;
+    box.mMax = e;
     Quat q(*(const Quat*)&unk4.unk0[0]);
-    q.fn_8018DC18(m);
-    *(Vec*)m.unk0[3] += Vec(*(const Vec*)&unk4.unk0[8]);
+    q.toMatrix(m);
+    *(Vec*)m.mValues[3] += Vec(*(const Vec*)&unk4.unk0[8]);
 }
 
-Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
+Class_800F0F28::Class_800F0F28(void* model, TaskManager* mgr)
     : unk40((Struct_8016C984*)model), unk44(mgr), unk50(0), unk54(0.25f), unk58(0),
       unk5C(0.0f, 0.0f, 0.0f, 0.0f), unk6C(0.0f, 0.0f, 0.0f, 0.0f), unk7C(0), unk80(0)
 {
@@ -489,7 +490,7 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
     // starting before the call to PSMTX44Identity.
     Struct_8016C984* m = (Struct_8016C984*)model;
     unk1B0 &= 0x3FFFFFFF;
-    PSMTX44Identity(unk0.unk0);
+    PSMTX44Identity(unk0.mValues);
     int n = m->unk0.unk0;
     unk48 = new Struct_800F5360[n];
     for (int i = 0; i < n; i++) {
@@ -516,7 +517,7 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
             meshes = d->unk0;
         }
     }
-    unk194 = new Class_801049C8[meshes];
+    unk194 = new GameShader[meshes];
     unk198.clear();
     for (int i = 0; i < meshes; i++) {
         unk198.push_back(0);
@@ -528,9 +529,9 @@ Class_800F0F28::Class_800F0F28(void* model, Class_80192DE8* mgr)
 Vec Class_800F0F28::fn_800F0F28(float t, const char* bone, int anim)
 {
     // NON-MATCHING: 13 of 49 instructions differ (ours has 2 fewer), starting before the call to
-    // fn_8016CDE4.
+    // findMeshPart.
     Vec v;
-    fn_800F4CA0(t, bone, anim, &v.unk0, 8, 11);
+    fn_800F4CA0(t, bone, anim, &v.mX, 8, 11);
     return v;
 }
 
@@ -540,14 +541,14 @@ Vec Class_800F0F28::fn_800F0FEC(float t, const Struct_800F4A60* p, int anim)
     // [.rodata]+0xe8@l(r9)`; the original has `lfs f13, 0x10(r6)` where ours has `lfs f1, 0x10(r6)`
     // near the call to fn_8016CA48.
     Vec v;
-    fn_800F4DA4(t, p, anim, &v.unk0, 8, 11);
+    fn_800F4DA4(t, p, anim, &v.mX, 8, 11);
     return v;
 }
 
 static inline Vec fn_800F0768_inline7(const Quat& q, const Vec& v)  // rotates v
 {
     Vec r;
-    q.fn_8018E92C(v, r);
+    q.rotate(v, r);
     return r;
 }
 
@@ -566,13 +567,13 @@ void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
     Struct_800F0768_Channel* c = &unk84[k];
     const Struct_8016CA48_Anim* a = c->unk0;
     if (!a) {
-        move->unk0 = 0.0f;
-        move->unk4 = 0.0f;
-        move->unk8 = 0.0f;
-        turn->unkC = 1.0f;
-        turn->unk0 = 0.0f;
-        turn->unk4 = 0.0f;
-        turn->unk8 = 0.0f;
+        move->mX = 0.0f;
+        move->mY = 0.0f;
+        move->mZ = 0.0f;
+        turn->mW = 1.0f;
+        turn->mX = 0.0f;
+        turn->mY = 0.0f;
+        turn->mZ = 0.0f;
         return;
     }
     fn_800F1B94(c);
@@ -595,8 +596,8 @@ void Class_800F0F28::fn_800F109C(float dt, Vec* move, Quat* turn, int anim)
     Vec v1(p1.unk0[8], p1.unk0[9], p1.unk0[10]);
     Quat q0(*(const Quat*)p0.unk0);
     Quat q1(p1.unk0[0], p1.unk0[1], p1.unk0[2], p1.unk0[3]);
-    Quat inv = q0.fn_8018D71C_inline2();
-    *move = fn_800F0768_inline7(inv, Vec(v1.unk0 - v0.unk0, v1.unk4 - v0.unk4, v1.unk8 - v0.unk8));
+    Quat inv = q0.inverse();
+    *move = fn_800F0768_inline7(inv, Vec(v1.mX - v0.mX, v1.mY - v0.mY, v1.mZ - v0.mZ));
     *turn = inv * q1;
 }
 
@@ -677,7 +678,7 @@ void Class_800F0F28::fn_800F13A0(int anim, int mode)
             }
         } else {
             c->unk0 = a;
-            c->unk8 = unk44->unk0;
+            c->unk8 = unk44->mFrame;
             if (flags & 0x100) {
                 start = frac * a->unk10;
             } else {
@@ -721,22 +722,22 @@ void Class_800F0F28::fn_800F1768(Struct_800F0768_Channel* c)
     c->unk24.resize(n);
     for (int i = 0; i < (int)n; i++) {
         const int& o = (*(const Struct_800F1768_List*)&c->unk0->unk0)[i];
-        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)&o + o);
-        c->unk24[i].unk0 = fn_800F5020((const char*)t + t->unk0);
+        const ChannelCurve* t = (const ChannelCurve*)((const char*)&o + o);
+        c->unk24[i].unk0 = fn_800F5020((const char*)t + t->mName);
     }
     n = c->unk0->unk8;
     c->unk34.resize(n);
     for (int i = 0; i < (int)n; i++) {
         const int& o = (*(const Struct_800F1768_List*)&c->unk0->unk8)[i];
-        const Struct_80171F9C* t = (const Struct_80171F9C*)((const char*)&o + o);
-        c->unk34[i].unk0 = fn_800F50DC((const char*)t + t->unk0);
+        const ChannelCurve* t = (const ChannelCurve*)((const char*)&o + o);
+        c->unk34[i].unk0 = fn_800F50DC((const char*)t + t->mName);
     }
 }
 
 static inline Vec fn_800F1A54_inline(const Mat& m, const Vec& v)  // transformed
 {
     Vec r;
-    fn_80195C18(m, v, r);
+    transformPoint(m, v, r);
     return r;
 }
 
@@ -745,9 +746,9 @@ Vec Class_800F0F28::fn_800F1A54(const Struct_800F4A60* a)
     Vec p(0.0f, 0.0f, 0.0f);
     p = Vec(*(const Vec*)&a->unk4.unk0[8]);
     if ((int)unk1B0 < 0) {
-        p.unk0 = -p.unk0;
+        p.mX = -p.mX;
         p = fn_800F1A54_inline(unk0, p);
-        p.unk0 = -p.unk0;
+        p.mX = -p.mX;
     } else {
         p = fn_800F1A54_inline(unk0, p);
     }
@@ -763,12 +764,12 @@ void Class_800F0F28::fn_800F1B94(Struct_800F0768_Channel* c)
     if (!f) {
         return;
     }
-    int frame = unk44->unk0;
+    int frame = unk44->mFrame;
     unsigned int frames = frame - c->unk8;
     if (!frames) {
         return;
     }
-    float dt = (float)frames * unk44->unk18;
+    float dt = (float)frames * unk44->mScaledFrameTime;
     float len = c->unk0->unk10;
     float fade = dt / unk54;
     if (f & 0x2000) {
@@ -860,27 +861,27 @@ void Class_800F0F28::fn_800F1EB0()
 
 static inline Vec4 operator+(const Vec4& a, const Vec4& b)
 {
-    return Vec4(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8, a.unkC + b.unkC);
+    return Vec4(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ, a.mW + b.mW);
 }
 
 static inline Vec4 operator-(const Vec4& a, const Vec4& b)
 {
-    return Vec4(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8, a.unkC - b.unkC);
+    return Vec4(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ, a.mW - b.mW);
 }
 
 static inline Vec4 operator*(const Vec4& a, float s)
 {
-    return Vec4(a.unk0 * s, a.unk4 * s, a.unk8 * s, a.unkC * s);
+    return Vec4(a.mX * s, a.mY * s, a.mZ * s, a.mW * s);
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
 void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
@@ -889,17 +890,17 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
     // CLAUDE.md); the original's stack frame is 0x8 bytes larger; an if/else is laid out the other
     // way round; 308 of 597 instructions differ (ours has 28 fewer), starting before the call to
     // Class_800F0F28::fn_800F2A58.
-    if (!unk7C || dt < 0.0f || unk7C + (int)(dt * 60.0f) < (unsigned long)unk44->unk0) {
+    if (!unk7C || dt < 0.0f || unk7C + (int)(dt * 60.0f) < (unsigned long)unk44->mFrame) {
         fn_800F2A58();
         unk0 = m;
         if ((int)unk1B0 < 0) {
-        unk0.unk0[0][1] = -unk0.unk0[0][1];
-        unk0.unk0[1][0] = -unk0.unk0[1][0];
-        unk0.unk0[0][2] = -unk0.unk0[0][2];
-        unk0.unk0[2][0] = -unk0.unk0[2][0];
-        unk0.unk0[3][0] = -unk0.unk0[3][0];
+        unk0.mValues[0][1] = -unk0.mValues[0][1];
+        unk0.mValues[1][0] = -unk0.mValues[1][0];
+        unk0.mValues[0][2] = -unk0.mValues[0][2];
+        unk0.mValues[2][0] = -unk0.mValues[2][0];
+        unk0.mValues[3][0] = -unk0.mValues[3][0];
     }
-        unk7C = unk44->unk0;
+        unk7C = unk44->mFrame;
         for (int i = 0; i < 4; i++) {
         fn_800F1B94(&unk84[i]);
     }
@@ -934,10 +935,10 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
         for (int i = 0; i < count; i++) {
             int b = c->unk24[i].unk0;
             if (b != -1 && unk48[b].unkB9) {
-                const Struct_80171F9C* t = (const Struct_80171F9C*)fn_800F0768_inline(
+                const ChannelCurve* t = (const ChannelCurve*)fn_800F0768_inline(
                     (const int*)((const char*)&c->unk0->unk4 + c->unk0->unk4) + i);
-                int f = (t->unk6 >> 12) & 15;
-                fn_80171F9C(c->unkC * lbl_803C2C28, lbl_8023E9E4[f], t, &c->unk24[i].unk2, &buf[b].unk0.unk0[f]);
+                int f = (t->mChannels >> 12) & 15;
+                fn_80171F9C(c->unkC * g_frameRate, g_channelScales[f], t, &c->unk24[i].unk2, &buf[b].unk0.unk0[f]);
             }
         }
         float w = c->unk14 / total;
@@ -956,14 +957,14 @@ void Class_800F0F28::fn_800F1F80(float dt, const Mat& m)
             Vec4 p(*(const Vec4*)&s[8]);
             Vec sc(*(const Vec*)&s[4]);
             Quat q(*(const Quat*)&s[0]);
-            float r = fn_80194800_inline(q.fn_8018D71C_inline());
-            if (q.unkC < 0.0f) {
+            float r = fastRsqrt(q.lengthSquared());
+            if (q.mW < 0.0f) {
                 r = -r;
             }
-            q.unk0 *= r;
-            q.unk8 *= r;
-            q.unk4 *= r;
-            q.unkC *= r;
+            q.mX *= r;
+            q.mZ *= r;
+            q.mY *= r;
+            q.mW *= r;
             Vec4& ap = *(Vec4*)&acc[8];
             Vec& asc = *(Vec*)&acc[4];
             Quat& aq = *(Quat*)&acc[0];
@@ -1024,7 +1025,7 @@ void Class_800F0F28::fn_800F28D4()
                     fn_8016CC7C(j, &b->unk80, one, b->unk0);
                 }
             }
-            PSMTX44Concat(b->unk0.unk0, unk0.unk0, b->unk40.unk0);
+            PSMTX44Concat(b->unk0.mValues, unk0.mValues, b->unk40.mValues);
         } else {
             Struct_800F5360* p = &unk48[j->unk8];
             if (!b->unkB8 || (b->unkB4 && b->unkB4->unkBB && j->unkB)) {
@@ -1033,7 +1034,7 @@ void Class_800F0F28::fn_800F28D4()
                     fn_8016CC7C(j, &b->unk80, *(const Vec*)&p->unk80.unk0[4], b->unk0);
                 }
             }
-            PSMTX44Concat(b->unk0.unk0, p->unk40.unk0, b->unk40.unk0);
+            PSMTX44Concat(b->unk0.mValues, p->unk40.mValues, b->unk40.mValues);
         }
     }
 }
@@ -1041,10 +1042,10 @@ void Class_800F0F28::fn_800F28D4()
 void Class_800F0F28::fn_800F2A58()
 {
     // NON-MATCHING: 92 of 335 instructions differ, starting before the call to memset.
-    if (unk80 == (unsigned long)unk44->unk0) {
+    if (unk80 == (unsigned long)unk44->mFrame) {
         return;
     }
-    unk80 = unk44->unk0;
+    unk80 = unk44->mFrame;
     for (int i = 0; i < 4; i++) {
         fn_800F1B94(&unk84[i]);
     }
@@ -1085,10 +1086,10 @@ void Class_800F0F28::fn_800F2A58()
         for (int i = 0; i < count; i++) {
             int b = c->unk34[i].unk0;
             if (b != -1) {
-                const Struct_80171F9C* t = (const Struct_80171F9C*)fn_800F0768_inline(
+                const ChannelCurve* t = (const ChannelCurve*)fn_800F0768_inline(
                     (const int*)((const char*)&c->unk0->unkC + c->unk0->unkC) + i);
-                int f = (t->unk6 >> 12) & 15;
-                fn_80171F9C(c->unkC * lbl_803C2C28, lbl_8023E9E4[f], t, &c->unk34[i].unk2, &buf[b].unk0[f]);
+                int f = (t->mChannels >> 12) & 15;
+                fn_80171F9C(c->unkC * g_frameRate, g_channelScales[f], t, &c->unk34[i].unk2, &buf[b].unk0[f]);
             }
         }
         sum = next;
@@ -1104,21 +1105,21 @@ void Class_800F0F28::fn_800F2A58()
             p[11] += s[11] * w;
             p[7] += s[7] * w;
             Quat q(s[0], s[1], s[2], s[3]);
-            float r = fn_80194800_inline(q.fn_8018D71C_inline());
-            if (q.unkC < 0.0f) {
+            float r = fastRsqrt(q.lengthSquared());
+            if (q.mW < 0.0f) {
                 r = -r;
             }
-            q.unkC *= r;
-            q.unk0 *= r;
-            q.unk4 *= r;
-            q.unk8 *= r;
+            q.mW *= r;
+            q.mX *= r;
+            q.mY *= r;
+            q.mZ *= r;
             if (sum > w) {
                 q = fn_8018E558(Quat(p[0], p[1], p[2], p[3]), q, w / sum);
             }
-            p[0] = q.unk0;
-            p[1] = q.unk4;
-            p[2] = q.unk8;
-            p[3] = q.unkC;
+            p[0] = q.mX;
+            p[1] = q.mY;
+            p[2] = q.mZ;
+            p[3] = q.mW;
         }
     }
     if ((int)unk1B0 < 0) {
@@ -1130,12 +1131,12 @@ void Class_800F0F28::fn_800F2A58()
     }
 }
 
-void Class_800F0F28::fn_800F2F94(Class_80133938* r, int pass, int keep, float alpha, float lod)
+void Class_800F0F28::fn_800F2F94(Renderable* r, int pass, int keep, float alpha, float lod)
 {
     // NON-MATCHING: the original calls Class_800F0F28::fn_800F32A0 where ours inlines it; a float
     // test the original has in the bso form (cror + bso; unsolved, see CLAUDE.md); 55 of 195
     // instructions differ (ours has 7 fewer), starting before the call to floor.
-    if (!lbl_803C0020.fn_80183234_inline() || (alpha < 1.0f && !pass)) {
+    if (!g_renderCritters.getValue() || (alpha < 1.0f && !pass)) {
         return;
     }
     float last = unk40->unk8.unk0 - 1;
@@ -1190,18 +1191,18 @@ static inline void fn_800F32A0_inline(Class_800F0F28* p, const Struct_800F32A0_M
     if ((int)p->unk1B0 < 0 && p->unk1A8 != 0 && p->unk1AC == p->unk40->unk0.unk0) {
         for (int j = 0; j < n; j++) {
             Struct_800F5360* b = &p->unk48[p->unk1A8[joints[j]]];
-            fn_8015EA58(j, b->unkB0->unk60, (const float(*)[4])b->unk40.unk0);
+            setPaletteProductMirrored(j, b->unkB0->unk60, (const float(*)[4])b->unk40.mValues);
         }
     } else {
         for (int j = 0; j < n; j++) {
             Struct_800F5360* const b = &p->unk48[joints[j]];
-            fn_8015EB70(j, b->unkB0->unk60, (const float(*)[4])b->unk40.unk0);
+            setPaletteProduct(j, b->unkB0->unk60, (const float(*)[4])b->unk40.mValues);
         }
     }
     fn_8015EBE8();
 }
 
-void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int pass, int keep)
+void Class_800F0F28::fn_800F32A0(float alpha, Renderable* r, const Struct_800F32A0_Lod* lod, int pass, int keep)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 167 of 279 instructions differ
     // (ours has 6 fewer), starting before the call to Class_800F0F28::fn_800F36FC.
@@ -1218,15 +1219,15 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
     for (int i = 0; lod->unk0 > i; i++) {
         const Struct_800F32A0_Mesh* m =
             (const Struct_800F32A0_Mesh*)((const char*)&lod->unk4 + lod->unk4 + i * sizeof(Struct_800F32A0_Mesh));
-        Class_801049C8* sh = &unk194[i];
+        GameShader* sh = &unk194[i];
         if (unk198[i]) {
-            sh->fn_801041B8(unk198[i], r);
+            sh->setDef(unk198[i], r);
         } else {
-            sh->fn_801041B8((Struct_801049C8_Def*)fn_800F0768_inline(&m->unk24), r);
+            sh->setDef((MaterialDef*)fn_800F0768_inline(&m->unk24), r);
         }
-        sh->fn_80104A64(alpha);
+        sh->setAlpha(alpha);
         int draw = !keep;
-        int t = sh->fn_80104F20();
+        int t = sh->isTranslucent();
         if (keep || (pass ? t != 0 : t == 0)) {
             fn_800F32A0_inline(this, m);
             Vec4 c0;
@@ -1235,12 +1236,12 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
             if (!draw) {
                 sh->fn_80103608(Vec4(0.6f, 0.6f, 0.6f, 0.6f));
             } else {
-                if (unk6C.unkC != 0.0f) {
-                    c0 = sh->fn_80104DB0(*(const Vec*)&unk6C);
+                if (unk6C.mW != 0.0f) {
+                    c0 = sh->setThirdColor(*(const Vec*)&unk6C);
                 }
-                if (unk5C.unkC != 0.0f) {
-                    c1 = sh->fn_80104E68(*(const Vec*)&unk5C);
-                    c2 = sh->fn_80104CF8(*(const Vec*)&unk5C);
+                if (unk5C.mW != 0.0f) {
+                    c1 = sh->setSecondColor(*(const Vec*)&unk5C);
+                    c2 = sh->setFirstColor(*(const Vec*)&unk5C);
                 }
             }
             Struct_800F32A0_Draw dr;
@@ -1254,24 +1255,24 @@ void Class_800F0F28::fn_800F32A0(float alpha, Class_80133938* r, const Struct_80
             dr.unk1C = &lod->unk8;
             sh->fn_80103ECC((Struct_80166508*)&dr, draw ? r->fn_80133748() : 0);
             if (!draw) {
-                sh->unk10C = 0;
+                sh->mSetUp = 0;
             } else {
-                if (unk6C.unkC != 0.0f) {
-                    sh->fn_80104DB0(*(const Vec*)&c0);
+                if (unk6C.mW != 0.0f) {
+                    sh->setThirdColor(*(const Vec*)&c0);
                 }
-                if (unk5C.unkC != 0.0f) {
-                    sh->fn_80104E68(*(const Vec*)&c1);
-                    sh->fn_80104CF8(*(const Vec*)&c2);
+                if (unk5C.mW != 0.0f) {
+                    sh->setSecondColor(*(const Vec*)&c1);
+                    sh->setFirstColor(*(const Vec*)&c2);
                 }
             }
         }
     }
 }
 
-void Class_800F0F28::fn_800F36FC(Class_80133938* r, float alpha, const Struct_800F32A0_Lod* lod, int pass, int keep)
+void Class_800F0F28::fn_800F36FC(Renderable* r, float alpha, const Struct_800F32A0_Lod* lod, int pass, int keep)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 166 of 302 instructions differ
-    // (ours has 7 fewer), starting before the call to Class_801049C8::fn_801041B8.
+    // (ours has 7 fewer), starting before the call to GameShader::setDef.
     if (!lod) {
         return;
     }
@@ -1279,15 +1280,15 @@ void Class_800F0F28::fn_800F36FC(Class_80133938* r, float alpha, const Struct_80
     for (int i = 0; i < n; i++) {
         const Struct_800F32A0_Mesh* m =
             (const Struct_800F32A0_Mesh*)((const char*)&lod->unk4 + lod->unk4 + i * sizeof(Struct_800F32A0_Mesh));
-        Class_801049C8* sh = &unk194[i];
+        GameShader* sh = &unk194[i];
         if (unk198[i]) {
-            sh->fn_801041B8(unk198[i], r);
+            sh->setDef(unk198[i], r);
         } else {
-            sh->fn_801041B8((Struct_801049C8_Def*)fn_800F0768_inline(&m->unk24), r);
+            sh->setDef((MaterialDef*)fn_800F0768_inline(&m->unk24), r);
         }
-        sh->fn_80104A64(alpha);
+        sh->setAlpha(alpha);
         int draw = !keep;
-        int t = sh->fn_80104F20();
+        int t = sh->isTranslucent();
         if (keep || (pass ? t != 0 : t == 0)) {
             fn_800F32A0_inline(this, m);
             Vec4 c0;
@@ -1296,12 +1297,12 @@ void Class_800F0F28::fn_800F36FC(Class_80133938* r, float alpha, const Struct_80
             if (!draw) {
                 sh->fn_80103608(Vec4(0.6f, 0.6f, 0.6f, 0.6f));
             } else {
-                if (unk6C.unkC != 0.0f) {
-                    c0 = sh->fn_80104DB0(*(const Vec*)&unk6C);
+                if (unk6C.mW != 0.0f) {
+                    c0 = sh->setThirdColor(*(const Vec*)&unk6C);
                 }
-                if (unk5C.unkC != 0.0f) {
-                    c1 = sh->fn_80104E68(*(const Vec*)&unk5C);
-                    c2 = sh->fn_80104CF8(*(const Vec*)&unk5C);
+                if (unk5C.mW != 0.0f) {
+                    c1 = sh->setSecondColor(*(const Vec*)&unk5C);
+                    c2 = sh->setFirstColor(*(const Vec*)&unk5C);
                 }
             }
             Struct_800F32A0_Draw dr;
@@ -1312,29 +1313,29 @@ void Class_800F0F28::fn_800F36FC(Class_80133938* r, float alpha, const Struct_80
             dr.unk2 = 5;
             dr.unk10 = (const char*)&m->unk10 + m->unk10;
             dr.unk14 = fn_800F0768_inline(&m->unk18);
-            int ops = sh->unk158.unk4;
-            float blend = sh->unk158.unk8;
+            int ops = sh->mTev.mAlphaCompare;
+            float blend = sh->mTev.mAlphaRef;
             dr.unk1C = &lod->unk8;
             // the depth first, then the color
-            sh->fn_80104A64(0.0f);
-            sh->fn_80103724();
-            sh->unk158.unk4 = 0;
-            sh->unk158.unk8 = 0.0f;
-            sh->unk158.unkC_f.b0 = 1;
+            sh->setAlpha(0.0f);
+            sh->setUp();
+            sh->mTev.mAlphaCompare = 0;
+            sh->mTev.mAlphaRef = 0.0f;
+            sh->mTev.mFlagBits.mDepthUpdate = 1;
             sh->fn_80103ECC((Struct_80166508*)&dr, draw ? r->fn_80133748() : 0);
-            sh->unk158.unk8 = blend;
-            sh->unk158.unk4 = ops;
-            sh->fn_80104A64(alpha);
+            sh->mTev.mAlphaRef = blend;
+            sh->mTev.mAlphaCompare = ops;
+            sh->setAlpha(alpha);
             sh->fn_80103ECC((Struct_80166508*)&dr, draw ? r->fn_80133748() : 0);
             if (!draw) {
-                sh->unk10C = 0;
+                sh->mSetUp = 0;
             } else {
-                if (unk6C.unkC != 0.0f) {
-                    sh->fn_80104DB0(*(const Vec*)&c0);
+                if (unk6C.mW != 0.0f) {
+                    sh->setThirdColor(*(const Vec*)&c0);
                 }
-                if (unk5C.unkC != 0.0f) {
-                    sh->fn_80104E68(*(const Vec*)&c1);
-                    sh->fn_80104CF8(*(const Vec*)&c1);
+                if (unk5C.mW != 0.0f) {
+                    sh->setSecondColor(*(const Vec*)&c1);
+                    sh->setFirstColor(*(const Vec*)&c1);
                 }
             }
         }
@@ -1352,28 +1353,28 @@ struct Struct_800F3BB4_Hit {
 static inline Vec fn_800F3BB4_inline(const Mat& m, const Vec& v)  // rotated
 {
     Vec r;
-    fn_80195E54(m, v, r);
+    rotateVector(m, v, r);
     return r;
 }
 
 int Class_800F0F28::fn_800F3BB4(const Mat& m, float scale, const void* b, const Mat* mats, void* o)
 {
-    const Class_80039DD0* box = (const Class_80039DD0*)b;
+    const AABox* box = (const AABox*)b;
     Struct_800F3BB4_Hit* out = (Struct_800F3BB4_Hit*)o;
     int count = unk40->unk0.unk0;
     for (int i = 0; i < count; i++) {
         Struct_800F5360* j = &unk48[i];
         float r = j->unk80.unk0[11] * scale;
         if (r > 0.0f) {
-            Vec w = fn_800F1A54_inline(m, Vec(*(const Vec*)j->unk40.unk0[3]));
+            Vec w = fn_800F1A54_inline(m, Vec(*(const Vec*)j->unk40.mValues[3]));
             Vec l = fn_800F1A54_inline(mats[1], w);
             Vec hit;
             if (box->fn_8017E950(l, r, &hit)) {
                 out->unk0 = fn_800F1A54_inline(mats[0], hit);
-                out->unkC = fn_800F3BB4_inline(mats[0], (box->unk0 + box->unkC) * 0.5f - l);
-                float len = out->unkC.fn_80194800_inline2();
+                out->unkC = fn_800F3BB4_inline(mats[0], (box->mMin + box->mMax) * 0.5f - l);
+                float len = out->unkC.lengthSquared();
                 if (len != 0.0f) {
-                    out->unkC *= fn_80194800_inline(len);
+                    out->unkC *= fastRsqrt(len);
                 }
                 out->unk18 = 0.0f;
                 out->unk1C = 0.0f;
@@ -1387,12 +1388,12 @@ int Class_800F0F28::fn_800F3BB4(const Mat& m, float scale, const void* b, const 
 // Its position, by value (filled frame-relative; see elem/mud/platform.cpp)
 static inline Vec fn_800F3E54_inline(const Mat& m)
 {
-    return Vec(m.unk0[3][0], m.unk0[3][1], m.unk0[3][2]);
+    return Vec(m.mValues[3][0], m.mValues[3][1], m.mValues[3][2]);
 }
 
-void Class_800F0F28::fn_800F3E54(float scale, Class_80039DD0& out)
+void Class_800F0F28::fn_800F3E54(float scale, AABox& out)
 {
-    out.fn_80039DD0();
+    out.makeEmpty();
     int n = unk40->unk0.unk0;
     for (int i = 0; n> i; i++) {
         Struct_800F5360* j = &unk48[i];
@@ -1400,7 +1401,7 @@ void Class_800F0F28::fn_800F3E54(float scale, Class_80039DD0& out)
         if (r > 0.0f) {
             const Mat& m = j->unk40;
             Vec c = fn_800F3E54_inline(m);
-            Class_80039DD0 b(c - Vec(r, r, r), c + Vec(r, r, r));
+            AABox b(c - Vec(r, r, r), c + Vec(r, r, r));
             out.fn_8017EB0C(out, b);
         }
     }
@@ -1421,59 +1422,59 @@ Class_800F0F28::~Class_800F0F28()
 
 static inline void fn_800F40F0_inline(Vec& d, const Vec& s)  // a vector copied field by field
 {
-    d.unk0 = s.unk0;
-    d.unk4 = s.unk4;
-    d.unk8 = s.unk8;
+    d.mX = s.mX;
+    d.mY = s.mY;
+    d.mZ = s.mZ;
 }
 
-void Class_800F0F28::fn_800F40F0(int bone, Struct_800FDADC* out)
+void Class_800F0F28::fn_800F40F0(int bone, BoneInfo* out)
 {
     int i = bone & 0x3FFF;
     bone &= 0xC000;
     switch (bone) {
     case 0:
     default:
-        out->unk6C = 0;
-        out->unk70 = 0;
+        out->mValid = 0;
+        out->mHasMatrix = 0;
         return;
     case 0x4000: {
         Struct_800F5360* b = &unk48[i];
         const float* p = b->unk80.unk0;
-        out->unk40 = *(const Quat*)&p[0];
-        fn_800F40F0_inline(out->unk60, *(const Vec*)&p[4]);
-        fn_800F40F0_inline(out->unk50, *(const Vec*)&p[8]);
-        out->unk5C = b->unk80.unk0[11];
-        out->unk0 = b->unk40;
+        out->mRotation = *(const Quat*)&p[0];
+        fn_800F40F0_inline(out->mScale, *(const Vec*)&p[4]);
+        fn_800F40F0_inline(out->mPosition, *(const Vec*)&p[8]);
+        out->mRadius = b->unk80.unk0[11];
+        out->mMatrix = b->unk40;
         if ((int)unk1B0 < 0) {
-            out->unk40.unk4 = -out->unk40.unk4;
-            out->unk40.unk8 = -out->unk40.unk8;
-            out->unk50.unk0 = -out->unk50.unk0;
-            out->unk0.unk0[0][1] = -out->unk0.unk0[0][1];
-            out->unk0.unk0[1][0] = -out->unk0.unk0[1][0];
-            out->unk0.unk0[0][2] = -out->unk0.unk0[0][2];
-            out->unk0.unk0[2][0] = -out->unk0.unk0[2][0];
-            out->unk0.unk0[3][0] = -out->unk0.unk0[3][0];
+            out->mRotation.mY = -out->mRotation.mY;
+            out->mRotation.mZ = -out->mRotation.mZ;
+            out->mPosition.mX = -out->mPosition.mX;
+            out->mMatrix.mValues[0][1] = -out->mMatrix.mValues[0][1];
+            out->mMatrix.mValues[1][0] = -out->mMatrix.mValues[1][0];
+            out->mMatrix.mValues[0][2] = -out->mMatrix.mValues[0][2];
+            out->mMatrix.mValues[2][0] = -out->mMatrix.mValues[2][0];
+            out->mMatrix.mValues[3][0] = -out->mMatrix.mValues[3][0];
         }
-        out->unk70 = 1;
-        out->unk6C = 1;
+        out->mHasMatrix = 1;
+        out->mValid = 1;
         break;
     }
     case 0x8000: {
         Struct_800F4A60* a = &unk4C[i];
         const float* p = a->unk4.unk0;
         Quat q(*(const Quat*)&p[0]);
-        q.fn_8018DC18(out->unk0);
-        fn_80195368(out->unk0, Vec(*(const Vec*)&p[4]));
+        q.toMatrix(out->mMatrix);
+        scaleRows(out->mMatrix, Vec(*(const Vec*)&p[4]));
         Vec t(*(const Vec*)&p[8]);
-        out->unk0.unk0[3][0] += t.unk0;
-        out->unk0.unk0[3][1] += t.unk4;
-        out->unk0.unk0[3][2] += t.unk8;
-        out->unk40 = *(const Quat*)&p[0];
-        fn_800F40F0_inline(out->unk60, *(const Vec*)&p[4]);
-        fn_800F40F0_inline(out->unk50, *(const Vec*)&p[8]);
-        out->unk5C = a->unk4.unk0[11];
-        out->unk70 = 1;
-        out->unk6C = 1;
+        out->mMatrix.mValues[3][0] += t.mX;
+        out->mMatrix.mValues[3][1] += t.mY;
+        out->mMatrix.mValues[3][2] += t.mZ;
+        out->mRotation = *(const Quat*)&p[0];
+        fn_800F40F0_inline(out->mScale, *(const Vec*)&p[4]);
+        fn_800F40F0_inline(out->mPosition, *(const Vec*)&p[8]);
+        out->mRadius = a->unk4.unk0[11];
+        out->mHasMatrix = 1;
+        out->mValid = 1;
         break;
     }
     }

@@ -2,6 +2,7 @@
 // The sim's overlays (jackmain/unk_800D46E4.h). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 1 of 30 functions still differ (each has a note). Also, the original has a small
 // function at 800D6238 that frees a string's buffer and returns 1, not reproduced.
+#include "elem/macros.h"
 #include <new>
 #include <map>
 #include <string>
@@ -14,25 +15,25 @@
 #include "elem/twig/restype.h"
 #include "jackmain/unk_800D46E4.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-Class_80192DE8* fn_80084FC4();  // the second scheduler (jackmain/game.cpp)
+TaskManager* fn_80084FC4();  // the second scheduler (jackmain/game.cpp)
 
 typedef std::map<std::string, Class_800D63C0*> Map_800D46E4;
 
-Class_800D46E4::Class_800D46E4() : Class_80191558(fn_80084FC4(), 3)
+Class_800D46E4::Class_800D46E4() : Task(fn_80084FC4(), 3)
 {
     unk30 = 0;
 }
@@ -53,7 +54,7 @@ void Class_800D46E4::fn_800D4790(const char* name, Func_800D4790 done)
     if (o->fn_800D7608(name)) {
         if (unk1C.find(name) == unk1C.end()) {
             unk1C.insert(std::make_pair(std::string(name), o));
-            fn_80191558_inline2(this);
+            scheduleNextFrameIfIdle(this);
         }
         unk30 = 1;
     } else {
@@ -62,7 +63,7 @@ void Class_800D46E4::fn_800D4790(const char* name, Func_800D4790 done)
     }
 }
 
-void Class_800D46E4::fn_800D60F4(const char* name)
+void Class_800D46E4::stopOverlay(const char* name)
 {
     Map_800D46E4::iterator it = unk1C.find(name);
     if (it != unk1C.end()) {
@@ -88,7 +89,7 @@ void Class_800D46E4::fn_800D4CC8()
     unk30 = 0;
 }
 
-void Class_800D46E4::fn_801916B8()
+void Class_800D46E4::update()
 {
     Map_800D46E4::iterator it;
     for (it = unk1C.begin(); it != unk1C.end(); ++it) {
@@ -119,11 +120,11 @@ void Class_800D46E4::fn_801916B8()
         }
     } while (!done);
     if (unk1C.size()) {
-        fn_80191558_inline7(this);
+        scheduleNextFrame(this);
     }
 }
 
-void Class_800D46E4::fn_800D60F0(const char* name)
+void Class_800D46E4::startOverlay(const char* name)
 {
     fn_800D4790(name, 0);
 }
@@ -135,12 +136,12 @@ int Class_800D46E4::fn_800D61EC()
 
 void fn_800D61F4()
 {
-    lbl_803C020C->unkE4 = new Class_800D46E4;
+    g_sim->overlays = new Class_800D46E4;
 }
 
 Class_800D46E4* fn_800D622C()
 {
-    return static_cast<Class_800D46E4*>(lbl_803C020C->unkE4);
+    return static_cast<Class_800D46E4*>(g_sim->overlays);
 }
 
 // Unreferenced: destroys a string

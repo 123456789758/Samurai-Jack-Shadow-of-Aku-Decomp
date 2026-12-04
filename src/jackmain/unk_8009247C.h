@@ -54,7 +54,7 @@ public:
     int (*unk0)(Class_8009301C* page);  // called every frame
     int unk4;  // the page to go back to (-1: none)
     int unk8;  // shows the back button
-    Class_8008D2AC<0x100> unkC;  // the title
+    FixedString<0x100> unkC;  // the title
     std::vector<Class_80098D7C*> unk10C;  // the items
     int unk11C;  // the selection
     Struct_80078F5C unk120;  // the title's position

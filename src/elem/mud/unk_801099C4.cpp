@@ -1,82 +1,84 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_801099C4.cpp"
 // A timer task that runs a Lua function as a coroutine: it resumes it each time it is due, and the
-// coroutine yields the number of frames until the next time. All names are placeholders (see
-// CLAUDE.md).
+// coroutine yields the number of frames until the next time.
 #include <new>
 #include "elem/mud/elua.h"
 #include "elem/bent/unk_80190F58.h"
 
-class Class_80109D80 : public Class_80191558 {
+class ScriptTask : public Task {
 public:
-    Class_80109D80(Class_80192DE8* mgr, int priority)
-        : Class_80191558(mgr, priority), unk18(0), unk1C(0), unk20(LUA_NOREF)
+    // 0x80109D80
+    ScriptTask(TaskManager* manager, int priority)
+        : Task(manager, priority), mThread(0), mArgCount(0), mRef(LUA_NOREF)
     {
     }
-    virtual ~Class_80109D80();
-    virtual void fn_801916B8();
-    virtual void fn_80191640();
+    virtual ~ScriptTask();
+    virtual void update();
+    virtual void onRemoved();
 
-    lua_State* unk18;  // the coroutine
-    int unk1C;         // the number of arguments for the next resume
-    int unk20;         // the coroutine's registry reference
+    /* 0x18 */ lua_State* mThread;  // the coroutine
+    /* 0x1C */ int mArgCount;      // for the next resume
+    /* 0x20 */ int mRef;           // the coroutine's registry reference
 };
 
-// Class_80191558::fn_80191498, inlined
-static inline void fn_801099C4_inline(Class_80191558* t, int delay)
+// Task::schedule, inlined
+static inline void scheduleTask(Task* task, int delay)
 {
-    Class_80192DE8* mgr = t->unk8;
-    int frame = mgr->unk0 + delay;
-    t->unkC = frame;
+    TaskManager* manager = task->mManager;
+    int frame = manager->mFrame + delay;
+    task->mFrame = frame;
     if (delay == 0) {
-        if (mgr->unk8 < 0) {
-            t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        if (manager->mRunningPriority < 0) {
+            task->linkBefore(manager->mFrameLists + (frame & 63));
         } else {
-            t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
+            task->linkBefore(manager->mPriorityLists + task->mPriority);
         }
     } else if ((unsigned long)delay < 64) {
-        t->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        task->linkBefore(manager->mFrameLists + (frame & 63));
     } else {
-        t->fn_80191558_inline4(&mgr->unk91C);
+        task->linkBefore(&manager->mLaterList);
     }
 }
 
 // Moves the function (and its arguments) on the stack to a new coroutine and starts it next frame
-static inline void fn_801099C4_inline2(lua_State* L, Class_80192DE8* mgr, int priority)
+static inline void startCoroutine(lua_State* L, TaskManager* manager, int priority)
 {
-    Class_80109D80* t = new Class_80109D80(mgr, priority);
-    t->unk18 = lua_newthread(L);
-    t->unk20 = luaL_ref(L, LUA_REGISTRYINDEX);
-    lua_xmove(L, t->unk18, 1);
-    t->unk1C = lua_gettop(L);
-    lua_xmove(L, t->unk18, t->unk1C);
-    t->unkC = t->unk8->unk0 + 1;
-    t->fn_80191558_inline4(&t->unk8->unk31C[t->unkC & 63]);
+    ScriptTask* task = new ScriptTask(manager, priority);
+    task->mThread = lua_newthread(L);
+    task->mRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    lua_xmove(L, task->mThread, 1);
+    task->mArgCount = lua_gettop(L);
+    lua_xmove(L, task->mThread, task->mArgCount);
+    task->mFrame = task->mManager->mFrame + 1;
+    task->linkBefore(&task->mManager->mFrameLists[task->mFrame & 63]);
 }
 
+// 0x801099C4
 // Starts the global function name
-int fn_801099C4(Class_80192DE8* mgr, int priority, const char* name)
+int startScript(TaskManager* manager, int priority, const char* name)
 {
     // NON-MATCHING: file order. The code matches, but both creators are deferred here (about 70
-    // RTL insns, the limit is 88), while the original emits them before fn_801916B8
-    lua_State* L = lbl_803C00A4;
-    lua_pushstring(lbl_803C00A4, name);
+    // RTL insns, the limit is 88), while the original emits them before update
+    lua_State* L = g_luaState;
+    lua_pushstring(g_luaState, name);
     lua_gettable(L, LUA_GLOBALSINDEX);
     if (lua_type(L, 1) == LUA_TNIL) {
         lua_settop(L, -2);
         return 0;
     }
-    fn_801099C4_inline2(L, mgr, priority);
+    startCoroutine(L, manager, priority);
     return 1;
 }
 
+// 0x80109AF4
 // Starts the function with registry reference ref
-int fn_80109AF4(Class_80192DE8* mgr, int priority, int ref)
+int startScriptRef(TaskManager* manager, int priority, int ref)
 {
     if (ref != LUA_NOREF) {
-        lua_State* L = lbl_803C00A4;
-        lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, ref);
+        lua_State* L = g_luaState;
+        lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, ref);
         if (lua_type(L, 1) != LUA_TNIL) {
-            fn_801099C4_inline2(L, mgr, priority);
+            startCoroutine(L, manager, priority);
             return 1;
         }
         lua_settop(L, -2);
@@ -84,30 +86,33 @@ int fn_80109AF4(Class_80192DE8* mgr, int priority, int ref)
     return 0;
 }
 
-void Class_80109D80::fn_801916B8()
+// 0x80109C20
+void ScriptTask::update()
 {
-    int status = lua_resume(unk18, unk1C);
-    unk1C = 0;
+    int status = lua_resume(mThread, mArgCount);
+    mArgCount = 0;
     if (0 != status) {
         delete this;
     } else {
-        if (lua_gettop(unk18) == 1 && lua_isnumber(unk18, 1)) {
-            int delay = (int)lua_tonumber(unk18, 1);
-            fn_801099C4_inline(this, delay < 1 ? 1 : delay);
+        if (lua_gettop(mThread) == 1 && lua_isnumber(mThread, 1)) {
+            int delay = (int)lua_tonumber(mThread, 1);
+            scheduleTask(this, delay < 1 ? 1 : delay);
         } else {
             delete this;
         }
     }
 }
 
-Class_80109D80::~Class_80109D80()
+// 0x80109DD0
+ScriptTask::~ScriptTask()
 {
-    if (unk18) {
-        luaL_unref(unk18, LUA_REGISTRYINDEX, unk20);
+    if (mThread) {
+        luaL_unref(mThread, LUA_REGISTRYINDEX, mRef);
     }
 }
 
-void Class_80109D80::fn_80191640()
+// 0x80109E2C
+void ScriptTask::onRemoved()
 {
     delete this;
 }

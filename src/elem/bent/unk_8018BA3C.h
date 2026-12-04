@@ -2,52 +2,58 @@
 #define ELEM_BENT_UNK_8018BA3C_H
 // The heap entry points declared in memdebug.h, as inline functions over the platform heap
 // (elem/bent/gamecube/unk_80198E48.cpp). elem/bent/unk_8018BA3C.cpp emits them out of line
-// (#pragma implementation). All names are placeholders (see CLAUDE.md).
+// (#pragma implementation). The file and line arguments are unused in this build.
 #pragma interface
 #include "elem/bent/memdebug.h"
 
-extern "C" void* fn_80198EF4(unsigned long size);
-extern "C" void fn_80198F14(void* p);
-extern "C" void* fn_80198F3C(void* p, unsigned long size);
-extern "C" unsigned long fn_80198F5C(void* p);
+extern "C" void* platformMalloc(unsigned long size);
+extern "C" void platformFree(void* ptr);
+extern "C" void* platformRealloc(void* ptr, unsigned long size);
+extern "C" unsigned long platformBlockSize(void* ptr);
 
-inline void* fn_8018BA3C(unsigned long size, const char* file, int line)
+// 0x8018BA3C
+inline void* memAlloc(unsigned long size, const char* file, int line)
 {
-    return fn_80198EF4(size);
+    return platformMalloc(size);
 }
 
-inline void fn_8018BA5C(void* p)
+// 0x8018BA5C
+inline void memFree(void* ptr)
 {
-    if (p != 0) {
-        fn_80198F14(p);
+    if (ptr != 0) {
+        platformFree(ptr);
     }
 }
 
+// 0x8018BA84
 // The block pointer is kept in the word before the aligned address
-inline void* fn_8018BA84(unsigned long align, unsigned long size, const char* file, int line)
+inline void* memAllocAligned(unsigned long align, unsigned long size, const char* file, int line)
 {
     unsigned long total = size + align + 3;
-    char* block = (char*)fn_80198EF4(total);
-    char* p = (char*)((unsigned long)(block + total - size) & -align);
-    ((void**)p)[-1] = block;
-    return p;
+    char* block = (char*)platformMalloc(total);
+    char* aligned = (char*)((unsigned long)(block + total - size) & -align);
+    ((void**)aligned)[-1] = block;
+    return aligned;
 }
 
-inline void fn_8018BAD8(void* p)
+// 0x8018BAD8
+inline void memFreeAligned(void* ptr)
 {
-    if (p != 0) {
-        fn_8018BA5C(((void**)p)[-1]);
+    if (ptr != 0) {
+        memFree(((void**)ptr)[-1]);
     }
 }
 
-inline void* fn_8018BB0C(void* p, unsigned long size)
+// 0x8018BB0C
+inline void* memRealloc(void* ptr, unsigned long size)
 {
-    return fn_80198F3C(p, size);
+    return platformRealloc(ptr, size);
 }
 
-inline unsigned long fn_8018BB2C(void* p)
+// 0x8018BB2C
+inline unsigned long memBlockSize(void* ptr)
 {
-    return fn_80198F5C(p);
+    return platformBlockSize(ptr);
 }
 
 #endif

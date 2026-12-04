@@ -1,171 +1,178 @@
 #line 2 "c:/ad/jack/src/elem/unk_801708C0.cpp"
 // The node types of the scene graph: each has a name, a parent type and a table of attributes
 // (an id, a name, a type and a default) that adds to the parent's; some repeat their last
-// attributes. The types register themselves in a list sorted by name. All names are placeholders
-// (see CLAUDE.md).
+// attributes. The types register themselves in a list sorted by name. The type names in the
+// strings are real; the globals are named after them, the rest made up.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <vector>
 #include <algorithm>
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" {
 void free(void* p);
 }
 
 // An attribute
-struct Struct_80170984_Attr {
-    int unk0;          // id
-    const char* unk4;  // name
-    int unk8;          // type
-    float unkC;        // default
+struct NodeAttributeInfo {
+    /* 0x0 */ int mId;
+    /* 0x4 */ const char* mName;
+    /* 0x8 */ int mType;  // flags: 0x100 saved
+    /* 0xC */ float mDefault;
 };
 
 // A node type
-class Class_80170984 {
+class NodeTypeInfo {
 public:
-    Class_80170984(const Class_80170984* parent, const char* name, int count, int repeat,
-                   const Struct_80170984_Attr* attrs, int copy = 0);
-    ~Class_80170984();
-    const char* fn_80171CFC() const;  // name
-    const Struct_80170984_Attr* fn_80171D04(int i) const;  // an attribute by index
-    const Struct_80170984_Attr* fn_80171D68(const char* name) const;  // by name
+    NodeTypeInfo(const NodeTypeInfo* parent, const char* name, int count, int repeat,
+                   const NodeAttributeInfo* attrs, int copy = 0);
+    ~NodeTypeInfo();
+    const char* getName() const;
+    const NodeAttributeInfo* getAttribute(int index) const;  // the parent's too
+    const NodeAttributeInfo* findAttribute(const char* name) const;
 
-    const Class_80170984* unk0;  // parent
-    const char* unk4;            // name
-    int unk8;                    // first attribute (the parent's count)
-    int unkC;                    // number of attributes, the parent's included
-    int unk10;                   // how many of the last ones repeat
-    const Struct_80170984_Attr* unk14;  // own attributes
-    int unk18;                   // owns copies of the names and attributes
+    /* 0x00 */ const NodeTypeInfo* mParent;
+    /* 0x04 */ const char* mName;
+    /* 0x08 */ int mFirstAttribute;  // the parent's count
+    /* 0x0C */ int mAttributeCount;  // the parent's included
+    /* 0x10 */ int mRepeatCount;  // how many of the last ones repeat
+    /* 0x14 */ const NodeAttributeInfo* mAttributes;  // its own
+    /* 0x18 */ int mOwnsCopies;  // of the names and attributes
 };
 
-struct Struct_80170984_Less {
-    bool operator()(const Class_80170984* a, const Class_80170984* b) const
+struct NodeTypeInfoLess {
+    bool operator()(const NodeTypeInfo* first, const NodeTypeInfo* second) const
     {
-        return strcmp(a->fn_80171CFC(), b->fn_80171CFC()) < 0;
+        return strcmp(first->getName(), second->getName()) < 0;
     }
-    bool operator()(const Class_80170984* a, const char* b) const { return strcmp(a->fn_80171CFC(), b) < 0; }
-    bool operator()(const char* a, const Class_80170984* b) const { return strcmp(a, b->fn_80171CFC()) < 0; }
+    bool operator()(const NodeTypeInfo* type, const char* name) const { return strcmp(type->getName(), name) < 0; }
+    bool operator()(const char* name, const NodeTypeInfo* type) const { return strcmp(name, type->getName()) < 0; }
 };
 
 // Adds a type to a list sorted by name (the original instantiates its search before the vector's
 // destructor and the search by name, so this was defined first)
-static inline void fn_80170984_inline2(std::vector<Class_80170984*>& v, Class_80170984* t)
+static inline void addNodeTypeInfo(std::vector<NodeTypeInfo*>& types, NodeTypeInfo* type)
 {
-    v.insert(std::lower_bound(v.begin(), v.end(), t, Struct_80170984_Less()), t);
+    types.insert(std::lower_bound(types.begin(), types.end(), type, NodeTypeInfoLess()), type);
 }
 
 // The types, sorted by name
-static inline std::vector<Class_80170984*>& fn_80170984_inline()
+static inline std::vector<NodeTypeInfo*>& getNodeTypeInfos()
 {
-    static std::vector<Class_80170984*> types;
+    static std::vector<NodeTypeInfo*> types;
     return types;
 }
 
+// 0x801708C0
 // A type by name
-const Class_80170984* fn_801708C0(const char* name)
+const NodeTypeInfo* findNodeTypeInfo(const char* name)
 {
-    std::vector<Class_80170984*>& v = fn_80170984_inline();
+    std::vector<NodeTypeInfo*>& types = getNodeTypeInfos();
     const char* key = name;
-    std::vector<Class_80170984*>::iterator it = std::lower_bound(v.begin(), v.end(), key, Struct_80170984_Less());
-    if (it != v.end() && !Struct_80170984_Less()(key, *it)) {
+    std::vector<NodeTypeInfo*>::iterator it = std::lower_bound(types.begin(), types.end(), key, NodeTypeInfoLess());
+    if (it != types.end() && !NodeTypeInfoLess()(key, *it)) {
         return *it;
     }
     return 0;
 }
 
-Class_80170984::Class_80170984(const Class_80170984* parent, const char* name, int count, int repeat,
-                               const Struct_80170984_Attr* attrs, int copy)
+// 0x80170984
+NodeTypeInfo::NodeTypeInfo(const NodeTypeInfo* parent, const char* name, int count, int repeat,
+                               const NodeAttributeInfo* attrs, int copy)
 {
-    unk4 = name;
-    unkC = count;
-    unk10 = repeat;
-    unk0 = parent;
-    unk14 = attrs;
-    unk18 = copy;
+    mName = name;
+    mAttributeCount = count;
+    mRepeatCount = repeat;
+    mParent = parent;
+    mAttributes = attrs;
+    mOwnsCopies = copy;
     if (parent != 0) {
-        unk8 = parent->unkC;
+        mFirstAttribute = parent->mAttributeCount;
     } else {
-        unk8 = 0;
+        mFirstAttribute = 0;
     }
     if (copy) {
-        unk4 = strdup(unk4);
-        int n = unkC - unk8;
-        Struct_80170984_Attr* a = new Struct_80170984_Attr[n];
-        for (int i = 0; i < n; i++) {
-            a[i] = attrs[i];
-            a[i].unk4 = strdup(a[i].unk4);
+        mName = strdup(mName);
+        int count = mAttributeCount - mFirstAttribute;
+        NodeAttributeInfo* own = new NodeAttributeInfo[count];
+        for (int i = 0; i < count; i++) {
+            own[i] = attrs[i];
+            own[i].mName = strdup(own[i].mName);
         }
-        unk14 = a;
+        mAttributes = own;
     }
-    fn_80170984_inline2(fn_80170984_inline(), this);
+    addNodeTypeInfo(getNodeTypeInfos(), this);
 }
 
-Class_80170984::~Class_80170984()
+// 0x80170C64
+NodeTypeInfo::~NodeTypeInfo()
 {
-    std::vector<Class_80170984*>& v = fn_80170984_inline();
-    v.erase(std::lower_bound(v.begin(), v.end(), this, Struct_80170984_Less()));
-    if (unk18) {
-        free((void*)unk4);
-        int n = unkC - unk8;
-        for (int i = 0; i < n; i++) {
-            free((void*)unk14[i].unk4);
+    std::vector<NodeTypeInfo*>& types = getNodeTypeInfos();
+    types.erase(std::lower_bound(types.begin(), types.end(), this, NodeTypeInfoLess()));
+    if (mOwnsCopies) {
+        free((void*)mName);
+        int count = mAttributeCount - mFirstAttribute;
+        for (int i = 0; i < count; i++) {
+            free((void*)mAttributes[i].mName);
         }
-        delete[] (Struct_80170984_Attr*)unk14;
+        delete[] (NodeAttributeInfo*)mAttributes;
     }
 }
 
-const char* Class_80170984::fn_80171CFC() const
+// 0x80171CFC
+const char* NodeTypeInfo::getName() const
 {
-    return unk4;
+    return mName;
 }
 
-const Struct_80170984_Attr* Class_80170984::fn_80171D04(int i) const
+// 0x80171D04
+const NodeAttributeInfo* NodeTypeInfo::getAttribute(int index) const
 {
-    if (i < unk8) {
-        return unk0->fn_80171D04(i);
+    if (index < mFirstAttribute) {
+        return mParent->getAttribute(index);
     }
-    if (i < unkC) {
-        return &unk14[i - unk8];
+    if (index < mAttributeCount) {
+        return &mAttributes[index - mFirstAttribute];
     }
-    int r = unk10;
-    return &unk14[(unkC - r) + (i - unkC) % r];
+    int repeat = mRepeatCount;
+    return &mAttributes[(mAttributeCount - repeat) + (index - mAttributeCount) % repeat];
 }
 
-const Struct_80170984_Attr* Class_80170984::fn_80171D68(const char* name) const
+// 0x80171D68
+const NodeAttributeInfo* NodeTypeInfo::findAttribute(const char* name) const
 {
-    for (int i = 0; i < unkC - unk8; i++) {
-        if (!strcmp(unk14[i].unk4, name)) {
-            return &unk14[i];
+    for (int i = 0; i < mAttributeCount - mFirstAttribute; i++) {
+        if (!strcmp(mAttributes[i].mName, name)) {
+            return &mAttributes[i];
         }
     }
-    if (unk0) {
-        return unk0->fn_80171D68(name);
+    if (mParent) {
+        return mParent->findAttribute(name);
     }
     return 0;
 }
 
 // The attribute tables
-static const Struct_80170984_Attr lbl_8023EDC4[] = {
+static const NodeAttributeInfo s_nodeAttributes[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023EDE4[] = {
+static const NodeAttributeInfo s_dagAttributes[] = {
     {0, "lodVisibility", 5, 1.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023EE58[] = {
+static const NodeAttributeInfo s_transformAttributes[] = {
     {1, "translateX", 1, 0.0f},
     {2, "translateY", 1, 0.0f},
     {3, "translateZ", 1, 0.0f},
@@ -178,11 +185,11 @@ static const Struct_80170984_Attr lbl_8023EE58[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023EEF8[] = {
+static const NodeAttributeInfo s_jointAttributes[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023EF90[] = {
+static const NodeAttributeInfo s_lodAttributes[] = {
     {10, "cameraDistance", 1, 0.0f},
     {11, "output[0]", 4, 0.0f},
     {12, "output[1]", 4, 0.0f},
@@ -197,14 +204,14 @@ static const Struct_80170984_Attr lbl_8023EF90[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F080[] = {
+static const NodeAttributeInfo s_locatorAttributes[] = {
     {1, "localPositionX", 1, 0.0f},
     {2, "localPositionY", 1, 0.0f},
     {3, "localPositionZ", 1, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F100[] = {
+static const NodeAttributeInfo s_lightAttributes[] = {
     {4, "colorR", 4, 0.0f},
     {5, "colorG", 4, 0.0f},
     {6, "colorB", 4, 0.0f},
@@ -214,7 +221,7 @@ static const Struct_80170984_Attr lbl_8023F100[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F28C[] = {
+static const NodeAttributeInfo s_platformAttributes[] = {
     {1, "touch", 21, 0.0f},
     {2, "whack", 21, 0.0f},
     {3, "actionButton", 21, 0.0f},
@@ -243,7 +250,7 @@ static const Struct_80170984_Attr lbl_8023F28C[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F490[] = {
+static const NodeAttributeInfo s_sndfxAttributes[] = {
     {4, "enable", 5, 0.0f},
     {5, "volume", 4, 0.0f},
     {6, "pan", 3, 0.0f},
@@ -258,7 +265,7 @@ static const Struct_80170984_Attr lbl_8023F490[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F5DC[] = {
+static const NodeAttributeInfo s_audioBusManipulatorAttributes[] = {
     {0, "masterVolume", 3, 0.0f},
     {1, "masterPitch", 3, 0.0f},
     {2, "sfxVolume", 3, 0.0f},
@@ -272,19 +279,19 @@ static const Struct_80170984_Attr lbl_8023F5DC[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F6B4[] = {
+static const NodeAttributeInfo s_playerLocationAttributes[] = {
     {4, "teleport", 5, 0.0f},
     {5, "teleported", 261, 0.0f},
     {6, "clearTeleported", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F700[] = {
+static const NodeAttributeInfo s_levelSwitchAttributes[] = {
     {0, "activate", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F744[] = {
+static const NodeAttributeInfo s_cameraAttributes[] = {
     {4, "enable", 5, 0.0f},
     {5, "freezePlayer", 5, 1.0f},
     {6, "followPlayer", 5, 0.0f},
@@ -292,7 +299,7 @@ static const Struct_80170984_Attr lbl_8023F744[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F864[] = {
+static const NodeAttributeInfo s_combinerAttributes[] = {
     {0, "inputs[0]", 35, 0.0f},
     {1, "inputs[1]", 35, 0.0f},
     {2, "inputs[2]", 35, 0.0f},
@@ -314,7 +321,7 @@ static const Struct_80170984_Attr lbl_8023F864[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023F9E8[] = {
+static const NodeAttributeInfo s_mathNodeAttributes[] = {
     {0, "function", 3, 0.0f},
     {1, "in0X", 3, 0.0f},
     {2, "in0Y", 3, 0.0f},
@@ -328,7 +335,7 @@ static const Struct_80170984_Attr lbl_8023F9E8[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FAE0[] = {
+static const NodeAttributeInfo s_toggleAttributes[] = {
     {0, "pause", 5, 0.0f},
     {1, "turnOn", 5, 0.0f},
     {2, "turnOff", 5, 0.0f},
@@ -343,7 +350,7 @@ static const Struct_80170984_Attr lbl_8023FAE0[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FBDC[] = {
+static const NodeAttributeInfo s_timerAttributes[] = {
     {0, "startTime", 0, 0.0f},
     {1, "stopTime", 0, 0.0f},
     {2, "rate", 3, 0.0f},
@@ -354,7 +361,7 @@ static const Struct_80170984_Attr lbl_8023FBDC[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FC84[] = {
+static const NodeAttributeInfo s_sequencerAttributes[] = {
     {0, "enable", 5, 0.0f},
     {1, "rate", 3, 0.0f},
     {2, "currentSeg", 259, 0.0f},
@@ -366,7 +373,7 @@ static const Struct_80170984_Attr lbl_8023FC84[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FD30[] = {
+static const NodeAttributeInfo s_damperAttributes[] = {
     {0, "enable", 5, 0.0f},
     {1, "goal", 3, 0.0f},
     {2, "rate", 3, 0.0f},
@@ -376,7 +383,7 @@ static const Struct_80170984_Attr lbl_8023FD30[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FDC4[] = {
+static const NodeAttributeInfo s_pSystemAttributes[] = {
     {4, "enable", 5, 0.0f},
     {5, "emitRate", 3, 0.0f},
     {6, "updateRate", 3, 0.0f},
@@ -384,7 +391,7 @@ static const Struct_80170984_Attr lbl_8023FDC4[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8023FEB8[] = {
+static const NodeAttributeInfo s_pRendererAttributes[] = {
     {0, "enable", 5, 0.0f},
     {1, "useZWrites", 5, 0.0f},
     {2, "useLighting", 5, 0.0f},
@@ -405,7 +412,7 @@ static const Struct_80170984_Attr lbl_8023FEB8[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8024002C[] = {
+static const NodeAttributeInfo s_pRendererBAttributes[] = {
     {0, "enable", 5, 0.0f},
     {1, "useZWrites", 5, 0.0f},
     {2, "useLighting", 5, 0.0f},
@@ -431,12 +438,12 @@ static const Struct_80170984_Attr lbl_8024002C[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8024019C[] = {
+static const NodeAttributeInfo s_pComponentAttributes[] = {
     {4, "enable", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240298[] = {
+static const NodeAttributeInfo s_pEmitterAttributes[] = {
     {5, "emitRate", 3, 0.0f},
     {6, "positionVarianceX", 3, 0.0f},
     {7, "positionVarianceY", 3, 0.0f},
@@ -453,7 +460,7 @@ static const Struct_80170984_Attr lbl_80240298[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240378[] = {
+static const NodeAttributeInfo s_pBodyEmitterAttributes[] = {
     {5, "emitRate", 3, 0.0f},
     {6, "positionVarianceX", 3, 0.0f},
     {7, "positionVarianceY", 3, 0.0f},
@@ -470,7 +477,7 @@ static const Struct_80170984_Attr lbl_80240378[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240544[] = {
+static const NodeAttributeInfo s_pBurstEmitterAttributes[] = {
     {5, "emitRate", 3, 0.0f},
     {6, "spacing", 3, 0.0f},
     {7, "maxCount", 3, 0.0f},
@@ -495,38 +502,38 @@ static const Struct_80170984_Attr lbl_80240544[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802406C4[] = {
+static const NodeAttributeInfo s_pAcceleratorAttributes[] = {
     {5, "nearMagnitude", 3, 0.0f},
     {6, "farMagnitude", 3, 0.0f},
     {7, "maxDistance", 3, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240710[] = {
+static const NodeAttributeInfo s_pGravityAttributes[] = {
     {5, "magnitude", 3, 0.0f},
     {6, "maxDistance", 3, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240748[] = {
+static const NodeAttributeInfo s_pVortexAttributes[] = {
     {5, "radius", 3, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240788[] = {
+static const NodeAttributeInfo s_pPlaneDeflectorAttributes[] = {
     {5, "normalFactor", 3, 0.0f},
     {6, "tangentalFactor", 3, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802407B8[] = {
+static const NodeAttributeInfo s_pSphereDeflectorAttributes[] = {
     {5, "normalFactor", 3, 0.0f},
     {6, "tangentalFactor", 3, 0.0f},
     {7, "radius", 3, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240818[] = {
+static const NodeAttributeInfo s_pSinkAttributes[] = {
     {5, "maxAge", 3, 0.0f},
     {6, "maxDistance", 3, 0.0f},
     {7, "justSunk", 3, 0.0f},
@@ -534,7 +541,7 @@ static const Struct_80170984_Attr lbl_80240818[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240880[] = {
+static const NodeAttributeInfo s_pBoxSinkAttributes[] = {
     {5, "sizeX", 3, 0.0f},
     {6, "sizeY", 3, 0.0f},
     {7, "sizeZ", 3, 0.0f},
@@ -543,11 +550,11 @@ static const Struct_80170984_Attr lbl_80240880[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802408E0[] = {
+static const NodeAttributeInfo s_pNullAttributes[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240960[] = {
+static const NodeAttributeInfo s_critterGeneratorAttributes[] = {
     {4, "g2g", 5, 0.0f},
     {5, "playAnimIndex", 3, 1.0f},
     {6, "numGenerated", 259, 0.0f},
@@ -561,7 +568,7 @@ static const Struct_80170984_Attr lbl_80240960[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240A48[] = {
+static const NodeAttributeInfo s_randomNumberAttributes[] = {
     {0, "enable", 5, 0.0f},
     {1, "minNumber", 3, 0.0f},
     {2, "maxNumber", 3, 0.0f},
@@ -571,7 +578,7 @@ static const Struct_80170984_Attr lbl_80240A48[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240BA8[] = {
+static const NodeAttributeInfo s_blendWeightedAttributes[] = {
     {0, "input[0]", 3, 0.0f},
     {1, "input[1]", 3, 0.0f},
     {2, "input[2]", 3, 0.0f},
@@ -596,7 +603,7 @@ static const Struct_80170984_Attr lbl_80240BA8[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240E08[] = {
+static const NodeAttributeInfo s_effectControlAttributes[] = {
     {0, "autoUnload", 5, 0.0f},
     {1, "requestUnload", 261, 0.0f},
     {2, "forceUnload", 5, 0.0f},
@@ -624,7 +631,7 @@ static const Struct_80170984_Attr lbl_80240E08[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80240FDC[] = {
+static const NodeAttributeInfo s_effectAttributes[] = {
     {4, "loadEffect", 5, 0.0f},
     {5, "stopEffect", 5, 0.0f},
     {6, "detachEffect", 5, 0.0f},
@@ -655,11 +662,11 @@ static const Struct_80170984_Attr lbl_80240FDC[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_8024119C[] = {
+static const NodeAttributeInfo s_expressionAttributes[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802414A4[] = {
+static const NodeAttributeInfo s_shaderAttributes[] = {
     {0, "texture1CurrentFrame", 3, 0.0f},
     {1, "texture1FrameRate", 3, 0.0f},
     {2, "texture1Scale", 3, 0.0f},
@@ -711,7 +718,7 @@ static const Struct_80170984_Attr lbl_802414A4[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802417E0[] = {
+static const NodeAttributeInfo s_gameSaveControlAttributes[] = {
     {4, "doSave", 5, 0.0f},
     {5, "active", 261, 0.0f},
     {6, "restored", 261, 0.0f},
@@ -719,7 +726,7 @@ static const Struct_80170984_Attr lbl_802417E0[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241880[] = {
+static const NodeAttributeInfo s_gameStateAttributes[] = {
     {0, "value0", 259, 0.0f},
     {1, "value1", 259, 0.0f},
     {2, "value2", 259, 0.0f},
@@ -733,7 +740,7 @@ static const Struct_80170984_Attr lbl_80241880[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_802419AC[] = {
+static const NodeAttributeInfo s_polyTrailAttributes[] = {
     {1, "enable", 5, 0.0f},
     {2, "lineLength", 1, 0.0f},
     {3, "maxDistance", 1, 0.0f},
@@ -750,14 +757,14 @@ static const Struct_80170984_Attr lbl_802419AC[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241AB0[] = {
+static const NodeAttributeInfo s_worldLocatorAttributes[] = {
     {4, "worldPosX", 1, 0.0f},
     {5, "worldPosY", 1, 0.0f},
     {6, "worldPosZ", 1, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241B6C[] = {
+static const NodeAttributeInfo s_rumbleAttributes[] = {
     {4, "rumbleScale", 3, 0.0f},
     {5, "bigRumble", 3, 0.0f},
     {6, "littleRumble", 3, 0.0f},
@@ -769,35 +776,35 @@ static const Struct_80170984_Attr lbl_80241B6C[] = {
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241C0C[] = {
+static const NodeAttributeInfo s_latchAttributes[] = {
     {0, "input", 3, 0.0f},
     {1, "update", 5, 0.0f},
     {2, "output", 259, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241C4C[] = {
+static const NodeAttributeInfo s_helpnodeAttributes[] = {
     {0, "activate", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241C78[] = {
+static const NodeAttributeInfo s_puppetMasterAttributes[] = {
     {4, "walkThisWay", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241CB8[] = {
+static const NodeAttributeInfo s_projectorAttributes[] = {
     {1, "textureFrame", 3, 0.0f},
     {2, "textureAlpha", 4, 1.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241CEC[] = {
+static const NodeAttributeInfo s_luaScriptAttributes[] = {
     {0, "run", 5, 0.0f},
     {0, 0, 0, 0.0f},
 };
 
-static const Struct_80170984_Attr lbl_80241D54[] = {
+static const NodeAttributeInfo s_bodyAttributes[] = {
     {4, "loadBody", 5, 1.0f},
     {5, "gameVisible", 12, 1.0f},
     {6, "activeAnim", 3, 1.0f},
@@ -809,55 +816,55 @@ static const Struct_80170984_Attr lbl_80241D54[] = {
 };
 
 // The types
-Class_80170984 lbl_80388B44(0, "node", 0, 0, lbl_8023EDC4);
-Class_80170984 lbl_80388B60(&lbl_80388B44, "combiner", 18, 0, lbl_8023F864);
-Class_80170984 lbl_80388B7C(&lbl_80388B44, "mathNode", 10, 0, lbl_8023F9E8);
-Class_80170984 lbl_80388B98(&lbl_80388B44, "toggle", 11, 0, lbl_8023FAE0);
-Class_80170984 lbl_80388BB4(&lbl_80388B44, "dag", 1, 0, lbl_8023EDE4);
-Class_80170984 lbl_80388BD0(&lbl_80388BB4, "transform", 10, 0, lbl_8023EE58);
-Class_80170984 lbl_80388BEC(&lbl_80388BD0, "joint", 10, 0, lbl_8023EEF8);
-Class_80170984 lbl_80388C08(&lbl_80388BD0, "lod", 21, 0, lbl_8023EF90);
-Class_80170984 lbl_80388C24(&lbl_80388BB4, "locator", 4, 0, lbl_8023F080);
-Class_80170984 lbl_80388C40(&lbl_80388C24, "light", 10, 0, lbl_8023F100);
-Class_80170984 lbl_80388C5C(&lbl_80388BB4, "platform", 26, 0, lbl_8023F28C);
-Class_80170984 lbl_80388C78(&lbl_80388C24, "sndfx", 15, 0, lbl_8023F490);
-Class_80170984 lbl_80388C94(&lbl_80388B44, "audioBusManipulator", 10, 0, lbl_8023F5DC);
-Class_80170984 lbl_80388CB0(&lbl_80388C24, "playerLocation", 7, 0, lbl_8023F6B4);
-Class_80170984 lbl_80388CCC(&lbl_80388B44, "levelSwitch", 1, 0, lbl_8023F700);
-Class_80170984 lbl_80388CE8(&lbl_80388C24, "camera", 8, 0, lbl_8023F744);
-Class_80170984 lbl_80388D04(&lbl_80388B44, "timer", 7, 0, lbl_8023FBDC);
-Class_80170984 lbl_80388D20(&lbl_80388B44, "sequencer", 8, 4, lbl_8023FC84);
-Class_80170984 lbl_80388D3C(&lbl_80388B44, "damper", 6, 0, lbl_8023FD30);
-Class_80170984 lbl_80388D58(&lbl_80388C24, "pSystem", 8, 0, lbl_8023FDC4);
-Class_80170984 lbl_80388D74(&lbl_80388B44, "pRenderer", 17, 0, lbl_8023FEB8);
-Class_80170984 lbl_80388D90(&lbl_80388B44, "pRendererB", 22, 0, lbl_8024002C);
-Class_80170984 lbl_80388DAC(&lbl_80388C24, "pComponent", 5, 0, lbl_8024019C);
-Class_80170984 lbl_80388DC8(&lbl_80388DAC, "pEmitter", 18, 0, lbl_80240298);
-Class_80170984 lbl_80388DE4(&lbl_80388DAC, "pBodyEmitter", 18, 0, lbl_80240378);
-Class_80170984 lbl_80388E00(&lbl_80388DAC, "pBurstEmitter", 26, 0, lbl_80240544);
-Class_80170984 lbl_80388E1C(&lbl_80388DAC, "pAccelerator", 8, 0, lbl_802406C4);
-Class_80170984 lbl_80388E38(&lbl_80388DAC, "pGravity", 7, 0, lbl_80240710);
-Class_80170984 lbl_80388E54(&lbl_80388DAC, "pVortex", 6, 0, lbl_80240748);
-Class_80170984 lbl_80388E70(&lbl_80388DAC, "pPlaneDeflector", 7, 0, lbl_80240788);
-Class_80170984 lbl_80388E8C(&lbl_80388DAC, "pSphereDeflector", 8, 0, lbl_802407B8);
-Class_80170984 lbl_80388EA8(&lbl_80388DAC, "pSink", 9, 0, lbl_80240818);
-Class_80170984 lbl_80388EC4(&lbl_80388DAC, "pBoxSink", 10, 0, lbl_80240880);
-Class_80170984 lbl_80388EE0(&lbl_80388DAC, "pNull", 5, 0, lbl_802408E0);
-Class_80170984 lbl_80388EFC(&lbl_80388C24, "critterGenerator", 14, 0, lbl_80240960);
-Class_80170984 lbl_80388F18(&lbl_80388B44, "randomNumber", 6, 0, lbl_80240A48);
-Class_80170984 lbl_80388F34(&lbl_80388B44, "blendWeighted", 21, 0, lbl_80240BA8);
-Class_80170984 lbl_80388F50(&lbl_80388B44, "effectControl", 24, 0, lbl_80240E08);
-Class_80170984 lbl_80388F6C(&lbl_80388C24, "effect", 31, 0, lbl_80240FDC);
-Class_80170984 lbl_80388F88(&lbl_80388B44, "expression", 0, 0, lbl_8024119C);
-Class_80170984 lbl_80388FA4(&lbl_80388B44, "shader", 48, 0, lbl_802414A4);
-Class_80170984 lbl_80388FC0(&lbl_80388C24, "gameSaveControl", 8, 0, lbl_802417E0);
-Class_80170984 lbl_80388FDC(&lbl_80388B44, "gameState", 10, 0, lbl_80241880);
-Class_80170984 lbl_80388FF8(&lbl_80388BB4, "polyTrail", 14, 0, lbl_802419AC);
-Class_80170984 lbl_80389014(&lbl_80388C24, "worldLocator", 7, 0, lbl_80241AB0);
-Class_80170984 lbl_80389030(&lbl_80388C24, "rumble", 12, 0, lbl_80241B6C);
-Class_80170984 lbl_8038904C(&lbl_80388B44, "latch", 3, 0, lbl_80241C0C);
-Class_80170984 lbl_80389068(&lbl_80388B44, "helpnode", 1, 0, lbl_80241C4C);
-Class_80170984 lbl_80389084(&lbl_80388C24, "puppetMaster", 5, 0, lbl_80241C78);
-Class_80170984 lbl_803890A0(&lbl_80388BB4, "projector", 3, 0, lbl_80241CB8);
-Class_80170984 lbl_803890BC(&lbl_80388B44, "luaScript", 1, 0, lbl_80241CEC);
-Class_80170984 lbl_803890D8(&lbl_80388C24, "body", 11, 0, lbl_80241D54);
+NodeTypeInfo g_nodeType(0, "node", 0, 0, s_nodeAttributes);
+NodeTypeInfo g_combinerType(&g_nodeType, "combiner", 18, 0, s_combinerAttributes);
+NodeTypeInfo g_mathNodeType(&g_nodeType, "mathNode", 10, 0, s_mathNodeAttributes);
+NodeTypeInfo g_toggleType(&g_nodeType, "toggle", 11, 0, s_toggleAttributes);
+NodeTypeInfo g_dagType(&g_nodeType, "dag", 1, 0, s_dagAttributes);
+NodeTypeInfo g_transformType(&g_dagType, "transform", 10, 0, s_transformAttributes);
+NodeTypeInfo g_jointType(&g_transformType, "joint", 10, 0, s_jointAttributes);
+NodeTypeInfo g_lodType(&g_transformType, "lod", 21, 0, s_lodAttributes);
+NodeTypeInfo g_locatorType(&g_dagType, "locator", 4, 0, s_locatorAttributes);
+NodeTypeInfo g_lightType(&g_locatorType, "light", 10, 0, s_lightAttributes);
+NodeTypeInfo g_platformType(&g_dagType, "platform", 26, 0, s_platformAttributes);
+NodeTypeInfo g_sndfxType(&g_locatorType, "sndfx", 15, 0, s_sndfxAttributes);
+NodeTypeInfo g_audioBusManipulatorType(&g_nodeType, "audioBusManipulator", 10, 0, s_audioBusManipulatorAttributes);
+NodeTypeInfo g_playerLocationType(&g_locatorType, "playerLocation", 7, 0, s_playerLocationAttributes);
+NodeTypeInfo g_levelSwitchType(&g_nodeType, "levelSwitch", 1, 0, s_levelSwitchAttributes);
+NodeTypeInfo g_cameraType(&g_locatorType, "camera", 8, 0, s_cameraAttributes);
+NodeTypeInfo g_timerType(&g_nodeType, "timer", 7, 0, s_timerAttributes);
+NodeTypeInfo g_sequencerType(&g_nodeType, "sequencer", 8, 4, s_sequencerAttributes);
+NodeTypeInfo g_damperType(&g_nodeType, "damper", 6, 0, s_damperAttributes);
+NodeTypeInfo g_pSystemType(&g_locatorType, "pSystem", 8, 0, s_pSystemAttributes);
+NodeTypeInfo g_pRendererType(&g_nodeType, "pRenderer", 17, 0, s_pRendererAttributes);
+NodeTypeInfo g_pRendererBType(&g_nodeType, "pRendererB", 22, 0, s_pRendererBAttributes);
+NodeTypeInfo g_pComponentType(&g_locatorType, "pComponent", 5, 0, s_pComponentAttributes);
+NodeTypeInfo g_pEmitterType(&g_pComponentType, "pEmitter", 18, 0, s_pEmitterAttributes);
+NodeTypeInfo g_pBodyEmitterType(&g_pComponentType, "pBodyEmitter", 18, 0, s_pBodyEmitterAttributes);
+NodeTypeInfo g_pBurstEmitterType(&g_pComponentType, "pBurstEmitter", 26, 0, s_pBurstEmitterAttributes);
+NodeTypeInfo g_pAcceleratorType(&g_pComponentType, "pAccelerator", 8, 0, s_pAcceleratorAttributes);
+NodeTypeInfo g_pGravityType(&g_pComponentType, "pGravity", 7, 0, s_pGravityAttributes);
+NodeTypeInfo g_pVortexType(&g_pComponentType, "pVortex", 6, 0, s_pVortexAttributes);
+NodeTypeInfo g_pPlaneDeflectorType(&g_pComponentType, "pPlaneDeflector", 7, 0, s_pPlaneDeflectorAttributes);
+NodeTypeInfo g_pSphereDeflectorType(&g_pComponentType, "pSphereDeflector", 8, 0, s_pSphereDeflectorAttributes);
+NodeTypeInfo g_pSinkType(&g_pComponentType, "pSink", 9, 0, s_pSinkAttributes);
+NodeTypeInfo g_pBoxSinkType(&g_pComponentType, "pBoxSink", 10, 0, s_pBoxSinkAttributes);
+NodeTypeInfo g_pNullType(&g_pComponentType, "pNull", 5, 0, s_pNullAttributes);
+NodeTypeInfo g_critterGeneratorType(&g_locatorType, "critterGenerator", 14, 0, s_critterGeneratorAttributes);
+NodeTypeInfo g_randomNumberType(&g_nodeType, "randomNumber", 6, 0, s_randomNumberAttributes);
+NodeTypeInfo g_blendWeightedType(&g_nodeType, "blendWeighted", 21, 0, s_blendWeightedAttributes);
+NodeTypeInfo g_effectControlType(&g_nodeType, "effectControl", 24, 0, s_effectControlAttributes);
+NodeTypeInfo g_effectType(&g_locatorType, "effect", 31, 0, s_effectAttributes);
+NodeTypeInfo g_expressionType(&g_nodeType, "expression", 0, 0, s_expressionAttributes);
+NodeTypeInfo g_shaderType(&g_nodeType, "shader", 48, 0, s_shaderAttributes);
+NodeTypeInfo g_gameSaveControlType(&g_locatorType, "gameSaveControl", 8, 0, s_gameSaveControlAttributes);
+NodeTypeInfo g_gameStateType(&g_nodeType, "gameState", 10, 0, s_gameStateAttributes);
+NodeTypeInfo g_polyTrailType(&g_dagType, "polyTrail", 14, 0, s_polyTrailAttributes);
+NodeTypeInfo g_worldLocatorType(&g_locatorType, "worldLocator", 7, 0, s_worldLocatorAttributes);
+NodeTypeInfo g_rumbleType(&g_locatorType, "rumble", 12, 0, s_rumbleAttributes);
+NodeTypeInfo g_latchType(&g_nodeType, "latch", 3, 0, s_latchAttributes);
+NodeTypeInfo g_helpnodeType(&g_nodeType, "helpnode", 1, 0, s_helpnodeAttributes);
+NodeTypeInfo g_puppetMasterType(&g_locatorType, "puppetMaster", 5, 0, s_puppetMasterAttributes);
+NodeTypeInfo g_projectorType(&g_dagType, "projector", 3, 0, s_projectorAttributes);
+NodeTypeInfo g_luaScriptType(&g_nodeType, "luaScript", 1, 0, s_luaScriptAttributes);
+NodeTypeInfo g_bodyType(&g_locatorType, "body", 11, 0, s_bodyAttributes);

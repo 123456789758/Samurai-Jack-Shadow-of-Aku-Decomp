@@ -1,469 +1,451 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80187B50.cpp"
 // Intersection tests: rays against triangles, spheres and cylinders, point-triangle distance,
-// boxes against planes, and swept spheres and capsules. First drafts. All names are
-// placeholders (see CLAUDE.md).
+// boxes against planes, and swept spheres and capsules (elem/bent/unk_80187B50.h).
 #include <new>
 
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8017E22C.h"
+#include "elem/bent/unk_80187B50.h"
 
-// Header of a variable-length record: four bytes, then unk0 words of data
-class Class_80187B50 {
-public:
-    unsigned char fn_80187B50() const;
-    unsigned char fn_80187B58() const;
-    unsigned char fn_80187B60() const;
-    unsigned char fn_80187B68() const;
-    const unsigned long* fn_80187B70() const;
-    const Class_80187B50* fn_80187B78() const;
-
-    unsigned char unk0;  // number of data words
-    unsigned char unk1;
-    unsigned char unk2;
-    unsigned char unk3;
-};
-
-// Triangle
-struct Struct_80187B8C {
-    Vec unk0[3];
-};
-
-// Contact
-struct Struct_80188E88 {
-    Vec unk0;     // point
-    Vec unkC;     // normal
-    float unk18;  // time
-    float unk1C;  // depth
-};
-
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(first.mX - second.mX, first.mY - second.mY, first.mZ - second.mZ);
 }
 
-static inline float fn_80187B50_inline(const Vec& a, const Vec& b)  // dot product
+static inline float dotProduct(const Vec& first, const Vec& second)
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return first.mX * second.mX + first.mY * second.mY + first.mZ * second.mZ;
 }
 
-static inline Vec fn_80187B50_inline2(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(first.mY * second.mZ - first.mZ * second.mY, first.mZ * second.mX - first.mX * second.mZ, first.mX * second.mY - first.mY * second.mX);
 }
 
-unsigned char Class_80187B50::fn_80187B50() const
+// 0x80187B50
+unsigned char ProgramHeader::getConstantCount() const
 {
-    return unk0;
+    return mConstantCount;
 }
 
-unsigned char Class_80187B50::fn_80187B58() const
+// 0x80187B58
+unsigned char ProgramHeader::getVariableCount() const
 {
-    return unk1;
+    return mVariableCount;
 }
 
-unsigned char Class_80187B50::fn_80187B60() const
+// 0x80187B60
+unsigned char ProgramHeader::getInputCount() const
 {
-    return unk2;
+    return mInputCount;
 }
 
-unsigned char Class_80187B50::fn_80187B68() const
+// 0x80187B68
+unsigned char ProgramHeader::getOutputCount() const
 {
-    return unk3;
+    return mOutputCount;
 }
 
-const unsigned long* Class_80187B50::fn_80187B70() const
+// 0x80187B70
+const float* ProgramHeader::getConstants() const
 {
-    return (const unsigned long*)(this + 1);
+    return (const float*)(this + 1);
 }
 
-const Class_80187B50* Class_80187B50::fn_80187B78() const
+// 0x80187B78
+const unsigned char* ProgramHeader::getCode() const
 {
-    return (const Class_80187B50*)((const unsigned long*)(this + 1) + unk0);
+    return (const unsigned char*)((const unsigned long*)(this + 1) + mConstantCount);
 }
 
-// Ray against the front of a triangle
-int fn_80187B8C(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t, float* uv)
+// 0x80187B8C
+// A ray against the front of a triangle (Moller-Trumbore)
+int rayTriangleFront(const Vec& origin, const Vec& dir, const Triangle& tri, float* time, float* barycentric)
 {
-    Vec e1 = tri.unk0[1] - tri.unk0[0];
-    Vec e2 = tri.unk0[2] - tri.unk0[0];
-    Vec p = fn_80187B50_inline2(d, e2);
-    float det = fn_80187B50_inline(e1, p);
+    Vec edge1 = tri.mVertices[1] - tri.mVertices[0];
+    Vec edge2 = tri.mVertices[2] - tri.mVertices[0];
+    Vec pvec = crossProduct(dir, edge2);
+    float det = dotProduct(edge1, pvec);
     if (det <= 0.000001f) {
         return 0;
     }
-    Vec s = o - tri.unk0[0];
-    float u = fn_80187B50_inline(s, p);
-    if (u < 0.0f || u > det) {
+    Vec tvec = origin - tri.mVertices[0];
+    float baryU = dotProduct(tvec, pvec);
+    if (baryU < 0.0f || baryU > det) {
         return 0;
     }
-    Vec q = fn_80187B50_inline2(s, e1);
-    float v = fn_80187B50_inline(d, q);
-    if (v < 0.0f || u + v > det) {
+    Vec qvec = crossProduct(tvec, edge1);
+    float baryV = dotProduct(dir, qvec);
+    if (baryV < 0.0f || baryU + baryV > det) {
         return 0;
     }
     float inv = 1.0f / det;
-    if (t != 0) {
-        *t = fn_80187B50_inline(e2, q) * inv;
+    if (time != 0) {
+        *time = dotProduct(edge2, qvec) * inv;
     }
-    if (uv != 0) {
-        uv[0] = u * inv;
-        uv[1] = v * inv;
+    if (barycentric != 0) {
+        barycentric[0] = baryU * inv;
+        barycentric[1] = baryV * inv;
     }
     return 1;
 }
 
-// Ray against both sides of a triangle
-int fn_80187D50(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t, float* uv)
+// 0x80187D50
+// The same against both sides
+int rayTriangle(const Vec& origin, const Vec& dir, const Triangle& tri, float* time, float* barycentric)
 {
-    Vec e1 = tri.unk0[1] - tri.unk0[0];
-    Vec e2 = tri.unk0[2] - tri.unk0[0];
-    Vec p = fn_80187B50_inline2(d, e2);
-    float det = fn_80187B50_inline(e1, p);
+    Vec edge1 = tri.mVertices[1] - tri.mVertices[0];
+    Vec edge2 = tri.mVertices[2] - tri.mVertices[0];
+    Vec pvec = crossProduct(dir, edge2);
+    float det = dotProduct(edge1, pvec);
     if (det >= -0.000001f && det <= 0.000001f) {
         return 0;
     }
     float inv = 1.0f / det;
-    Vec s = o - tri.unk0[0];
-    float u = fn_80187B50_inline(s, p) * inv;
-    if (u < 0.0f || u > 1.0f) {
+    Vec tvec = origin - tri.mVertices[0];
+    float baryU = dotProduct(tvec, pvec) * inv;
+    if (baryU < 0.0f || baryU > 1.0f) {
         return 0;
     }
-    Vec q = fn_80187B50_inline2(s, e1);
-    float v = fn_80187B50_inline(d, q) * inv;
-    if (v < 0.0f || u + v > 1.0f) {
+    Vec qvec = crossProduct(tvec, edge1);
+    float baryV = dotProduct(dir, qvec) * inv;
+    if (baryV < 0.0f || baryU + baryV > 1.0f) {
         return 0;
     }
-    if (t != 0) {
-        *t = fn_80187B50_inline(e2, q) * inv;
+    if (time != 0) {
+        *time = dotProduct(edge2, qvec) * inv;
     }
-    if (uv != 0) {
-        uv[0] = u;
-        uv[1] = v;
+    if (barycentric != 0) {
+        barycentric[0] = baryU;
+        barycentric[1] = baryV;
     }
     return 1;
 }
 
-static inline unsigned int fn_80187F40_inline(float a, float b)  // sign bit of a - b
+static inline unsigned int signBitOfDiff(float first, float second)  // 1 if first < second
 {
-    float x = a - b;
-    return *(unsigned int*)&x >> 31;
+    float diff = first - second;
+    return *(unsigned int*)&diff >> 31;
 }
 
-static inline void fn_80187F40_inline2(float* st, float s, float t)
+static inline void storeParams(float* params, float param0, float param1)
 {
-    if (st != 0) {
-        st[0] = s;
-        st[1] = t;
+    if (params != 0) {
+        params[0] = param0;
+        params[1] = param1;
     }
 }
 
-// NON-MATCHING: squared distance from a point to a triangle, and the closest point's parameters
-// along the two edges from v0
-float fn_80187F40(const Vec& p, const Vec& v0, const Vec& v1, const Vec& v2, float* st)
+// 0x80187F40
+// The squared distance from a point to a triangle, and the closest point's parameters along the
+// two edges from v0 (Eberly's region test)
+float pointTriangleDistSq(const Vec& point, const Vec& v0, const Vec& v1, const Vec& v2, float* params)
 {
     Vec diff;
     Vec e0;
     Vec e1;
     e0 = v1 - v0;
     e1 = v2 - v0;
-    diff = v0 - p;
-    float a = fn_80187B50_inline(e0, e0);
-    float b = fn_80187B50_inline(e0, e1);
-    float c = fn_80187B50_inline(e1, e1);
-    float d = fn_80187B50_inline(e0, diff);
-    float e = fn_80187B50_inline(e1, diff);
-    float f = fn_80187B50_inline(diff, diff);
-    float det = fn_80194800_inline5(a * c - b * b);
-    float s = b * e - c * d;
-    float t = b * d - a * e;
+    diff = v0 - point;
+    float len0Sq = dotProduct(e0, e0);
+    float dot01 = dotProduct(e0, e1);
+    float len1Sq = dotProduct(e1, e1);
+    float dot0 = dotProduct(e0, diff);
+    float dot1 = dotProduct(e1, diff);
+    float diffSq = dotProduct(diff, diff);
+    float det = absValue(len0Sq * len1Sq - dot01 * dot01);
+    float param0 = dot01 * dot1 - len1Sq * dot0;
+    float param1 = dot01 * dot0 - len0Sq * dot1;
     float tmp0;
     float tmp1;
     float numer;
     float denom;
-    switch (fn_80187F40_inline(s + t, det) | fn_80187F40_inline(s, 0.0f) << 1 | fn_80187F40_inline(t, 0.0f) << 2) {
+    switch (signBitOfDiff(param0 + param1, det) | signBitOfDiff(param0, 0.0f) << 1 | signBitOfDiff(param1, 0.0f) << 2) {
     case 7:  // vertex 0
-        if (d < 0.0f) {
-            t = 0.0f;
-            if (-d >= a) {
-                s = 1.0f;
-                fn_80187F40_inline2(st, s, t);
-                return fn_80194800_inline5(a + 2.0f * d + f);
+        if (dot0 < 0.0f) {
+            param1 = 0.0f;
+            if (-dot0 >= len0Sq) {
+                param0 = 1.0f;
+                storeParams(params, param0, param1);
+                return absValue(len0Sq + 2.0f * dot0 + diffSq);
             }
-            s = -d / a;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(d * s + f);
+            param0 = -dot0 / len0Sq;
+            storeParams(params, param0, param1);
+            return absValue(dot0 * param0 + diffSq);
         }
-        s = 0.0f;
-        if (e >= 0.0f) {
-            t = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(f);
+        param0 = 0.0f;
+        if (dot1 >= 0.0f) {
+            param1 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(diffSq);
         }
-        if (-e >= c) {
-            t = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(c + 2.0f * e + f);
+        if (-dot1 >= len1Sq) {
+            param1 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len1Sq + 2.0f * dot1 + diffSq);
         }
-        t = -e / c;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(e * t + f);
-    case 3:  // s = 0 edge
-        s = 0.0f;
-        if (e >= 0.0f) {
-            t = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(f);
+        param1 = -dot1 / len1Sq;
+        storeParams(params, param0, param1);
+        return absValue(dot1 * param1 + diffSq);
+    case 3:  // param0 = 0 edge
+        param0 = 0.0f;
+        if (dot1 >= 0.0f) {
+            param1 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(diffSq);
         }
-        if (-e >= c) {
-            t = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(c + 2.0f * e + f);
+        if (-dot1 >= len1Sq) {
+            param1 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len1Sq + 2.0f * dot1 + diffSq);
         }
-        t = -e / c;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(e * t + f);
-    case 5:  // t = 0 edge
-        t = 0.0f;
-        if (d >= 0.0f) {
-            s = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(f);
+        param1 = -dot1 / len1Sq;
+        storeParams(params, param0, param1);
+        return absValue(dot1 * param1 + diffSq);
+    case 5:  // param1 = 0 edge
+        param1 = 0.0f;
+        if (dot0 >= 0.0f) {
+            param0 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(diffSq);
         }
-        if (-d >= a) {
-            s = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(a + 2.0f * d + f);
+        if (-dot0 >= len0Sq) {
+            param0 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len0Sq + 2.0f * dot0 + diffSq);
         }
-        s = -d / a;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(d * s + f);
+        param0 = -dot0 / len0Sq;
+        storeParams(params, param0, param1);
+        return absValue(dot0 * param0 + diffSq);
     case 1: {  // inside
         float inv = 1.0f / det;
-        s *= inv;
-        t *= inv;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+        param0 *= inv;
+        param1 *= inv;
+        storeParams(params, param0, param1);
+        return absValue(param0 * (len0Sq * param0 + dot01 * param1 + 2.0f * dot0) + param1 * (dot01 * param0 + len1Sq * param1 + 2.0f * dot1) + diffSq);
     }
     case 2:
     case 6: {  // vertex 2
-        tmp0 = b + d;
-        tmp1 = c + e;
+        tmp0 = dot01 + dot0;
+        tmp1 = len1Sq + dot1;
         if (tmp1 > tmp0) {
             numer = tmp1 - tmp0;
-            denom = a - 2.0f * b + c;
+            denom = len0Sq - 2.0f * dot01 + len1Sq;
             if (numer >= denom) {
-                s = 1.0f;
-                t = 0.0f;
-                fn_80187F40_inline2(st, s, t);
-                return fn_80194800_inline5(a + 2.0f * d + f);
+                param0 = 1.0f;
+                param1 = 0.0f;
+                storeParams(params, param0, param1);
+                return absValue(len0Sq + 2.0f * dot0 + diffSq);
             }
-            s = numer / denom;
-            t = 1.0f - s;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+            param0 = numer / denom;
+            param1 = 1.0f - param0;
+            storeParams(params, param0, param1);
+            return absValue(param0 * (len0Sq * param0 + dot01 * param1 + 2.0f * dot0) + param1 * (dot01 * param0 + len1Sq * param1 + 2.0f * dot1) + diffSq);
         }
-        s = 0.0f;
+        param0 = 0.0f;
         if (tmp1 <= 0.0f) {
-            t = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(c + 2.0f * e + f);
+            param1 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len1Sq + 2.0f * dot1 + diffSq);
         }
-        if (e >= 0.0f) {
-            t = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(f);
+        if (dot1 >= 0.0f) {
+            param1 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(diffSq);
         }
-        t = -e / c;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(e * t + f);
+        param1 = -dot1 / len1Sq;
+        storeParams(params, param0, param1);
+        return absValue(dot1 * param1 + diffSq);
     }
     case 4: {  // vertex 1
-        tmp0 = b + e;
-        tmp1 = a + d;
+        tmp0 = dot01 + dot1;
+        tmp1 = len0Sq + dot0;
         if (tmp1 > tmp0) {
             numer = tmp1 - tmp0;
-            denom = a - 2.0f * b + c;
+            denom = len0Sq - 2.0f * dot01 + len1Sq;
             if (numer >= denom) {
-                t = 1.0f;
-                s = 0.0f;
-                fn_80187F40_inline2(st, s, t);
-                return fn_80194800_inline5(c + 2.0f * e + f);
+                param1 = 1.0f;
+                param0 = 0.0f;
+                storeParams(params, param0, param1);
+                return absValue(len1Sq + 2.0f * dot1 + diffSq);
             }
-            t = numer / denom;
-            s = 1.0f - t;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+            param1 = numer / denom;
+            param0 = 1.0f - param1;
+            storeParams(params, param0, param1);
+            return absValue(param0 * (len0Sq * param0 + dot01 * param1 + 2.0f * dot0) + param1 * (dot01 * param0 + len1Sq * param1 + 2.0f * dot1) + diffSq);
         }
-        t = 0.0f;
+        param1 = 0.0f;
         if (tmp1 <= 0.0f) {
-            s = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(a + 2.0f * d + f);
+            param0 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len0Sq + 2.0f * dot0 + diffSq);
         }
-        if (d >= 0.0f) {
-            s = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(f);
+        if (dot0 >= 0.0f) {
+            param0 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(diffSq);
         }
-        s = -d / a;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(d * s + f);
+        param0 = -dot0 / len0Sq;
+        storeParams(params, param0, param1);
+        return absValue(dot0 * param0 + diffSq);
     }
-    case 0: {  // s + t = 1 edge
-        numer = c + e - b - d;
+    case 0: {  // param0 + param1 = 1 edge
+        numer = len1Sq + dot1 - dot01 - dot0;
         if (numer <= 0.0f) {
-            s = 0.0f;
-            t = 1.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(c + 2.0f * e + f);
+            param0 = 0.0f;
+            param1 = 1.0f;
+            storeParams(params, param0, param1);
+            return absValue(len1Sq + 2.0f * dot1 + diffSq);
         }
-        denom = a - 2.0f * b + c;
+        denom = len0Sq - 2.0f * dot01 + len1Sq;
         if (numer >= denom) {
-            s = 1.0f;
-            t = 0.0f;
-            fn_80187F40_inline2(st, s, t);
-            return fn_80194800_inline5(a + 2.0f * d + f);
+            param0 = 1.0f;
+            param1 = 0.0f;
+            storeParams(params, param0, param1);
+            return absValue(len0Sq + 2.0f * dot0 + diffSq);
         }
-        s = numer / denom;
-        t = 1.0f - s;
-        fn_80187F40_inline2(st, s, t);
-        return fn_80194800_inline5(s * (a * s + b * t + 2.0f * d) + t * (b * s + c * t + 2.0f * e) + f);
+        param0 = numer / denom;
+        param1 = 1.0f - param0;
+        storeParams(params, param0, param1);
+        return absValue(param0 * (len0Sq * param0 + dot01 * param1 + 2.0f * dot0) + param1 * (dot01 * param0 + len1Sq * param1 + 2.0f * dot1) + diffSq);
     }
     }
     return 0.0f;
 }
 
-// Ray against a sphere: both crossing times
-int fn_80188534(float r, const Vec& o, const Vec& d, const Vec& c, float* t)
+// 0x80188534
+// A ray against a sphere: both crossing times
+int raySphere(float radius, const Vec& origin, const Vec& dir, const Vec& center, float* times)
 {
-    float a = 2.0f * fn_80187B50_inline(d, d);
-    if (a < 0.000001f) {
+    float twiceDirSq = 2.0f * dotProduct(dir, dir);
+    if (twiceDirSq < 0.000001f) {
         return 0;
     }
-    Vec m = o - c;
-    float b = 2.0f * fn_80187B50_inline(m, d);
-    float disc = b * b - (a + a) * (fn_80187B50_inline(m, m) - r * r);
+    Vec offset = origin - center;
+    float twiceDot = 2.0f * dotProduct(offset, dir);
+    float disc = twiceDot * twiceDot - (twiceDirSq + twiceDirSq) * (dotProduct(offset, offset) - radius * radius);
     if (disc < 0.0f) {
         return 0;
     }
-    if (t != 0) {
-        float s = fn_80194800_inline6(disc);
-        float inv = 1.0f / a;
-        t[0] = (-b - s) * inv;
-        t[1] = (-b + s) * inv;
+    if (times != 0) {
+        float root = fastSqrt(disc);
+        float inv = 1.0f / twiceDirSq;
+        times[0] = (-twiceDot - root) * inv;
+        times[1] = (-twiceDot + root) * inv;
     }
     return 1;
 }
 
-// Ray against an infinite cylinder: crossing times and heights along the axis
-int fn_80188648(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* t, float* h)
+// 0x80188648
+// A ray against an infinite cylinder: the crossing times and heights along the axis
+int rayCylinder(float radius, const Vec& origin, const Vec& dir, const Vec& base, const Vec& axis, float* times, float* heights)
 {
-    Vec m = o - c;
-    Vec an = axis * (1.0f / fn_80187B50_inline(axis, axis));
-    Vec dp = d - an * fn_80187B50_inline(axis, d);
-    Vec mp = m - an * fn_80187B50_inline(axis, m);
-    float a = fn_80187B50_inline(dp, dp);
-    float b = fn_80187B50_inline(dp, mp);
-    float disc = b * b - a * (fn_80187B50_inline(mp, mp) - r * r);
+    Vec offset = origin - base;
+    Vec axisScaled = axis * (1.0f / dotProduct(axis, axis));
+    Vec dirPerp = dir - axisScaled * dotProduct(axis, dir);
+    Vec offsetPerp = offset - axisScaled * dotProduct(axis, offset);
+    float dirPerpSq = dotProduct(dirPerp, dirPerp);
+    float perpDot = dotProduct(dirPerp, offsetPerp);
+    float disc = perpDot * perpDot - dirPerpSq * (dotProduct(offsetPerp, offsetPerp) - radius * radius);
     if (disc < 0.0f) {
         return 0;
     }
-    float ia = 1.0f / a;
-    float s = fn_80194800_inline6(disc);
-    float t0 = (-b - s) * ia;
-    float t1 = (-b + s) * ia;
-    if (t != 0) {
-        t[0] = t0;
-        t[1] = t1;
+    float invA = 1.0f / dirPerpSq;
+    float root = fastSqrt(disc);
+    float time0 = (-perpDot - root) * invA;
+    float time1 = (-perpDot + root) * invA;
+    if (times != 0) {
+        times[0] = time0;
+        times[1] = time1;
     }
-    if (h != 0) {
-        float hd = fn_80187B50_inline(an, d);
-        float hm = fn_80187B50_inline(an, m);
-        h[0] = t0 * hd + hm;
-        h[1] = t1 * hd + hm;
+    if (heights != 0) {
+        float heightRate = dotProduct(axisScaled, dir);
+        float heightBase = dotProduct(axisScaled, offset);
+        heights[0] = time0 * heightRate + heightBase;
+        heights[1] = time1 * heightRate + heightBase;
     }
     return 1;
 }
 
-static inline float fn_80188878_inline(const Vec4& plane, const Vec& p)  // signed distance of a point
+static inline float planeDistance(const Vec4& plane, const Vec& point)  // signed
 {
-    return fn_80187B50_inline(Vec(plane.unk0, plane.unk4, plane.unk8), p) + plane.unkC;
+    return dotProduct(Vec(plane.mX, plane.mY, plane.mZ), point) + plane.mW;
 }
 
-// Distance of a box's lowest corner above a plane
-float fn_80188878(const Vec4& plane, const Class_80039DD0& box)
+// 0x80188878
+// How far the box's lowest corner is above a plane
+float boxPlaneDistance(const Vec4& plane, const AABox& box)
 {
-    Vec p;
-    Vec lo(box.fn_80039DD0_inline2());
-    Vec hi(box.fn_80039DD0_inline3());
-    if (plane.unk0 > 0.0f) {
-        p[0] = lo.unk0;
+    Vec corner;
+    Vec boxMin(box.getMin());
+    Vec boxMax(box.getMax());
+    if (plane.mX > 0.0f) {
+        corner[0] = boxMin.mX;
     } else {
-        p[0] = hi.unk0;
+        corner[0] = boxMax.mX;
     }
-    if (plane.unk4 > 0.0f) {
-        p[1] = lo.unk4;
+    if (plane.mY > 0.0f) {
+        corner[1] = boxMin.mY;
     } else {
-        p[1] = hi.unk4;
+        corner[1] = boxMax.mY;
     }
-    if (plane.unk8 > 0.0f) {
-        p[2] = lo.unk8;
+    if (plane.mZ > 0.0f) {
+        corner[2] = boxMin.mZ;
     } else {
-        p[2] = hi.unk8;
+        corner[2] = boxMax.mZ;
     }
-    return fn_80188878_inline(plane, p);
+    return planeDistance(plane, corner);
 }
 
+// 0x80188960
 // -1 if a box is behind a plane, 1 if in front, 0 if it straddles it
-float fn_80188960(const Vec4& plane, const Class_80039DD0& box)
+float boxPlaneSide(const Vec4& plane, const AABox& box)
 {
-    Vec p;  // the corner farthest in front
-    Vec q;  // the corner farthest behind
-    Vec lo(box.fn_80039DD0_inline2());
-    Vec hi(box.fn_80039DD0_inline3());
-    if (plane.unk0 > 0.0f) {
-        p[0] = hi.unk0;
-        q[0] = lo.unk0;
+    Vec front;  // the corner farthest in front
+    Vec back;   // the corner farthest behind
+    Vec boxMin(box.getMin());
+    Vec boxMax(box.getMax());
+    if (plane.mX > 0.0f) {
+        front[0] = boxMax.mX;
+        back[0] = boxMin.mX;
     } else {
-        p[0] = lo.unk0;
-        q[0] = hi.unk0;
+        front[0] = boxMin.mX;
+        back[0] = boxMax.mX;
     }
-    if (plane.unk4 > 0.0f) {
-        p[1] = hi.unk4;
-        q[1] = lo.unk4;
+    if (plane.mY > 0.0f) {
+        front[1] = boxMax.mY;
+        back[1] = boxMin.mY;
     } else {
-        p[1] = lo.unk4;
-        q[1] = hi.unk4;
+        front[1] = boxMin.mY;
+        back[1] = boxMax.mY;
     }
-    if (plane.unk8 > 0.0f) {
-        p[2] = hi.unk8;
-        q[2] = lo.unk8;
+    if (plane.mZ > 0.0f) {
+        front[2] = boxMax.mZ;
+        back[2] = boxMin.mZ;
     } else {
-        p[2] = lo.unk8;
-        q[2] = hi.unk8;
+        front[2] = boxMin.mZ;
+        back[2] = boxMax.mZ;
     }
-    if (fn_80188878_inline(plane, p) < 0.0f) {
+    if (planeDistance(plane, front) < 0.0f) {
         return -1.0f;
     }
-    if (fn_80188878_inline(plane, q) > 0.0f) {
+    if (planeDistance(plane, back) > 0.0f) {
         return 1.0f;
     }
     return 0.0f;
 }
 
-int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out);
-
 // Ray against a sphere: the first crossing ahead. NON-MATCHING: 9 of 31 instructions differ (ours
-// has 1 more), starting before the call to fn_80188534.
+// has 1 more), starting before the call to raySphere.
 int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
 {
     float t[2];
-    if (fn_80188534(r, o, d, c, t)) {
+    if (raySphere(r, o, d, c, t)) {
         float x = t[0];
         if (x >= 0.0f || (x = t[1], x >= 0.0f)) {
             if (out != 0) {
@@ -475,16 +457,17 @@ int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
     return 0;
 }
 
-// Ray against a cylinder of unit height along axis
-int fn_8018A250(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& axis, float* out_t, float* out_h)
+// 0x8018A250
+// A ray against a cylinder from base to base + axis: the first crossing
+int rayCylinderSegment(float radius, const Vec& origin, const Vec& dir, const Vec& base, const Vec& axis, float* outTime, float* outHeight)
 {
-    float t[4];
-    if (fn_80188648(r, o, d, c, axis, t, t + 2) && t[0] >= 0.0f && t[2] >= 0.0f && t[2] <= 1.0f) {
-        if (out_t != 0) {
-            *out_t = t[0];
+    float hits[4];
+    if (rayCylinder(radius, origin, dir, base, axis, hits, hits + 2) && hits[0] >= 0.0f && hits[2] >= 0.0f && hits[2] <= 1.0f) {
+        if (outTime != 0) {
+            *outTime = hits[0];
         }
-        if (out_h != 0) {
-            *out_h = t[2];
+        if (outHeight != 0) {
+            *outHeight = hits[2];
         }
         return 1;
     }
@@ -494,115 +477,116 @@ int fn_8018A250(float r, const Vec& o, const Vec& d, const Vec& c, const Vec& ax
 // Moving sphere against a moving upright capsule. NON-MATCHING: 50 of 240 instructions differ (ours
 // has 1 fewer), starting before the call to fn_80188E88.
 int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
-                Struct_80188E88* out)
+                Contact* out)
 {
     float h = (h0 - r0) + (h1 - r1);
     if (h <= 0.0f) {
         return fn_80188E88(r0, r1, a0, a1, b0, b1, out);
     }
     Vec rel = (a1 - a0) - (b1 - b0);
-    Vec base(b0.unk0, b0.unk4, b0.unk8 - h);
+    Vec base(b0.mX, b0.mY, b0.mZ - h);
     float tt;
-    if (fn_8018A250(r0 + r1, a0, rel, base, Vec(0.0f, 0.0f, h + h), &tt, 0)) {
-        Vec p(rel.unk0 * tt + a0.unk0, rel.unk4 * tt + a0.unk4, rel.unk8 * tt + a0.unk8);
+    if (rayCylinderSegment(r0 + r1, a0, rel, base, Vec(0.0f, 0.0f, h + h), &tt, 0)) {
+        Vec p(rel.mX * tt + a0.mX, rel.mY * tt + a0.mY, rel.mZ * tt + a0.mZ);
         Vec n = b0 - p;
-        n.unk8 = 0.0f;
-        out->unk18 = tt;
-        out->unkC = n.fn_80194800_inline3();
-        out->unk0 = p - out->unkC * r0;
-        out->unk1C = 0.0f;
+        n.mZ = 0.0f;
+        out->mTime = tt;
+        out->mNormal = n.normalized();
+        out->mPoint = p - out->mNormal * r0;
+        out->mDepth = 0.0f;
         return 1;
     }
     if (!fn_80188E88(r0, r1, a0, a0 + rel, base, base, out)) {
-        Vec top(b0.unk0, b0.unk4, b0.unk8 + h);
+        Vec top(b0.mX, b0.mY, b0.mZ + h);
         return fn_80188E88(r0, r1, a0, a0 + rel, top, top, out) != 0;
     }
     return 1;
 }
 // NON-MATCHING: two moving spheres: the first contact
-int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Struct_80188E88* out)
+int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Contact* out)
 {
     float rr = r0 + r1;
     Vec v = (a1 - a0) - (b1 - b0);
-    float a = fn_80187B50_inline(v, v);
+    float a = dotProduct(v, v);
     Vec m = a0 - b0;
-    float c = fn_80187B50_inline(m, m);
-    float b = fn_80187B50_inline(v, m);
+    float c = dotProduct(m, m);
+    float b = dotProduct(v, m);
     if (c < rr * rr && b <= 0.0f) {
         if (c > 0.00001f) {
-            out->unkC = m.fn_80194800_inline3();
+            out->mNormal = m.normalized();
         } else {
-            out->unkC.fn_80194800_inline4(0.0f, 0.0f, 1.0f);
+            out->mNormal.set(0.0f, 0.0f, 1.0f);
         }
         float f = r0 / rr;
-        out->unk0 = a0 + (b0 - a0) * f;
-        float dist = fn_80194800_inline6(c);
-        out->unk18 = 0.0f;
-        out->unk1C = rr - dist;
+        out->mPoint = a0 + (b0 - a0) * f;
+        float dist = fastSqrt(c);
+        out->mTime = 0.0f;
+        out->mDepth = rr - dist;
         return 1;
     }
     float disc = b * b - a * (c - rr * rr);
     if (disc <= 0.0f) {
         return 0;
     }
-    float t = (-b - fn_80194800_inline6(disc)) / a;
+    float t = (-b - fastSqrt(disc)) / a;
     if (t >= 0.0f && t < 1.0f) {
         Vec pa = a0 + (a1 - a0) * t;
         Vec pb = b0 + (b1 - b0) * t;
-        out->unkC = (pa - pb).fn_80194800_inline3();
+        out->mNormal = (pa - pb).normalized();
         float f = r0 / rr;
-        out->unk1C = 0.0f;
-        out->unk18 = t;
-        out->unk0 = ((pb - pa) * f) + pa;
+        out->mDepth = 0.0f;
+        out->mTime = t;
+        out->mPoint = ((pb - pa) * f) + pa;
         return 1;
     }
     return 0;
 }
+// 0x80189358
 // Whether two moving spheres meet
-int fn_80189358(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1)
+int spheresMeet(float radius0, float radius1, const Vec& from0, const Vec& to0, const Vec& from1, const Vec& to1)
 {
-    float rr = r0 + r1;
-    Vec v = (a1 - a0) - (b1 - b0);
-    float a = fn_80187B50_inline(v, v);
-    Vec m = a0 - b0;
-    if (a == 0.0f) {
-        return fn_80187B50_inline(m, m) < rr * rr;
+    float radiusSum = radius0 + radius1;
+    Vec relMove = (to0 - from0) - (to1 - from1);
+    float relMoveSq = dotProduct(relMove, relMove);
+    Vec offset = from0 - from1;
+    if (relMoveSq == 0.0f) {
+        return dotProduct(offset, offset) < radiusSum * radiusSum;
     }
-    float b = fn_80187B50_inline(v, m);
-    float disc = b * b - a * (fn_80187B50_inline(m, m) - rr * rr);
+    float relDot = dotProduct(relMove, offset);
+    float disc = relDot * relDot - relMoveSq * (dotProduct(offset, offset) - radiusSum * radiusSum);
     if (disc <= 0.0f) {
         return 0;
     }
-    float t0 = (-b - fn_80194800_inline6(disc)) / a;
-    float t1 = (-b + fn_80194800_inline6(disc)) / a;
-    return t0 <= 1.0f && t1 >= 0.0f;
+    float time0 = (-relDot - fastSqrt(disc)) / relMoveSq;
+    float time1 = (-relDot + fastSqrt(disc)) / relMoveSq;
+    return time0 <= 1.0f && time1 >= 0.0f;
 }
 
 // A sphere moving along d against a triangle. NON-MATCHING: a float test the original has in the
 // bso form (cror + bso; unsolved, see CLAUDE.md); the original's stack frame is 0x10 bytes smaller;
 // 566 of 827 instructions differ (ours has 7 more).
-int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, const Vec& d, Struct_80188E88* out)
+int fn_80189508(float r, float tmax, const Triangle& tri, const Vec& o, const Vec& d, Contact* out)
 {
-    const Vec* v = tri.unk0;
-    Vec n = fn_80187B50_inline2(v[1] - v[0], v[2] - v[1]).fn_80194800_inline3();
+    const Vec* v = tri.mVertices;
+    Vec n = crossProduct(v[1] - v[0], v[2] - v[1]).normalized();
     Vec q = (o - v[0]) + d;
-    if (fn_80187B50_inline(q, n) >= r) {
+    if (dotProduct(q, n) >= r) {
         return 0;
     }
-    float dn = fn_80187B50_inline(d, n);
+    float dn = dotProduct(d, n);
     if (dn >= 0.0f) {
         return 0;
     }
     if (r == 0.0f) {
         float t;
-        if (tmax != 0.0f && fn_80187B8C(o, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
-            out->unkC = n;
-            out->unk0 = o + d * t;
+        if (tmax != 0.0f && rayTriangleFront(o, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
+            out->mNormal = n;
+            out->mPoint = o + d * t;
             if (t < 0.0f) {
                 t = 0.0f;
             }
-            out->unk1C = 0.0f;
-            out->unk18 = t;
+            out->mDepth = 0.0f;
+            out->mTime = t;
             return 1;
         }
         return 0;
@@ -610,30 +594,30 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     float rr = r + 0.001f;
     float dsq;
     float st[2];
-    if (fn_80187B50_inline(o - v[0], n) < rr && (dsq = fn_80187F40(o, v[0], v[1], v[2], st), dsq < (rr * rr))) {
+    if (dotProduct(o - v[0], n) < rr && (dsq = pointTriangleDistSq(o, v[0], v[1], v[2], st), dsq < (rr * rr))) {
         // already touching it
         Vec cp = ((v[2] - v[0]) * st[1]) + (v[0] + (v[1] - v[0]) * st[0]);
         Vec m = o - cp;
-        if (fn_80187B50_inline(d, m) > 0.0f) {
+        if (dotProduct(d, m) > 0.0f) {
             return 0;
         }
-        float l = fn_80187B50_inline(m, m);
-        out->unk0 = cp;
+        float l = dotProduct(m, m);
+        out->mPoint = cp;
         if (l > 0.0f) {
-            m = m.fn_80194800_inline3();
+            m = m.normalized();
         } else {
-            m.unk4 = n.unk4;
-            m.unk8 = n.unk8;
-            m.unk0 = n.unk0;
+            m.mY = n.mY;
+            m.mZ = n.mZ;
+            m.mX = n.mX;
         }
-        float dist = fn_80194800_inline6(dsq);
-        out->unkC = m;
-        out->unk18 = 0.0f;
+        float dist = fastSqrt(dsq);
+        out->mNormal = m;
+        out->mTime = 0.0f;
         float depth = rr - dist;
         if (depth < 0.0f) {
             depth = 0.0f;
         }
-        out->unk1C = depth;
+        out->mDepth = depth;
         return 1;
     }
     if (dn == 0.0f || tmax == 0.0f) {
@@ -641,38 +625,38 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     }
     Vec off = n * r;
     float t;
-    if (fn_80187B8C(o - off, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
-        out->unkC = n;
-        out->unk0 = (d * t - off) + o;
+    if (rayTriangleFront(o - off, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
+        out->mNormal = n;
+        out->mPoint = (d * t - off) + o;
         if (t < 0.0f) {
             t = 0.0f;
         }
-        out->unk1C = 0.0f;
-        out->unk18 = t;
+        out->mDepth = 0.0f;
+        out->mTime = t;
         return 1;
     }
     // the vertices
     int any = 0;
     Vec hp(0.0f, 0.0f, 0.0f);
     Vec hn;
-    float a = fn_80187B50_inline(d, d);
+    float a = dotProduct(d, d);
     int i;
     for (i = 0; i < 3; i++) {
         Vec m = o - v[i];
-        float c = fn_80187B50_inline(m, m) - r * r;
-        float b = fn_80187B50_inline(d, m);
+        float c = dotProduct(m, m) - r * r;
+        float b = dotProduct(d, m);
         float disc = b * b - a * c;
         if (disc > 0.0f) {
             float tt;
             if (b < 0.0f) {
-                tt = c / (-b + fn_80194800_inline6(disc));
+                tt = c / (-b + fastSqrt(disc));
             } else {
-                tt = (-b - fn_80194800_inline6(disc)) / a;
+                tt = (-b - fastSqrt(disc)) / a;
             }
             if (tt >= 0.0f && tt < tmax) {
                 hp = v[i];
                 any = 1;
-                hn = (m + d * tt).fn_80194800_inline3();
+                hn = (m + d * tt).normalized();
                 tmax = tt;
             }
         }
@@ -682,26 +666,26 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     for (i = 0; i < 3; i++) {
         Vec m = o - v[i];
         Vec e = v[j] - v[i];
-        float de = fn_80187B50_inline(d, e);
-        float ee = fn_80187B50_inline(e, e);
-        float me = fn_80187B50_inline(m, e);
+        float de = dotProduct(d, e);
+        float ee = dotProduct(e, e);
+        float me = dotProduct(m, e);
         float aa = a * ee - de * de;
-        float cc = (fn_80187B50_inline(m, m) * ee - me * me) - r * r * ee;
-        float bb = (ee + ee) * fn_80187B50_inline(m, d) - (me + me) * de;
+        float cc = (dotProduct(m, m) * ee - me * me) - r * r * ee;
+        float bb = (ee + ee) * dotProduct(m, d) - (me + me) * de;
         float disc = bb * bb - aa * 4.0f * cc;
         if (disc > 0.0f) {
             float tt;
             if (bb < 0.0f) {
-                tt = (cc + cc) / (-bb + fn_80194800_inline6(disc));
+                tt = (cc + cc) / (-bb + fastSqrt(disc));
             } else {
-                tt = (-bb - fn_80194800_inline6(disc)) / (aa + aa);
+                tt = (-bb - fastSqrt(disc)) / (aa + aa);
             }
             if (tt >= 0.0f && tt < tmax) {
                 float s = (tt * de + me) / ee;
                 if (s > 0.0f && s < 1.0f) {
                     any = 1;
                     hp = v[i] + e * s;
-                    hn = ((d * tt - e * s) + m).fn_80194800_inline3();
+                    hn = ((d * tt - e * s) + m).normalized();
                     tmax = tt;
                 }
             }
@@ -711,11 +695,11 @@ int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, c
     if (any == 0) {
         return 0;
     }
-    if (fn_80187B50_inline(hn, d) < 0.0f) {
-        out->unk0 = hp;
-        out->unkC = hn;
-        out->unk1C = 0.0f;
-        out->unk18 = tmax;
+    if (dotProduct(hn, d) < 0.0f) {
+        out->mPoint = hp;
+        out->mNormal = hn;
+        out->mDepth = 0.0f;
+        out->mTime = tmax;
         return any;
     }
     return 0;

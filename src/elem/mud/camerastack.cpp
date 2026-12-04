@@ -1,56 +1,59 @@
 #line 2 "c:/ad/jack/src/elem/mud/camerastack.cpp"
-// The stack of active cameras. All names are placeholders (see CLAUDE.md).
+// The stack of active cameras (elem/mud/camerastack.h).
+#include "elem/macros.h"
 #include <new>
 #include <algorithm>
 #include "elem/mud/camerastack.h"
 #include "elem/bent/debug.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
-Class_800F67EC::Class_800F67EC()
+// 0x800F67EC
+CameraStack::CameraStack()
 {
 }
 
-Class_800F67EC::~Class_800F67EC()
+// 0x800F6010
+CameraStack::~CameraStack()
 {
-#line 37
-    ELEM_ASSERT(activeCameras.empty());
+    ELEM_ASSERT(37, activeCameras.empty());
 }
 
-void Class_800F67EC::fn_800F60D0(Class_800F60D0_Camera* cam)
+// 0x800F60D0
+void CameraStack::push(StackCamera* camera)
 {
-    if (cam) {
-        Class_800F60D0_Camera* prev = 0;
+    if (camera) {
+        StackCamera* previous = 0;
         if (activeCameras.size()) {
-            prev = activeCameras.back();
+            previous = activeCameras.back();
         }
-        std::vector<Class_800F60D0_Camera*>::iterator iter =
-            std::find(activeCameras.begin(), activeCameras.end(), cam);
+        std::vector<StackCamera*>::iterator iter =
+            std::find(activeCameras.begin(), activeCameras.end(), camera);
         if (iter != activeCameras.end()) {
             activeCameras.erase(iter);
         }
-        activeCameras.push_back(cam);
-        cam->unkB0 = 1;
-        cam->fn_vF0(prev);
+        activeCameras.push_back(camera);
+        camera->mOnStack = 1;
+        camera->fn_vF0(previous);
     }
 }
 
-void Class_800F67EC::fn_800F62BC(Class_800F60D0_Camera* cam)
+// 0x800F62BC
+void CameraStack::remove(StackCamera* camera)
 {
-    if (cam && cam->unkB0) {
-        cam->unkB0 = 0;
-        std::vector<Class_800F60D0_Camera*>::iterator iter =
-            std::find(activeCameras.begin(), activeCameras.end(), cam);
-#line 66
-        ELEM_ASSERT(iter != activeCameras.end());
-        if (cam == activeCameras.back()) {
+    if (camera && camera->mOnStack) {
+        camera->mOnStack = 0;
+        std::vector<StackCamera*>::iterator iter =
+            std::find(activeCameras.begin(), activeCameras.end(), camera);
+        ELEM_ASSERT(66, iter != activeCameras.end());
+        if (camera == activeCameras.back()) {
             activeCameras.pop_back();
-            Class_800F60D0_Camera* top = fn_800F681C();
-            if (top) {
-                top->fn_vF0(cam);
+            StackCamera* newTop = top();
+            if (newTop) {
+                newTop->fn_vF0(camera);
             }
         } else {
             activeCameras.erase(iter);
@@ -58,7 +61,8 @@ void Class_800F67EC::fn_800F62BC(Class_800F60D0_Camera* cam)
     }
 }
 
-Class_800F60D0_Camera* Class_800F67EC::fn_800F681C()
+// 0x800F681C
+StackCamera* CameraStack::top()
 {
     if (activeCameras.empty()) {
         return 0;
@@ -66,7 +70,8 @@ Class_800F60D0_Camera* Class_800F67EC::fn_800F681C()
     return activeCameras.back();
 }
 
-int Class_800F67EC::fn_800F6838()
+// 0x800F6838
+int CameraStack::topIsUsable()
 {
     if (activeCameras.empty()) {
         return 0;
@@ -74,15 +79,16 @@ int Class_800F67EC::fn_800F6838()
     return activeCameras.back()->fn_vD0();
 }
 
-int Class_800F67EC::fn_800F63D8()
+// 0x800F63D8
+int CameraStack::activateUsable()
 {
-    if (fn_800F6838()) {
+    if (topIsUsable()) {
         return 1;
     }
     for (int i = activeCameras.size() - 2; i >= 0; i--) {
-        Class_800F60D0_Camera* cam = activeCameras[i];
-        if (cam->fn_vD0()) {
-            fn_800F60D0(cam);
+        StackCamera* camera = activeCameras[i];
+        if (camera->fn_vD0()) {
+            push(camera);
             return 1;
         }
     }

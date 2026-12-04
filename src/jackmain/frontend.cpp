@@ -2,6 +2,7 @@
 // The front end: the title menu's pages (new game, load and save slots, options, the memory card
 // messages, the unlockable movies), their items and the code that moves through them. All names
 // are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <vector>
@@ -32,45 +33,41 @@
 #include "jackmain/savegame.h"
 #include "jackmain/missiontracker.h"
 #include "elem/unk_8014B978.h"
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
-ELEM_RESTYPE('font', 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-namespace mc {
-enum Slot { SLOT_A, SLOT_B };
-}
+#include "elem/mud/gamecube/memcard.h"
 
-class Class_8013EA5C;
+class ResourceSet;
 class Class_800F04A4;
-struct Struct_801500D4_Data;
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (jackmain/cardmenu.cpp)
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
-int fn_801451FC(const Struct_801500D4_Data* d, unsigned long flags, Class_800F04A4* c, const Vec& p);  // plays it
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-void fn_8015E3B8();  // draws the batch
-unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
-void fn_8014F78C(mc::Slot slot, int* out);  // a card's free blocks
-int fn_8014F8D0();
+struct SoundData;
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture (jackmain/cardmenu.cpp)
+inline void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+inline void* fn_8000E4A4(const char* name, ResourceSet* a);  // a 'wave' resource
+int playSoundOnce(const SoundData* d, unsigned long flags, Class_800F04A4* c, const Vec& p);  // plays it
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+void flushImmediate();  // draws the batch
+unsigned long strlcpy(char* dst, const char* src, unsigned long size);  // strlcpy
 
 void fn_80084BFC();
 void fn_800E5238(const char* name);  // plays a movie
 
 
 extern int lbl_803BFF44;    // the player's pad
-extern Class_80183234 lbl_803BFFC0;  // shows the title safe area
-extern Class_80183234 lbl_803BFFBC;  // shows the action safe area
+extern SettingHandle lbl_803BFFC0;  // shows the title safe area
+extern SettingHandle lbl_803BFFBC;  // shows the action safe area
 
 int lbl_803BE6C0 = 80;    // where the select button goes alone
 int lbl_803BE6C4 = -190;
@@ -82,7 +79,7 @@ int lbl_803BE6D8 = 0;     // frames
 int lbl_803BE6DC = 30;    // the selection's pulse period, in frames
 int lbl_803BE6E0 = 0;     // pages
 int lbl_803BE6E4 = 0;     // the slot chosen
-Class_800FFE88* g_font = 0;  // jackmain/unk_8009247C.cpp uses it too
+Font* g_font = 0;  // jackmain/unk_8009247C.cpp uses it too
 float lbl_803BE6EC[2] = {30.0f, 110.0f};  // the arrow's place for off/on
 float lbl_803BE6F4 = 69.0f;
 float lbl_803BE6F8 = 63.0f;
@@ -94,7 +91,7 @@ int lbl_803BE70C = 0;
 float lbl_802621A0[4] = {5.0f, 46.0f, 103.0f, 156.0f};  // the arrow's place for off/low/medium/high
 int lbl_802621B0[0x50] = {0};
 
-Class_80183234 lbl_803BFB84("draw frontend titles", 1, 0, 2, 0);
+SettingHandle lbl_803BFB84("draw frontend titles", 1, 0, 2, 0);
 int lbl_803BFB88;    // the frame the save started
 float lbl_803BFB8C;  // the selection's pulse
 int lbl_803BFB90;    // the page shown
@@ -158,18 +155,18 @@ inline Class_80098D7C::Class_80098D7C()
 
 // Draws a string with a font, returning where it ends
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; *q; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 // An item: a texture and a bright one by name, and what choosing it does
@@ -178,10 +175,10 @@ public:
     Class_80079584(const char* name, Struct_80078F5C size, void (*fn)())
         : unk10(fn), unk21C(size)
     {
-        fn_8006211C(unk1C.unk0, "frontend/%s.tif", name);
-        fn_8006211C(unk11C.unk0, "frontend/%s_bright.tif", name);
-        unk14 = fn_800625BC(unk1C.unk0, 0);
-        unk18 = fn_800625BC(unk11C.unk0, 0);
+        fn_8006211C(unk1C.mText, "frontend/%s.tif", name);
+        fn_8006211C(unk11C.mText, "frontend/%s_bright.tif", name);
+        unk14 = fn_800625BC(unk1C.mText, 0);
+        unk18 = fn_800625BC(unk11C.mText, 0);
     }
     virtual void fn_800616B8();
     virtual void fn_80092ED4() {}
@@ -194,32 +191,32 @@ public:
     }
     virtual void fn_80092EE4()
     {
-        unk14 = fn_800625BC(unk1C.unk0, 0);
-        unk18 = fn_800625BC(unk11C.unk0, 0);
+        unk14 = fn_800625BC(unk1C.mText, 0);
+        unk18 = fn_800625BC(unk11C.mText, 0);
     }
     virtual int fn_8006210C() { return 1; }
 
     void (*unk10)();  // called when it is chosen
     void* unk14;  // dark
     void* unk18;  // bright
-    Class_8008D2AC<0x100> unk1C;
-    Class_8008D2AC<0x100> unk11C;
+    FixedString<0x100> unk1C;
+    FixedString<0x100> unk11C;
     Struct_80078F5C unk21C;  // size
 };
 
 void Class_80079584::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     }
 }
 
@@ -231,37 +228,35 @@ public:
     {
         unk224 = update;
         unk228 = arg;
-        unk22C.unk0[0] = 0;
+        unk22C.mText[0] = 0;
     }
     virtual void fn_800616B8();
     virtual void fn_80062104() { unk224(this, unk228); }
 
     void (*unk224)(Class_800796B8* item, int arg);  // fills in the text
     int unk228;
-    Class_8008D2AC<0x28> unk22C;  // the text
+    FixedString<0x28> unk22C;  // the text
 };
 
 void Class_800796B8::fn_800616B8()
 {
-    // NON-MATCHING: 8 of 141 instructions differ, starting before the call to fn_801002D4.
-#line 268
-    ELEM_ASSERT(g_font);
-    fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    // NON-MATCHING: 8 of 141 instructions differ, starting before the call to selectFont.
+    ELEM_ASSERT(268, g_font);
+    selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
     Struct_80078F5C off(2.0f, 32.0f);
     Struct_80078F5C at = unk4 + off;
     at.unk0 += unk21C.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.unk0);
+    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.mText);
     float a = lbl_803BFB8C;
     if (!unk0) {
         a = 1.0f;
     }
-#line 287
-    ELEM_ASSERT(g_font);
-    fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
+    ELEM_ASSERT(287, g_font);
+    selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, a)));
     off = Struct_80078F5C(0.0f, 34.0f);
     at = unk4 + off;
     at.unk0 += unk21C.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.unk0);
+    fn_80078F5C(1.0f, g_font, at, (const char*)unk22C.mText);
     Class_80079584::fn_800616B8();
 }
 
@@ -273,8 +268,8 @@ public:
     virtual void fn_80062104() { unk224(this, unk228); }
     virtual void fn_80092EE4()
     {
-        unk14 = fn_800625BC(unk1C.unk0, 0);
-        unk18 = fn_800625BC(unk11C.unk0, 0);
+        unk14 = fn_800625BC(unk1C.mText, 0);
+        unk18 = fn_800625BC(unk11C.mText, 0);
         unk230 = fn_800625BC(unk238, 0);
         unk234 = fn_800625BC(unk338, 0);
     }
@@ -314,13 +309,13 @@ void Class_800709CC::fn_800616B8()
     }
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk234, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk21C.unk0, unk21C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk230, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk21C.unk0, unk21C.unk4);
     }
 }
 
@@ -388,23 +383,23 @@ void Class_80079808::fn_800616B8()
 {
     const Struct_80078F5C& p = unk4;
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 62 of 151 instructions differ
-    // (ours has 3 fewer), starting before the call to fn_8015DA50.
+    // (ours has 3 fewer), starting before the call to setImmediateMaterial.
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC20, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC20, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + lbl_802621A0[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
@@ -472,23 +467,23 @@ void Class_800799F4::fn_800616B8()
 {
     const Struct_80078F5C& p = unk4;
     // NON-MATCHING: 58 of 150 instructions differ (ours has 3 fewer), starting before the call to
-    // fn_8015DA50.
+    // setImmediateMaterial.
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), unk18, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(p.unk0, p.unk4, unk1C.unk0, unk1C.unk4);
     }
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC24, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC24, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - lbl_803BE6F4, unk1C.unk0, unk1C.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC28, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFB8C), lbl_803BFC2C, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + lbl_803BE6EC[unk24], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
@@ -499,8 +494,8 @@ public:
     virtual void fn_800616B8()
     {
         if (unkBC) {
-            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
-            fn_8015E284(unk4.unk0, unk4.unk4, 64.0f, 64.0f);
+            setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
+            addRect(unk4.unk0, unk4.unk4, 64.0f, 64.0f);
         }
     }
     virtual void fn_80062104();
@@ -508,8 +503,8 @@ public:
     int unk10;  // textures
     int unk14;  // frames shown
     int unk18;  // frames per texture
-    Class_8008D2AC<0x50> unk1C;  // the name
-    Class_8008D2AC<0x50> unk6C;
+    FixedString<0x50> unk1C;  // the name
+    FixedString<0x50> unk6C;
     void* unkBC;  // the texture shown
 };
 
@@ -529,8 +524,8 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
 
 inline void Class_80079BE0::fn_80062104()
 {
-    fn_8006523C(unk6C.unk0, "%s%02d.tif", unk1C.unk0, unk14 / unk18);
-    unkBC = fn_800625BC(unk6C.unk0, 0);
+    fn_8006523C(unk6C.mText, "%s%02d.tif", unk1C.mText, unk14 / unk18);
+    unkBC = fn_800625BC(unk6C.mText, 0);
     if (++unk14 / unk18 == unk10) {
         unk14 = 0;
     }
@@ -562,7 +557,7 @@ public:
 
     int unk0;  // the page to go back to (-1: none)
     int (*unk4)(Class_800710F4* page);  // runs it instead of the pad (a "please wait" page)
-    Class_8008D2AC<0x100> unk8;  // title
+    FixedString<0x100> unk8;  // title
     std::vector<Class_80098D7C*> unk108;  // items
     std::vector<Class_80098D7C*> unk118;  // things that are only drawn
     int unk128;  // selected
@@ -572,10 +567,10 @@ public:
 Class_800710F4 lbl_802CC7C4[41];
 
 // Whether a button went down this frame
-static inline int fn_80078834_inline(Class_80199134* pad, int i)
+static inline int fn_80078834_inline(PadState* pad, int i)
 {
-    if ((*(pad->unk18 + i)) > 0.0f && pad->unk64[i] == 0) {
-        pad->unk64[i] = 1;
+    if ((*(pad->mButtons + i)) > 0.0f && pad->mLocked[i] == 0) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -585,7 +580,7 @@ void fn_80079434(const char* name)  // plays a sound
 {
     void* s = fn_8000E4A4(name, 0);
     if (s) {
-        fn_801451FC((const Struct_801500D4_Data*)s, 0, 0, Vec(0.0f, 0.0f, 0.0f));
+        playSoundOnce((const SoundData*)s, 0, 0, Vec(0.0f, 0.0f, 0.0f));
     }
 }
 
@@ -627,46 +622,45 @@ void Class_800710F4::fn_800713EC()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 81 of 181 instructions differ
     // (ours has 3 more), starting before the call to fn_801967E8.
-    if (!lbl_803BFB84.fn_80183234_inline()) {
+    if (!lbl_803BFB84.getValue()) {
         return;
     }
     int lines = 0;
-    for (const char* p = unk8.unk0; *p; p++) {
+    for (const char* p = unk8.mText; *p; p++) {
         if (*p == '\n') {
             lines++;
         }
     }
     float y = (float)lines * 48.0f * 0.5f;
-    const char* s = unk8.unk0;
+    const char* s = unk8.mText;
     while (s) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
             e++;
         }
         int numChars = e - s;
-#line 768
-        ELEM_ASSERT(numChars>0);
+        ELEM_ASSERT(768, numChars>0);
         char* line = new char[numChars + 1];
         strncpy(line, s, numChars);
         line[numChars] = 0;
-        float w = g_font->fn_801003C8(line);
+        float w = g_font->getTextWidth(line);
         Struct_80078F5C off(-w * 0.5f, y);
         Struct_80078F5C shadow(2.0f, -2.0f);
-        fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
         fn_80078F5C(1.0f, g_font, off + unk12C + shadow, line);
-        fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
+        selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
         fn_80078F5C(1.0f, g_font, off + unk12C, line);
         delete[] line;
         y -= 48.0;
         s = *e ? e + 1 : 0;
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800710F4::fn_800716B4()
 {
     // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     std::vector<Class_80098D7C*>::iterator it;
     for (it = unk108.begin(); it != unk108.end(); it++) {
         (*it)->fn_800616B8();
@@ -674,25 +668,25 @@ void Class_800710F4::fn_800716B4()
     for (it = unk118.begin(); it != unk118.end(); it++) {
         (*it)->fn_800616B8();
     }
-    if (strlen(unk8.unk0)) {
+    if (strlen(unk8.mText)) {
         fn_800713EC();
     }
     if (!unk4) {
         if (unk0 >= 0 && unk0 != lbl_803BFC14) {
-            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0.0f, 0xC0000, 0);
-            fn_8015E284(lbl_803BE6D0, lbl_803BE6D4, 128.0f, 64.0f);
+            setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0.0f, 0xC0000, 0);
+            addRect(lbl_803BE6D0, lbl_803BE6D4, 128.0f, 64.0f);
             if (unk108[unk128]->fn_8006210C()) {
-                fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
-                fn_8015E284(lbl_803BE6C8, lbl_803BE6CC, 128.0f, 64.0f);
+                setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
+                addRect(lbl_803BE6C8, lbl_803BE6CC, 128.0f, 64.0f);
             }
         } else {
             if (unk108[unk128]->fn_8006210C()) {
-                fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
-                fn_8015E284(lbl_803BE6C0, lbl_803BE6C4, 128.0f, 64.0f);
+                setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
+                addRect(lbl_803BE6C0, lbl_803BE6C4, 128.0f, 64.0f);
             }
         }
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 // Places an item (the position is passed by value)
@@ -767,24 +761,24 @@ void Class_800710F4::fn_8007A0C8()
 
 void Class_800710F4::fn_8007A130(const char* key, int arg)
 {
-    Class_800FBE84 cfg("frontend");
+    ConfigTable cfg("frontend");
     char buf[0x50];
     buf[0] = 0;
-    const char* s = cfg.fn_800FC2A4(key, key);
+    const char* s = cfg.getString(key, key);
     unk8 = s;
     fn_8006523C(buf, "gc_%s", key);
-    fn_8006211C(unk8.unk0, cfg.fn_800FC2A4(buf, unk8.unk0), arg);
+    fn_8006211C(unk8.mText, cfg.getString(buf, unk8.mText), arg);
 }
 
 void Class_800710F4::fn_8007A1F8(const char* key)
 {
-    Class_800FBE84 cfg("frontend");
+    ConfigTable cfg("frontend");
     char buf[0x50];
     buf[0] = 0;
-    const char* s = cfg.fn_800FC2A4(key, key);
+    const char* s = cfg.getString(key, key);
     unk8 = s;
     fn_8006523C(buf, "gc_%s", key);
-    s = cfg.fn_800FC2A4(buf, unk8.unk0);
+    s = cfg.getString(buf, unk8.mText);
     unk8 = s;
 }
 
@@ -795,10 +789,10 @@ void Class_800710F4::fn_8007A2C4(const Struct_80078F5C& pos)
 
 void fn_80071AB0()  // fills in the free blocks needed
 {
-    // NON-MATCHING: 16 of 59 instructions differ, starting before the call to fn_8014F78C.
+    // NON-MATCHING: 16 of 59 instructions differ, starting before the call to getFreeBlocks.
     int free;
-    fn_8014F78C(mc::SLOT_A, &free);
-    fn_8014F8D0();
+    getFreeBlocks(mc::SLOT_A, &free);
+    waitForOperation();
     lbl_802CC7C4[lbl_803BFC10].fn_8007A130("xbox_dashboard", 0x17 - free);
 }
 
@@ -853,8 +847,7 @@ void fn_80071B9C(int retry)  // new game: checks the cards for saving
         lbl_803BFB90 = lbl_803BFBE8;
         return;
     }
-#line 1085
-    ELEM_ASSERT(!"Weird status back from checkCardsForSaving");
+    ELEM_ASSERT(1085, !"Weird status back from checkCardsForSaving");
 }
 
 void fn_80071D74()  // chronicles: which movies are unlocked
@@ -888,8 +881,7 @@ void fn_80071D74()  // chronicles: which movies are unlocked
         lbl_803BFB90 = lbl_803BFBE4;  // overwritten below
         break;
     default:
-#line 1144
-        ELEM_ASSERT(!"Weird status back from checkCardsForLoading");
+        ELEM_ASSERT(1144, !"Weird status back from checkCardsForLoading");
         break;
     }
     lbl_803BFB90 = lbl_803BFC0C;
@@ -940,8 +932,7 @@ void fn_80071EF0()  // load game: checks the cards for loading
         lbl_803BFB90 = lbl_803BFBE4;
         return;
     }
-#line 1228
-    ELEM_ASSERT(!"Weird status back from checkCardsForLoading");
+    ELEM_ASSERT(1228, !"Weird status back from checkCardsForLoading");
 }
 
 void fn_8007A2D8()  // new game
@@ -956,12 +947,12 @@ void fn_8007A2FC()  // options
 
 void fn_8007A308(int value)  // the music volume
 {
-    Class_800FBE84 cfg("settings");
+    ConfigTable cfg("settings");
     float v[4];
     v[0] = 0.0f;
-    v[1] = cfg.fn_800FC214("musicLow", 0.3f);
-    v[2] = cfg.fn_800FC214("musicMed", 0.6f);
-    v[3] = cfg.fn_800FC214("musicHi", 1.0f);
+    v[1] = cfg.getFloat("musicLow", 0.3f);
+    v[2] = cfg.getFloat("musicMed", 0.6f);
+    v[3] = cfg.getFloat("musicHi", 1.0f);
     fn_80096E84(v[value], &lbl_802D0F00);
 }
 
@@ -972,12 +963,12 @@ void fn_800720B0()  // "default": resets the options
 
 void fn_80072194(int value)  // the sound volume
 {
-    Class_800FBE84 cfg("settings");
+    ConfigTable cfg("settings");
     float v[4];
     v[0] = 0.0f;
-    v[1] = cfg.fn_800FC214("soundLow", 0.3f);
-    v[2] = cfg.fn_800FC214("soundMed", 0.6f);
-    v[3] = cfg.fn_800FC214("soundHi", 1.0f);
+    v[1] = cfg.getFloat("soundLow", 0.3f);
+    v[2] = cfg.getFloat("soundMed", 0.6f);
+    v[3] = cfg.getFloat("soundHi", 1.0f);
     fn_80096E18(v[value], &lbl_802D0F00);
     if (value) {
         fn_80079434("frontend/soundtest");
@@ -986,10 +977,10 @@ void fn_80072194(int value)  // the sound volume
 
 void fn_8007A3C4(int value)  // rumble
 {
-    Class_800FBE84 cfg("settings");
+    ConfigTable cfg("settings");
     float v[2];
     v[0] = 0.0f;
-    v[1] = cfg.fn_800FC214("rumbleHi", 1.0f);
+    v[1] = cfg.getFloat("rumbleHi", 1.0f);
     lbl_802D0F00.unk8 = v[value];
 }
 
@@ -1035,29 +1026,29 @@ void fn_8007A51C()
 
 void fn_8007A564(Class_800796B8* item, int slot)  // a load slot's progress
 {
-    Class_800FBE84 cfg("frontend");
+    ConfigTable cfg("frontend");
     if (!lbl_802CF928[slot]) {
-        const char* s = cfg.fn_800FC2A4("progress_unused", "Unused");
+        const char* s = cfg.getString("progress_unused", "Unused");
         item->unk22C = s;
     } else {
-        fn_8007B264(item->unk22C.unk0, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
+        fn_8007B264(item->unk22C.mText, cfg.getString("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
     }
 }
 
 void fn_8007A634(Class_800796B8* item, int slot)  // a save slot's progress
 {
-    Class_800FBE84 cfg("frontend");
+    ConfigTable cfg("frontend");
     if (!lbl_802CF928[slot]) {
-        const char* s = cfg.fn_800FC2A4("progress_unused", "Unused");
+        const char* s = cfg.getString("progress_unused", "Unused");
         item->unk22C = s;
     } else {
-        fn_8007B264(item->unk22C.unk0, cfg.fn_800FC2A4("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
+        fn_8007B264(item->unk22C.mText, cfg.getString("progress_complete", "%d%% Complete"), lbl_802CF918[slot]);
     }
 }
 
 void fn_8007A704(Class_800709CC* item, int i)  // whether a movie is unlocked
 {
-    Class_800FBE84 cfg("frontend");
+    ConfigTable cfg("frontend");
     item->unk22C = lbl_802CF938[i];
 }
 
@@ -1152,7 +1143,7 @@ void fn_8007A8FC()  // makes the save file
     } else if (done) {
         lbl_803BFB90 = lbl_803BFB9C;
     } else {
-        lbl_803BFB88 = fn_80192DE8()->unk0;
+        lbl_803BFB88 = getTaskManager()->mFrame;
         lbl_803BFB90 = lbl_803BFB98;
     }
 }
@@ -1205,9 +1196,9 @@ void fn_8007AA68()  // easy (saving)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 void fn_8007AB08()  // normal (saving)
@@ -1215,9 +1206,9 @@ void fn_8007AB08()  // normal (saving)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 void fn_8007ABA8()  // hard (saving)
@@ -1225,9 +1216,9 @@ void fn_8007ABA8()  // hard (saving)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(1, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 void fn_8007AC48()  // easy (no save)
@@ -1235,9 +1226,9 @@ void fn_8007AC48()  // easy (no save)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(0, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 void fn_8007ACE8()  // normal (no save)
@@ -1245,9 +1236,9 @@ void fn_8007ACE8()  // normal (no save)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(1, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 void fn_8007AD88()  // hard (no save)
@@ -1255,9 +1246,9 @@ void fn_8007AD88()  // hard (no save)
     fn_80084BFC();
     g_pMissionTracker->fn_80093C14(2, lbl_803BE6E4);
     fn_800C6BAC(0, lbl_803BE6E4);
-    static Struct_80119DF0 start;
-    start.unk104.fn_80119DF0_inline2("levels/village/intro");
-    lbl_803C020C->unkDC->unk10 = (int)&start;
+    static LevelRequest start;
+    start.mLevel.set("levels/village/intro");
+    g_sim->requests->mLevelRequest = (int)&start;
 }
 
 int fn_8007AE28(Class_800710F4* page)  // saving
@@ -1333,9 +1324,8 @@ void fn_80072294()  // reloads the textures
     lbl_803BFC24 = fn_800625BC("frontend/offon.tif", 0);
     lbl_803BFC2C = fn_800625BC("frontend/arrow_bright.tif", 0);
     lbl_803BFC28 = fn_800625BC("frontend/arrow.tif", 0);
-    g_font = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
-#line 1750
-    ELEM_ASSERT(g_font);
+    g_font = (Font*)fn_800625E8("font/quagmiremedium32", 0);
+    ELEM_ASSERT(1750, g_font);
     for (int i = 0; i < lbl_803BE6E0; i++) {
         lbl_802CC7C4[i].fn_8007A0C8();
     }
@@ -1352,13 +1342,13 @@ void fn_80072400()  // builds the pages
         return;
     }
     lbl_803BE6FC = 1;
-    Class_800FBE84 ui("uiSettings");
-    lbl_803BE6C0 = (int)ui.fn_800FC214("backAlonePosX", lbl_803BE6C0);
-    lbl_803BE6C4 = (int)ui.fn_800FC214("backAlonePosY", lbl_803BE6C4);
-    lbl_803BE6D0 = (int)ui.fn_800FC214("backRightPosX", lbl_803BE6D0);
-    lbl_803BE6D4 = (int)ui.fn_800FC214("backRightPosY", lbl_803BE6D4);
-    lbl_803BE6C8 = (int)ui.fn_800FC214("selectLeftPosX", lbl_803BE6C8);
-    lbl_803BE6CC = (int)ui.fn_800FC214("selectLeftPosY", lbl_803BE6CC);
+    ConfigTable ui("uiSettings");
+    lbl_803BE6C0 = (int)ui.getFloat("backAlonePosX", lbl_803BE6C0);
+    lbl_803BE6C4 = (int)ui.getFloat("backAlonePosY", lbl_803BE6C4);
+    lbl_803BE6D0 = (int)ui.getFloat("backRightPosX", lbl_803BE6D0);
+    lbl_803BE6D4 = (int)ui.getFloat("backRightPosY", lbl_803BE6D4);
+    lbl_803BE6C8 = (int)ui.getFloat("selectLeftPosX", lbl_803BE6C8);
+    lbl_803BE6CC = (int)ui.getFloat("selectLeftPosY", lbl_803BE6CC);
     lbl_803BFB94 = fn_8007949C();
     lbl_803BFB9C = fn_8007949C();
     lbl_803BFBA0 = fn_8007949C();
@@ -1410,13 +1400,13 @@ void fn_80072400()  // builds the pages
     page->unk0 = -1;
 
     page = &lbl_802CC7C4[lbl_803BFBA4];
-    Class_800FBE84 settings("settings");
+    ConfigTable settings("settings");
     unsigned int music = 2;
-    music = (int)settings.fn_800FC214("defaultMusic", music);
+    music = (int)settings.getFloat("defaultMusic", music);
     unsigned int sound = 3;
-    sound = (int)settings.fn_800FC214("defaultSound", sound);
+    sound = (int)settings.getFloat("defaultSound", sound);
     int rumble = 1;
-    rumble = (int)settings.fn_800FC214("defaultRumble", rumble);
+    rumble = (int)settings.getFloat("defaultRumble", rumble);
     page->fn_8007113C(new Class_80079808("music", Struct_80078F5C(192.0f, 96.0f), music, fn_8007A308));
     page->fn_8007113C(new Class_80079808("sound", Struct_80078F5C(192.0f, 96.0f), sound, fn_80072194));
     page->fn_8007113C(new Class_800799F4("rumble", Struct_80078F5C(192.0f, 96.0f), rumble, fn_8007A3C4));
@@ -1716,30 +1706,30 @@ void fn_80072400()  // builds the pages
 
 void fn_80078424()  // draws the safe areas
 {
-    // NON-MATCHING: 30 of 142 instructions differ, starting before the call to fn_8015DA50.
-    if (lbl_803BFFC0.fn_80183234_inline()) {
-        Struct_8014BD20 s = fn_8014BD20();
-        float h = s.unk4 * 0.5;
+    // NON-MATCHING: 30 of 142 instructions differ, starting before the call to setImmediateMaterial.
+    if (lbl_803BFFC0.getValue()) {
+        Size2D s = getScreenSize();
+        float h = s.mHeight * 0.5;
         float hi = h * 0.8f;
-        float w = s.unk0 * 0.5;
+        float w = s.mWidth * 0.5;
         float wi = w * 0.8f;
-        fn_8015DA50(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        fn_8015E284(-w, -h, w + w, h - hi);
-        fn_8015E284(-w, hi, w + w, h - hi);
-        fn_8015E284(-w, -hi, w - wi, hi + hi);
-        fn_8015E284(wi, -hi, w - wi, hi + hi);
+        setImmediateMaterial(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
+        addRect(-w, -h, w + w, h - hi);
+        addRect(-w, hi, w + w, h - hi);
+        addRect(-w, -hi, w - wi, hi + hi);
+        addRect(wi, -hi, w - wi, hi + hi);
     }
-    if (lbl_803BFFBC.fn_80183234_inline()) {
-        Struct_8014BD20 s = fn_8014BD20();
-        float h = s.unk4 * 0.5;
+    if (lbl_803BFFBC.getValue()) {
+        Size2D s = getScreenSize();
+        float h = s.mHeight * 0.5;
         float hi = h * 0.9f;
-        float w = s.unk0 * 0.5;
+        float w = s.mWidth * 0.5;
         float wi = w * 0.9f;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        fn_8015E284(-w, -h, w + w, h - hi);
-        fn_8015E284(-w, hi, w + w, h - hi);
-        fn_8015E284(-w, -hi, w - wi, hi + hi);
-        fn_8015E284(wi, -hi, w - wi, hi + hi);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
+        addRect(-w, -h, w + w, h - hi);
+        addRect(-w, hi, w + w, h - hi);
+        addRect(-w, -hi, w - wi, hi + hi);
+        addRect(wi, -hi, w - wi, hi + hi);
     }
 }
 
@@ -1811,12 +1801,12 @@ void Class_800710F4::fn_8007B160()
 int fn_80078834()  // moves through the menu with the pad
 {
     // NON-MATCHING: the original calls Class_800710F4::fn_8007865C where ours inlines it; ours
-    // calls fn_8000E4A4, fn_801451FC where the original inlines it; the original's stack frame is
+    // calls fn_8000E4A4, playSoundOnce where the original inlines it; the original's stack frame is
     // 0x8 bytes smaller; an if/else is laid out the other way round; 132 of 284 instructions differ
-    // (ours has 40 more), starting before the call to fn_801967A8.
+    // (ours has 40 more), starting before the call to getPad.
     float t = 0.05f;
     int moved = 0;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+    PadState* pad = getPad(lbl_803BFF44);
     Class_800710F4* page = &lbl_802CC7C4[lbl_803BFB90];
     std::vector<Class_80098D7C*>::iterator it;
     for (it = page->unk108.begin(); it != page->unk108.end(); it++) {
@@ -1838,22 +1828,22 @@ int fn_80078834()  // moves through the menu with the pad
     } else {
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
-            Class_801991F8& s = pad->unk0[i];
+            PadAxis& s = pad->mAxes[i];
             if (pushed[i]) {
-                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= (-t) && s.unk4 <= t) {
+                if (s.mX >= -t && s.mX <= t && s.mY >= (-t) && s.mY <= t) {
                 pushed[i] = 0;
             }
             } else {
-                if (s.unk0 < -t) {
+                if (s.mX < -t) {
                     pushed[i] = 1;
                     page->fn_8007B108();
-                } else if (s.unk0 > t) {
+                } else if (s.mX > t) {
                     pushed[i] = 1;
                     page->fn_8007B160();
-                } else if (s.unk4 < -t) {
+                } else if (s.mY < -t) {
                     pushed[i] = 1;
                     page->fn_80078740();
-                } else if (s.unk4 > t) {
+                } else if (s.mY > t) {
                     pushed[i] = 1;
                     page->fn_8007865C();
                 } else {
@@ -1888,21 +1878,21 @@ inline void fn_8007B264(char* buf, const char* fmt, ...)
 #include "elem/unk_static48.h"
 
 // The resource lookups' copies (the calls go to the first ones)
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
 
-inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a)
+inline void* fn_8000E4A4(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+inline void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
 #include "elem/unk_static88.h"

@@ -1,39 +1,45 @@
 #pragma implementation "unk_800FD99C.h"
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FD99C.cpp"
-// An abstract class whose methods are all small (so they all follow the static initializer). All
-// names are placeholders (see CLAUDE.md).
+// The effect host's defaults (elem/mud/unk_800FD99C.h; they are all small, so they all follow the
+// static initializer).
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/unk_800FD99C.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-int Class_800FDA70::fn_800FDAD4(const char* name)
+// 0x800FDAD4
+int EffectHost::findBone(const char* name)
 {
     return 0;
 }
 
-void Class_800FDA70::fn_800FDADC(int bone, Struct_800FDADC* out)
+// 0x800FDADC
+void EffectHost::getBone(int bone, BoneInfo* out)
 {
-    out->unk70 = 0;
-    out->unk6C = 0;
+    out->mHasMatrix = 0;
+    out->mValid = 0;
 }
 
-void Class_800FDA70::fn_800FDAEC(Mat& m)
-{
-}
-
-void Class_800FDA70::fn_800FDAF0(float* v)
+// 0x800FDAEC
+void EffectHost::getMatrix(Mat& out)
 {
 }
 
-void Class_800FDA70::fn_800FDAF4(const float* v)
+// 0x800FDAF0
+void EffectHost::getControls(float* out)
+{
+}
+
+// 0x800FDAF4
+void EffectHost::setControls(const float* values)
 {
 }

@@ -13,14 +13,14 @@
 #include "elem/mud/unk_800FD99C.h"
 #include "elem/mud/unk_800FDB24.h"
 
-struct Struct_80149624_Hit;
-struct Struct_801500D4_Data;
-struct Struct_8014A904;
+struct SweepHit;
+struct SoundData;
+struct ThingState;
 class Class_800683D4;
 class Class_8006BB78;
 class Class_800E8328;
 class Class_800654EC;
-class Class_801452A8;
+class Sound;
 struct Struct_8006C170;
 
 // Bone names. Most jackmain files have the strings in .rodata after the node graph's "NULL" and
@@ -115,8 +115,8 @@ struct Struct_800683D4_Params {
     void* unk250;  // its model
     int unk254[0xEF];  // its animations, by number (jackmain/unk_80065CA8.cpp's names)
     void* unk610;  // its shadow's texture
-    const struct Struct_801500D4_Data* unk614;  // its looped sound
-    std::hash_multimap<int, const Struct_801500D4_Data*>* unk618;  // its animations' sounds
+    const struct SoundData* unk614;  // its looped sound
+    std::hash_multimap<int, const SoundData*>* unk618;  // its animations' sounds
 };
 #include "game/unk_800F0768.h"  // the animation player
 
@@ -130,9 +130,9 @@ struct Struct_80086B44_Res {
 
 // What a weapon bone has hit (a class: its vector keeps STLport's element destroy loops)
 struct Struct_80086B44_Hit {
-    Struct_80086B44_Hit(Class_80149CAC* o) : unk0(o) {}
+    Struct_80086B44_Hit(Thing* o) : unk0(o) {}
 
-    Class_80149CAC* unk0;
+    Thing* unk0;
 };
 
 // A weapon's hit detection, made on demand (jackmain/unk_80086B44.cpp): up to 21 bones of the
@@ -140,30 +140,30 @@ struct Struct_80086B44_Hit {
 // position; what each bone has hit since its last reset is remembered.
 class Class_80086B44 {
 public:
-    Class_80086B44(Class_800683D4* c, void (*hit)(Class_800683D4* c, int i, Struct_80149624_Hit* h));
+    Class_80086B44(Class_800683D4* c, void (*hit)(Class_800683D4* c, int i, SweepHit* h));
     ~Class_80086B44();
     int fn_800876C0(int i);  // whether bone i is used
     float fn_800876F8(int i);  // bone i's radius
     Vec fn_8008773C(int i);  // bone i's position
     void fn_800877A0(int i, const char* name);  // sets bone i
     int fn_800879DC(int i);  // whether i is a bone
-    int fn_800879EC(float r, const Vec& from, const Vec& to, Struct_80149624_Hit* hit, unsigned long mask);
+    int fn_800879EC(float r, const Vec& from, const Vec& to, SweepHit* hit, unsigned long mask);
     void fn_80087B0C(int i);  // draws bone i (-1: all of them)
     virtual Struct_80086B44_Res fn_80087250(int i);  // bone i
-    virtual int fn_80087A4C(int i, Class_80149CAC* target);  // whether bone i has hit the target
+    virtual int fn_80087A4C(int i, Thing* target);  // whether bone i has hit the target
     virtual int fn_80086D70(int i, int again);  // sweeps bone i (-1: all of them)
     virtual void fn_800871B4(int i);  // forgets what bone i has hit (-1: all of them)
 
     std::vector<Struct_80086B44_Hit> unk0[21];  // what each bone has hit
     Vec unk150[21];  // their last positions
     int unk24C[21];  // their last positions are stale
-    Class_801960B8_Ref<Class_800683D4> unk2A0;  // the character
+    WeakRef<Class_800683D4> unk2A0;  // the character
     std::string unk2A8[21];  // the bones' names
-    void (*unk3F8)(Class_800683D4* c, int i, Struct_80149624_Hit* h);
+    void (*unk3F8)(Class_800683D4* c, int i, SweepHit* h);
 };
 
 // What made a character (a spawner): its list comes first, then its vtable pointer
-class Class_800683D4_Owner : public Class_801960B8 {
+class Class_800683D4_Owner : public RefList {
 public:
     virtual void fn_v00();
     virtual void fn_v01();
@@ -176,50 +176,50 @@ public:
 
 // A character (jackmain/unk_80065CA8.cpp): a simulated object, a renderable and a transform node
 // (the parent of its effects)
-class Class_800683D4 : public Class_8014A6C8, public Class_800FDA70 {
+class Class_800683D4 : public RenderableThing, public EffectHost {
 public:
     Class_800683D4(const Struct_8006C170* desc);
     virtual ~Class_800683D4();
-    virtual void fn_801916B8();  // update
-    virtual int fn_8014A2D8();
-    virtual Vec fn_8014A8BC(const Vec& p) const;
-    virtual Vec fn_8014A8DC(const Vec& p) const;
-    virtual Quat fn_8014A354() const;
-    virtual Vec fn_8014A37C() const;
-    virtual int fn_8014A3B4();
-    virtual float fn_8014A3BC();
-    virtual int fn_8014A8A4(const void* seg, void* hit);
-    virtual int fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out);
-    virtual void fn_8014A904(Struct_8014A904* out);
-    virtual void fn_8014A464(const void* e);
+    virtual void update();  // update
+    virtual int asCritter();
+    virtual Vec worldToLocal(const Vec& p) const;
+    virtual Vec localToWorld(const Vec& p) const;
+    virtual Quat getRotation() const;
+    virtual Vec getVelocity() const;
+    virtual int getTarget();
+    virtual float getRadius();
+    virtual int testSweep(const void* seg, void* hit);
+    virtual int testBox(void* a, const Mat* m, unsigned long mask, void* out);
+    virtual void getState(ThingState* out);
+    virtual void handleMessage(const void* e);
     virtual float fn_8013384C();
     virtual void fn_801338EC(int what, const void* arg);
     virtual void fn_80133924(int what, void* arg);
-    virtual const Class_80039DD0* fn_v19();
-    virtual int fn_80133928();
-    virtual void fn_800FDAEC(Mat& m);
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual int fn_800FDAD4(const char* name);
-    virtual void fn_800FDADC(int bone, Struct_800FDADC* out);
-    virtual void fn_800FDA80(Class_80133938* r);
-    virtual void fn_800FDA84(Class_80133938* r);
+    virtual const AABox* fn_v19();
+    virtual int isReflection();
+    virtual void getMatrix(Mat& m);
+    virtual void fn_v02(CellList& out);
+    virtual int findBone(const char* name);
+    virtual void getBone(int bone, BoneInfo* out);
+    virtual void attachRenderable(Renderable* r);
+    virtual void detachRenderable(Renderable* r);
     virtual void fn_v21();  // updates its bounds
     virtual void fn_v22(int a);  // removes it
 
     // The fields that both the simulated object and the renderable have
-    using Class_80149CAC::unk74;
-    using Class_80149CAC::unk78;
-    using Class_80149CAC::unk7C;
+    using Thing::unk74;
+    using Thing::mZone;
+    using Thing::mPosition;
 
     void fn_8006678C(const Struct_8006C170* desc);  // sets its species
     void fn_80066E68();  // removes it for good
     void fn_80066F58();  // respawns it
     static Class_800683D4* fn_80067064(int id);
     static Class_800683D4* fn_80067120(const char* owner, int i);
-    void fn_80067EC0(const Struct_801500D4_Data* sound, int a);  // the animation's sound
+    void fn_80067EC0(const SoundData* sound, int a);  // the animation's sound
     void fn_80068070();  // updates its sounds
     void fn_800683D4(float t, const Vec& pos, const Quat& rot);  // places it
-    void fn_800684C4(const Vec& pos, const Quat& rot, Struct_80132914_Zone* cell);
+    void fn_800684C4(const Vec& pos, const Quat& rot, LevelCell* cell);
     float fn_800685B8(float a, int b);
     void fn_80068728(const char* fx);
     int fn_80068834(float r, const Vec& p, const void* msg, int a);  // tells everything around
@@ -234,7 +234,7 @@ public:
     int fn_8006A894();
     int fn_8006A89C();
     Class_800E8328* fn_8006A8E4(int i);
-    void fn_8006A90C(Class_80149CAC* o);
+    void fn_8006A90C(Thing* o);
     int fn_8006A980();
     void fn_8006A988(int a);
     int fn_8006A990();
@@ -270,7 +270,7 @@ public:
     void fn_8006AAD8(int a);
     float fn_8006AAE0();
     void fn_8006AAE8(float a);
-    Class_801960B8* fn_8006AAF0();
+    RefList* fn_8006AAF0();
     int fn_8006AAF8();
     void fn_8006AB00(int a);
     int fn_8006AB08();
@@ -281,7 +281,7 @@ public:
     void fn_8006ADEC(Mat& m);  // its transform
     void fn_8006AEFC(int anim, int mode);  // plays an animation
     void fn_8006AFF4(int anim, int a, int b);
-    void fn_8006B0C8(const Vec& p, const char* bone, const Vec& to, const Quat& rot, Struct_80132914_Zone* cell);
+    void fn_8006B0C8(const Vec& p, const char* bone, const Vec& to, const Quat& rot, LevelCell* cell);
     void fn_8006B21C(float t, const Vec& a, const char* bone, const Vec& c, const Quat& rot);
     void fn_8006B390(const Vec& d);  // moves it
     void fn_8006B444(float damage);
@@ -313,21 +313,21 @@ public:
     float unk144;  // scale
     Quat unk148;   // rotation
     Vec unk158;    // where its model is
-    Class_80039DD0 unk164;  // bounds
-    Class_801960B8_Ref<Class_800683D4_Owner> unk17C;  // what made it
+    AABox unk164;  // bounds
+    WeakRef<Class_800683D4_Owner> unk17C;  // what made it
     int unk184;  // its number there
     int unk188;  // id
     int unk18C;  // the current animation
     int unk190;  // its resource
-    Class_801452A8* unk194;  // the animation's sound
-    Class_801452A8* unk198[5];  // sounds that are fading out
+    Sound* unk194;  // the animation's sound
+    Sound* unk198[5];  // sounds that are fading out
     int unk1AC;
     int unk1B0[2];
     int unk1B8;
-    Class_800FE1A0 unk1BC;
-    Class_800FE1A0 unk1C8;  // an effect (fn_80068728)
-    Class_800FE1A0 unk1D4;  // its hit effect
-    std::vector<Class_80133938*> unk1E0;  // what is attached to it
+    EffectHandle unk1BC;
+    EffectHandle unk1C8;  // an effect (fn_80068728)
+    EffectHandle unk1D4;  // its hit effect
+    std::vector<Renderable*> unk1E0;  // what is attached to it
     Vec unk1F0;  // where it was last hit
     Vec unk1FC;  // the direction it was hit in
     int unk208;
@@ -354,9 +354,9 @@ public:
     int unk25C;
     int unk260;  // being born
     float unk264;
-    Class_801452A8* unk268;  // its looped sound
+    Sound* unk268;  // its looped sound
     std::auto_ptr<Class_800E8328> unk26C[5];  // its guns
-    Class_801960B8_Ref<Class_80149CAC> unk280;  // its target
+    WeakRef<Thing> unk280;  // its target
     Class_80086B44* unk288;
     int unk28C;
     int unk290;
@@ -371,9 +371,9 @@ public:
     virtual void fn_80006220(Class_800683D4* c, const Struct_8006C170* desc);
     virtual void fn_8006A7FC(const int* msg);
     virtual void fn_8006A800();
-    virtual void fn_8006A804(Struct_8014A904* s);
+    virtual void fn_8006A804(ThingState* s);
     virtual int fn_8006A808();  // it can be respawned
-    virtual Class_80149CAC* fn_80006208();
+    virtual Thing* fn_80006208();
 
     void fn_8006A810();
     void fn_8006A814(const Vec& v);  // sets the velocity
@@ -387,7 +387,7 @@ struct Struct_8006C170 {
     ~Struct_8006C170();  // fn_8006C1DC
     Class_800683D4* fn_8006C204(int* ok);  // makes it (or has it respawned)
 
-    Class_801960B8* unk0;  // what makes it (Class_800683D4_Owner)
+    RefList* unk0;  // what makes it (Class_800683D4_Owner)
     int unk4;  // its number there
     Struct_800683D4_Params* unk8;  // its species
     const char* unkC;  // its name
@@ -395,7 +395,7 @@ struct Struct_8006C170 {
     Vec unk14;  // position
     Quat unk20;  // rotation
     Class_8006BB78* unk30;  // its controller (none: a new one)
-    Class_80149CAC* unk34;  // what it stands on
+    Thing* unk34;  // what it stands on
     int unk38;
     int unk3C;  // it starts with its first animation
     int unk40;
@@ -405,7 +405,7 @@ struct Struct_8006C170 {
 
 Struct_800683D4_Params* fn_8006C2DC(const char* name);  // a species
 
-// What respawns characters (lbl_803C020C->unkFC)
+// What respawns characters (g_sim->unkFC)
 class Class_80066F58_Spawner {
 public:
     virtual void fn_v00(const Struct_8006C170* d);  // respawns one

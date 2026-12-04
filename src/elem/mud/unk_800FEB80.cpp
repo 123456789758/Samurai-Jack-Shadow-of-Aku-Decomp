@@ -1,54 +1,57 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FEB80.cpp"
 // Named categories (collision groups): a hash map from names to bits, and parsing a list of names.
-// All names are placeholders (see CLAUDE.md).
+// The built-in ones are set up by initCollisionGroups.
 #include <new>
 #include <string.h>
 #include <hash_map>
 #include "elem/bent/unk_80191A1C.h"
 #include "elem/bent/unk_80193B24.h"
 
-typedef std::hash_map<const char*, int, Struct_800855A8_Hash, Struct_800855A8_Eq> Map_800FEB80;
+typedef std::hash_map<const char*, int, CStringHash, CStringEqual> CollisionGroupMap;
 
-static Map_800FEB80 lbl_8035A41C;
+static CollisionGroupMap s_collisionGroups;
 
-void fn_800FEB80(const char* name, unsigned long bits)
+// 0x800FEB80
+void addCollisionGroup(const char* name, unsigned long bits)
 {
-    lbl_8035A41C[name] = bits;
+    s_collisionGroups[name] = bits;
 }
 
-void fn_800FEC74()
+// 0x800FEC74
+void initCollisionGroups()
 {
-    lbl_8035A41C["player"] = 0x1000000;
-    lbl_8035A41C["camera"] = 0x2000000;
-    lbl_8035A41C["thing"] = 0x4000000;
-    lbl_8035A41C["obstacle"] = 0x20000000;
-    lbl_8035A41C["none"] = 0;
-    lbl_8035A41C["all"] = 0x7FFFFFFF;
+    s_collisionGroups["player"] = 0x1000000;
+    s_collisionGroups["camera"] = 0x2000000;
+    s_collisionGroups["thing"] = 0x4000000;
+    s_collisionGroups["obstacle"] = 0x20000000;
+    s_collisionGroups["none"] = 0;
+    s_collisionGroups["all"] = 0x7FFFFFFF;
 }
 
+// 0x800FF15C
 // The bits of a list of names separated by spaces (0x80000000 for an unknown name)
-unsigned long fn_800FF15C(const char* s)
+unsigned long parseCollisionGroups(const char* list)
 {
-    if (!s) {
+    if (!list) {
         return 0;
     }
     unsigned long bits = 0;
     for (;;) {
-        while (*s == ' ') {
-            s++;
+        while (*list == ' ') {
+            list++;
         }
-        unsigned long n = strcspn(s, " ");
-        if (n == 0) {
+        unsigned long length = strcspn(list, " ");
+        if (length == 0) {
             break;
         }
         char name[0x104];
-        char* p = name;
-        const char* next = s + n;
+        char* namePtr = name;
+        const char* next = list + length;
         unsigned long size = sizeof(name);
-        fn_80191BC0(p, s, size <= n + 1 ? size : n + 1);
-        s = next;
-        Map_800FEB80::iterator it = lbl_8035A41C.find(name);
-        if (it == lbl_8035A41C.end()) {
+        strlcpy(namePtr, list, size <= length + 1 ? size : length + 1);
+        list = next;
+        CollisionGroupMap::iterator it = s_collisionGroups.find(name);
+        if (it == s_collisionGroups.end()) {
             bits |= 0x80000000;
         } else {
             bits |= (*it).second;

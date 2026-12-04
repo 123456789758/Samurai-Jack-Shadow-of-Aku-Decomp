@@ -1,7 +1,7 @@
 #pragma implementation "vallocator.h"
 #line 2 "c:/ad/jack/src/elem/bent/vallocator.cpp"
-// See vallocator.h. All names are placeholders (see CLAUDE.md). The pragma has to come before the
-// #line, or the compiler no longer sees it at the top level.
+// See vallocator.h. The pragma has to come before the #line, or the compiler no longer sees it at
+// the top level.
 #include <new>
 #include "elem/bent/memdebug.h"
 #include "elem/bent/unk_80180B00.h"
@@ -9,59 +9,62 @@
 
 typedef unsigned long u32;
 
-static u32 lbl_803BF3A4 = 0;
+// Bytes held by all limited allocators, with 32 bytes of heap overhead per block
+static u32 s_bytesUsed = 0;
 
-void* Class_80194548::allocate(u32 size)
+// 0x80194548
+void* VAllocator::allocate(u32 size)
 {
-#line 26
-    ELEM_SCOPE();
-    return fn_8018BA3C(size);
+    ELEM_SCOPE(26);
+    return memAlloc(size);
 }
 
-void* Class_80194548::allocate(u32 size, const char* file, int line)
+// 0x801945B4
+void* VAllocator::allocate(u32 size, const char* file, int line)
 {
-#line 33
-    ELEM_SCOPE();
-    return fn_8018BA3C(size, file, line);
+    ELEM_SCOPE(33);
+    return memAlloc(size, file, line);
 }
 
-void Class_80194548::fn_80194624(void* p)
+// 0x80194624
+void VAllocator::deallocate(void* ptr)
 {
-    fn_8018BA5C(p);
+    memFree(ptr);
 }
 
-void* Class_80194534::allocate(u32 size)
+// 0x80194648
+void* LimitedVAllocator::allocate(u32 size)
 {
-#line 56
-    ELEM_SCOPE();
-    if (lbl_803BF3A4 + size > unk4) {
+    ELEM_SCOPE(56);
+    if (s_bytesUsed + size > mLimit) {
         return 0;
     }
-    void* p = fn_8018BA3C(size);
-    if (p != 0) {
-        lbl_803BF3A4 += fn_8018BB2C(p) + 32;
+    void* ptr = memAlloc(size);
+    if (ptr != 0) {
+        s_bytesUsed += memBlockSize(ptr) + 32;
     }
-    return p;
+    return ptr;
 }
 
-void* Class_80194534::allocate(u32 size, const char* file, int line)
+// 0x801946FC
+void* LimitedVAllocator::allocate(u32 size, const char* file, int line)
 {
-#line 74
-    ELEM_SCOPE();
-    if (lbl_803BF3A4 + size > unk4) {
+    ELEM_SCOPE(74);
+    if (s_bytesUsed + size > mLimit) {
         return 0;
     }
-    void* p = fn_8018BA3C(size, file, line);
-    if (p != 0) {
-        lbl_803BF3A4 += fn_8018BB2C(p) + 32;
+    void* ptr = memAlloc(size, file, line);
+    if (ptr != 0) {
+        s_bytesUsed += memBlockSize(ptr) + 32;
     }
-    return p;
+    return ptr;
 }
 
-void Class_80194534::fn_80194624(void* p)
+// 0x801947B4
+void LimitedVAllocator::deallocate(void* ptr)
 {
-    if (p != 0) {
-        lbl_803BF3A4 -= fn_8018BB2C(p) + 32;
-        fn_8018BA5C(p);
+    if (ptr != 0) {
+        s_bytesUsed -= memBlockSize(ptr) + 32;
+        memFree(ptr);
     }
 }

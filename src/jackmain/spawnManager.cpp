@@ -4,6 +4,7 @@
 // around or a queued one is nearer than the farthest one it made (which then goes). All names are
 // placeholders (see CLAUDE.md).
 // NON-MATCHING: 11 of 32 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <algorithm>
@@ -23,52 +24,52 @@
 #include "jackmain/spawnManager.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-Class_80192DE8* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
+TaskManager* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
 extern int lbl_803BFA3C;  // maxSurroundingCritter (jackmain/unk_800A4E94.cpp)
 
 Class_800CD5D4* lbl_803BEDE0 = 0;
 
 static inline float fn_800CD51C_inline(const Vec& a, const Vec& b)  // distance
 {
-    float x = a.unk0 - b.unk0;
-    float y = a.unk4 - b.unk4;
-    float z = a.unk8 - b.unk8;
-    return fn_80194800_inline6(x * x + y * y + z * z);
+    float x = a.mX - b.mX;
+    float y = a.mY - b.mY;
+    float z = a.mZ - b.mZ;
+    return fastSqrt(x * x + y * y + z * z);
 }
 
 bool fn_800CD51C(Class_800683D4* a, Class_800683D4* b)  // a is nearer to the player
 {
-    const Vec& p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
-    return fn_800CD51C_inline(a->unk7C, p) < fn_800CD51C_inline(b->unk7C, p);
+    const Vec& p = ((Thing*)g_sim->playerCritter)->mPosition;
+    return fn_800CD51C_inline(a->mPosition, p) < fn_800CD51C_inline(b->mPosition, p);
 }
 
-Class_800CD5D4::Class_800CD5D4() : Class_80191558(fn_80084FBC(), 5)
+Class_800CD5D4::Class_800CD5D4() : Task(fn_80084FBC(), 5)
 {
     unk28.clear();
     unk18.clear();
     unk38 = 0;
     unk3C = 0;
     unk40 = 0;
-    fn_80191558_inline6();
+    start();
 }
 
 Class_800CD5D4::~Class_800CD5D4()
 {
     unk18.clear();
     unk28.clear();
-    if (fn_80191558_inline()) {
-        if (fn_80191558_inline()) {
-            fn_801913F8();
+    if (isScheduled()) {
+        if (isScheduled()) {
+            unlink();
         }
     }
 }
@@ -89,10 +90,9 @@ void Class_800CD5D4::fn_800CD9F8(const Struct_8006C170* d)
 
 void Class_800CD5D4::fn_800CDE4C(Class_800683D4* deadCritter)
 {
-#line 104
-    ELEM_ASSERT_MSG(deadCritter, "this is a NULL critter");
+    ELEM_ASSERT_MSG(104, deadCritter, "this is a NULL critter");
     for (std::vector<Class_800CD5D4_Ref>::iterator it = unk18.begin(); it != unk18.end(); ++it) {
-        if (deadCritter == it->fn_801960B8_inline2()) {
+        if (deadCritter == it->get()) {
             unk18.erase(it);
             unk38--;
             return;
@@ -102,7 +102,7 @@ void Class_800CD5D4::fn_800CDE4C(Class_800683D4* deadCritter)
 
 bool fn_800D1160(const Struct_8006C170& a, const Struct_8006C170& b)  // a is nearer to the player
 {
-    const Vec& p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
+    const Vec& p = ((Thing*)g_sim->playerCritter)->mPosition;
     return fn_800CD51C_inline(a.unk14, p) < fn_800CD51C_inline(b.unk14, p);
 }
 
@@ -125,8 +125,7 @@ Class_800683D4* Class_800CD5D4::fn_800CE00C()
         return 0;
     }
     Class_800683D4* crit = unk28.begin()->fn_8006C204(&ok);
-#line 133
-    ELEM_ASSERT(crit);
+    ELEM_ASSERT(133, crit);
     if (!crit) {
         return 0;
     }
@@ -135,8 +134,7 @@ Class_800683D4* Class_800CD5D4::fn_800CE00C()
     unk28.erase(unk28.begin());
     if (unk38 > lbl_803BFA3C) {
         Class_800683D4* c = unk18[unk18.size() - 1];
-#line 155
-        ELEM_ASSERT(c);
+        ELEM_ASSERT(155, c);
         c->fn_80066E68();
     }
     unk18.push_back(Class_800CD5D4_Ref(crit));
@@ -145,11 +143,11 @@ Class_800683D4* Class_800CD5D4::fn_800CE00C()
     return crit;
 }
 
-void Class_800CD5D4::fn_801916B8()
+void Class_800CD5D4::update()
 {
     fn_800D1218();
     fn_800D1248();
-    Vec p = ((Class_80149CAC*)lbl_803C020C->playerCritter)->unk7C;
+    Vec p = ((Thing*)g_sim->playerCritter)->mPosition;
     float farthest = 100.0f;
     float queued = 100.0f;
     if (!unk28.empty()) {
@@ -166,7 +164,7 @@ void Class_800CD5D4::fn_801916B8()
         queued = fn_800CD51C_inline(unk40->unk14, p) + 0.5f;
     }
     if (unk3C) {
-        farthest = fn_800CD51C_inline(unk3C->unk7C, p);
+        farthest = fn_800CD51C_inline(unk3C->mPosition, p);
     }
     while (farthest > queued || unk38 < lbl_803BFA3C) {
         if (!fn_800CE00C()) {
@@ -188,13 +186,13 @@ void Class_800CD5D4::fn_801916B8()
             queued = 100.0f;
         }
         if (unk3C) {
-            farthest = fn_800CD51C_inline(unk3C->unk7C, p);
+            farthest = fn_800CD51C_inline(unk3C->mPosition, p);
         } else {
             farthest = 100.0f;
         }
     }
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

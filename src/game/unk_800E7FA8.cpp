@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/game/unk_800E7FA8.cpp"
 // A character's gun (game/unk_800E7FA8.h). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 1 of 35 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <stdio.h>
@@ -20,16 +21,16 @@
 #include "jackmain/unk_800C1388.h"
 #include "game/unk_800E7FA8.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-Class_80192DE8* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
+TaskManager* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
 int fn_800D435C(Struct_800683D4_Params* p);  // its damage (jackmain/species.cpp)
 
 Class_800E8328* Class_800E8328::fn_800E94A4(const char* name, Class_800683D4* c)
@@ -44,7 +45,7 @@ Class_800E8328* Class_800E8328::fn_800E94A4(const char* name, Class_800683D4* c)
 }
 
 Class_800E8328::Class_800E8328(Struct_800E8328_Params* p, Class_800683D4* c)
-    : Class_80191558(fn_80084FBC(), 5), unk18(p), unk1C(c), unk3C(0), unk40(0), unk48(fn_80084FBC(), 5)
+    : Task(fn_80084FBC(), 5), unk18(p), unk1C(c), unk3C(0), unk40(0), unk48(fn_80084FBC(), 5)
 {
 }
 
@@ -82,11 +83,11 @@ Class_800E8328::~Class_800E8328()
 {
 }
 
-void Class_800E8328::fn_801916B8()
+void Class_800E8328::update()
 {
     int done = 1;
     if (unk6C.get()) {
-        if (unk6C->unk8.fn_800FE5E0()) {
+        if (unk6C->mEffect.isEmpty()) {
             printf("deleting muzzleEffect\n");
             unk6C.reset();
         } else {
@@ -94,7 +95,7 @@ void Class_800E8328::fn_801916B8()
         }
     }
     if (unk28.get()) {
-        if (unk28->unk8.fn_800FE5E0()) {
+        if (unk28->mEffect.isEmpty()) {
             printf("deleting chargeEffect\n");
             unk28.reset();
         } else {
@@ -102,8 +103,8 @@ void Class_800E8328::fn_801916B8()
         }
     }
     if (!done) {
-        unkC = unk8->unk0 + 60;
-        fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        mFrame = mManager->mFrame + 60;
+        linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }
 }
 
@@ -111,13 +112,13 @@ void Class_800E8328::fn_800E81F4()
 {
     if (unk18) {
         if (!unk24.get()) {
-            std::auto_ptr<Class_801089B0> e(new Class_801089B0);
+            std::auto_ptr<AttachedEffect> e(new AttachedEffect);
             unk24 = e;
         }
-        unk24->fn_80108190(unk18->unk8, fn_800E933C(), "m_gun", 5);
+        unk24->attach(unk18->unk8, fn_800E933C(), "m_gun", 5);
     } else {
         if (unk24.get()) {
-            unk24->fn_80108B4C();
+            unk24->stop();
             delete unk24.release();
         }
     }
@@ -127,7 +128,7 @@ void Class_800E8328::fn_800E8328(int barrel)
 {
     if (unk18) {
         if (barrel == 0 || barrel == 1) {
-            unk24->fn_80108190(unk18->unk8, fn_800E933C(), "m_gun", 5);
+            unk24->attach(unk18->unk8, fn_800E933C(), "m_gun", 5);
         } else {
             std::string name = "m_gun_";
             if (barrel < 0) {
@@ -136,7 +137,7 @@ void Class_800E8328::fn_800E8328(int barrel)
             char buf[24];
             sprintf(buf, "%d", barrel);
             name += buf;
-            unk24->fn_80108190(unk18->unk8, fn_800E933C(), name.c_str(), 5);
+            unk24->attach(unk18->unk8, fn_800E933C(), name.c_str(), 5);
         }
     }
 }
@@ -144,7 +145,7 @@ void Class_800E8328::fn_800E8328(int barrel)
 void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct_800C1388_At* at)
 {
     printf("fire projectile.\n");
-    Struct_801084EC_At from = unk24->fn_801084EC("m_muzzle");
+    NodePosition from = unk24->getNodePosition("m_muzzle");
     if (at != 0) {
         *(Struct_800C1388_At*)&from = *at;
     }
@@ -166,7 +167,7 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
     d.unk1C = unk18->unk40;
     Class_800C1388* proj = fn_800C2FE0(&d, fn_800E933C(), (const Struct_800C1388_At*)&from, v, a, b, unk18->unk3C);
     if (unk40) {
-        proj->fn_800C308C((Class_800683D4*)lbl_803C020C->playerCritter);
+        proj->fn_800C308C((Class_800683D4*)g_sim->playerCritter);
     }
     fn_800E95C4(proj);
 }
@@ -174,26 +175,26 @@ void Class_800E8328::fn_800E85FC(const Vec* v, const Vec* a, int b, const Struct
 static inline Vec fn_800E7FA8_inline(const Quat& q, const Vec& v)  // rotates v
 {
     Vec r;
-    q.fn_8018E92C(v, r);
+    q.rotate(v, r);
     return r;
 }
 
 void Class_800E8328::fn_800E8828()
 {
     if (!unk6C.get()) {
-        std::auto_ptr<Class_801089B0> e(new Class_801089B0);
+        std::auto_ptr<AttachedEffect> e(new AttachedEffect);
         unk6C = e;
     }
-    unk6C->fn_80108190(unk18->unk20, unk24.get(), "m_muzzle", 5);
+    unk6C->attach(unk18->unk20, unk24.get(), "m_muzzle", 5);
 }
 
 void Class_800E8328::fn_800E88F0()
 {
     if (!unk28.get()) {
-        std::auto_ptr<Class_801089B0> e(new Class_801089B0);
+        std::auto_ptr<AttachedEffect> e(new AttachedEffect);
         unk28 = e;
     }
-    unk28->fn_80108190(unk18->unk24, unk24.get(), "m_muzzle", 5);
+    unk28->attach(unk18->unk24, unk24.get(), "m_muzzle", 5);
 }
 
 void Class_800E8328::fn_800E89B8()
@@ -201,12 +202,12 @@ void Class_800E8328::fn_800E89B8()
     if (fn_800E9674()) {
         fn_800E8828();
         Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
-        float s = fn_80194800_inline6(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
-        Vec d = fn_800E7FA8_inline(fn_800E933C()->fn_8014A354(), Vec(0.0f, s, unk2C));
+        float s = fastSqrt(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
+        Vec d = fn_800E7FA8_inline(fn_800E933C()->getRotation(), Vec(0.0f, s, unk2C));
         fn_800E85FC(&unk30, &v, 0, 0);
-        if (!fn_80191558_inline()) {
-            unkC = unk8->unk0 + 60;
-            fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        if (!isScheduled()) {
+            mFrame = mManager->mFrame + 60;
+            linkBefore(&mManager->mFrameLists[mFrame & 63]);
         }
     }
 }
@@ -216,12 +217,12 @@ void Class_800E8328::fn_800E8BBC(const Struct_800C1388_At* at)
     if (fn_800E9674()) {
         fn_800E8828();
         Vec v = unk3C ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
-        float s = fn_80194800_inline6(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
-        Vec d = fn_800E7FA8_inline(fn_800E933C()->fn_8014A354(), Vec(0.0f, s, unk2C));
+        float s = fastSqrt(unk18->unk30 * unk18->unk30 - unk2C * unk2C);
+        Vec d = fn_800E7FA8_inline(fn_800E933C()->getRotation(), Vec(0.0f, s, unk2C));
         fn_800E85FC(&unk30, &v, 0, at);
-        if (!fn_80191558_inline()) {
-            unkC = unk8->unk0 + 60;
-            fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+        if (!isScheduled()) {
+            mFrame = mManager->mFrame + 60;
+            linkBefore(&mManager->mFrameLists[mFrame & 63]);
         }
     }
 }
@@ -231,9 +232,9 @@ void Class_800E8328::fn_800E8DC4()
     Vec v = unk18->unk34 != 0.0f ? Vec(0.0f, 0.0f, -25.0f) : Vec(0.0f, 0.0f, 0.0f);
     Vec a(0.0f, 0.0f, 1.0f);
     fn_800E85FC(&a, &v, 1, 0);
-    if (!fn_80191558_inline()) {
-        unkC = unk8->unk0 + 60;
-        fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    if (!isScheduled()) {
+        mFrame = mManager->mFrame + 60;
+        linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }
 }
 

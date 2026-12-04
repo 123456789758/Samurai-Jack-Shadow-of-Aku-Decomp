@@ -1,28 +1,31 @@
 #line 2 "c:/ad/jack/src/elem/unk_8015A568.cpp"
-// Tests on what a platform tells its listener (elem/mud/platform.h). All names are placeholders
-// (see CLAUDE.md).
+// Tests on what a platform tells its listener (elem/mud/platform.h). What they test (the event's
+// unk8 and unkC) is unknown.
 #include <new>
 #include "elem/mud/platform.h"
 
-int fn_8015A568(const Struct_8012988C* e)
+// 0x8015A568
+int fn_8015A568(const PlatformEvent* event)
 {
-    return e->unk8 > 0.0f;
+    return event->unk8 > 0.0f;
 }
 
-int fn_8015A584(const Struct_8012988C* e)
+// 0x8015A584
+int fn_8015A584(const PlatformEvent* event)
 {
-    int r = 0;
-    if (fn_8015A568(e) && e->unkC.i != 0) {
-        r = 1;
+    int result = 0;
+    if (fn_8015A568(event) && event->unkC.i != 0) {
+        result = 1;
     }
-    return r;
+    return result;
 }
 
-int fn_8015A5C0(const Struct_8012988C* e)
+// 0x8015A5C0
+int fn_8015A5C0(const PlatformEvent* event)
 {
-    int r = 0;
-    if (!(e->unk8 > 0.0f) && e->unkC.i != 0) {
-        r = 1;
+    int result = 0;
+    if (!(event->unk8 > 0.0f) && event->unkC.i != 0) {
+        result = 1;
     }
-    return r;
+    return result;
 }

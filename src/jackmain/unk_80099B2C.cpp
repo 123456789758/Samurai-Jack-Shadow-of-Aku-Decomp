@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_80099B2C.cpp"
 // The mover: sweeps a character's capsule through the world, sliding along what it hits, and
 // the surface tests by material name. All names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include "elem/mud/sim.h"
@@ -9,9 +10,9 @@
 #include "jackmain/vecops.h"
 #include "jackmain/unk_80099B2C.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
 extern "C" int strcasecmp(const char* a, const char* b);
 
@@ -26,7 +27,7 @@ int lbl_8026D8B4[64] = {0};
 static inline Vec fn_80099B2C_inline(const Vec& v, const Vec& n)
 {
     float k = fn_vecops_inline(v, n) / fn_vecops_inline(n, n);
-    return Vec(v.unk0 - n.unk0 * k, v.unk4 - n.unk4 * k, v.unk8 - n.unk8 * k);
+    return Vec(v.mX - n.mX * k, v.mY - n.mY * k, v.mZ - n.mZ * k);
 }
 
 void Struct_80099B2C::fn_80099B2C()
@@ -56,46 +57,46 @@ void Struct_80099B2C::fn_80099B2C()
     int n = 0;
     Vec slide;
     for (;;) {
-        Struct_80149624_Hit hit;
-        if (!fn_80149624((Class_8017D3F8*)lbl_803C020C->things, unk0, from, to, t, unk4, unk8, mask, &hit)) {
+        SweepHit hit;
+        if (!fn_80149624((BoxTree*)g_sim->things, unk0, from, to, t, unk4, unk8, mask, &hit)) {
             break;
         }
         unk168 = 1;
-        int solid = (hit.unk3C->unk88 >> 29) & 1;
-        t *= 1.0f - hit.unk18;
-        if (n == 0 || (solid && (!sliding || hit.unkC.unk8 > unk84.unkC.unk8))) {
+        int solid = (hit.mThing->mFlags >> 29) & 1;
+        t *= 1.0f - hit.mTime;
+        if (n == 0 || (solid && (!sliding || hit.mNormal.mZ > unk84.mNormal.mZ))) {
             unk84 = hit;
         }
-        if (n == 0 || (solid && (!sliding || fabsf(hit.unkC.unk8) < fabsf(unkD0.unkC.unk8)))) {
+        if (n == 0 || (solid && (!sliding || fabsf(hit.mNormal.mZ) < fabsf(unkD0.mNormal.mZ)))) {
             unkD0 = hit;
         }
-        if (n == 0 || (solid && (!sliding || hit.unkC.unk8 < unk11C.unkC.unk8))) {
+        if (n == 0 || (solid && (!sliding || hit.mNormal.mZ < unk11C.mNormal.mZ))) {
             unk11C = hit;
         }
-        from = from + (to - from) * hit.unk18;
-        Vec carry = hit.unk40 * (hit.unk3C->fn_80191558_inline5()->unk18 / unkC);
+        from = from + (to - from) * hit.mTime;
+        Vec carry = hit.unk40 * (hit.mThing->getManager()->mScaledFrameTime / unkC);
         if (++n == 7) {
-            unk64 = unk84.unk40 * (unk84.unk3C->fn_80191558_inline5()->unk18 / unkC)
-                + fn_80099B2C_inline(unkD0.unk40 * (unkD0.unk3C->fn_80191558_inline5()->unk18 / unkC), unk84.unkC);
+            unk64 = unk84.unk40 * (unk84.mThing->getManager()->mScaledFrameTime / unkC)
+                + fn_80099B2C_inline(unkD0.unk40 * (unkD0.mThing->getManager()->mScaledFrameTime / unkC), unk84.mNormal);
             to = from + unk64 * t;
             break;
         }
-        float nn = fn_vecops_inline(hit.unkC, hit.unkC);
-        float k = fn_vecops_inline(unk28, hit.unkC) / nn;
+        float nn = fn_vecops_inline(hit.mNormal, hit.mNormal);
+        float k = fn_vecops_inline(unk28, hit.mNormal) / nn;
         // field by field: the original stores no temporaries here
-        Vec base(carry.unk0 + (unk28.unk0 - hit.unkC.unk0 * k), carry.unk4 + (unk28.unk4 - k * hit.unkC.unk4),
-                 (unk28.unk8 - hit.unkC.unk8 * k) + carry.unk8);
+        Vec base(carry.mX + (unk28.mX - hit.mNormal.mX * k), carry.mY + (unk28.mY - k * hit.mNormal.mY),
+                 (unk28.mZ - hit.mNormal.mZ * k) + carry.mZ);
         unk64 -= base;
-        Vec along = hit.unkC * (fn_vecops_inline(unk64, hit.unkC) / nn);
+        Vec along = hit.mNormal * (fn_vecops_inline(unk64, hit.mNormal) / nn);
         Vec across = unk64 - along;
         Vec leave(0.0f, 0.0f, 0.0f);
-        if (fn_vecops_inline(unk64, hit.unkC) > 0.0f) {
-            leave = hit.unkC * lbl_803BEA18;
+        if (fn_vecops_inline(unk64, hit.mNormal) > 0.0f) {
+            leave = hit.mNormal * lbl_803BEA18;
         }
         float friction;
-        int flat = hit.unkC.unk8 <= 0.7071f;  // materialized in the original
+        int flat = hit.mNormal.mZ <= 0.7071f;  // materialized in the original
         if (!flat || unk38) {
-            if (hit.unk20.unk0 & 1) {
+            if (hit.mSurface.mFlags & 1) {
                 friction = 0.2f;
             } else {
                 friction = 10.0f;
@@ -103,27 +104,27 @@ void Struct_80099B2C::fn_80099B2C()
         } else {
             friction = 0.0f;
         }
-        float a = fn_80194800_inline6(along.fn_80194800_inline2());
-        float b = fn_80194800_inline6(across.fn_80194800_inline2());
+        float a = fastSqrt(along.lengthSquared());
+        float b = fastSqrt(across.lengthSquared());
         if (friction * a >= b) {
-            float d = hit.unk1C + hit.unk1C;
+            float d = hit.mDepth + hit.mDepth;
             if (d > lbl_803BEA14) {
                 d = lbl_803BEA14;
             }
-            unk64 = hit.unkC * (d / unkC);
+            unk64 = hit.mNormal * (d / unkC);
         } else {
             float bounce = lbl_8026D898[n - 1];
             unk64 = across * (1.0f - friction * a / b) - along * bounce;
-            float d = hit.unk1C + hit.unk1C;
+            float d = hit.mDepth + hit.mDepth;
             if (d > lbl_803BEA14) {
                 d = lbl_803BEA14;
             }
-            unk64 += hit.unkC * (d / unkC);
+            unk64 += hit.mNormal * (d / unkC);
         }
         unk64 += leave;
         unk64 += base;
-        Vec out(hit.unkC.unk0, hit.unkC.unk4, hit.unkC.unk8 * ratio);
-        to = from + unk64 * t + out * hit.unk1C;
+        Vec out(hit.mNormal.mX, hit.mNormal.mY, hit.mNormal.mZ * ratio);
+        to = from + unk64 * t + out * hit.mDepth;
         if (solid) {
             if (!sliding) {
             sliding = 1;
@@ -138,41 +139,41 @@ void Struct_80099B2C::fn_80099B2C()
             }
         }
         mask |= 0x2000;
-        unk28.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        unk28.set(0.0f, 0.0f, 0.0f);
     }
     unk58 = to;
     if (unk168) {
-        unk3C = unk84.unk3C;
-        unk70 = unk84.unk20;
-        unk40 = unk84.unk0;
-        unk4C = unk3C->fn_8014A8BC(unk40);
+        unk3C = unk84.mThing;
+        unk70 = unk84.mSurface;
+        unk40 = unk84.mPoint;
+        unk4C = unk3C->worldToLocal(unk40);
     } else {
         unk3C = 0;
-        unk84.unk3C = 0;
-        unkD0.unk3C = 0;
-        unk11C.unk3C = 0;
-        unk70 = Struct_80149624_Mat();
+        unk84.mThing = 0;
+        unkD0.mThing = 0;
+        unk11C.mThing = 0;
+        unk70 = HitSurface();
     }
 }
 
-int fn_8009A960(const Struct_80149624_Mat* s)  // grass
+int fn_8009A960(const HitSurface* s)  // grass
 {
-    return s->unk10 && !strcasecmp(s->unk10, "grass");
+    return s->mName && !strcasecmp(s->mName, "grass");
 }
 
-int fn_8009A9A4(const Struct_80149624_Mat* s)  // sand
+int fn_8009A9A4(const HitSurface* s)  // sand
 {
-    return s->unk10 && !strcasecmp(s->unk10, "sand");
+    return s->mName && !strcasecmp(s->mName, "sand");
 }
 
-int fn_8009A9E8(const Struct_80149624_Mat* s)  // water
+int fn_8009A9E8(const HitSurface* s)  // water
 {
-    return s->unk10 && !strcasecmp(s->unk10, "water");
+    return s->mName && !strcasecmp(s->mName, "water");
 }
 
-int fn_8009AA2C(const Struct_80149624_Mat* s)  // lethal
+int fn_8009AA2C(const HitSurface* s)  // lethal
 {
-    return s->unk10 && !strcasecmp(s->unk10, "lethal");
+    return s->mName && !strcasecmp(s->mName, "lethal");
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

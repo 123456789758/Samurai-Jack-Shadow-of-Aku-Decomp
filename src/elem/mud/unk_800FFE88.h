@@ -1,60 +1,62 @@
 #ifndef ELEM_MUD_UNK_800FFE88_H
 #define ELEM_MUD_UNK_800FFE88_H
-// A bitmap font resource ('font', elem/mud/unk_800FFE88.cpp). All names are placeholders (see
-// CLAUDE.md).
+// A bitmap font resource ('font', elem/mud/unk_800FFE88.cpp)
 #include "elem/bent/unk_80194800.h"
 
-struct Struct_80100058_UV {
-    float unk0;
-    float unk4;
+// Two floats (what elem/mud/unk_8010A5D0.cpp's text measuring returns)
+struct GlyphUV {
+    /* 0x00 */ float unk0;
+    /* 0x04 */ float unk4;
 };
 
-struct Struct_80100058 {  // a glyph
-    float unk0;   // u0
-    float unk4;   // v0
-    float unk8;   // u1
-    float unkC;   // v1
-    short unk10;  // x
-    short unk12;  // y
-    short unk14;  // width
-    short unk16;  // height
-    short unk18;  // advance
-    char unk1A[0x6];
+struct Glyph {
+    /* 0x00 */ float mU0;  // texture coordinates
+    /* 0x04 */ float mV0;
+    /* 0x08 */ float mU1;
+    /* 0x0C */ float mV1;
+    /* 0x10 */ short mX;  // in texels
+    /* 0x12 */ short mY;
+    /* 0x14 */ short mWidth;
+    /* 0x16 */ short mHeight;
+    /* 0x18 */ short mAdvance;
+    /* 0x1A */ char unk1A[0x6];
 };
 
 // A self-relative array: its number of elements and where they are
-struct Struct_800FFE88_Array {
-    const char* fn_800FFE88_inline2() const { return (const char*)&unk4 + unk4; }  // the elements
+struct FontArray {
+    const char* begin() const { return (const char*)&mOffset + mOffset; }
 
-    int unk0;  // number
-    int unk4;  // the elements (self-relative)
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mOffset;  // self-relative
 };
 
-struct Struct_800FFE88_Range {
-    unsigned short unk0;         // first character
-    unsigned short unk2;
-    Struct_800FFE88_Array unk4;  // the glyphs
+// The glyphs of a run of characters
+struct GlyphRange {
+    /* 0x00 */ unsigned short mFirst;  // the first character
+    /* 0x02 */ unsigned short unk2;
+    /* 0x04 */ FontArray mGlyphs;
 };
 
-class Class_800FFE88 {
+class Font {
 public:
-    float fn_800FFE88(const int* s);
-    float fn_800FFF64(const int* s, int n);
-    const Struct_80100058& fn_80100324(char c);
-    const Struct_80100058& fn_80100350(int c);
-    float fn_801003C8(const char* s);
-    float fn_80100474(const char* s, int n);
+    float fn_800FFE88(const int* text);  // the width of a wide string
+    float fn_800FFF64(const int* text, int count);
+    const Glyph& getGlyph(char c);
+    const Glyph& getGlyphByCode(int code);
+    float getTextWidth(const char* text);
+    float getTextWidth(const char* text, int count);  // of the first count characters
 
-    inline const Struct_80100058& fn_800FFE88_inline(int c);
+    inline const Glyph& findGlyph(int code);
 
-    int unk0;  // the texture (self-relative, 1 for none)
-    int unk4;  // line height (with unk14)
-    char unk8[0xC];
-    int unk14;
-    Struct_800FFE88_Array unk18;  // the character ranges
+    /* 0x00 */ int mTexture;  // self-relative, 1 for none
+    /* 0x04 */ int mHeight;  // a line is mHeight + mLineGap
+    /* 0x08 */ int unk8;  // where the first line starts, below the top
+    /* 0x0C */ char unkC[0x8];
+    /* 0x14 */ int mLineGap;
+    /* 0x18 */ FontArray mRanges;  // of GlyphRange, by character
 };
 
-void fn_80100058(const Struct_80100058& g, const Vec& pos, const Vec& up, const Vec& right);
-void fn_801002D4(Class_800FFE88* f, const void* color);
+void drawGlyph(const Glyph& glyph, const Vec& pos, const Vec& up, const Vec& right);
+void selectFont(Font* font, const void* color);
 
 #endif

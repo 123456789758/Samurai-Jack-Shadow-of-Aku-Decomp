@@ -1,8 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/mud/ResourceFile.cpp"
 // Resource files: they are loaded one at a time and asynchronously (header, data, audio, meta
 // data), their pointers fixed up and their resources handed to the load hooks of their types.
-// All names are placeholders except ResourceFile, ResourceLoadHook and the assert's nTypes and
-// MAX_TYPES (from strings).
+// Real names: ResourceFile (the file's), ResourceLoadHook (an error message), nTypes and
+// MAX_TYPES (assert); the rest are made up.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <algorithm>
@@ -14,684 +15,723 @@
 #include "elem/bent/gamecube/disk.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('indx', 4, 8);
+ELEM_RESTYPE(FOURCC('i', 'n', 'd', 'x'), 4, 8);
 
-void* fn_8014BEAC();  // audio memory
-struct Struct_8014BEAC;
-void fn_8014C0B0(Struct_8014BEAC* b);  // elem/mud/gamecube/streaming-lowlevel.cpp
-void fn_8014C614(unsigned long dst, const void* src, unsigned long n);  // copies to audio memory
+void* allocAram();  // audio memory
+struct AramBlock;
+void freeAramBlock(AramBlock* b);  // elem/mud/gamecube/streaming-lowlevel.cpp
+void copyToAramAndWait(unsigned long dst, const void* src, unsigned long size);  // copies to audio memory
 void fn_8007B4C0();
-int fn_801976B0();
-void fn_80197864();
-void* fn_80172548(unsigned long tag);  // a resource type
-extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a);
-extern "C" int fn_8013C274(int x, int align);
+int diskGetStatus();
+void waitForFrame();
+void* findResourceSpec(unsigned long tag);  // a resource type
+extern "C" unsigned long fn_8013C260(unsigned long value, unsigned long align);  // rounds up
+extern "C" int roundUp(int value, int align);
 
-class Class_8013A414;
+class ResourceFile;
 
-// A callback to a member of a resource file
+// A disk callback to a member of a resource file, with the result
 // Its members are a base's: the constructors store them before the vptr (the base's own vptr
 // store is dead and it gets no vtable)
-class Class_8013B758_Base : public Class_80196DB4_Callback {
+class ResultCallbackBase : public DiskCallback {
 public:
-    Class_8013B758_Base(Class_8013A414* f, void (Class_8013A414::*fn)(int)) : unk4(f), unk8(fn) {}
+    ResultCallbackBase(ResourceFile* file, void (ResourceFile::*method)(int)) : mFile(file), mMethod(method) {}
 
-    Class_8013A414* unk4;
-    void (Class_8013A414::*unk8)(int);
+    // (0x00 DiskCallback, its vtable)
+    /* 0x04 */ ResourceFile* mFile;
+    /* 0x08 */ void (ResourceFile::*mMethod)(int);
 };
 
-class Class_8013B758 : public Class_8013B758_Base {
+class ResultCallback : public ResultCallbackBase {
 public:
-    Class_8013B758(Class_8013A414* f, void (Class_8013A414::*fn)(int)) : Class_8013B758_Base(f, fn) {}
-    virtual void fn_8013B0B0(int n);
+    // 0x8013B758
+    ResultCallback(ResourceFile* file, void (ResourceFile::*method)(int)) : ResultCallbackBase(file, method) {}
+    virtual void onDone(int result);
 };
 
-class Class_8013B730 : public Class_80196DB4_Callback {
+// The same without the result
+class VoidCallback : public DiskCallback {
 public:
-    Class_8013B730(Class_8013A414* f, void (Class_8013A414::*fn)()) : unk4(f), unk8(fn) {}
-    virtual void fn_8013B0B0(int n);  // fn_8013BDCC (ignores the result)
+    // 0x8013B730
+    VoidCallback(ResourceFile* file, void (ResourceFile::*method)()) : mFile(file), mMethod(method) {}
+    virtual void onDone(int result);
 
-    Class_8013A414* unk4;
-    void (Class_8013A414::*unk8)();
+    // (0x00 DiskCallback, its vtable)
+    /* 0x04 */ ResourceFile* mFile;
+    /* 0x08 */ void (ResourceFile::*mMethod)();
 };
 
 // What a resource type takes up
-struct Struct_8013BE60 {
-    Struct_8013BE60();
+struct TypeUsage {
+    TypeUsage();
 
-    unsigned long unk0;  // type
-    int unk4;   // resources
-    int unk8;   // bytes
-    int unkC;   // auxiliary resources
-    int unk10;  // auxiliary bytes
+    /* 0x00 */ unsigned long mType;
+    /* 0x04 */ int mCount;  // resources
+    /* 0x08 */ int mSize;  // bytes
+    /* 0x0C */ int mAuxCount;  // in the auxiliary (audio) section
+    /* 0x10 */ int mAuxSize;
 };
 
-bool fn_8013BE80(const Struct_8013BE60& a, unsigned long type);
+bool typeLess(const TypeUsage& usage, unsigned long type);
 
 // What a resource file takes up
-struct Struct_8013BE94 {
+struct FileUsage {
     enum { MAX_TYPES = 24 };
-    Struct_8013BE94();
-    Struct_8013BE60* fn_8013B1D8(unsigned long type, int make);
-    void fn_8013BEE4(const Struct_8013BE94& o);
+    FileUsage();
+    TypeUsage* getType(unsigned long type, int make);
+    void add(const FileUsage& other);
 
-    int unk0;  // data size
-    int unk4;  // audio size
-    int unk8;
-    int unkC;
-    int unk10;
-    int unk14;
-    unsigned long unk18;  // nTypes
-    Struct_8013BE60 unk1C[MAX_TYPES];
+    /* 0x00 */ int mDataSize;
+    /* 0x04 */ int mAudioSize;
+    /* 0x08 */ int mCount;  // resources
+    /* 0x0C */ int mSize;
+    /* 0x10 */ int mAuxCount;
+    /* 0x14 */ int mAuxSize;
+    /* 0x18 */ unsigned long nTypes;  // real (assert)
+    /* 0x1C */ TypeUsage mTypes[MAX_TYPES];  // sorted by type
 };
 
 // A resource's fixups: a count and their self-relative offset
-struct Struct_8013A414_Fixups {
-    const unsigned long* fn_8013A414_inline7() const { return (const unsigned long*)((const char*)&unk4 + unk4); }
+struct FileFixups {
+    const unsigned long* offsets() const { return (const unsigned long*)((const char*)&mOffset + mOffset); }
 
-    int unk0;
-    int unk4;
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mOffset;
 };
 
 // A resource in the meta data
-struct Struct_8013AD54 {
-    unsigned long unk0;  // type
-    unsigned long unk4;  // offset; bit 0 auxiliary
-    unsigned long unk8;  // size
-    Struct_8013A414_Fixups unkC;
+struct MetaResource {
+    /* 0x00 */ unsigned long mType;
+    /* 0x04 */ unsigned long mOffset;  // bit 0: in the auxiliary section
+    /* 0x08 */ unsigned long mSize;
+    /* 0x0C */ FileFixups mFixups;
 };
 
 // The meta data: a count and the self-relative offset of the resources
-struct Struct_8013A414_Meta {
-    Struct_8013AD54* fn_8013A414_inline5() { return (Struct_8013AD54*)((char*)&unk4 + unk4); }
-    Struct_8013AD54* fn_8013A414_inline6() { return fn_8013A414_inline5() + unk0; }
+struct MetaData {
+    MetaResource* begin() { return (MetaResource*)((char*)&mOffset + mOffset); }
+    MetaResource* end() { return begin() + mCount; }
 
-    int unk0;
-    int unk4;
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mOffset;
 };
 
 // The header of a resource file
-struct Struct_8013B368 {
-    unsigned long unk0;  // 'res\n'
-    unsigned long unk4;  // version, architecture
-    int unk8;   // offset of the data
-    unsigned long unkC;   // data size
-    int unk10;  // offset of the audio data
-    unsigned long unk14;  // audio size
-    unsigned long unk18;  // offset of the meta data in the data area
-    int unk1C;  // offset of the meta data
-    unsigned long unk20;  // meta data size
-    unsigned long unk24;  // types
-    unsigned long unk28[1][2];  // tag, version and alignment
+struct ResourceFileHeader {
+    /* 0x00 */ unsigned long unk0;  // 'res\n'
+    /* 0x04 */ unsigned long unk4;  // the version (7.0) and the architecture (3: GameCube)
+    /* 0x08 */ int unk8;  // offset of the data
+    /* 0x0C */ unsigned long unkC;  // data size
+    /* 0x10 */ int unk10;  // offset of the audio data
+    /* 0x14 */ unsigned long unk14;  // audio size
+    /* 0x18 */ unsigned long unk18;  // offset of the resources in the data area
+    /* 0x1C */ int unk1C;  // offset of the meta data
+    /* 0x20 */ unsigned long unk20;  // meta data size
+    /* 0x24 */ unsigned long unk24;  // types
+    /* 0x28 */ unsigned long unk28[1][2];  // each type's tag, then its version and alignment
 };
 
-class Class_8013B6EC {  // a resource file's base
+class ResourceFileBase {
 public:
-    virtual ~Class_8013B6EC() {}
+    // 0x8013B6EC
+    virtual ~ResourceFileBase() {}
+
+    /* 0x00 vtable */
 };
 
-static inline char* fn_8013A414_inline(Class_8018C5B0* b, int off)  // a block and an offset
+static inline char* blockAddress(StagedObject* block, int offset)
 {
-    char* p = 0;
-    if (b) {
-        p = (char*)b->unk8;
+    char* base = 0;
+    if (block) {
+        base = (char*)block->mData;
     }
-    return p + off;
+    return base + offset;
 }
 
 // A place in a heap block (the block can move): the block and an offset into it
-struct Struct_8013A414_Pos {
-    Struct_8013A414_Pos() {}
-    Struct_8013A414_Pos(Class_8018C5B0* b, const char* p) : unk0(b), unk4(p - fn_8013A414_inline(b, 0)) {}
-    Struct_8013A414_Pos(const Struct_8013A414_Pos& o) : unk0(o.unk0), unk4(o.unk4) {}
-    void fn_8013A414_inline4()  // nowhere
+struct BlockPos {
+    BlockPos() {}
+    BlockPos(StagedObject* block, const char* ptr) : mBlock(block), mOffset(ptr - blockAddress(block, 0)) {}
+    BlockPos(const BlockPos& other) : mBlock(other.mBlock), mOffset(other.mOffset) {}
+    void clear()
     {
-        unk0 = 0;
-        unk4 = 0;
+        mBlock = 0;
+        mOffset = 0;
     }
-    char* fn_8013A414_inline3() const
+    char* get() const
     {
-        char* p = 0;
-        if (unk0) {
-            p = (char*)unk0->unk8;
+        char* base = 0;
+        if (mBlock) {
+            base = (char*)mBlock->mData;
         }
-        return p + unk4;
+        return base + mOffset;
     }
 
-    Class_8018C5B0* unk0;
-    int unk4;
+    /* 0x00 */ StagedObject* mBlock;  // 0: an absolute address
+    /* 0x04 */ int mOffset;
 };
 
-class Class_8013A414 : public Class_8013B6EC, public Class_80182020 {  // a node in the queue
+// Loaded in steps through disk callbacks: open, header, data, audio (in chunks through a staging
+// area), meta data, then the pointers are fixed up and the load hooks told
+class ResourceFile : public ResourceFileBase, public CircularNode {  // a node in the queue
 public:
-    Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool);
-    virtual ~Class_8013A414();
-    virtual int fn_8013B720();  // state: 0 loading, 1 failed, 2 loaded
-    virtual const char* fn_8013B728();  // name
-    virtual char* fn_8013B86C();  // data
-    virtual Class_8018C5B0* fn_8013B8FC();
-    virtual void fn_8013B904(int offset, void* buf, unsigned long n, void* cb);
-    virtual void fn_8013AEF0(Struct_8013BE94* out);
-    virtual void fn_8013A50C();  // releases it
+    ResourceFile(const char* name, unsigned long flags, PackablePoolBase* pool);
+    virtual ~ResourceFile();
+    virtual int getState();  // 0 loading, 1 failed, 2 loaded
+    virtual const char* getName();
+    virtual char* getData();  // the resources
+    virtual StagedObject* getBlock();
+    virtual void readStreamed(int offset, void* buffer, unsigned long size, void* callback);  // from the audio
+    virtual void getUsage(FileUsage* out);
+    virtual void release();  // unloads (or cancels) and deletes it
 
-    void fn_8013A884(int fd);
-    void fn_8013A978(int n);
-    void fn_8013AC28(int n);
-    void fn_8013AD54(int n);
-    void fn_8013B99C(int n);
-    void fn_8013B9FC();
-    void fn_8013BA8C();
-    void fn_8013BB2C();
-    void fn_8013BBDC(int n);
-    void fn_8013BC94(int n);
-    void fn_8013BD38();
-    void fn_8013BD78(const char* msg);
+    void onOpened(int file);
+    void onHeaderRead(int size);
+    void onAuxRead(int size);
+    void onLoaded(int unused);
+    void onDataRead(int size);
+    void startAuxRead();
+    void readAuxChunk();
+    void readMetaData();
+    void onMetaRead(int size);
+    void onAbort(int unused);
+    void deleteSelf();
+    void fail(const char* msg);
 
-    Class_8008D2AC<0x104> unkC;  // name
-    int unk110;
-    int unk114;  // no audio
-    int unk118;  // state
-    Class_8018D108* unk11C;
-    Class_8018C888_Block* unk120;
-    Class_8018C5B0* unk124;
-    int unk128;  // data size
-    Struct_8013A414_Pos unk12C;  // data
-    Struct_8013A414_Pos unk134;  // resources
-    Struct_8013A414_Pos unk13C;  // meta data
-    void* unk144;  // audio
-    int unk148;
-    int unk14C;  // offset of the audio data
-    int unk150;  // file
+    // (0x00 ResourceFileBase; 0x04 CircularNode)
+    /* 0x00C */ FixedString<0x104> mName;
+    /* 0x110 */ int mFromEnd;  // flag 1: taken from the end of the pool
+    /* 0x114 */ int mNoAudio;  // flag 2: the audio is streamed, not loaded
+    /* 0x118 */ int mState;
+    /* 0x11C */ PackablePoolBase* mPool;  // 0: the heap
+    /* 0x120 */ PoolBlock* mPoolBlock;
+    /* 0x124 */ StagedObject* mBlock;  // the pool block or one for the heap memory
+    /* 0x128 */ int mDataSize;
+    /* 0x12C */ BlockPos mData;
+    /* 0x134 */ BlockPos mResources;
+    /* 0x13C */ BlockPos mMetaData;
+    /* 0x144 */ void* mAudio;  // in audio memory
+    /* 0x148 */ int mAudioSize;
+    /* 0x14C */ int mAudioOffset;  // in the file, when it is streamed
+    /* 0x150 */ int mFile;  // -1: closed
 };
 
 // Something that is told about a type's resources as they are loaded and unloaded
-class Class_8013C0E0 {
+class ResourceLoadHook {
 public:
-    Class_8013C0E0(unsigned long type);
-    virtual ~Class_8013C0E0();
-    virtual void fn_8013C170(void* data, unsigned long size) {}  // loaded
-    virtual void fn_8013C174(void* data, unsigned long size) {}  // unloaded
+    ResourceLoadHook(unsigned long type);
+    virtual ~ResourceLoadHook();
+    // 0x8013C170
+    virtual void onLoad(void* data, unsigned long size) {}
+    // 0x8013C174
+    virtual void onUnload(void* data, unsigned long size) {}
 
-    unsigned long unk0;
-    Class_8013C0E0* unk4;
+    /* 0x00 */ unsigned long mType;
+    /* 0x04 */ ResourceLoadHook* mNext;
+    /* 0x08 vtable */
 };
 
-Struct_8013B368* lbl_803BF0FC = (Struct_8013B368*)0;  // the header being read
-Class_8013A414* lbl_803BF100 = 0;  // the file being loaded
-int lbl_803BF104 = 0;  // released while loading
-char* lbl_803BF108 = 0;  // the audio staging area
-int lbl_803BF10C = 0;
-unsigned long lbl_803BF110 = 0;
-int lbl_803BF114 = 0;
-Class_8018D108* lbl_803BF118 = 0;  // the default pool
-Class_8013C0E0* lbl_803BF11C = 0;  // the load hooks
-static char lbl_8035B6C0[0x1000];  // the header
-Class_80182020 lbl_803C01C4;  // files waiting to be loaded
-extern void (*lbl_803C01CC)();  // runs while waiting
-extern int lbl_803BF340;
+static char s_headerBuffer[0x1000];  // the header
+ResourceFileHeader* g_currentHeader = (ResourceFileHeader*)s_headerBuffer;  // the header being read
+ResourceFile* g_loadingFile = 0;  // the file being loaded
+int g_releasedWhileLoading = 0;  // release it once its current read is done
+char* g_auxStaging = 0;  // where the audio is read to before it goes to audio memory
+int g_auxReadOffset = 0;  // in the file
+unsigned long g_auxRemaining = 0;
+int g_auxDest = 0;  // in audio memory
+PackablePoolBase* g_defaultPool = 0;
+ResourceLoadHook* g_loadHooks = 0;
+CircularNode g_loadQueue;  // files waiting to be loaded
+extern void (*g_waitCallback)();  // runs while waiting (elem/mud/resourcemanager.cpp)
+extern int g_useDosPaths;
 
-void fn_8013B930(Class_8013A414* f);  // opens it
+void openFile(ResourceFile* file);
 
-// Loads the next file in the queue
 // The file whose queue node this is
-static inline Class_8013A414* fn_8013A414_inline3(Class_80182020* n)
+static inline ResourceFile* fileOfNode(CircularNode* node)
 {
-    return n ? (Class_8013A414*)((char*)n - 4) : 0;
+    return node ? (ResourceFile*)((char*)node - 4) : 0;
 }
 
-static inline void fn_8013A414_inline2()
+// Starts the next file in the queue (frees the staging area when there is none)
+static inline void loadNext()
 {
-    lbl_803BF100 = 0;
-    if (lbl_803C01C4.empty() != 0) {
-        fn_8018BAD8(lbl_803BF108);
-        lbl_803BF108 = 0;
+    g_loadingFile = 0;
+    if (g_loadQueue.empty() != 0) {
+        memFreeAligned(g_auxStaging);
+        g_auxStaging = 0;
     } else {
-        Class_80182020* n = lbl_803C01C4.next;
-        Class_8013A414* f;
-        if ((!n->empty()) == 0) {
-            f = 0;
+        CircularNode* node = g_loadQueue.next;
+        ResourceFile* file;
+        if ((!node->empty()) == 0) {
+            file = 0;
         } else {
-            fn_80182258(n);
-            f = fn_8013A414_inline3(n);
+            unlinkNode(node);
+            file = fileOfNode(node);
         }
-        lbl_803BF100 = f;
-        fn_8013B930(f);
+        g_loadingFile = file;
+        openFile(file);
     }
 }
 
-Class_8013A414::~Class_8013A414()
+ResourceFile::~ResourceFile()
 {
-    // NON-MATCHING: 7 of 62 instructions differ, starting before the call to fn_8018BAD8.
-    if (!unk11C) {
-        fn_8018BAD8(unk12C.fn_8013A414_inline3());
-    } else if (unk120) {
-        unk11C->fn_8018CC58(unk120);
+    // NON-MATCHING: 7 of 62 instructions differ, starting before the call to memFreeAligned.
+    if (!mPool) {
+        memFreeAligned(mData.get());
+    } else if (mPoolBlock) {
+        mPool->freeBlock(mPoolBlock);
     }
-    if (unk124 != unk120 && unk124) {
-        delete unk124;
+    if (mBlock != mPoolBlock && mBlock) {
+        delete mBlock;
     }
-    if (unk144) {
-        fn_8014C0B0((Struct_8014BEAC*)unk144);
+    if (mAudio) {
+        freeAramBlock((AramBlock*)mAudio);
     }
 }
 
-void Class_8013A414::fn_8013A50C()
+void ResourceFile::release()
 {
     // NON-MATCHING: 25 of 99 instructions differ (ours has 3 fewer), starting before the call to
-    // fn_8013C1EC.
-    switch (unk118) {
+    // notifyUnloaded.
+    switch (mState) {
     case 0:
-        if (lbl_803BF100 == this) {
-            lbl_803BF104 = 1;
+        if (g_loadingFile == this) {
+            g_releasedWhileLoading = 1;
             return;
         }
-        fn_80182258(this);
+        unlinkNode(this);
         break;
     case 1:
         break;
     case 2: {
-        for (int i = 0; i < ((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->unk0; i++) {
-            Struct_8013AD54* e = &((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->fn_8013A414_inline5()[i];
-            extern void fn_8013C1EC(unsigned long type, void* data, unsigned long size);
-            fn_8013C1EC(e->unk0, unk12C.fn_8013A414_inline3() + e->unk4, e->unk8);
+        for (int i = 0; i < ((MetaData*)mMetaData.get())->mCount; i++) {
+            MetaResource* e = &((MetaData*)mMetaData.get())->begin()[i];
+            extern void notifyUnloaded(unsigned long type, void* data, unsigned long size);
+            notifyUnloaded(e->mType, mData.get() + e->mOffset, e->mSize);
         }
-        unk124->fn_8018BF70(2);
+        mBlock->request(2);
         break;
     }
     }
-    if (unk150 != -1) {
-        fn_80196F34(unk150, new Class_8013B730(this, &Class_8013A414::fn_8013BD38));
+    if (mFile != -1) {
+        diskClose(mFile, new VoidCallback(this, &ResourceFile::deleteSelf));
     } else {
         delete this;
     }
 }
 
-int Class_8013A414::fn_8013B720()
+// 0x8013B720
+int ResourceFile::getState()
 {
-    return unk118;
+    return mState;
 }
 
-const char* Class_8013A414::fn_8013B728()
+// 0x8013B728
+const char* ResourceFile::getName()
 {
-    return unkC.unk0;
+    return mName.mText;
 }
 
-Class_8013A414::Class_8013A414(const char* name, unsigned long flags, Class_8018D108* pool) : unkC(name)
+// 0x8013B780
+// From the default pool without one
+ResourceFile::ResourceFile(const char* name, unsigned long flags, PackablePoolBase* pool) : mName(name)
 {
-    unk110 = flags & 1;
-    unk114 = flags >> 1 & 1;
-    unk118 = 0;
+    mFromEnd = flags & 1;
+    mNoAudio = flags >> 1 & 1;
+    mState = 0;
     if (pool) {
-        unk11C = pool;
+        mPool = pool;
     } else {
-        unk11C = lbl_803BF118;
+        mPool = g_defaultPool;
     }
-    unk120 = 0;
-    unk124 = 0;
-    unk128 = 0;
-    unk12C.fn_8013A414_inline4();
-    unk134.fn_8013A414_inline4();
-    unk13C.fn_8013A414_inline4();
-    unk144 = 0;
-    unk148 = 0;
-    unk14C = 0;
-    unk150 = -1;
+    mPoolBlock = 0;
+    mBlock = 0;
+    mDataSize = 0;
+    mData.clear();
+    mResources.clear();
+    mMetaData.clear();
+    mAudio = 0;
+    mAudioSize = 0;
+    mAudioOffset = 0;
+    mFile = -1;
 }
 
-Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Class_8018D108* pool)
+// 0x8013A698
+// Queues it, and waits for it with wait set
+ResourceFile* loadResourceFile(const char* name, unsigned long flags, int wait, PackablePoolBase* pool)
 {
-    Class_8013A414* f = new Class_8013A414(name, flags, pool);
-    fn_801821CC(&lbl_803C01C4, f);
-    if (!lbl_803BF100) {
-        fn_8013A414_inline2();
+    ResourceFile* file = new ResourceFile(name, flags, pool);
+    moveToBack(&g_loadQueue, file);
+    if (!g_loadingFile) {
+        loadNext();
     }
     fn_8007B4C0();
     if (wait != 0) {
-        while (f->fn_8013B720() == 0) {
-            int s = fn_801976B0();
-            if (s != 5) {
+        while (file->getState() == 0) {
+            int status = diskGetStatus();
+            if (status != 5) {
                 fn_8007B4C0();
             }
-            while (s != 0) {
-                lbl_803C01CC();
-                fn_80197864();
-                s = fn_801976B0();
+            while (status != 0) {
+                g_waitCallback();
+                waitForFrame();
+                status = diskGetStatus();
             }
-            fn_80197864();
+            waitForFrame();
         }
     }
-    return f;
+    return file;
 }
 
-void Class_8013A414::fn_8013A884(int fd)
+// 0x8013A884
+void ResourceFile::onOpened(int file)
 {
-    if (-1 == fd) {
-        unk118 = 1;
-        fn_8013A414_inline2();
+    if (-1 == file) {
+        mState = 1;
+        loadNext();
     } else {
-        unk150 = fd;
-        fn_80197670(fd, 0, lbl_8035B6C0, 0x1000, new Class_8013B758(this, &Class_8013A414::fn_8013A978));
+        mFile = file;
+        diskRead(file, 0, s_headerBuffer, 0x1000, new ResultCallback(this, &ResourceFile::onHeaderRead));
     }
 }
 
-void Class_8013A414::fn_8013A978(int n)
+void ResourceFile::onHeaderRead(int n)
 {
     // NON-MATCHING: 57 of 172 instructions differ (ours has 5 fewer), starting before the call to
-    // fn_8018BA84.
+    // memAllocAligned.
     if (n != 0x1000) {
-        fn_8013BD78("premature EOF while reading header");
+        fail("premature EOF while reading header");
     }
-    int data = fn_8013C260(lbl_803BF0FC->unkC, 0x20);
-    int size = data + fn_8013C260(lbl_803BF0FC->unk20, 0x800);
-    unk120 = 0;
+    int data = fn_8013C260(g_currentHeader->unkC, 0x20);
+    int size = data + fn_8013C260(g_currentHeader->unk20, 0x800);
+    mPoolBlock = 0;
     char* p;
-    if (unk11C) {
-        if (unk110) {
-        p = unk11C->fn_8018CF24(size);
+    if (mPool) {
+        if (mFromEnd) {
+        p = mPool->takeFromEnd(size);
     } else {
-        unk120 = unk11C->fn_8018CA40(size);
+        mPoolBlock = mPool->allocate(size);
         p = 0;
-        if (unk120) {
-            p = (char*)unk120->unk8;
+        if (mPoolBlock) {
+            p = (char*)mPoolBlock->mData;
         }
     }
     } else {
-        p = (char*)fn_8018BA84(0x20, size);
+        p = (char*)memAllocAligned(0x20, size);
     }
     if (!p) {
-        fn_8013BD78("couldn't allocate data area");
+        fail("couldn't allocate data area");
     }
-    unk128 = size;
-    if (!unk114 && lbl_803BF0FC->unk14) {
-        unk144 = fn_8014BEAC();
-        if (!unk144) {
-            fn_8013BD78("couldn't allocate audio memory");
+    mDataSize = size;
+    if (!mNoAudio && g_currentHeader->unk14) {
+        mAudio = allocAram();
+        if (!mAudio) {
+            fail("couldn't allocate audio memory");
         }
-        unk148 = lbl_803BF0FC->unk14;
+        mAudioSize = g_currentHeader->unk14;
     }
-    if (unk120) {
-        unk124 = unk120;
+    if (mPoolBlock) {
+        mBlock = mPoolBlock;
     } else {
-        unk124 = new Class_8018C5B0(p, size);
+        mBlock = new StagedObject(p, size);
     }
-    unk12C = Struct_8013A414_Pos(unk120, p);
-    unk134 = Struct_8013A414_Pos(unk120, p + lbl_803BF0FC->unk18);
-    unk13C = Struct_8013A414_Pos(unk120, p + data);
-    fn_80197670(unk150, lbl_803BF0FC->unk8, unk12C.fn_8013A414_inline3(),
-                fn_8013C260(lbl_803BF0FC->unkC, 0x800), new Class_8013B758(this, &Class_8013A414::fn_8013B99C));
+    mData = BlockPos(mPoolBlock, p);
+    mResources = BlockPos(mPoolBlock, p + g_currentHeader->unk18);
+    mMetaData = BlockPos(mPoolBlock, p + data);
+    diskRead(mFile, g_currentHeader->unk8, mData.get(),
+                fn_8013C260(g_currentHeader->unkC, 0x800), new ResultCallback(this, &ResourceFile::onDataRead));
 }
 
-void Class_8013A414::fn_8013AC28(int n)
+// 0x8013AC28
+// Copies a chunk to audio memory and reads the next
+void ResourceFile::onAuxRead(int size)
 {
-    unsigned long want = lbl_803BF110;
+    unsigned long want = g_auxRemaining;
     if (want > 0x10000) {
         want = 0x10000;
     }
-    if (n < (int)want) {
-        fn_8013BD78("premature EOF while reading aux data");
+    if (size < (int)want) {
+        fail("premature EOF while reading aux data");
     }
-    fn_8014C614(lbl_803BF114, lbl_803BF108, fn_8013C274(want, 0x20));
-    int k = n;
-    if (k > (int)lbl_803BF110) {
-        k = lbl_803BF110;
+    copyToAramAndWait(g_auxDest, g_auxStaging, roundUp(want, 0x20));
+    int used = size;
+    if (used > (int)g_auxRemaining) {
+        used = g_auxRemaining;
     }
-    lbl_803BF110 -= k;
-    lbl_803BF10C += k;
-    lbl_803BF114 += k;
-    if (lbl_803BF110 != 0) {
-        unsigned long m = lbl_803BF110;
-        if (m > 0x10000) {
-            m = 0x10000;
+    g_auxRemaining -= used;
+    g_auxReadOffset += used;
+    g_auxDest += used;
+    if (g_auxRemaining != 0) {
+        unsigned long next = g_auxRemaining;
+        if (next > 0x10000) {
+            next = 0x10000;
         }
-        fn_80197670(unk150, lbl_803BF10C, lbl_803BF108, fn_8013C274(m, 0x800),
-                    new Class_8013B758(this, &Class_8013A414::fn_8013AC28));
+        diskRead(mFile, g_auxReadOffset, g_auxStaging, roundUp(next, 0x800),
+                    new ResultCallback(this, &ResourceFile::onAuxRead));
     } else {
-        fn_8013BB2C();
+        readMetaData();
     }
 }
 
-void fn_8013B368(const char* name, const Struct_8013B368* h);
-void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio);
-void fn_8013C178(unsigned long type, void* data, unsigned long size);
+void fn_8013B368(const char* name, const ResourceFileHeader* h);
+void fn_8013B500(const ResourceFileHeader* h, int* meta, char* data, int audio);
+void notifyLoaded(unsigned long type, void* data, unsigned long size);
 
-void Class_8013A414::fn_8013AD54(int n)
+void ResourceFile::onLoaded(int n)
 {
     // NON-MATCHING: 37 of 103 instructions differ (ours has 5 fewer), starting before the call to
     // fn_8013B500.
-    unk118 = 2;
-    unk124->fn_8018BE6C();
-    fn_8013B368(unkC.unk0, lbl_803BF0FC);
+    mState = 2;
+    mBlock->release();
+    fn_8013B368(mName.mText, g_currentHeader);
     int audio = 0;
-    if (unk144) {
-        audio = ((int*)unk144)[5];
+    if (mAudio) {
+        audio = ((int*)mAudio)[5];
     }
-    fn_8013B500(lbl_803BF0FC, (int*)unk13C.fn_8013A414_inline3(), unk12C.fn_8013A414_inline3(), audio);
+    fn_8013B500(g_currentHeader, (int*)mMetaData.get(), mData.get(), audio);
     int i;
-    for (i = 0; i < ((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->unk0; i++) {
-        Struct_8013AD54* e = &((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->fn_8013A414_inline5()[i];
-        fn_8013C178(e->unk0, unk12C.fn_8013A414_inline3() + e->unk4, e->unk8);
+    for (i = 0; i < ((MetaData*)mMetaData.get())->mCount; i++) {
+        MetaResource* e = &((MetaData*)mMetaData.get())->begin()[i];
+        notifyLoaded(e->mType, mData.get() + e->mOffset, e->mSize);
     }
-    fn_8013A414_inline2();
+    loadNext();
 }
 
-void Class_8013A414::fn_8013AEF0(Struct_8013BE94* out)
+void ResourceFile::getUsage(FileUsage* out)
 {
     // NON-MATCHING: 10 of 112 instructions differ (ours has 1 fewer), starting before the call to
-    // Struct_8013BE94::fn_8013B1D8.
+    // FileUsage::getType.
     if (out) {
-        *out = Struct_8013BE94();
-        if (fn_8013B720() == 2) {
-            out->unk0 = unk128;
-            out->unk4 = unk148;
-            for (Struct_8013AD54* e = ((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->fn_8013A414_inline5();
-                 e != ((Struct_8013A414_Meta*)unk13C.fn_8013A414_inline3())->fn_8013A414_inline6(); e++) {
-                Struct_8013BE60* t = out->fn_8013B1D8(e->unk0, 1);
-                if (e->unk4 & 1) {
-                    t->unkC++;
-                    t->unk10 += e->unk8;
-                    out->unk10++;
-                    out->unk14 += e->unk8;
+        *out = FileUsage();
+        if (getState() == 2) {
+            out->mDataSize = mDataSize;
+            out->mAudioSize = mAudioSize;
+            for (MetaResource* e = ((MetaData*)mMetaData.get())->begin();
+                 e != ((MetaData*)mMetaData.get())->end(); e++) {
+                TypeUsage* t = out->getType(e->mType, 1);
+                if (e->mOffset & 1) {
+                    t->mAuxCount++;
+                    t->mAuxSize += e->mSize;
+                    out->mAuxCount++;
+                    out->mAuxSize += e->mSize;
                 } else {
-                    t->unk4++;
-                    t->unk8 += e->unk8;
-                    out->unk8++;
-                    out->unkC += e->unk8;
+                    t->mCount++;
+                    t->mSize += e->mSize;
+                    out->mCount++;
+                    out->mSize += e->mSize;
                 }
             }
         }
     }
 }
 
-void Class_8013B758::fn_8013B0B0(int n)
+// 0x8013B0B0
+// A file released while loading is released now
+void ResultCallback::onDone(int result)
 {
-    if (!(!lbl_803BF104)) {
-        Class_8013A414* f = unk4;
-        lbl_803BF104 = 0;
-        fn_8013A414_inline2();
-        f->fn_8013A50C();
+    if (!(!g_releasedWhileLoading)) {
+        ResourceFile* file = mFile;
+        g_releasedWhileLoading = 0;
+        loadNext();
+        file->release();
     } else {
-        (unk4->*unk8)(n);
+        (mFile->*mMethod)(result);
     }
     delete this;
 }
 
-char* Class_8013A414::fn_8013B86C()
+char* ResourceFile::getData()
 {
-    if (fn_8013B720() == 2) {
-        int ok = unk124->unk0 != 3;
+    if (getState() == 2) {
+        int ok = mBlock->mState != 3;
         if (ok) {
-            return unk134.fn_8013A414_inline3();
+            return mResources.get();
         }
     }
     return 0;
 }
 
-Class_8018C5B0* Class_8013A414::fn_8013B8FC()
+// 0x8013B8FC
+StagedObject* ResourceFile::getBlock()
 {
-    return unk124;
+    return mBlock;
 }
 
-void Class_8013A414::fn_8013B904(int offset, void* buf, unsigned long n, void* cb)
+// 0x8013B904
+void ResourceFile::readStreamed(int offset, void* buffer, unsigned long size, void* callback)
 {
-    fn_80197670(unk150, unk14C + offset, buf, n, (Class_80196DB4_Callback*)cb);
+    diskRead(mFile, mAudioOffset + offset, buffer, size, (DiskCallback*)callback);
 }
 
-void fn_8013B930(Class_8013A414* f)
+// 0x8013B930
+void openFile(ResourceFile* file)
 {
-    fn_801974F0(f->unkC.unk0, new Class_8013B758(f, &Class_8013A414::fn_8013A884));
+    diskOpen(file->mName.mText, new ResultCallback(file, &ResourceFile::onOpened));
 }
 
-void Class_8013A414::fn_8013B99C(int n)
+// 0x8013B99C
+void ResourceFile::onDataRead(int size)
 {
-    if ((unsigned long)n < lbl_803BF0FC->unkC) {
-        fn_8013BD78("premature EOF while reading resources");
-    } else if (!unk114 && lbl_803BF0FC->unk14) {
-        fn_8013B9FC();
+    if ((unsigned long)size < g_currentHeader->unkC) {
+        fail("premature EOF while reading resources");
+    } else if (!mNoAudio && g_currentHeader->unk14) {
+        startAuxRead();
     } else {
-        fn_8013BB2C();
+        readMetaData();
     }
 }
 
-void Class_8013A414::fn_8013B9FC()
+// 0x8013B9FC
+// The audio goes through a 64 KB staging area
+void ResourceFile::startAuxRead()
 {
-    if (!lbl_803BF108) {
-        lbl_803BF108 = (char*)fn_8018BA84(0x20, 0x10000);
-        if (!lbl_803BF108) {
-            fn_8013BD78("couldn't allocate aux data staging area");
+    if (!g_auxStaging) {
+        g_auxStaging = (char*)memAllocAligned(0x20, 0x10000);
+        if (!g_auxStaging) {
+            fail("couldn't allocate aux data staging area");
         }
     }
-    lbl_803BF10C = lbl_803BF0FC->unk10;
-    lbl_803BF110 = lbl_803BF0FC->unk14;
-    lbl_803BF114 = ((int*)unk144)[5];
-    fn_8013BA8C();
+    g_auxReadOffset = g_currentHeader->unk10;
+    g_auxRemaining = g_currentHeader->unk14;
+    g_auxDest = ((int*)mAudio)[5];
+    readAuxChunk();
 }
 
-void Class_8013A414::fn_8013BA8C()
+// 0x8013BA8C
+void ResourceFile::readAuxChunk()
 {
-    unsigned long m = lbl_803BF110;
-    if (m > 0x10000) {
-        m = 0x10000;
+    unsigned long size = g_auxRemaining;
+    if (size > 0x10000) {
+        size = 0x10000;
     }
-    fn_80197670(unk150, lbl_803BF10C, lbl_803BF108, fn_8013C274(m, 0x800),
-                new Class_8013B758(this, &Class_8013A414::fn_8013AC28));
+    diskRead(mFile, g_auxReadOffset, g_auxStaging, roundUp(size, 0x800),
+                new ResultCallback(this, &ResourceFile::onAuxRead));
 }
 
-void Class_8013A414::fn_8013BB2C()
+void ResourceFile::readMetaData()
 {
     // NON-MATCHING: 10 of 44 instructions differ (ours has 1 fewer), starting before the call to
     // fn_8013C260.
-    fn_80197670(unk150, lbl_803BF0FC->unk1C, unk13C.fn_8013A414_inline3(),
-                fn_8013C260(lbl_803BF0FC->unk20, 0x800), new Class_8013B758(this, &Class_8013A414::fn_8013BBDC));
+    diskRead(mFile, g_currentHeader->unk1C, mMetaData.get(),
+                fn_8013C260(g_currentHeader->unk20, 0x800), new ResultCallback(this, &ResourceFile::onMetaRead));
 }
 
-void Class_8013A414::fn_8013BBDC(int n)
+// 0x8013BBDC
+// Closes the file unless the audio is streamed from it
+void ResourceFile::onMetaRead(int size)
 {
-    if ((unsigned long)n < lbl_803BF0FC->unk20) {
-        fn_8013BD78("premature EOF while reading meta data");
+    if ((unsigned long)size < g_currentHeader->unk20) {
+        fail("premature EOF while reading meta data");
     }
-    if (unk114) {
-        unk14C = lbl_803BF0FC->unk10;
-        fn_8013AD54(0);
+    if (mNoAudio) {
+        mAudioOffset = g_currentHeader->unk10;
+        onLoaded(0);
     } else {
-        int fd = unk150;
-        unk150 = -1;
-        fn_80196F34(fd, new Class_8013B758(this, &Class_8013A414::fn_8013AD54));
+        int file = mFile;
+        mFile = -1;
+        diskClose(file, new ResultCallback(this, &ResourceFile::onLoaded));
     }
 }
 
-void Class_8013A414::fn_8013BC94(int n)
+// 0x8013BC94
+void ResourceFile::onAbort(int unused)
 {
-    fn_8013A414_inline2();
-    fn_8013A50C();
+    loadNext();
+    release();
 }
 
-void Class_8013A414::fn_8013BD38()
+// 0x8013BD38
+void ResourceFile::deleteSelf()
 {
     delete this;
 }
 
-void Class_8013A414::fn_8013BD78(const char* msg)
+// 0x8013BD78
+void ResourceFile::fail(const char* msg)
 {
-    lbl_803C01CC();
-    fn_801969F4("load of \"%s\" failed: %s\n", fn_8013B728(), msg);
+    g_waitCallback();
+    fatalError("load of \"%s\" failed: %s\n", getName(), msg);
 }
 
-void Class_8013B730::fn_8013B0B0(int n)
+// 0x8013BDCC
+void VoidCallback::onDone(int result)
 {
-    (unk4->*unk8)();
+    (mFile->*mMethod)();
     delete this;
 }
 
-Struct_8013BE60::Struct_8013BE60() : unk10(0), unk0(0), unk4(0), unk8(0), unkC(0)
+// 0x8013BE60
+TypeUsage::TypeUsage() : mAuxSize(0), mType(0), mCount(0), mSize(0), mAuxCount(0)
 {
 }
 
-Struct_8013BE60* Struct_8013BE94::fn_8013B1D8(unsigned long type, int make)
+// 0x8013B1D8
+// The type's entry, added in order with make set (0 without)
+TypeUsage* FileUsage::getType(unsigned long type, int make)
 {
-    Struct_8013BE60* p = std::lower_bound(unk1C, unk1C + unk18, type, fn_8013BE80);
-    if (p == unk1C + unk18 || p->unk0 != type) {
+    TypeUsage* entry = std::lower_bound(mTypes, mTypes + nTypes, type, typeLess);
+    if (entry == mTypes + nTypes || entry->mType != type) {
         if (!make) {
             return 0;
         }
-        unsigned long& nTypes = unk18;
-#line 707
-        ELEM_ASSERT_MSG(nTypes < MAX_TYPES, "Too many resource types defined - bump the constant!");
-        std::copy_backward(p, unk1C + unk18, unk1C + unk18 + 1);
-        unk18++;
-        *p = Struct_8013BE60();
-        p->unk0 = type;
+        ELEM_ASSERT_MSG(707, nTypes < MAX_TYPES, "Too many resource types defined - bump the constant!");
+        std::copy_backward(entry, mTypes + nTypes, mTypes + nTypes + 1);
+        nTypes++;
+        *entry = TypeUsage();
+        entry->mType = type;
     }
-    return p;
+    return entry;
 }
 
-void fn_8013B368(const char* name, const Struct_8013B368* h)
+void fn_8013B368(const char* name, const ResourceFileHeader* h)
 {
-    // NON-MATCHING: 8 of 102 instructions differ, starting before the call to fn_801969F4.
+    // NON-MATCHING: 8 of 102 instructions differ, starting before the call to fatalError.
     if (h->unk0 != 0x7265730A) {
-        fn_801969F4("Resource file \"%s\" appears to be corrupted", name);
+        fatalError("Resource file \"%s\" appears to be corrupted", name);
     }
     if ((h->unk4 & 0xFFFF0000) != 0x07000000) {
-        fn_801969F4("Mismatched resource file version in \"%s\", expected %d.%d but found %d.%d", name, 7, 0,
+        fatalError("Mismatched resource file version in \"%s\", expected %d.%d but found %d.%d", name, 7, 0,
                     ((const unsigned char*)h)[4], ((const unsigned char*)h)[5]);
     }
     unsigned int arch = ((const unsigned char*)h)[6];
     if (arch != 3) {
         const char* names[4] = {"XBox", "PC", "PS2", "GameCube"};
         if (arch < 4) {
-            fn_801969F4("Resource file \"%s\" is for the %s, but this is a %s", name, names[arch], names[3]);
+            fatalError("Resource file \"%s\" is for the %s, but this is a %s", name, names[arch], names[3]);
         }
-        fn_801969F4("Resource file \"%s\" is for a bogus architecture (%d)", name, arch);
+        fatalError("Resource file \"%s\" is for a bogus architecture (%d)", name, arch);
     }
     for (unsigned int i = 0; i < h->unk24; i++) {
         const unsigned long* t = h->unk28[i];
-        unsigned long* r = (unsigned long*)fn_80172548(t[0]);
+        unsigned long* r = (unsigned long*)findResourceSpec(t[0]);
         if (r) {
             if (((const unsigned short*)t)[2] != r[1]) {
-                fn_801969F4("Mismatched resource versions for '%.4s' in \"%s\": expected %d but found %d", t, name);
+                fatalError("Mismatched resource versions for '%.4s' in \"%s\": expected %d but found %d", t, name);
             }
             if (((const unsigned short*)t)[3] != r[2]) {
-                fn_801969F4("Mismatched resource alignments for '%.4s' in \"%s\": expected %d but found %d", t, name);
+                fatalError("Mismatched resource alignments for '%.4s' in \"%s\": expected %d but found %d", t, name);
             }
         } else {
-            fn_8017260C(t[0], ((const unsigned short*)t)[2], ((const unsigned short*)t)[3]);
+            registerResourceSpec(t[0], ((const unsigned short*)t)[2], ((const unsigned short*)t)[3]);
         }
     }
 }
 
-void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
+void fn_8013B500(const ResourceFileHeader* h, int* meta, char* data, int audio)
 {
     // NON-MATCHING: the original keeps data and audio in saved registers and computes the word's
     // address for cases 0 and 2 before the sign test (`add r10, r8, r11`); ours indexes it
-    Struct_8013A414_Meta* m = (Struct_8013A414_Meta*)meta;
-    for (int i = 0; i < m->unk0; i++) {
-        Struct_8013AD54* e = &m->fn_8013A414_inline5()[i];
-        if (e->unkC.unk0) {
-            if (e->unk4 & 1) {
-                fn_801969F4("Can't resolve fixups in the auxilary resource section.");
+    MetaData* m = (MetaData*)meta;
+    for (int i = 0; i < m->mCount; i++) {
+        MetaResource* e = &m->begin()[i];
+        if (e->mFixups.mCount) {
+            if (e->mOffset & 1) {
+                fatalError("Can't resolve fixups in the auxilary resource section.");
             }
-            char* base = data + e->unk4;
-            for (int j = 0; j < e->unkC.unk0; j++) {
-                const long x = e->unkC.fn_8013A414_inline7()[j];
+            char* base = data + e->mOffset;
+            for (int j = 0; j < e->mFixups.mCount; j++) {
+                const long x = e->mFixups.offsets()[j];
                 unsigned long off = x & 0x7FFFFFFC;
                 if ((int)x < 0) {
                     switch (x & 3) {
@@ -703,7 +743,7 @@ void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
                         *(int*)(base + off) += audio;
                         break;
                     case 3:
-                        fn_801969F4("Can't handle extern fixups yet.");
+                        fatalError("Can't handle extern fixups yet.");
                     }
                 } else {
                     switch (x & 3) {
@@ -712,9 +752,9 @@ void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
                     case 2:
                         break;
                     case 1:
-                        fn_801969F4("Can't handle relative fixups into the auxiliary section.");
+                        fatalError("Can't handle relative fixups into the auxiliary section.");
                     case 3:
-                        fn_801969F4("Can't handle extern fixups yet.");
+                        fatalError("Can't handle extern fixups yet.");
                     }
                 }
             }
@@ -722,110 +762,129 @@ void fn_8013B500(const Struct_8013B368* h, int* meta, char* data, int audio)
     }
 }
 
-bool fn_8013BE80(const Struct_8013BE60& a, unsigned long type)
+// 0x8013BE80
+bool typeLess(const TypeUsage& usage, unsigned long type)
 {
-    return a.unk0 < type;
+    return usage.mType < type;
 }
 
-Struct_8013BE94::Struct_8013BE94() : unk18(0), unk0(0), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0)
+// 0x8013BE94
+FileUsage::FileUsage() : nTypes(0), mDataSize(0), mAudioSize(0), mCount(0), mSize(0), mAuxCount(0), mAuxSize(0)
 {
     
 }
 
-void Struct_8013BE94::fn_8013BEE4(const Struct_8013BE94& o)
+// 0x8013BEE4
+void FileUsage::add(const FileUsage& other)
 {
-    unk0 += o.unk0;
-    unk4 += o.unk4;
-    unk8 += o.unk8;
-    unkC += o.unkC;
-    unk10 += o.unk10;
-    unk14 += o.unk14;
-    for (unsigned int i = 0; i < o.unk18; i++) {
-        const Struct_8013BE60& s = o.unk1C[i];
-        Struct_8013BE60* t = fn_8013B1D8(s.unk0, 1);
-        t->unk4 += s.unk4;
-        t->unk8 += s.unk8;
-        t->unkC += s.unkC;
-        t->unk10 += s.unk10;
+    mDataSize += other.mDataSize;
+    mAudioSize += other.mAudioSize;
+    mCount += other.mCount;
+    mSize += other.mSize;
+    mAuxCount += other.mAuxCount;
+    mAuxSize += other.mAuxSize;
+    for (unsigned int i = 0; i < other.nTypes; i++) {
+        const TypeUsage& from = other.mTypes[i];
+        TypeUsage* to = getType(from.mType, 1);
+        to->mCount += from.mCount;
+        to->mSize += from.mSize;
+        to->mAuxCount += from.mAuxCount;
+        to->mAuxSize += from.mAuxSize;
     }
 }
 
-void fn_8013BFE8(int a)
+// 0x8013BFE8
+void setUseDosPaths(int use)
 {
-    lbl_803BF340 = a;
+    g_useDosPaths = use;
 }
 
-void fn_8013BFF0(int size, int count)
+// 0x8013BFF0
+void createDefaultPool(int size, int count)
 {
-    lbl_803BF118 = Class_8018C888::make(size, count);
+    g_defaultPool = PackablePool::make(size, count);
 }
 
-void fn_8013C014()
+// 0x8013C014
+void destroyDefaultPool()
 {
-    if (lbl_803BF118) {
-        delete lbl_803BF118;
+    if (g_defaultPool) {
+        delete g_defaultPool;
     }
-    lbl_803BF118 = 0;
+    g_defaultPool = 0;
 }
 
-void fn_8013C060()
+// 0x8013C060
+void packDefaultPool()
 {
-    if (lbl_803BF118) {
-        lbl_803BF118->fn_8018CD94();
-    }
-}
-
-void fn_8013C0A0()
-{
-    if (lbl_803BF118) {
-        lbl_803BF118->fn_8018D1AC();
+    if (g_defaultPool) {
+        g_defaultPool->pack();
     }
 }
 
-Class_8013C0E0::Class_8013C0E0(unsigned long type) : unk0(type), unk4(lbl_803BF11C)
+// 0x8013C0A0
+void defaultPoolOutOfMemory()
 {
-    lbl_803BF11C = this;
+    if (g_defaultPool) {
+        g_defaultPool->onOutOfMemory();
+    }
 }
 
-Class_8013C0E0::~Class_8013C0E0()
+// 0x8013C0E0
+// At the front of the list
+ResourceLoadHook::ResourceLoadHook(unsigned long type) : mType(type), mNext(g_loadHooks)
 {
-    Class_8013C0E0** p = &lbl_803BF11C;
+    g_loadHooks = this;
+}
+
+// 0x8013C104
+ResourceLoadHook::~ResourceLoadHook()
+{
+    ResourceLoadHook** link = &g_loadHooks;
     do {
-        if (!*p) {
-            fn_801969F4("Destroying a ResourceLoadHook that wasn't constructed?");
+        if (!*link) {
+            fatalError("Destroying a ResourceLoadHook that wasn't constructed?");
         }
-        if (*p == this) {
+        if (*link == this) {
             break;
         }
-        p = &unk4;
+        //! @bug: steps to this hook's own link instead of the next hook's (&(*link)->mNext), so a
+        // hook that isn't first in the list is never found: this loops forever, or fails with the
+        // error above when the hook is the last one
+        link = &mNext;
     } while (1);
-    *p = unk4;
+    *link = mNext;
 }
 
-void fn_8013C178(unsigned long type, void* data, unsigned long size)
+// 0x8013C178
+// The hooks for its type
+void notifyLoaded(unsigned long type, void* data, unsigned long size)
 {
-    for (Class_8013C0E0* h = lbl_803BF11C; h; h = h->unk4) {
-        if (h->unk0 == type) {
-            h->fn_8013C170(data, size);
+    for (ResourceLoadHook* hook = g_loadHooks; hook; hook = hook->mNext) {
+        if (hook->mType == type) {
+            hook->onLoad(data, size);
         }
     }
 }
 
-void fn_8013C1EC(unsigned long type, void* data, unsigned long size)
+// 0x8013C1EC
+void notifyUnloaded(unsigned long type, void* data, unsigned long size)
 {
-    for (Class_8013C0E0* h = lbl_803BF11C; h; h = h->unk4) {
-        if (h->unk0 == type) {
-            h->fn_8013C174(data, size);
+    for (ResourceLoadHook* hook = g_loadHooks; hook; hook = hook->mNext) {
+        if (hook->mType == type) {
+            hook->onUnload(data, size);
         }
     }
 }
 
-extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a)
+// 0x8013C260
+extern "C" unsigned long fn_8013C260(unsigned long value, unsigned long align)
 {
-    return (x + a - 1) & -a;
+    return (value + align - 1) & -align;
 }
 
-extern "C" int fn_8013C274(int x, int align)
+// 0x8013C274
+extern "C" int roundUp(int value, int align)
 {
-    return (x + align - 1) & -align;
+    return (value + align - 1) & -align;
 }

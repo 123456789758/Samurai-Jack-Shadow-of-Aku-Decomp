@@ -1,104 +1,111 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_801920F4.cpp"
-// printf-style formatting into STLport strings, and case conversion. All names are placeholders
-// (see CLAUDE.md).
+// printf-style formatting into STLport strings, and case conversion.
 #include <new>
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
 #include <string>
 
+void stringAppendv(std::string& str, const char* fmt, va_list args);
 
-void fn_8019229C(std::string& s, const char* fmt, va_list args);
-
-// Replaces s with the formatted text
-void fn_801920F4(std::string& s, const char* fmt, ...)
+// 0x801920F4
+// Replaces str with the formatted text
+void stringPrintf(std::string& str, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    s.erase();
-    fn_8019229C(s, fmt, args);
+    str.erase();
+    stringAppendv(str, fmt, args);
 }
 
-// Appends the formatted text to s
-void fn_80192208(std::string& s, const char* fmt, ...)
+// 0x80192208
+// Appends the formatted text to str
+void stringAppendf(std::string& str, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    fn_8019229C(s, fmt, args);
+    stringAppendv(str, fmt, args);
 }
 
-void fn_8019229C(std::string& s, const char* fmt, va_list args)
+// 0x8019229C
+void stringAppendv(std::string& str, const char* fmt, va_list args)
 {
     char buf[0x800];
     if (vsnprintf(buf, sizeof(buf), fmt, args) < 0) {
         int size = 0x1000;
-        char* p;
+        char* heapBuf;
         for (;;) {
-            p = new char[size];
-            if (vsnprintf(p, size, fmt, args) >= 0) {
+            heapBuf = new char[size];
+            //! @bug: args was already used by the first vsnprintf (no va_copy)
+            if (vsnprintf(heapBuf, size, fmt, args) >= 0) {
                 break;
             }
             size += size;
-            delete p;
+            //! @bug: delete, not delete[]
+            delete heapBuf;
         }
-        s.append(p);
-        delete p;
+        str.append(heapBuf);
+        //! @bug: delete, not delete[]
+        delete heapBuf;
     } else {
-        s.append(buf);
+        str.append(buf);
     }
 }
 
-void fn_80192C9C(std::string& s, const char* fmt, va_list args)
+// 0x80192C9C
+void stringPrintv(std::string& str, const char* fmt, va_list args)
 {
-    s.erase();
-    fn_8019229C(s, fmt, args);
+    str.erase();
+    stringAppendv(str, fmt, args);
 }
 
-std::string fn_80192640(const char* fmt, ...)
+// 0x80192640
+std::string formatString(const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    std::string s;
-    fn_80192C9C(s, fmt, args);
-    return s;
+    std::string str;
+    stringPrintv(str, fmt, args);
+    return str;
 }
 
-std::string fn_80192798(const char* fmt, va_list args)
+// 0x80192798
+std::string formatStringV(const char* fmt, va_list args)
 {
-    std::string s;
-    fn_80192C9C(s, fmt, args);
-    return s;
+    std::string str;
+    stringPrintv(str, fmt, args);
+    return str;
 }
 
-// The extra local keeps fn_80192888/fn_80192928 large enough not to be deferred
-static inline char fn_80192888_inline(char c)
+// The extra local keeps toLowerCase/toUpperCase large enough not to be deferred
+static inline char lowerChar(char ch)
 {
-    char r = _tolower(c);
-    return r;
+    char result = _tolower(ch);
+    return result;
 }
 
-static inline char fn_80192928_inline(char c)
+static inline char upperChar(char ch)
 {
-    char r = _toupper(c);
-    return r;
+    char result = _toupper(ch);
+    return result;
 }
 
-// Lower case copy
-std::string fn_80192888(const std::string& s)
+// 0x80192888
+std::string toLowerCase(const std::string& str)
 {
-    std::string r(s);
-    for (std::string::iterator it = r.begin(); it != r.end(); ++it) {
-        *it = fn_80192888_inline(*it);
+    std::string result(str);
+    for (std::string::iterator it = result.begin(); it != result.end(); ++it) {
+        *it = lowerChar(*it);
     }
-    return r;
+    return result;
 }
 
-// Upper case copy
-std::string fn_80192928(const std::string& s)
+// 0x80192928
+std::string toUpperCase(const std::string& str)
 {
-    std::string r(s);
-    for (std::string::iterator it = r.begin(); it != r.end(); ++it) {
-        *it = fn_80192928_inline(*it);
+    std::string result(str);
+    for (std::string::iterator it = result.begin(); it != result.end(); ++it) {
+        *it = upperChar(*it);
     }
-    return r;
+    return result;
 }

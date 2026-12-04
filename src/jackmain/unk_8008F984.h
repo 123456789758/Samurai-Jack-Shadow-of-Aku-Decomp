@@ -7,7 +7,7 @@
 #include "elem/bent/unk_80194800.h"
 
 class Class_80044144;
-class Class_80192DE8;
+class TaskManager;
 
 struct Struct_80090868_Call {
     int unk0;
@@ -15,11 +15,11 @@ struct Struct_80090868_Call {
     Vec unk8;  // where to come
 };
 
-class Class_80090868 : public Class_80191558 {
+class Class_80090868 : public Task {
 public:
     Class_80090868();
-    Class_80090868(Class_80192DE8* mgr);
-    virtual void fn_801916B8();  // clears it
+    Class_80090868(TaskManager* mgr);
+    virtual void update();  // clears it
 
     void fn_8008F984(Class_80044144* ai);  // calls for help behind the player
     void fn_8008FDA0(Class_80044144* ai);  // and in front of them

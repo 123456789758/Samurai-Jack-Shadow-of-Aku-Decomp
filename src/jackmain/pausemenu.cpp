@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/pausemenu.cpp"
 // The pause menu: resume, stats, options (music, sound, rumble, defaults) and quit with a "quit?"
 // page. All names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <math.h>
@@ -24,29 +25,29 @@
 #include "jackmain/ui.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-class Class_8013EA5C;
+class ResourceSet;
 class Class_800E0E98;
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
 void fn_80079434(const char* name);  // plays a sound (jackmain/frontend.cpp)
-void fn_80143778();  // pauses the sounds
-void fn_801437F8();  // resumes them
+void pauseAllSounds();  // pauses the sounds
+void resumeAllSounds();  // resumes them
 
 inline void fn_8006211C(char* buf, const char* fmt, ...);
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
+inline void* fn_800625E8(const char* name, ResourceSet* a);  // a font
 
 extern int lbl_803BFF44;  // the player's pad
 extern void* lbl_803BFC18;  // the selection's texture (jackmain/frontend.cpp)
@@ -61,7 +62,7 @@ extern int lbl_803BE6D4;
 int lbl_803BE9E8 = 0;  // the selection's pulse
 int lbl_803BE9EC = 30;  // its period in frames
 int lbl_803BE9F0 = 0;
-static Class_800FFE88* g_font = 0;
+static Font* g_font = 0;
 float lbl_803BE9F8[2] = {30.0f, 110.0f};  // where the switch's arrow goes
 float lbl_803BEA00 = 69.0f;  // how far the setting's bar is above the item
 float lbl_803BEA04 = 63.0f;  // and its arrow below that
@@ -90,18 +91,18 @@ int lbl_803BFDFC;
 // NON-MATCHING: this copy is emitted at the end of the file; the original's comes with the
 // __node_alloc pair, before the static initializer (and is 0x14 bytes smaller)
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; *q; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 // A button: a texture and a bright one by name, and what choosing it does
@@ -334,25 +335,24 @@ void Class_80099260::fn_80062108()
 void Class_80098E4C::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
     }
 }
 
 void Class_80098F88::fn_800616B8()
 {
     // NON-MATCHING: 14 of 141 instructions differ, starting before the call to fn_801967E8.
-#line 181
-    ELEM_ASSERT(g_font);
-    fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    ELEM_ASSERT(181, g_font);
+    selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
     Struct_80078F5C off(2.0f, 32.0f);
     Struct_80078F5C at = unk4 + off;
     at.unk0 += unk220.unk0;
@@ -361,9 +361,8 @@ void Class_80098F88::fn_800616B8()
     if (!unk0) {
         a = 1.0f;
     }
-#line 200
-    ELEM_ASSERT(g_font);
-    fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, a));
+    ELEM_ASSERT(200, g_font);
+    selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, a)));
     off = Struct_80078F5C(0.0f, 34.0f);
     at = unk4 + off;
     at.unk0 += unk220.unk0;
@@ -375,22 +374,22 @@ void Class_80099074::fn_800616B8()
 {
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
     }
     const Struct_80078F5C& p = unk4;
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     }
 }
 
@@ -398,22 +397,22 @@ void Class_80099260::fn_800616B8()
 {
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
     }
     const Struct_80078F5C& p = unk4;
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
-    fn_8015E284(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     if (unk0) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
-        fn_8015E284(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
     }
 }
 
@@ -425,9 +424,8 @@ void Class_800996E4::fn_80097744()
     lbl_803BFDE4 = fn_800625BC("pausemenu/offon.tif", 0);
     lbl_803BFDEC = fn_800625BC("pausemenu/arrowbright.tif", 0);
     lbl_803BFDE8 = fn_800625BC("pausemenu/arrowdark.tif", 0);
-    g_font = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
-#line 627
-    ELEM_ASSERT(g_font);
+    g_font = (Font*)fn_800625E8("font/quagmiremedium32", 0);
+    ELEM_ASSERT(627, g_font);
     for (int i = 0; i < lbl_803BE9F0; i++) {
         fn_80092FAC(i)->fn_80093328();
     }
@@ -471,23 +469,23 @@ void fn_800994B8(void* arg)  // the default settings
 
 void fn_800994D8(int level)  // the music volume
 {
-    Class_800FBE84 t("settings");
+    ConfigTable t("settings");
     float v[4];
     v[0] = 0.0f;
-    v[1] = t.fn_800FC214("musicLow", 0.3f);
-    v[2] = t.fn_800FC214("musicMed", 0.6f);
-    v[3] = t.fn_800FC214("musicHi", 1.0f);
+    v[1] = t.getFloat("musicLow", 0.3f);
+    v[2] = t.getFloat("musicMed", 0.6f);
+    v[3] = t.getFloat("musicHi", 1.0f);
     fn_80096E84(v[level], &lbl_802D0F00);
 }
 
 void fn_80099594(int level)  // the sound volume
 {
-    Class_800FBE84 t("settings");
+    ConfigTable t("settings");
     float v[4];
     v[0] = 0.0f;
-    v[1] = t.fn_800FC214("soundLow", 0.3f);
-    v[2] = t.fn_800FC214("soundMed", 0.6f);
-    v[3] = t.fn_800FC214("soundHi", 1.0f);
+    v[1] = t.getFloat("soundLow", 0.3f);
+    v[2] = t.getFloat("soundMed", 0.6f);
+    v[3] = t.getFloat("soundHi", 1.0f);
     fn_80096E18(v[level], &lbl_802D0F00);
     if (level) {
         fn_80079434("pausemenu/soundtest");
@@ -496,29 +494,29 @@ void fn_80099594(int level)  // the sound volume
 
 void fn_80099664(int on)  // rumble
 {
-    Class_800FBE84 t("settings");
+    ConfigTable t("settings");
     float v[2];
     v[0] = 0.0f;
-    v[1] = t.fn_800FC214("rumbleHi", 1.0f);
+    v[1] = t.getFloat("rumbleHi", 1.0f);
     lbl_802D0F00.unk8 = v[on];
 }
 
 void Class_800996E4::fn_8009786C()
 {
     // NON-MATCHING: 77 of 852 instructions differ, starting before the call to
-    // Class_800FBE84::fn_800FC214.
+    // ConfigTable::getFloat.
     if (m_bAlreadyInitted) {
         return;
     }
     m_bAlreadyInitted = 1;
-    Class_800FBE84 ui("uiSettings");
-    lbl_803BE6C0 = ui.fn_800FBE84_inline("backAlonePosX", lbl_803BE6C0);
-    lbl_803BE6C4 = ui.fn_800FBE84_inline("backAlonePosY", lbl_803BE6C4);
-    lbl_803BE6D0 = ui.fn_800FBE84_inline("backRightPosX", lbl_803BE6D0);
-    lbl_803BE6D4 = ui.fn_800FBE84_inline("backRightPosY", lbl_803BE6D4);
-    lbl_803BE6C8 = ui.fn_800FBE84_inline("selectLeftPosX", lbl_803BE6C8);
-    lbl_803BE6CC = ui.fn_800FBE84_inline("selectLeftPosY", lbl_803BE6CC);
-    fn_80143778();
+    ConfigTable ui("uiSettings");
+    lbl_803BE6C0 = ui.getInt("backAlonePosX", lbl_803BE6C0);
+    lbl_803BE6C4 = ui.getInt("backAlonePosY", lbl_803BE6C4);
+    lbl_803BE6D0 = ui.getInt("backRightPosX", lbl_803BE6D0);
+    lbl_803BE6D4 = ui.getInt("backRightPosY", lbl_803BE6D4);
+    lbl_803BE6C8 = ui.getInt("selectLeftPosX", lbl_803BE6C8);
+    lbl_803BE6CC = ui.getInt("selectLeftPosY", lbl_803BE6CC);
+    pauseAllSounds();
     lbl_803BFDC8 = 3;
     lbl_803BFDD4 = fn_80092F44();
     lbl_803BFDD8 = fn_80092F44();
@@ -541,21 +539,21 @@ void Class_800996E4::fn_8009786C()
     unk1728->unk4 = lbl_803BFDD4;
 
     unk172C = fn_80092FAC(lbl_803BFDD8);
-    Class_800FBE84 t("settings");
-    int music = t.fn_800FBE84_inline("defaultMusic", 2);
-    int sound = t.fn_800FBE84_inline("defaultSound", 3);
-    int rumble = t.fn_800FBE84_inline("defaultRumble", 1);
+    ConfigTable t("settings");
+    int music = t.getInt("defaultMusic", 2);
+    int sound = t.getInt("defaultSound", 3);
+    int rumble = t.getInt("defaultRumble", 1);
     float musicLevels[4];
     float soundLevels[4];
     musicLevels[0] = 0.0f;
-    musicLevels[1] = t.fn_800FC214("musicLow", 0.3f);
-    musicLevels[2] = t.fn_800FC214("musicMed", 0.6f);
-    musicLevels[3] = t.fn_800FC214("musicHi", 1.0f);
+    musicLevels[1] = t.getFloat("musicLow", 0.3f);
+    musicLevels[2] = t.getFloat("musicMed", 0.6f);
+    musicLevels[3] = t.getFloat("musicHi", 1.0f);
     soundLevels[0] = 0.0f;
-    soundLevels[1] = t.fn_800FC214("soundLow", 0.3f);
-    soundLevels[2] = t.fn_800FC214("soundMed", 0.6f);
-    soundLevels[3] = t.fn_800FC214("soundHi", 1.0f);
-    t.fn_800FC214("rumbleHi", 1.0f);
+    soundLevels[1] = t.getFloat("soundLow", 0.3f);
+    soundLevels[2] = t.getFloat("soundMed", 0.6f);
+    soundLevels[3] = t.getFloat("soundHi", 1.0f);
+    t.getFloat("rumbleHi", 1.0f);
     int i;
     int best = 0;
     float d = fabsf(lbl_802D0F00.unk4 - musicLevels[0]);
@@ -607,14 +605,13 @@ void Class_800996E4::fn_8009971C()
     lbl_803BEE8C->fn_800E56F8();
     lbl_803BEE8C->fn_800E1B30();
     lbl_803BEE8C->fn_800E3C30();
-    fn_801437F8();
+    resumeAllSounds();
     fn_80092FBC();
 }
 
 void Class_800996E4::fn_80099770()
 {
-#line 777
-    ELEM_ASSERT(m_bAlreadyInitted);
+    ELEM_ASSERT(777, m_bAlreadyInitted);
     lbl_803BFDCC = (float)lbl_803BE9E8 / ((float)lbl_803BE9EC * 0.5f);
     if (lbl_803BFDCC > 1.0f) {
         lbl_803BFDCC = 2.0f - lbl_803BFDCC;
@@ -670,10 +667,10 @@ void fn_800999E4(Class_8009301C* page)  // down
 }
 
 // Whether a button went down this frame
-static inline int fn_800985BC_inline(Class_80199134* pad, int i)
+static inline int fn_800985BC_inline(PadState* pad, int i)
 {
-    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    if (pad->isDown(i) && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -683,10 +680,10 @@ int Class_800996E4::fn_800985BC()
 {
     // NON-MATCHING: ours calls Class_8009301C::fn_800930DC, fn_80079434 where the original inlines
     // it; the original's stack frame is 0x8 bytes larger; 61 of 211 instructions differ, starting
-    // before the call to fn_801967A8.
+    // before the call to getPad.
     int moved = 0;
     float t = 0.05f;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+    PadState* pad = getPad(lbl_803BFF44);
     Class_8009301C* page = fn_80092FAC(lbl_803BFDD0);
     if (fn_800985BC_inline(pad, 0)) {
         moved = 1;
@@ -700,22 +697,22 @@ int Class_800996E4::fn_800985BC()
     } else {
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
-            Class_801991F8& s = pad->unk0[i];
+            PadAxis& s = pad->mAxes[i];
             if (pushed[i]) {
-                if (s.unk0 >= -t && s.unk0 <= t && s.unk4 >= (-t) && s.unk4 <= t) {
+                if (s.mX >= -t && s.mX <= t && s.mY >= (-t) && s.mY <= t) {
                 pushed[i] = 0;
             }
             } else {
-                if (s.unk0 < -t) {
+                if (s.mX < -t) {
                     pushed[i] = 1;
                     fn_800998FC(page);
-                } else if (s.unk0 > t) {
+                } else if (s.mX > t) {
                     pushed[i] = 1;
                     fn_80099940(page);
-                } else if (s.unk4 < -t) {
+                } else if (s.mY < -t) {
                     pushed[i] = 1;
                     fn_800999E4(page);
-                } else if (s.unk4 > t) {
+                } else if (s.mY > t) {
                     pushed[i] = 1;
                     fn_80099984(page);
                 } else {
@@ -735,14 +732,14 @@ void Class_800996E4::fn_80099A54()
     unk1728->fn_800930DC(-1);
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+inline void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
 // NON-MATCHING: the original ends with four more copies of the item base's defaults

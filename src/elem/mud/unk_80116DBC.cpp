@@ -1,19 +1,25 @@
 #pragma implementation "unk_80116DBC.h"
 #line 2 "c:/ad/jack/src/elem/mud/unk_80116DBC.cpp"
-// The engine's node types (see elem/mud/unk_80116DBC.h). Nodes read their attributes from unk8
-// and mark themselves dirty when they change an output; most follow a transform. All names are
-// placeholders (see CLAUDE.md).
+// The engine's node types (see elem/mud/unk_80116DBC.h). Nodes read their attributes from mAttributes
+// and mark themselves dirty when they change an output; most follow a transform. The node type
+// names are real; the other names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <math.h>
 #include <algorithm>
 #include "elem/mud/unk_80116DBC.h"
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/nodeinitcontext.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/unk_8015EC1C.h"
+#include "elem/unk_801435C8.h"
 #include "elem/mud/unk_8011FDF4.h"
 #include "elem/mud/pcomponents.h"
 #include "elem/mud/unk_8013864C.h"
 #include "elem/mud/cellportalgraph.h"
+#include "elem/mud/camerastack.h"
+#include "elem/mud/sim.h"
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_8014928C.h"
 #include "elem/mud/unk_80107BB0.h"
@@ -26,345 +32,334 @@
 // The shadow texture size (elem/mud/unk_8013864C.h), and an unreferenced zero word after it
 // (extern: emitted where it is defined, so the file's .sdata2 objects come before
 // elem/unk_static88.h's block as in the original)
-extern const int lbl_803C25D0 = 0x10;
+extern const int g_shadowTextureSize = 0x10;
 extern const int lbl_803C25D4 = 0;
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 extern "C" void PSMTX44Identity(float m[4][4]);
 
-// What a node's init gets
-struct Struct_80110F74 {
-    void* unk0;  // a body (for body emitters)
-    char unk4[0x4];
-    Class_80107BB0_Vec4 unk8;  // the cells
-    char unk14[0x4];
-    Class_80111804* unk18;   // the allocator
-};
-
-// The sim (elem/mud/sim.h): what the nodes use of it
-struct Struct_80116DBC_Sim {
-    char unk0[0x5C];
-    char unk5C[0x58];  // the level name
-    class Class_800F67EC* unkB4;  // the camera stack
-    char unkB8[0xC];
-    Class_80149CAC* unkC4;  // the player
-    char unkC8[0x4];
-    Class_80182020 unkCC;   // the puppet masters
-    class Class_800FE7E4* unkD4;  // the fader
-    struct {
-        char unk0[0x60];
-        void* unk60;  // the cell graph
-    }* unkD8;
-    struct {
-        char unk0[0x8];
-        void* unk8;   // where the player starts
-        char unkC[0x4];
-        void* unk10;  // where the level switch goes
-    }* unkDC;
-    char unkE0[0x4];
-    class Class_8011E3A0_Help* unkE4;
-};
-
-extern Struct_80116DBC_Sim* lbl_803C020C;
-Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);  // the cells a node is in (elem/mud/unk_80107BB0.cpp)
-void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
+CellList fn_80107BB0(Node* n);  // the cells a node is in (elem/mud/unk_80107BB0.cpp)
+void transformPoint4(const Mat& m, const Vec& in, Vec4& out);
 
 // The transform expressions (elem/unk_8016F4A0.cpp)
-void fn_8016F504(const Struct_80110DEC_Type* type, const float* pos, const float* rot, const float* scale, void* out);
-void fn_8016F6C4(const Struct_80110DEC_Type* type, Class_8011BA24_Base* ctx, const float* pos, const float* rot,
+void buildJointMatrix(const NodeDef* type, const float* pos, const float* rot, const float* scale, void* out);
+void buildJointMatrixQuat(const NodeDef* type, TransformContext* ctx, const float* pos, const float* rot,
                  const float* scale, void* out);
-void fn_8016F7FC(const Struct_80110DEC_Type* type, Class_8011BA24_Base* ctx, const float* attrs, Mat& out);
+void fn_8016F7FC(const NodeDef* type, TransformContext* ctx, const float* attrs, Mat& out);
 Quat fn_80185EF4(const Vec& euler, int order);  // a rotation from angles
 Vec& fn_80186538(Vec& out, const Vec4& q, int order);       // angles from a rotation
-int fn_80196058(const Mat& a, const Mat& b);                // equal
-float fn_8019412C(float lo, float hi);                      // a random number
+int matricesEqual(const Mat& a, const Mat& b);                // equal
+float randomFloat(float lo, float hi);                      // a random number
 void fn_8018A2F8(const int* ops, const Vec* in, int nIn, Vec* out, int nOut);  // an expression
 void fn_80186864(int n, float* values, int a, float* out, float* out2, int flag);    // combines
 
-class Class_800F60D0_Camera;
-class Class_800F67EC {
-public:
-    Class_800F60D0_Camera* fn_800F681C();  // the top camera
-};
-
-// Shared variables (elem/mud/unk_80140190.cpp)
-struct Struct_80141108 {
-    float unk0;  // value
-    char unk4[0x4];
-    Class_80182020* unk8;  // the handles on it
-};
-Struct_80141108* fn_80141108(const char* name);
-void fn_801425D4(Struct_80141108* v, Class_8011B670_Base* h);
-void fn_80140F24(Struct_80141108* v, void* h);
-void fn_80140FD8(Struct_80141108* v);  // tells the handles
-
-
-// Animations (elem/unk_8014458C.cpp)
-class Class_8014458C {
-public:
-    virtual void fn_v01();
-    virtual void fn_v02(float a, float b, float c, float d);  // color
-    virtual void fn_v03();
-    virtual void fn_v04(float a);
-    virtual void fn_v05();
-    virtual void fn_v06(float speed);
-    virtual void fn_v07(float a);
-    virtual void fn_v08(float t);
-    virtual void fn_v09(float t);
-    virtual void fn_v0A(float a);
-    virtual void fn_v0B(float a);
-    virtual void fn_v0C(const Vec& p);
-    virtual void fn_v0D();
-    virtual void fn_v0E();
-    virtual void fn_v0F(float t);
-    virtual void fn_v10();  // stops
-    virtual int fn_v11();   // playing
-    virtual void fn_v12();
-    virtual void fn_v13();
-    virtual void fn_v14();
-    virtual void fn_v15();
-    virtual void fn_v16();
-    virtual void fn_v17();  // deletes it
-};
-struct Struct_801500D4_Data;
+struct SoundData;
 class Class_800F04A4;
-Class_8014458C* fn_8014458C(const Struct_801500D4_Data* anim, unsigned long flags, Class_800F04A4* c);
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* a);  // a resource
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a);  // a sound (defined at the end)
+class ResourceSet;
+void* findResource(const char* name, unsigned long type, ResourceSet* fileSet);  // a resource
+inline void* fn_8006CAE0(const char* name, ResourceSet* fileSet);  // a 'wave' resource (defined at the end)
 
 // A self-relative pointer, and one that can be null (1)
-static inline const char* fn_8011D84C_inline2(const int* off)
+static inline const char* relative(const int* off)
 {
     return (const char*)off + *off;
 }
 
-static inline const char* fn_8011D84C_inline(const int* off)
+static inline const char* relativeOrNull(const int* off)
 {
-    return *off == 1 ? 0 : fn_8011D84C_inline2(off);
+    return *off == 1 ? 0 : relative(off);
 }
 
-Struct_80132914_Zone* fn_80143410(Struct_80116DBC_Sim* sim, const Struct_800FB90C* cell);
+LevelCell* fn_80143410(Sim* sim, const CellId* cell);
 
-// The particle system and what it draws with (elem/mud/particlething.cpp, unk_80130518.cpp)
-class Class_80130DB4;
-class Class_801320B0 {
+// Stand-ins for the particle classes, with only what the nodes use (the real ones are in
+// elem/mud/unk_80130518.h, particlething.cpp and unk_8012D558.cpp; their parameter types differ
+// from these, so some of the calls here name other manglings)
+class ParticleSystem;
+class ParticleSystem {
 public:
-    Class_801320B0(void* graph);
-    int fn_8013214C(int a, int n);
-    void fn_801321D0(Class_801201F0* c);
-    void fn_801321EC();
-    void fn_801322C4(Class_801201F0* c);
+    ParticleSystem(TaskManager* manager);
+    int setup(int a, int n);
+    void addComponent(ParticleComponent* c);
+    void sortComponents();
+    void setRenderer(ParticleComponent* c);
 
-    char unk0[0x90];
-    struct {
-        short unk0[4];
-        short unk8;
-        short unkA;
-        void (*unkC)(void*, int);
+    /* 0x00 */ char unk0[0x90];
+    /* 0x90 */ struct {
+        /* 0x00 */ short unk0[4];
+        /* 0x08 */ short unk8;
+        /* 0x0A */ short unkA;
+        /* 0x0C */ void (*unkC)(void*, int);
     }* unk90;
 };
 
-class Class_8011F1C0 : public Class_80149CAC, public Class_80133938 {
+class ParticleThing : public Thing, public Renderable {
 public:
-    Class_8011F1C0(Class_801320B0* psys);
-    virtual ~Class_8011F1C0();
-    virtual const Class_80039DD0* fn_v19();
+    ParticleThing(ParticleSystem* psys);
+    virtual ~ParticleThing();
+    virtual const AABox* fn_v19();
     void fn_8011F664(float t);
     void fn_8011F76C(float t);
-    void fn_8011F874(const Class_80107BB0_Vec4& cells);
-    void fn_8011FD4C(const Mat& m);
+    void fn_8011F874(const CellList& cells);
+    void setMatrix(const Mat& m);
 
-    Class_801320B0* unk128;
-    char unk12C[0x10];
-    float unk13C;
-    int unk140;
-    char unk144[0x2C];
+    /* 0x000 Thing, 0x090 Renderable */
+    /* 0x128 */ ParticleSystem* mSystem;  // the particle system
+    /* 0x12C */ char unk12C[0x10];  // update and emission timers and intervals
+    /* 0x13C */ float unk13C;
+    /* 0x140 */ int mDrawDistance;
+    /* 0x144 */ char unk144[0x2C];
 };
 
-// The particle renderers (elem/mud/unk_8012E604.cpp)
-class Class_8012E604_Base {
+// The particle renderers
+class ParticleRenderer {
 public:
-    int unk0;  // on
-    virtual void fn_v01();
-    virtual void fn_v02();
-    virtual ~Class_8012E604_Base();
+    /* 0x00 */ int mEnabled;  // on
+    /* 0x04 vtable */
+    virtual void draw();
+    virtual void sort();
+    virtual ~ParticleRenderer();
 };
 
-class Class_8012E604 : public Class_8012E604_Base {
+class StandardParticleRenderer : public ParticleRenderer {
 public:
-    Class_8012E604();
-    void fn_8012E66C(const char* texture, const char* shader);
-    void fn_8012E674(const Vec4& a, const Vec4& b);
-    void fn_8012E6C0(float a, float b);
-    void fn_8012E6E8(float a, float b);
-    void fn_8012E6F8(float a, float b);
-    void fn_8012E708(float a, float b);
-    void fn_8012E718(int a);
-    void fn_8012E780(int a);
+    StandardParticleRenderer();
+    void setTexture(const char* texture, const char* shader);
+    void setColors(const Vec4& a, const Vec4& b);
+    void setSizes(float a, float b);
+    void setColorAges(float a, float b);
+    void setAlphaAges(float a, float b);
+    void setSizeAges(float a, float b);
+    void setBlendMode(int a);
+    void setDrawMode(int a);
 
-    char unk8[0x4C];
-    unsigned long unk54;  // the axes it faces
-    int unk58;
+    /* 0x08 */ char unk8[0x4C];  // how its particles look
+    /* 0x54 */ unsigned long mFlags;  // flags: the axes it faces
+    /* 0x58 */ int mDrawMode;
 };
 
-// Poly trails (elem/mud/unk_80129D5C.cpp)
-class Class_80129D5C : public Class_8014A6C8 {
+// A stand-in for the poly trail (elem/mud/unk_80129D5C.cpp has the class), with what the node uses
+class PolyTrail : public RenderableThing {
 public:
-    Class_80129D5C();
-    virtual ~Class_80129D5C();
+    PolyTrail();
+    virtual ~PolyTrail();
     void fn_8012B4C8();
-    void fn_8012B8D0(const Class_80107BB0_Vec4& cells);
-    void fn_8012D310(void* shader);
-    void fn_8012D338(const Mat& m);
-    void fn_8012D3FC(int n);
+    void setCells(const CellList& cells);
+    void setShader(const void* shader);
+    void setFollowedMatrix(const Mat& matrix);
+    void setTextureAxis(int axis);
 
-    char unk128[0xD4];
-    float unk1FC;
-    float unk200;
-    float unk204;
-    Vec unk208;
-    Vec unk214;
-    char unk220[0x19];
-    char unk239;
-    unsigned char unk23A;
-    char unk23B[0x475];
-};
-void* fn_80140264(void* graph, const char* name);
-
-// The fader and the help display
-class Class_800FE7E4 {  // (elem/mud/unk_800FE754.cpp)
-public:
-    virtual void fn_800FE884(float t, const float* color);  // fade in
-    virtual void fn_800FE978(float t, const float* color);  // fade out
+    /* 0x000 Thing, 0x090 Renderable */
+    /* 0x128 */ char unk128[0xD4];  // its matrices and points
+    /* 0x1FC */ float mHalfWidth;
+    /* 0x200 */ float mMaxLength;
+    /* 0x204 */ float mMaxAge;
+    /* 0x208 */ Vec mStartColor;
+    /* 0x214 */ Vec mEndColor;
+    /* 0x220 */ char unk220[0x19];  // mMinStep to mTextureAxis
+    /* 0x239 */ char mSubdivisions;
+    /* 0x23A */ unsigned char mFacesCamera;
+    /* 0x23B */ char unk23B[0x475];  // mStartFrame and the shader
 };
 
-class Class_8011E3A0_Help {
+// The fader
+class Fader {  // (elem/mud/unk_800FE754.cpp)
 public:
-    virtual void fn_v01();
-    virtual void fn_v02(void* text);  // shows
-    virtual void fn_v03(void* text);  // hides
+    virtual void fadeIn(float t, const float* color);  // fade in
+    virtual void fadeOut(float t, const float* color);  // fade out
 };
 
 // Allocates a T from a graph's allocator (templates: their copies come at the end of the file,
 // so the nodes call them)
 // The original instantiates STLport's find over a vector of pointers here (its copy at 8011ADC4,
 // unreferenced): an inline that searches one. Which element type it was is unknown.
-static inline bool fn_8011ADC4_inline(std::vector<Class_80139D7C*>& v, Class_80139D7C* p)
+static inline bool containsShadow(std::vector<Shadow*>& shadows, Shadow* shadow)
 {
-    return std::find(v.begin(), v.end(), p) != v.end();
+    return std::find(shadows.begin(), shadows.end(), shadow) != shadows.end();
 }
 
+// Allocates and constructs a T from the graph's allocator
 template <class T>
-T* fn_8011E51C_alloc(Class_80111804* alloc)
+T* allocNodePart(NodeAllocator* alloc)
 {
     // NON-MATCHING: the emitters' copies, whose inline constructors are scheduled differently, and
     // the shadow's, which calls its constructor instead of inlining it.
-    void* p = alloc->fn_v01(sizeof(T));
-    if (p) {
-        return new (p) T;
+    void* memory = alloc->fn_v01(sizeof(T));
+    if (memory) {
+        return new (memory) T;
     }
     return 0;
 }
 
 template <class T, class A>
-T* fn_8011E51C_alloc(Class_80111804* alloc, const A& a)
+T* allocNodePart(NodeAllocator* alloc, const A& arg)
 {
-    void* p = alloc->fn_v01(sizeof(T));
-    if (p) {
-        return new (p) T(a);
+    void* memory = alloc->fn_v01(sizeof(T));
+    if (memory) {
+        return new (memory) T(arg);
     }
     return 0;
 }
 
 // Destroys a T and gives it back to the allocator
 template <class T>
-void fn_8011E620_free(Class_80111804* alloc, T* p)
+void freeNodePart(NodeAllocator* alloc, T* part)
 {
-    if (p) {
-        p->~T();
-        alloc->fn_v03(p);
+    if (part) {
+        part->~T();
+        alloc->fn_v03(part);
     }
 }
 
-Class_80183234 lbl_803C00F8("lod/Crossfade transitions", 1, 0, 2, 0);
+SettingHandle g_lodCrossfade("lod/Crossfade transitions", 1, 0, 2, 0);
 
-static inline void fn_80116DBC_inline(Class_80110DEC* n, unsigned long flags)  // marks the node dirty
+static inline void markNodeDirty(Node* node, unsigned long flags)  // marks the node dirty
 {
-    n->fn_80110D58(flags);
+    node->markDirty(flags);
 }
 
-static inline Vec fn_80116DBC_inline2(const float* p)
+static inline Vec vecFrom(const float* values)
 {
-    return Vec((*(p + 0)), p[1], p[2]);
+    return Vec((*(values + 0)), values[1], values[2]);
 }
+
+// The node types' parts of their NodeDefs (see PSystemNodeDef in the header)
+
+struct TransformNodeDef {
+    /* 0x00 */ char unk0[0x50];  // the NodeDef
+    /* 0x50 */ unsigned char mKind;  // what its matrix is built from
+    /* 0x51 */ unsigned char mRotationOrder;
+    /* 0x52 */ unsigned char mFindable;  // NodeDef::unk52
+    /* 0x53 */ unsigned char unk53;
+    /* 0x54 */ unsigned char mScaleCompensate;  // a joint divides out its parent's scale (so it rebuilds when it changes)
+};
+
+struct LodNodeDef {
+    /* 0x00 */ char unk0[0x38];  // the NodeDef
+    /* 0x38 */ Vec mCenter;  // in the node's space
+    /* 0x44 */ char unk44[0x10];
+    /* 0x54 */ float mDistances[9];  // where each level ends (0 for the last one)
+};
+
+struct CombinerNodeDef {
+    /* 0x00 */ char unk0[0x1C];  // the NodeDef
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ int unk20;
+};
+
+struct LightNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ unsigned char mType;
+    /* 0x29 */ unsigned char mFalloff;
+    /* 0x2A */ unsigned char unk2A;  // light flag 4
+    /* 0x2B */ unsigned char unk2B;  // light flag 8
+    /* 0x2C */ unsigned short mLightId;
+};
+
+struct SndfxNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ int mSoundName;  // self-relative
+    /* 0x2C */ unsigned short mFlags;  // 2: loops, 8: a 'wave' resource; 1 and 4 set sound flags 0x10 and 0x20
+    /* 0x2E */ unsigned short mSoundFlags;  // the sound instance's flags
+    /* 0x30 */ float mFadeInTime;
+    /* 0x34 */ float mFadeOutTime;
+    /* 0x38 */ float mDelay;
+};
+
+struct PBurstEmitterNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ RelativeArray mEmitters;  // the emitter nodes
+};
+
+struct PlayerLocationNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ float mFadeOutTime;
+    /* 0x2C */ float mFadeOutColor[4];
+    /* 0x3C */ float mFadeInTime;
+    /* 0x40 */ float mFadeInColor[4];
+};
+
+struct LevelSwitchNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ float mFadeTime;
+    /* 0x2C */ float mFadeColor[4];
+};
+
+struct GameSaveControlNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ int mLevelName;  // self-relative
+};
 
 // The transform ("transform")
 
-Class_8011BA24::Class_8011BA24()
+// 0x8011BA24
+TransformNode::TransformNode()
 {
-    unk78 = 1;
-    unk74 = 0;
-    unk7C = 0;
+    mHasInputs = 1;
+    mHasLocalMatrix = 0;
+    mAbsolute = 0;
 }
 
-int Class_8011BA24::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011BAA4
+int TransformNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    fn_v23(&unk80);
+    buildMatrix(&mLocalMatrix);
     fn_8011BD8C();
     return 1;
 }
 
-int Class_8011BA24::fn_80110F7C(Struct_80110F74* ctx)
+// 0x8011BB08
+int TransformNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F7C(ctx)) {
+    if (!Node::postInit(ctx)) {
         return 0;
     }
-    unk78 = fn_801110B4(4) || fn_801110B4(5) || fn_801110B4(6);
+    mHasInputs = hasOutput(4) || hasOutput(5) || hasOutput(6);
     return 1;
 }
 
-int Class_8011BA24::fn_8011BB8C()
+// 0x8011BB8C
+int TransformNode::isFindable()
 {
-    if (unk14->unk52) {
+    if (mDef->unk52) {
         return 1;
     }
     return 0;
 }
 
-void Class_8011BA24::fn_v06(unsigned long flags)
+void TransformNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 14 of 78 instructions differ (ours has 1 fewer), starting before the call to
-    // Class_8011BA24::fn_8011BD8C.
-    if ((flags & 0x3FE) && !unk74) {
-        fn_v23(&unk80);
+    // TransformNode::fn_8011BD8C.
+    if ((flags & 0x3FE) && !mHasLocalMatrix) {
+        buildMatrix(&mLocalMatrix);
     }
     if (flags & 0x400003FE) {
-        char kind = unk14->unk20[0x30];
+        char kind = ((const TransformNodeDef*)mDef)->mKind;
         bool update;
         if (kind < 9) {
             if (kind < 7 && (kind > 5 || kind < 3)) {
                 update = true;
             } else {
-                fn_80110D58(0x40000000);
+                markDirty(0x40000000);
                 update = true;
             }
         } else if (kind == 9) {
             update = (flags & 0x3FE) != 0;
-            unk7C = 1;
+            mAbsolute = 1;
         } else {
             update = true;
         }
@@ -373,251 +368,258 @@ void Class_8011BA24::fn_v06(unsigned long flags)
         }
     }
     if (flags & 1) {
-        fn_800FD408(fn_800FD568());
+        setScale(getWorldScale());
     }
 }
 
-// A transform's state
-struct Struct_800FDADC {
-    Mat unk0;
-    Quat unk40;
-    Vec unk50;
-    float unk5C;
-    Vec unk60;
-    int unk6C;  // has the attributes
-    int unk70;  // has the matrix
-};
-
-void Class_8011BA24::fn_80116EF4(Struct_800FDADC* out)
+// 0x80116EF4
+void TransformNode::saveBone(BoneInfo* out)
 {
-    Vec euler(unk8[4], unk8[5], unk8[6]);
-    Quat q = fn_80185EF4(euler, unk14->unk20[0x31]);
-    out->unk40 = q;
-    out->unk60.unk0 = unk8[7];
-    out->unk60.unk4 = unk8[8];
-    out->unk60.unk8 = unk8[9];
-    out->unk50.unk0 = unk8[1];
-    out->unk50.unk4 = unk8[2];
-    out->unk50.unk8 = unk8[3];
-    out->unk5C = 1.0f;
-    out->unk0 = unk80;
-    out->unk70 = 1;
-    out->unk6C = 1;
+    Vec euler(mAttributes[4], mAttributes[5], mAttributes[6]);
+    Quat rotation = fn_80185EF4(euler, ((const TransformNodeDef*)mDef)->mRotationOrder);
+    out->mRotation = rotation;
+    out->mScale.mX = mAttributes[7];
+    out->mScale.mY = mAttributes[8];
+    out->mScale.mZ = mAttributes[9];
+    out->mPosition.mX = mAttributes[1];
+    out->mPosition.mY = mAttributes[2];
+    out->mPosition.mZ = mAttributes[3];
+    out->mRadius = 1.0f;
+    out->mMatrix = mLocalMatrix;
+    out->mHasMatrix = 1;
+    out->mValid = 1;
 }
 
-void Class_8011BA24::fn_80117044(const Struct_800FDADC* in)
+// 0x80117044
+void TransformNode::restoreBone(const BoneInfo* in)
 {
-    if (in->unk6C) {
-        const Vec& t = in->unk50;
-        fn_80111008(1, t.unk0);
-        fn_80111008(2, t.unk4);
-        fn_80111008(3, t.unk8);
-        const Vec& s = in->unk60;
-        fn_80111008(7, s.unk0);
-        fn_80111008(8, s.unk4);
-        fn_80111008(9, s.unk8);
-        if (!unk78 && in->unk70) {
-            fn_8011BBA8(in->unk0);
+    if (in->mValid) {
+        const Vec& position = in->mPosition;
+        setAttribute(1, position.mX);
+        setAttribute(2, position.mY);
+        setAttribute(3, position.mZ);
+        const Vec& scale = in->mScale;
+        setAttribute(7, scale.mX);
+        setAttribute(8, scale.mY);
+        setAttribute(9, scale.mZ);
+        if (!mHasInputs && in->mHasMatrix) {
+            setLocalMatrix(in->mMatrix);
             return;
         } else {
-            Vec e;
-            fn_80186538(e, (const Vec4&)in->unk40, unk14->unk20[0x31]);
-            fn_80111008(4, e.unk0);
-            fn_80111008(5, e.unk4);
-            fn_80111008(6, e.unk8);
+            Vec euler;
+            fn_80186538(euler, (const Vec4&)in->mRotation, ((const TransformNodeDef*)mDef)->mRotationOrder);
+            setAttribute(4, euler.mX);
+            setAttribute(5, euler.mY);
+            setAttribute(6, euler.mZ);
         }
     }
-    if (in->unk70) {
-        fn_8011BBA8(in->unk0);
+    if (in->mHasMatrix) {
+        setLocalMatrix(in->mMatrix);
     } else {
-        unk74 = 0;
+        mHasLocalMatrix = 0;
     }
 }
 
-void Class_8011BA24::fn_8011BBA8(const Mat& m)
+// 0x8011BBA8
+void TransformNode::setLocalMatrix(const Mat& matrix)
 {
-    unk74 = 1;
-    if (fn_80196058(unk80, m) != 1) {
-        unk80 = m;
-        fn_80110D58(0x40000000);
+    mHasLocalMatrix = 1;
+    if (matricesEqual(mLocalMatrix, matrix) != 1) {
+        mLocalMatrix = matrix;
+        markDirty(0x40000000);
     }
 }
 
-void Class_8011BA24::fn_8011BC98(const Mat& m)
+// 0x8011BC98
+void TransformNode::setAbsoluteMatrix(const Mat& matrix)
 {
-    unk7C = 1;
-    unk74 = 1;
-    if (fn_80196058(unk80, m) != 1) {
-        unk80 = m;
-        fn_80110D58(0x40000000);
+    mAbsolute = 1;
+    mHasLocalMatrix = 1;
+    if (matricesEqual(mLocalMatrix, matrix) != 1) {
+        mLocalMatrix = matrix;
+        markDirty(0x40000000);
     }
 }
 
-void Class_8011BA24::fn_8011BD8C()
+void TransformNode::fn_8011BD8C()
 {
     // NON-MATCHING: 12 of 31 instructions differ (ours has 1 more), starting before the call to
-    // Class_800FD1E0::fn_800FD30C.
-    if (unk7C) {
-        fn_800FD30C(unk80);
+    // Transform::setMatrix.
+    if (mAbsolute) {
+        setMatrix(mLocalMatrix);
     } else {
         Mat m;
         Mat r;
-        fn_8016F7FC(unk14, this, &unk8[1], m);
-        PSMTX44Concat(unk80.unk0, m.unk0, r.unk0);
-        fn_800FD30C(r);
+        fn_8016F7FC(mDef, this, &mAttributes[1], m);
+        PSMTX44Concat(mLocalMatrix.mValues, m.mValues, r.mValues);
+        setMatrix(r);
     }
 }
 
-Vec Class_8011BA24::fn_800FD474() const
+// 0x8011BE04
+Vec TransformNode::getScaleVector() const
 {
-    return Vec(*(const Vec*)(unk8 + 7));
+    return Vec(*(const Vec*)(mAttributes + 7));
 }
 
-int Class_8011BA24::fn_800FD490()
+// 0x8011BE2C
+int TransformNode::fn_800FD490()
 {
     return (int)this;
 }
 
-int Class_8011BA24::fn_801109C4()
+// 0x8011BE30
+int TransformNode::findFollower()
 {
-    Class_800FD498* p = unk40;
-    if (!p || p->unk20) {
+    FollowerNode* follower = mFirstFollower;
+    if (!follower || follower->mNextFollower) {
         return 0;
     }
-    return p->fn_801109C4();
+    return follower->findFollower();
 }
 
-void Class_8011BA24::fn_v23(void* out)
+// 0x8011BE84
+void TransformNode::buildMatrix(void* out)
 {
-    fn_8016F504(unk14, &unk8[1], &unk8[4], &unk8[7], out);
+    buildJointMatrix(mDef, &mAttributes[1], &mAttributes[4], &mAttributes[7], out);
 }
 
-void Class_8011BA24::fn_8011BEBC(Mat& out)
+// 0x8011BEBC
+void TransformNode::getWorldMatrix(Mat& out)
 {
-    out = fn_800FD588();
+    out = getFollowedMatrix();
 }
 
-void Class_8011BA24::fn_8011BF4C(Vec& out)
+// 0x8011BF4C
+void TransformNode::getParentScale(Vec& out)
 {
-    Class_800FD1E0* t = unk1C;
-    if (t) {
-        out = t->fn_800FD474();
+    Transform* parent = mTransform;
+    if (parent) {
+        out = parent->getScaleVector();
     } else {
-        out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        out.set(0.0f, 0.0f, 0.0f);
     }
 }
 
-void Class_8011BA24::fn_8011BFD0(Vec& out)
+// 0x8011BFD0
+void TransformNode::getCameraPosition(Vec& out)
 {
-    Class_800F5AE0* c = (Class_800F5AE0*)lbl_803C020C->unkB4->fn_800F681C();
-    if (c) {
-        out = c->fn_800F59E4();
+    Class_800F5AE0* camera = (Class_800F5AE0*)g_sim->cameraStack->top();
+    if (camera) {
+        out = camera->fn_800F59E4();
     } else {
-        out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        out.set(0.0f, 0.0f, 0.0f);
     }
 }
 
-void Class_8011BA24::fn_8011C05C(Quat& out)
+// 0x8011C05C
+void TransformNode::getCameraRotation(Quat& out)
 {
-    Class_80149CAC* c = (Class_80149CAC*)lbl_803C020C->unkB4->fn_800F681C();
-    if (c) {
-        out = c->fn_8014A354();
+    Thing* camera = (Thing*)g_sim->cameraStack->top();
+    if (camera) {
+        out = camera->getRotation();
     } else {
-        out.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+        out.set(0.0f, 0.0f, 0.0f, 1.0f);
     }
 }
 
-void Class_8011BA24::fn_8011C0FC(Vec& out)
+// 0x8011C0FC
+void TransformNode::getPlayerPosition(Vec& out)
 {
-    Class_80149CAC* p = lbl_803C020C->unkC4;
-    if (p) {
-        out = p->fn_8014A2F0();
+    Thing* player = (Thing*)g_sim->playerThing;
+    if (player) {
+        out = player->getCenter();
     } else {
-        out.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        out.set(0.0f, 0.0f, 0.0f);
     }
 }
 
-void Class_8011BA24::fn_8011C184(Quat& out)
+// 0x8011C184
+void TransformNode::getPlayerRotation(Quat& out)
 {
-    Class_80149CAC* p = lbl_803C020C->unkC4;
-    if (p) {
-        out = p->fn_8014A354();
+    Thing* player = (Thing*)g_sim->playerThing;
+    if (player) {
+        out = player->getRotation();
     } else {
-        out.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+        out.set(0.0f, 0.0f, 0.0f, 1.0f);
     }
 }
 
 // The joint ("joint")
 
-void Class_8011B508::fn_v23(void* out)
+// 0x8011C220
+void JointNode::buildMatrix(void* out)
 {
-    fn_8016F6C4(unk14, this, &unk8[1], &unk8[4], &unk8[7], out);
+    buildJointMatrixQuat(mDef, this, &mAttributes[1], &mAttributes[4], &mAttributes[7], out);
 }
 
-void Class_8011B508::fn_v06(unsigned long flags)
+// 0x8011C25C
+void JointNode::updateNode(unsigned long flags)
 {
-    if (unk14->unk20[0x34] && (flags & 0x40000000)) {
+    if (((const TransformNodeDef*)mDef)->mScaleCompensate && (flags & 0x40000000)) {
         flags |= 0x3FE;
     }
-    Class_8011BA24::fn_v06(flags);
+    TransformNode::updateNode(flags);
 }
 
 // The level of detail switch ("lod")
 
-Class_8011C298::Class_8011C298() : unkC0(Vec(0.0f, 0.0f, 0.0f)), unkCC(-1.0f), unkD0(0.0f)
+// 0x8011C298
+LodNode::LodNode() : mCenter(Vec(0.0f, 0.0f, 0.0f)), mLevel(-1.0f), mLastDistance(0.0f)
 {
     
 }
 
-int Class_8011C298::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011C340
+int LodNode::init(NodeInitContext* ctx)
 {
-    if (!Class_8011BA24::fn_80110F74(ctx)) {
+    if (!TransformNode::init(ctx)) {
         return 0;
     }
-    unkCC = 1.0f;
-    unkC0.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-    unkD0 = 0.0f;
+    mLevel = 1.0f;
+    mCenter.set(0.0f, 0.0f, 0.0f);
+    mLastDistance = 0.0f;
     for (int i = 0; i < 9; i++) {
-        fn_80110D9C(11 + i, 0.0f);
+        storeAttribute(11 + i, 0.0f);
     }
-    unk8[20] = 1.0f;
+    mAttributes[20] = 1.0f;
     return 1;
 }
 
-static inline Vec fn_8011C298_inline(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& matrix, const Vec& point)  // transformed
 {
-    Vec r;
-    fn_80195C18(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, point, result);
+    return result;
 }
 
-void Class_8011C298::fn_v06(unsigned long flags)
+void LodNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); ours turns a branch into fsel; an if/else is laid out the other way round; 47 of
-    // 267 instructions differ (ours has 7 fewer), starting before the call to fn_80195C18.
-    fn_80110D58(0x80000000);
+    // 267 instructions differ (ours has 7 fewer), starting before the call to transformPoint.
+    markDirty(0x80000000);
     float step;
-    if (lbl_803C00F8.fn_80183234_inline()) {
+    if (g_lodCrossfade.getValue()) {
         step = 0.1f;
     } else {
         step = 1.0f;
     }
-    if ((flags & 0x7FFFFFFF) && (Class_8011BA24::fn_v06(flags), (flags & 0x400003FE))) {
-        Vec& r = unkC0;
-        r = fn_8011C298_inline(Class_800FD1E0::unk0, *(const Vec*)((char*)unk14 + 0x38));
+    if ((flags & 0x7FFFFFFF) && (TransformNode::updateNode(flags), (flags & 0x400003FE))) {
+        Vec& r = mCenter;
+        r = transformedPoint(Transform::mMatrix, ((const LodNodeDef*)mDef)->mCenter);
     }
-    if (!lbl_803C020C) {
+    if (!g_sim) {
         return;
     }
-    Class_800F5AE0* cam = (Class_800F5AE0*)lbl_803C020C->unkB4->fn_800F681C();
+    Class_800F5AE0* cam = (Class_800F5AE0*)g_sim->cameraStack->top();
     if (!cam) {
         return;
     }
-    const float* dists = (const float*)((char*)unk14 + 0x54);
-    Vec d = cam->fn_800F59E4() - unkC0;
-    float dist = fn_80194800_inline6(d.fn_80194800_inline2());
-    unk8[10] = dist;
+    const float* dists = ((const LodNodeDef*)mDef)->mDistances;
+    Vec d = cam->fn_800F59E4() - mCenter;
+    float dist = fastSqrt(d.lengthSquared());
+    mAttributes[10] = dist;
     float level = 9.0f;
     for (int i = 0; i < 9; i++) {
         if (dist <= dists[i] || dists[i] == 0.0f) {
@@ -625,9 +627,9 @@ void Class_8011C298::fn_v06(unsigned long flags)
             break;
         }
     }
-    float last = unkD0;
-    float cur = unkCC;
-    unkD0 = dist;
+    float last = mLastDistance;
+    float cur = mLevel;
+    mLastDistance = dist;
     bool jump = fabsf(dist - last) > 10.0f;
     float to = level;
     if (cur < level) {
@@ -642,9 +644,9 @@ void Class_8011C298::fn_v06(unsigned long flags)
             to = level;
         }
     }
-    fn_80110D9C(11 + (int)floor(unkCC), 0.0f);
-    fn_80110D9C(11 + (int)ceil(unkCC), 0.0f);
-    unkCC = to;
+    storeAttribute(11 + (int)floor(mLevel), 0.0f);
+    storeAttribute(11 + (int)ceil(mLevel), 0.0f);
+    mLevel = to;
     int lo = (int)floor(to);
     float a = 1.0f - (to - (float)lo);
     if (!(a < 0.0f)) {
@@ -654,7 +656,7 @@ void Class_8011C298::fn_v06(unsigned long flags)
     } else {
         a = 0.0f;
     }
-    fn_80110D9C(11 + lo, a);
+    storeAttribute(11 + lo, a);
     int hi = (int)ceil(to);
     float b = 1.0f - ((float)hi - to);
     if (!(b < 0.0f)) {
@@ -664,43 +666,46 @@ void Class_8011C298::fn_v06(unsigned long flags)
     } else {
         b = 0.0f;
     }
-    fn_80110D9C(11 + hi, b);
+    storeAttribute(11 + hi, b);
 }
 
 // The combiner ("combiner")
 
-void Class_8011B5C0::fn_v06(unsigned long flags)
+// 0x8011C410
+void CombinerNode::updateNode(unsigned long flags)
 {
-    float* a = unk8;
-    fn_80186864(*(int*)((char*)unk14 + 0x20), a, *(int*)((char*)unk14 + 0x1C), a + 16, a + 17, flags >> 16 & 1);
+    float* attrs = mAttributes;
+    const CombinerNodeDef* def = (const CombinerNodeDef*)mDef;
+    fn_80186864(def->unk20, attrs, def->unk1C, attrs + 16, attrs + 17, flags >> 16 & 1);
 }
 
 // The maths node ("mathNode")
 
-void Class_80117588::fn_v06(unsigned long flags)
+// 0x80117588
+void MathNode::updateNode(unsigned long flags)
 {
-    int op = (int)unk8[0];
+    int op = (int)mAttributes[0];
     Vec in[2];
-    in[0] = *(const Vec*)&unk8[1];
-    in[1] = *(const Vec*)&unk8[4];
+    in[0] = *(const Vec*)&mAttributes[1];
+    in[1] = *(const Vec*)&mAttributes[4];
     Vec out;
     fn_8018A2F8(&op, in, 2, &out, 1);
-    fn_80110D9C(7, out.unk0);
-    fn_80110D9C(8, out.unk4);
-    fn_80110D9C(9, out.unk8);
+    storeAttribute(7, out.mX);
+    storeAttribute(8, out.mY);
+    storeAttribute(9, out.mZ);
 }
 
-// The audio bus manipulator ("audioBusManipulator")
+// The toggle ("toggle")
 
-void Class_80117658::fn_v06(unsigned long flags)
+void ToggleNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: ours turns a branch into fsel; an if/else is laid out the other way round; 7 of
     // 114 instructions differ (ours has 3 more).
-    float* a = unk8;
+    float* a = mAttributes;
     if (a[0] != 0.0f) {
         return;
     }
-    float dt = unk0->fn_80191558_inline5()->unk18;
+    float dt = mGraph->getManager()->mScaledFrameTime;
     float target = a[8];
     float cur = a[7];
     if (a[4] == 0.0f) {
@@ -711,118 +716,125 @@ void Class_80117658::fn_v06(unsigned long flags)
         } else if ((flags & 8) && a[3] != 0.0f) {
             target = 1.0f - target;
         }
-        unk8[8] = target;
+        mAttributes[8] = target;
     } else if (cur == target) {
         if ((flags & 8) && a[3] != 0.0f) {
             target = 1.0f - target;
-        } else if (unk8[1] != 0.0f) {
+        } else if (mAttributes[1] != 0.0f) {
             target = 1.0f;
-        } else if (unk8[2] != 0.0f) {
+        } else if (mAttributes[2] != 0.0f) {
             target = 0.0f;
         }
-        unk8[8] = target;
+        mAttributes[8] = target;
     }
     if (cur != target) {
         if (target > 0.5f) {
-            if (unk8[5] > 0.0f) {
-                cur += dt / unk8[5];
+            if (mAttributes[5] > 0.0f) {
+                cur += dt / mAttributes[5];
                 if (cur > target) {
                     cur = target;
                 }
             } else {
                 cur = target;
             }
-        } else if (unk8[6] > 0.0f) {
-            cur -= dt / unk8[6];
+        } else if (mAttributes[6] > 0.0f) {
+            cur -= dt / mAttributes[6];
             if (cur < target) {
                 cur = target;
             }
         } else {
             cur = target;
         }
-        fn_80110D58(0x80000000);
-        unk8[7] = cur;
+        markDirty(0x80000000);
+        mAttributes[7] = cur;
     }
     if (cur == target) {
-        unk8[9] = target;
-        unk8[10] = 1.0f;
+        mAttributes[9] = target;
+        mAttributes[10] = 1.0f;
     } else {
-        unk8[10] = 0.0f;
+        mAttributes[10] = 0.0f;
     }
 }
 
 // The latch ("latch")
 
-Class_8011B670::~Class_8011B670()
+// 0x8011C44C
+LatchNode::~LatchNode()
 {
-    if (unk20) {
-        fn_8011C5AC();
+    if (mVariable) {
+        onReleased();
     }
 }
 
-int Class_8011B670::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011C4AC
+int LatchNode::init(NodeInitContext* ctx)
 {
-    const int* p = &unk14->unk1C;
-    if (strlen((const char*)p + *p)) {
-        unk20 = fn_80141108((const char*)p + *p);
-        fn_801425D4(unk20, this);
-        unk8[2] = unk20->unk0;
+    const int* nameOffset = &mDef->mFollowedNode;
+    if (strlen((const char*)nameOffset + *nameOffset)) {
+        mVariable = findSharedVar((const char*)nameOffset + *nameOffset);
+        addListener(mVariable, this);
+        mAttributes[2] = mVariable->mValue;
     }
     return 1;
 }
 
-void Class_8011B670::fn_v06(unsigned long flags)
+// 0x8011C520
+void LatchNode::updateNode(unsigned long flags)
 {
-    float* a = unk8;
-    if (a[1] != 0.0f) {
-        a[2] = a[0];
-        Struct_80141108* v = unk20;
-        if (v) {
-            v->unk0 = a[0];
-            if (v->unk8->next != v->unk8) {
-                fn_80140FD8(v);
+    float* attrs = mAttributes;
+    if (attrs[1] != 0.0f) {
+        attrs[2] = attrs[0];
+        SharedVar* variable = mVariable;
+        if (variable) {
+            variable->mValue = attrs[0];
+            if (!variable->mListeners.empty()) {
+                variable->notify();
             }
         }
     }
 }
 
-void Class_8011B670::fn_8011C580()
+// 0x8011C580
+void LatchNode::onChanged()
 {
-    fn_80111008(2, unk20->unk0);
+    setAttribute(2, mVariable->mValue);
 }
 
-void Class_8011B670::fn_8011C5AC()
+// 0x8011C5AC
+void LatchNode::onReleased()
 {
-    fn_80140F24(unk20, (Class_8011B670_Base*)this);
-    unk20 = 0;
+    fn_80140F24(mVariable, this);
+    mVariable = 0;
 }
 
 // The light ("light")
 
-Class_8011C5E8::Class_8011C5E8() : unk24(0)
+// 0x8011C5E8
+LightNode::LightNode() : mLight(0)
 {
 }
 
-Class_8011C5E8::~Class_8011C5E8()
+// 0x8011C62C
+LightNode::~LightNode()
 {
-    if (unk24) {
-        fn_8015F2A8(unk24);
+    if (mLight) {
+        deleteLight(mLight);
     }
 }
 
-int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
+int LightNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 38 of 88 instructions differ (ours
-    // has 8 fewer), starting before the call to fn_8015EF9C.
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    // has 8 fewer), starting before the call to newLight.
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const unsigned char* t = (const unsigned char*)unk14;
-    unk24 = fn_8015EF9C(*(const unsigned short*)(t + 0x2C), ctx->unk0 != 0);
-    if (!unk24) {
+    const LightNodeDef* def = (const LightNodeDef*)mDef;
+    mLight = newLight(def->mLightId, ctx->mParent != 0);
+    if (!mLight) {
         return 1;
     }
-    int type = t[0x28];
+    int type = def->mType;
     if (type != 1) {
         if (type >= 2) {
         if (type != 2) {
@@ -837,9 +849,9 @@ int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
     } else {
         type = 2;
     }
-    *(unsigned int*)unk24 = type;
+    mLight->mType = type;
     int falloff = 0;
-    switch (t[0x29]) {
+    switch (def->mFalloff) {
     case 2:
         falloff = 3;
         break;
@@ -850,15 +862,15 @@ int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
         falloff = 2;
         break;
     }
-    fn_8015F998(unk24, falloff);
-    unsigned long* f = (unsigned long*)((char*)unk24 + 0x2C);
-    if (!t[0x2A]) {
+    setLightAttenuationKind(mLight, falloff);
+    unsigned long* f = &mLight->mFlags;
+    if (!def->unk2A) {
         *f &= ~4;
     } else {
         *f |= 4;
     }
-    f = (unsigned long*)((char*)unk24 + 0x2C);
-    if (t[0x2B]) {
+    f = &mLight->mFlags;
+    if (def->unk2B) {
         *f |= 8;
     } else {
         *f &= ~8;
@@ -866,274 +878,282 @@ int Class_8011C5E8::fn_80110F74(Struct_80110F74* ctx)
     return 1;
 }
 
-void Class_8011C5E8::fn_v06(unsigned long flags)
+// 0x80117974
+void LightNode::updateNode(unsigned long flags)
 {
-    if (!unk24) {
+    if (!mLight) {
         return;
     }
     if (flags & 0x40000000) {
-        const Mat& m = fn_800FD588();
-        Quat q;
-        q.fn_8018D9FC(m);
-        fn_8015F7D0(unk24, q);
-        fn_8015F904(unk24, (const Vec&)Vec4(*(const Vec4*)m.unk0[3]));
+        const Mat& matrix = getFollowedMatrix();
+        Quat rotation;
+        rotation.setFromScaledMatrix(matrix);
+        setLightRotation(mLight, rotation);
+        setLightPosition(mLight, (const Vec&)Vec4(*(const Vec4*)matrix.mValues[3]));
     }
     if (flags & 0x80) {
-        fn_8015ECBC(unk8[7], unk24);
+        fn_8015ECBC(mAttributes[7], mLight);
     }
-    fn_8015EE88(unk24, Vec4(unk8[4], unk8[5], unk8[6], 1.0f));
+    fn_8015EE88(mLight, Vec4(mAttributes[4], mAttributes[5], mAttributes[6], 1.0f));
 }
 
-// The sequencer ("sequencer")
+// The sound effect ("sndfx")
 
-class Class_8011C680 : public Class_8009FC00 {
+class SndfxNode : public LocatorNode {
 public:
-    Class_8011C680();
-    virtual ~Class_8011C680();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    SndfxNode();
+    virtual ~SndfxNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    void* unk24;  // the animation
-    unsigned long unk28;  // flags
-    int unk2C;
-    float unk30;
-    float unk34;
-    float unk38;
-    Class_8014458C* unk3C;
+    /* 0x24 */ void* mSoundData;  // a SoundData
+    /* 0x28 */ unsigned long mFlags;  // flags
+    /* 0x2C */ int mLooping;
+    /* 0x30 */ float mFadeInTime;
+    /* 0x34 */ float mFadeOutTime;
+    /* 0x38 */ float mDelay;
+    /* 0x3C */ Sound* mSound;
 };
 
-Class_8011C680::Class_8011C680() : unk3C(0)
+// 0x8011C680
+SndfxNode::SndfxNode() : mSound(0)
 {
 }
 
-Class_8011C680::~Class_8011C680()
+// 0x8011C6C4
+SndfxNode::~SndfxNode()
 {
-    if (unk3C) {
-        unk3C->fn_v10();
-        unk3C->fn_v17();
+    if (mSound) {
+        mSound->stop();
+        mSound->releaseWhenDone();
     }
 }
 
-int Class_8011C680::fn_80110F74(Struct_80110F74* ctx)
+// 0x80117A54
+int SndfxNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    unsigned short f = *(const unsigned short*)(t + 0x2C);
-    if (f & 8) {
-        unk24 = fn_8006CAE0(fn_8011D84C_inline2((const int*)(t + 0x28)), 0);
+    const SndfxNodeDef* def = (const SndfxNodeDef*)mDef;
+    unsigned short defFlags = def->mFlags;
+    if (defFlags & 8) {
+        mSoundData = fn_8006CAE0(relative(&def->mSoundName), 0);
     } else {
-        unk24 = (void*)fn_8011D84C_inline((const int*)(t + 0x28));
+        mSoundData = (void*)relativeOrNull(&def->mSoundName);
     }
-    unsigned short loop = *(const unsigned short*)(t + 0x2C) >> 1;
-    unk2C = loop & 1;
-    unk28 = *(const unsigned short*)(t + 0x2E);
-    if ((loop & 1) == 0 && (*(const unsigned short*)(t + 0x2C) & 1)) {
-        unk28 |= 0x10;
+    unsigned short loop = def->mFlags >> 1;
+    mLooping = loop & 1;
+    mFlags = def->mSoundFlags;
+    if ((loop & 1) == 0 && (def->mFlags & 1)) {
+        mFlags |= 0x10;
     }
-    if (*(const unsigned short*)(t + 0x2C) & 4) {
-        unk28 |= 0x20;
+    if (def->mFlags & 4) {
+        mFlags |= 0x20;
     }
-    unk30 = *(const float*)(t + 0x30);
-    unk34 = *(const float*)(t + 0x34);
-    unk38 = *(const float*)(t + 0x38);
+    mFadeInTime = def->mFadeInTime;
+    mFadeOutTime = def->mFadeOutTime;
+    mDelay = def->mDelay;
     return 1;
 }
 
-void Class_8011C680::fn_v06(unsigned long flags)
+void SndfxNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x10 bytes smaller; the original copies a struct
     // field by field where ours copies words; 140 of 327 instructions differ (ours has 20 fewer),
-    // starting before the call to fn_8014458C.
-    if (!unk24) {
+    // starting before the call to createSound.
+    if (!mSoundData) {
         return;
     }
-    float* a = unk8;
+    float* a = mAttributes;
     if (a[4] != 0.0f) {
-        if (!unk3C) {
-        unk3C = fn_8014458C((const Struct_801500D4_Data*)unk24, unk28, 0);
-        if (unk3C) {
-            unk3C->fn_v04(a[5]);
-            unk3C->fn_v02(a[10], a[11], a[12], a[13]);
-            unk3C->fn_v06(a[7] / 30.0f);
-            if (unk28 & 0x20) {
+        if (!mSound) {
+        mSound = createSound((const SoundData*)mSoundData, mFlags, 0);
+        if (mSound) {
+            mSound->setVolume(a[5]);
+            mSound->setEnvelope(a[10], a[11], a[12], a[13]);
+            mSound->setPitch(a[7] / 30.0f);
+            if (mFlags & 0x20) {
                 float t = a[9];
                 if (t < 0.0f) {
                     t = 0.0f;
                 }
-                unk3C->fn_v08(t);
+                mSound->setFalloffStart(t);
                 if (t < a[8]) {
                     t = a[8];
                 }
-                unk3C->fn_v09(t);
-                unk3C->fn_v0A(unk30);
-                unk3C->fn_v0B(unk34);
-                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(a + 1))));
+                mSound->setFalloffEnd(t);
+                mSound->setFadeInTime(mFadeInTime);
+                mSound->setFadeOutTime(mFadeOutTime);
+                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(a + 1))));
             } else {
-                unk3C->fn_v07(a[6]);
+                mSound->setPan(a[6]);
             }
-            unk3C->fn_v0F(unk38);
+            mSound->playAfter(mDelay);
         }
-    } else if (!unk2C) {
+    } else if (!mLooping) {
         if (flags & 0x20) {
-            unk3C->fn_v04(a[5]);
+            mSound->setVolume(a[5]);
         }
         if (flags & 0x80) {
-            unk3C->fn_v06(a[7] / 30.0f);
+            mSound->setPitch(a[7] / 30.0f);
         }
         if (flags & 0x3C00) {
-            unk3C->fn_v02(a[10], a[11], a[12], a[13]);
+            mSound->setEnvelope(a[10], a[11], a[12], a[13]);
         }
-        if (unk28 & 0x20) {
+        if (mFlags & 0x20) {
             if (flags & 0x300) {
                 float t = a[9];
                 if (t < 0.0f) {
                     t = 0.0f;
                 }
-                unk3C->fn_v08(t);
+                mSound->setFalloffStart(t);
                 if (t < a[8]) {
                     t = a[8];
                 }
-                unk3C->fn_v09(t);
+                mSound->setFalloffEnd(t);
             }
             if (flags & 0x4000000E) {
-                unk3C->fn_v0C(fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(a + 1))));
+                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(a + 1))));
             }
         } else {
             if (flags & 0x40) {
-                unk3C->fn_v07(a[6]);
+                mSound->setPan(a[6]);
             }
         }
     }
     } else {
-        if (unk3C) {
-            if (!unk2C) {
-                unk3C->fn_v10();
+        if (mSound) {
+            if (!mLooping) {
+                mSound->stop();
             }
-            unk3C->fn_v17();
-            unk3C = 0;
+            mSound->releaseWhenDone();
+            mSound = 0;
         }
     }
-    if (unk3C && unk3C->fn_v11()) {
-        unk8[14] = 1.0f;
-        fn_80110D58(0x80000000);
+    if (mSound && mSound->isPlaying()) {
+        mAttributes[14] = 1.0f;
+        markDirty(0x80000000);
         return;
     }
-    unk8[14] = 0.0f;
+    mAttributes[14] = 0.0f;
 }
 
-// The audio shader ("shader")
+// The audio bus manipulator ("audioBusManipulator")
 
 
-int Class_8011B688::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011C748
+int AudioBusManipulatorNode::init(NodeInitContext* ctx)
 {
-    unk1C[0].fn_800F0654(fn_800F0344());
-    unk1C[1].fn_800F0654(fn_800F03EC(0));
-    unk1C[2].fn_800F0654(fn_800F03EC(1));
-    unk1C[3].fn_800F0654(fn_800F03EC(2));
-    unk1C[4].fn_800F0654(fn_800F03EC(3));
-    int j = 0;
-    for (int i = 0; i < 5; i++) {
-        unk1C[i].fn_800F06C8(fn_80110990(j++));
-        unk1C[i].fn_800F0730(fn_80110990(j++) / 100.0f);
+    mBuses[0].fn_800F0654(fn_800F0344());
+    mBuses[1].fn_800F0654(fn_800F03EC(0));
+    mBuses[2].fn_800F0654(fn_800F03EC(1));
+    mBuses[3].fn_800F0654(fn_800F03EC(2));
+    mBuses[4].fn_800F0654(fn_800F03EC(3));
+    int attr = 0;
+    for (int i = 0; i < ARRAY_SIZE(mBuses); i++) {
+        mBuses[i].fn_800F06C8(getAttribute(attr++));
+        mBuses[i].fn_800F0730(getAttribute(attr++) / 100.0f);
     }
     return 1;
 }
 
-void Class_8011B688::fn_v06(unsigned long flags)
+void AudioBusManipulatorNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 38 of 47 instructions differ
     // (ours has 3 more), starting before the call to Class_800F05D8::fn_800F06C8.
     for (int i = 0; i < 5; i++) {
         if (flags & (1 << (i * 2))) {
-            unk1C[i].fn_800F06C8(unk8[i * 2]);
+            mBuses[i].fn_800F06C8(mAttributes[i * 2]);
         }
         if (flags & (1 << (i * 2 + 1))) {
-            unk1C[i].fn_800F0730(unk8[i * 2 + 1] / 100.0f);
+            mBuses[i].fn_800F0730(mAttributes[i * 2 + 1] / 100.0f);
         }
     }
 }
 
 // The camera ("camera")
 
-Class_8011C8F8::Class_8011C8F8() : unk24(0)
+// 0x8011C8F8
+CameraNode::CameraNode() : mCamera(0)
 {
 }
 
-Class_8011C8F8::~Class_8011C8F8()
+// 0x8011C93C
+CameraNode::~CameraNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mCamera);
 }
 
-void Class_8011C8F8::fn_801109C0(const void* arg)
+// 0x8011C990
+void CameraNode::setCells(const void* arg)
 {
-    const Class_80107BB0_Vec4& cells = *(const Class_80107BB0_Vec4*)arg;
-    Struct_800FB90C id;
-    if (cells.unk0 == cells.unk8) {
-        id = lbl_803C0364;
+    const CellList& cells = *(const CellList*)arg;
+    CellId id;
+    if (cells.mData == cells.mEnd) {
+        id = g_noCell;
     } else {
-        id = cells.unk0[0];
+        id = cells.mData[0];
     }
-    unk24->fn_800F5EAC(id);
+    mCamera->fn_800F5EAC(id);
 }
 
-int Class_8011C8F8::fn_80110F74(Struct_80110F74* ctx)
+int CameraNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: 51 of 120 instructions differ (ours has 5 fewer), starting before the call to
-    // Class_800FD498::fn_80110F74.
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    // FollowerNode::init.
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    int active = unk0->fn_80110CDC() != 0;
-    unk24 = fn_8011E51C_alloc<Class_800F5DFC>(ctx->unk18, active);
-    if (!unk24) {
+    int active = mGraph->asEffectGraph() != 0;
+    mCamera = allocNodePart<Class_800F5DFC>(ctx->mAllocator, active);
+    if (!mCamera) {
         return 0;
     }
-    Struct_800FB90C id;
+    CellId id;
     {
-        Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-        if (cells.unk8 == cells.unk0) {
-            id = lbl_803C0364;
+        CellList cells = fn_80107BB0(this);
+        if (cells.mEnd == cells.mData) {
+            id = g_noCell;
         } else {
-            id = cells.unk0[0];
+            id = cells.mData[0];
         }
     }
-    const Mat& m = fn_800FD588();
+    const Mat& m = getFollowedMatrix();
     Vec p;
-    fn_80195C18(m, Vec(*(const Vec*)(unk8 + 1)), p);
+    transformPoint(m, Vec(*(const Vec*)(mAttributes + 1)), p);
     Quat q(m);
-    unk24->fn_800F5B70(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q, fn_80143410(lbl_803C020C, &id));
+    mCamera->fn_800F5B70(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q, fn_80143410(g_sim, &id));
     return 1;
 }
 
-void Class_8011C8F8::fn_v06(unsigned long flags)
+void CameraNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 40 of 92 instructions differ (ours has 5 fewer), starting before the call to
     // Class_800F5AE0::fn_800F5DA0.
-    unk24->fn_800F5AC0(unk8[5] != 0.0f);
-    unk24->fn_800F5AC8(unk8[6] != 0.0f);
-    unk24->fn_800F5AB8(unk8[7] * 0.017453292f);
+    mCamera->fn_800F5AC0(mAttributes[5] != 0.0f);
+    mCamera->fn_800F5AC8(mAttributes[6] != 0.0f);
+    mCamera->fn_800F5AB8(mAttributes[7] * 0.017453292f);
     if (flags & 0x10) {
-        unk24->fn_800F5DA0(unk8[4] != 0.0f);
+        mCamera->fn_800F5DA0(mAttributes[4] != 0.0f);
     }
     if (flags & 0x4000000E) {
-        const Mat& m = fn_800FD588();
+        const Mat& m = getFollowedMatrix();
         Vec p;
-        fn_80195C18(m, Vec(*(const Vec*)(unk8 + 1)), p);
+        transformPoint(m, Vec(*(const Vec*)(mAttributes + 1)), p);
         Quat q(m);
-        unk24->fn_800F5F1C(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q);
+        mCamera->fn_800F5F1C(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q);
     }
 }
 
-// The sound effect ("sndfx")
+// The timer ("timer")
 
-void Class_801183AC::fn_v06(unsigned long flags)
+void TimerNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 54 of 107 instructions differ,
     // starting before the call to fmodf.
-    float* a = unk8;
+    float* a = mAttributes;
     float start = a[0];
     if (a[5] != 0.0f) {
         a[6] = a[0];
@@ -1144,7 +1164,7 @@ void Class_801183AC::fn_v06(unsigned long flags)
     }
     float speed = a[2];
     float end = a[1];
-    float t = speed * unk0->fn_80191558_inline5()->unk18 + a[6];
+    float t = speed * mGraph->getManager()->mScaledFrameTime + a[6];
     float v = start;
     if (start < end) {
         if (a[4] != 0.0f) {
@@ -1158,7 +1178,7 @@ void Class_801183AC::fn_v06(unsigned long flags)
                 }
                 r = m + start;
             }
-            fn_80110D58(0x80000000);
+            markDirty(0x80000000);
             v = r;
         } else {
             if (!(speed <= 0.0f)) {
@@ -1172,27 +1192,27 @@ void Class_801183AC::fn_v06(unsigned long flags)
                     goto done;
                 }
             }
-            fn_80110D58(0x80000000);
+            markDirty(0x80000000);
             v = t;
         }
     }
 done:
-    unk8[6] = v;
+    mAttributes[6] = v;
 }
 
 // The damper ("damper")
 
-void Class_80118558::fn_v06(unsigned long flags)
+void DamperNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 16 of 53 instructions differ (ours has 2 fewer).
-    float* a = unk8;
+    float* a = mAttributes;
     if (a[0] == 0.0f) {
         return;
     }
     float target = a[1];
     float v = a[4];
-    float dt = unk0->fn_80191558_inline5()->unk18;
+    float dt = mGraph->getManager()->mScaledFrameTime;
     if (target > v) {
         v = a[2] * dt + v;
         if (v > target) {
@@ -1204,789 +1224,830 @@ void Class_80118558::fn_v06(unsigned long flags)
             v = target;
         }
     }
-    unk8[4] = v;
-    unk8[5] = v - target;
+    mAttributes[4] = v;
+    mAttributes[5] = v - target;
     if (v - target != 0.0f) {
-        fn_80110D58(0x80000000);
+        markDirty(0x80000000);
     }
 }
 
 // The particle system ("pSystem")
 
-class Class_8011C9D8 : public Class_8009FC00 {
+class PSystemNode : public LocatorNode {
 public:
-    Class_8011C9D8();
-    virtual ~Class_8011C9D8();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_801109C0(const void* arg);
+    PSystemNode();
+    virtual ~PSystemNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void setCells(const void* arg);
 
-    Class_801320B0* fn_8011CA70();
+    ParticleSystem* getParticleSystem();
 
-    Class_8011F1C0* unk24;
+    /* 0x24 */ ParticleThing* mSystem;
 };
 
-Class_8011C9D8::Class_8011C9D8() : unk24(0)
+// 0x8011C9D8
+PSystemNode::PSystemNode() : mSystem(0)
 {
 }
 
-Class_8011C9D8::~Class_8011C9D8()
+// 0x8011CA1C
+PSystemNode::~PSystemNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mSystem);
 }
 
-Class_801320B0* Class_8011C9D8::fn_8011CA70()
+// 0x8011CA70
+ParticleSystem* PSystemNode::getParticleSystem()
 {
-    return !unk24 ? 0 : unk24->unk128;
+    return !mSystem ? 0 : mSystem->mSystem;
 }
 
-int Class_8011C9D8::fn_80110F74(Struct_80110F74* ctx)
+int PSystemNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: the original calls __14Class_801320B0P21Struct_801320B0_Clock where ours
     // inlines it; ours calls __14Class_801320B0Pv where the original inlines it; 36 of 81
     // instructions differ (ours has 7 fewer), starting before the call to
-    // Class_800FD498::fn_80110F74.
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    // FollowerNode::init.
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    Class_801320B0* psys = new Class_801320B0(*(void**)((char*)unk0 + 8));
+    const PSystemNodeDef* def = (const PSystemNodeDef*)mDef;
+    ParticleSystem* psys = new ParticleSystem(mGraph->mManager);
     if (!psys) {
         return 0;
     }
-    unk24 = fn_8011E51C_alloc<Class_8011F1C0>(ctx->unk18, psys);
-    if (!(unk24)) {
+    mSystem = allocNodePart<ParticleThing>(ctx->mAllocator, psys);
+    if (!(mSystem)) {
         if (psys) {
             delete psys;
         }
         return 0;
     }
-    unk24->fn_8011FD4C(fn_800FD588());
-    Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-    unk24->fn_8011F874(cells);
-    unk24->unk140 = *(const int*)(t + 0x30);
+    mSystem->setMatrix(getFollowedMatrix());
+    CellList cells = fn_80107BB0(this);
+    mSystem->fn_8011F874(cells);
+    mSystem->mDrawDistance = def->unk30;
     return 1;
 }
 
 // A self-relative list of cell ids: the number, then where they are
-struct Struct_8011A4F0_Cells {
-    const Struct_800FB90C* fn_8011A4F0_inline() const { return (const Struct_800FB90C*)((const char*)&unk4 + unk4); }
-    const Struct_800FB90C& operator[](int i) const { return fn_8011A4F0_inline()[i]; }
+struct RelativeCellArray {
+    const CellId* begin() const { return (const CellId*)((const char*)&mOffset + mOffset); }
+    const CellId& operator[](int i) const { return begin()[i]; }
 
-    int unk0;
-    int unk4;
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mOffset;
 };
 
-// A self-relative list of node ids: the number, then where they are
-struct Struct_8011D320_Ids {
-    const int* fn_8011D320_inline() const { return (const int*)((const char*)&unk4 + unk4); }
-    const int& operator[](int i) const { return fn_8011D320_inline()[i]; }
-
-    int unk0;
-    int unk4;
-};
-
-int Class_8011C9D8::fn_80110F7C(Struct_80110F74* ctx)
+// 0x80118770
+int PSystemNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F7C(ctx)) {
+    if (!Node::postInit(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    Class_801320B0* psys = unk24->unk128;
-    if (!psys->fn_8013214C(*(const int*)(t + 0x28), *(const int*)(t + 0x34) + 1)) {
+    const PSystemNodeDef* def = (const PSystemNodeDef*)mDef;
+    ParticleSystem* psys = mSystem->mSystem;
+    if (!psys->setup(def->unk28, def->mComponents.mCount + 1)) {
         return 0;
     }
-    for (int i = 0; i < *(const int*)(t + 0x34); i++) {
-        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374((*(const Struct_8011D320_Ids*)(t + 0x34))[i]);
-        psys->fn_801321D0(n->fn_v23());
+    for (int i = 0; i < def->mComponents.mCount; i++) {
+        ParticleComponentNode* node = (ParticleComponentNode*)mGraph->getNode(def->mComponents[i]);
+        psys->addComponent(node->getParticlePart());
     }
-    static Class_80125364 lbl_8035AA88;
-    psys->fn_801321D0(&lbl_8035AA88);
-    psys->fn_801321EC();
-    if (*(const int*)(t + 0x2C) != -1) {
-        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374(*(const int*)(t + 0x2C));
-        psys->fn_801322C4(n->fn_v23());
+    static NullComponent endComponent;
+    psys->addComponent(&endComponent);
+    psys->sortComponents();
+    if (def->mRenderer != -1) {
+        ParticleComponentNode* node = (ParticleComponentNode*)mGraph->getNode(def->mRenderer);
+        psys->setRenderer(node->getParticlePart());
     }
     return 1;
 }
 
-void Class_8011C9D8::fn_801109C0(const void* arg)
+// 0x8011CA9C
+void PSystemNode::setCells(const void* arg)
 {
-    unk24->fn_8011F874(*(const Class_80107BB0_Vec4*)arg);
+    mSystem->fn_8011F874(*(const CellList*)arg);
 }
 
 // The determinant of the rotation part
-static inline float fn_8011C9D8_det(const Mat& m)
+static inline float rotationDeterminant(const Mat& matrix)
 {
-    return m.unk0[2][0] * (m.unk0[0][1] * m.unk0[1][2] - m.unk0[0][2] * m.unk0[1][1]) +
-           m.unk0[0][0] * (m.unk0[1][1] * m.unk0[2][2] - m.unk0[2][1] * m.unk0[1][2]) +
-           m.unk0[1][0] * (m.unk0[2][1] * m.unk0[0][2] - m.unk0[0][1] * m.unk0[2][2]);
+    return matrix.mValues[2][0] * (matrix.mValues[0][1] * matrix.mValues[1][2] - matrix.mValues[0][2] * matrix.mValues[1][1]) +
+           matrix.mValues[0][0] * (matrix.mValues[1][1] * matrix.mValues[2][2] - matrix.mValues[2][1] * matrix.mValues[1][2]) +
+           matrix.mValues[1][0] * (matrix.mValues[2][1] * matrix.mValues[0][2] - matrix.mValues[0][1] * matrix.mValues[2][2]);
 }
 
-void Class_8011C9D8::fn_v06(unsigned long flags)
+void PSystemNode::updateNode(unsigned long flags)
 {
-    // NON-MATCHING: 39 of 124 instructions differ, starting before the call to fn_80195D10.
-    *(int*)((char*)unk24->unk128 + 0xD4) = unk8[4] > 0.0f;
+    // NON-MATCHING: 39 of 124 instructions differ, starting before the call to transformPoint4.
+    *(int*)((char*)mSystem->mSystem + 0xD4) = mAttributes[4] > 0.0f;
     if (flags & 0x4000000E) {
-        Mat m = fn_800FD588();
-        fn_80195D10(m, Vec(*(const Vec*)(unk8 + 1)), *(Vec4*)m.unk0[3]);
-        unk24->fn_8011FD4C(m);
-        if (fn_8011C9D8_det(m) == 0.0f) {
-            PSMTX44Identity(m.unk0);
-            unk24->fn_8011FD4C(m);
+        Mat m = getFollowedMatrix();
+        transformPoint4(m, Vec(*(const Vec*)(mAttributes + 1)), *(Vec4*)m.mValues[3]);
+        mSystem->setMatrix(m);
+        if (rotationDeterminant(m) == 0.0f) {
+            PSMTX44Identity(m.mValues);
+            mSystem->setMatrix(m);
         }
     }
     if (flags & 0x60) {
-        if (unk8[5] > 0.0f) {
-            unk24->fn_8011F664(1.0f / unk8[5]);
+        if (mAttributes[5] > 0.0f) {
+            mSystem->fn_8011F664(1.0f / mAttributes[5]);
         }
-        if (unk8[6] > 0.0f) {
-            unk24->fn_8011F76C(1.0f / unk8[6]);
+        if (mAttributes[6] > 0.0f) {
+            mSystem->fn_8011F76C(1.0f / mAttributes[6]);
         }
     }
-    unk24->unk13C = unk8[7];
+    mSystem->unk13C = mAttributes[7];
 }
 
 // The component nodes. Each evaluate starts like the null node's.
 
-class Class_8011DA64 : public Class_8011B738 {  // "pNull"
+class PNullNode : public ParticleComponentNode {  // "pNull"
 public:
-    Class_8011DA64();
-    virtual ~Class_8011DA64();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_801201F0* fn_v23();
+    PNullNode();
+    virtual ~PNullNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual ParticleComponent* getParticlePart();
 
-    Class_80125364* unk24;
+    /* 0x24 */ NullComponent* mComponent;
 };
 
 // The larger
-static inline float fn_8011D124_inline(float a, float b)
+static inline float larger(float first, float second)
 {
-    if (a >= b) {
-        return a;
+    if (first >= second) {
+        return first;
     }
-    return b;
+    return second;
 }
 
-static inline Class_801201F0* fn_8011CAC0_inline(Class_8011B738* n, unsigned long flags)
+static inline ParticleComponent* updateComponent(ParticleComponentNode* node, unsigned long flags)
 {
-    Class_801201F0* c = n->fn_v23();
-    c->unk94 = n->unk8[4] > 0.0f;
+    ParticleComponent* component = node->getParticlePart();
+    component->mEnabled = node->mAttributes[4] > 0.0f;
     if (0x40000000 & flags) {
-        c->fn_8012039C(n->fn_800FD588());
+        component->setMatrix(node->getFollowedMatrix());
     }
     if (flags & 0xE) {
-        c->fn_80120374(Vec(*(const Vec*)&n->unk8[1]));
+        component->setPosition(Vec(*(const Vec*)&node->mAttributes[1]));
     }
-    return c;
+    return component;
 }
 
-void Class_8011DA64::fn_v06(unsigned long flags)
+// 0x8011CAC0
+void PNullNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
+    updateComponent(this, flags);
 }
 
-#define ELEM_PNODE(cls, comp)                                           \
-    class cls : public Class_8011B738 {                                 \
-    public:                                                             \
-        cls();                                                          \
-        virtual ~cls();                                                 \
-        virtual int fn_80110F74(Struct_80110F74* ctx);                  \
-        virtual void fn_v06(unsigned long flags);                       \
-        virtual Class_801201F0* fn_v23();                               \
-                                                                        \
-        comp* unk24;                                                    \
-    };                                                                  \
-    cls::cls() : unk24(0) {}                                            \
-    cls::~cls() { fn_8011E620_free(unk0->unk44, unk24); }               \
-    int cls::fn_80110F74(Struct_80110F74* ctx)                          \
-    {                                                                   \
-        if (!Class_800FD498::fn_80110F74(ctx)) {                        \
-            return false;                                               \
-        }                                                               \
-        unk24 = fn_8011E51C_alloc<comp>(ctx->unk18);                    \
-        return unk24 != 0;                                              \
+#define ELEM_PNODE(cls, comp)                                                   \
+    class cls : public ParticleComponentNode {                                  \
+    public:                                                                     \
+        cls();                                                                  \
+        virtual ~cls();                                                         \
+        virtual int init(NodeInitContext* ctx);                                 \
+        virtual void updateNode(unsigned long flags);                           \
+        virtual ParticleComponent* getParticlePart();                              \
+                                                                                \
+        /* 0x24 */ comp* mComponent;                                            \
+    };                                                                          \
+    cls::cls() : mComponent(0) {}                                               \
+    cls::~cls() { freeNodePart(mGraph->mAllocator, mComponent); }               \
+    int cls::init(NodeInitContext* ctx)                                         \
+    {                                                                           \
+        if (!FollowerNode::init(ctx)) {                                         \
+            return false;                                                       \
+        }                                                                       \
+        mComponent = allocNodePart<comp>(ctx->mAllocator);                      \
+        return mComponent != 0;                                                 \
     }
 
 // The accelerator ("pAccelerator")
-ELEM_PNODE(Class_8011CB74, Class_801253DC)
+// 0x8011CB74 constructor, 0x8011CBB8 destructor, 0x8011CC0C init
+ELEM_PNODE(PAcceleratorNode, Accelerator)
 
-void Class_8011CB74::fn_v06(unsigned long flags)
+// 0x80118AC0
+void PAcceleratorNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[5];
-    unk24->unk9C = unk8[6];
-    unk24->unkA0 = unk8[7];
+    updateComponent(this, flags);
+    mComponent->mInnerStrength = mAttributes[5];
+    mComponent->mOuterStrength = mAttributes[6];
+    mComponent->mRadius = mAttributes[7];
 }
 
-Class_801201F0* Class_8011CB74::fn_v23()
+// 0x8011CC68
+ParticleComponent* PAcceleratorNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The attractor ("pGravity")
-ELEM_PNODE(Class_8011CC70, Class_8012549C)
+// 0x8011CC70 constructor, 0x8011CCB4 destructor, 0x8011CD08 init
+ELEM_PNODE(PGravityNode, Gravity)
 
-void Class_8011CC70::fn_v06(unsigned long flags)
+// 0x80118BA4
+void PGravityNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[5];
-    unk24->unk9C = unk8[6];
+    updateComponent(this, flags);
+    mComponent->mStrength = mAttributes[5];
+    mComponent->mRadius = mAttributes[6];
 }
 
-Class_801201F0* Class_8011CC70::fn_v23()
+// 0x8011CD64
+ParticleComponent* PGravityNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The vortex ("pVortex")
-ELEM_PNODE(Class_8011CD6C, Class_80125790)
+// 0x8011CD6C constructor, 0x8011CDB0 destructor, 0x8011CE04 init
+ELEM_PNODE(PVortexNode, Vortex)
 
-void Class_8011CD6C::fn_v06(unsigned long flags)
+// 0x8011CE60
+void PVortexNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[5];
+    updateComponent(this, flags);
+    mComponent->mRadius = mAttributes[5];
 }
 
-Class_801201F0* Class_8011CD6C::fn_v23()
+// 0x8011CF24
+ParticleComponent* PVortexNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The plane deflector ("pPlaneDeflector")
-ELEM_PNODE(Class_8011CF2C, Class_80125544)
+// 0x8011CF2C constructor, 0x8011CF70 destructor, 0x8011CFC4 init
+ELEM_PNODE(PPlaneDeflectorNode, PlaneDeflector)
 
-void Class_8011CF2C::fn_v06(unsigned long flags)
+// 0x80118C78
+void PPlaneDeflectorNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[5];
-    unk24->unk9C = unk8[6];
+    updateComponent(this, flags);
+    mComponent->mBounce = mAttributes[5];
+    mComponent->mFriction = mAttributes[6];
 }
 
-Class_801201F0* Class_8011CF2C::fn_v23()
+// 0x8011D020
+ParticleComponent* PPlaneDeflectorNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The sphere deflector ("pSphereDeflector")
-ELEM_PNODE(Class_8011D028, Class_80125650)
+// 0x8011D028 constructor, 0x8011D06C destructor, 0x8011D0C0 init
+ELEM_PNODE(PSphereDeflectorNode, SphereDeflector)
 
-void Class_8011D028::fn_v06(unsigned long flags)
+// 0x80118D4C
+void PSphereDeflectorNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[7];
-    unk24->unk9C = unk8[5];
-    unk24->unkA0 = unk8[6];
+    updateComponent(this, flags);
+    mComponent->mRadius = mAttributes[7];
+    mComponent->mBounce = mAttributes[5];
+    mComponent->mFriction = mAttributes[6];
 }
 
-Class_801201F0* Class_8011D028::fn_v23()
+// 0x8011D11C
+ParticleComponent* PSphereDeflectorNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The point emitter ("pEmitter")
-ELEM_PNODE(Class_8011D124, Class_80124E80)
+// 0x8011D124 constructor, 0x8011D168 destructor, 0x8011D1BC init
+ELEM_PNODE(PEmitterNode, PointEmitter)
 
-void Class_8011D124::fn_v06(unsigned long flags)
+void PEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
-    // the original has `bso 0x2134` where ours has `bns fn_v06__14Class_8011D124Ul+0xc4`.
-    fn_8011CAC0_inline(this, flags);
-    float& r = unk24->unkD8.unk0;
-    r = fn_8011D124_inline(unk8[5], 0.0f);
-    unk24->unkE0 = *(const Vec*)&unk8[6];
-    unk24->unkEC = *(const Vec*)&unk8[9];
-    unk24->unkF8 = *(const Vec*)&unk8[12];
-    unk24->unk104 = *(const Struct_80124E80_Range*)&unk8[15];
-    unk24->unk110 = unk8[17];
+    // the original has `bso 0x2134` where ours has `bns updateNode__14Class_8011D124Ul+0xc4`.
+    updateComponent(this, flags);
+    float& r = mComponent->mRate.mPerSecond;
+    r = larger(mAttributes[5], 0.0f);
+    mComponent->mOffset = *(const Vec*)&mAttributes[6];
+    mComponent->mVelocity = *(const Vec*)&mAttributes[9];
+    mComponent->mVelocityVariation = *(const Vec*)&mAttributes[12];
+    mComponent->mSizeRange = *(const RandomRange*)&mAttributes[15];
+    mComponent->mInheritedVelocity = mAttributes[17];
 }
 
-Class_801201F0* Class_8011D124::fn_v23()
+// 0x8011D218
+ParticleComponent* PEmitterNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The body emitter ("pBodyEmitter")
-class Class_8011D220 : public Class_8011B738 {
+class PBodyEmitterNode : public ParticleComponentNode {
 public:
-    Class_8011D220();
-    virtual ~Class_8011D220();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_801201F0* fn_v23();
+    PBodyEmitterNode();
+    virtual ~PBodyEmitterNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual ParticleComponent* getParticlePart();
 
-    Class_80125000* unk24;
+    /* 0x24 */ BodyEmitter* mComponent;
 };
 
-Class_8011D220::Class_8011D220() : unk24(0)
+// 0x8011D220
+PBodyEmitterNode::PBodyEmitterNode() : mComponent(0)
 {
 }
 
-Class_8011D220::~Class_8011D220()
+// 0x8011D264
+PBodyEmitterNode::~PBodyEmitterNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mComponent);
 }
 
-int Class_8011D220::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D2B8
+int PBodyEmitterNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return false;
     }
-    unk24 = fn_8011E51C_alloc<Class_80125000>(ctx->unk18, (Class_80125000_Body*)ctx->unk0);
-    return unk24 != 0;
+    mComponent = allocNodePart<BodyEmitter>(ctx->mAllocator, (EmitterSkeleton*)ctx->mParent);
+    return mComponent != 0;
 }
 
-void Class_8011D220::fn_v06(unsigned long flags)
+void PBodyEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
-    // the original has `bso 0x22b0` where ours has `bns fn_v06__14Class_8011D220Ul+0xc4`.
-    fn_8011CAC0_inline(this, flags);
-    float& r = unk24->unkDC.unk0;
-    r = fn_8011D124_inline(unk8[5], 0.0f);
-    unk24->unkE4 = *(const Vec*)&unk8[6];
-    unk24->unkF0 = *(const Vec*)&unk8[9];
-    unk24->unkFC = *(const Vec*)&unk8[12];
-    unk24->unk108 = *(const Struct_80124E80_Range*)&unk8[15];
-    unk24->unk114 = unk8[17];
+    // the original has `bso 0x22b0` where ours has `bns updateNode__14Class_8011D220Ul+0xc4`.
+    updateComponent(this, flags);
+    float& r = mComponent->mRate.mPerSecond;
+    r = larger(mAttributes[5], 0.0f);
+    mComponent->mOffset = *(const Vec*)&mAttributes[6];
+    mComponent->mVelocity = *(const Vec*)&mAttributes[9];
+    mComponent->mVelocityVariation = *(const Vec*)&mAttributes[12];
+    mComponent->mSizeRange = *(const RandomRange*)&mAttributes[15];
+    mComponent->mInheritedVelocity = mAttributes[17];
 }
 
-Class_801201F0* Class_8011D220::fn_v23()
+// 0x8011D318
+ParticleComponent* PBodyEmitterNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The burst emitter ("pBurstEmitter")
-class Class_8011D320 : public Class_8011B738 {
+class PBurstEmitterNode : public ParticleComponentNode {
 public:
-    Class_8011D320();
-    virtual ~Class_8011D320();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_801201F0* fn_v23();
+    PBurstEmitterNode();
+    virtual ~PBurstEmitterNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual ParticleComponent* getParticlePart();
 
-    Class_8012518C* unk24;
+    /* 0x24 */ BurstEmitter* mComponent;
 };
 
-Class_8011D320::Class_8011D320() : unk24(0)
+// 0x8011D320
+PBurstEmitterNode::PBurstEmitterNode() : mComponent(0)
 {
 }
 
-Class_8011D320::~Class_8011D320()
+// 0x8011D364
+PBurstEmitterNode::~PBurstEmitterNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mComponent);
 }
 
-int Class_8011D320::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D3B8
+int PBurstEmitterNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return false;
     }
-    unk24 = fn_8011E51C_alloc<Class_8012518C>(ctx->unk18);
-    return unk24 != 0;
+    mComponent = allocNodePart<BurstEmitter>(ctx->mAllocator);
+    return mComponent != 0;
 }
 
-int Class_8011D320::fn_80110F7C(Struct_80110F74* ctx)
+// 0x8011D414
+int PBurstEmitterNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F7C(ctx)) {
+    if (!Node::postInit(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    if (!unk24->fn_80125AC8(*(const int*)(t + 0x28))) {
+    const PBurstEmitterNodeDef* def = (const PBurstEmitterNodeDef*)mDef;
+    if (!mComponent->reserveTargets(def->mEmitters.mCount)) {
         return 0;
     }
-    for (int i = 0; i < *(const int*)(t + 0x28); i++) {
-        Class_8011B738* n = (Class_8011B738*)unk0->fn_80111374((*(const Struct_8011D320_Ids*)(t + 0x28))[i]);
-        Class_801201F0* c = n->fn_v23();
-        unk24->fn_80125B24(c);
+    for (int i = 0; i < def->mEmitters.mCount; i++) {
+        ParticleComponentNode* emitter = (ParticleComponentNode*)mGraph->getNode(def->mEmitters[i]);
+        ParticleComponent* part = emitter->getParticlePart();
+        mComponent->addTarget(part);
     }
     return 1;
 }
 
-void Class_8011D320::fn_v06(unsigned long flags)
+void PBurstEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
-    // the original has `bso 0x242c` where ours has `bns fn_v06__14Class_8011D320Ul+0xc4`.
-    fn_8011CAC0_inline(this, flags);
-    float& r = unk24->unk98.unk0;
-    r = fn_8011D124_inline(unk8[5], 0.0f);
-    unk24->unkA0 = unk8[6];
-    unk24->unkA4 = (int)unk8[7];
-    unk24->unkA8 = *(const Vec*)&unk8[8];
-    unk24->unkB4 = *(const Vec*)&unk8[11];
-    unk24->unkC0 = *(const Struct_80124E80_Range*)&unk8[14];
-    unk24->unkC8 = *(const Struct_80124E80_Range*)&unk8[16];
-    unk24->unkD0 = *(const Struct_80124E80_Range*)&unk8[18];
-    unk24->unkD8 = *(const Struct_80124E80_Range*)&unk8[20];
-    unk24->unkE0 = *(const Struct_80124E80_Range*)&unk8[22];
-    unk24->unkE8 = *(const Struct_80124E80_Range*)&unk8[24];
+    // the original has `bso 0x242c` where ours has `bns updateNode__14Class_8011D320Ul+0xc4`.
+    updateComponent(this, flags);
+    float& r = mComponent->mRate.mPerSecond;
+    r = larger(mAttributes[5], 0.0f);
+    mComponent->mSpacing = mAttributes[6];
+    mComponent->mMaxParticles = (int)mAttributes[7];
+    mComponent->mVelocity = *(const Vec*)&mAttributes[8];
+    mComponent->mVelocityVariation = *(const Vec*)&mAttributes[11];
+    mComponent->mSegments = *(const RandomRange*)&mAttributes[14];
+    mComponent->mStray = *(const RandomRange*)&mAttributes[16];
+    mComponent->mStrayAlong = *(const RandomRange*)&mAttributes[18];
+    mComponent->mSmoothing = *(const RandomRange*)&mAttributes[20];
+    mComponent->mBranchPoint = *(const RandomRange*)&mAttributes[22];
+    mComponent->mBranches = *(const RandomRange*)&mAttributes[24];
 }
 
-Class_801201F0* Class_8011D320::fn_v23()
+// 0x8011D4D4
+ParticleComponent* PBurstEmitterNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The sink ("pSink")
-class Class_8011D4DC : public Class_8011B738 {
+class PSinkNode : public ParticleComponentNode {
 public:
-    Class_8011D4DC();
-    virtual ~Class_8011D4DC();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_801201F0* fn_v23();
+    PSinkNode();
+    virtual ~PSinkNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual ParticleComponent* getParticlePart();
 
-    Class_80125824* unk24;
-    unsigned long unk28;  // outputs to update
+    /* 0x24 */ Sink* mComponent;
+    /* 0x28 */ unsigned long mDirtyOutputs;  // outputs to update
 };
 
-Class_8011D4DC::Class_8011D4DC() : unk24(0), unk28(0)
+// 0x8011D4DC
+PSinkNode::PSinkNode() : mComponent(0), mDirtyOutputs(0)
 {
 }
 
-Class_8011D4DC::~Class_8011D4DC()
+// 0x8011D524
+PSinkNode::~PSinkNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mComponent);
 }
 
-int Class_8011D4DC::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D578
+int PSinkNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return false;
     }
-    unk24 = fn_8011E51C_alloc<Class_80125824>(ctx->unk18);
-    return unk24 != 0;
+    mComponent = allocNodePart<Sink>(ctx->mAllocator);
+    return mComponent != 0;
 }
 
-int Class_8011D4DC::fn_80110F7C(Struct_80110F74* ctx)
+// 0x8011D5D4
+int PSinkNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F7C(ctx)) {
+    if (!Node::postInit(ctx)) {
         return 0;
     }
-    if (fn_801110B4(7) || fn_801110B4(8)) {
-        unk28 = 0x80000000;
+    if (hasOutput(7) || hasOutput(8)) {
+        mDirtyOutputs = 0x80000000;
     }
     return 1;
 }
 
-void Class_8011D4DC::fn_v06(unsigned long flags)
+// 0x80119310
+void PSinkNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = unk8[5];
-    unk24->unk9C = unk8[6];
-    fn_80111008(7, (float)unk24->unkA0);
-    fn_80111008(8, (float)unk24->unkA4);
-    if (unk28) {
-        fn_80110D58(unk28);
+    updateComponent(this, flags);
+    mComponent->mMaxAge = mAttributes[5];
+    mComponent->mRadius = mAttributes[6];
+    setAttribute(7, (float)mComponent->mKilledLast);
+    setAttribute(8, (float)mComponent->mKilledTotal);
+    if (mDirtyOutputs) {
+        markDirty(mDirtyOutputs);
     }
 }
 
-Class_801201F0* Class_8011D4DC::fn_v23()
+// 0x8011D640
+ParticleComponent* PSinkNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The box sink ("pBoxSink")
-class Class_8011D648 : public Class_8011B738 {
+class PBoxSinkNode : public ParticleComponentNode {
 public:
-    Class_8011D648();
-    virtual ~Class_8011D648();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_801201F0* fn_v23();
+    PBoxSinkNode();
+    virtual ~PBoxSinkNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual ParticleComponent* getParticlePart();
 
-    Class_801258E8* unk24;
-    unsigned long unk28;
+    /* 0x24 */ BoxSink* mComponent;
+    /* 0x28 */ unsigned long mDirtyOutputs;
 };
 
-Class_8011D648::Class_8011D648() : unk24(0), unk28(0)
+// 0x8011D648
+PBoxSinkNode::PBoxSinkNode() : mComponent(0), mDirtyOutputs(0)
 {
 }
 
-Class_8011D648::~Class_8011D648()
+// 0x8011D690
+PBoxSinkNode::~PBoxSinkNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mComponent);
 }
 
-int Class_8011D648::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D6E4
+int PBoxSinkNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return false;
     }
-    unk24 = fn_8011E51C_alloc<Class_801258E8>(ctx->unk18);
-    return unk24 != 0;
+    mComponent = allocNodePart<BoxSink>(ctx->mAllocator);
+    return mComponent != 0;
 }
 
-int Class_8011D648::fn_80110F7C(Struct_80110F74* ctx)
+// 0x8011D740
+int PBoxSinkNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F7C(ctx)) {
+    if (!Node::postInit(ctx)) {
         return 0;
     }
-    if (fn_801110B4(8) || fn_801110B4(9)) {
-        unk28 = 0x80000000;
+    if (hasOutput(8) || hasOutput(9)) {
+        mDirtyOutputs = 0x80000000;
     }
     return 1;
 }
 
-void Class_8011D648::fn_v06(unsigned long flags)
+// 0x80119494
+void PBoxSinkNode::updateNode(unsigned long flags)
 {
-    fn_8011CAC0_inline(this, flags);
-    unk24->unk98 = *(const Vec*)&unk8[5];
-    fn_80111008(8, (float)unk24->unkA4);
-    fn_80111008(9, (float)unk24->unkA8);
-    if (unk28) {
-        fn_80110D58(unk28);
+    updateComponent(this, flags);
+    mComponent->mSize = *(const Vec*)&mAttributes[5];
+    setAttribute(8, (float)mComponent->mKilledLast);
+    setAttribute(9, (float)mComponent->mKilledTotal);
+    if (mDirtyOutputs) {
+        markDirty(mDirtyOutputs);
     }
 }
 
-Class_801201F0* Class_8011D648::fn_v23()
+// 0x8011D7AC
+ParticleComponent* PBoxSinkNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The renderers ("pRenderer", "pRendererB")
-class Class_8011D7B4 : public Class_80110DEC {
+class PRendererNode : public Node {
 public:
-    Class_8011D7B4();
-    virtual ~Class_8011D7B4();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_8012E604* fn_v23();
+    PRendererNode();
+    virtual ~PRendererNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual StandardParticleRenderer* getParticlePart();
 
-    Class_8012E604* unk1C;
+    /* 0x1C */ StandardParticleRenderer* mRenderer;
 };
 
-class Class_8011D90C : public Class_80110DEC {
+class PRendererBNode : public Node {
 public:
-    Class_8011D90C();
-    virtual ~Class_8011D90C();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual Class_8012E604* fn_v23();
+    PRendererBNode();
+    virtual ~PRendererBNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual StandardParticleRenderer* getParticlePart();
 
-    Class_8012E604* unk1C;
+    /* 0x1C */ StandardParticleRenderer* mRenderer;
 };
 
-void Class_8011D7B4::fn_v06(unsigned long flags)
+void PRendererNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 58 of 95 instructions differ
-    // (ours has 4 fewer), starting before the call to Class_8012E604::fn_8012E674.
-    Class_8012E604* r = unk1C;
-    r->unk0 = unk8[0] > 0.0f;
-    Vec4 a(unk8[6], unk8[7], unk8[8], unk8[12]);
-    Vec4 b(unk8[9], unk8[10], unk8[11], unk8[13]);
-    r->fn_8012E674(a, b);
-    r->fn_8012E6C0(unk8[14], unk8[15]);
-    r->fn_8012E6E8(unk8[4], unk8[5]);
-    r->fn_8012E6F8(unk8[4], unk8[5]);
-    r->fn_8012E708(unk8[4], unk8[5]);
+    // (ours has 4 fewer), starting before the call to StandardParticleRenderer::setColors.
+    StandardParticleRenderer* r = mRenderer;
+    r->mEnabled = mAttributes[0] > 0.0f;
+    Vec4 a(mAttributes[6], mAttributes[7], mAttributes[8], mAttributes[12]);
+    Vec4 b(mAttributes[9], mAttributes[10], mAttributes[11], mAttributes[13]);
+    r->setColors(a, b);
+    r->setSizes(mAttributes[14], mAttributes[15]);
+    r->setColorAges(mAttributes[4], mAttributes[5]);
+    r->setAlphaAges(mAttributes[4], mAttributes[5]);
+    r->setSizeAges(mAttributes[4], mAttributes[5]);
     if (flags & 0x1000E) {
-        unsigned long axes = unk8[1] != 0.0f;
-        if (unk8[2] != 0.0f) {
+        unsigned long axes = mAttributes[1] != 0.0f;
+        if (mAttributes[2] != 0.0f) {
             axes |= 2;
         }
-        if (unk8[3] != 0.0f) {
+        if (mAttributes[3] != 0.0f) {
             axes |= 4;
         }
-        unk1C->unk54 = axes;
-        unk1C->fn_8012E780((int)unk8[16]);
+        mRenderer->mFlags = axes;
+        mRenderer->setDrawMode((int)mAttributes[16]);
     }
 }
 
-void Class_8011D90C::fn_v06(unsigned long flags)
+void PRendererBNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 41 of 98 instructions differ,
-    // starting before the call to Class_8012E604::fn_8012E674.
-    Class_8012E604* r = unk1C;
-    r->unk0 = unk8[0] > 0.0f;
-    Vec4 a(unk8[5], unk8[6], unk8[7], unk8[13]);
-    Vec4 b(unk8[8], unk8[9], unk8[10], unk8[14]);
-    r->fn_8012E674(a, b);
-    r->fn_8012E6C0(unk8[17], unk8[18]);
-    r->fn_8012E6E8(unk8[11], unk8[12]);
-    r->fn_8012E6F8(unk8[15], unk8[16]);
-    r->fn_8012E708(unk8[19], unk8[20]);
+    // starting before the call to StandardParticleRenderer::setColors.
+    StandardParticleRenderer* r = mRenderer;
+    r->mEnabled = mAttributes[0] > 0.0f;
+    Vec4 a(mAttributes[5], mAttributes[6], mAttributes[7], mAttributes[13]);
+    Vec4 b(mAttributes[8], mAttributes[9], mAttributes[10], mAttributes[14]);
+    r->setColors(a, b);
+    r->setSizes(mAttributes[17], mAttributes[18]);
+    r->setColorAges(mAttributes[11], mAttributes[12]);
+    r->setAlphaAges(mAttributes[15], mAttributes[16]);
+    r->setSizeAges(mAttributes[19], mAttributes[20]);
     if (flags & 0x20001E) {
-        unsigned long axes = unk8[1] != 0.0f;
-        if (unk8[2] != 0.0f) {
+        unsigned long axes = mAttributes[1] != 0.0f;
+        if (mAttributes[2] != 0.0f) {
             axes |= 2;
         }
-        if (unk8[3] != 0.0f) {
+        if (mAttributes[3] != 0.0f) {
             axes |= 4;
         }
-        unk1C->unk54 = axes;
-        unk1C->fn_8012E718((int)unk8[4]);
-        unk1C->fn_8012E780((int)unk8[21]);
+        mRenderer->mFlags = axes;
+        mRenderer->setBlendMode((int)mAttributes[4]);
+        mRenderer->setDrawMode((int)mAttributes[21]);
     }
 }
 
 // The renderers' small functions
 
-Class_8011D7B4::Class_8011D7B4() : unk1C(0)
+// 0x8011D7B4
+PRendererNode::PRendererNode() : mRenderer(0)
 {
 }
 
-Class_8011D7B4::~Class_8011D7B4()
+// 0x8011D7F8
+PRendererNode::~PRendererNode()
 {
-    fn_8011E620_free(unk0->unk44, unk1C);
+    freeNodePart(mGraph->mAllocator, mRenderer);
 }
 
-int Class_8011D7B4::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D84C
+int PRendererNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    const Struct_80110DEC_Type* t = unk14;
-    unk1C = fn_8011E51C_alloc<Class_8012E604>(ctx->unk18);
-    if (!unk1C) {
+    const NodeDef* def = mDef;
+    mRenderer = allocNodePart<StandardParticleRenderer>(ctx->mAllocator);
+    if (!mRenderer) {
         return 0;
     }
-    unk1C->fn_8012E66C(fn_8011D84C_inline(&t->unk1C), fn_8011D84C_inline(&t->unk1C + 1));
-    fn_v06(0xFFFFFFFF);
+    mRenderer->setTexture(relativeOrNull(&def->mFollowedNode), relativeOrNull(&def->mFollowedNode + 1));
+    updateNode(0xFFFFFFFF);
     return 1;
 }
 
-Class_8012E604* Class_8011D7B4::fn_v23()
+// 0x8011D904
+StandardParticleRenderer* PRendererNode::getParticlePart()
 {
-    return unk1C;
+    return mRenderer;
 }
 
-Class_8011D90C::Class_8011D90C() : unk1C(0)
+// 0x8011D90C
+PRendererBNode::PRendererBNode() : mRenderer(0)
 {
 }
 
-Class_8011D90C::~Class_8011D90C()
+// 0x8011D950
+PRendererBNode::~PRendererBNode()
 {
-    fn_8011E620_free(unk0->unk44, unk1C);
+    freeNodePart(mGraph->mAllocator, mRenderer);
 }
 
-int Class_8011D90C::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011D9A4
+int PRendererBNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    const Struct_80110DEC_Type* t = unk14;
-    unk1C = fn_8011E51C_alloc<Class_8012E604>(ctx->unk18);
-    if (!unk1C) {
+    const NodeDef* def = mDef;
+    mRenderer = allocNodePart<StandardParticleRenderer>(ctx->mAllocator);
+    if (!mRenderer) {
         return 0;
     }
-    unk1C->fn_8012E66C(fn_8011D84C_inline(&t->unk1C), fn_8011D84C_inline(&t->unk1C + 1));
-    fn_v06(0xFFFFFFFF);
+    mRenderer->setTexture(relativeOrNull(&def->mFollowedNode), relativeOrNull(&def->mFollowedNode + 1));
+    updateNode(0xFFFFFFFF);
     return 1;
 }
 
-Class_8012E604* Class_8011D90C::fn_v23()
+// 0x8011DA5C
+StandardParticleRenderer* PRendererBNode::getParticlePart()
 {
-    return unk1C;
+    return mRenderer;
 }
 
 // The null node's small functions
 
-Class_8011DA64::Class_8011DA64() : unk24(0)
+// 0x8011DA64
+PNullNode::PNullNode() : mComponent(0)
 {
 }
 
-Class_8011DA64::~Class_8011DA64()
+// 0x8011DAA8
+PNullNode::~PNullNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mComponent);
 }
 
-int Class_8011DA64::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011DAFC
+int PNullNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return false;
     }
-    unk24 = fn_8011E51C_alloc<Class_80125364>(ctx->unk18);
-    return unk24 != 0;
+    mComponent = allocNodePart<NullComponent>(ctx->mAllocator);
+    return mComponent != 0;
 }
 
-Class_801201F0* Class_8011DA64::fn_v23()
+// 0x8011DB58
+ParticleComponent* PNullNode::getParticlePart()
 {
-    return unk24;
+    return mComponent;
 }
 
 // The player's start ("playerLocation")
 
-struct Struct_80119AD8 {
-    Struct_80119AD8() : unk1C(0xFFFF) {}
+struct PlayerStart {
+    PlayerStart() : mCell(0xFFFF) {}
 
-    Vec unk0;
-    Quat unkC;
-    unsigned short unk1C;
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ Quat mRotation;
+    /* 0x1C */ unsigned short mCell;
 };
 
-void Class_80119924::fn_v06(unsigned long flags)
+void PlayerLocationNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original has an extra `cror un, eq, gt`; the original has `bso 0x2c38` where
-    // ours has `bge fn_v06__14Class_80119924Ul+0xcc` near the call to ceil.
-    if (unk24) {
-        if (--unk24 == 0) {
+    // ours has `bge updateNode__14Class_80119924Ul+0xcc` near the call to ceil.
+    if (mDelay) {
+        if (--mDelay == 0) {
         fn_v23();
     } else {
-        fn_80110D58(0x80000000);
+        markDirty(0x80000000);
     }
     } else {
-        if ((flags & 0x10) && unk8[4] != 0.0f) {
-            float t = *(float*)((char*)unk14 + 0x28);
+        if ((flags & 0x10) && mAttributes[4] != 0.0f) {
+            float t = ((const PlayerLocationNodeDef*)mDef)->mFadeOutTime;
             float d = 0.0f;
             if (d < t) {
                 d = t;
             }
             if (d > 0.0f) {
-                lbl_803C020C->unkD4->fn_800FE978(d, (const float*)((char*)unk14 + 0x2C));
-                unk24 = (int)ceil(d * 30.0f);
-                fn_80110D58(0x80000000);
+                g_sim->fader->fadeOut(d, ((const PlayerLocationNodeDef*)mDef)->mFadeOutColor);
+                mDelay = (int)ceil(d * 30.0f);
+                markDirty(0x80000000);
             } else {
                 fn_v23();
             }
         }
     }
-    if (unk8[6] != 0.0f) {
-        fn_80111008(5, 0.0f);
+    if (mAttributes[6] != 0.0f) {
+        setAttribute(5, 0.0f);
     }
 }
 
-static inline Vec fn_80119924_inline(const Mat& m, const Vec& p)  // a point transformed
-{
-    Vec w;
-    fn_80195C18(m, p, w);
-    return w;
-}
-
-void Class_80119924::fn_v23()
+void PlayerLocationNode::fn_v23()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 31 of 114 instructions differ (ours has 2 fewer), starting before the call to
-    // Class_800FD498::fn_800FD588.
-    static Struct_80119AD8 lbl_8035AB20;
-    const Mat& m = fn_800FD588();
-    lbl_8035AB20.unk0 = fn_80119924_inline(m, Vec(*(const Vec*)&unk8[1]));
-    lbl_8035AB20.unkC.fn_8018D9FC(m);
+    // FollowerNode::getFollowedMatrix.
+    static PlayerStart start;
+    const Mat& m = getFollowedMatrix();
+    start.mPosition = transformedPoint(m, Vec(*(const Vec*)&mAttributes[1]));
+    start.mRotation.setFromScaledMatrix(m);
     {
-        Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-        lbl_8035AB20.unk1C = cells.unk0 == cells.unk8 ? lbl_803C0364.unk0 : cells.unk0[0].unk0;
+        CellList cells = fn_80107BB0(this);
+        start.mCell = cells.mData == cells.mEnd ? g_noCell.mIndex : cells.mData[0].mIndex;
     }
-    lbl_803C020C->unkDC->unk8 = &lbl_8035AB20;
-    fn_80111008(5, 1.0f);
-    float t = *(float*)((char*)unk14 + 0x3C);
+    g_sim->requests->mPlayerStart = (int)&start;
+    setAttribute(5, 1.0f);
+    float t = ((const PlayerLocationNodeDef*)mDef)->mFadeInTime;
     float d = 0.0f;
     if (t > 0.0f) {
         d = t;
     }
-    lbl_803C020C->unkD4->fn_800FE884(d, (const float*)((char*)unk14 + 0x40));
-    unk24 = 0;
+    g_sim->fader->fadeIn(d, ((const PlayerLocationNodeDef*)mDef)->mFadeInColor);
+    mDelay = 0;
 }
 
 // The player's start's init
 
-int Class_80119924::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011DB60
+int PlayerLocationNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
     return 1;
@@ -1994,496 +2055,543 @@ int Class_80119924::fn_80110F74(Struct_80110F74* ctx)
 
 // The level switch ("levelSwitch")
 
-void Class_80119CA0::fn_v06(unsigned long flags)
+// 0x80119CA0
+void LevelSwitchNode::updateNode(unsigned long flags)
 {
-    if (unk1C) {
-        if (--unk1C == 0) {
-        fn_80119DF0();
+    if (mDelay) {
+        if (--mDelay == 0) {
+            switchLevel();
+        } else {
+            markDirty(0x80000000);
+        }
     } else {
-        fn_80110D58(0x80000000);
-    }
-    } else {
-        if ((flags & 1) && unk8[0] != 0.0f) {
-            char* d = (char*)unk14;
-            if (*(float*)(d + 0x28) > 0.0f) {
-                lbl_803C020C->unkD4->fn_800FE978(*(float*)(d + 0x28), (const float*)(d + 0x2C));
-                unk1C = (int)ceil(*(float*)(d + 0x28) * 30.0f);
-                fn_80110D58(0x80000000);
+        if ((flags & 1) && mAttributes[0] != 0.0f) {
+            const LevelSwitchNodeDef* def = (const LevelSwitchNodeDef*)mDef;
+            if (def->mFadeTime > 0.0f) {
+                g_sim->fader->fadeOut(def->mFadeTime, def->mFadeColor);
+                mDelay = (int)ceil(def->mFadeTime * 30.0f);
+                markDirty(0x80000000);
             } else {
-                fn_80119DF0();
+                switchLevel();
             }
         }
     }
 }
 
 
-static inline const char* fn_80119DF0_inline(const int* off)
+static inline const char* nonEmptyName(const int* off)
 {
-    const char* s = (const char*)off + *off;
-    if (*s) {
-        return s;
+    const char* name = (const char*)off + *off;
+    if (*name) {
+        return name;
     }
     return 0;
 }
 
-void Class_80119CA0::fn_80119DF0()
+// 0x80119DF0
+void LevelSwitchNode::switchLevel()
 {
-    static Struct_80119DF0 lbl_8035AB40;
-    lbl_8035AB40.unk0.fn_80119DF0_inline2(fn_80119DF0_inline(&unk14->unk1C));
-    lbl_8035AB40.unk104.fn_80119DF0_inline2(fn_80119DF0_inline(&unk14->unk1C + 1));
-    lbl_8035AB40.unk208.fn_80119DF0_inline2(fn_80119DF0_inline(&unk14->unk1C + 2));
-    lbl_803C020C->unkDC->unk10 = &lbl_8035AB40;
-    unk1C = 0;
+    static LevelRequest request;
+    request.mCutScene.set(nonEmptyName(&mDef->mFollowedNode));
+    request.mLevel.set(nonEmptyName(&mDef->mFollowedNode + 1));
+    request.mStartSpot.set(nonEmptyName(&mDef->mFollowedNode + 2));
+    g_sim->requests->mLevelRequest = (int)&request;
+    mDelay = 0;
 }
 
-const char* Class_80119CA0::fn_8011DB90()  // the level
+// 0x8011DB90
+const char* LevelSwitchNode::getCutScene()
 {
-    const int* const off = &unk14->unk1C;
-    const char* s = (const char*)off + *off;
-    if (*s) {
-        return s;
+    const int* const off = &mDef->mFollowedNode;
+    const char* name = (const char*)off + *off;
+    if (*name) {
+        return name;
     }
     return 0;
 }
 
-const char* Class_80119CA0::fn_8011DBB4()  // the entrance
+// 0x8011DBB4
+const char* LevelSwitchNode::getTargetLevel()
 {
-    const int* const off = &unk14->unk1C + 1;
-    const char* s = (const char*)off + *off;
-    if (*s) {
-        return s;
+    const int* const off = &mDef->mFollowedNode + 1;
+    const char* name = (const char*)off + *off;
+    if (*name) {
+        return name;
     }
     return 0;
 }
 
-const char* Class_80119CA0::fn_8011DBD8()
+// 0x8011DBD8
+const char* LevelSwitchNode::getTargetLocation()
 {
-    const int* const off = &unk14->unk1C + 2;
-    const char* s = (const char*)off + *off;
-    if (*s) {
-        return s;
+    const int* const off = &mDef->mFollowedNode + 2;
+    const char* name = (const char*)off + *off;
+    if (*name) {
+        return name;
     }
     return 0;
 }
 
 // The random number ("randomNumber")
 
-int Class_80119F28::fn_80110F74(Struct_80110F74* ctx)
+// 0x80119F28
+int RandomNumberNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    unk1C = fn_8019412C(unk8[1], unk8[2]);
-    float v = fn_8019412C(unk8[1], unk8[2]);
-    unk20 = v;
-    if (unk8[4] == 0.0f) {
-        v = unk1C;
+    mNext = randomFloat(mAttributes[1], mAttributes[2]);
+    float last = randomFloat(mAttributes[1], mAttributes[2]);
+    mLast = last;
+    if (mAttributes[4] == 0.0f) {
+        last = mNext;
     }
-    unk8[5] = v;
-    unk24 = 0.0f;
+    mAttributes[5] = last;
+    mElapsed = 0.0f;
     return 1;
 }
 
-void Class_80119F28::fn_v06(unsigned long flags)
+void RandomNumberNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: ours has an extra `li r8, 0x1`; ours has an extra `li r6, 0x0`.
-    float* a = unk8;
+    float* a = mAttributes;
     if (a[0] == 0.0f) {
         return;
     }
-    unk24 += unk0->fn_80191558_inline5()->unk18;
+    mElapsed += mGraph->getManager()->mScaledFrameTime;
     float period = a[3];
-    if (unk24 >= period) {
-        unk20 = unk1C;
-        unk1C = fn_8019412C(a[1], a[2]);
-        unk24 = 0.0f;
+    if (mElapsed >= period) {
+        mLast = mNext;
+        mNext = randomFloat(a[1], a[2]);
+        mElapsed = 0.0f;
     }
     float v;
-    if (period > 0.0f && unk8[4] != 0.0f) {
-        v = unk24 / period * (unk1C - unk20) + unk20;
+    if (period > 0.0f && mAttributes[4] != 0.0f) {
+        v = mElapsed / period * (mNext - mLast) + mLast;
     } else {
-        v = unk1C;
+        v = mNext;
     }
-    unk8[5] = v;
-    fn_80110D58(0x80000000);
+    mAttributes[5] = v;
+    markDirty(0x80000000);
 }
 
 // The weighted blend ("blendWeighted")
 
-Class_8011DBFC::Class_8011DBFC() : unk1C(0)
+// 0x8011DBFC
+BlendWeightedNode::BlendWeightedNode() : mInputCount(0)
 {
 }
 
-int Class_8011DBFC::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011DC40
+int BlendWeightedNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    unk1C = unk14->unk1C;
+    mInputCount = mDef->mFollowedNode;
     return 1;
 }
 
-void Class_8011DBFC::fn_v06(unsigned long flags)
+// 0x8011DC8C
+void BlendWeightedNode::updateNode(unsigned long flags)
 {
     float sum = 0.0f;
-    for (int i = 0; i < unk1C; i++) {
-        sum += unk8[i] * unk8[i + 10];
+    for (int i = 0; i < mInputCount; i++) {
+        sum += mAttributes[i] * mAttributes[i + 10];
     }
-    unk8[20] = sum;
+    mAttributes[20] = sum;
 }
 
 // The game save control ("gameSaveControl")
 
-Class_8011DCC8::Class_8011DCC8()
+// 0x8011DCC8
+GameSaveControlNode::GameSaveControlNode()
 {
-    unk24 = 0xFFFF;
+    mSaveId = 0xFFFF;
     unk78 = 0;
 }
 
-int Class_8011DCC8::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011DD14
+int GameSaveControlNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const int* p = (const int*)((const char*)unk14 + 0x28);
-    strncpy(unk26, (const char*)p + *p, 0x51);
-    if (!strcmp(lbl_803C020C->unk5C, unk26)) {
-        unk8[5] = 1.0f;
+    const int* nameOffset = &((const GameSaveControlNodeDef*)mDef)->mLevelName;
+    strncpy(mLevelName, (const char*)nameOffset + *nameOffset, 0x51);
+    if (!strcmp(g_sim->unk5C, mLevelName)) {
+        mAttributes[5] = 1.0f;
     }
     return 1;
 }
 
-void Class_8011DCC8::fn_v06(unsigned long flags)
+// 0x8011DD9C
+void GameSaveControlNode::updateNode(unsigned long flags)
 {
 }
 
 // The game state ("gameState")
 
-Class_8011DDA0::Class_8011DDA0()
+// 0x8011DDA0
+GameStateNode::GameStateNode()
 {
     for (int i = 9; i >= 0; i--) {
-        unk20[i] = 0;
+        mVariables[i] = 0;
     }
 }
 
-Class_8011DDA0::~Class_8011DDA0()
+// 0x8011DE04
+GameStateNode::~GameStateNode()
 {
-    fn_8011DFE0();
+    onReleased();
 }
 
-int Class_8011DDA0::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011DE58
+int GameStateNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    const Struct_80110DEC_Type* t = unk14;
-    for (int i = 0; i < 10; i++) {
-        const int* off = &t->unk1C + i;
+    const NodeDef* def = mDef;
+    for (int i = 0; i < ARRAY_SIZE(mVariables); i++) {
+        const int* off = &def->mFollowedNode + i;
         if (*((const char*)off + *off)) {
-            unk20[i] = fn_80141108((const char*)off + *off);
-            fn_801425D4(unk20[i], (Class_8011B670_Base*)(Class_8011DDA0_Base*)this);
+            mVariables[i] = findSharedVar((const char*)off + *off);
+            addListener(mVariables[i], this);
         }
     }
     return 1;
 }
 
-void Class_8011DDA0::fn_v06(unsigned long flags)
+// 0x8011DEE0
+void GameStateNode::updateNode(unsigned long flags)
 {
     if ((long)flags < 0) {
-        for (int i = 0; i < 10; i++) {
-            if (unk20[i]) {
-                unk8[i] = unk20[i]->unk0;
+        for (int i = 0; i < ARRAY_SIZE(mVariables); i++) {
+            if (mVariables[i]) {
+                mAttributes[i] = mVariables[i]->mValue;
             }
         }
         return;
     }
-    for (int i = 0; i < 10; i++) {
-        Struct_80141108* v = unk20[i];
-        if (v && (flags & (1 << i))) {
-            v->unk0 = unk8[i];
-            if (v->unk8->next != v->unk8) {
-                fn_80140FD8(v);
+    for (int i = 0; i < ARRAY_SIZE(mVariables); i++) {
+        SharedVar* variable = mVariables[i];
+        if (variable && (flags & (1 << i))) {
+            variable->mValue = mAttributes[i];
+            if (!variable->mListeners.empty()) {
+                variable->notify();
             }
         }
     }
 }
 
-void Class_8011DDA0::fn_8011DF9C()
+// 0x8011DF9C
+void GameStateNode::onChanged()
 {
-    fn_80110D58(0x80000000);
+    markDirty(0x80000000);
 }
 
-void Class_8011DDA0::fn_8011DFE0()
+// 0x8011DFE0
+void GameStateNode::onReleased()
 {
-    for (int i = 0; i < 10; i++) {
-        if (unk20[i]) {
-            fn_80140F24(unk20[i], (Class_8011DDA0_Base*)this);
-            unk20[i] = 0;
+    for (int i = 0; i < ARRAY_SIZE(mVariables); i++) {
+        if (mVariables[i]) {
+            fn_80140F24(mVariables[i], this);
+            mVariables[i] = 0;
         }
     }
 }
 
-Struct_80141108* Class_8011DDA0::fn_8011E03C(unsigned long i)
+// 0x8011E03C
+SharedVar* GameStateNode::getVariable(unsigned long i)
 {
     if (!(i > 9)) {
-        return unk20[i];
+        return mVariables[i];
     }
     return 0;
 }
 
 // The poly trail ("polyTrail")
 
-class Class_8011E05C : public Class_8009FC00 {
-public:
-    Class_8011E05C();
-    virtual ~Class_8011E05C();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_801109C0(const void* arg);
-
-    Class_80129D5C* unk24;
+struct PolyTrailNodeDef {
+    /* 0x00 */ char unk0[0x20];  // the NodeDef
+    /* 0x20 */ int mShader;  // its name (self-relative)
+    /* 0x24 */ RelativeCellArray mCells;
 };
 
-int Class_8011E05C::fn_80110F74(Struct_80110F74* ctx)
+class PolyTrailNode : public LocatorNode {
+public:
+    PolyTrailNode();
+    virtual ~PolyTrailNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void setCells(const void* arg);
+
+    /* 0x24 */ PolyTrail* mTrail;
+};
+
+int PolyTrailNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    unk24 = fn_8011E51C_alloc<Class_80129D5C>(ctx->unk18);
-    if (!unk24) {
+    mTrail = allocNodePart<PolyTrail>(ctx->mAllocator);
+    if (!mTrail) {
         return 0;
     }
-    Class_80107BB0_Vec4 cells(ctx->unk8);
-    if (cells.begin() == cells.fn_80107BB0_inline5()) {
-        const Struct_8011A4F0_Cells& l = *(const Struct_8011A4F0_Cells*)((const char*)unk14 + 0x24);
-        cells.fn_80107BB0_inline7(l.fn_8011A4F0_inline(), l.fn_8011A4F0_inline() + l.unk0);
+    CellList cells(ctx->mCells);
+    if (cells.begin() == cells.end()) {
+        const RelativeCellArray& l = ((const PolyTrailNodeDef*)mDef)->mCells;
+        cells.initFrom(l.begin(), l.begin() + l.mCount);
     }
-    unk24->fn_8012B8D0(cells);
+    mTrail->setCells(cells);
     return 1;
 }
 
-void Class_8011E05C::fn_v06(unsigned long flags)
+// 0x8011A224
+void PolyTrailNode::updateNode(unsigned long flags)
 {
-    if ((flags & 0x40000000) && unk8[1] != 0.0f) {
-        unk24->fn_8012D338(fn_800FD588());
-        unk24->fn_8012B4C8();
+    if ((flags & 0x40000000) && mAttributes[1] != 0.0f) {
+        mTrail->setFollowedMatrix(getFollowedMatrix());
+        mTrail->fn_8012B4C8();
     }
     if (flags & 0xBFFFFFFF) {
-        unk24->unk1FC = unk8[2] * 30.0f;
-        unk24->unk200 = unk8[3];
-        unk24->unk204 = unk8[4];
-        unk24->unk208 = *(const Vec*)&unk8[5];
-        unk24->unk214 = *(const Vec*)&unk8[8];
-        unk24->unk239 = (char)(int)unk8[11];
-        unk24->fn_8012D3FC((int)unk8[13]);
-        unk24->unk23A = unk8[12] != 0.0f;
+        mTrail->mHalfWidth = mAttributes[2] * 30.0f;
+        mTrail->mMaxLength = mAttributes[3];
+        mTrail->mMaxAge = mAttributes[4];
+        mTrail->mStartColor = *(const Vec*)&mAttributes[5];
+        mTrail->mEndColor = *(const Vec*)&mAttributes[8];
+        mTrail->mSubdivisions = (char)(int)mAttributes[11];
+        mTrail->setTextureAxis((int)mAttributes[13]);
+        mTrail->mFacesCamera = mAttributes[12] != 0.0f;
     }
 }
 
 // The poly trail's small functions
 
-Class_8011E05C::Class_8011E05C() : unk24(0)
+// 0x8011E05C
+PolyTrailNode::PolyTrailNode() : mTrail(0)
 {
 }
 
-Class_8011E05C::~Class_8011E05C()
+// 0x8011E0A0
+PolyTrailNode::~PolyTrailNode()
 {
-    fn_8011E620_free(unk0->unk44, unk24);
+    freeNodePart(mGraph->mAllocator, mTrail);
 }
 
-int Class_8011E05C::fn_80110F7C(Struct_80110F74* ctx)
+// 0x8011E0F4
+int PolyTrailNode::postInit(NodeInitContext* ctx)
 {
-    if (unk24) {
-        const char* name = fn_8011D84C_inline((const int*)((const char*)unk14 + 0x20));
-        void* v = fn_80140264((char*)unk0 + 0x48, name);
-        unk24->fn_8012D310(v);
+    if (mTrail) {
+        const char* name = relativeOrNull(&((const PolyTrailNodeDef*)mDef)->mShader);
+        const void* shader = remapPointer(mGraph->mRemap, name);
+        mTrail->setShader(shader);
     }
     return 1;
 }
 
-void Class_8011E05C::fn_801109C0(const void* arg)
+// 0x8011E164
+void PolyTrailNode::setCells(const void* arg)
 {
-    unk24->fn_8012B8D0(*(const Class_80107BB0_Vec4*)arg);
+    mTrail->setCells(*(const CellList*)arg);
 }
 
 // The point transform
 
-void Class_8011A384::fn_v06(unsigned long flags)
+// 0x8011A384
+void WorldLocatorNode::updateNode(unsigned long flags)
 {
     if (flags & 0x4000000E) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
-        fn_80110D9C(4, p.unk0);
-        fn_80110D9C(5, p.unk4);
-        fn_80110D9C(6, p.unk8);
+        Vec pos = pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(mAttributes + 1)));
+        storeAttribute(4, pos.mX);
+        storeAttribute(5, pos.mY);
+        storeAttribute(6, pos.mZ);
     }
 }
 
 // The rumble ("rumble")
 
-void Class_8011A410::fn_v06(unsigned long flags)
+// 0x8011A410
+void RumbleNode::updateNode(unsigned long flags)
 {
-    float s = unk8[4];
-    unk24.fn_80190C88(unk8[5] * s, unk8[6] * s);
-    unk24.fn_80190CB4(unk8[7] * s, unk8[8] * s);
-    if (unk8[9] != 0.0f) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
-        unk24.fn_80190CE0(p, unk8[10], unk8[11]);
+    float strength = mAttributes[4];
+    mRumble.setRumble(mAttributes[5] * strength, mAttributes[6] * strength);
+    mRumble.setShake(mAttributes[7] * strength, mAttributes[8] * strength);
+    if (mAttributes[9] != 0.0f) {
+        Vec pos = pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(mAttributes + 1)));
+        mRumble.fn_80190CE0(pos, mAttributes[10], mAttributes[11]);
     } else {
-        unk24.fn_80190D34();
+        mRumble.makeGlobal();
     }
 }
 
 // The puppet master ("puppetMaster")
 
-void Class_8011B95C::fn_v06(unsigned long flags)
+// 0x8011E188
+void PuppetMasterNode::updateNode(unsigned long flags)
 {
     if (flags & 0x4000000E) {
-        Vec p = fn_8011B99C(fn_800FD588(), Vec(*(const Vec*)(unk8 + 1)));
-        unk2C = p;
+        Vec pos = pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(mAttributes + 1)));
+        mPosition = pos;
     }
     if (flags & 0x10) {
-        if (unk8[4] != 0.0f) {
-            fn_80182200(&lbl_803C020C->unkCC, &unk24);
+        if (mAttributes[4] != 0.0f) {
+            moveToFront(&g_sim->unkCC, &mSimLink);
         } else {
-            fn_80182258(&unk24);
+            unlinkNode(&mSimLink);
         }
     }
 }
 
 // The help node ("helpnode")
 
-class Class_8011E250 : public Class_80110DEC {
+class HelpNode : public Node {
 public:
-    Class_8011E250();
-    virtual ~Class_8011E250();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    HelpNode();
+    virtual ~HelpNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    char* unk1C;  // its text
-    int unk20;    // shown
+    /* 0x1C */ char* mText;  // its text
+    /* 0x20 */ int mShown;    // shown
 };
 
-Class_8011E250::Class_8011E250() : unk1C(0)
+// 0x8011E250
+HelpNode::HelpNode() : mText(0)
 {
 }
 
-Class_8011E250::~Class_8011E250()
+// 0x8011E294
+HelpNode::~HelpNode()
 {
-    unk0->unk44->fn_v03(unk1C);
+    mGraph->mAllocator->fn_v03(mText);
 }
 
-int Class_8011E250::fn_80110F74(Struct_80110F74* ctx)
+// 0x8011E2FC
+int HelpNode::init(NodeInitContext* ctx)
 {
-    if (Class_80110DEC::fn_80110F74(ctx)) {
-        Class_80111804* alloc = ctx->unk18;
-        const int* off = &unk14->unk1C;
-        char* p = (char*)alloc->fn_v01(strlen((const char*)off + *off) + 1);
-        if (p) {
-            strcpy(p, (const char*)off + *off);
-            unk1C = p;
-            unk20 = 0;
+    if (Node::init(ctx)) {
+        NodeAllocator* alloc = ctx->mAllocator;
+        const int* off = &mDef->mFollowedNode;
+        char* text = (char*)alloc->fn_v01(strlen((const char*)off + *off) + 1);
+        if (text) {
+            strcpy(text, (const char*)off + *off);
+            mText = text;
+            mShown = 0;
             return 1;
         }
     }
     return 0;
 }
 
-void Class_8011E250::fn_v06(unsigned long flags)
+// 0x8011E3A0
+void HelpNode::updateNode(unsigned long flags)
 {
-    Class_8011E3A0_Help* h = lbl_803C020C->unkE4;
-    if (h && (flags & 1)) {
-        bool on = unk8[0] != 0.0f;
+    OverlayManager* overlays = g_sim->overlays;
+    if (overlays && (flags & 1)) {
+        bool on = mAttributes[0] != 0.0f;
         if (on) {
-            if (!unk20) {
-                h->fn_v02(unk1C);
+            if (!mShown) {
+                overlays->startOverlay(mText);
             }
-        } else if (unk20) {
-            h->fn_v03(unk1C);
+        } else if (mShown) {
+            overlays->stopOverlay(mText);
         }
-        unk20 = on;
+        mShown = on;
     }
 }
 
 // The projector ("projector"): a fixed shadow
 
-class Class_8011A4F0 : public Class_800FD498 {
-public:
-    Class_8011A4F0();
-    virtual ~Class_8011A4F0();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-
-    void* unk24;  // the texture
-    int unk28;
-    Class_80139D7C* unk2C;
-    std::vector<Struct_800FB90C> unk30;  // its cells
+struct ProjectorNodeDef {
+    /* 0x00 */ char unk0[0x20];  // the NodeDef
+    /* 0x20 */ int mTexture;  // its name (self-relative)
+    /* 0x24 */ int mBlendType;
+    /* 0x28 */ RelativeCellArray mCells;
 };
 
-Class_8011A4F0::~Class_8011A4F0()
+class ProjectorNode : public FollowerNode {
+public:
+    ProjectorNode();
+    virtual ~ProjectorNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+
+    /* 0x24 */ void* mTexture;  // the texture
+    /* 0x28 */ int mBlendType;
+    /* 0x2C */ Shadow* mShadow;
+    /* 0x30 */ std::vector<CellId> mCells;  // its cells
+};
+
+// 0x8011A4F0
+ProjectorNode::~ProjectorNode()
 {
-    for (unsigned int i = 0; i < unk30.size(); i++) {
-        Struct_80132914_Zone* z =
-            ((Class_800FB764*)lbl_803C020C->unkD8->unk60)->fn_800FB8C4(unk30[i].unk0);
-        z->fn_800F9558(unk2C);
+    for (unsigned int i = 0; i < mCells.size(); i++) {
+        LevelCell* cell =
+            ((CellPortalGraph*)g_sim->renderer->cellGraph)->getCell(mCells[i].mIndex);
+        cell->removeShadow(mShadow);
     }
-    fn_8011E620_free(unk0->unk44, unk2C);
+    freeNodePart(mGraph->mAllocator, mShadow);
 }
 
-int Class_8011A4F0::fn_80110F74(Struct_80110F74* ctx)
+int ProjectorNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 368 instructions differ
-    // (ours has 1 fewer), starting before the call to Class_800FD498::fn_80110F74.
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    // (ours has 1 fewer), starting before the call to FollowerNode::init.
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    unk24 = (void*)fn_8011D84C_inline((const int*)(t + 0x20));
-    unk28 = *(const int*)(t + 0x24);
-    unk2C = fn_8011E51C_alloc<Class_80139D7C>(ctx->unk18);
-    if (!unk2C) {
+    const ProjectorNodeDef* def = (const ProjectorNodeDef*)mDef;
+    mTexture = (void*)relativeOrNull(&def->mTexture);
+    mBlendType = def->mBlendType;
+    mShadow = allocNodePart<Shadow>(ctx->mAllocator);
+    if (!mShadow) {
         return 0;
     }
-    unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], unk28, (int)unk8[1]);
-    int n = *(const int*)(t + 0x28);
-    unk30.reserve(n);
+    mShadow->setFixed(getFollowedMatrix(), mTexture, mAttributes[2], mBlendType, (int)mAttributes[1]);
+    int n = def->mCells.mCount;
+    mCells.reserve(n);
     for (int i = 0; i < n; i++) {
-        unk30.push_back((*(const Struct_8011A4F0_Cells*)(t + 0x28))[i]);
+        mCells.push_back(def->mCells[i]);
     }
-    if (unk30.begin() == unk30.end()) {
-        unk30.assign(ctx->unk8.unk0, ctx->unk8.unk8);
+    if (mCells.begin() == mCells.end()) {
+        mCells.assign(ctx->mCells.mData, ctx->mCells.mEnd);
     }
-    for (unsigned int i = 0; i < unk30.size(); i++) {
-        Struct_80132914_Zone* z =
-            ((Class_800FB764*)lbl_803C020C->unkD8->unk60)->fn_800FB8C4(unk30[i].unk0);
-        z->unk44.push_back(unk2C);
+    for (unsigned int i = 0; i < mCells.size(); i++) {
+        LevelCell* z =
+            ((CellPortalGraph*)g_sim->renderer->cellGraph)->getCell(mCells[i].mIndex);
+        z->mShadows.push_back(mShadow);
     }
     return 1;
 }
 
 // The projector's update
 
-void Class_8011A4F0::fn_v06(unsigned long flags)
+// 0x8011E45C
+void ProjectorNode::updateNode(unsigned long flags)
 {
     if (flags & 0x40000006) {
-        unk2C->fn_8013911C(fn_800FD588(), unk24, unk8[2], unk28, (int)unk8[1]);
+        mShadow->setFixed(getFollowedMatrix(), mTexture, mAttributes[2], mBlendType, (int)mAttributes[1]);
     }
 }
 
 #include "elem/unk_static48.h"
 
-Vec fn_8011B99C(const Mat& m, const Vec& p)
+// 0x8011B99C
+Vec pointThroughMatrix(const Mat& matrix, const Vec& point)
 {
     // NON-MATCHING: its callers call it, as here, but the original emits it among the header's
     // inline functions (after the puppet master's destructor), not last
-    Vec r;
-    fn_80195C18(m, p, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, point, result);
+    return result;
 }
 
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a)
+inline void* fn_8006CAE0(const char* name, ResourceSet* fileSet)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), fileSet);
 }
 
 #include "elem/unk_static88.h"

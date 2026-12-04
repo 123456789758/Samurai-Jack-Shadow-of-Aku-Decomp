@@ -1,85 +1,91 @@
 #line 2 "c:/ad/jack/src/elem/unk_80170590.cpp"
 // Lookups in resource directories ('minf'): by name (linear or binary search) and by type. Offsets
-// in the directories are self-relative; 1 means none. All names are placeholders (see CLAUDE.md).
+// in the directories are self-relative; 1 means none. The names are made up. The functions read
+// the headers through casts of the data: the address arithmetic's grouping is the original's.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('minf', 1, 8);
+ELEM_RESTYPE(FOURCC('m', 'i', 'n', 'f'), 1, 8);
 
-static inline const char* fn_80170590_inline(const int* off)  // what a self-relative offset points to
+// What a self-relative offset points to
+static inline const char* relative(const int* off)
 {
     return (const char*)off + *off;
 }
 
 // 1 is the null offset
-static inline const char* fn_80170590_inline3(const int* off)
+static inline const char* relativeOrNull(const int* off)
 {
-    return *off == 1 ? 0 : fn_80170590_inline(off);
+    return *off == 1 ? 0 : relative(off);
 }
 
 // A directory's header (after its first word)
-struct Struct_80170590_Dir {
-    const int* fn_80170590_inline2() const { return (const int*)((const char*)&unk4 + unk4); }
-    const int& operator[](int i) const { return fn_80170590_inline2()[i]; }
+struct RelativeTable {
+    const int* begin() const { return (const int*)((const char*)&mOffset + mOffset); }
+    const int& operator[](int i) const { return begin()[i]; }
 
-    int unk0;  // entries
-    int unk4;  // the table (self-relative)
+    /* 0x0 */ int mCount;
+    /* 0x4 */ int mOffset;  // the table (self-relative)
 };
 
-// a directory of offsets to entries that start with their name's offset
-void* fn_80170590(char* d, const char* name)
+// 0x80170590
+// A directory of offsets to entries that start with their name's offset
+void* findInDirectory(char* data, const char* name)
 {
-    int n = *(int*)(d + 4);
-    for (int i = 0; i < n; i++) {
-        const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)(d + 4);
-        const int* table = h->fn_80170590_inline2();
-        const int* e = (const int*)((const char*)&table[i] + table[i]);
-        if (strcmp(name, fn_80170590_inline(e)) == 0) {
-            return (void*)fn_80170590_inline3(&(*h)[i]);
+    int count = *(int*)(data + 4);
+    for (int i = 0; i < count; i++) {
+        const RelativeTable* header = (const RelativeTable*)(data + 4);
+        const int* table = header->begin();
+        const int* entry = (const int*)((const char*)&table[i] + table[i]);
+        if (strcmp(name, relative(entry)) == 0) {
+            return (void*)relativeOrNull(&(*header)[i]);
         }
     }
     return 0;
 }
 
-void* fn_80170688(char* d, int id)
+// 0x80170688
+void* findInDirectoryById(char* data, int id)
 {
-    int n = *(int*)(d + 4);
-    for (int i = 0; i < n; i++) {
-        int* table = (int*)(d + (*(int*)(d + 8) + 8));
+    int count = *(int*)(data + 4);
+    for (int i = 0; i < count; i++) {
+        int* table = (int*)(data + (*(int*)(data + 8) + 8));
         int off = table[i];
-        char* e = (char*)&table[i] + off;
-        if (*(int*)(e + 8) == id) {
+        char* entry = (char*)&table[i] + off;
+        if (*(int*)(entry + 8) == id) {
             if (off == 1) {
                 return 0;
             }
-            return e;
+            return entry;
         }
     }
     return 0;
 }
 
 // An entry of the sorted directories
-struct Struct_801706EC_Entry {
-    int unk0;  // the name (self-relative)
-    int unk4;
-    int unk8;  // the type
+struct ListEntry {
+    /* 0x0 */ int mName;  // self-relative
+    /* 0x4 */ int unk4;
+    /* 0x8 */ int mType;
 };
 
-// a sorted array of 12-byte entries that start with their name's offset
-void* fn_801706EC(int* d, const char* name)
+// 0x801706EC
+// A sorted array of entries
+void* findSorted(int* data, const char* name)
 {
-    const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)d;
+    const RelativeTable* header = (const RelativeTable*)data;
     int lo = 0;
-    int hi = h->unk0;
+    int hi = header->mCount;
     while (lo < hi) {
         int mid = (lo + hi) >> 1;
-        const Struct_801706EC_Entry* t = (const Struct_801706EC_Entry*)h->fn_80170590_inline2();
-        int c = strcmp(name, (const char*)&t[mid] + t[mid].unk0);
-        if (c == 0) {
-            return (void*)&((const Struct_801706EC_Entry*)h->fn_80170590_inline2())[mid];
+        const ListEntry* entries = (const ListEntry*)header->begin();
+        int order = strcmp(name, (const char*)&entries[mid] + entries[mid].mName);
+        if (order == 0) {
+            return (void*)&((const ListEntry*)header->begin())[mid];
         }
-        if (c > 0) {
+        if (order > 0) {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -88,19 +94,21 @@ void* fn_801706EC(int* d, const char* name)
     return 0;
 }
 
-void* fn_80170788(char* d, const char* name)
+// 0x80170788
+// The same, 8 bytes into a list
+void* findInList(char* data, const char* name)
 {
     int lo = 0;
-    int hi = *(int*)(d + 8);
+    int hi = *(int*)(data + 8);
     while (lo < hi) {
-        const Struct_80170590_Dir* h = (const Struct_80170590_Dir*)(d + 8);
+        const RelativeTable* header = (const RelativeTable*)(data + 8);
         int mid = (lo + hi) >> 1;
-        const Struct_801706EC_Entry* t = (const Struct_801706EC_Entry*)h->fn_80170590_inline2();
-        int c = strcmp(name, (const char*)&t[mid] + t[mid].unk0);
-        if (c == 0) {
-            return (void*)&((const Struct_801706EC_Entry*)h->fn_80170590_inline2())[mid];
+        const ListEntry* entries = (const ListEntry*)header->begin();
+        int order = strcmp(name, (const char*)&entries[mid] + entries[mid].mName);
+        if (order == 0) {
+            return (void*)&((const ListEntry*)header->begin())[mid];
         }
-        if (c > 0) {
+        if (order > 0) {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -109,20 +117,22 @@ void* fn_80170788(char* d, const char* name)
     return 0;
 }
 
-void* fn_80170828(char* d, int type, char* from)
+// 0x80170828
+// The next entry of a type after from (or the first)
+void* findNextOfType(char* data, int type, char* from)
 {
-    const Struct_801706EC_Entry* p = (const Struct_801706EC_Entry*)from;
-    if (!p) {
-        p = (const Struct_801706EC_Entry*)((const Struct_80170590_Dir*)(d + 8))->fn_80170590_inline2();
+    const ListEntry* entry = (const ListEntry*)from;
+    if (!entry) {
+        entry = (const ListEntry*)((const RelativeTable*)(data + 8))->begin();
     } else {
-        p++;
+        entry++;
     }
-    const Struct_801706EC_Entry* end =
-        (const Struct_801706EC_Entry*)((const Struct_80170590_Dir*)(d + 8))->fn_80170590_inline2() +
-        *(int*)(d + 8);
-    for (; p != end; p++) {
-        if (p->unk8 == type) {
-            return (void*)p;
+    const ListEntry* end =
+        (const ListEntry*)((const RelativeTable*)(data + 8))->begin() +
+        *(int*)(data + 8);
+    for (; entry != end; entry++) {
+        if (entry->mType == type) {
+            return (void*)entry;
         }
     }
     return 0;

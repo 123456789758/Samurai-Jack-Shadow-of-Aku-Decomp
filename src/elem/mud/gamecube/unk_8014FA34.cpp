@@ -1,32 +1,33 @@
 #line 2 "c:/ad/jack/src/elem/mud/gamecube/unk_8014FA34.cpp"
 // Bink movie playback: decodes frames straight into the frame buffers (doubled when there is room),
-// with RAD's memory going through the game's allocator. All names are placeholders (see
-// CLAUDE.md).
+// with RAD's memory going through the game's allocator.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <stdarg.h>
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/bent/memdebug.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
-struct Struct_Bink {
-    unsigned long unk0;  // width
-    unsigned long unk4;  // height
-    unsigned long unk8;  // frames
-    unsigned long unkC;  // the current frame
+// The start of RAD's movie handle (its names are RAD's, from the Bink SDK)
+struct BINK {
+    /* 0x00 */ unsigned long Width;
+    /* 0x04 */ unsigned long Height;
+    /* 0x08 */ unsigned long Frames;
+    /* 0x0C */ unsigned long FrameNum;  // 1-based
 };
 
 extern "C" {
-int BinkDoFrame(Struct_Bink* bink);
-void BinkNextFrame(Struct_Bink* bink);
-int BinkWait(Struct_Bink* bink);
-Struct_Bink* BinkOpen(const char* name, unsigned long flags);
-void BinkClose(Struct_Bink* bink);
-void BinkSetVolume(Struct_Bink* bink, unsigned long track, int volume);
-int BinkCopyToBufferRect(Struct_Bink* bink, void* dest, int pitch, unsigned long height, unsigned long x,
+int BinkDoFrame(BINK* bink);
+void BinkNextFrame(BINK* bink);
+int BinkWait(BINK* bink);
+BINK* BinkOpen(const char* name, unsigned long flags);
+void BinkClose(BINK* bink);
+void BinkSetVolume(BINK* bink, unsigned long track, int volume);
+int BinkCopyToBufferRect(BINK* bink, void* dest, int pitch, unsigned long height, unsigned long x,
                          unsigned long y, unsigned long sx, unsigned long sy, unsigned long sw, unsigned long sh,
                          unsigned long flags);
 int BinkSetSoundSystem(void* open, void* param);
@@ -40,65 +41,75 @@ int BinkOpenNGCSound();  // takes the ARAM allocator pair passed to BinkSetSound
 }
 
 // The frame buffers
-struct Struct_80169170 {
-    void* unk0[2];
-    int unk8;           // width
-    int unkC;           // height
-    int unk10;          // pitch
-    unsigned long unk14;  // size
+struct FrameBuffers {
+    /* 0x00 */ void* mBuffers[2];
+    /* 0x08 */ int mWidth;
+    /* 0x0C */ int mHeight;
+    /* 0x10 */ int mPitch;
+    /* 0x14 */ unsigned long mSize;  // of each
 };
 
-// An allocator
-class Class_8014FD78 {
+// A block from the caller's allocator
+struct MovieBlock {
+    /* 0x00 */ char unk0[0x8];
+    /* 0x08 */ void* mData;
+};
+
+// What the movie's memory comes from (the caller's)
+class MovieAllocator {
 public:
-    virtual void* fn_v01(unsigned long size);
-    virtual void fn_v02(void* p);
+    virtual MovieBlock* fn_v01(unsigned long size);  // allocates
+    virtual void fn_v02(void* block);  // frees
+
+    /* 0x00 vtable */
 };
 
-struct Struct_8014FD78 {
-    Class_8014FD78* unk0;
-    void* unk4;  // the allocator's block
-    void* unk8;
+// In front of each of RAD's allocations
+struct MovieBlockHeader {
+    /* 0x00 */ MovieAllocator* mAllocator;
+    /* 0x04 */ MovieBlock* mBlock;  // 0: from the heap
+    /* 0x08 */ char unk8[0x18];  // keeps the data after it 32-byte aligned
 };
 
-struct Struct_8014FBB8 {
-    char unk0[0x8];
-    float unk8;
-    float unkC;
-    Class_8014FD78* unk10;
+// What the callers pass (jackmain/ui.cpp has its own copy)
+struct MovieParams {
+    /* 0x00 */ char unk0[0x8];  // the position
+    /* 0x08 */ float mScaleX;
+    /* 0x0C */ float mScaleY;
+    /* 0x10 */ MovieAllocator* mAllocator;
 };
 
 struct Struct_8014FD1C {
-    char unk0[0x14];
-    void* unk14;
+    /* 0x00 */ char unk0[0x14];
+    /* 0x14 */ void* unk14;
 };
 
-void fn_80169170(Struct_80169170* fb);
-Struct_8014FD1C* fn_8014BEAC();
-void fn_8014C40C(void* p);
-int fn_801976B0();  // disk status
+void getFrameBuffers(FrameBuffers* out);  // elem/rancid/gamecube/rancid.cpp
+Struct_8014FD1C* allocAram();
+void freeAram(void* p);
+int diskGetStatus();  // disk status
 void fn_8004E8B8(char* buf, const char* fmt, ...);
-void fn_8018BAD8(void* p);
+void memFreeAligned(void* p);
 
-static Struct_Bink* lbl_803BF1D0 = 0;
-static Class_8014FD78* lbl_803BF1D4 = 0;
-static int lbl_803C027C;  // the frame buffer being drawn to
+static BINK* s_bink = 0;
+static MovieAllocator* s_allocator = 0;
+static int s_drawBuffer;  // the frame buffer being drawn to (0 or 1)
 
-static void* fn_8014FD78(unsigned long size);
-static void fn_8014FE0C(void* p);
-static void* fn_8014FD1C();
-static void fn_8014FD50(void* p);
+static void* radAlloc(unsigned long size);
+static void radFree(void* p);
+static void* allocSoundBuffer();
+static void freeSoundBuffer(void* p);
 
 void fn_8014FA34(const float* scale)
 {
     // NON-MATCHING: 38 of 98 instructions differ (ours has 1 more), starting before the call to
     // BinkDoFrame.
-    if (!BinkDoFrame(lbl_803BF1D0)) {
-        lbl_803C027C = lbl_803C027C == 0;
-        Struct_80169170 fb;
-        fn_80169170(&fb);
-        unsigned long bw = lbl_803BF1D0->unk0;
-        unsigned long bh = lbl_803BF1D0->unk4;
+    if (!BinkDoFrame(s_bink)) {
+        s_drawBuffer = s_drawBuffer == 0;
+        FrameBuffers fb;
+        getFrameBuffers(&fb);
+        unsigned long bw = s_bink->Width;
+        unsigned long bh = s_bink->Height;
         unsigned long flags = 0;
         int w = bw;
         int h = bh;
@@ -107,10 +118,10 @@ void fn_8014FA34(const float* scale)
             w = (bw << 1);
             h = (bh << 1);
         }
-        int dx = w - fb.unk8;
-        int dy = h - fb.unkC;
+        int dx = w - fb.mWidth;
+        int dy = h - fb.mHeight;
         int x;
-        int sw = fb.unk8;
+        int sw = fb.mWidth;
         if (dx < 0) {
             x = -dx >> 1;
             dx = 0;
@@ -130,53 +141,54 @@ void fn_8014FA34(const float* scale)
         } else {
             y = 0;
             dy >>= 1;
-            sh = fb.unkC;
+            sh = fb.mHeight;
             if (flags) {
-                sh = fb.unkC >> 1;
+                sh = fb.mHeight >> 1;
             }
         }
-        BinkCopyToBufferRect(lbl_803BF1D0, fb.unk0[lbl_803C027C], fb.unk10, fb.unkC, x, y, dx, dy, sw, sh,
+        BinkCopyToBufferRect(s_bink, fb.mBuffers[s_drawBuffer], fb.mPitch, fb.mHeight, x, y, dx, dy, sw, sh,
                              flags | 0x8000000D);
-        DCStoreRange(fb.unk0[lbl_803C027C], fb.unk14);
-        VISetNextFrameBuffer(fb.unk0[lbl_803C027C]);
+        DCStoreRange(fb.mBuffers[s_drawBuffer], fb.mSize);
+        VISetNextFrameBuffer(fb.mBuffers[s_drawBuffer]);
         VIFlush();
     }
-    if (lbl_803BF1D0->unkC < lbl_803BF1D0->unk8) {
-        BinkNextFrame(lbl_803BF1D0);
+    if (s_bink->FrameNum < s_bink->Frames) {
+        BinkNextFrame(s_bink);
     }
 }
 
-struct Struct_8014FBB8_Sound {
-    void* (*unk0)();
-    void (*unk4)(void* p);
+// The sound backend's buffer functions (src/bink/ngcsnd.c)
+struct SoundBufferFuncs {
+    /* 0x00 */ void* (*mAlloc)();
+    /* 0x04 */ void (*mFree)(void* buffer);
 };
 
-static const Struct_8014FBB8_Sound lbl_8023D1EC = {fn_8014FD1C, fn_8014FD50};
+static const SoundBufferFuncs s_soundBufferFuncs = {allocSoundBuffer, freeSoundBuffer};
 
 // Opens <name>.bik
-int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name)
+int fn_8014FBB8(const MovieParams* ctx, const char* name)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 24 of 66 instructions differ,
     // starting before the call to BinkSetSoundSystem.
-    lbl_803BF1D4 = ctx->unk10;
-    RADSetMemory(fn_8014FD78, fn_8014FE0C);
-    Struct_8014FBB8_Sound s = lbl_8023D1EC;
+    s_allocator = ctx->mAllocator;
+    RADSetMemory(radAlloc, radFree);
+    SoundBufferFuncs s = s_soundBufferFuncs;
     BinkSetSoundSystem((void*)BinkOpenNGCSound, &s);
-    Struct_80119DF0_Name path;
-    fn_8004E8B8(path.unk0, "%s.bik", name);
-    for (unsigned long i = 0; i < strlen(path.unk0); i++) {
-        if (path.unk0[i] == '\\') {
-            path.unk0[i] = '/';
+    PathBuffer path;
+    fn_8004E8B8(path.mText, "%s.bik", name);
+    for (unsigned long i = 0; i < strlen(path.mText); i++) {
+        if (path.mText[i] == '\\') {
+            path.mText[i] = '/';
         }
     }
     const char* msg;
-    if (fn_801976B0() == 0) {
-        lbl_803BF1D0 = BinkOpen(path.unk0, 0);
-        if (lbl_803BF1D0) {
+    if (diskGetStatus() == 0) {
+        s_bink = BinkOpen(path.mText, 0);
+        if (s_bink) {
             return 1;
         }
         msg = "no bink handle\n";
-        lbl_803BF1D0 = 0;
+        s_bink = 0;
     } else {
         msg = "disk status bad.\n";
     }
@@ -184,107 +196,121 @@ int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name)
     return 0;
 }
 
-static void* fn_8014FD1C()
+// 0x8014FD1C
+// A buffer of the request ring (elem/mud/gamecube/unk_8014BEAC.cpp)
+static void* allocSoundBuffer()
 {
-    Struct_8014FD1C* p = fn_8014BEAC();
-    void* r = 0;
-    if (p) {
-        r = p->unk14;
+    Struct_8014FD1C* request = allocAram();
+    void* buffer = 0;
+    if (request) {
+        buffer = request->unk14;
     }
-    return r;
+    return buffer;
 }
 
-static void fn_8014FD50(void* p)
+// 0x8014FD50
+static void freeSoundBuffer(void* buffer)
 {
-    if (p) {
-        fn_8014C40C(p);
+    if (buffer) {
+        freeAram(buffer);
     }
 }
 
-static void* fn_8014FD78(unsigned long size)
+// 0x8014FD78
+// From the caller's allocator, or from the heap without one
+static void* radAlloc(unsigned long size)
 {
-    void* b = 0;
-    if (lbl_803BF1D4) {
-        b = lbl_803BF1D4->fn_v01(size + 0x20);
+    MovieBlock* block = 0;
+    if (s_allocator) {
+        block = s_allocator->fn_v01(size + sizeof(MovieBlockHeader));
     }
-    Struct_8014FD78* p;
-    if (b) {
-        p = (Struct_8014FD78*)((Struct_8014FD78*)b)->unk8;
+    MovieBlockHeader* header;
+    if (block) {
+        header = (MovieBlockHeader*)block->mData;
     } else {
-        p = (Struct_8014FD78*)fn_8018BA84(0x20, size + 0x20, "c:/ad/jack/src/elem/bent/memdebug.h", 78);
+        header = (MovieBlockHeader*)memAllocAligned(0x20, size + sizeof(MovieBlockHeader), "c:/ad/jack/src/elem/bent/memdebug.h", 78);
     }
-    p->unk4 = b;
-    p->unk0 = lbl_803BF1D4;
-    return (char*)p + 0x20;
+    header->mBlock = block;
+    header->mAllocator = s_allocator;
+    return header + 1;
 }
 
-static void fn_8014FE0C(void* q)
+// 0x8014FE0C
+static void radFree(void* ptr)
 {
-    Struct_8014FD78* p = (Struct_8014FD78*)((char*)q - 0x20);
-    if (p->unk4) {
-        p->unk0->fn_v02(p->unk4);
+    MovieBlockHeader* header = (MovieBlockHeader*)ptr - 1;
+    if (header->mBlock) {
+        header->mAllocator->fn_v02(header->mBlock);
     } else {
-        fn_8018BAD8(p);
+        memFreeAligned(header);
     }
 }
 
-float fn_8014FE60(const Struct_8014FBB8* ctx)
+// 0x8014FE60
+float getMovieWidth(const MovieParams* params)
 {
-    if (!lbl_803BF1D0) {
+    if (!s_bink) {
         return 1.0f;
     }
-    return lbl_803BF1D0->unk0;
+    return s_bink->Width;
 }
 
-float fn_8014FEA8(const Struct_8014FBB8* ctx)
+// 0x8014FEA8
+float getMovieHeight(const MovieParams* params)
 {
-    if (!lbl_803BF1D0) {
+    if (!s_bink) {
         return 1.0f;
     }
-    return lbl_803BF1D0->unk4;
+    return s_bink->Height;
 }
 
+// 0x8014FEF0
 // Formats into a 0x104-byte path (unused here)
-static void fn_8014FEF0(char* buf, const char* fmt, ...)
+static void formatPath(char* path, const char* fmt, ...)
 {
     // NON-MATCHING: it follows the static initializer in the original
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, 0x104, fmt, args);
-    buf[0x103] = 0;
+    vsnprintf(path, 0x104, fmt, args);
+    path[0x103] = 0;
 }
 
-void fn_8014FFA4(const Struct_8014FBB8* ctx)  // ctx is unused
+// 0x8014FFA4
+void closeMovie(const MovieParams* params)  // params is unused
 {
-    BinkClose(lbl_803BF1D0);
-    lbl_803BF1D0 = 0;
+    BinkClose(s_bink);
+    s_bink = 0;
 }
 
-bool fn_8014FFD0(const Struct_8014FBB8* ctx)  // ctx is unused
+// 0x8014FFD0
+bool isMoviePlaying(const MovieParams* params)  // params is unused
 {
-    if (!lbl_803BF1D0) {
+    if (!s_bink) {
         return false;
     }
-    return lbl_803BF1D0->unkC < lbl_803BF1D0->unk8;
+    return s_bink->FrameNum < s_bink->Frames;
 }
 
-void fn_8014FFFC(const Struct_8014FBB8* ctx)
+// 0x8014FFFC
+// Shows the next frame when it is due; closes the movie after the last one
+void updateMovie(const MovieParams* params)
 {
-    if (lbl_803BF1D0) {
-        if (!BinkWait(lbl_803BF1D0)) {
+    if (s_bink) {
+        if (!BinkWait(s_bink)) {
             float scale[2];
-            scale[0] = ctx->unk8;
-            scale[1] = ctx->unkC;
+            scale[0] = params->mScaleX;
+            scale[1] = params->mScaleY;
             fn_8014FA34(scale);
         }
-        if (lbl_803BF1D0->unkC >= lbl_803BF1D0->unk8) {
-            BinkClose(lbl_803BF1D0);
-            lbl_803BF1D0 = 0;
+        if (s_bink->FrameNum >= s_bink->Frames) {
+            BinkClose(s_bink);
+            s_bink = 0;
         }
     }
 }
 
-void fn_8015007C(int a, int volume)
+// 0x8015007C
+void setMovieVolume(int unused, int volume)
 {
-    BinkSetVolume(lbl_803BF1D0, 0, volume);
+    BinkSetVolume(s_bink, 0, volume);
 }

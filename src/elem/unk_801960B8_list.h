@@ -1,85 +1,84 @@
 #ifndef ELEM_UNK_801960B8_LIST_H
 #define ELEM_UNK_801960B8_LIST_H
-// A parent list (elem/bent/unk_801960B8.h) that detaches its children when it goes away; the
-// engine's mud classes derive from it or have it as a member. All names are placeholders (see
-// CLAUDE.md).
+// Weak references (the links are in elem/bent/unk_801960B8.h).
 #include "elem/bent/unk_801960B8.h"
 
-class Class_801960B8_List : public Class_801960B8 {
+// A RefList that clears its weak references when it goes away; the engine's mud classes derive
+// from it or have it as a member
+class ScopedRefList : public RefList {
 public:
-    ~Class_801960B8_List() { fn_801960B8(); }
+    ~ScopedRefList() { detachAll(); }
 };
 
-// A weak pointer to an object whose list (a Class_801960B8 base) it is in: the object detaches it
-// (sets it to null) when it goes away
+// A pointer to an object with a RefList base that becomes null when the object goes away
 template <class T>
-class Class_801960B8_Ref : public Class_801960B8_Child {
+class WeakRef : public RefLink {
 public:
-    Class_801960B8_Ref()
+    WeakRef()
     {
-        unk0 = 0;
-        unk4 = 0;
+        mList = 0;
+        mNext = 0;
     }
-    Class_801960B8_Ref(T* p)  // converts p inside, after "this" is known
+    WeakRef(T* p)  // converts p inside, after "this" is known
     {
-        Class_801960B8* list = p;
+        RefList* list = p;
         if (list) {
-            unk0 = list;
-            unk4 = list->unk0;
-            list->unk0 = this;
+            mList = list;
+            mNext = list->mFirst;
+            list->mFirst = this;
         } else {
-            unk0 = 0;
-            unk4 = 0;
+            mList = 0;
+            mNext = 0;
         }
     }
-    ~Class_801960B8_Ref()
+    ~WeakRef()
     {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
     }
-    void fn_801960B8_inline3(Class_801960B8* list)  // refers to another object
+    void attach(RefList* list)
     {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
         if (list) {
-            unk0 = list;
-            unk4 = list->unk0;
-            list->unk0 = this;
+            mList = list;
+            mNext = list->mFirst;
+            list->mFirst = this;
         } else {
-            unk0 = 0;
-            unk4 = 0;
+            mList = 0;
+            mNext = 0;
         }
     }
-    void fn_801960B8_inline4()  // refers to nothing
+    void clear()
     {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
                 link = &(*link)->unk4;
             }
-            *link = unk4;
+            *link = mNext;
         }
-        unk4 = 0;
-        unk0 = 0;
+        mNext = 0;
+        mList = 0;
     }
-    Class_801960B8_Ref& operator=(T* p)  // refers to p (or to nothing): converts p first
+    WeakRef& operator=(T* p)  // converts p first
     {
-        Class_801960B8* list = p;
-        fn_801960B8_inline3(list);
+        RefList* list = p;
+        attach(list);
         return *this;
     }
-    T* fn_801960B8_inline2() const { return static_cast<T*>(unk0); }
-    T* operator->() const { return static_cast<T*>(unk0); }
+    T* get() const { return static_cast<T*>(mList); }
+    T* operator->() const { return static_cast<T*>(mList); }
 };
 
 #endif

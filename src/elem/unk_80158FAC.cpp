@@ -1,100 +1,94 @@
 #line 2 "c:/ad/jack/src/elem/unk_80158FAC.cpp"
 // An expression node: its type holds a program for the float expression interpreter
 // (elem/bent/unk_80187000.cpp), which reads the node's last attributes as inputs, writes the ones
-// after them as outputs and keeps its variables in the node. All names are placeholders (see
-// CLAUDE.md).
+// after them as outputs and keeps its variables in the node. ExpressionNode follows the type name
+// ("expression"); the other names are made up.
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/nodegraph.h"
+#include "elem/bent/unk_80187B50.h"
+#include "elem/mud/relativearray.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_static48.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-
-// A program's header (elem/bent/unk_80187B50.cpp)
-class Class_80187B50 {
-public:
-    unsigned char fn_80187B58() const;  // number of variables
-    unsigned char fn_80187B60() const;  // number of inputs
-    unsigned char fn_80187B68() const;  // number of outputs
-
-    unsigned char unk0;
-    unsigned char unk1;
-    unsigned char unk2;
-    unsigned char unk3;
-};
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, float* outputs, int numOutputs,
                  float* vars, int numVars);
 
-class Class_80159088 : public Class_80110DEC {
+class ExpressionNode : public Node {
 public:
-    float* fn_80159080() { return unk1C; }
-    Class_80159088() : unk1C(0) {}
-    virtual ~Class_80159088()
+    // 0x80159080
+    float* getVariables() { return mVariables; }
+    // 0x80159088
+    ExpressionNode() : mVariables(0) {}
+    // 0x801590CC
+    virtual ~ExpressionNode()
     {
-        if (unk1C) {
-            delete[] unk1C;
+        if (mVariables) {
+            delete[] mVariables;
         }
     }
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    float* unk1C;  // variables
+    /* 0x00 Node */
+    /* 0x1C */ float* mVariables;
 };
 
-// the program in a node's type. Not a member: the vtable would emit it.
-// The program (a self-relative offset at 0x20 of the node's type)
-struct Struct_80159088_Prog {
-    const Class_80187B50* fn_80159088_inline() const { return (const Class_80187B50*)((const char*)&unk4 + unk4); }
-
-    int unk0;
-    int unk4;
+// The expression node's part of its NodeDef (as in elem/mud/unk_80114CD4.cpp)
+struct ExpressionNodeDef {
+    /* 0x00 */ char unk0[0x1C];  // the NodeDef
+    /* 0x1C */ RelativeArray mProgram;  // its bytes: a ProgramHeader, the constants, the code
 };
 
-static inline const Class_80187B50* fn_80159088_inline(const Class_80110DEC* n)
+// The program in a node's type. Not a member: the vtable would emit it.
+static inline const ProgramHeader* getProgram(const Node* node)
 {
-    return ((const Struct_80159088_Prog*)&n->unk14->unk1C)->fn_80159088_inline();
+    return (const ProgramHeader*)((const ExpressionNodeDef*)node->mDef)->mProgram.begin();
 }
 
-int Class_80159088::fn_80110F74(Struct_80110F74* ctx)
+// 0x80159120
+int ExpressionNode::init(NodeInitContext* ctx)
 {
-    int n = fn_80159088_inline(this)->fn_80187B58();
-    if (n) {
-        unk1C = new float[n];
-        if (!unk1C) {
+    int count = getProgram(this)->getVariableCount();
+    if (count) {
+        mVariables = new float[count];
+        if (!mVariables) {
             return 0;
         }
-        for (int i = 0; i < n; i++) {
-            unk1C[i] = 0.0f;
+        for (int i = 0; i < count; i++) {
+            mVariables[i] = 0.0f;
         }
     }
     return 1;
 }
 
-void Class_80159088::fn_v06(unsigned long flags)
+// 0x801591B0
+void ExpressionNode::updateNode(unsigned long flags)
 {
-    const Class_80187B50* p = fn_80159088_inline(this);
-    int nVars = p->fn_80187B58();
-    int nIn = p->fn_80187B60();
-    int nOut = p->fn_80187B68();
+    const ProgramHeader* program = getProgram(this);
+    int nVars = program->getVariableCount();
+    int nIn = program->getInputCount();
+    int nOut = program->getOutputCount();
     float* in;
     if (nIn) {
-        in = &unk8[numAttributes() - nOut - nIn];
+        in = &mAttributes[numAttributes() - nOut - nIn];
     } else {
         in = 0;
     }
     float* out;
     if (nOut) {
-        out = &unk8[numAttributes() - nOut];
+        out = &mAttributes[numAttributes() - nOut];
     } else {
         out = 0;
     }
-    fn_80187000((const unsigned char*)p, in, nIn, out, nOut, unk1C, nVars);
+    fn_80187000((const unsigned char*)program, in, nIn, out, nOut, mVariables, nVars);
 }

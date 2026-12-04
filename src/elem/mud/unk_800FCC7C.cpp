@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FCC7C.cpp"
-// Heading/pitch angles of a direction, and an abstract class with a list of children. All names
-// are placeholders (see CLAUDE.md).
+// Heading/pitch angles of a direction (elem/mud/unk_800FCC7C.h), and an abstract class that weak
+// references can point to.
 #include <new>
 #include <math.h>
 #include "elem/bent/unk_80194800.h"
@@ -9,81 +9,87 @@
 
 extern "C" void PSMTX44Identity(float m[4][4]);
 
-// The heading of a rotation's forward (Y) axis
-float fn_800FCC7C(const Quat& q)
+// 0x800FCC7C
+float getHeading(const Quat& rotation)
 {
-    Vec v = q.fn_8018EF1C();
-    return atan2f(-v.unk0, v.unk4);
+    Vec axis = rotation.getYAxis();
+    return atan2f(-axis.mX, axis.mY);
 }
 
-static inline float fn_800FCCB4_inline(float x)  // reciprocal square root
+static inline float reciprocalSqrt(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float h = e * lbl_803BF2F4;
-    e = (-(e * e * x - lbl_803BF300)) * h;
-    return e;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float half = estimate * g_floatHalf;
+    estimate = (-(estimate * estimate * value - g_floatThree)) * half;
+    return estimate;
 }
 
-// The pitch of a direction
-float fn_800FCCB4(const Vec& v)
+// 0x800FCCB4
+float getPitch(const Vec& dir)
 {
-    float z = v.unk8;
-    return asinf(z * fn_800FCCB4_inline(v.fn_80194800_inline2()));
+    float height = dir.mZ;
+    return asinf(height * reciprocalSqrt(dir.lengthSquared()));
 }
 
-// The pitch of a rotation's forward axis
-float fn_800FCD0C(const Quat& q)
+// 0x800FCD0C
+float getPitch(const Quat& rotation)
 {
-    return fn_800FCCB4(q.fn_8018EF1C());
+    return getPitch(rotation.getYAxis());
 }
 
-// The direction for a heading and a pitch
-Vec fn_800FCD74(float heading, float pitch)
+// 0x800FCD74
+Vec directionFromAngles(float heading, float pitch)
 {
-    float x = -sinf(heading);
-    float y = cosf(heading);
-    float c = cosf(pitch);
-    float z = sinf(pitch);
-    return Vec(x * c, y * c, z);
+    float dirX = -sinf(heading);
+    float dirY = cosf(heading);
+    float horizontal = cosf(pitch);
+    float dirZ = sinf(pitch);
+    return Vec(dirX * horizontal, dirY * horizontal, dirZ);
 }
 
-class Class_800FCE04 : public Class_801960B8 {
+class Class_800FCE04 : public RefList {
 public:
     Class_800FCE04();
     virtual ~Class_800FCE04();
     virtual Vec fn_v01(const Vec& p) = 0;
     virtual void fn_v02() = 0;
     virtual void fn_800FCE6C();
-    virtual void fn_800FCE70(const Vec& p, Vec& out, float m[4][4]);
+    virtual void fn_800FCE70(const Vec& point, Vec& out, float m[4][4]);  // fn_v01, and an identity
     virtual int fn_800FCEE4();
     virtual const char* fn_800FCEEC();
 };
 
+// 0x800FCE04
 Class_800FCE04::Class_800FCE04()
 {
 }
 
+// 0x800FCE20
 Class_800FCE04::~Class_800FCE04()
 {
-    fn_801960B8();
+    detachAll();
 }
 
+// 0x800FCE6C
 void Class_800FCE04::fn_800FCE6C()
 {
 }
 
-void Class_800FCE04::fn_800FCE70(const Vec& p, Vec& out, float m[4][4])
+// 0x800FCE70
+void Class_800FCE04::fn_800FCE70(const Vec& point, Vec& out, float matrix[4][4])
 {
-    out = fn_v01(p);
-    PSMTX44Identity(m);
+    out = fn_v01(point);
+    PSMTX44Identity(matrix);
 }
 
+// 0x800FCEE4
 int Class_800FCE04::fn_800FCEE4()
 {
     return 0;
 }
 
+// 0x800FCEEC
 const char* Class_800FCE04::fn_800FCEEC()
 {
     return "";

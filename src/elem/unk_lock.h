@@ -1,17 +1,18 @@
 #ifndef ELEM_UNK_LOCK_H
 #define ELEM_UNK_LOCK_H
 // A scoped interrupt lock: interrupts are disabled while it lives, and the level is kept in the
-// object (on the stack, which is where the original keeps it). All names are placeholders (see
-// CLAUDE.md).
+// object (on the stack, which is where the original keeps it). The names are made up
+// (elem/bent/unk_80180B00.cpp has its own InterruptLock). tools/matchkit/rules.py's scoped-lock rule
+// emits this name.
 
 extern "C" int OSDisableInterrupts();
 extern "C" int OSRestoreInterrupts(int level);
 
-struct Struct_80151A6C_Lock {
-    Struct_80151A6C_Lock() { unk0 = OSDisableInterrupts(); }
-    ~Struct_80151A6C_Lock() { OSRestoreInterrupts(unk0); }
+struct InterruptLock {
+    InterruptLock() { mLevel = OSDisableInterrupts(); }
+    ~InterruptLock() { OSRestoreInterrupts(mLevel); }
 
-    int unk0;
+    /* 0x0 */ int mLevel;
 };
 
 #endif

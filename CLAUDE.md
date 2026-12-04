@@ -12,7 +12,8 @@ Built on dtk-template. `python configure.py && ninja`; success means `build/GJCE
   - SN never dead-strips: every `.comment` symbol is force-active.
   - SN doesn't merge inline-function statics: `$localstatic` weak objects are made local.
   - SN reaches `.sdata2` through r13: mwld's r2 references are rewritten after linking.
-  - ProDG 3.5 objects contain an empty `.sbss2`, which mwld rejects: it is neutralized.
+  - ProDG 3.5 objects contain an empty `.sbss2`, which mwld rejects: it is removed (as are the
+    `.dtors` tables the fixup drops; an unnamed leftover section makes mwld warn).
   - mwld crashes on any symbol named `_ctors`/`_dtors` (`os/__ppc_eabi_init.c` renames them by
     `#define`) and drops weak definitions that have a strong duplicate (SN kept both; make them
     `static`).
@@ -84,8 +85,13 @@ library. No other middleware is linked.
   matrix stack and statistics). Likewise a file-scope `static const` is emitted at the end of the
   file, an `extern const` where it is defined. `build/matchkit/datalayout.py <unit>` lists each
   data object's offset and size next to the original's.
-- `__FILE__` must be the original path: start the file with `#line 2 "c:/ad/jack/src/<path>"`, and pin
-  assert line numbers with `#line N` where needed. Asserts are `ELEM_ASSERT` (`src/elem/bent/debug.h`).
+- `__FILE__` must be the original path: start the file with `#line 2 "c:/ad/jack/src/<path>"`.
+  Asserts take the original's line number explicitly, `ELEM_ASSERT(73, this)` (`src/elem/bent/debug.h`;
+  also `ELEM_ASSERT_MSG(line, cond, msg)` and `ELEM_SCOPE(line)`), so nothing depends on `__LINE__`
+  except the names of the registration objects (`lbl_restype_N`, local, unreferenced).
+- `src/elem/macros.h` (ours): `ARRAY_SIZE`, `FOURCC('n', 'o', 'd', 'e')` for the multi-character
+  constants GCC warns about, and `tempPtr(T(...))` for `&T(...)` (the address of a temporary, a
+  GCC extension; same code, but its template shifts the `.N` suffixes of function-local statics).
 - Constant addresses like the OS bus clock (`0x800000F8`) must be read as a struct member through a
   constant pointer to get `lis 0x8000` + `lwz 0xF8`.
 - A call to `strcpy`/`strlen` with a string literal is folded by the compiler; if the original calls
@@ -115,7 +121,7 @@ library. No other middleware is linked.
   belong to the next file (unk_800FD99C.cpp, unk_801097B0.cpp were split off the end of the
   detected units before them). Likewise a vtable entry pointing to the next unit's first function
   (unk_801099C4.cpp's `delete this` override).
-- Most engine files call `fn_8017260C` (twig/Resource.cpp, registers a resource type) from their
+- Most engine files call `registerResourceSpec` (twig/Resource.cpp, registers a resource type) from their
   static initializer, once per type header they include (`src/elem/twig/restype.h`, list there).
   The original has no `.sbss` storage for these: the registrar object has size 0, which GCC gives
   a class whose only member is a zero-length array (`.lcomm name,0`). Other forms leave storage
@@ -142,7 +148,7 @@ so look at the data sections). What blocked the files linked so far:
   after a file's last variable (unk_8015E928.cpp).
 - A declaration with the wrong parameter types gives an undefined symbol at link time.
 - Still unlinked: unk_80108BA0.cpp. Its strings come out in source order, but the original has
-  `fn_80108E50`'s before `fn_80108DB0`'s while the code keeps `fn_80108DB0` first; no
+  `luaDoResource`'s before `registerEngineFunctions`'s while the code keeps `registerEngineFunctions` first; no
   definition order gives both.
 - Files that include the node graph header have an unreferenced `"NULL"` right after
   `bad_alloc`: an unused inline function returning a string literal emits it
@@ -157,7 +163,7 @@ so look at the data sections). What blocked the files linked so far:
   (non-inline) members: inline ones would have file-local copies (unk_800FD99C.cpp's class, used by
   unk_80107F98.cpp). A virtual function that is a bare `blr` and returns a pointer returns `this`.
 - Matched files may call other units' functions by their unmangled names (`extern "C"` in the
-  caller, e.g. disk.cpp's `fn_80153668`): renaming such a symbol in symbols.txt breaks the link, so
+  caller, e.g. disk.cpp's `roundDown`): renaming such a symbol in symbols.txt breaks the link, so
   the callee's draft needs `extern "C"` too.
 - Some files were built at `-O2` (`cflags_game_O2`), e.g. the `gamecube/` ones: there all functions
   stay in source order (at `-O3` small ones are deferred to the end). Varargs functions are never
@@ -183,7 +189,7 @@ so look at the data sections). What blocked the files linked so far:
   redirects the file's references (also those into the array) to the first copy, as it does for
   template functions (elem/mud/unk_800FEB80.cpp). Hash maps keyed by C strings share their
   functor types (`elem/bent/unk_80193B24.h`): such a file calls the first file's template copies.
-- Every sim object the original allocates (`Class_80149CAC` and its subclasses) has a size that
+- Every sim object the original allocates (`Thing` and its subclasses) has a size that
   is a multiple of 8, but its fields show a 4-aligned base (an 8-aligned first base would widen
   the 4-byte third base to 8 and move every later field), so the 8-aligned member is unknown.
   Subclasses that come out 4 bytes short get a trailing `char[4]` (the camera node, the pickup).
@@ -212,7 +218,7 @@ so look at the data sections). What blocked the files linked so far:
   body is emitted, so they are probably a template over the resource type; reproducing them
   means renaming every copy in symbols.txt.
 - Some task destructors test "linked" twice before unlinking (`li r0, 1; bne cr7` twice on one
-  compare): nested `if (fn_80191558_inline()) { if (fn_80191558_inline()) fn_801913F8(); }`
+  compare): nested `if (isScheduled()) { if (isScheduled()) unlink(); }`
   gives it. Out of class it then needs `inline` to stay deferred (jackmain/pickup.cpp).
 - A container destroyed by a function compiled early (a function-local static's `__tcf_0`, or a
   static cleanup object's inline destructor) gets its `_Rb_tree::_M_erase` / `hashtable::clear`
@@ -231,12 +237,12 @@ so look at the data sections). What blocked the files linked so far:
   inlining limit), make it an ordinary function there and rename the stubs to the new key
   (elem/unk_8015EC1C.cpp).
 - One class drafted under several placeholder names in different units (`Struct_8015EF9C`,
-  `Struct_80132764_Light` for the light `Class_8015EC1C`) makes the callers' manglings name
+  `Struct_80132764_Light` for the light `Light`) makes the callers' manglings name
   functions that don't exist: give the class a header with its prototypes and rename the
   symbols that contain the old names.
 - Word copies of a `Vec` into an existing local right after an operator temporary
   (`stfs` x3 into a slot, `lwz`/`stw` x3 into the local) mean the original assigned the result
-  back into a variable it already had (`d = player - d;`, `d = c->fn_8014A8DC(l);`), not into a
+  back into a variable it already had (`d = player - d;`, `d = c->localToWorld(l);`), not into a
   new local (jackmain/unk_80006514.cpp writes nearly all of its vector maths this way).
 - Two 0x40-byte block copies after `PSMTX44Concat` (into a temporary, then into the local) are a
   concat inline returning `Mat` by value, assigned to a `Mat` declared earlier
@@ -338,16 +344,16 @@ so look at the data sections). What blocked the files linked so far:
   `$local` (elem/mud/unk_80153C68.cpp's `fn_8006CAE0`, the 'wave' lookup).
 - A task's manager read through a register holding the task base's address
   (`addi rN, rAI, 0x10` kept, then `lwz 0x8(rN)` at each use) went through the base's accessor
-  `fn_80191558_inline5()` (an inlined member call gets its `this` in a register), not
-  `ai->Class_80191558::unk8` (folded to one offset). Kept per function where it scores better.
+  `getManager()` (an inlined member call gets its `this` in a register), not
+  `ai->Task::unk8` (folded to one offset). Kept per function where it scores better.
 - Loops that copy a scratch vector onto itself before and after a call (`lwzx`/`stwx` through
   the same object's start pointer) are a typed wrapper converting between a `Vec<T*>` and the
   base-pointer vector it is cast to, with the base at offset 0: the bounding box tree's queries
-  (`fn_8017D8E0_inline<T>` in elem/bent/unk_8017CF2C.h; jackmain/unk_800CC354.cpp 63% to 97.5%).
+  (`findLeavesInBox<T>` in elem/bent/unk_8017CF2C.h; jackmain/unk_800CC354.cpp 63% to 97.5%).
 - `Vec`'s `+=`/`-=` are members (`elem/bent/unk_80194800.h`; they replaced ten identical
   file-local free copies with no change anywhere). Called from another inline they keep their
   operands' addresses in registers (`addi r10, r1, 0x14` kept, `lfs 0x4(r10)`), where direct
-  calls fold to frame offsets: the box's grow `fn_80039DD0_inline4` is `unk0 -= d; unkC += d;`
+  calls fold to frame offsets: the box's `AABox::grow` is `mMin -= d; mMax += d;`
   (jackmain/unk_800CC354.cpp's box updates 85-88% to 93-94%).
 - An unnamed target function among the template copies at the end of a file that only builds a
   container's empty tree (`_M_allocate` of the header node, count 0, comparator byte at 0xC),
@@ -361,21 +367,21 @@ so look at the data sections). What blocked the files linked so far:
   before it, ahead of that non-deferred function. Since only each group's own order is fixed,
   move the non-deferred function after them; the string literal order confirms it
   (elem/mud/sim.cpp's request struct with its `g_inUpdate` asserts, elem/mud/ResourceFile.cpp's
-  type record and `fn_8013B1D8`). A `_GLOBAL_.I.*` keyed to a different first function then
+  type record and `getType`). A `_GLOBAL_.I.*` keyed to a different first function then
   needs renaming.
-- A two-float struct with a user copy constructor (the screen size `Struct_8014BD20`, the
+- A two-float struct with a user copy constructor (the screen size `Size2D`, the
   screen point `Struct_80078F5C`) lives in memory: results stored to the stack and reloaded
-  later are such locals (`Struct_8014BD20 box(w, h); ... box.unk4 = lines * lh;`), and an
+  later are such locals (`Size2D box(w, h); ... box.unk4 = lines * lh;`), and an
   offset that is first a constructed local, then reassigned (`off = Struct_80078F5C(0, 34)`,
   word copies), with `at = unk4 + off; at.unk0 += ...` (the menu items' `fn_800616B8` in
   frontend.cpp and pausemenu.cpp, 76% to 99%; the debug menu frame in elem/mud/unk_8010A5D0.cpp).
 - A function returning a 16-byte struct built in a local that starts as `(0, 0, 0)` and `-1`
   and gets a `u16` stored as a word at `+0xC` returns a position-and-cell struct with a default
-  constructor (`Struct_801084EC_At`, a bone's position, elem/mud/unk_80107F98.cpp: 39% to
+  constructor (`NodePosition`, a bone's position, elem/mud/unk_80107F98.cpp: 39% to
   99.8%). The return type isn't in the mangled name, so callers that declare another 16-byte
   type still link.
 - A `strlcpy` or `strlcat` of a string literal behind a null test of the literal's own address
-  (`lis`/`addi r4`, `cmpwi r4, 0`) is the fixed string `Class_8008D2AC` (`elem/unk_8008D2AC.h`):
+  (`lis`/`addi r4`, `cmpwi r4, 0`) is the fixed string `FixedString` (`elem/unk_8008D2AC.h`):
   its constructor or `operator=` (with `buf[0] = 0` for null) and its `operator+=`. The debug
   menu's toggles (jackmain/unk_80062640.cpp, 90% to 94% with the message constructors), the page
   title of jackmain/unk_8009247C.h and game.cpp's level `.res` name are such strings. So is a
@@ -383,17 +389,17 @@ so look at the data sections). What blocked the files linked so far:
   buffer's address before the test (`addi r3, rThis, off` ahead of the `beq`): the mission
   tracker's current level, the front end's animated items (`: unk1C(name)` in the initializer
   list, after the scalar members), the save slots' progress text. Probe a site with
-  `*(Class_8008D2AC<N>*)buf = s;` before changing the member's type. More of them: the debug
-  menu item's name (`Class_8010DED8::unk20`, `<0x64>`, constructed `: unk20(name)`), the
+  `*(FixedString<N>*)buf = s;` before changing the member's type. More of them: the debug
+  menu item's name (`MenuItem::mName`, `<0x64>`, constructed `: mName(name)`), the
   resource file's name, the cell list text of nodemenu.cpp (`+=` for each cell name: the null
-  test on `c->unkD8` is `operator+=`'s), an unused one at the top of game.cpp's level switch
+  test on the cell's `mName` is `operator+=`'s), an unused one at the top of game.cpp's level switch
   (only its `stb 0` at the frame base). A `?:` between two literals assigned to one was an
   `if`/`else` with an assignment in each branch (two null tests, cross-jumped tails). A
   buffer with no clearing store before its first copy was constructed from its source in the
-  block that uses it (`Class_8008D2AC<0x104> name(prefix);`, unk_8004A994.cpp's handlers).
+  block that uses it (`FixedString<0x104> name(prefix);`, unk_8004A994.cpp's handlers).
 - A comparison against a two-float zero built on the stack (`(0, 0)` stored, one half reloaded,
   the other forwarded) is `!=` on a pair struct with a user copy constructor
-  (`l.unk28 != Struct_801049C8_UV(0, 0)`, gameshader.cpp's scrolling test, 61% to 99.8%). The
+  (`l.unk28 != TexCoordPair(0, 0)`, gameshader.cpp's scrolling test, 61% to 99.8%). The
   same with three or four floats stored to the stack (`stfs` of 0.0 through an `addi r11, r1, 8`
   register) and a materialized 0/1 is `v != Vec(0, 0, 0)` or `q != Quat(0, 0, 0, 1)` (the node
   transforms of elem/mud/unk_8011FDF4.cpp, the projectiles' spin in unk_800C1388.cpp).
@@ -428,6 +434,9 @@ so look at the data sections). What blocked the files linked so far:
   `name$local`). For a non-template helper, declare the callee extern and define the file's own copy
   separately. Rebuild the object after such symbols.txt/splits.txt changes (they aren't
   dependencies of the compile).
+  The reverse also holds: two units that each call their own copy of a template function had
+  different template arguments (nodegraph.cpp's pointer remap is `std::map<const void*, void*>`,
+  not the `map<int, int>` of unk_80114CD4.cpp, whose erase copy its calls don't reach).
 - objdiff pairs functions by name, so a NonMatching unit with a source still needs the mangled
   names in symbols.txt. Its template copies get the fixup's name, `name$local` with `scope:local`:
   with the plain name, the unit's assembly would call its own copy instead of the first one. A
@@ -453,10 +462,10 @@ so look at the data sections). What blocked the files linked so far:
   (unk_80194040.cpp).
 - PPC assigns int and float argument registers independently, so the registers don't show where a
   float parameter was declared, but the prologue's parameter copies usually do: they come in
-  declaration order (`fn_8015DA50` is `(color, tex, a, ...)`, unk_801592AC.cpp's `fn_80159F58` is
+  declaration order (`setImmediateMaterial` is `(color, tex, a, ...)`, unk_801592AC.cpp's `draw` is
   `(x, y, z, a, b)`). Not always: unk_800A0344.cpp's handlers didn't change when reordered.
 - A 64-bit argument takes an odd/even register pair, so after `this` it goes in r5:r6 and r4 is
-  left unset (`Class_801992F4::fn_80199430(long long)`).
+  left unset (`R250::setIndex(long long)`).
 - An object's alignment comes from its type: a `.bss` gap before a unit's first object can mean
   8-aligned storage (unk_801831B8.cpp's in-place array has a `double` in a union, which also explains
   the padding word after it). A gap after a unit's last object can be the next unit's alignment
@@ -476,7 +485,7 @@ so look at the data sections). What blocked the files linked so far:
   unk_8012E958.cpp (its users include `nodegraph.h`, `unk_800FD99C.h` and `effectGraph.h` in
   front; the handle's cast to the effect graph is defined in unk_800FDB24.cpp), and the mover's
   header `jackmain/unk_80099B2C.h` no longer includes the character header (its field is the
-  sim object `Class_80149CAC*`; the mover's file has neither the bone names nor `"NULL"`).
+  sim object `Thing*`; the mover's file has neither the bone names nor `"NULL"`).
 - `src/elem/unk_bittables.h`: unreferenced 256-byte bit-count and lowest-set-bit tables in
   `.data` (unused non-const statics are emitted, at the end of the file: include it last), in
   gameshader.cpp, unk_8013864C.cpp, soundchan.cpp (and the file after it) and the font file. The
@@ -517,7 +526,7 @@ so look at the data sections). What blocked the files linked so far:
   change the store order.
 - In a run of independent stores the scheduler moves the *last* one to the top: the original's
   `a = 0; b = 0; c = 0;` comes out as c, a, b, so a draft written in output order needs its first
-  store moved to the end (the `store-rotate` rule; `Class_80131D94` in unk_80130518.h). The
+  store moved to the end (the `store-rotate` rule; `ParticleRange` in unk_80130518.h). The
   reason is haifa-sched.c's `rank_for_schedule`: after priority, register pressure and
   dependence on the last scheduled insn, it prefers the insn with more dependents, and only then
   source order; the last store before the block's branch, call or return has that extra
@@ -532,7 +541,7 @@ so look at the data sections). What blocked the files linked so far:
   is keyed to a vtable while ours is keyed to an earlier function, that function is `static`.
 - Whether an earlier function is inlinable (deferred) changed the store order the scheduler picks
   in unrelated later functions of unk_8012D558.cpp (the setters matched only after
-  `fn_8012D5A8` stopped being inlinable): fix the functions earlier in the file first.
+  `sortParticles` stopped being inlinable): fix the functions earlier in the file first.
 - Stack temporaries in inlined code: GCC 2.95's inliner keeps an argument's address as a constant only
   when the parameter is read-only (`integrate.c`), so the temporary's fields are read back from
   registers (`stfs f1,0x8(r1)` ...). References and `this` get a pointer register instead
@@ -543,7 +552,7 @@ so look at the data sections). What blocked the files linked so far:
   registers in two functions (unk_8018C784.cpp). A by-value temporary read through a pointer register
   in the original (`addi rN, r1, 0x58` kept, then `lfs 0x4(rN)` after the stores) went through
   an inline's reference parameter; a cast such as `(const Vec&)row` folds the address and
-  forwards the stored values (`fn_8017E22C_inline10(const Vec4&)` in elem/bent/unk_8017E22C.cpp,
+  forwards the stored values (`xyzOf(const Vec4&)` in elem/bent/unk_8017E22C.cpp,
   the box corner from 53% to 86%). A constant vector whose stores are folded and whose values are
   forwarded into the arithmetic that follows (`fsubs f11, f11, f12` with `f12` the stored 0.0f)
   came from an inline returning `Vec(0, 0, 0)` by value: a `Vec(...)` temporary or a
@@ -595,7 +604,7 @@ so look at the data sections). What blocked the files linked so far:
   inline constructor: its users initialize it after `new` with the implicit one
   (unk_801844C4.cpp). The same goes for a header class whose key method is in the file: the timer
   manager (unk_80190F58.cpp) emits every inline member of its task and list classes in header order,
-  so a helper that only other files use has to be a non-member (`fn_80191558_inline2`).
+  so a helper that only other files use has to be a non-member (`scheduleNextFrameIfIdle`).
 - The blocks of a `switch` come in the source order of its cases (the decision tree is sorted by
   value), and GCC cross-jumps identical tails, e.g. two `delete node` paths that end in the same
   jump (unk_801844C4.cpp). `build/matchkit/casesizes.py` and `casediff.py` (on two
@@ -633,7 +642,7 @@ so look at the data sections). What blocked the files linked so far:
   original's `.rodata` (`build/GJCE8P/asm/<unit>.s`) with ours (`rtldump.py <src> ""` writes the
   `.s`) when a unit's constants seem to be in the wrong order; a function's constants are emitted
   where the function is, so a constant out of place can also mean a function out of place
-  (unk_80129D5C.cpp's `fn_801916B8` inlines `fn_8012D414`, so it was defined after it).
+  (unk_80129D5C.cpp's `update` inlines `updateBounds`, so it was defined after it).
 - Unit-wide checks: `build/matchkit/unitcmp.py <unit>` scores the source on disk against its
   committed version with the same trial build, `hdrcmp.py <header> <old copy>` does that for every
   unit that depends on a header (ninja's deps), `compileall.py <header>` compiles those units and
@@ -673,11 +682,11 @@ so look at the data sections). What blocked the files linked so far:
   (jackmain/unk_80065CA8.cpp's velocity).
 - A fixed string's address kept in a saved register for all of its member calls
   (`addi r31, r1, 0x8` once, `mr r3, r31` before each) went through a pointer local
-  (`Class_8008D2AC<64>* q = &query;`, jackmain/unk_8008B878.cpp).
+  (`FixedString<64>* q = &query;`, jackmain/unk_8008B878.cpp).
 - A key passed by `const T&` to a template call (`std::lower_bound`) that the original copies to
   a register at entry, stores to a stack slot just before the call and reloads afterwards for
   the next comparison was a local: `const char* key = name;` (elem/unk_801708C0.cpp).
-- A volatile pointer read with no use was an expression statement (`lbl_80378F94[0].unk0;`):
+- A volatile pointer read with no use was an expression statement (`s_channels[0].unk0;`):
   streaming-lowlevel.cpp's position query.
 - A self-relative texture whose test, add and argument registers come from parameter copies made
   at entry (`mr r9, r3`, `mr r0, r4`) went through an inline taking the object
@@ -702,7 +711,7 @@ so look at the data sections). What blocked the files linked so far:
   parsing, inline bodies included (a static local's destructor counts when its function is
   parsed). A copy order that differs only shows when the unit links: elem/unk_801708C0.cpp's
   registration is a static inline taking the vector, defined before the vector's accessor, so the
-  `Class_80170984*` search and `_M_deallocate` come before the search by name.
+  `NodeTypeInfo*` search and `_M_deallocate` come before the search by name.
 - A coarse dtk symbol at the end of a unit's `.sbss`/`.sdata`/`.bss` (`size:0x10` where the
   file's variable is 4 bytes) covers unreferenced words; end the split at the last variable and
   shrink the symbol, leaving the rest to `auto_` units (streaming-lowlevel.cpp, unk_801708C0.cpp).
@@ -716,7 +725,7 @@ so look at the data sections). What blocked the files linked so far:
   s; if (s > ...)`).
 - A float test combined with `||` in a condition that also computes a `Vec` operator result
   materializes the whole condition (a cleanup point); the original computed the float into a
-  local first (`float d2 = (a - b).fn_80194800_inline2(); if (d2 > 100.0f || ...)`).
+  local first (`float d2 = (a - b).lengthSquared(); if (d2 > 100.0f || ...)`).
 - When every case value is a printable character (e.g. animation ids 0x28-0x31), GCC balances
   the tree by its character cost table (stmt.c `estimate_case_costs`: letters and digits 16,
   punctuation 8), which can put the root higher than the median. The table is skipped when the
@@ -728,7 +737,7 @@ so look at the data sections). What blocked the files linked so far:
   ... op[i].unk0 = ...; i++; ...` (gameshader.cpp, 76% to 81% for the file). Per-arm copies of
   an object's address (`addi r9, r31, 0x158` in both arms of a test, then `mr r30, r9`) come
   from an inline method called with a conditional argument
-  (`s.fn_801641F0_inline(z == 500 ? 5 : z, d->unk48 * unk104)`); a test whose arm jumps to
+  (`s.setAlphaCompare(z == 500 ? 5 : z, d->unk48 * unk104)`); a test whose arm jumps to
   the other arm's `bne` is a nested `if` whose identical set/clear tails were cross-jumped, with
   the arm that comes last in the code written second (`if (m != 0) {...} else {...}`).
 - Small members other files call out of line (`bl`) are ordinary functions even if a header
@@ -741,7 +750,7 @@ so look at the data sections). What blocked the files linked so far:
   calls with a qualified name (`Base::f()`) is an ordinary function (elem/mud/unk_800FD99C.h; 15
   units improved).
 - Pointer-free global state caches: the GX state shadows of unk_801605F4.cpp index the array
-  again for every field (`lbl_803B9190[stage].unk48`, a `mulli` and per-field bases), not
+  again for every field (`g_tevStageStates[stage].unk48`, a `mulli` and per-field bases), not
   through a reference, and so does its per-stage loop (`unk64[i].unk8`); a value the original
   computes in every case after a call (`Vec p = ...` after `cam->fn_v01(m)`, unk_8016F504.cpp)
   was written in each case, not once before the switch.
@@ -768,18 +777,18 @@ so look at the data sections). What blocked the files linked so far:
   use it stands for is unknown.
 - An implicit virtual destructor is queued where its class is defined: define the class after
   functions that must come before it in the deferred list (unk_8018BE6C.cpp).
-- The engine's list iterators (`Class_8018BE6C_It`) have a user-defined copy constructor: that
+- The engine's list iterators (`ListIterator`) have a user-defined copy constructor: that
   makes them BLKmode, so every `begin()`/`end()` temporary gets an 8-aligned stack slot and a store
   (`stw r31,0x10(r1)` before each comparison). `it = list.begin()` stores a temporary, but
   `Iterator it = list.begin()` doesn't. `!=` between iterators compiles to a materialized 0/1.
-  The circular list's `Class_80182020_It` (`elem/bent/circular.h`) works the same way: an
+  The circular list's `CircularIterator` (`elem/bent/circular.h`) works the same way: an
   iterator stored to the stack and reloaded for every field access means the original went
   through it rather than a node pointer. Its `int !=` is materialized, while a test that isn't
   (but still stores both iterators) is the `bool ==` (elem/mud/unk_80130518.cpp's pool, 54-58%
   to 95%).
 - A downcast of a pointer to a non-first base (`static_cast<Derived*>(node)`) checks for null.
   The unchecked `node - 0x24` comes from casting `this` (a CRTP node base's
-  `static_cast<T*>(this)`, `Class_80182020_Node` in circular.h); `static_cast<T&>(*p)` still checks.
+  `static_cast<T*>(this)`, `CircularLink` in circular.h); `static_cast<T&>(*p)` still checks.
 - Pointer arithmetic order (`add rX, rOff, rBase` vs `rBase, rOff`) and which value stays in a
   register can depend on an extra inline layer (circular.h's free list pushes through an inline
   taking `T*`).
@@ -788,10 +797,10 @@ so look at the data sections). What blocked the files linked so far:
   namespace-scoped `extern "C" float atof` that GCC 2.95 accepts next to `<stdlib.h>`'s, behind
   an `atof(s)` macro; how the original declared it is unknown. With it, `if/else` stores of the
   result match where a ternary did before.
-- Weak references (`Class_801960B8_Ref`, `elem/unk_801960B8_list.h`) have an `operator=(T*)`:
+- Weak references (`WeakRef`, `elem/unk_801960B8_list.h`) have an `operator=(T*)`:
   `ref = 0` converts the null `T*` to the list base inside the inline, and GCC 2.95 keeps the
   `li rN, 0` + `cmpwi rN, 0` test and both arms. A literal 0 passed straight to the
-  `Class_801960B8*` setter folds that test away. Fixing this in the reticle's setters raised 12
+  `RefList*` setter folds that test away. Fixing this in the reticle's setters raised 12
   units (jackmain/unk_8008DA04.cpp from 81% to 92%). Its constructor takes a `T*` and converts
   it inside (the member's address is computed before the base-pointer null test), which raised
   11 units; a member initialized with `(0)` then keeps the null test, so those use the default
@@ -799,12 +808,12 @@ so look at the data sections). What blocked the files linked so far:
   set before the unlink loop and tested after it, where an argument passed straight through folds
   (jackmain/unk_80065CA8.cpp's `unk17C = 0`).
 - A float compare materialized into a value (`fcmpu cr7`, `mfcr`, `extrwi rN, rN, 1, 29`, then
-  `cmpwi`) is an inline returning `int`. For pad buttons it is `Class_80199134::fn_80199134_inline3(i)`
+  `cmpwi`) is an inline returning `int`. For pad buttons it is `PadState::isDown(i)`
   (`0.0f < unk18[i]`, elem/bent/unk_801960B8.h). The stick and trigger fields of the player's
-  input struct are `Class_801991F8`s, assigned whole (word copies) and zeroed with its setter.
+  input struct are `PadAxis`s, assigned whole (word copies) and zeroed with its setter.
 - A constant passed to an inline as a float parameter is copied before the inline's first call
   and lives in a saved FPR across it, which adds a `stfd` and frame space. A literal inside the
-  inline is loaded where it is used (`fn_8011CAC0_inline` in elem/mud/unk_80116DBC.cpp: 11
+  inline is loaded where it is used (`updateComponent` in elem/mud/unk_80116DBC.cpp: 11
   functions up to 99.8%).
 - A small function emitted out of line in the deferred block but never called, and inlined at
   its uses (constructors, helpers of a class defined in the `.cpp`), is an ordinary out-of-class
@@ -826,7 +835,7 @@ so look at the data sections). What blocked the files linked so far:
   local (`for (T* p = b; p != e; p++)`) shows in the register numbers.
 - A pointer member re-read after a store through it (`if (unk0 && --unk0->count == 0) delete
   unk0;` reloads `unk0` and null-checks it again, since the store might alias it): the original
-  copies it into a local first (`Class_80107B24_Ref`'s destructor and assignments in
+  copies it into a local first (`CountedRef`'s destructor and assignments in
   `elem/mud/unk_8010A5D0.h`; 75 functions improved).
 - Unnamed vtables and functions in the original: `build/matchkit/vtmatch.py [--apply]` names a
   target `lbl_` vtable after ours when one of our vtables in the unit has the same entry list;
@@ -841,7 +850,7 @@ so look at the data sections). What blocked the files linked so far:
   more than once and CSE'd (`n / 2` three times in the timer manager's merge sort), not stored in a
   variable. A value left in r3 before a `blrl` is the callback's argument. The reverse: a sum
   computed once right after a call (`addi r28, r3, 0x2`) where ours adds in each branch that
-  uses it was a variable initialized with the sum (`int n = fn_801941C0(1) + 2;`, two aicombat.cpp
+  uses it was a variable initialized with the sum (`int n = randomInt(1) + 2;`, two aicombat.cpp
   updates to 100%).
 - An `if` around a whole block can hide behind a branch whose target `prodg_cmp.py` normalizes
   (`beq L`): when the full build fails, diff the DOL bytes (the timer manager's update skips the
@@ -869,13 +878,13 @@ so look at the data sections). What blocked the files linked so far:
   unk_80116DBC.cpp's node setups (86% to 99.9%).
 - A 16-bit id computed from an `int` field (`id.unk0 = unk20 + n - 1`) is narrowed by GCC to an
   `lhz` of the field's low half; the original's `lwz` + `sth` passed the value through the id's
-  setter (`id.fn_800FB868_inline2(unsigned long)`, cellportalgraph.cpp).
+  setter (`id.set(unsigned long)`, cellportalgraph.cpp).
 - An int-to-float conversion without the `xoris r0, r0, 0x8000` is of an `unsigned` value (the
   particle killers' counters in `elem/mud/pcomponents.h`).
 - A member read at `+N` from a register that holds another member's address (`addi r28, r30,
   0x40`, then `lfs 0x4(r28)`) went through a reference to that member (`const Vec& e = unk40;`)
-  or an inline method of a struct that holds both (the emitters' `Struct_8012518C_Rate`: rate and
-  carried fraction, advanced by `fn_8012518C_inline(dt)`).
+  or an inline method of a struct that holds both (the emitters' `EmissionRate`: rate and
+  carried fraction, advanced by `advance(dt)`).
 - Float clamps: an upper-bound test against the bound's own register right after copying it
   into the result (`fmr f0, f12`, then `fcmpu cr0, x, f12`) had an `else` for the bound
   (`if (x > lo) { if (x < hi) c = x; else c = hi; } else c = lo;`, or the ternary
@@ -899,7 +908,7 @@ so look at the data sections). What blocked the files linked so far:
   was written in place as a ternary, not as an inline call (the fall damage in
   jackmain/unk_800A4E94.cpp). Likewise a `fabs` the original applies after a later call in the
   same expression (the call's result saved with `fmr f31, f1`, the `fabs` after the second `bl`)
-  is the builtin `fabsf(...)`, not the `fn_80194800_inline5` wrapper (aicombat.cpp's turn rates);
+  is the builtin `fabsf(...)`, not the `absValue` wrapper (aicombat.cpp's turn rates);
   and a comparison against a single-precision constant (`lfs`, where ours loads a double) is
   `fabsf`, not `fabs` (ui.cpp's boss meter).
 - `2.0f * x` is folded to `x + x` with `x` saved (fold-const.c), so it computes `x` into its own
@@ -909,7 +918,7 @@ so look at the data sections). What blocked the files linked so far:
 - Float arithmetic on literals is folded at the tree level (`3.1415927f - -3.1415927f` is one
   constant), but not when the values reach it as inline parameters: two pool loads and an
   `fsubs` of constants mean an inline with those bounds as parameters (the angle wrap
-  `fn_80194800_inline7(x, lo, hi)`).
+  `wrapValue(x, lo, hi)`).
 - Matrix element access (unk_8018D6C8.cpp, an `-O2` file): `m[i][j]` through `Mat::operator[]`
   keeps row pointers in registers, the original indexes `m.unk0[i][j]`; for a variable diagonal
   `m.unk0[i][i]` folds to `mulli 20`, while the original's `i*4 + i*16` comes from an inline
@@ -917,7 +926,7 @@ so look at the data sections). What blocked the files linked so far:
   fields through a setter inline avoids the temporary + word copy of `q = Quat(...)`, and an inline
   with the bounds as parameters keeps `hi - lo` from being folded to a constant.
 - `if (c) { f(a); } else { f(b); }` with an inline `f` gives one copy of `f` that the other
-  branches jump to (cross-jumping), which a single `f(c ? a : b)` doesn't (`fn_80191498`).
+  branches jump to (cross-jumping), which a single `f(c ? a : b)` doesn't (`schedule`).
 - Results computed into locals before the stores to an output reference avoid the input reloads
   GCC emits when the output may alias the inputs (the matrix-vector products in
   unk_80194800.cpp). Whether a field copy goes through an address register depends on the form:
@@ -932,13 +941,13 @@ so look at the data sections). What blocked the files linked so far:
 - `build/matchkit/reasons.py [unit ...]` proposes a NON-MATCHING reason for every function from its
   diff (inlining differences, the bso form, frame size, argument order, the first differing pair)
   into `build/matchkit/reasons.tsv`; `applyreasons.py` writes them over bare `NON-MATCHING` lines.
-  Editing comments shifts `__LINE__`, so check a unit's asserts are pinned with `#line` first.
+  Asserts carry their line numbers, so editing comments changes nothing.
 - All five ProDG builds (3.5, 3.5b140, 3.7, 3.8.1, 3.9.3) give byte-identical code for the game
   files (1,500 functions compared), so the remaining mismatches aren't a compiler-version question.
 - `build/matchkit/prodswap.py <unit> <function header start> <Class::fn>` tries swapping the
   operands of every two-factor product `a * b` in one function, keeping each swap that raises
   its score; it scores in memory in its own work directory (so it can run next to `mk score`)
-  and writes the source only at the end. It finished the matrix inverse `fn_8018F144` (3 swaps
+  and writes the source only at the end. It finished the matrix inverse `invertMatrix` (3 swaps
   after the structure was right). A function that stores its result into the return slot
   (`r31`) in every case returned `T(...)` in each case, not a local `T q` filled field by field
   and returned (that adds a stack copy): the Euler quaternion in unk_80184DD0.cpp.
@@ -1016,7 +1025,7 @@ so look at the data sections). What blocked the files linked so far:
   (`fov * k * 0.5f` inside stays two multiplies). A single folded constant in the original
   means the call site wrote the arithmetic (game/unk_800F5AE0.h).
 - A field store that the next inline's reads must see (`v.unk8 = 0.0f`, then
-  `v.fn_80194800_inline2()` folds `z * z`) went through `operator[]` (`v[2] = 0.0f`). The address
+  `v.lengthSquared()` folds `z * z`) went through `operator[]` (`v[2] = 0.0f`). The address
   is then in the same register as the inline's `this`; a direct `v.unk8` store is
   frame-relative and CSE doesn't connect the two (game/unk_800EE050.cpp's preview, 89% to 97%).
 - A helper that one file inlines and another only calls (`bl`), with out-of-line copies in just one
@@ -1042,7 +1051,7 @@ so look at the data sections). What blocked the files linked so far:
   statement reuses (two `push_back`s sharing `0x8(r1)`).
 - An STLport `vector` is 16 bytes with GCC 2.95: start, finish, the (empty) allocator, end of
   storage. A "capacity" test against `+0xC` is a vector, not a three-pointer struct.
-- `Class_80107BB0_Vec` (the in-place vector) erases itself in its destructor: as a member, the
+- `InPlaceVector` (the in-place vector) erases itself in its destructor: as a member, the
   erase's `memmove` guard and end-pointer store stay in the owner's destructor; for a dying local
   it folds down to the empty destroy loop (the renderable's destructor in unk_80132524.cpp).
 - The renderables' list of "cells" is the shadows that fall on them (unk_8013864C.cpp's shadow has
@@ -1054,14 +1063,14 @@ so look at the data sections). What blocked the files linked so far:
   other file calls them out of line, and every derived vtable elsewhere points at that unit's copy
   of the base virtuals (`elem/mud/nodegraph.h`: the node accessors and default virtuals). An
   implicit destructor of a class whose vtable is in another file is an external call; declare it
-  as an explicit inline (`virtual ~Class_8010DED8() {}`) for it to be inlined into the derived
+  as an explicit inline (`virtual ~MenuItem() {}`) for it to be inlined into the derived
   destructors. A derived class with no members gets a destructor whose own vptr store is dead,
-  so its vtable entry looks like the base's destructor (nodemenu.cpp's `Class_801148FC`).
+  so its vtable entry looks like the base's destructor (nodemenu.cpp's `DynamicGraphsItem`).
   Written as `{}`, such a destructor keeps the vptr store; the implicit one passes its arguments
   straight to the base destructor.
 - A node attribute stored with its value loaded before the attribute array (`lfs f0, 0x8(r1)`,
   then `lwz r9, 0x8(r31)` and the store) went through the node's setter
-  `fn_80110D9C(i, v)`, whose argument is evaluated first; `unk8[i] = v` loads `unk8` first
+  `storeAttribute(i, v)`, whose argument is evaluated first; `unk8[i] = v` loads `unk8` first
   (unk_80116DBC.cpp's `fn_v06` overrides, nodegraph.cpp's attribute reader). The nodes'
   stream reads are one helper (clamp to the bytes left, copy byte by byte, return the count)
   that nodegraph.cpp, pignodes.cpp, effectnode.cpp and unk_80153C68.cpp each have a copy of.
@@ -1071,8 +1080,8 @@ so look at the data sections). What blocked the files linked so far:
   jackmain/pignodes.cpp, unused ones and a vtable after the 48 zero bytes in
   elem/mud/unk_801055C0.cpp). Name them like template copies (`$local`).
 - Count a base class's vtable entries before giving it virtuals: the particle components' root
-  `Class_8011FDF4` has only its inline destructor (a 0x18 vtable), and the eight component
-  virtuals start in `Class_801201F0`. A polymorphic base whose destructor is its only virtual
+  `ParticleTransform` has only its inline destructor (a 0x18 vtable), and the eight component
+  virtuals start in `ParticleComponent`. A polymorphic base whose destructor is its only virtual
   gets a vtable and destructor copy in every file with a derived inline destructor (first copies
   in elem/mud/unk_80116DBC.cpp); the derived destructors store that root vtable, because the
   stores of their own are dead.
@@ -1086,14 +1095,14 @@ so look at the data sections). What blocked the files linked so far:
   instantiated when an inline function's body is parsed, even if that inline is never emitted:
   that is where the unreferenced `__node_alloc` and `find` copies come from.
 - A test whose branches were merged leaves a bare `andi.` without a branch: `else if (f & 0x80)`
-  with the same store as the `else` (gameshader.cpp's `fn_80103724`).
+  with the same store as the `else` (gameshader.cpp's `setUp`).
 - Template functions instantiated at the end of the file are inlined into each other; a plain
   function calling a template keeps the call (the node registry's create functions call their
   allocation template, emitted after all of them). Its `if (p) return new (p) T; return 0;` gives
   the explicit `li r3, 0` that a bare `new (p) T` merges away.
 - At `-O3` small ordinary (non-`inline`) functions are deferred too, and stay global, so a
   deferred function other files call can live in the `.cpp` (its assert has the `.cpp`'s
-  `__FILE__`, cellportalgraph.cpp's `fn_800FB7C0`). Its string literals are emitted when it is
+  `__FILE__`, cellportalgraph.cpp's `addRenderable`). Its string literals are emitted when it is
   compiled, so they sit in `.rodata` at its place in the source, before later functions' floats;
   its float constants come at the end with its code.
 - An assert text with a macro already expanded (`"(lua_type(L, stkid) == 5)"` for
@@ -1126,9 +1135,9 @@ so look at the data sections). What blocked the files linked so far:
   has an instruction to compare (unk_8016AD5C.cpp). At `-O3` such setters get inlined, which duplicates the labels.
   The original calls them out of line, and `unk_8016AD5C.cpp` is an `-O2` file.
 - A static array of objects whose element type has a destructor (even `{}`) gets a destroy loop and a
-  `_GLOBAL_.D.*` (the clip planes in `unk_801697F4.cpp`); `Class_80191A44_Vec` has an element-destroy
-  destructor (an empty loop before `~Class_80191A44`).
-- Interrupt-disabled sections are a scoped lock object (`Struct_80151A6C_Lock` in
+  `_GLOBAL_.D.*` (the clip planes in `unk_801697F4.cpp`); `ScratchVector` has an element-destroy
+  destructor (an empty loop before `~ScratchBlock`).
+- Interrupt-disabled sections are a scoped lock object (`InterruptLock` in
   `src/elem/unk_lock.h`: the constructor calls `OSDisableInterrupts`, the destructor restores): the
   original keeps the level on the stack (`stw r3, 0x8(r1)` right after the call), which neither a
   register local nor `volatile` gives. The `scoped-lock` rule of tools/mk.py converts
@@ -1174,7 +1183,7 @@ registers and locals.
   local at a non-zero offset gets CSE'd into a register (memcard.cpp's MD5 of the file name).
   The reverse: a frame-base local (at `0x8(r1)`) whose address the original keeps in a saved
   register for every call (`addi r29, r1, 0x8` once, `mr r3, r29`) went through a pointer local
-  (`Mat* pm = &m;`, jackmain/unk_8006EC50.cpp, with `Class_800FE1A0& n = unk90;` for the
+  (`Mat* pm = &m;`, jackmain/unk_8006EC50.cpp, with `EffectHandle& n = unk90;` for the
   member's address: 95% to 99.4%).
 - A `Vec`, `Quat` or `Vec4` at the frame base (`0x8(r1)`) that ours fills through a register
   (`addi r9, r1, 0x8`, then `stfs 0x4(r9)`) where the original stores frame-relative
@@ -1207,8 +1216,8 @@ registers and locals.
 - Matrix rows copied with float stores through the destination row's address (`addi r8, r3,
   0x10`, then `stfs 0x4(r8)` ...; the first field folded to `0x10(r3)`) and read straight from
   the source matrix were `Vec4` assignments: `*(Vec4*)b->unk0[1] = *(const Vec4*)s[1] * k;`
-  (`Vec4`'s `operator=` gets the row pointer as `this`). The row setter `fn_80194CF0_inline3` and
-  the by-value row `fn_80194CF0_inline2` give per-column bases and a stored row copy (JackArmor.cpp,
+  (`Vec4`'s `operator=` gets the row pointer as `this`). The row setter `setRow` and
+  the by-value row `getRow` give per-column bases and a stored row copy (JackArmor.cpp,
   aicombat.cpp's Mad Jack scaling; not pcomponents.cpp's, which lose).
 - A reference to a member that the original computes into `r3` for a first call and only then
   copies to a saved register (`addi r3, r24, 0x14`; `mr r25, r3`) was declared after that call:
@@ -1287,10 +1296,10 @@ registers and locals.
   - A `switch` on `rand() % n` whose value sits in a scratch register other than r3 was
     `int r = rand() % n; switch (r)` (unk_800A4E94.cpp's attack sounds).
   - A caller that passes r5 through untouched to a method (its own second argument becomes the
-    callee's) is a one-line forwarder: sim.cpp's `fn_801433D4(sim, zone)` returns
-    `sim->renderer->unk60->fn_800FB90C(zone)`, a cell id. An argument register a callee never
-    reads but every caller sets (r7 for the shadow's `fn_8013911C`) is an unused parameter.
-  - `Class_80107BB0_Vec`'s assignment declares its pointers end, source, destination
+    callee's) is a one-line forwarder: sim.cpp's `getZoneCell(sim, zone)` returns
+    `sim->renderer->unk60->getCellId(zone)`, a cell id. An argument register a callee never
+    reads but every caller sets (r7 for the shadow's `setFixed`) is an unused parameter.
+  - `InPlaceVector`'s assignment declares its pointers end, source, destination
     (`e = o.unk8; q = o.unk0; p = unk0`): that order matched four `fn_v02` cell overrides and
     lost none.
   - Where the original copies three floats from `unk8 + 1` with `lfsu` and interleaved stores,
@@ -1323,13 +1332,13 @@ registers and locals.
   - Two equality tests of one value (`cmpwi 0x4b; beq; cmpwi 0x4c; beq`) where ours has the
     range test (`subi`; `cmplwi 1`): fold-const merges `a != K && a != K + 1` and a two-label
     `case`; an else-if chain with empty arms keeps them apart (jackmain/unk_800A4E94.cpp's bow).
-  - A member `Class_801960B8_Child` cleared in the constructor body and unlinked by hand in
-    the destructor is a `Class_801960B8_Ref<T>`: its default constructor puts the stores at the
+  - A member `RefLink` cleared in the constructor body and unlinked by hand in
+    the destructor is a `WeakRef<T>`: its default constructor puts the stores at the
     member's place in the initialization, its destructor unlinks (elem/mud/effectGraph.h,
     effectnode.cpp; both destructors went to 100%). A member whose constructor has no store in
     the original wasn't initialized (effectnode's `unk3C`/`unk40`).
   - `char buf[0x104]; buf[0] = 0;` with the buffer's address in a saved register (and a frame
-    8 bytes larger) is the name buffer `Struct_80119DF0_Name` (`elem/mud/unk_80119DF0.h`).
+    8 bytes larger) is the name buffer `PathBuffer` (`elem/mud/levelrequest.h`).
   - A self-relative offset added to its own address computed first (`addi r9, r9, 0x28` kept)
     is `const int* p = (const int*)(t + 0x28); (const char*)p + *p` (effectnode.cpp).
   - An array index the original writes as `subi r0, i, 1` from a base 8 bytes further on
@@ -1340,14 +1349,14 @@ registers and locals.
     two clears together lets CSE merge them (elem/unk_801435C8.cpp's sound update).
   - `objdiff diff` rows that differ only in a callee's mangled name (the report doesn't score
     them) are wrong prototypes, and a wrong prototype can hide a wrong call: particlething.cpp's
-    `fn_8011FD4C` takes the matrix its caller passes (unk_80116DBC.cpp's particle node, whose
+    `setMatrix` takes the matrix its caller passes (unk_80116DBC.cpp's particle node, whose
     output point is the matrix's translation row), soundchan.cpp's stereo pair returns the
     channel (its caller then returns it on both paths).
   - The prologue copies a function's parameters in declaration order, so a float parameter
     that the original copies after the integer ones (`mr r29, r3; mr r28, r4; fmr f31, f1`
     where ours puts the `fmr` first) was declared after them: the AI's "start a task" helpers
     are `(ai, int, ..., float)` (aicombat.cpp, unk_8003F26C.cpp, unk_8000E52C.cpp), the follow
-    camera's handlers `(const Struct_8014A904&, float, Class_80199134*)`. Moving it needs every
+    camera's handlers `(const ThingState&, float, PadState*)`. Moving it needs every
     declaration and call changed and the symbol renamed. A callee's wrong parameter order also
     shows in its callers, as register allocation of their argument copies and a callee-saved
     register for a value that isn't live across the call: the sweep `fn_80149624` is `(tree,
@@ -1359,7 +1368,7 @@ registers and locals.
     argument (`Struct* f(Struct* out) { ...; return out; }`). The return type isn't mangled.
     A looked-up value loaded into r3 and only tested, on a path that skips an error call, was
     returned with no `return` after the call: `T* t = m[k]; if (t) return t; error(...); }`
-    (elem/twig/Resource.cpp's `fn_80172468`).
+    (elem/twig/Resource.cpp's `getResourceSpec`).
   - A virtual call at a vtable offset past the base class's entries (`lwz r0, 0xbc(r9)` where
     ours calls the sim object's position at 0x44) goes to a subclass's own virtual: the
     camera stack's top is a `Class_800F5AE0` and its position is `fn_800F59E4()`
@@ -1371,20 +1380,20 @@ registers and locals.
   - A redundant second branch on flags that were just tested (`cmpw a, b; ble L; mr r30, b;
     ble L`) is a min/max inline (`if (a > b) a = b; return a;`) followed by a test of the same
     condition: the inline's parameter copies keep two compares until late (elem/unk_80145348.cpp's
-    `fn_80145CE0_inline`).
+    `minCount`).
   - `T* const` on a pointer local changes its register: the self-relative level names of
-    unk_80116DBC.cpp's `Class_80119CA0` are `const int* const off = ...` (three to 100%).
+    unk_80116DBC.cpp's `LevelSwitchNode` are `const int* const off = ...` (three to 100%).
     `constscan.py`-style trials (toggle `const` on each local) are cheap.
   - A member constructor's argument loaded after the member's earlier field stores (`stw r30,
     0x48(r28)` then `lwz r4, 0x18(r27)` for the timer inside) went through a reference
-    parameter: `State(Class_80192DE8* const& s) : unk0(0), unk4(s, 5)` (aicombat.cpp's sword
+    parameter: `State(TaskManager* const& s) : unk0(0), unk4(s, 5)` (aicombat.cpp's sword
     minion state; two constructors to 100%). The same `const T&` on an inline's scalar or
     pointer parameter fixed message constructors whose two constants came out in swapped
     registers (`li r11, 0xd` / `li r0, 0` stored through the message's address register):
     `Msg(const int& type)` (unk_800D63C0.cpp, unk_8008B878.cpp); `inlref.py`-style trials
     over every `static inline`/in-class constructor parameter found five. A task base read through its address in a
     register in two member constructors (`addi r29, c, 0x58`, `lwz r4, 0x8(r29)` twice) is
-    `c->fn_80191558_inline5()` in both.
+    `c->getManager()` in both.
   - Unreferenced global functions show as 0% target functions with plain `fn_XXXXXXXX` names
     and no caller: empty ones (`blr`) and a file's own copy of a shared helper (the round-up,
     `(x + align - 1) & -align`) are `extern "C"` definitions at that point in the deferred
@@ -1401,7 +1410,7 @@ registers and locals.
   - Free functions taking a class pointer that the original calls where a member's constructor
     or destructor runs (`addi r3, r30, 0x84; bl fn_80185008`) are that class's constructor and
     destructor (the destructor's `flags & 1` delete is GCC's): the AI scheduler's
-    `Class_801844C4` (elem/bent/unk_80184DD0.cpp).
+    `BehaviorScheduler` (elem/bent/unk_80184DD0.cpp).
   - A getter whose default value is set in an early-return block placed after the call path
     (`if (!t) { out = 0; return; } out = t->f();` where the original lays out the call first)
     was `if (t) { out = t->f(); } else { ...default... }` (unk_80116DBC.cpp's joint accessors,
@@ -1417,7 +1426,7 @@ registers and locals.
     into a register of its own (`fmr f0, f1` before the compare) where the original's result
     stays in the input's register; unsolved. The copy is the first scheduling pass's doing:
     with `-fno-schedule-insns`, the inline form gives the original's code exactly
-    (unk_801435C8.cpp's `fn_80144A68` setter). No file was built without it, though: `-fno-schedule-insns` as a unit flag gains nothing
+    (unk_801435C8.cpp's `setFalloffStart` setter). No file was built without it, though: `-fno-schedule-insns` as a unit flag gains nothing
     anywhere and loses about 2200 matched functions. Sched1 puts the copy `r = x` before the
     compare because it is ready earlier (the compare waits for the bound's load) and it ends
     `x`'s life (lower register weight in `rank_for_schedule`), so `r` and `x` overlap and
@@ -1433,7 +1442,7 @@ registers and locals.
     2 destroys a base class, not a member (GCC 2.95 init.c: bases get 0, members 2): the AI
     controller's scheduler at 0x84 is its second base (unk_8004A994.cpp). A conversion of a
     pointer to such a base null-checks; a member function called through the derived pointer
-    doesn't, so a free function taking the base (`fn_80185164(&ai->unk84, t)`) was a member.
+    doesn't, so a free function taking the base (`split(&ai->unk84, t)`) was a member.
   - A string test that compares the end pointer against the start (`lwz 0x14` before `lwz
     0x10`, `cmpw`) is `s.size()` (`finish - start` folded), not `s.empty()` (start first).
   - A field the original loads again at every use (no CSE, even back to back) and addresses in
@@ -1450,7 +1459,7 @@ registers and locals.
     new variable (`float g = f - (...)`; ui.cpp's counter fades, `fn_800E0E98_inline`).
   - Store orders the adjacent-move hill climb can't reach: invert our scheduler's mapping (write
     down where each source store lands in ours, then place the target's order through the same
-    mapping), then climb from there (unk_801435C8.cpp's `fn_80144FC0`: the original stores in
+    mapping), then climb from there (unk_801435C8.cpp's `init`: the original stores in
     field order with `unk30 = 0.0f` last).
   - Scheduler ties (haifa-sched.c `rank_for_schedule`): after priority, register weight (sched1
     only), the class relative to the last scheduled insn and the number of dependents, the
@@ -1464,10 +1473,10 @@ registers and locals.
   - A constructor that stores its members before the vptr (`stw` of the fields, the vtable
     address last) is a class whose members belong to an intermediate base: the base constructor
     runs first, then the derived vptr store. The base's own vptr store is dead and it gets no
-    vtable (ResourceFile.cpp's file callback `Class_8013B758`: 5 functions to 100%).
+    vtable (ResourceFile.cpp's file callback `ResultCallback`: 5 functions to 100%).
   - A constructor that stores the base vtable, then initializes something at the next offset,
     then the derived vtable, has a second base there: the resource file is
-    `Class_8013A414 : Class_8013B6EC, Class_80182020` (the queue node at +4, so a node pointer
+    `ResourceFile : ResourceFileBase, CircularNode` (the queue node at +4, so a node pointer
     converts with `n - 4` and a null test), not a node member. A member of the first base
     would put the vptr after it and be destroyed in the base destructor.
   - Member structs zeroed through their own address (`addi r9, this, 0x12c`, `stw r0, 0x4(r9)`
@@ -1493,7 +1502,7 @@ registers and locals.
   - A list peek written as `if (pool->empty()) e = 0; else e = static_cast<...>(pool->next);`
     leaves the downcast in the result register and copies it (`mr r25, r3`) only when it is an
     inline's return value (cellportalgraph.cpp's `fn_800F9224_inline`).
-  - The square root inline (`fn_80194800_inline6` in `elem/bent/unk_80194800.h`) keeps `e * e`
+  - The square root inline (`fastSqrt` in `elem/bent/unk_80194800.h`) keeps `e * e`
     in a variable of its own before the Newton step and does its `fsel` in place on the product
     (`asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x))`): the scheduler then computes `e * 0.5` before
     the `fnmsubs`, and the result stays in the product's register (`fmuls f31, ...` then
@@ -1504,7 +1513,7 @@ registers and locals.
   - An empty counted loop (`li rN, 4; mtctr; bdnz .`) after a task's vptr store is a member
     array of four objects with an empty constructor (`Mat unk18[4]`, the breakup tasks of
     jackmain/unk_80006514.cpp and unk_8000E52C.cpp); `(0, 0, 0)` and `-1` stored into a member
-    in its constructor is the position-and-cell struct `Struct_801084EC_At`
+    in its constructor is the position-and-cell struct `NodePosition`
     (`elem/mud/unk_801084EC.h`).
   - A virtual call at the destructor's slot with `li r4, 3` behind a null test is a deleting
     destructor: an effect made for one call through `std::auto_ptr` (`{ std::auto_ptr<T> a(new
@@ -1514,12 +1523,12 @@ registers and locals.
     g();`, not a value chosen first and converted once (unk_8000E52C.cpp's projectile damage).
   - Two 16-byte temporaries holding the same product before a `-=` (`c.unk1C * h`, then `*
     (float)1` folded) are a callee with a count parameter inlined with 1: a deferred function
-    defined before its callers (elem/mud/unk_80156398.cpp's new line, `fn_801568EC(c, 1)`).
+    defined before its callers (elem/mud/unk_80156398.cpp's new line, `newLines(c, 1)`).
   - An indexed load with the base register first (`lwzx r10, r9, r29`, base, then the
     scaled index) is an element read through an inline returning a reference: the address is
     then expanded outside an address context, so the scaled index is a register before the
     add. `begin()[i]` folds into the load with the index first. The scratch vector
-    `Class_80191A44_Vec` has `T& operator[]` for it (aicombat.cpp's Mad Jack search).
+    `ScratchVector` has `T& operator[]` for it (aicombat.cpp's Mad Jack search).
   - A lookup whose zero path returns the null pointer it tested (`li r11, 0` from the search,
     `cmpwi r11`, then the call's result copied back into r11) kept the pointer and the result
     in one variable: `int r = (int)find(name); if (r) r = ((T*)r)->f(); return r;`
@@ -1534,7 +1543,7 @@ registers and locals.
     function (cellportalgraph.cpp's portal walk and its frustum).
   - A placement construction with no null test of the pointer (fields stored straight through
     the argument) used a placement `operator new` without `throw()`: GCC 2.95 tests for null
-    only when the operator is `throw()` (elem/bent/unk_80184DD0.cpp's node, `fn_80184DD0`).
+    only when the operator is `throw()` (elem/bent/unk_80184DD0.cpp's node, `constructStack`).
   - A global read again for the return value (`lwz r3, lbl@sda21` on the found path) where
     ours returns a local copy was read directly at each use, with the member it is compared
     to read directly too (game/unk_800F0768.cpp's joint lookup cache `fn_800F5020`).
@@ -1557,14 +1566,14 @@ registers and locals.
     register: the first use went through a reference local (`const Vec& p = o->unk7C;`,
     elem/unk_8014928C.cpp's move).
   - The cell list of one id is a constructor of the in-place vector taking the id by value
-    (`Class_80107BB0_Vec4 cells(fn_8014A850(c));`, `elem/mud/unk_80107BB0.h`): the list's
+    (`CellList cells(getThingCell(c));`, `elem/mud/unk_80107BB0.h`): the list's
     slot comes before the id's, its address goes into a saved register before the call, and
-    the end store and push run through it. Every `fn_v02` cell override is `Class_80107BB0_Vec4
+    the end store and push run through it. Every `fn_v02` cell override is `CellList
     cells(id); out = cells;` (seven matched at once), and so are some lists built for one
     effect call (unk_80089A78.cpp, unk_80065CA8.cpp); elsewhere both forms compile the same.
   - An outer virtual call whose vtable entry ours loads before the inner call in its
     argument (`lha`/`lwz` of the outer slot ahead of the first `blrl`) had the inner result in
-    a local first: `int bone = p->fn_800FDAD4(name); p->fn_800FDADC(bone, &b);`
+    a local first: `int bone = p->findBone(name); p->getBone(bone, &b);`
     (unk_80089A78.cpp).
 - A loop whose body reuses the element address its test computed (no reload of the array
   pointer at the loop top, the test's registers carried round by a copy at the bottom) was a
@@ -1576,7 +1585,7 @@ registers and locals.
   (unk_801362A4.cpp's key comparison).
 - A name buffer set behind a null test whose struct base is computed before the test and the
   field offset added only in the copy path (`addi r3, r9, lbl@l`, `beq`, `addi r3, r3, 0x208`;
-  the null path stores through the base) was written out (`if (s) fn_80191BC0(r.unk208.unk0,
+  the null path stores through the base) was written out (`if (s) strlcpy(r.unk208.unk0,
   s, n); else r.unk208.unk0[0] = 0;`), not called through the buffer's setter (savegame.cpp).
 - Two items' flag pairs stored through the returned item's register without a copy for the
   first and with `mr r11, r3` for the second had a variable each (`it`, `it2`), and the store
@@ -1601,7 +1610,7 @@ registers and locals.
 - A box centre computed as a sum stored to a frame temporary and then scaled into the return
   slot with the sum's values forwarded was `Vec s = b.unk0 + b.unkC; return Vec(s.unk0 * 0.5f,
   ...)`: `Vec`'s member `operator*` reads its `this` back through a register
-  (unk_8014928C.cpp's `fn_8014A2F0`).
+  (unk_8014928C.cpp's `getCenter`).
 - A global two-dimensional array element whose address the original computes as the sum of
   both scaled indices before adding the base (`mulli r0, i, 0x1f4`; `mulli r9, j, 0x64`;
   `add r0, r0, r9`; `add r3, r0, base`) is reproduced with the offset written out,
@@ -1644,9 +1653,9 @@ registers and locals.
   a `p` / `p + sizeof(x)` pair (the add's operands come out the other way round; nodegraph.cpp).
   A value inserted that way but kept in a register until just before the insert was copied
   into a local of its own first (`int v = total;`, pignodes.cpp).
-- The player read again at each use in one expression (`lwz r9, lbl_803C020C`, `lwz 0xc8(r9)`
+- The player read again at each use in one expression (`lwz r9, g_sim`, `lwz 0xc8(r9)`
   twice) was `fn_8000E4D0_inline()` written at each use, not a `p` local (the coin drops of
-  unk_8000E52C.cpp and unk_8003F26C.cpp, with `fn_800FBE84_inline("coinHonor", 2)` and a signed
+  unk_8000E52C.cpp and unk_8003F26C.cpp, with `getInt("coinHonor", 2)` and a signed
   count).
 - Behaviour updates on a step counter: `beq` runs (`cmpwi 0; beq; cmpwi 1; beq; b`) are a
   `switch`, `bne` per value an if/else-if chain; both occur, also for two values
@@ -1679,11 +1688,11 @@ registers and locals.
   operands load in the order written (`unkFC * unk100`; unk_8000E52C.cpp, two to 100%).
 - Small structs that are filled and then `push_back`ed, with each member copied through its own
   address register (`addi r7, r1, 0x14`, float copies), were built with a constructor
-  (`Struct_8015C014(p, r, c) : unk0(p), unkC(r), unk18(c)`; elem/unk_8015AE30.cpp, three to
+  (`QueuedEllipsoid(p, r, c) : unk0(p), unkC(r), unk18(c)`; elem/unk_8015AE30.cpp, three to
   100%). The same goes for a position-and-cell struct passed by address
   (`Struct_8006F780_Pos at(unk1C, id.unk0);`).
 - A hit's surface assigned from a temporary (stores of the flags, `(0, 0, 0)` and the 0 name to
-  the frame, then word copies) is `hit->unk20 = Struct_80149624_Mat(0x8011);`. A position scaled
+  the frame, then word copies) is `hit->unk20 = HitSurface(0x8011);`. A position scaled
   per component with the scale vector's stores kept (`stfs 1.0` x2 and `k` into a slot, then
   `x * 1.0` multiplies) is `v * Vec(1.0f, 1.0f, k)` with a file-local component-wise
   `operator*` (pickup.cpp's hit query, 70% to 86%).
@@ -1726,7 +1735,7 @@ registers and locals.
 - Operands the original loads before a call in the same expression and combines after it
   (`lfs f31`/`lfs f30` of two heights, the `bl`, then `fsubs f31, f31, f30`) were read into
   locals first: `float pz = player.z; float cz = c->unk7C.unk8; float z = pz - cz +
-  rand(0, 10) / 10.0f; Vec p = c->fn_8014A8DC(Vec(0.0f, 0.0f, z));` (unk_80006514.cpp's
+  rand(0, 10) / 10.0f; Vec p = c->localToWorld(Vec(0.0f, 0.0f, z));` (unk_80006514.cpp's
   jumping behaviours; with `z` written in the `Vec` argument, the outer virtual call's vtable
   load moves before the random call).
 - An inline's first argument whose address the original computes into a saved register before
@@ -1734,8 +1743,8 @@ registers and locals.
   reference local: `const Vec& cp = c->unk7C; fn_vecops_inline3(cp, path->fn_v01(0).unk0)`
   (unk_8005AC14.cpp's `Class_8005F630`, with `h[2] = h[2] + 0.75` for its height: to 100%).
 - A call result's temporary whose slot the next local does not reuse (the cell list at `0x168`
-  above the `Quat` at `0x158`) was a named local, `Quat q = c->fn_8014A354(); q.fn_8018EDFC(pos,
-  m);`: `c->fn_8014A354().fn_8018EDFC(...)` frees the temporary at the end of the statement.
+  above the `Quat` at `0x158`) was a named local, `Quat q = c->getRotation(); q.toTransform(pos,
+  m);`: `c->getRotation().toTransform(...)` frees the temporary at the end of the statement.
 - An STLport `_M_throw_length_error` symbol of size 0x44 includes the next function (dtk stops at
   `bl abort`): split it into 0x1C plus `_M_deallocate__Q24_STLt12__node_alloc2b0i0PvUi$local`.
 
@@ -1758,7 +1767,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
 - The bound must be invariant: `i < p->unkC` is reloaded every iteration when the body stores
   through a pointer (it might alias), which keeps the compare-and-branch; `int n = p->unkC;`
   before the loop gives the original's pre-test + `mtctr` (the `loop-bound` rule;
-  unk_8016CF20.cpp's `fn_8016EA6C`).
+  unk_8016CF20.cpp's `findTerrainChunks`).
 - A signed `cmpw` of an address against an end address, with no counter left, is the counter
   replaced by a pointer (biv elimination, `maybe_eliminate_biv_1`). For a constant bound that
   needs the element address's base to be a plain pointer register or a symbol, not
@@ -1767,7 +1776,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   `r3` tells which pointer is the parameter (MD5's byte reversal in unk_8018A2F8.cpp writes
   through the parameter and reads through a copy).
 - Making a loop's code smaller can make its function inlinable, which defers it and reorders
-  the file (the same `+ i` form that matched `fn_8016EA6C` moved `fn_8016D080` to the deferred
+  the file (the same `+ i` form that matched `findTerrainChunks` moved `fn_8016D080` to the deferred
   block): rescore the whole unit after a loop change.
 - GCSE runs before the loop pass. If the body computes `i - 1` (a clamped previous index), GCSE
   turns the loop's `i--` into a copy of it, and loop.c no longer sees `i` as an induction
@@ -1801,14 +1810,14 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   `elem/unk_80149624.h` (sweep hits), `jackmain/vecops.h` (vector operators). Fields and method
   signatures come from callers; fix them when the defining file is drafted.
 - Enemy behaviours (`unk_80006514.cpp`, `unk_8000E52C.cpp`, ...) are tasks of the AI controller's
-  scheduler (`Class_80184D48` via `Class_8000E4D0`, which only has `unkC` = controller and
+  scheduler (`BehaviorTask` via `Class_8000E4D0`, which only has `unkC` = controller and
   `unk10`). Most keep a step counter at 0x14, but it is each class's own field: some keep a path
   or a target point there. Each has a factory `(Class_80044144* ai, const char* arg)`; factories
   and message handlers are registered by name in the static initializer (`fn_8004ABA4` /
   `fn_8004AD9C`, written as static registration objects like `ELEM_RESTYPE`).
-- Message structs passed to `fn_8014A464` are built through a constructor (the address stays in a
+- Message structs passed to `handleMessage` are built through a constructor (the address stays in a
   register), e.g. the hit message (type 3) and the knockback (type 0x29).
-- Many messages were sent as temporaries, `o->fn_8014A464(&Struct_X(...))` (GCC 2.95 accepts the
+- Many messages were sent as temporaries, `o->handleMessage(&Struct_X(...))` (GCC 2.95 accepts the
   address of a temporary): its slot is free right after the call, so the next message reuses it
   (a later 0x24-byte knockback at 0x38 overlapping the previous message at 0x58 is the tell).
   Converting the named one-use messages raised 13 game units (unk_8000E52C.cpp's cop whip from
@@ -1816,19 +1825,19 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   (`fn_8008B878`'s 0x20 message, `Class_800418D8`'s bite).
 - The movement controller's accessors are ordinary member functions defined in the `.cpp` after
   the big functions (deferred, global), not in-class inlines.
-- The task base `Class_80184D48`'s other virtuals: `fn_80184D14` (started), `fn_80184D18`
-  (stopped), `fn_80184D1C(int msg)` (an event: a `const char*` such as "WAKE_UP",
-  "BREAK_PLATFORM", "BLOCK_L", "FALL", sent to the node's tasks with `fn_80184F74`). The DOL's
+- The task base `BehaviorTask`'s other virtuals: `onSuspend` (started), `onResume`
+  (stopped), `onEvent(int msg)` (an event: a `const char*` such as "WAKE_UP",
+  "BREAK_PLATFORM", "BLOCK_L", "FALL", sent to the node's tasks with `sendStackEvent`). The DOL's
   vtables show which class overrides which (jackmain/aicombat.cpp).
 - "Start a task with these parameters" helpers (`fn_8003AAAC`, `fn_8003AD98`, `fn_8003A388`, ...)
   are ordinary small functions defined after their class: deferred and emitted, and inlined into
   every later caller (callers before the definition keep a `bl`). Factories registered by name
   always take `(ai, const char* arg)`, even when they ignore the argument.
 - The registrations (`JACK_BEHAVIOUR`, `jackmain/unk_8003F26C.h`) and the named level variables
-  (`Class_801053E8`, e.g. "spawnMadJack") are interleaved in the static initializer: define them
+  (`SharedVarHandle`, e.g. "spawnMadJack") are interleaved in the static initializer: define them
   together at the end of the file, in the original's order.
-- Tasks that derive from `Class_80191558` (bone watchers, projectiles) have an explicit destructor
-  that unlinks them (`if (fn_80191558_inline()) fn_801913F8();`); behaviour tasks with a timer
+- Tasks that derive from `Task` (bone watchers, projectiles) have an explicit destructor
+  that unlinks them (`if (isScheduled()) unlink();`); behaviour tasks with a timer
   (`Class_800DFF98`) usually stop it in an explicit destructor. An explicit destructor stores the
   vptr first, which tells it apart from an implicit one.
 - Projectile descriptions are `Struct_800C2FE0` (`jackmain/unk_800C1388.h`), static objects in
@@ -1845,7 +1854,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   (`jackmain/unk_8003F26C.h`): the argument order alone shows it, and inside a header inline
   the call stays a `bl` in unk_8003F26C.cpp, which defines the helper early.
 - A task class without a user constructor whose members have constructors (two
-  `Struct_80149624_Hit`s) gets its synthesized constructor emitted out of line after the deferred
+  `SweepHit`s) gets its synthesized constructor emitted out of line after the deferred
   functions, and its helper calls it (`__14Class_80052CB8` in jackmain/unk_8004EAC4.cpp).
 - The behaviour registry (jackmain/unk_8004A994.cpp) is two function-local static
   `std::map<std::string, fn>` (factories, message handlers), looked up with `operator[]`; the
@@ -1896,35 +1905,35 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   split) and `jackmain/missiontracker.h` (`Class_80093A94`: essence, the health/power/zen levels
   and their prices at 0xF4/0x104/0x114).
 - A whole number read from a config table (`"numMovies"`, `"defaultMusic"`) goes through
-  `Class_800FBE84::fn_800FBE84_inline(key, int def)`: the original converts the default at run
+  `ConfigTable::getInt(key, int def)`: the original converts the default at run
   time from a register (`li r0, 2` + `xoris`, the table's address in a saved register), which
   neither a literal (folded to a float constant) nor a variable gives.
-- `Class_80107BB0_Vec`'s assignment is an uninitialized copy of the source's elements into its own
+- `InPlaceVector`'s assignment is an uninitialized copy of the source's elements into its own
   storage, with the end pointer stored once at the end (no element-by-element overwrite, no
   destroy loop). That is what every `fn_v02` cell override assigns with; the change raised all of
   them (effectGraph's `fn_8015710C` now gets inlined into `fn_801574F0`, which the original
   doesn't). Its copy loop is `new (p++) T(*q++)` in a `while` (the source pointer only advances
   past placement new's null test), and its copy constructor is the same loop with no `unk8(begin())`, and its erase is `std::copy(last, end, first)`. The cell lists
-  (`Class_80107BB0_Vec4`) hold the cell id `Struct_800FB90C` (`elem/mud/unk_800FB90C.h`), not
+  (`CellList`) hold the cell id `CellId` (`elem/mud/unk_800FB90C.h`), not
   `unsigned short`: STLport's `copy` is the element loop (`srawi.` count, `lhz`/`sth`) for a struct
   and `memmove` for pointers (the shadow and light lists), which is what every cell-list and
-  pointer-list destructor in the original shows. A push is `if (id.fn_800FB868_inline())
-  cells.fn_80107BB0_inline2(id);` (a materialized bool, and no null test because the in-place
+  pointer-list destructor in the original shows. A push is `if (id.isValid())
+  cells.pushBack(id);` (a materialized bool, and no null test because the in-place
   storage's address is known: the constructor is `unk8(begin())`. With `unk8(unk0)` the store's
   value and address both come from the inlined `this`, integrate.c's `subst_constants` can't make
   `frame+N` the stored value, so it cancels the whole insn's substitution and the store stays
   register-based; CSE then can't connect it to the push's frame-based reload); a list built for one call (`fx.fn_800FE2E8(name, &cells, ...)`) sits
   in its own block, so it dies right after the call, and is usually declared after the id
-  (`Struct_800FB90C id = fn_8014A850(c); Class_80107BB0_Vec4 cells;`): constructed before that
-  call, its end pointer is reloaded and the push keeps its null test (23 places). The no-cell id `lbl_803C0364` is declared in
+  (`CellId id = getThingCell(c); CellList cells;`): constructed before that
+  call, its end pointer is reloaded and the push keeps its null test (23 places). The no-cell id `g_noCell` is declared in
   that header before the struct is complete: the original reaches it with `lis`/`addi` everywhere.
   With 24 symbols renamed (`..._Vec2Z15Struct_800FB90Ci4`), about 110 functions improved (JackArmor's
   `fn_800889CC` from 12% to 90%). Placement new of an `unsigned short` into the struct list still
   compiles silently, so search for it after such a type change.
-- The screen size `Struct_8014BD20` (`elem/unk_8014B978.h`, shared now) has a user-written copy
+- The screen size `Size2D` (`elem/unk_8014B978.h`, shared now) has a user-written copy
   constructor: callers of a function returning a plain struct get a `crclr` before the `bl` (the
   return slot is a hidden argument of an unprototyped-style call), the original's don't, and
-  `fn_8014BD20` builds its result in place with a two-float constructor.
+  `getScreenSize` builds its result in place with a two-float constructor.
 - The unreferenced `"basic_string"` after the 48 zero bytes, in most jackmain units' `.rodata`, comes
   from `src/elem/unk_basicstring.h` (every unit whose original has it includes it).
 - Notes on individual files (what each drafted unit is, its quirks, corrected splits, what is

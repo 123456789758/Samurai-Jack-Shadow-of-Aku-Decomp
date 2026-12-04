@@ -29,7 +29,7 @@
 */
 /* Samurai Jack: the strings go to elem/bent/unk_8018A2F4.cpp's empty function (a C++ function
    without parameters, called here with the string), not to stdout */
-void fn_8018A2F4__Fv (const char *s);
+void consoleWrite__Fv (const char *s);
 
 static int luaB_print (lua_State *L) {
   int n = lua_gettop(L);  /* number of arguments */
@@ -43,12 +43,11 @@ static int luaB_print (lua_State *L) {
     s = lua_tostring(L, -1);  /* get result */
     if (s == NULL)
       return luaL_error(L, "`tostring' must return a string to `print'");
-    if (i>1) fn_8018A2F4__Fv("	");
-    fn_8018A2F4__Fv(s);
+    if (i>1) consoleWrite__Fv("\t");
+    consoleWrite__Fv(s);
     lua_pop(L, 1);  /* pop result */
   }
-  fn_8018A2F4__Fv("
-");
+  consoleWrite__Fv("\n");
   return 0;
 }
 

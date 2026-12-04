@@ -1,41 +1,43 @@
 #ifndef ELEM_UNK_80147104_H
 #define ELEM_UNK_80147104_H
-// What the "Super-Deluxe Character Preview Tool" (elem/unk_80147104.cpp) works on. All names are
-// placeholders (see CLAUDE.md).
+// What the "Super-Deluxe Character Preview Tool" (elem/unk_80147104.cpp) works on. The names are
+// made up.
 #include <map>
 #include <set>
 #include "elem/unk_8008D2AC.h"
 
-class Class_8012FCD0;  // an animated model (elem/mud/unk_8012E958.cpp)
+class AnimatedModel;  // an animated model (elem/mud/unk_8012E958.cpp)
 
-typedef void (*Func_80147104)(void* data);
+typedef void (*PreviewCallback)(void* data);
 
-struct Struct_80147104_Name {
-    char unk0[0x40];
+struct ModelName {
+    /* 0x00 */ char mText[0x40];
 };
 
-struct Struct_80147104_Name2 {
-    char unk0[0x40];
+struct PointName {
+    /* 0x00 */ char mText[0x40];
 };
 
 // The two maps have no constructors of their own: their synthesized ones are out of line
-class Class_80148264 : public std::map<int, Struct_80147104_Name> {
+// 0x80148264: the synthesized constructor
+class ModelNameMap : public std::map<int, ModelName> {
 };
 
-class Class_801482CC : public std::map<int, Struct_80147104_Name2> {
+// 0x801482CC: the synthesized constructor
+class PointNameMap : public std::map<int, PointName> {
 };
 
-struct Struct_80147104 {
-    Struct_80147104(Class_8012FCD0* model);
+struct CharacterPreview {
+    CharacterPreview(AnimatedModel* model);
 
-    Class_8012FCD0* unk0;
-    Func_80147104 unk4;  // called when something changed
-    void* unk8;
-    Class_80148264 unkC;  // models by id
-    Class_801482CC unk1C;  // attachment points
-    int unk2C;          // the attachment model, or -1
-    Class_8008D2AC<0x40> unk30;  // the attachment point
-    std::set<int> unk70;  // the channels that are targets
+    /* 0x00 */ AnimatedModel* mModel;
+    /* 0x04 */ PreviewCallback mOnChange;  // called when something changed
+    /* 0x08 */ void* mChangeData;
+    /* 0x0C */ ModelNameMap mModelNames;  // by id
+    /* 0x1C */ PointNameMap mPointNames;  // the attachment points
+    /* 0x2C */ int mAttachModel;  // the attachment target's model, or -1
+    /* 0x30 */ FixedString<0x40> mAttachPoint;  // and its attachment point
+    /* 0x70 */ std::set<int> mTargetChannels;  // the animation channels that are targets
 };
 
 #endif

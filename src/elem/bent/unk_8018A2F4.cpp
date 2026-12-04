@@ -1,7 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018A2F4.cpp"
-// A file with one empty function. All names are placeholders (see CLAUDE.md).
+// A file with one empty function: Lua's print (lua/lbaselib.c) writes its strings with it.
 #include <new>
 
-void fn_8018A2F4()
+// 0x8018A2F4
+// Declared without parameters, though the caller passes the string
+void consoleWrite()
 {
 }

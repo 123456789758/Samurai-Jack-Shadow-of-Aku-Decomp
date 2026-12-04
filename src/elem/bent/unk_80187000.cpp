@@ -1,15 +1,15 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80187000.cpp"
-// A stack machine for float expressions (the opcode names are the strings of fn_801876A4). All
-// other names are placeholders (see CLAUDE.md).
+// A stack machine for float expressions: the node programs (elem/bent/unk_80187B50.h).
 #include <new>
 #include <math.h>
 
-float fn_801940CC(float x);            // random in [0, x) (elem/bent/unk_80194040.cpp)
-float fn_8019412C(float lo, float hi);  // random in [lo, hi)
+float randomFloat(float x);            // elem/bent/unk_80194040.cpp
+float randomFloat(float lo, float hi);
 
-extern float lbl_803BF2F4;  // 0.5f (elem/bent/unk_8018D6C8.cpp)
-extern float lbl_803BF300;  // 3.0f
+extern float g_floatHalf;  // 0.5f (elem/bent/unk_8018D6C8.cpp)
+extern float g_floatThree;  // 3.0f
 
+// real (the strings of getOpcodeName)
 enum {
     END,
     ERR,
@@ -79,8 +79,8 @@ static inline float fn_80187000_inline(float x)  // square root
     float e;
     asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
     float t = e * e;
-    float h = e * lbl_803BF2F4;
-    e = -(t * x - lbl_803BF300) * h;
+    float h = e * g_floatHalf;
+    e = -(t * x - g_floatThree) * h;
     float r = x * e;
     asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
     return r;
@@ -263,10 +263,10 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
             sp[-1] = sp[-1] * r2d;
             break;
         case FUNC_RAND:
-            sp[-1] = fn_801940CC(sp[-1]);
+            sp[-1] = randomFloat(sp[-1]);
             break;
         case FUNC_RAND2:
-            sp[-2] = fn_8019412C(sp[-2], sp[-1]);
+            sp[-2] = randomFloat(sp[-2], sp[-1]);
             sp--;
             break;
         case FUNC_SIGN:
@@ -335,7 +335,8 @@ void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, 
     }
 }
 
-const char* fn_801876A4(int op)
+// 0x801876A4
+const char* getOpcodeName(int op)
 {
     switch (op) {
     case END:

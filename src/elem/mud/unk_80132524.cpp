@@ -1,7 +1,8 @@
 #pragma implementation
 #line 2 "c:/ad/jack/src/elem/mud/unk_80132524.cpp"
-// The renderables' base: the cells they are in and the lights that reach them. All names are
-// placeholders (see CLAUDE.md).
+// The renderables' base: the shadows that fall on them and the lights that reach them
+// (elem/mud/unk_80132524.h).
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <algorithm>
@@ -9,40 +10,37 @@
 #include "elem/mud/unk_8013864C.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
+#include "elem/unk_80183234.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 
-struct Struct_803C0034 {
-    int unk0;
-    int unk4;  // stop
-};
-extern Struct_803C0034* lbl_803C0034;
+extern SettingHandle g_singleShadow;  // "render/shadows/single shadow" (elem/mud/cellportalgraph.cpp)
 
 // Takes the renderable out of all the shadows on it
-static inline void fn_80132524_inline(Class_80133938* r)
+static inline void fn_80132524_inline(Renderable* r)
 {
-    Class_80107BB0_Vec<Class_80139D7C*, 10> cells(r->unk8);
-    r->unk8.fn_80107BB0_inline3(r->unk8.unk0, r->unk8.unk8);
-    for (Class_80139D7C** p = cells.unk0; p != cells.unk8; p++) {
-        Class_80139D7C* c = *p;
-        std::vector<Class_80133938*>::iterator it = std::find(c->unk1A8.begin(), c->unk1A8.end(), r);
-        if (it != c->unk1A8.end()) {
-            r->fn_80132D34(c);
-            c->unk1A8.erase(it);
+    InPlaceVector<Shadow*, 10> cells(r->mShadows);
+    r->mShadows.erase(r->mShadows.mData, r->mShadows.mEnd);
+    for (Shadow** p = cells.mData; p != cells.mEnd; p++) {
+        Shadow* c = *p;
+        std::vector<Renderable*>::iterator it = std::find(c->mReceivers.begin(), c->mReceivers.end(), r);
+        if (it != c->mReceivers.end()) {
+            r->leaveShadow(c);
+            c->mReceivers.erase(it);
         }
     }
 }
 
-Class_80133938::~Class_80133938()
+Renderable::~Renderable()
 {
     // NON-MATCHING: 19 of 144 instructions differ, starting before the call to memmove.
     fn_80132524_inline(this);
@@ -50,39 +48,39 @@ Class_80133938::~Class_80133938()
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, b.unk8 + a.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, b.mZ + a.mZ);
 }
 
 static inline Vec operator*(float s, const Vec& v)
 {
-    return Vec(v.unk0 * s, v.unk4 * s, v.unk8 * s);
+    return Vec(v.mX * s, v.mY * s, v.mZ * s);
 }
 
-void Class_80133938::fn_80132764(Class_8015EC1C* l)
+void Renderable::fn_80132764(Light* l)
 {
     // NON-MATCHING: 36 of 108 instructions differ (ours has 1 fewer), starting before the call to
     // find.
-    if (!l || 0 == (l->unk2C & 1)) {
+    if (!l || 0 == (l->mFlags & 1)) {
         return;
     }
-    if (fn_80133928() ? l->unk2C & 8 : l->unk2C & 4) {
+    if (isReflection() ? l->mFlags & 8 : l->mFlags & 4) {
         return;
     }
-    __typeof__(unk50)& v = unk50;
-    Class_8015EC1C** p = std::find(v.unk0, v.unk8, l);
-    if (p == v.unk8) {
+    __typeof__(mAddedLights)& v = mAddedLights;
+    Light** p = std::find(v.mData, v.mEnd, l);
+    if (p == v.mEnd) {
         return;
     }
     unsigned long max = 5;
-    if (v.fn_80107BB0_inline4() < max) {
-        v.fn_80107BB0_inline6(l);
+    if (v.size() < max) {
+        v.pushBackAtSize(l);
     } else {
-        Vec c = 0.5f * (unk7C_r.unk0 + unk7C_r.unkC);
-        float d = fn_8015F838(l, c);
+        Vec c = 0.5f * (mCachedBounds.mMin + mCachedBounds.mMax);
+        float d = getLightIntensity(l, c);
         float m = 3.4028235e38f;
-        for (p = v.unk0; p != v.unk8; p++) {
-            if (fn_8015F838(*p, c) < m) {
-                m = fn_8015F838(*p, c);
+        for (p = v.mData; p != v.mEnd; p++) {
+            if (getLightIntensity(*p, c) < m) {
+                m = getLightIntensity(*p, c);
             }
         }
         if (m < d) {
@@ -91,37 +89,37 @@ void Class_80133938::fn_80132764(Class_8015EC1C* l)
     }
 }
 
-void Class_80133938::fn_80132914(Struct_80132914_Zone** zones)
+void Renderable::fn_80132914(LevelCell** zones)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 119 of 264 instructions differ
     // (ours has 5 fewer), starting before the call to memmove.
-    if (fn_80133928()) {
+    if (isReflection()) {
         return;
     }
-    int n = fn_80133858(zones);
+    int n = getZones(zones);
     if (n < 2) {
         n = 1;
     }
-    if (unk8.fn_80107BB0_inline4() != 0) {
+    if (mShadows.size() != 0) {
         fn_80132524_inline(this);
     }
-    if (!fn_80133930()) {
+    if (!receivesShadows()) {
         return;
     }
     for (unsigned int i = 0; i < n; i++) {
-        Struct_80132914_Zone* z = zones[i];
-        for (Class_80139D7C** p = z->unk44.begin(); p != z->unk44.end(); p++) {
-            Class_80139D7C* c = *p;
-            if (c->unkAC.fn_8017E8C0(*fn_v19())) {
-                if (lbl_803C0034->unk4) {
+        LevelCell* z = zones[i];
+        for (Shadow** p = z->mShadows.begin(); p != z->mShadows.end(); p++) {
+            Shadow* c = *p;
+            if (c->mBounds.overlaps(*fn_v19())) {
+                if (g_singleShadow.getValue()) {
                     break;
                 }
-                if (c->unkA8 == 0) {
-                    Class_80133938* o = c->unk1A4;
-                    Class_80133938* self = this;
+                if (c->mRenderQuad == 0) {
+                    Renderable* o = c->mCaster;
+                    Renderable* self = this;
                     if (!o || (this != o && !o->fn_80133868(this))) {
-                        self->fn_80133A0C(c);
-                        c->unk1A8.push_back(self);
+                        self->enterShadow(c);
+                        c->mReceivers.push_back(self);
                     }
                 }
             }
@@ -129,117 +127,127 @@ void Class_80133938::fn_80132914(Struct_80132914_Zone** zones)
     }
 }
 
-void Class_80133938::fn_80132D34(Class_80139D7C* c)
+// 0x80132D34
+void Renderable::leaveShadow(Shadow* shadow)
 {
-    Class_80107BB0_Vec<Class_80139D7C*, 10>& v = unk8;
-    Class_80139D7C** p = std::find(v.unk0, v.unk8, c);
-    if (p != v.unk8) {
-        v.fn_80107BB0_inline3(p, p + 1);
-        unk78_r |= 2;
+    InPlaceVector<Shadow*, 10>& shadows = mShadows;
+    Shadow** it = std::find(shadows.mData, shadows.mEnd, shadow);
+    if (it != shadows.mEnd) {
+        shadows.erase(it, it + 1);
+        mRenderFlags |= 2;
     }
 }
 
-Class_80133938::Class_80133938() : unk0(-1), unk38(0), unk70(0), unk78_r(0x10001)
+// 0x80133938
+// Changed, and 0x10000 set
+Renderable::Renderable() : mId(-1), mLightCount(0), mShadow(0), mRenderFlags(0x10001)
 {
-    unk38 = 0;
+    mLightCount = 0;
 }
 
-void Class_80133938::fn_801339AC(Class_8015EC1C* l)
+// 0x801339AC
+void Renderable::removeLight(Light* light)
 {
-    Class_80107BB0_Vec<Class_8015EC1C*, 6>& v = unk50;
-    Class_8015EC1C** p = std::find(v.unk0, v.unk8, l);
-    if (p != v.unk8) {
-        v.fn_80107BB0_inline3(p + 1, p + 1);  // erases nothing (a bug in the original: the light stays)
+    InPlaceVector<Light*, 6>& lights = mAddedLights;
+    Light** it = std::find(lights.mData, lights.mEnd, light);
+    if (it != lights.mEnd) {
+        //! @bug: erases the empty range [it + 1, it + 1), so the light stays in the list
+        lights.erase(it + 1, it + 1);
     }
 }
 
-void Class_80133938::fn_80133A0C(Class_80139D7C* c)
+// 0x80133A0C
+// Up to ten, if it receives shadows
+void Renderable::enterShadow(Shadow* shadow)
 {
-    if (fn_80133930()) {
-        __typeof__(unk8)& v = unk8;
-        Class_80139D7C** p = std::find(v.unk0, v.unk8, c);
+    if (receivesShadows()) {
+        __typeof__(mShadows)& shadows = mShadows;
+        Shadow** it = std::find(shadows.mData, shadows.mEnd, shadow);
         // the bound is a variable: a literal `< 10` folds to `<= 9`, the original keeps
         // `cmplwi 10` + `bge`
         unsigned long max = 10;
-        if (p == v.unk8 && v.fn_80107BB0_inline4() < max) {
-            v.fn_80107BB0_inline6(c);
-            unk78_r |= 2;
+        if (it == shadows.mEnd && shadows.size() < max) {
+            shadows.pushBackAtSize(shadow);
+            mRenderFlags |= 2;
         }
     }
 }
 
-void Class_80133938::fn_80133AB8(Class_8015EC1C* l, const Vec& p, int first, int max, float* w)
+// 0x80133AB8
+// Keeps the strongest lights at a point in slots first to max - 1: a new one replaces the weakest
+void Renderable::considerLight(Light* light, const Vec& point, int first, int max, float* strengths)
 {
-    for (int i = first; i < unk38; i++) {
-        if (unk3C[i] == l) {
+    for (int i = first; i < mLightCount; i++) {
+        if (mLights[i] == light) {
             return;
         }
     }
-    float d = fn_8015F838(l, p);
-    if (unk38 >= max) {
-        int m = first;
+    float strength = getLightIntensity(light, point);
+    if (mLightCount >= max) {
+        int weakest = first;
         for (int i = first + 1; i < max; i++) {
-            if (w[i] < w[m]) {
-                m = i;
+            if (strengths[i] < strengths[weakest]) {
+                weakest = i;
             }
         }
-        if (d > w[m]) {
-            w[m] = d;
-            unk3C[m] = l;
+        if (strength > strengths[weakest]) {
+            strengths[weakest] = strength;
+            mLights[weakest] = light;
         }
     } else {
-        unk3C[unk38] = l;
-        w[unk38] = d;
-        unk38++;
+        mLights[mLightCount] = light;
+        strengths[mLightCount] = strength;
+        mLightCount++;
     }
 }
 
-void Class_80133938::fn_80132DD8(Struct_80132914_Zone** zones)
+void Renderable::fn_80132DD8(LevelCell** zones)
 {
     // NON-MATCHING: 63 of 271 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_80180914.
-    int n = fn_80133858(zones);
+    // overlapsSphere.
+    int n = getZones(zones);
     if (n < 2) {
         n = 1;
     }
-    int old = unk38;
-    Class_8015EC1C* prev[6];
-    std::copy(unk3C, unk3C + old, prev);
-    unk38 = 0;
-    Class_80039DD0 box(unk7C_r);
-    Vec c = (box.unk0 + box.unkC) * 0.5f;
-    int reflection = fn_80133928();
+    int old = mLightCount;
+    Light* prev[6];
+    std::copy(mLights, mLights + old, prev);
+    mLightCount = 0;
+    AABox box(mCachedBounds);
+    Vec c = (box.mMin + box.mMax) * 0.5f;
+    int reflection = isReflection();
     float w[6];
     for (int i = 0; i < n; i++) {
-        Struct_80132914_Zone* z = zones[i];
-        int nl = z->unkB8.size();
+        LevelCell* z = zones[i];
+        int nl = z->mLights.size();
         for (int j = 0; j < nl; j++) {
-            Class_8015EC1C* l = z->unkB8[j];
-            if (l && (l->unk2C & 1) != 0 && !(reflection ? l->unk2C & 8 : l->unk2C & 4)) {
-                Vec4 s(l->unk38);
-                if (box.fn_80180914(*(const Vec*)&s, s.unkC)) {
-                    fn_80133AB8(l, c, 0, 4, w);
+            Light* l = z->mLights[j];
+            if (l && (l->mFlags & 1) != 0 && !(reflection ? l->mFlags & 8 : l->mFlags & 4)) {
+                Vec4 s(l->mBounds);
+                if (box.overlapsSphere(*(const Vec*)&s, s.mW)) {
+                    considerLight(l, c, 0, 4, w);
                 }
             }
         }
     }
-    for (int i = 0; i < fn_8015FA64(); i++) {
-        Class_8015EC1C* l = fn_8015F9F8(i);
-        if (l && (l->unk2C & 1) && !(reflection ? l->unk2C & 8 : l->unk2C & 4)) {
-            Vec4 s(l->unk38);
-            if (box.fn_80180914(*(const Vec*)&s, s.unkC)) {
-                Vec q = box.fn_8017EE70(l->unk14);
-                fn_80133AB8(l, q, 4, 5, w);
+    for (int i = 0; i < countHardwareLights(); i++) {
+        Light* l = getHardwareLight(i);
+        if (l && (l->mFlags & 1) && !(reflection ? l->mFlags & 8 : l->mFlags & 4)) {
+            Vec4 s(l->mBounds);
+            if (box.overlapsSphere(*(const Vec*)&s, s.mW)) {
+                Vec q = box.closestPoint(l->mPosition);
+                considerLight(l, q, 4, 5, w);
             }
         }
     }
-    if (unk38 == old && std::equal(unk3C, unk3C + unk38, prev)) {
+    if (mLightCount == old && std::equal(mLights, mLights + mLightCount, prev)) {
         return;
     }
-    unk78_r |= 2;
+    mRenderFlags |= 2;
 }
 
-Quat Class_80133938::fn_8014A354() const
+// 0x80133BC4
+Quat Renderable::getRotation() const
 {
-    // The original returns without writing the result
+    //! @bug: returns without writing the result (a bare blr), so the caller's Quat is left as it was
 }

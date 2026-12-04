@@ -1,304 +1,309 @@
 #line 2 "c:/ad/jack/src/elem/mud/platformnode.cpp"
-// The platform node: makes a platform (elem/mud/platform.cpp) from its surfaces, keeps it at the
-// node's transform and turns what touches the platform into attributes (touched/left pulses,
-// contact values). All names are placeholders (see CLAUDE.md).
+// The "platform" node (the type name, elem/mud/unk_801055C0.cpp): makes a platform
+// (elem/mud/platform.cpp) from its surfaces, keeps it at the node's transform and turns what
+// touches the platform into attributes (touched/left pulses, contact values).
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/platform.h"
 #include "elem/bent/unk_80180B00.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-class Class_8013EA5C;
-typedef std::map<const void*, void*> Map_80129BB0;
+class ResourceSet;
 
-unsigned long fn_800FF15C(const char* s);  // a mask from names
-const void* fn_80140264(const Map_80129BB0& remap, const void* p);
-void* fn_800625BC(const char* name, Class_8013EA5C* a);
-int fn_8015A568(const Struct_8012988C* e);
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* set);
+unsigned long parseCollisionGroups(const char* names);  // a mask from names
+void* fn_800625BC(const char* name, ResourceSet* fileSet);  // a 'surf' resource
+int fn_8015A568(const PlatformEvent* event);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
 // A self-relative pointer (the node data's)
-static inline const char* fn_80129BB0_rel(const void* p)
+static inline const char* relPointer(const void* ptr)
 {
-    return (const char*)p + *(const int*)p;
+    return (const char*)ptr + *(const int*)ptr;
 }
 
 // A self-relative pointer where 1 is null
-static inline const char* fn_80129BB0_rel1(const void* p)
+static inline const char* relPointerOrNull(const void* ptr)
 {
-    if (1 == *(const int*)p) {
+    if (1 == *(const int*)ptr) {
         return 0;
     }
-    return (const char*)p + *(const int*)p;
+    return (const char*)ptr + *(const int*)ptr;
 }
 
-// A reference to something that keeps a list of what refers to it
+// A reference to something that keeps a list of what refers to it (like WeakRef)
 template <class T>
-class Class_80129BB0_Ref : public Class_801960B8_Child {
+class LocalRef : public RefLink {
 public:
-    Class_80129BB0_Ref()
+    LocalRef()
     {
-        unk0 = 0;
-        unk4 = 0;
+        mList = 0;
+        mNext = 0;
     }
-    ~Class_80129BB0_Ref()
+    ~LocalRef()
     {
-        if (unk0 != 0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList != 0) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
     }
-    void fn_80129BB0_inline(Class_801960B8* list)  // refers to list's owner
+    void attach(RefList* list)  // to the list's owner
     {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
         if (list) {
-            unk0 = list;
-            unk4 = list->unk0;
-            list->unk0 = this;
+            mList = list;
+            mNext = list->mFirst;
+            list->mFirst = this;
         } else {
-            unk0 = 0;
-            unk4 = 0;
+            mList = 0;
+            mNext = 0;
         }
     }
-    T* fn_80129BB0_inline2() const { return static_cast<T*>(unk0); }
+    T* get() const { return static_cast<T*>(mList); }
 };
 
-void fn_80129C98(Class_80194548* a, Class_80126214* p);
+void deletePlatform(VAllocator* allocator, Platform* platform);
 
-class Class_80129BB0 : public Class_800FD498, public Class_80129B78, public Class_80191558 {
+class PlatformNode : public FollowerNode, public PlatformListener, public Task {
 public:
-    Class_80129BB0();
-    virtual ~Class_80129BB0();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_801109C0(const void* arg);
-    virtual int fn_801109EC();
-    virtual const char* fn_80129C84();  // the surface's name
+    PlatformNode();
+    virtual ~PlatformNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void setCells(const void* arg);
+    virtual int asPlatformNode();
+    virtual const char* getSurfaceName();  // nodemenu.cpp shows it as the "GroundType"
 
-    virtual void fn_v01(const Struct_8012988C* e);
-    virtual void fn_801916B8();
+    virtual void fn_v01(const PlatformEvent* event);
+    virtual void update();
 
     void fn_801294D8();  // sends the collision settings
-    void fn_80129668(int i, const void* v);
-    const void* fn_80129798(int i);
+    void fn_80129668(int slot, const void* texture);  // sets a texture slot of every surface
+    const void* fn_80129798(int slot);  // the first surface's
 
-    Class_80129BB0_Ref<Class_80126214> unk40;  // the platform
-    Class_80129BB0_Ref<Class_801960B8> unk48;
-    unsigned long unk50;  // flags: 1, 2, 4
-    unsigned long unk54;  // the mask of what it reacts to
-    unsigned long unk58;  // the frame "left" ends
-    unsigned long unk5C;  // the frame "touched" ends
+    // (0x00 FollowerNode; 0x24 PlatformListener, its vtable; 0x28 Task, its vtable at 0x3C)
+    /* 0x40 */ LocalRef<Platform> mPlatform;
+    /* 0x48 */ LocalRef<RefList> mDrawZone;
+    /* 0x50 */ unsigned long mOutputFlags;  // 1: outputs 3/4 read, 2: 6-8, 4: 1
+    /* 0x54 */ unsigned long mReactMask;  // the things it reacts to
+    /* 0x58 */ unsigned long mLeftEndFrame;  // when attribute 2 (left) goes back to 0
+    /* 0x5C */ unsigned long mTouchedEndFrame;  // when attribute 1 (touched) goes back to 0
 };
 
 // The platform
-static inline Class_80126214* fn_80129BB0_inline(const Class_80129BB0* const& n)
+static inline Platform* getPlatform(const PlatformNode* const& node)
 {
-    return n->unk40.fn_80129BB0_inline2();
+    return node->mPlatform.get();
 }
 
 // The timer manager
-static inline Class_80192DE8* fn_80129BB0_inline3(const Class_80129BB0* n)
+static inline TaskManager* nodeManager(const PlatformNode* node)
 {
-    return n->fn_80191558_inline5();
+    return node->getManager();
 }
 
 // The current frame
-static inline unsigned long fn_80129BB0_inline5(const Class_80129BB0* n)
+static inline unsigned long currentFrame(const PlatformNode* node)
 {
-    return fn_80129BB0_inline3(n)->unk0;
+    return nodeManager(node)->mFrame;
 }
 
 // Runs the task next frame
-static inline void fn_80129BB0_inline4(Class_80191558* task)
+static inline void scheduleForNextFrame(Task* task)
 {
-    task->unkC = task->fn_80191558_inline5()->unk0 + 1;
-    task->fn_80191558_inline4(&task->fn_80191558_inline5()->unk31C[task->unkC & 63]);
+    task->mFrame = task->getManager()->mFrame + 1;
+    task->linkBefore(&task->getManager()->mFrameLists[task->mFrame & 63]);
 }
 
 // A count in the node's data
-static inline int fn_80129BB0_inline10(const char* p, int off)
+static inline int readCount(const char* data, int offset)
 {
-    return *(const int*)(p + off);
+    return *(const int*)(data + offset);
 }
 
 // A surface's i-th texture slot
-static inline int* fn_80129BB0_inline11(char* s, int i)
+static inline int* textureSlot(char* surface, int slot)
 {
-    return (int*)(s + i * 0x78 + 0x58);
+    return (int*)(surface + slot * 0x78 + 0x58);
 }
 
 // A part of the node's data
-static inline const char* fn_80129BB0_inline6(const char* t, int k)
+static inline const char* getPart(const char* def, int part)
 {
-    return fn_80129BB0_rel(t + 0x24) + k * 0x44;
+    return relPointer(def + 0x24) + part * 0x44;
 }
 
 // A surface of a part
-static inline const char* fn_80129BB0_inline7(const char* part, int j)
+static inline const char* getPartSurface(const char* part, int index)
 {
-    return fn_80129BB0_rel(fn_80129BB0_rel(part + 0x40) + (j << 3));
+    return relPointer(relPointer(part + 0x40) + (index << 3));
 }
 
 // What a surface was loaded as
-static inline char* fn_80129BB0_inline8(const Class_80129BB0* n, const char* surf)
+static inline char* getLoadedSurface(const PlatformNode* node, const char* surf)
 {
-    const Map_80129BB0& remap = *(const Map_80129BB0*)((char*)n->Class_80110DEC::unk0 + 0x48);
-    return (char*)fn_80140264(remap, fn_80129BB0_rel1(surf + 4));
+    const PointerRemap& remap = node->Node::mGraph->mRemap;
+    return (char*)remapPointer(remap, relPointerOrNull(surf + 4));
 }
 
 // Sets a self-relative pointer (1 for null)
-static inline void fn_80129BB0_inline9(int* p, const void* v)
+static inline void setRelative(int* ptr, const void* target)
 {
-    if (v) {
-        *p = (const char*)v - (const char*)p;
+    if (target) {
+        *ptr = (const char*)target - (const char*)ptr;
     } else {
-        *p = 1;
+        *ptr = 1;
     }
 }
 
-Class_80129BB0::~Class_80129BB0()
+// 0x80128BC0
+PlatformNode::~PlatformNode()
 {
-    if (fn_80129BB0_inline(this)) {
-        fn_80129C98(fn_80129BB0_inline(this)->unk1B8, fn_80129BB0_inline(this));
+    if (getPlatform(this)) {
+        deletePlatform(getPlatform(this)->mAllocator, getPlatform(this));
     }
 }
 
-int Class_80129BB0::fn_80110F74(Struct_80110F74* ctx)
+int PlatformNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 75 of 236 instructions differ (ours
     // has 21 fewer), starting before the call to __14Class_80181E2CPCciT1.
-    Class_80181E2C scope("c:/ad/jack/src/elem/mud/platformnode.cpp", 44, "init");
-    if (Class_800FD498::fn_80110F74(ctx) == 0) {
+    CallScope scope("c:/ad/jack/src/elem/mud/platformnode.cpp", 44, "init");
+    if (FollowerNode::init(ctx) == 0) {
         return 0;
     }
-    Class_8011127C* g = Class_80110DEC::unk0;
-    fn_80191644(g->Class_80191558::unk8);
-    fn_801913F0(g->fn_80191314());
-    const char* t = (const char*)unk14;
-    unk54 = fn_800FF15C(fn_80129BB0_rel(t + 0x30));
-    unk48.fn_80129BB0_inline(*(Class_801960B8**)ctx);
-    if (*(const int*)(t + 0x20) || fn_80129BB0_rel1(t + 0x28)) {
-        Struct_8012742C p;
-        p.unk0 = fn_80129BB0_rel(t + 0x34);
-        p.unk4 = this;
-        p.unk8 = *(const int*)(t + 0x20);
-        p.unkC = fn_80129BB0_rel(t + 0x24);
-        p.unk10 = fn_800FF15C(fn_80129BB0_rel(t + 0x2C));
-        p.unk14 = (const Struct_8016CF20*)fn_80129BB0_rel1(t + 0x28);
-        p.unk18 = g->fn_80110CDC() != 0;
-        p.unk1C = *(Class_80194548**)(g->unk40 + 4);
-        Class_80126214* plat = Class_80126214::fn_8012742C(&p);
-        unk40.fn_80129BB0_inline(plat ? plat : 0);
-        if (!fn_80129BB0_inline(this)) {
+    NodeGraph* g = Node::mGraph;
+    setManager(g->Task::mManager);
+    setPriority(g->getPriority());
+    const char* t = (const char*)mDef;
+    mReactMask = parseCollisionGroups(relPointer(t + 0x30));
+    mDrawZone.attach(*(RefList**)ctx);
+    if (*(const int*)(t + 0x20) || relPointerOrNull(t + 0x28)) {
+        PlatformDesc p;
+        p.mName = relPointer(t + 0x34);
+        p.mListener = this;
+        p.mPartCount = *(const int*)(t + 0x20);
+        p.mParts = relPointer(t + 0x24);
+        p.mCollideMask = parseCollisionGroups(relPointer(t + 0x2C));
+        p.mMesh = (const Terrain*)relPointerOrNull(t + 0x28);
+        p.mInInstance = g->asEffectGraph() != 0;
+        p.mAllocator = *(VAllocator**)(g->mAttributes + 4);
+        Platform* plat = Platform::create(&p);
+        mPlatform.attach(plat ? plat : 0);
+        if (!getPlatform(this)) {
             return 0;
         }
-        fn_80129BB0_inline(this)->fn_8012653C(unk48.unk0);
-        fn_80129BB0_inline(this)->fn_801284C0(fn_800FD568());
-        fn_80129BB0_inline(this)->fn_80128440(Class_80110DEC::unk8[9]);
-        fn_80129BB0_inline(this)->fn_80128408(Class_80110DEC::unk8[25]);
-        if (p.unk18) {
-            fn_80129BB0_inline(this)->fn_80128690((const char*)ctx + 8);
+        getPlatform(this)->setDrawZone(mDrawZone.mList);
+        getPlatform(this)->fn_801284C0(getWorldScale());
+        getPlatform(this)->fn_80128440(Node::mAttributes[9]);
+        getPlatform(this)->fn_80128408(Node::mAttributes[25]);
+        if (p.mInInstance) {
+            getPlatform(this)->setCells((const char*)ctx + 8);
         }
         fn_801294D8();
     }
-    float* a = Class_80110DEC::unk8;
+    float* a = Node::mAttributes;
     a[1] = a[2] = a[3] = a[4] = a[6] = a[7] = a[8] = 0.0f;
     return 1;
 }
 
-int Class_80129BB0::fn_80110F7C(Struct_80110F74* ctx)
+// 0x80129090
+// Which outputs are read decides what the platform reports
+int PlatformNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F7C(ctx)) {
+    if (!FollowerNode::postInit(ctx)) {
         return 0;
     }
-    if (fn_80129BB0_inline(this)) {
-        fn_80129BB0_inline(this)->fn_801283A0(*(const Map_80129BB0*)((char*)Class_80110DEC::unk0 + 0x48), 0);
-        if (fn_801110B4(3) || fn_801110B4(4)) {
-            unk50 |= 1;
+    if (getPlatform(this)) {
+        getPlatform(this)->remapPointers(Node::mGraph->mRemap, 0);
+        if (hasOutput(3) || hasOutput(4)) {
+            mOutputFlags |= 1;
         }
-        if (fn_801110B4(6) || fn_801110B4(7) || fn_801110B4(8)) {
-            unk50 |= 2;
+        if (hasOutput(6) || hasOutput(7) || hasOutput(8)) {
+            mOutputFlags |= 2;
         }
-        if (fn_801110B4(1)) {
-            unk50 |= 4;
+        if (hasOutput(1)) {
+            mOutputFlags |= 4;
         }
-        fn_80149CAC_inline(fn_80129BB0_inline(this), unk50);
-        if (fn_801110B4(2)) {
-            Class_80126214* p = fn_80129BB0_inline(this);
-            p->fn_8014A8FC(p->unk88 | 0x10000000);
+        fn_80149CAC_inline(getPlatform(this), mOutputFlags);
+        if (hasOutput(2)) {
+            Platform* platform = getPlatform(this);
+            platform->setFlags(platform->mFlags | 0x10000000);
         }
     }
     return 1;
 }
 
-void Class_80129BB0::fn_801916B8()
+// 0x801291FC
+// Ends the touched and left pulses
+void PlatformNode::update()
 {
-    if (unk5C && unk5C <= fn_80129BB0_inline5(this)) {
-        fn_80111008(1, 0.0f);
-        unk5C = 0;
+    if (mTouchedEndFrame && mTouchedEndFrame <= currentFrame(this)) {
+        setAttribute(1, 0.0f);
+        mTouchedEndFrame = 0;
     }
-    if (unk58 && unk58 <= fn_80129BB0_inline5(this)) {
-        fn_80111008(2, 0.0f);
-        unk58 = 0;
+    if (mLeftEndFrame && mLeftEndFrame <= currentFrame(this)) {
+        setAttribute(2, 0.0f);
+        mLeftEndFrame = 0;
     }
-    if (unk5C || unk58) {
-        fn_80129BB0_inline4(this);
+    if (mTouchedEndFrame || mLeftEndFrame) {
+        scheduleForNextFrame(this);
     }
 }
 
-void Class_80129BB0::fn_v06(unsigned long flags)
+void PlatformNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 13 of 126 instructions differ (ours has 1 more), starting before the call to
-    // Class_800FD498::fn_800FD568.
-    if (!fn_80129BB0_inline(this)) {
+    // FollowerNode::getWorldScale.
+    if (!getPlatform(this)) {
         return;
     }
     if (flags & 0x40000000) {
-        fn_80129BB0_inline(this)->fn_80126F84(fn_800FD588());
+        getPlatform(this)->setMatrix(getFollowedMatrix());
     }
     if (!(flags & ~0x40000000)) {
         return;
     }
     if (flags & 0x7800) {
-        float* a = Class_80110DEC::unk8;
-        fn_80129BB0_inline(this)->fn_80128220(a[12], a[13], a[14], a[11]);
+        float* a = Node::mAttributes;
+        getPlatform(this)->fn_80128220(a[12], a[13], a[14], a[11]);
     }
     if (flags & 1) {
-        fn_80129BB0_inline(this)->fn_801284C0(fn_800FD568());
+        getPlatform(this)->fn_801284C0(getWorldScale());
     }
     if (flags & 0x200) {
-        fn_80129BB0_inline(this)->fn_80128440(Class_80110DEC::unk8[9]);
+        getPlatform(this)->fn_80128440(Node::mAttributes[9]);
     }
     if (flags & 0x2000000) {
-        fn_80129BB0_inline(this)->fn_80128408(Class_80110DEC::unk8[25]);
+        getPlatform(this)->fn_80128408(Node::mAttributes[25]);
     }
-    if (unk50 && (flags & 0x20)) {
-        if (Class_80110DEC::unk8[5] != 0.0f) {
-            fn_80129BB0_inline(this)->unk8C |= unk50 & 2;
+    if (mOutputFlags && (flags & 0x20)) {
+        if (Node::mAttributes[5] != 0.0f) {
+            getPlatform(this)->mFlags2 |= mOutputFlags & 2;
         } else {
-            fn_80129BB0_inline(this)->unk8C &= ~2;
-            Class_80110DEC::unk8[7] = 0.0f;
-            Class_80110DEC::unk8[8] = 0.0f;
-            Class_80110DEC::unk8[6] = 0.0f;
+            getPlatform(this)->mFlags2 &= ~2;
+            Node::mAttributes[7] = 0.0f;
+            Node::mAttributes[8] = 0.0f;
+            Node::mAttributes[6] = 0.0f;
         }
     }
     if (flags & 0x1F80400) {
@@ -306,151 +311,158 @@ void Class_80129BB0::fn_v06(unsigned long flags)
     }
 }
 
-void Class_80129BB0::fn_801294D8()
+void PlatformNode::fn_801294D8()
 {
     // NON-MATCHING: 26 of 100 instructions differ (ours has 6 fewer).
-    Struct_8012883C p;
-    p.unk0 = 0xC000;
-    p.unk10 = fn_80129BB0_rel((const char*)unk14 + 0x34);
-    if (Class_80110DEC::unk8[10] != 0.0f) {
-        p.unk0 = 0xC010;
+    SurfaceInfo p;
+    p.mFlags = 0xC000;
+    p.mName = relPointer((const char*)mDef + 0x34);
+    if (Node::mAttributes[10] != 0.0f) {
+        p.mFlags = 0xC010;
     }
-    if (Class_80110DEC::unk8[19] != 0.0f) {
-        p.unk0 |= 1;
+    if (Node::mAttributes[19] != 0.0f) {
+        p.mFlags |= 1;
     }
-    if (Class_80110DEC::unk8[20] != 0.0f) {
-        p.unk0 |= 8;
+    if (Node::mAttributes[20] != 0.0f) {
+        p.mFlags |= 8;
     }
-    p.unk4.unk0 = Class_80110DEC::unk8[21];
-    p.unk4.unk4 = Class_80110DEC::unk8[22];
-    p.unk4.unk8 = Class_80110DEC::unk8[23];
-    if (!(p.unk0 & 0x10)) {
-        if ((p.unk0 & 8) || (unk50 & 4) || *p.unk10) {
-            p.unk0 |= 0x20;
+    p.mSpeed.mX = Node::mAttributes[21];
+    p.mSpeed.mY = Node::mAttributes[22];
+    p.mSpeed.mZ = Node::mAttributes[23];
+    if (!(p.mFlags & 0x10)) {
+        if ((p.mFlags & 8) || (mOutputFlags & 4) || *p.mName) {
+            p.mFlags |= 0x20;
         }
     }
-    if (p.unk0 & 0x10) {
-        p.unk0 |= 0x40;
+    if (p.mFlags & 0x10) {
+        p.mFlags |= 0x40;
     }
-    if (fn_80129BB0_inline(this)) {
-        fn_80129BB0_inline(this)->fn_8012883C(&p);
-        fn_80129BB0_inline(this)->unk1B0 = Class_80110DEC::unk8[24];
+    if (getPlatform(this)) {
+        getPlatform(this)->setSurface(&p);
+        getPlatform(this)->mTurnSpeed = Node::mAttributes[24];
     }
 }
 
-void Class_80129BB0::fn_80129668(int i, const void* v)
+void PlatformNode::fn_80129668(int i, const void* v)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; an if/else is laid out the
     // other way round; 60 of 76 instructions differ (ours has 4 fewer), starting before the call to
-    // fn_80140264.
-    const char* t = (const char*)unk14;
-    for (int k = 0; k < fn_80129BB0_inline10(t, 0x20); k++) {
-        const char* part = fn_80129BB0_inline6(t, k);
-        for (int j = 0; j < fn_80129BB0_inline10(part, 0x3C); j++) {
-            char* s = fn_80129BB0_inline8(this, fn_80129BB0_inline7(part, j));
-            if (0 <= i && i < fn_80129BB0_inline10(s, 0x54)) {
-                int* f = fn_80129BB0_inline11(s, i);
+    // remapPointer.
+    const char* t = (const char*)mDef;
+    for (int k = 0; k < readCount(t, 0x20); k++) {
+        const char* part = getPart(t, k);
+        for (int j = 0; j < readCount(part, 0x3C); j++) {
+            char* s = getLoadedSurface(this, getPartSurface(part, j));
+            if (0 <= i && i < readCount(s, 0x54)) {
+                int* f = textureSlot(s, i);
                 f[0] = 0;
-                fn_80129BB0_inline9(&f[1], v);
+                setRelative(&f[1], v);
             }
         }
     }
 }
 
-const void* Class_80129BB0::fn_80129798(int i)
+const void* PlatformNode::fn_80129798(int i)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 40 of 61 instructions differ (ours
-    // has 4 fewer), starting before the call to fn_80140264.
-    const char* t = (const char*)unk14;
+    // has 4 fewer), starting before the call to remapPointer.
+    const char* t = (const char*)mDef;
     if (*(const int*)(t + 0x20)) {
-        const char* part = fn_80129BB0_inline6(t, 0);
+        const char* part = getPart(t, 0);
         if (!*(const int*)(part + 0x3C)) {
             return 0;
         }
-        char* s = fn_80129BB0_inline8(this, fn_80129BB0_inline7(part, 0));
+        char* s = getLoadedSurface(this, getPartSurface(part, 0));
         if (i < 0 || i >= *(int*)(s + 0x54)) {
             return 0;
         }
-        int* f = fn_80129BB0_inline11(s, i);
+        int* f = textureSlot(s, i);
         if (f[0]) {
-            return fn_800625BC(fn_80129BB0_rel(&f[1]), 0);
+            return fn_800625BC(relPointer(&f[1]), 0);
         }
-        return fn_80129BB0_rel1(&f[1]);
+        return relPointerOrNull(&f[1]);
     }
     return 0;
 }
 
-void Class_80129BB0::fn_v01(const Struct_8012988C* e)
+void PlatformNode::fn_v01(const PlatformEvent* e)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 25 of 134 instructions differ
     // (ours has 1 fewer), starting before the call to fn_8015A568.
     switch (e->unk0) {
     case 0:
-        fn_80111008(3, (float)fn_8015A568(e));
-        fn_80111008(4, e->unk8);
+        setAttribute(3, (float)fn_8015A568(e));
+        setAttribute(4, e->unk8);
         return;
     case 1:
-        fn_80111008(6, (float)e->unk10.i);
-        fn_80111008(7, e->unk8);
-        fn_80111008(8, e->unkC.f);
+        setAttribute(6, (float)e->unk10.i);
+        setAttribute(7, e->unk8);
+        setAttribute(8, e->unkC.f);
         return;
     case 2:
-        if (!(e->unk4->unk88 & unk54)) {
+        if (!(e->unk4->mFlags & mReactMask)) {
             return;
         }
-        fn_80111008(1, 1.0f);
-        unk5C = fn_80129BB0_inline5(this) + 1;
-        fn_80191558_inline2(this);
+        setAttribute(1, 1.0f);
+        mTouchedEndFrame = currentFrame(this) + 1;
+        scheduleNextFrameIfIdle(this);
         return;
     case 3:
-        fn_80111008(2, 1.0f);
-        unk58 = fn_80129BB0_inline5(this) + 1;
-        fn_80191558_inline2(this);
+        setAttribute(2, 1.0f);
+        mLeftEndFrame = currentFrame(this) + 1;
+        scheduleNextFrameIfIdle(this);
         return;
     case 12:
-        fn_80111008(0x10, e->unk8);
-        fn_80111008(0x11, e->unkC.f);
-        fn_80111008(0x12, e->unk10.f);
-        fn_80111008(0xF, e->unk14);
+        setAttribute(0x10, e->unk8);
+        setAttribute(0x11, e->unkC.f);
+        setAttribute(0x12, e->unk10.f);
+        setAttribute(0xF, e->unk14);
         return;
     }
 }
 
-int Class_80129BB0::fn_801109EC()
+// 0x80129BAC
+int PlatformNode::asPlatformNode()
 {
-    // a bare blr: returns nothing
+    // a bare blr: returns this
 }
 
-Class_80129BB0::Class_80129BB0()
+// 0x80129BB0
+PlatformNode::PlatformNode()
 {
-    unk50 = 0;
-    unk58 = 0;
-    unk5C = 0;
+    mOutputFlags = 0;
+    mLeftEndFrame = 0;
+    mTouchedEndFrame = 0;
 }
 
-void Class_80129BB0::fn_801109C0(const void* arg)
+// 0x80129C3C
+void PlatformNode::setCells(const void* arg)
 {
-    if (fn_80129BB0_inline(this)) {
-        fn_80129BB0_inline(this)->fn_80128690(arg);
+    if (getPlatform(this)) {
+        getPlatform(this)->setCells(arg);
     }
 }
 
-const char* Class_80129BB0::fn_80129C84()
+// 0x80129C84
+const char* PlatformNode::getSurfaceName()
 {
-    return fn_80129BB0_rel((const char*)unk14 + 0x34);
+    return relPointer((const char*)mDef + 0x34);
 }
 
-void fn_80129C98(Class_80194548* a, Class_80126214* p)
+// 0x80129C98
+void deletePlatform(VAllocator* allocator, Platform* platform)
 {
-    if (p) {
-        p->~Class_80126214();
-        a->fn_80194624(p);
+    if (platform) {
+        platform->~Platform();
+        allocator->deallocate(platform);
     }
 }
 
-void* fn_80129D04(const char* name, Class_8013EA5C* set)
+// 0x80129D04
+// The 'surf' lookup (an unreferenced copy)
+void* fn_80129D04(const char* name, ResourceSet* set)
 {
-    return fn_8013C9B0(name, 'surf', set);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
 #include "elem/unk_static48.h"

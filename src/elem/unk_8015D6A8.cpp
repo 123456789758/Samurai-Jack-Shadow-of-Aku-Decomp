@@ -1,54 +1,55 @@
 #line 2 "c:/ad/jack/src/elem/unk_8015D6A8.cpp"
 // Video modes: a table of the TV modes and a description of the current one (its frame buffer
-// size, whether it's progressive or letterboxed). All names are placeholders (see CLAUDE.md).
+// size, whether it's progressive or letterboxed). The names are made up; the tables are named
+// after the mode numbers that select them.
 #include <new>
 
 extern "C" unsigned long VIGetTvFormat();
 extern "C" unsigned long VIGetDTVStatus();
 
-struct Struct_8015D6A8_Mode {
-    int unk0;   // id
-    int unk4;   // width
-    int unk8;   // height
-    int unkC;   // letterboxed height
-    float unk10;
-    float unk14;
-    float unk18;  // the same, progressive
-    float unk1C;
-    int unk20;
-    int unk24;  // progressive
-    int unk28;  // letterboxed
-    int unk2C;
+struct VideoModeInfo {
+    /* 0x00 */ int mId;
+    /* 0x04 */ int mWidth;
+    /* 0x08 */ int mHeight;
+    /* 0x0C */ int mLetterboxHeight;
+    /* 0x10 */ float unk10;
+    /* 0x14 */ float unk14;
+    /* 0x18 */ float unk18;  // unk10, progressive
+    /* 0x1C */ float unk1C;  // unk14, progressive
+    /* 0x20 */ int unk20;
+    /* 0x24 */ int mProgressive;
+    /* 0x28 */ int mLetterboxed;
+    /* 0x2C */ int unk2C;
 };
 
-Struct_8015D6A8_Mode lbl_802B1278 = {0, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B12A8 = {1, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B12D8 = {2, 640, 528, 432, 1920.0f, 2304.0f, 5760.0f, 9216.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B1308 = {3, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B1338 = {4, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B1368 = {5, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B1398 = {6, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
-Struct_8015D6A8_Mode lbl_802B13C8 = {6, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 0, 1, 0, 1};
-Struct_8015D6A8_Mode lbl_802B13F8 = {7, 480, 272, 272, 4320.0f, 4352.0f, 4320.0f, 4352.0f, 0, 0, 0, 1};
+VideoModeInfo g_modeInfo1 = {0, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo2 = {1, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo3 = {2, 640, 528, 432, 1920.0f, 2304.0f, 5760.0f, 9216.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo4 = {3, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo5 = {4, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo6 = {5, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo7 = {6, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 1, 0, 0, 1};
+VideoModeInfo g_modeInfo8 = {6, 640, 480, 360, 1920.0f, 1920.0f, 5760.0f, 7680.0f, 0, 1, 0, 1};
+VideoModeInfo g_modeInfo11 = {7, 480, 272, 272, 4320.0f, 4352.0f, 4320.0f, 4352.0f, 0, 0, 0, 1};
 
 // The current mode
-struct Struct_8015D6A8 {
-    const Struct_8015D6A8_Mode* unk0;
-    int unk4;   // width
-    int unk8;   // height
-    int unkC;   // letterboxed height
-    int unk10;
-    int unk14;
-    int unk18;  // the height used
-    float unk1C;
-    float unk20;
-    int unk24;  // progressive
-    int unk28;  // letterboxed
-    int unk2C;
-    int unk30;
+struct VideoMode {
+    /* 0x00 */ const VideoModeInfo* mInfo;
+    /* 0x04 */ int mWidth;
+    /* 0x08 */ int mHeight;
+    /* 0x0C */ int mLetterboxHeight;
+    /* 0x10 */ int mId;  // the info's
+    /* 0x14 */ int mFrameWidth;
+    /* 0x18 */ int mFrameHeight;  // the height used: letterboxed or not
+    /* 0x1C */ float unk1C;  // the info's unk10 or unk18
+    /* 0x20 */ float unk20;  // the info's unk14 or unk1C
+    /* 0x24 */ int unk24;
+    /* 0x28 */ int mProgressive;
+    /* 0x2C */ int mLetterboxed;  // (progressive and letterboxed exclude each other)
+    /* 0x30 */ int unk30;
 };
 
-int fn_8015D6A8(Struct_8015D6A8* v, int mode)
+int fn_8015D6A8(VideoMode* video, int mode)
 {
     // NON-MATCHING: the original copies the mode pointer into another register for the
     // progressive scan test (register allocation)
@@ -70,124 +71,131 @@ int fn_8015D6A8(Struct_8015D6A8* v, int mode)
     }
     switch (mode) {
     case 1:
-        v->unk0 = &lbl_802B1278;
+        video->mInfo = &g_modeInfo1;
         break;
     case 2:
-        v->unk0 = &lbl_802B12A8;
+        video->mInfo = &g_modeInfo2;
         break;
     case 3:
-        v->unk0 = &lbl_802B12D8;
+        video->mInfo = &g_modeInfo3;
         break;
     case 4:
-        v->unk0 = &lbl_802B1308;
+        video->mInfo = &g_modeInfo4;
         break;
     case 5:
-        v->unk0 = &lbl_802B1338;
+        video->mInfo = &g_modeInfo5;
         break;
     case 6:
-        v->unk0 = &lbl_802B1368;
+        video->mInfo = &g_modeInfo6;
         break;
     case 7:
-        v->unk0 = &lbl_802B1398;
+        video->mInfo = &g_modeInfo7;
         break;
     case 8:
         if (!VIGetDTVStatus()) {
             return 0;
         }
-        v->unk0 = &lbl_802B13C8;
+        video->mInfo = &g_modeInfo8;
         break;
     case 9:
         return 0;
     case 10:
         return 0;
     case 11:
-        v->unk0 = &lbl_802B13F8;
+        video->mInfo = &g_modeInfo11;
         break;
     }
-    const Struct_8015D6A8_Mode* m = v->unk0;
-    int w = m->unk4;
-    v->unk4 = w;
-    int h = m->unk8;
-    v->unk8 = h;
-    int lh = m->unkC;
-    v->unkC = lh;
-    v->unk10 = m->unk0;
-    v->unk14 = w;
-    v->unk18 = m->unk28 ? lh : h;
-    v->unk1C = m->unk24 ? m->unk18 : m->unk10;
-    v->unk20 = v->unk0->unk24 ? v->unk0->unk1C : v->unk0->unk14;
-    v->unk24 = v->unk0->unk20;
-    v->unk28 = v->unk0->unk24;
-    v->unk2C = v->unk0->unk28;
-    v->unk30 = v->unk0->unk2C;
+    const VideoModeInfo* info = video->mInfo;
+    int width = info->mWidth;
+    video->mWidth = width;
+    int height = info->mHeight;
+    video->mHeight = height;
+    int letterboxHeight = info->mLetterboxHeight;
+    video->mLetterboxHeight = letterboxHeight;
+    video->mId = info->mId;
+    video->mFrameWidth = width;
+    video->mFrameHeight = info->mLetterboxed ? letterboxHeight : height;
+    video->unk1C = info->mProgressive ? info->unk18 : info->unk10;
+    video->unk20 = video->mInfo->mProgressive ? video->mInfo->unk1C : video->mInfo->unk14;
+    video->unk24 = video->mInfo->unk20;
+    video->mProgressive = video->mInfo->mProgressive;
+    video->mLetterboxed = video->mInfo->mLetterboxed;
+    video->unk30 = video->mInfo->unk2C;
     return 1;
 }
 
-int fn_8015D8B4(Struct_8015D6A8* v, int progressive)
+// 0x8015D8B4
+int setVideoProgressive(VideoMode* video, int progressive)
 {
-    v->unk28 = progressive;
-    v->unk1C = progressive ? v->unk0->unk18 : v->unk0->unk10;
-    v->unk20 = progressive ? v->unk0->unk1C : v->unk0->unk14;
+    video->mProgressive = progressive;
+    video->unk1C = progressive ? video->mInfo->unk18 : video->mInfo->unk10;
+    video->unk20 = progressive ? video->mInfo->unk1C : video->mInfo->unk14;
     if (progressive) {
-        v->unk2C = 0;
-        v->unk18 = v->unk8;
+        video->mLetterboxed = 0;
+        video->mFrameHeight = video->mHeight;
     }
     return 1;
 }
 
-int fn_8015D914(Struct_8015D6A8* v, int letterboxed)
+// 0x8015D914
+int setVideoLetterboxed(VideoMode* video, int letterboxed)
 {
-    v->unk2C = letterboxed;
-    v->unk18 = letterboxed ? v->unkC : v->unk8;
+    video->mLetterboxed = letterboxed;
+    video->mFrameHeight = letterboxed ? video->mLetterboxHeight : video->mHeight;
     if (letterboxed) {
-        v->unk28 = 0;
-        v->unk1C = v->unk0->unk10;
-        v->unk20 = v->unk0->unk14;
+        video->mProgressive = 0;
+        video->unk1C = video->mInfo->unk10;
+        video->unk20 = video->mInfo->unk14;
     }
     return 1;
 }
 
-int fn_8015D95C(Struct_8015D6A8* v, int w, int h)
+// 0x8015D95C
+// The letterboxed height follows (3/4 of it)
+int setVideoSize(VideoMode* video, int width, int height)
 {
-    if (w > v->unk0->unk4 || h > v->unk0->unk8) {
+    if (width > video->mInfo->mWidth || height > video->mInfo->mHeight) {
         return 0;
     }
-    int lh = h * 3 >> 2;
-    v->unk4 = w;
-    v->unk8 = h;
-    v->unkC = lh;
-    v->unk14 = w;
-    v->unk18 = v->unk2C ? lh : h;
+    int letterboxHeight = height * 3 >> 2;
+    video->mWidth = width;
+    video->mHeight = height;
+    video->mLetterboxHeight = letterboxHeight;
+    video->mFrameWidth = width;
+    video->mFrameHeight = video->mLetterboxed ? letterboxHeight : height;
     return 1;
 }
 
-int fn_8015D9BC(Struct_8015D6A8* v, int w)
+// 0x8015D9BC
+int setVideoWidth(VideoMode* video, int width)
 {
-    if (w > v->unk0->unk4) {
+    if (width > video->mInfo->mWidth) {
         return 0;
     }
-    v->unk4 = w;
-    v->unk14 = w;
+    video->mWidth = width;
+    video->mFrameWidth = width;
     return 1;
 }
 
-int fn_8015D9E8(Struct_8015D6A8* v, int h)
+// 0x8015D9E8
+int setVideoHeight(VideoMode* video, int height)
 {
-    if (h > v->unk0->unk8) {
+    if (height > video->mInfo->mHeight) {
         return 0;
     }
-    int lh = h * 3 >> 2;
-    v->unk8 = h;
-    v->unkC = lh;
-    v->unk18 = v->unk2C ? lh : h;
+    int letterboxHeight = height * 3 >> 2;
+    video->mHeight = height;
+    video->mLetterboxHeight = letterboxHeight;
+    video->mFrameHeight = video->mLetterboxed ? letterboxHeight : height;
     return 1;
 }
 
-int fn_8015DA34(Struct_8015D6A8* v, int a)
+// 0x8015DA34
+int fn_8015DA34(VideoMode* video, int value)
 {
-    if (a != 1) {
+    if (value != 1) {
         return 0;
     }
-    v->unk30 = 1;
+    video->unk30 = 1;
     return 1;
 }

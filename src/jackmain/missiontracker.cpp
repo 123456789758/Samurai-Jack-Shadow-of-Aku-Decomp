@@ -3,6 +3,7 @@
 // NON-MATCHING: the unit has a copy of a map<string, 4-byte value>'s _M_erase (80095550, first copy
 // fn_8004C604) and the __node_alloc pair and _M_deallocate that come with it, from a header not
 // identified yet; and an unreferenced "basic_string" in .rodata.
+#include "elem/macros.h"
 #include <new>
 #include "elem/unk_8008D2AC.h"
 #include <stdio.h>
@@ -34,16 +35,11 @@
 
 extern "C" int strcasecmp(const char* a, const char* b);
 
-// The settings' class (elem/bent/unk_801831B8.cpp)
-class Class_80184180 {
-public:
-    void fn_801841AC(int value);
-};
-extern Class_80183234 lbl_803BFC94;  // jackmain/game.cpp
-extern Class_801053E8 lbl_803BFDA0;  // "rescued_villagers"
-extern Class_801053E8 lbl_803BFDA4;  // "health_boost"
-extern Class_801053E8 lbl_803BFDA8;  // "power_boost"
-extern Class_801053E8 lbl_803BFDAC;  // "zen_boost"
+extern SettingHandle lbl_803BFC94;  // jackmain/game.cpp
+extern SharedVarHandle lbl_803BFDA0;  // "rescued_villagers"
+extern SharedVarHandle lbl_803BFDA4;  // "health_boost"
+extern SharedVarHandle lbl_803BFDA8;  // "power_boost"
+extern SharedVarHandle lbl_803BFDAC;  // "zen_boost"
 
 void fn_8007BDA0();  // jackmain/game.cpp
 
@@ -76,19 +72,19 @@ int lbl_802D0EE0[4];  // the missions in each realm
 void Class_80093A94::fn_80095754(int level)
 {
     unk88 = level;
-    lbl_803BFDA4.fn_80105550((float)level);
+    lbl_803BFDA4.set((float)level);
 }
 
 void Class_80093A94::fn_800957A0(int level)
 {
     unk8C = level;
-    lbl_803BFDA8.fn_80105550((float)level);
+    lbl_803BFDA8.set((float)level);
 }
 
 void Class_80093A94::fn_800957EC(int level)
 {
     unk90 = level;
-    lbl_803BFDAC.fn_80105550((float)level);
+    lbl_803BFDAC.set((float)level);
 }
 
 int Class_80093A94::fn_80095838()
@@ -130,7 +126,7 @@ inline void fn_8007B264(char* buf, const char* fmt, ...)
 void Class_80093A94::fn_800938B8(int n)
 {
     unk58 += n;
-    lbl_803BFDA0.fn_80105550((float)unk58);
+    lbl_803BFDA0.set((float)unk58);
     if (m_whichRealm >= 0 && m_whichRealm < 4) {
         int sword = lbl_8026D7A8[m_whichRealm];
         int need = sword ? 30 : 60;
@@ -138,17 +134,16 @@ void Class_80093A94::fn_800938B8(int n)
         if (total >= need && total - n < need) {
             if (sword) {
                 unk124[sword] = 2;
-                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B784();
+                ((Class_800683D4*)g_sim->playerCritter)->fn_8006B784();
                 const char* names[3] = {"get_fire_sword_2", "get_crystal_sword_2", "get_electric_sword_2"};
-#line 77
-                ELEM_ASSERT(m_whichRealm<3);
-                fn_800D622C()->fn_800D60F0(names[m_whichRealm]);
+                ELEM_ASSERT(77, m_whichRealm<3);
+                fn_800D622C()->startOverlay(names[m_whichRealm]);
                 Struct_800938B8_Msg m(0x20, 0, sword);
-                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
+                ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m);
             } else {
                 unk4CF4 = 1;
-                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B784();
-                fn_800D622C()->fn_800D60F0("get_perma_zen");
+                ((Class_800683D4*)g_sim->playerCritter)->fn_8006B784();
+                fn_800D622C()->startOverlay("get_perma_zen");
             }
         }
     }
@@ -222,7 +217,7 @@ void Class_80093A94::fn_80093D94()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
     // lbl_8022F210@l` near the call to fn_8006211C.
-    lua_State* L = lbl_803C00A4;
+    lua_State* L = g_luaState;
     char name[256];
     name[0] = 0;
     lua_pushstring(L, "maxvillagers");
@@ -247,43 +242,43 @@ void Class_80093A94::fn_80093EEC()
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 113 of 211 instructions differ
     // (ours has 12 fewer), starting before the call to __14Class_800FBE84PCc.
-    Class_800FBE84 t("relicPowerups");
-    unk94[0] = t.fn_800FC214("healthBoost0", 0.0f);
-    unk94[1] = t.fn_800FC214("healthBoost1", 0.0f);
-    unk94[2] = t.fn_800FC214("healthBoost2", 0.0f);
-    unk94[3] = t.fn_800FC214("healthBoost3", 0.0f);
-    unkA4[0] = t.fn_800FC214("powerBoost0", 0.0f);
-    unkA4[1] = t.fn_800FC214("powerBoost1", 0.0f);
-    unkA4[2] = t.fn_800FC214("powerBoost2", 0.0f);
-    unkA4[3] = t.fn_800FC214("powerBoost3", 0.0f);
-    unkB4[0] = t.fn_800FC214("zenBoost0", 0.0f);
-    unkB4[1] = t.fn_800FC214("zenBoost1", 0.0f);
-    unkB4[2] = t.fn_800FC214("zenBoost2", 0.0f);
-    unkB4[3] = t.fn_800FC214("zenBoost3", 0.0f);
-    unkC4[0] = t.fn_800FC214("zenCost0", 0.0f);
-    unkC4[1] = t.fn_800FC214("zenCost1", 0.0f);
-    unkC4[2] = t.fn_800FC214("zenCost2", 0.0f);
-    unkC4[3] = t.fn_800FC214("zenCost3", 0.0f);
+    ConfigTable t("relicPowerups");
+    unk94[0] = t.getFloat("healthBoost0", 0.0f);
+    unk94[1] = t.getFloat("healthBoost1", 0.0f);
+    unk94[2] = t.getFloat("healthBoost2", 0.0f);
+    unk94[3] = t.getFloat("healthBoost3", 0.0f);
+    unkA4[0] = t.getFloat("powerBoost0", 0.0f);
+    unkA4[1] = t.getFloat("powerBoost1", 0.0f);
+    unkA4[2] = t.getFloat("powerBoost2", 0.0f);
+    unkA4[3] = t.getFloat("powerBoost3", 0.0f);
+    unkB4[0] = t.getFloat("zenBoost0", 0.0f);
+    unkB4[1] = t.getFloat("zenBoost1", 0.0f);
+    unkB4[2] = t.getFloat("zenBoost2", 0.0f);
+    unkB4[3] = t.getFloat("zenBoost3", 0.0f);
+    unkC4[0] = t.getFloat("zenCost0", 0.0f);
+    unkC4[1] = t.getFloat("zenCost1", 0.0f);
+    unkC4[2] = t.getFloat("zenCost2", 0.0f);
+    unkC4[3] = t.getFloat("zenCost3", 0.0f);
     // NON-MATCHING: the prices' default 0 goes through an int-to-float conversion in the original
     unkF4[0] = 0;
-    unkF4[1] = (int)t.fn_800FC214("healthLevel1", 0.0f);
-    unkF4[2] = (int)t.fn_800FC214("healthLevel2", 0.0f);
-    unkF4[3] = (int)t.fn_800FC214("healthLevel3", 0.0f);
+    unkF4[1] = (int)t.getFloat("healthLevel1", 0.0f);
+    unkF4[2] = (int)t.getFloat("healthLevel2", 0.0f);
+    unkF4[3] = (int)t.getFloat("healthLevel3", 0.0f);
     unk104[0] = 0;
-    unk104[1] = (int)t.fn_800FC214("powerLevel1", 0.0f);
-    unk104[2] = (int)t.fn_800FC214("powerLevel2", 0.0f);
-    unk104[3] = (int)t.fn_800FC214("powerLevel3", 0.0f);
+    unk104[1] = (int)t.getFloat("powerLevel1", 0.0f);
+    unk104[2] = (int)t.getFloat("powerLevel2", 0.0f);
+    unk104[3] = (int)t.getFloat("powerLevel3", 0.0f);
     unk114[0] = 0;
-    unk114[1] = (int)t.fn_800FC214("zenLevel1", 0.0f);
-    unk114[2] = (int)t.fn_800FC214("zenLevel2", 0.0f);
-    unk114[3] = (int)t.fn_800FC214("zenLevel3", 0.0f);
+    unk114[1] = (int)t.getFloat("zenLevel1", 0.0f);
+    unk114[2] = (int)t.getFloat("zenLevel2", 0.0f);
+    unk114[3] = (int)t.getFloat("zenLevel3", 0.0f);
 }
 
 void Class_80093A94::fn_80094238()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
     // lbl_8022F210@l` near the call to fn_8006211C.
-    lua_State* L = lbl_803C00A4;
+    lua_State* L = g_luaState;
     char name[256];
     name[0] = 0;
     lua_pushstring(L, "maxrelics");
@@ -306,16 +301,16 @@ void Class_80093A94::fn_80094238()
 
 void Class_80093A94::fn_80094390()
 {
-    Class_800FBE84 t("missionnames");
-    Class_8008D2AC<0x100> name;  // unused
+    ConfigTable t("missionnames");
+    FixedString<0x100> name;  // unused
     for (int r = 0; r < 4; r++) {
         for (int m = 0; m < 5; m++) {
-            Class_8008D2AC<0x28> key;
-            fn_8007B264(key.unk0, "%s_%d", lbl_8026D7B8[r], m);
-            const char* s = t.fn_800FC2A4(key.unk0, 0);
+            FixedString<0x28> key;
+            fn_8007B264(key.mText, "%s_%d", lbl_8026D7B8[r], m);
+            const char* s = t.getString(key.mText, 0);
             if (s) {
                 lbl_802D0EE0[r] = m + 1;
-                fn_80191BC0((char*)lbl_802D0710 + (r * 500 + m * 100), s, 100);
+                strlcpy((char*)lbl_802D0710 + (r * 500 + m * 100), s, 100);
             }
         }
     }
@@ -323,15 +318,15 @@ void Class_80093A94::fn_80094390()
 
 void Class_80093A94::fn_80094478()
 {
-    Class_800FBE84 t("swordPowerups");
-    unkD4[0] = t.fn_800FC214("flameLevel1", 1.0f);
-    unkD4[1] = t.fn_800FC214("flameLevel2", 1.0f);
-    unkDC[0] = t.fn_800FC214("crystalLevel1", 1.0f);
-    unkDC[1] = t.fn_800FC214("crystalLevel2", 1.0f);
-    unkE4[0] = t.fn_800FC214("iceLevel1", 1.0f);
-    unkE4[1] = t.fn_800FC214("iceLevel2", 1.0f);
-    unkEC[0] = t.fn_800FC214("elecLevel1", 1.0f);
-    unkEC[1] = t.fn_800FC214("elecLevel2", 1.0f);
+    ConfigTable t("swordPowerups");
+    unkD4[0] = t.getFloat("flameLevel1", 1.0f);
+    unkD4[1] = t.getFloat("flameLevel2", 1.0f);
+    unkDC[0] = t.getFloat("crystalLevel1", 1.0f);
+    unkDC[1] = t.getFloat("crystalLevel2", 1.0f);
+    unkE4[0] = t.getFloat("iceLevel1", 1.0f);
+    unkE4[1] = t.getFloat("iceLevel2", 1.0f);
+    unkEC[0] = t.getFloat("elecLevel1", 1.0f);
+    unkEC[1] = t.getFloat("elecLevel2", 1.0f);
 }
 
 const char* Class_80093A94::fn_80095A04(const char* level)
@@ -431,13 +426,13 @@ void Class_80093A94::fn_80094B7C(const char* level)
         } else {
             unk60 += unk144[i].unk54;
             unk78 += unk144[i].unk50;
-            if (fn_80094580(unk1D64.unk0, unk144[i].unk0)) {
+            if (fn_80094580(unk1D64.mText, unk144[i].unk0)) {
                 unk5C += unk144[i].unk54;
                 unk74 += unk144[i].unk50;
                 unk68 += unk144[i].unk5C;
                 unk7C += unk144[i].unk58;
             }
-            if (fn_800949D4(unk1D64.unk0, unk144[i].unk0)) {
+            if (fn_800949D4(unk1D64.mText, unk144[i].unk0)) {
                 unk64 += unk144[i].unk54;
             }
         }
@@ -448,8 +443,8 @@ void Class_80093A94::fn_80094D4C(const Struct_800C6E18* s)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 42 of 147 instructions differ
     // (ours has 1 fewer), starting before the call to Class_80093A94::fn_80095B74.
-    for (int i = 0; i < 75 && strlen(s->unk1B4[i].unk0); i++) {
-        int k = fn_80095B74(s->unk1B4[i].unk0);
+    for (int i = 0; i < 75 && strlen(s->unk1B4[i].mText); i++) {
+        int k = fn_80095B74(s->unk1B4[i].mText);
         if (k >= 0) {
             unk144[k].unk54 = s->unk10542[i];
             unk144[k].unk50 = s->unk105D8[i];
@@ -457,14 +452,14 @@ void Class_80093A94::fn_80094D4C(const Struct_800C6E18* s)
     }
     int lv = s->unk48;
     unk4CF0 = lv;
-    ((Class_80184180*)lbl_803BFC94.unk0)->fn_801841AC(lv);
+    lbl_803BFC94.mSetting->setValue(lv);
     unk88 = s->unk51;
     unk8C = s->unk52;
     unk90 = s->unk53;
     unk84 = s->unk54;
-    lbl_803BFDA4.fn_80105550((float)unk88);
-    lbl_803BFDAC.fn_80105550((float)unk90);
-    lbl_803BFDA8.fn_80105550((float)unk8C);
+    lbl_803BFDA4.set((float)unk88);
+    lbl_803BFDAC.set((float)unk90);
+    lbl_803BFDA8.set((float)unk8C);
     for (int i = 0; i < 5; i++) {
         unk124[i] = s->unk4C[i];
     }
@@ -480,7 +475,7 @@ void Class_80093A94::fn_80094D4C(const Struct_800C6E18* s)
         unk138[i] = s->unk10670[i];
     }
     unk4CF4 = s->unk1067C;
-    int k = fn_80095B74(unk1D64.unk0);
+    int k = fn_80095B74(unk1D64.mText);
     if (k >= 0) {
         unk58 = unk144[k].unk54;
         unk70 = unk144[k].unk50;
@@ -492,18 +487,17 @@ void Class_80093A94::fn_80094F98(Struct_800C6E18* s)
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 59 of 134 instructions differ
     // (ours has 1 fewer), starting before the call to Class_80093A94::fn_80095B74.
     s->unk48 = unk4CF0;
-    int k = fn_80095B74(unk1D64.unk0);
+    int k = fn_80095B74(unk1D64.mText);
     if (k < 0) {
         return;
     }
     unk144[k].unk54 = unk58;
     unk144[k].unk50 = unk70;
-    int saveIndex = fn_800C6D48(s, unk1D64.unk0, 1);
-#line 641
-    ELEM_ASSERT(saveIndex>=0);
+    int saveIndex = fn_800C6D48(s, unk1D64.mText, 1);
+    ELEM_ASSERT(641, saveIndex>=0);
     unsigned int i;
-    for (i = 0; i < 75 && strlen(s->unk1B4[i].unk0); i++) {
-        int j = fn_80095B74(s->unk1B4[i].unk0);
+    for (i = 0; i < 75 && strlen(s->unk1B4[i].mText); i++) {
+        int j = fn_80095B74(s->unk1B4[i].mText);
         if (j >= 0) {
             s->unk10542[i] = unk144[j].unk54;
             s->unk105D8[i] = unk144[j].unk50;
@@ -546,16 +540,16 @@ int Class_80093A94::fn_800951B0(int realm, int mission, int* villagers, int* max
         *villagers = -1;
         return 1;
     }
-    Class_8008D2AC<0x4C> name;
-    fn_8006523C(name.unk0, "levels/%s/%s_%d", lbl_8026D7B8[realm], lbl_8026D7B8[realm], mission + 1);
-    if (fn_80094580(name.unk0, unk1D64.unk0)) {
+    FixedString<0x4C> name;
+    fn_8006523C(name.mText, "levels/%s/%s_%d", lbl_8026D7B8[realm], lbl_8026D7B8[realm], mission + 1);
+    if (fn_80094580(name.mText, unk1D64.mText)) {
         *villagers = unk58 + unk5C;
         *maxVillagers = unk68;
         *relics = unk70 + unk74;
         *maxRelics = unk7C;
     } else {
         for (int i = 0; i < 75 && strlen(unk144[i].unk0); i++) {
-            if (fn_80094580(name.unk0, unk144[i].unk0)) {
+            if (fn_80094580(name.mText, unk144[i].unk0)) {
                 *villagers += unk144[i].unk54;
                 *maxVillagers += unk144[i].unk5C;
                 *relics += unk144[i].unk50;
@@ -576,7 +570,7 @@ int Class_80093A94::fn_80095AD0(const char* level)
         }
         if (!strlen(s)) {
             if (level) {
-                fn_80191BC0(s, level, 0x50);
+                strlcpy(s, level, 0x50);
             } else {
                 *s = 0;
             }
@@ -637,11 +631,10 @@ void Class_80093A94::fn_80095C84(unsigned int index, int show)
         "attack_scroll6", "attack_scroll7", "attack_scroll8", "attack_scroll9", "attack_scroll10",
         "attack_scroll11", "attack_scroll12", "first_checkpoint", "first_map_tablet",
     };
-#line 780
-    ELEM_ASSERT(index>=0&&index<PD_MAX_PICKUP_TYPES);
+    ELEM_ASSERT(780, index>=0&&index<PD_MAX_PICKUP_TYPES);
     if (!unk1DB4[index]) {
         if (show) {
-            fn_800D622C()->fn_800D60F0(names[index]);
+            fn_800D622C()->startOverlay(names[index]);
         }
         unk1DB4[index] = 1;
     }
@@ -680,16 +673,14 @@ int Class_80093A94::fn_80095E78()
 
 int Class_80093A94::fn_80095EAC(unsigned int realm)
 {
-#line 833
-    ELEM_ASSERT((realm>=0) && (realm<4));
+    ELEM_ASSERT(833, (realm>=0) && (realm<4));
     return lbl_802D0EE0[realm];
 }
 
 const char* Class_80093A94::fn_80095F28(unsigned int realm, unsigned int mission)
 {
-#line 839
-    ELEM_ASSERT((realm>=0) && (realm<4));
-    ELEM_ASSERT((mission>=0) && (mission<5));
+    ELEM_ASSERT(839, (realm>=0) && (realm<4));
+    ELEM_ASSERT(840, (mission>=0) && (mission<5));
     if (mission == lbl_802D0EE0[realm] - 1) {
         mission = 0;
     } else {
@@ -743,20 +734,20 @@ void Struct_800961F4::fn_80096218()
     unk54 = 0;
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 Struct_802D0710 lbl_802D0710[4][5];
-Class_801053E8 lbl_803BFDA0("rescued_villagers", 0.0f);
-Class_801053E8 lbl_803BFDA4("health_boost", 0.0f);
-Class_801053E8 lbl_803BFDA8("power_boost", 0.0f);
-Class_801053E8 lbl_803BFDAC("zen_boost", 0.0f);
+SharedVarHandle lbl_803BFDA0("rescued_villagers", 0.0f);
+SharedVarHandle lbl_803BFDA4("health_boost", 0.0f);
+SharedVarHandle lbl_803BFDA8("power_boost", 0.0f);
+SharedVarHandle lbl_803BFDAC("zen_boost", 0.0f);
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
 int lbl_803BE9AC = 0;

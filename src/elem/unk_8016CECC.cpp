@@ -1,16 +1,16 @@
 #line 2 "c:/ad/jack/src/elem/unk_8016CECC.cpp"
-// The id that means "no cell". All names are placeholders (see CLAUDE.md).
+// The id that means "no cell": CellId (elem/mud/unk_800FB90C.h), declared here as this file needs it.
 #include <new>
 
 // Declared before the type is complete (as elem/mud/unk_800FB90C.h does): lis/addi addressing.
-struct Struct_8016CECC;
-extern Struct_8016CECC lbl_803C0364;
+struct CellId;
+extern CellId g_noCell;
 
-struct Struct_8016CECC {
+struct CellId {
     // With the value as a parameter, the store isn't CSE'd with the static initializer's 0xFFFF test.
-    Struct_8016CECC(unsigned short v = 0xFFFF) : unk0(v) {}
+    CellId(unsigned short index = 0xFFFF) : mIndex(index) {}
 
-    unsigned short unk0;
+    /* 0x0 */ unsigned short mIndex;
 };
 
-Struct_8016CECC lbl_803C0364;
+CellId g_noCell;

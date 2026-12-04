@@ -1,174 +1,190 @@
 #ifndef ELEM_BENT_UNK_80190F58_H
 #define ELEM_BENT_UNK_80190F58_H
-// The timer/event manager (elem/bent/unk_80190F58.cpp, singleton in unk_80192DE8.cpp) and its
-// tasks: a task is linked into the bucket of the frame it should run in and then gets its virtual
-// update. All names are placeholders (see CLAUDE.md).
+// The task scheduler (elem/bent/unk_80190F58.cpp; the global one is in unk_80192DE8.cpp). A task
+// waits in the list of the frame it should run in; when that frame comes, it moves to the list of
+// its priority and gets its virtual update.
 //
 // The inline member functions are emitted (in this order) by unk_80190F58.cpp, which has the
 // classes' vtables.
 
-class Class_80192DE8;
-class Class_80192DE8_Node;
+class TaskManager;
+class TaskList;
 
-class Class_80191558 {
+class Task {
 public:
-    Class_80191558();
-    Class_80191558(Class_80192DE8* mgr, int priority);
-    virtual ~Class_80191558();
-    virtual void fn_801916B8() = 0;  // update
-    virtual void fn_80191640();      // removed from the manager
-    void fn_80191498(int delay);     // links it into the bucket of the frame in delay frames
-    void fn_8019150C();              // unlinks it if it is linked
-    float fn_8019154C() const;       // the manager's frame time
-    void fn_80191644(Class_80192DE8* mgr);
-    int fn_80191688(Class_80192DE8_Node* list) const;  // whether it is in list
-    void fn_801919B4(unsigned long frame);             // links it into the bucket of that frame
+    Task();
+    Task(TaskManager* manager, int priority);
+    virtual ~Task();
+    virtual void update() = 0;
+    virtual void onRemoved();  // the manager dropped it (TaskManager::removeAll)
+    void schedule(int delay);  // runs it in delay frames
+    void unschedule();
+    float getFrameTime() const;
+    void setManager(TaskManager* manager);
+    int isInList(TaskList* list) const;
+    void scheduleAt(unsigned long frame);
 
-    void fn_801912F0() { unk10 |= 0xFFFFFF; }
-    Class_80192DE8* fn_80191558_inline5() const { return unk8; }  // manager
-    Class_80192DE8* fn_8019130C() { return unk8; }
-    unsigned char fn_80191314() const { return unk10_b; }  // priority
-    bool fn_80191558_inline() const { return unk0 != 0; }  // linked
-    int fn_80191334() const { return unkC; }
+    // 0x801912F0
+    void setMaxId() { mId |= 0xFFFFFF; }  // runs it last among its priority
+    // 0x80191304
+    TaskManager* getManager() const { return mManager; }
+    // 0x8019130C
+    TaskManager* getManager() { return mManager; }
+    // 0x80191314
+    unsigned char getPriority() const { return mPriority; }
+    // 0x8019131C
+    bool isScheduled() const { return mNext != 0; }
+    // 0x80191334
+    int getFrame() const { return mFrame; }
 
-    inline void fn_801913F0(unsigned char priority);
-    inline void fn_801913F8();                               // unlink
-    inline void fn_80191558_inline4(Class_80191558* list);  // link in front of list
-    inline void fn_80191558_inline6();  // starts it: this frame if the manager isn't past it yet
+    inline void setPriority(unsigned char priority);
+    inline void unlink();
+    inline void linkBefore(Task* node);
+    inline void start();  // this frame if the manager hasn't got past it yet, else the next
 
-    Class_80191558* unk0;  // next
-    Class_80191558* unk4;  // prev
-    Class_80192DE8* unk8;
-    int unkC;              // frame
+    /* 0x00 */ Task* mNext;
+    /* 0x04 */ Task* mPrev;
+    /* 0x08 */ TaskManager* mManager;
+    /* 0x0C */ int mFrame;  // when it runs
     union {
-        unsigned long unk10;  // id; its first byte is overwritten with the priority
-        unsigned char unk10_b;
+        /* 0x10 */ unsigned long mId;  // the update order within a priority
+        /* 0x10 */ unsigned char mPriority;  // the top byte of the id
     };
+    /* 0x14 vtable (after the fields, as GCC 2.95 places it) */
 };
 
-// A list head
-class Class_80192DE8_Node : public Class_80191558 {
+// A circular list of tasks; the head is a task itself
+class TaskList : public Task {
 public:
-    Class_80192DE8_Node()
+    // 0x8019135C
+    TaskList()
     {
-        unk4 = this;
-        unk0 = this;
+        mPrev = this;
+        mNext = this;
     }
-    virtual void fn_801916B8();
-    void fn_801916BC();  // sorts the list by id (priority first)
+    virtual void update();
+    void sortById();
 
-    Class_80191558* fn_801913A0() const { return unk0; }
-    Class_80191558* fn_801913A8() const { return unk4; }
+    // 0x801913A0
+    Task* first() const { return mNext; }
+    // 0x801913A8
+    Task* last() const { return mPrev; }
+    // 0x801913B0
     void fn_801913B0() {}
-    bool fn_801913B4() { return unk0 == this; }
-    unsigned long fn_801913C8()
+    // 0x801913B4
+    bool isEmpty() { return mNext == this; }
+    // 0x801913C8
+    unsigned long count()
     {
-        unsigned long n = 0;
-        for (Class_80191558* p = unk0; p != this; p = p->unk0) {
-            n++;
+        unsigned long count = 0;
+        for (Task* task = mNext; task != this; task = task->mNext) {
+            count++;
         }
-        return n;
+        return count;
     }
 };
 
-class Class_80192DE8 {
+class TaskManager {
 public:
-    Class_80192DE8(int frame) : unk10(0), unk14(1.0f / 60.0f), unk18(1.0f / 60.0f)
+    TaskManager(int frame) : mBeforePriority(0), mFrameTime(1.0f / 60.0f), mScaledFrameTime(1.0f / 60.0f)
     {
-        unk0 = frame;
-        unk4 = frame;
-        unk8 = -1;
-        unkC = 0;
+        mFrame = frame;
+        mEndFrame = frame;
+        mRunningPriority = -1;
+        mAfterUpdate = 0;
     }
-    ~Class_80192DE8();
-    void fn_80191084(unsigned long frame, float scale);  // runs the frames up to frame
-    void fn_80191838();                                    // removes all tasks
-    void fn_801918B0(Class_80192DE8_Node* list);
-    int fn_80191930(unsigned long frame, unsigned long priority);  // whether it is past that point
-    Class_80192DE8_Node* fn_8019196C(unsigned long frame, unsigned long priority);
+    ~TaskManager();
+    void advance(unsigned long frame, float scale);  // runs the frames up to frame
+    void removeAll();
+    void removeList(TaskList* list);
+    int hasPassed(unsigned long frame, unsigned long priority);
+    TaskList* listFor(unsigned long frame, unsigned long priority);
 
-    int unk0;  // frame
-    int unk4;
-    int unk8;
-    void (*unkC)();          // called after each task
-    void (*unk10)(int priority);  // called before the tasks of a priority
-    float unk14;
-    float unk18;
-    Class_80192DE8_Node unk1C[32];
-    Class_80192DE8_Node unk31C[64];  // per-frame buckets
-    Class_80192DE8_Node unk91C;
+    /* 0x000 */ int mFrame;  // the frame being run
+    /* 0x004 */ int mEndFrame;  // run up to here
+    /* 0x008 */ int mRunningPriority;  // -1 outside advance
+    /* 0x00C */ void (*mAfterUpdate)();  // called after each task
+    /* 0x010 */ void (*mBeforePriority)(int priority);  // called before the tasks of a priority
+    /* 0x014 */ float mFrameTime;
+    /* 0x018 */ float mScaledFrameTime;  // mFrameTime times advance's scale
+    /* 0x01C */ TaskList mPriorityLists[32];  // this frame's tasks
+    /* 0x31C */ TaskList mFrameLists[64];  // the next 64 frames
+    /* 0x91C */ TaskList mLaterList;
 };
 
-Class_80192DE8* fn_80192DE8();
+TaskManager* getTaskManager();
 
-inline void Class_80191558::fn_801913F0(unsigned char priority)
+// 0x801913F0
+inline void Task::setPriority(unsigned char priority)
 {
-    unk10_b = priority;
+    mPriority = priority;
 }
 
-inline void Class_80191558::fn_801913F8()
+// 0x801913F8
+inline void Task::unlink()
 {
-    unk4->unk0 = unk0;
-    unk0->unk4 = unk4;
-    unk0 = 0;
-    unk4 = 0;
+    mPrev->mNext = mNext;
+    mNext->mPrev = mPrev;
+    mNext = 0;
+    mPrev = 0;
 }
 
-inline void Class_80191558::fn_80191558_inline4(Class_80191558* list)
+// 0x80191420
+inline void Task::linkBefore(Task* node)
 {
-    unk0 = list;
-    unk4 = list->unk4;
-    unk4->unk0 = this;
-    unk0->unk4 = this;
+    mNext = node;
+    mPrev = node->mPrev;
+    mPrev->mNext = this;
+    mNext->mPrev = this;
 }
 
-inline void Class_80191558::fn_80191558_inline6()
+// 0x8019143C
+inline void Task::start()
 {
-    if (unk8->fn_80191930(unk8->unk0, unk10_b)) {
-        fn_80191498(0);
+    if (mManager->hasPassed(mManager->mFrame, mPriority)) {
+        schedule(0);
     } else {
-        fn_80191498(1);
+        schedule(1);
     }
 }
 
-// Puts the task in next frame's bucket. Not a member, like fn_80191558_inline2: the updates that
+// Runs the task next frame. Not a member, like scheduleNextFrameIfIdle: the updates that
 // reschedule themselves reach the task's fields through the base pointer (`this + 8` in the
 // projectiles of jackmain/unk_800C1388.cpp), which a write in the derived class doesn't give.
-static inline void fn_80191558_inline7(Class_80191558* task)
+static inline void scheduleNextFrame(Task* task)
 {
-    task->unkC = task->fn_80191558_inline5()->unk0 + 1;
-    task->fn_80191558_inline4(&task->fn_80191558_inline5()->unk31C[task->unkC & 63]);
+    task->mFrame = task->getManager()->mFrame + 1;
+    task->linkBefore(&task->getManager()->mFrameLists[task->mFrame & 63]);
 }
 
-// Runs the task again next frame. Not a member: unk_80190F58.cpp would emit it.
-static inline void fn_80191558_inline2(Class_80191558* task)
+// Runs the task next frame unless it is scheduled. Not a member: unk_80190F58.cpp would emit it.
+static inline void scheduleNextFrameIfIdle(Task* task)
 {
-    if (!task->fn_80191558_inline()) {
-        task->unkC = task->fn_80191558_inline5()->unk0 + 1;
-        task->fn_80191558_inline4(&task->fn_80191558_inline5()->unk31C[task->unkC & 63]);
+    if (!task->isScheduled()) {
+        task->mFrame = task->getManager()->mFrame + 1;
+        task->linkBefore(&task->getManager()->mFrameLists[task->mFrame & 63]);
     }
 }
 
-// Moves the task to the bucket of the frame in delay frames (unlinking it first): the body of
-// fn_80191498, inlined in jackmain/pignodes.cpp. Not a member: unk_80190F58.cpp would emit it.
-static inline void fn_80191558_inline8(Class_80191558* task, int delay)
+// Task::schedule with an unlink first, written out in jackmain/pignodes.cpp. Not a member: unk_80190F58.cpp would emit it.
+static inline void scheduleInline(Task* task, int delay)
 {
-    if (task->fn_80191558_inline()) {
-        task->fn_801913F8();
+    if (task->isScheduled()) {
+        task->unlink();
     }
-    Class_80192DE8* mgr = task->unk8;
-    int frame = mgr->unk0 + delay;
-    task->unkC = frame;
+    TaskManager* manager = task->mManager;
+    int frame = manager->mFrame + delay;
+    task->mFrame = frame;
     if (delay == 0) {
-        if (mgr->unk8 < 0) {
-            task->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        if (manager->mRunningPriority < 0) {
+            task->linkBefore(manager->mFrameLists + (frame & 63));
         } else {
-            task->fn_80191558_inline4(mgr->unk1C + task->unk10_b);
+            task->linkBefore(manager->mPriorityLists + task->mPriority);
         }
     } else if ((unsigned long)delay < 64) {
-        task->fn_80191558_inline4(mgr->unk31C + (frame & 63));
+        task->linkBefore(manager->mFrameLists + (frame & 63));
     } else {
-        task->fn_80191558_inline4(&mgr->unk91C);
+        task->linkBefore(&manager->mLaterList);
     }
 }
 

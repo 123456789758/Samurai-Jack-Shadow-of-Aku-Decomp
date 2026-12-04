@@ -100,8 +100,8 @@ inline void YUY2_mx2_4x2Helper(u32 n, u32* d, u32* y)
 
 void YUY2_4x2(s32 n)
 {
-    YUY2_4x2Helper(n, S.dst0, S.y0, S.u, S.v);
-    YUY2_4x2Helper(n, S.dst1, S.y1, S.u, S.v);
+    YUY2_4x2Helper(n, (u32*)S.dst0, (u32*)S.y0, (u16*)S.u, (u16*)S.v);
+    YUY2_4x2Helper(n, (u32*)S.dst1, (u32*)S.y1, (u16*)S.u, (u16*)S.v);
     S.dst0 += n * 8;
     S.dst1 += n * 8;
     S.y0 += n * 4;
@@ -112,8 +112,8 @@ void YUY2_4x2(s32 n)
 
 void YUY2_x2_4x2(s32 n)
 {
-    YUY2_x2_4x2Helper(n, S.dst0, S.y0, S.u, S.v);
-    YUY2_x2_4x2Helper(n, S.dst1, S.y1, S.u, S.v);
+    YUY2_x2_4x2Helper(n, (u32*)S.dst0, (u32*)S.y0, (u16*)S.u, (u16*)S.v);
+    YUY2_x2_4x2Helper(n, (u32*)S.dst1, (u32*)S.y1, (u16*)S.u, (u16*)S.v);
     S.dst0 += n * 16;
     S.dst1 += n * 16;
     S.y0 += n * 4;
@@ -124,8 +124,8 @@ void YUY2_x2_4x2(s32 n)
 
 void YUY2_m_4x2(s32 n)
 {
-    YUY2_m_4x2Helper(n, S.dst0, S.y0);
-    YUY2_m_4x2Helper(n, S.dst1, S.y1);
+    YUY2_m_4x2Helper(n, (u32*)S.dst0, (u32*)S.y0);
+    YUY2_m_4x2Helper(n, (u32*)S.dst1, (u32*)S.y1);
     S.dst0 += n * 8;
     S.dst1 += n * 8;
     S.y0 += n * 4;
@@ -134,8 +134,8 @@ void YUY2_m_4x2(s32 n)
 
 void YUY2_mx2_4x2(s32 n)
 {
-    YUY2_mx2_4x2Helper(n, S.dst0, S.y0);
-    YUY2_mx2_4x2Helper(n, S.dst1, S.y1);
+    YUY2_mx2_4x2Helper(n, (u32*)S.dst0, (u32*)S.y0);
+    YUY2_mx2_4x2Helper(n, (u32*)S.dst1, (u32*)S.y1);
     S.dst0 += n * 16;
     S.dst1 += n * 16;
     S.y0 += n * 4;

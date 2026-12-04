@@ -1,258 +1,277 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_80153C68.cpp"
-// A node that plays voice lines: one of eight names replaces "body" in its resource's name, and a
-// voice player (elem/mud/unk_80155148.cpp) plays it. All names are placeholders (see CLAUDE.md).
+// The "body" node (the registered type name, elem/mud/unk_801055C0.cpp): plays voice lines. One
+// of eight names replaces "body" in its resource's name, and a talking model
+// (elem/mud/unk_80155148.cpp) plays it.
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <string.h>
 #include <stdarg.h>
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/relativearray.h"
 #include "elem/mud/unk_80107BB0.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* a);  // a resource
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a);  // a sound (defined at the end)
+class ResourceSet;
+void* findResource(const char* name, unsigned long type, ResourceSet* fileSet);  // a resource
+inline void* fn_8006CAE0(const char* name, ResourceSet* fileSet);  // a sound (defined at the end)
 void fn_8004E8B8(char* buf, const char* fmt, ...);
-Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);
+CellList fn_80107BB0(Node* node);  // the node's cells
 
-// The voice player (elem/mud/unk_80155148.cpp), as far as this file uses it: its virtual
-// destructor is reached through the base at 0x58, whose vtable pointer is at 0x14 in it.
-struct Class_80155148_Base0 {
-    char unk0[0x58];
+// The talking model (elem/mud/unk_80155148.cpp), as far as this file uses it: its virtual
+// destructor is reached through the base at 0x58 (the renderable), whose vtable pointer is at
+// 0x14 in it.
+struct TalkingModelSimPart {
+    /* 0x00 */ char unk0[0x58];
 };
 
-class Class_80155148_Base1 {
-    char unk0[0x14];
+class TalkingModelRenderPart {
+    /* 0x00 */ char unk0[0x14];
+    /* 0x14 vtable */
 
 public:
-    virtual ~Class_80155148_Base1();
+    virtual ~TalkingModelRenderPart();
 };
 
-class Class_80155148 : public Class_80155148_Base0, public Class_80155148_Base1 {
+class TalkingModel : public TalkingModelSimPart, public TalkingModelRenderPart {
 public:
-    Class_80155148();
-    virtual ~Class_80155148();
-    void fn_80155330(const char* name);   // starts
-    void fn_80155F4C(const Mat& m, const Class_80107BB0_Vec4& cells);
-    void fn_80156040(const char* name, int flags);  // plays a line
-    void fn_801560A4();                   // stops
-    void fn_801560EC();
+    TalkingModel();
+    virtual ~TalkingModel();
+    void loadModel(const char* name);
+    void setPlacement(const Mat& matrix, const CellList& cells);
+    void playAnimation(const char* name, int flags);  // a line
+    void unloadModel();
+    void stopAnimation();
 
-    char unk70[0x118];  // the rest (0x188 bytes in all)
+    /* 0x70 */ char unk70[0x118];  // the rest (0x188 bytes in all)
 };
 
-class Class_80154CFC : public Class_800FD498 {
+class BodyNode : public FollowerNode {
 public:
-    Class_80154CFC();
-    virtual ~Class_80154CFC();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_8010E930(std::vector<char>& out);
-    virtual int fn_8010EB24(Struct_8010EB24& in);
-    virtual void fn_v06(unsigned long flags);
+    BodyNode();
+    virtual ~BodyNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void saveState(std::vector<char>& out);
+    virtual int loadState(ReadCursor& in);
+    virtual void updateNode(unsigned long flags);
     virtual void fn_v23();
 
-    void fn_80153D40();  // plays the current line
-    void fn_80154EA4();
+    void playLine();  // the one attribute 6 picks
+    void updateActive();  // unused: the same as updateNode's
 
-    const char* unk24;     // resource name
-    const char* unk28[8];  // line names
-    Class_80155148* unk48;
-    int unk4C;
-    void* unk50;           // sound
-    int unk54;             // on
-    int unk58;             // saved
+    /* 0x24 */ const char* mResourceName;
+    /* 0x28 */ const char* mLineNames[8];
+    /* 0x48 */ TalkingModel* mTalkingModel;
+    /* 0x4C */ int unk4C;
+    /* 0x50 */ void* mSound;  // "<resource>_sfx"
+    /* 0x54 */ int mActive;  // attribute 4 set and the scale nonzero
+    /* 0x58 */ int mEnabled;  // saved
 };
 
-// A self-relative array: a count and the offset of the first element from the offset itself
-struct Struct_80154CFC_Array {
-    const int* fn_80154CFC_inline() const { return (const int*)((const char*)&unk4 + unk4); }
-
-    int unk0;
-    int unk4;
+// The body node's part of its NodeDef
+struct BodyNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ int mResourceName;  // self-relative
+    /* 0x2C */ RelativeArray mLineNames;  // self-relative offsets
 };
 
-int Class_80154CFC::fn_80110F74(Struct_80110F74* ctx)
+// 0x80153C68
+int BodyNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const char* t = (const char*)unk14;
-    const int* name = (const int*)(t + 0x28);
-    unk24 = (const char*)name + *name;
-    if (!unk24) {
+    const BodyNodeDef* def = (const BodyNodeDef*)mDef;
+    const int* name = &def->mResourceName;
+    mResourceName = (const char*)name + *name;
+    if (!mResourceName) {
         return 0;
     }
-    const Struct_80154CFC_Array* lines = (const Struct_80154CFC_Array*)(t + 0x2C);
-    for (int i = 0; i < 8; i++) {
-        const int* tbl = lines->fn_80154CFC_inline();
-        unk28[i] = (const char*)&tbl[i] + tbl[i];
+    const RelativeArray* lines = &def->mLineNames;
+    for (int i = 0; i < ARRAY_SIZE(mLineNames); i++) {
+        const int* offsets = lines->begin();
+        mLineNames[i] = (const char*)&offsets[i] + offsets[i];
     }
-    unk48 = new Class_80155148;
-    Struct_80119DF0_Name buf;
-    fn_8004E8B8(buf.unk0, "%s_sfx", unk24);
-    unk50 = fn_8006CAE0(buf.unk0, 0);
+    mTalkingModel = new TalkingModel;
+    PathBuffer sfx;
+    fn_8004E8B8(sfx.mText, "%s_sfx", mResourceName);
+    mSound = fn_8006CAE0(sfx.mText, 0);
     return 1;
 }
 
-void Class_80154CFC::fn_80153D40()
+// 0x80153D40
+void BodyNode::playLine()
 {
-    // std::max/std::min: their reference temporaries keep i in memory
-    int i = (int)(unk8[6] - 1.0f);
-    i = std::max(0, i);
-    i = std::min(7, i);
-    unk48->fn_801560EC();
-    std::string s(unk24);
-    s = s.substr(0, s.rfind("body"));
-    s += unk28[i];
-    unk48->fn_80156040(s.c_str(), unk8[8] != 0.0f ? 2 : 4);
+    // std::max/std::min: their reference temporaries keep line in memory
+    int line = (int)(mAttributes[6] - 1.0f);
+    line = std::max(0, line);
+    line = std::min(7, line);
+    mTalkingModel->stopAnimation();
+    std::string path(mResourceName);
+    path = path.substr(0, path.rfind("body"));
+    path += mLineNames[line];
+    mTalkingModel->playAnimation(path.c_str(), mAttributes[8] != 0.0f ? 2 : 4);
 }
 
-void Class_80154CFC::fn_v06(unsigned long flags)
+// 0x801542BC
+void BodyNode::updateNode(unsigned long flags)
 {
-    if (!unk58) {
+    if (!mEnabled) {
         return;
     }
     if (flags & 0x40000000) {
-        unk48->fn_80155F4C(fn_800FD588(), fn_80107BB0(this));
+        mTalkingModel->setPlacement(getFollowedMatrix(), fn_80107BB0(this));
     }
     if (flags & 0x11) {
-        int on = 0;
-        if (unk8[4] != 0.0f) {
-            on = fn_800FD568() != 0.0f;
+        int active = 0;
+        if (mAttributes[4] != 0.0f) {
+            active = getWorldScale() != 0.0f;
         }
-        int changed = unk54 != on;
-        unk54 = on;
+        int changed = mActive != active;
+        mActive = active;
         if (changed) {
-            if (on) {
-                unk48->fn_80155330(unk24);
-                if (!unk50) {
-                    char buf[0x104];
-                    buf[0] = 0;
-                    fn_8004E8B8(buf, "%s_sfx", unk24);
-                    unk50 = fn_8006CAE0(buf, 0);
+            if (active) {
+                mTalkingModel->loadModel(mResourceName);
+                if (!mSound) {
+                    char sfx[0x104];
+                    sfx[0] = 0;
+                    fn_8004E8B8(sfx, "%s_sfx", mResourceName);
+                    mSound = fn_8006CAE0(sfx, 0);
                 }
             } else {
-                unk48->fn_801560A4();
+                mTalkingModel->unloadModel();
             }
         }
     }
     if (flags & 0x40) {
-        fn_80153D40();
+        playLine();
     }
 }
 
-void Class_80154CFC::fn_8010E930(std::vector<char>& out)
+// 0x80154454
+void BodyNode::saveState(std::vector<char>& out)
 {
-    Class_800FD498::fn_8010E930(out);
-    out.insert(out.end(), (char*)&unk58, (char*)(&unk58 + 1));
+    FollowerNode::saveState(out);
+    out.insert(out.end(), (char*)&mEnabled, (char*)(&mEnabled + 1));
 }
 
+// 0x80154CF4
 void fn_80154CF4()
 {
 }
 
-void Class_80154CFC::fn_v23()
+// 0x80154CF8
+void BodyNode::fn_v23()
 {
 }
 
-Class_80154CFC::Class_80154CFC() : unk24(0), unk48(0), unk54(0), unk58(1)
+// 0x80154CFC
+BodyNode::BodyNode() : mResourceName(0), mTalkingModel(0), mActive(0), mEnabled(1)
 {
 }
 
-Class_80154CFC::~Class_80154CFC()
+// 0x80154D50
+BodyNode::~BodyNode()
 {
-    if (unk48) {
-        delete unk48;
+    if (mTalkingModel) {
+        delete mTalkingModel;
     }
 }
 
-// Formats into a 0x104-byte path
-static void fn_80154DC0(char* buf, const char* fmt, ...)
+// 0x80154DC0
+// Formats into a 0x104-byte path (unused)
+static void formatPath(char* path, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, 0x104, fmt, args);
-    buf[0x103] = 0;
+    vsnprintf(path, 0x104, fmt, args);
+    path[0x103] = 0;
 }
 
-int Class_80154CFC::fn_80110F7C(Struct_80110F74* ctx)
+// 0x80154E74
+int BodyNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F7C(ctx)) {
+    if (!FollowerNode::postInit(ctx)) {
         return 0;
     }
     return 1;
 }
 
-void Class_80154CFC::fn_80154EA4()
+// 0x80154EA4
+void BodyNode::updateActive()
 {
-    int on = 0;
-    if (unk8[4] != 0.0f) {
-        on = fn_800FD568() != 0.0f;
+    int active = 0;
+    if (mAttributes[4] != 0.0f) {
+        active = getWorldScale() != 0.0f;
     }
-    int changed = unk54 != on;
-    unk54 = on;
+    int changed = mActive != active;
+    mActive = active;
     if (changed) {
-        if (on) {
-            unk48->fn_80155330(unk24);
-            if (!unk50) {
-                Struct_80119DF0_Name buf;
-                fn_8004E8B8(buf.unk0, "%s_sfx", unk24);
-                unk50 = fn_8006CAE0(buf.unk0, 0);
+        if (active) {
+            mTalkingModel->loadModel(mResourceName);
+            if (!mSound) {
+                PathBuffer sfx;
+                fn_8004E8B8(sfx.mText, "%s_sfx", mResourceName);
+                mSound = fn_8006CAE0(sfx.mText, 0);
             }
         } else {
-            unk48->fn_801560A4();
+            mTalkingModel->unloadModel();
         }
     }
 }
 
+// 0x80154F80
 // Two empty functions nothing calls (the original has them here, global)
 extern "C" void fn_80154F80()
 {
 }
 
+// 0x80154F84
 extern "C" void fn_80154F84()
 {
 }
 
-// Reads up to size bytes and returns how many it read (the node graph's copy,
-// elem/mud/nodegraph.cpp)
-static inline unsigned long fn_80154CFC_read(Struct_8010EB24& in, void* dst, unsigned long size)
+// Reads up to size bytes and returns how many it read (elem/mud/nodegraph.cpp has a copy)
+static inline unsigned long readBytes(ReadCursor& in, void* dest, unsigned long size)
 {
-    unsigned long n = size;
-    if (n > (unsigned long)(in.unk4 - in.unk0)) {
-        n = in.unk4 - in.unk0;
+    unsigned long count = size;
+    if (count > (unsigned long)(in.mEnd - in.mPos)) {
+        count = in.mEnd - in.mPos;
     }
-    char* d = (char*)dst;
-    const char* e = in.unk0 + n;
-    while (in.unk0 < e) {
-        *d++ = *in.unk0++;
+    char* out = (char*)dest;
+    const char* end = in.mPos + count;
+    while (in.mPos < end) {
+        *out++ = *in.mPos++;
     }
-    return n;
+    return count;
 }
 
-int Class_80154CFC::fn_8010EB24(Struct_8010EB24& in)
+// 0x80154F88
+int BodyNode::loadState(ReadCursor& in)
 {
-    int ok = Class_800FD498::fn_8010EB24(in);
-    return fn_80154CFC_read(in, &unk58, 4) == 4 && ok;
+    int loaded = FollowerNode::loadState(in);
+    return readBytes(in, &mEnabled, 4) == 4 && loaded;
 }
 
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a)
+// 0x80155048
+// The 'wave' lookup; this copy is unreferenced (calls go to the first one)
+inline void* fn_8006CAE0(const char* name, ResourceSet* fileSet)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), fileSet);
 }
 
 #include "elem/unk_static88.h"

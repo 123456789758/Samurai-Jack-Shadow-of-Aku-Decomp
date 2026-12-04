@@ -1,31 +1,32 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018D1C4.cpp"
-// Path normalization to 8.3 names. All names are placeholders (see CLAUDE.md).
+// Path normalization to 8.3 names.
 #include <new>
 #include <ctype.h>
 
+// 0x8018D1C4
 // Copies src to dst in upper case, cutting each name and extension to 8 characters; path
 // separators become sep unless it is 0
-void fn_8018D1C4(const char* src, char* dst, char sep)
+void toDosPath(const char* src, char* dst, char sep)
 {
-    int n = 0;
-    char c;
-    while ((c = *src++) != 0) {
-        switch (c) {
+    int length = 0;
+    char ch;
+    while ((ch = *src++) != 0) {
+        switch (ch) {
         case '/':
         case '\\':
             if (sep) {
-                c = sep;
+                ch = sep;
             }
         case '.':
-            n = -1;
+            length = -1;
             break;
         default:
-            c = toupper(c);
+            ch = toupper(ch);
             break;
         }
-        if (n < 8) {
-            *dst++ = c;
-            n++;
+        if (length < 8) {
+            *dst++ = ch;
+            length++;
         }
     }
     *dst = 0;

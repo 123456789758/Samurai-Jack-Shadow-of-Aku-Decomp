@@ -1,79 +1,77 @@
 #ifndef ELEM_BENT_CIRCULAR_H
 #define ELEM_BENT_CIRCULAR_H
 // Circular doubly linked list node (elem/bent/circular.cpp) and the splicing helpers of
-// elem/bent/unk_801821CC.cpp. The class and function names are placeholders (see CLAUDE.md); next,
-// prev and empty() come from assert strings.
+// elem/bent/unk_801821CC.cpp. A list head is a node too; an empty list points at itself.
 
-class Class_80182020 {
+class CircularNode {
 public:
-    Class_80182020()
+    CircularNode()
     {
         next = this;
         prev = this;
     }
-    ~Class_80182020()
+    ~CircularNode()
     {
         prev->next = next;
         next->prev = prev;
     }
-    bool empty() const { return next == this; }
-    void fn_80182020();
+    bool empty() const { return next == this; }  // real (assert)
+    void check();  // asserts the links are consistent
 
-    Class_80182020* next;
-    Class_80182020* prev;
+    /* 0x00 */ CircularNode* next;  // real (assert)
+    /* 0x04 */ CircularNode* prev;  // real (assert)
 };
 
 // An iterator over a circular list (a user copy constructor: it lives in memory)
-struct Class_80182020_It {
-    Class_80182020_It(Class_80182020* n) : unk0(n) {}
-    Class_80182020_It(const Class_80182020_It& o) : unk0(o.unk0) {}
-    int operator!=(const Class_80182020_It& o) const { return unk0 != o.unk0; }
-    bool operator==(const Class_80182020_It& o) const { return unk0 == o.unk0; }
-    void operator++() { unk0 = unk0->next; }
-    void operator--() { unk0 = unk0->prev; }
+struct CircularIterator {
+    CircularIterator(CircularNode* node) : mNode(node) {}
+    CircularIterator(const CircularIterator& other) : mNode(other.mNode) {}
+    int operator!=(const CircularIterator& other) const { return mNode != other.mNode; }
+    bool operator==(const CircularIterator& other) const { return mNode == other.mNode; }
+    void operator++() { mNode = mNode->next; }
+    void operator--() { mNode = mNode->prev; }
 
-    Class_80182020* unk0;
+    /* 0x00 */ CircularNode* mNode;
 };
 
-void fn_801821CC(Class_80182020* list, Class_80182020* node);
-void fn_80182200(Class_80182020* list, Class_80182020* node);
-void fn_80182234(Class_80182020* list, Class_80182020* node);
-void fn_80182258(Class_80182020* node);
+void moveToBack(CircularNode* list, CircularNode* node);  // unlinks node, links it before list
+void moveToFront(CircularNode* list, CircularNode* node);  // unlinks node, links it after list
+void insertRingAfter(CircularNode* list, CircularNode* ring);  // a headless ring of nodes
+void unlinkNode(CircularNode* node);
 
 // List node of a T (CRTP): gives the T it is a base of
 template <class T>
-class Class_80182020_Node : public Class_80182020 {
+class CircularLink : public CircularNode {
 public:
-    T* fn_80182020_inline2() { return static_cast<T*>(this); }
+    T* owner() { return static_cast<T*>(this); }
 };
 
-// A fixed set of T (which derives from Class_80182020) on a free list
+// A fixed set of T (which derives from CircularNode), kept on a free list
 template <class T>
-class Class_80182020_Free : public Class_80182020 {
+class CircularPool : public CircularNode {
 public:
-    Class_80182020_Free(unsigned long n)
+    CircularPool(unsigned long count)
     {
-#line 296 "c:/ad/jack/src/elem/bent/circular.h"
-        unk8 = new (__FILE__, __LINE__) T[n];
-        unkC = n;
-        for (unsigned long i = 0; i < unkC; i++) {
-            fn_80182020_inline3(unk8 + i);
+        mItems = new ("c:/ad/jack/src/elem/bent/circular.h", 296) T[count];
+        mCount = count;
+        for (unsigned long i = 0; i < mCount; i++) {
+            release(mItems + i);
         }
     }
-    ~Class_80182020_Free() { delete[] unk8; }
-    void fn_80182020_inline3(T* t) { fn_801821CC(this, t); }  // puts t on the free list
-    T* fn_80182020_inline()  // takes one off the free list, or 0
+    ~CircularPool() { delete[] mItems; }
+    void release(T* item) { moveToBack(this, item); }
+    T* acquire()  // 0 if none is free
     {
-        Class_80182020* node = next;
+        CircularNode* node = next;
         if (node->empty()) {
             return 0;
         }
-        fn_80182258(node);
+        unlinkNode(node);
         return static_cast<T*>(node);
     }
 
-    T* unk8;
-    unsigned long unkC;
+    /* 0x08 */ T* mItems;
+    /* 0x0C */ unsigned long mCount;
 };
 
 #endif

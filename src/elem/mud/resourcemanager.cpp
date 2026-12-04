@@ -1,7 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/mud/resourcemanager.cpp"
 // The resource manager: sets of loaded resource files (one of them permanent), finding resources
 // by name and type in them, and switching the permanent set to a new list of files, whose old
-// files are unloaded once nothing uses their memory. All names are placeholders (see CLAUDE.md).
+// files are unloaded once nothing uses their memory. load is real (__FUNCTION__); the rest are
+// made up.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <vector>
@@ -16,183 +18,190 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
-ELEM_RESTYPE('indx', 4, 8);
+ELEM_RESTYPE(FOURCC('i', 'n', 'd', 'x'), 4, 8);
 
-int fn_801976B0();
-void fn_80197864();
-struct Struct_8016F43C;
-void* fn_8016F43C(const Struct_8016F43C* index, const char* name);
-extern Class_8018D108* lbl_803BF118;  // the default pool
-extern void (*lbl_803C01CC)();
+int diskGetStatus();
+void waitForFrame();
+struct ResourceIndex;
+void* findIndexEntry(const ResourceIndex* index, const char* name);  // a file's index entry
+extern PackablePoolBase* g_defaultPool;  // elem/mud/ResourceFile.cpp
+extern void (*g_waitCallback)();
 
-class Class_8013A414 {  // a resource file (elem/mud/ResourceFile.cpp)
+class ResourceFile {  // a resource file (elem/mud/ResourceFile.cpp)
 public:
-    virtual ~Class_8013A414();
-    virtual int fn_8013B720();
-    virtual const char* fn_8013B728();
-    virtual char* fn_8013B86C();
-    virtual Class_8018C5B0* fn_8013B8FC();
-    virtual void fn_8013B904(int offset, void* buf, unsigned long n, void* cb);
-    virtual void fn_8013AEF0(void* out);
-    virtual void fn_8013A50C();
+    virtual ~ResourceFile();
+    virtual int getState();
+    virtual const char* getName();
+    virtual char* getData();
+    virtual StagedObject* getBlock();
+    virtual void readStreamed(int offset, void* buffer, unsigned long size, void* callback);
+    virtual void getUsage(void* out);
+    virtual void release();
 };
 
-Class_8013A414* fn_8013A698(const char* name, unsigned long flags, int wait, Class_8018D108* pool);
+ResourceFile* loadResourceFile(const char* name, unsigned long flags, int wait, PackablePoolBase* pool);
 
 // A file of a set
-struct Struct_8013C620 {
-    Struct_8013C620(Class_8013A414* f, const Class_8013E05C_Name& name, int permanent, int searchable)
-        : unk0(f), unk4(name), unk108(permanent), unk10C(searchable)
+struct SetEntry {
+    SetEntry(ResourceFile* file, const FileName& name, int permanent, int searchable)
+        : mFile(file), mName(name), mPermanent(permanent), mSearchable(searchable)
     {
     }
-    const char* fn_8013EE94() const;  // its name
+    const char* getName() const;  // the file's
 
-    Class_8013A414* unk0;
-    Class_8013E05C_Name unk4;
-    int unk108;  // permanent
-    int unk10C;  // searched
+    /* 0x000 */ ResourceFile* mFile;
+    /* 0x004 */ FileName mName;
+    /* 0x108 */ int mPermanent;  // kept when the permanent set changes
+    /* 0x10C */ int mSearchable;  // findResource looks in it
 };
 
-bool operator==(const Struct_8013C620& e, Class_8013A414* f)
+bool operator==(const SetEntry& entry, ResourceFile* file)
 {
-    return e.unk0 == f;
+    return entry.mFile == file;
 }
 
-bool operator==(const Struct_8013C620& e, const char* name)
+bool operator==(const SetEntry& entry, const char* name)
 {
-    return strcmp(e.unk4.unk0, name) == 0;
+    return strcmp(entry.mName.mText, name) == 0;
 }
 
 // A set of resource files
-class Class_8013EA5C {
+class ResourceSet {
 public:
-    Class_8013EA5C(int size, int count);
-    Class_8013EA5C(Class_8018D108* pool);
-    Class_8013EA5C(const Class_8013EA5C& o);
-    ~Class_8013EA5C();
-    Class_8013A414* load(const char* name, int permanent, int wait);  // loads a file (the name is __FUNCTION__'s)
-    void fn_8013C924();  // unloads them all
-    Struct_8013C620* fn_8013EAF4(Class_8013A414* f);
-    Struct_8013C620* fn_8013EB44(const char* name);
-    void fn_8013EB94(const char* name);  // unloads a file
-    void fn_8013EC04(Class_8013A414* f);
-    void fn_8013EC74(Struct_8013C620* e);
-    void fn_8013ED70(Struct_8013C620* b, Struct_8013C620* e, int release);
-    void fn_8013EECC(int on);
-    void fn_8013EF20(const char* name, int on);
-    Struct_8013C620* fn_8013EF8C();  // the first file
-    Struct_8013C620* fn_8013EF94();  // the end
+    ResourceSet(int size, int count);
+    ResourceSet(PackablePoolBase* pool);
+    ResourceSet(const ResourceSet& other);
+    ~ResourceSet();
+    ResourceFile* load(const char* name, int permanent, int wait);  // real (__FUNCTION__)
+    void unloadAll();
+    SetEntry* findEntry(ResourceFile* file);
+    SetEntry* findEntry(const char* name);
+    void unload(const char* name);
+    void unload(ResourceFile* file);
+    void removeEntry(SetEntry* entry);  // releases it
+    void removeEntries(SetEntry* first, SetEntry* last, int release);
+    void setSearchable(int on);  // all of them
+    void setSearchable(const char* name, int on);
+    SetEntry* begin();
+    SetEntry* end();
 
-    Class_8018D108* unk0;
-    std::vector<Struct_8013C620> unk4;
-    int unk14;  // searched
-    int unk18;  // owns the pool
+    /* 0x00 */ PackablePoolBase* mPool;
+    /* 0x04 */ std::vector<SetEntry> mEntries;
+    /* 0x14 */ int mSearchable;  // for the files loaded later
+    /* 0x18 */ int mOwnsPool;
 };
 
-// Runs the manager's update
-class Class_8013F0AC : public Class_80191558 {
+// Unloads the files waiting for it once their memory is free (every frame while there are any)
+class UnloadTask : public Task {
 public:
-    Class_8013F0AC();
-    virtual void fn_801916B8();
+    UnloadTask();
+    virtual void update();
 };
 
-std::list<Class_8013EA5C> lbl_803C01D4;  // the sets
-std::list<Class_8013A414*> lbl_803C01DC;  // files waiting to be unloaded
-Set_8035C6C0 lbl_8035C6C0;  // files waiting to be loaded
-Class_8013F0AC lbl_8035C6D0;
-Class_8013EA5C* lbl_803BF120 = 0;  // the permanent set
+std::list<ResourceSet> g_resourceSets;
+std::list<ResourceFile*> g_filesToUnload;
+FileNameSet g_filesToLoad;  // loaded into the permanent set once those are unloaded
+UnloadTask g_unloadTask;
+ResourceSet* g_permanentSet = 0;  // made from the default pool when it is first needed
 
-static inline Class_8013EA5C* fn_8013EF9C_inline()
+static inline ResourceSet* permanentSet()
 {
-    extern Class_8013EA5C* fn_8013C40C(Class_8018D108* pool);
-    if (!lbl_803BF120) {
-        lbl_803BF120 = fn_8013C40C(lbl_803BF118);
+    extern ResourceSet* createResourceSet(PackablePoolBase* pool);
+    if (!g_permanentSet) {
+        g_permanentSet = createResourceSet(g_defaultPool);
     }
-    return lbl_803BF120;
+    return g_permanentSet;
 }
 
-Class_8013EA5C* fn_8013C36C(int size, int count)
+// 0x8013C36C
+// With a pool of its own
+ResourceSet* createResourceSet(int size, int count)
 {
-    Class_8013EA5C s(size, count);
-    lbl_803C01D4.push_back(s);
-    s.unk18 = 0;  // the list's copy owns the pool now
-    return &lbl_803C01D4.back();
+    ResourceSet set(size, count);
+    g_resourceSets.push_back(set);
+    set.mOwnsPool = 0;  // the list'set copy owns the pool now
+    return &g_resourceSets.back();
 }
 
-Class_8013EA5C* fn_8013C40C(Class_8018D108* pool)
+// 0x8013C40C
+ResourceSet* createResourceSet(PackablePoolBase* pool)
 {
-    Class_8013EA5C s(pool);
-    lbl_803C01D4.push_back(s);
-    return &lbl_803C01D4.back();
+    ResourceSet set(pool);
+    g_resourceSets.push_back(set);
+    return &g_resourceSets.back();
 }
 
-void fn_8013C4A0(Class_8013EA5C* s)
+// 0x8013C4A0
+void destroyResourceSet(ResourceSet* set)
 {
-    std::list<Class_8013EA5C>::iterator it;
-    for (it = lbl_803C01D4.begin(); it != lbl_803C01D4.end(); ++it) {
-        if (&*it == s) {
-            lbl_803C01D4.erase(it);
+    std::list<ResourceSet>::iterator it;
+    for (it = g_resourceSets.begin(); it != g_resourceSets.end(); ++it) {
+        if (&*it == set) {
+            g_resourceSets.erase(it);
             return;
         }
     }
 }
 
-Class_8013EA5C::~Class_8013EA5C()
+// 0x8013C548
+ResourceSet::~ResourceSet()
 {
-    fn_8013C924();
-    if (unk18 && unk0) {
-        delete unk0;
+    unloadAll();
+    if (mOwnsPool && mPool) {
+        delete mPool;
     }
 }
 
-Class_8013A414* Class_8013EA5C::load(const char* name, int permanent, int wait)
+ResourceFile* ResourceSet::load(const char* name, int permanent, int wait)
 {
     // NON-MATCHING: 27 of 193 instructions differ (ours has 1 fewer), starting before the call to
     // __14Class_80181E2CPCciT1.
-#line 209
-    ELEM_SCOPE();
+    ELEM_SCOPE(209);
     unsigned long p;
     if (permanent) {
         p = 1;
     } else {
         p = 0;
     }
-    Class_8013A414* f = fn_8013A698(name, p, wait, unk0);
-    unk4.push_back(Struct_8013C620(f, name, permanent, unk14));
+    ResourceFile* f = loadResourceFile(name, p, wait, mPool);
+    mEntries.push_back(SetEntry(f, name, permanent, mSearchable));
     return f;
 }
 
-void Class_8013EA5C::fn_8013C924()
+// 0x8013C924
+void ResourceSet::unloadAll()
 {
-    for (Struct_8013C620* e = fn_8013EF8C(); e != fn_8013EF94(); e++) {
-        e->unk0->fn_8013A50C();
+    for (SetEntry* entry = begin(); entry != end(); entry++) {
+        entry->mFile->release();
     }
-    unk4.clear();
+    mEntries.clear();
 }
 
-void* fn_8013EFD4(const char* name, unsigned long type, Class_8013A414* f);
+void* findInFile(const char* name, unsigned long type, ResourceFile* f);
 
-void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
+// 0x8013C9B0
+// The first in the searchable files of a set, or of all the searchable sets
+void* findResource(const char* name, unsigned long type, ResourceSet* set)
 {
     if (name && *name) {
-        if (s) {
-            if (s->unk14) {
-            for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
-                void* r;
-                if (e->unk10C && (r = fn_8013EFD4(name, type, e->unk0)) != 0) {
-                    return r;
+        if (set) {
+            if (set->mSearchable) {
+            for (SetEntry* entry = set->mEntries.begin(); entry != set->mEntries.end(); entry++) {
+                void* resource;
+                if (entry->mSearchable && (resource = findInFile(name, type, entry->mFile)) != 0) {
+                    return resource;
                 }
             }
             return 0;
         }
         } else {
-            std::list<Class_8013EA5C>::iterator it;
-            for (it = lbl_803C01D4.begin(); it != lbl_803C01D4.end(); ++it) {
-                if ((*it).unk14) {
-                    for (Struct_8013C620* e = (*it).unk4.begin(); e != (*it).unk4.end(); e++) {
-                        void* r;
-                        if (e->unk10C && (r = fn_8013EFD4(name, type, e->unk0)) != 0) {
-                            return r;
+            std::list<ResourceSet>::iterator it;
+            for (it = g_resourceSets.begin(); it != g_resourceSets.end(); ++it) {
+                if ((*it).mSearchable) {
+                    for (SetEntry* entry = (*it).mEntries.begin(); entry != (*it).mEntries.end(); entry++) {
+                        void* resource;
+                        if (entry->mSearchable && (resource = findInFile(name, type, entry->mFile)) != 0) {
+                            return resource;
                         }
                     }
                 }
@@ -202,105 +211,113 @@ void* fn_8013C9B0(const char* name, unsigned long type, Class_8013EA5C* s)
     return 0;
 }
 
-void fn_8013CAF0()
+// 0x8013CAF0
+// Unloads the files whose memory is free; once all are, loads the waiting ones
+void updateUnloads()
 {
-    std::list<Class_8013A414*>::iterator next;
-    std::list<Class_8013A414*>::iterator it = lbl_803C01DC.begin();
-    while (it != lbl_803C01DC.end()) {
+    std::list<ResourceFile*>::iterator next;
+    std::list<ResourceFile*>::iterator it = g_filesToUnload.begin();
+    while (it != g_filesToUnload.end()) {
         next = it;
         ++next;
-        Class_8013A414* f = *it;
-        if (f->fn_8013B8FC()->fn_8018BF70(1)) {
-            f->fn_8013A50C();
-            lbl_803C01DC.erase(it);
+        ResourceFile* file = *it;
+        if (file->getBlock()->request(1)) {
+            file->release();
+            g_filesToUnload.erase(it);
         }
         it = next;
     }
-    if (!lbl_803C01DC.empty()) {
-        lbl_8035C6D0.fn_80191558_inline6();
+    if (!g_filesToUnload.empty()) {
+        g_unloadTask.start();
     } else {
-        if (lbl_8035C6C0.size()) {
-            fn_8013C060();
-            Class_8013EA5C* p = fn_8013EF9C_inline();
-            for (Set_8035C6C0::iterator n = lbl_8035C6C0.begin(); n != lbl_8035C6C0.end(); ++n) {
-                p->load((*n).unk0, 0, 0);
+        if (g_filesToLoad.size()) {
+            packDefaultPool();
+            ResourceSet* set = permanentSet();
+            for (FileNameSet::iterator name = g_filesToLoad.begin(); name != g_filesToLoad.end(); ++name) {
+                set->load((*name).mText, 0, 0);
             }
-            lbl_8035C6C0.clear();
+            g_filesToLoad.clear();
         }
     }
 }
 
-int fn_8013D0B8(Class_8013EA5C* s);
+int isLoading(ResourceSet* s);
 
 // Queues the files that aren't in the new list for unloading
-struct Struct_8013D6E8 {
-    Struct_8013D6E8(const Set_8035C6C0& names) {
-        unk0 = &names;}
-    bool operator()(Struct_8013C620& e) const
+struct UnloadIfNotListed {
+    UnloadIfNotListed(const FileNameSet& names)
     {
-        if (e.unk108 != 0 || unk0->find(e.unk4) != unk0->end()) {
+        mNames = &names;
+    }
+    bool operator()(SetEntry& entry) const
+    {
+        if (entry.mPermanent != 0 || mNames->find(entry.mName) != mNames->end()) {
             return false;
         }
-        lbl_803C01DC.push_back(e.unk0);
-        e.unk0 = 0;
+        g_filesToUnload.push_back(entry.mFile);
+        entry.mFile = 0;
         return true;
     }
 
-    const Set_8035C6C0* unk0;
+    /* 0x00 */ const FileNameSet* mNames;
 };
 
-void fn_8013CCDC(const Set_8035C6C0& names, int wait)
+void setPermanentFiles(const FileNameSet& names, int wait)
 {
-    // NON-MATCHING: ours calls Class_8013EA5C::fn_8013EF94 where the original inlines it; the
+    // NON-MATCHING: ours calls ResourceSet::end where the original inlines it; the
     // original's stack frame is 0x8 bytes smaller; 46 of 199 instructions differ (ours has 1 more),
-    // starting before the call to fn_8013C40C.
-    Class_8013EA5C* p = fn_8013EF9C_inline();
-    Struct_8013C620* end = std::remove_if(p->unk4.begin(), p->unk4.end(), Struct_8013D6E8(names));
-    p->unk4.erase(end, p->unk4.end());
-    Set_8035C6C0::iterator hint = lbl_8035C6C0.end();
-    for (Set_8035C6C0::const_iterator n = names.begin(); n != names.end(); ++n) {
-        const char* s = (*n).unk0;
-        if (std::find(p->fn_8013EF8C(), p->fn_8013EF94(), s) == p->fn_8013EF94()) {
-            hint = lbl_8035C6C0.insert(hint, *n);
+    // starting before the call to createResourceSet.
+    ResourceSet* p = permanentSet();
+    SetEntry* end = std::remove_if(p->mEntries.begin(), p->mEntries.end(), UnloadIfNotListed(names));
+    p->mEntries.erase(end, p->mEntries.end());
+    FileNameSet::iterator hint = g_filesToLoad.end();
+    for (FileNameSet::const_iterator n = names.begin(); n != names.end(); ++n) {
+        const char* s = (*n).mText;
+        if (std::find(p->begin(), p->end(), s) == p->end()) {
+            hint = g_filesToLoad.insert(hint, *n);
         }
     }
-    fn_8013CAF0();
+    updateUnloads();
     if (wait) {
-        while (fn_8013D0B8(0)) {
-            if (fn_801976B0() == 5) {
-                lbl_803C01CC();
-                fn_801969F4("fatal error while loading resource file set.");
+        while (isLoading(0)) {
+            if (diskGetStatus() == 5) {
+                g_waitCallback();
+                fatalError("fatal error while loading resource file set.");
             }
-            fn_80197864();
+            waitForFrame();
         }
     }
 }
 
-void fn_8013CFF4(Set_8035C6C0& out)
+// 0x8013CFF4
+// The names of the permanent set's files
+void getPermanentFiles(FileNameSet& out)
 {
-    Class_8013EA5C* p = fn_8013EF9C_inline();
+    ResourceSet* set = permanentSet();
     out.clear();
-    for (Struct_8013C620* e = p->unk4.begin(); e != p->unk4.end(); e++) {
-        out.insert(out.end(), e->unk4);
+    for (SetEntry* entry = set->mEntries.begin(); entry != set->mEntries.end(); entry++) {
+        out.insert(out.end(), entry->mName);
     }
 }
 
-int fn_8013D0B8(Class_8013EA5C* s)
+// 0x8013D0B8
+// Whether a file is loading (or waiting to be unloaded, for all sets)
+int isLoading(ResourceSet* set)
 {
-    if (s) {
-        for (Struct_8013C620* e = s->unk4.begin(); e != s->unk4.end(); e++) {
-            if (!e->unk0->fn_8013B720()) {
+    if (set) {
+        for (SetEntry* entry = set->mEntries.begin(); entry != set->mEntries.end(); entry++) {
+            if (!entry->mFile->getState()) {
                 return 1;
             }
         }
     } else {
-        if (!lbl_803C01DC.empty()) {
+        if (!g_filesToUnload.empty()) {
             return 1;
         }
-        std::list<Class_8013EA5C>::iterator it;
-        for (it = lbl_803C01D4.begin(); it != lbl_803C01D4.end(); ++it) {
-            for (Struct_8013C620* e = (*it).unk4.begin(); e != (*it).unk4.end(); e++) {
-                if (!e->unk0->fn_8013B720()) {
+        std::list<ResourceSet>::iterator it;
+        for (it = g_resourceSets.begin(); it != g_resourceSets.end(); ++it) {
+            for (SetEntry* entry = (*it).mEntries.begin(); entry != (*it).mEntries.end(); entry++) {
+                if (!entry->mFile->getState()) {
                     return 1;
                 }
             }
@@ -309,170 +326,196 @@ int fn_8013D0B8(Class_8013EA5C* s)
     return 0;
 }
 
-void fn_8013D1DC(const char* name)
+// 0x8013D1DC
+// Waits for it
+void addPermanentFile(const char* name)
 {
-    Set_8035C6C0 names;
-    fn_8013CFF4(names);
-    names.insert(Class_8013E05C_Name(name));
-    fn_8013CCDC(names, 1);
+    FileNameSet names;
+    getPermanentFiles(names);
+    names.insert(FileName(name));
+    setPermanentFiles(names, 1);
 }
 
-Class_8013EA5C::Class_8013EA5C(const Class_8013EA5C& o) : unk0(o.unk0), unk4(o.unk4), unk14(o.unk14), unk18(o.unk18)
-{
-}
-
-std::list<Class_8013EA5C>::iterator fn_8013EA38()
-{
-    return lbl_803C01D4.begin();
-}
-
-std::list<Class_8013EA5C>::iterator fn_8013EA4C()
-{
-    return lbl_803C01D4.end();
-}
-
-Class_8013EA5C::Class_8013EA5C(int size, int count) : unk0(0), unk18(1), unk14(1)
-{
-    unk0 = Class_8018C888::make(size, count);
-}
-
-Class_8013EA5C::Class_8013EA5C(Class_8018D108* pool) : unk0(pool), unk14(1), unk18(0)
+// 0x8013E908
+ResourceSet::ResourceSet(const ResourceSet& other)
+    : mPool(other.mPool), mEntries(other.mEntries), mSearchable(other.mSearchable), mOwnsPool(other.mOwnsPool)
 {
 }
 
-Struct_8013C620* Class_8013EA5C::fn_8013EAF4(Class_8013A414* f)
+// 0x8013EA38
+std::list<ResourceSet>::iterator setsBegin()
 {
-    Class_8013A414* const& k = f;
-    return std::find(fn_8013EF8C(), fn_8013EF94(), k);
+    return g_resourceSets.begin();
 }
 
-Struct_8013C620* Class_8013EA5C::fn_8013EB44(const char* name)
+// 0x8013EA4C
+std::list<ResourceSet>::iterator setsEnd()
 {
-    const char* const& k = name;
-    return std::find(fn_8013EF8C(), fn_8013EF94(), k);
+    return g_resourceSets.end();
 }
 
-void Class_8013EA5C::fn_8013EB94(const char* name)
+// 0x8013EA5C
+ResourceSet::ResourceSet(int size, int count) : mPool(0), mOwnsPool(1), mSearchable(1)
 {
-    const char* const& k = name;
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
-    if (e != fn_8013EF94()) {
-        fn_8013EC74(e);
+    mPool = PackablePool::make(size, count);
+}
+
+// 0x8013EAC0
+ResourceSet::ResourceSet(PackablePoolBase* pool) : mPool(pool), mSearchable(1), mOwnsPool(0)
+{
+}
+
+// 0x8013EAF4
+SetEntry* ResourceSet::findEntry(ResourceFile* file)
+{
+    ResourceFile* const& key = file;
+    return std::find(begin(), end(), key);
+}
+
+// 0x8013EB44
+SetEntry* ResourceSet::findEntry(const char* name)
+{
+    const char* const& key = name;
+    return std::find(begin(), end(), key);
+}
+
+// 0x8013EB94
+void ResourceSet::unload(const char* name)
+{
+    const char* const& key = name;
+    SetEntry* entry = std::find(begin(), end(), key);
+    if (entry != end()) {
+        removeEntry(entry);
     }
 }
 
-void Class_8013EA5C::fn_8013EC04(Class_8013A414* f)
+// 0x8013EC04
+void ResourceSet::unload(ResourceFile* file)
 {
-    Class_8013A414* const& k = f;
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
-    if (e != fn_8013EF94()) {
-        fn_8013EC74(e);
+    ResourceFile* const& key = file;
+    SetEntry* entry = std::find(begin(), end(), key);
+    if (entry != end()) {
+        removeEntry(entry);
     }
 }
 
-void Class_8013EA5C::fn_8013EC74(Struct_8013C620* e)
+// 0x8013EC74
+void ResourceSet::removeEntry(SetEntry* entry)
 {
-    e->unk0->fn_8013A50C();
-    unk4.erase(e);
+    entry->mFile->release();
+    mEntries.erase(entry);
 }
 
-void Class_8013EA5C::fn_8013ED70(Struct_8013C620* b, Struct_8013C620* e, int release)
+// 0x8013ED70
+void ResourceSet::removeEntries(SetEntry* first, SetEntry* last, int release)
 {
     if (release) {
-        for (Struct_8013C620* p = b; p != e; p++) {
-            p->unk0->fn_8013A50C();
+        for (SetEntry* entry = first; entry != last; entry++) {
+            entry->mFile->release();
         }
     }
-    unk4.erase(b, e);
+    mEntries.erase(first, last);
 }
 
-const char* Struct_8013C620::fn_8013EE94() const
+// 0x8013EE94
+const char* SetEntry::getName() const
 {
-    return unk0->fn_8013B728();
+    return mFile->getName();
 }
 
-void Class_8013EA5C::fn_8013EECC(int on)
+// 0x8013EECC
+void ResourceSet::setSearchable(int on)
 {
-    for (Struct_8013C620* e = fn_8013EF8C(); e != fn_8013EF94(); e++) {
-        e->unk10C = on;
+    for (SetEntry* entry = begin(); entry != end(); entry++) {
+        entry->mSearchable = on;
     }
-    unk14 = on;
+    mSearchable = on;
 }
 
-void Class_8013EA5C::fn_8013EF20(const char* name, int on)
+// 0x8013EF20
+void ResourceSet::setSearchable(const char* name, int on)
 {
-    const char* const& k = name;
-    Struct_8013C620* e = std::find(fn_8013EF8C(), fn_8013EF94(), k);
-    if (e != fn_8013EF94()) {
-        e->unk10C = on;
+    const char* const& key = name;
+    SetEntry* entry = std::find(begin(), end(), key);
+    if (entry != end()) {
+        entry->mSearchable = on;
     }
 }
 
-Struct_8013C620* Class_8013EA5C::fn_8013EF8C()
+// 0x8013EF8C
+SetEntry* ResourceSet::begin()
 {
-    return unk4.begin();
+    return mEntries.begin();
 }
 
-Struct_8013C620* Class_8013EA5C::fn_8013EF94()
+// 0x8013EF94
+SetEntry* ResourceSet::end()
 {
-    return unk4.end();
+    return mEntries.end();
 }
 
-Class_8013EA5C* fn_8013EF9C()
+// 0x8013EF9C
+ResourceSet* getPermanentSet()
 {
-    return fn_8013EF9C_inline();
+    return permanentSet();
 }
 
-static inline char* fn_8013EFD4_rel(int* p)  // a self-relative offset
+// A self-relative pointer
+static inline char* relPointer(int* ptr)
 {
-    return (char*)p + *p;
+    return (char*)ptr + *ptr;
 }
 
 // 1 is the null offset
-static inline char* fn_8013EFD4_rel1(int* p)
+static inline char* relPointerOrNull(int* ptr)
 {
-    return *p == 1 ? 0 : fn_8013EFD4_rel(p);
+    return *ptr == 1 ? 0 : relPointer(ptr);
 }
 
-void* fn_8013EFD4(const char* name, unsigned long type, Class_8013A414* f)
+// 0x8013EFD4
+// Through the file's index, once it is loaded
+void* findInFile(const char* name, unsigned long type, ResourceFile* file)
 {
-    if (f->fn_8013B720() == 2) {
-        char* d = f->fn_8013B86C();
-        if (!d) {
+    if (file->getState() == 2) {
+        char* data = file->getData();
+        if (!data) {
             return 0;
         }
-        int* r = (int*)fn_8016F43C((const Struct_8016F43C*)d, name);
-        if (r && (unsigned long)r[1] == type) {
-            return fn_8013EFD4_rel1(&r[2]);
+        int* entry = (int*)findIndexEntry((const ResourceIndex*)data, name);
+        if (entry && (unsigned long)entry[1] == type) {
+            return relPointerOrNull(&entry[2]);
         }
     }
     return 0;
 }
 
-Class_8013F0AC::Class_8013F0AC() : Class_80191558(fn_80192DE8(), 9)
+// 0x8013F0AC
+UnloadTask::UnloadTask() : Task(getTaskManager(), 9)
 {
 }
 
-void Class_8013F0AC::fn_801916B8()
+// 0x8013F0F8
+void UnloadTask::update()
 {
-    fn_8013CAF0();
+    updateUnloads();
 }
 
-void fn_8013F118(const char* name, int wait)
+void loadPermanent(const char* name, int wait)
 {
-    // NON-MATCHING: the original calls Class_8013EA5C::fn_8013EF8C, Class_8013EA5C::fn_8013EF94
+    // NON-MATCHING: the original calls ResourceSet::begin, ResourceSet::end
     // where ours inlines it; the original's stack frame is 0x8 bytes larger; 23 of 42 instructions
-    // differ (ours has 6 fewer), starting before the call to fn_8013C40C.
-    Class_8013EA5C* p = fn_8013EF9C_inline();
-    if (std::find(p->fn_8013EF8C(), p->fn_8013EF94(), name) != p->unk4.end()) {
-        fn_801969F4("Can't permanently load a file that is already loaded: %s", name);
+    // differ (ours has 6 fewer), starting before the call to createResourceSet.
+    ResourceSet* p = permanentSet();
+    if (std::find(p->begin(), p->end(), name) != p->mEntries.end()) {
+        fatalError("Can't permanently load a file that is already loaded: %s", name);
     }
     p->load(name, 1, wait);
 }
 
-void fn_8013F1C0(void (*f)())
+// 0x8013F1C0
+void setWaitCallback(void (*callback)())
 {
-    lbl_803C01CC = f;
+    g_waitCallback = callback;
 }
 
 #include "elem/unk_static48.h"

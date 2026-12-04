@@ -4,11 +4,11 @@
 // until the duration has passed. All names are placeholders (see CLAUDE.md).
 #include "elem/bent/unk_80190F58.h"
 
-class Class_800DFF98 : public Class_80191558 {
+class Class_800DFF98 : public Task {
 public:
-    Class_800DFF98(Class_80192DE8* s, int prio);
+    Class_800DFF98(TaskManager* s, int prio);
     virtual ~Class_800DFF98();
-    virtual void fn_801916B8();  // update
+    virtual void update();  // update
 
     int fn_800DFF34();  // stopped
     int fn_800DFF44();  // running

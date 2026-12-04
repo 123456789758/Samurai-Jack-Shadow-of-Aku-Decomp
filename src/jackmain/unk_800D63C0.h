@@ -9,9 +9,9 @@
 #include "elem/bent/unk_80194800.h"
 #include "jackmain/unk_80078F5C.h"
 
-class Class_800FFE88;
-struct Struct_801500D4_Data;
-class Class_801452A8;
+class Font;
+struct SoundData;
+class Sound;
 
 // Colors are Vec4s (red, green, blue, alpha): its copy constructor copies them as floats
 typedef Vec4 Struct_800D63C0_Color;
@@ -19,7 +19,7 @@ typedef Vec4 Struct_800D63C0_Color;
 // A run of text in one font and color
 struct Struct_800D63C0_Line {
     std::string unk0;
-    Class_800FFE88* unk10;  // font
+    Font* unk10;  // font
     Struct_800D63C0_Color unk14;
     float unk24;  // characters per second (0: all at once)
     int unk28;  // where it starts (from the left of the text box)
@@ -50,9 +50,9 @@ public:
     Class_800D63C0();
     ~Class_800D63C0();
     void fn_800D6558();  // stops it
-    void fn_800D6688(const char* image, class Class_800FBE84& t);  // loads the images
-    void fn_800D6A98(std::string& text, Class_800FBE84& t, const char* name);  // the text and its pages
-    void fn_800D7104(const char* audio, Class_800FBE84& t, const char* name);  // loads the audio
+    void fn_800D6688(const char* image, class ConfigTable& t);  // loads the images
+    void fn_800D6A98(std::string& text, ConfigTable& t, const char* name);  // the text and its pages
+    void fn_800D7104(const char* audio, ConfigTable& t, const char* name);  // loads the audio
     int fn_800D7608(const char* name);  // loads it; zero: failed
     int fn_800D7CF0();  // the next audio clip; nonzero: there is none
     void fn_800D7E08();  // types the current page
@@ -79,15 +79,15 @@ public:
     Struct_80078F5C unk44;  // its rectangle: corner
     Struct_80078F5C unk4C;  // and size
     int unk54;  // streamingAudio
-    std::vector<const Struct_801500D4_Data*> unk58;  // audio clips
-    const Struct_801500D4_Data** unk68;  // the current one
-    Class_801452A8* unk6C;  // playing
+    std::vector<const SoundData*> unk58;  // audio clips
+    const SoundData** unk68;  // the current one
+    Sound* unk6C;  // playing
     int unk70;  // it is playing
     float unk74;  // the text box: left
     float unk78;  // top
     float unk7C;  // right
     float unk80;  // bottom
-    Class_800FFE88* unk84;  // font
+    Font* unk84;  // font
     Struct_800D63C0_Color unk88;  // color
     float unk98;  // teletypeRate
     int unk9C;  // tabStop

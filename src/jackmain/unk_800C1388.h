@@ -3,7 +3,7 @@
 // Projectiles (jackmain/unk_800C1388.cpp). All names are placeholders (see CLAUDE.md).
 #include "jackmain/unk_80065CA8.h"
 
-struct Struct_80149624_Hit;
+struct SweepHit;
 
 // A projectile's description
 struct Struct_800C2FE0 {
@@ -27,19 +27,19 @@ struct Struct_800C1388_At {
 };
 
 // A projectile in flight: a transform node (its effect is attached to it) and a task
-class Class_800C1388 : public Class_800FDA70, public Class_80191558 {
+class Class_800C1388 : public EffectHost, public Task {
 public:
     Class_800C1388(const Struct_800C2FE0* desc, Class_800683D4* owner, const Struct_800C1388_At* at,
                    const Vec* v, const Vec* a, int b, float r);
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual int fn_800C1C2C(Struct_80149624_Hit* hit);  // it hit something; nonzero: it is gone
+    virtual void fn_v02(CellList& out);
+    virtual int fn_800C1C2C(SweepHit* hit);  // it hit something; nonzero: it is gone
     virtual void fn_800C317C();  // it timed out
-    virtual void fn_801916B8();
+    virtual void update();
 
     Class_800683D4* fn_800C2E10() const { return unk4C.operator->(); }  // who fired it
     Class_800683D4* fn_800C2E28() const { return unk8C.operator->(); }  // what it homes in on
     int fn_800C2E40() const { return unkA0; }
-    Class_800FE1A0* fn_800C2E48() { return &unk54; }
+    EffectHandle* fn_800C2E48() { return &unk54; }
     void fn_800C2E50(const Struct_800C1388_At& p) { unk60 = p; }
     void fn_800C2E78(const Vec& v) { unk70 = v; }
     void fn_800C2E98(const Vec& a) { unk7C = a; }
@@ -66,13 +66,13 @@ public:
     void fn_800C33D8();  // deletes it
 
     Struct_800C2FE0 unk20;
-    Class_801960B8_Ref<Class_800683D4> unk4C;  // who fired it
-    Class_800FE1A0 unk54;  // its effect
+    WeakRef<Class_800683D4> unk4C;  // who fired it
+    EffectHandle unk54;  // its effect
     Struct_800C1388_At unk60;  // where it is
     Vec unk70;  // velocity
     Vec unk7C;  // acceleration
     int unk88;  // homing
-    Class_801960B8_Ref<Class_800683D4> unk8C;  // what it homes in on
+    WeakRef<Class_800683D4> unk8C;  // what it homes in on
     Vec unk94;  // where that is
     int unkA0;  // times out
     float unkA4;  // how long it has left

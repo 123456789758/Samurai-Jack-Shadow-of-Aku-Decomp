@@ -2,6 +2,7 @@
 // A stand-in AI controller (Class_80059ED8) that takes over a character from its controller and
 // passes it the movement messages; an empty script gives the character back to it. All names are
 // placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
@@ -17,14 +18,14 @@ int lbl_803BE4AC = 0;
 int lbl_803BE4B0 = 0;
 int lbl_803BE4B4 = 0;
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 class Class_80059ED8 : public Class_80044144 {
 public:
@@ -47,7 +48,7 @@ void Class_80059ED8::fn_8006A7FC(const int* msg)
         const char* script = (const char*)msg[2];
         if (!script || !*script) {
             unk28->fn_8006ACF8(unkB0, 0);
-            unkB0->fn_80191558_inline6();
+            unkB0->start();
             delete this;
         } else {
             Class_80044144::fn_8006A7FC(msg);

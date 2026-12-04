@@ -1,20 +1,19 @@
 #ifndef ELEM_BENT_GAMECUBE_UNK_801992F4_H
 #define ELEM_BENT_GAMECUBE_UNK_801992F4_H
-// R250 random number generator (elem/bent/gamecube/unk_801992F4.cpp). All names are placeholders
-// (see CLAUDE.md).
+// R250 random number generator (elem/bent/gamecube/unk_801992F4.cpp).
 
 typedef unsigned long u32;
 
-class Class_801992F4 {
+class R250 {
 public:
-    Class_801992F4();
-    Class_801992F4(const u32* seed);
-    void fn_801993D4(const u32* seed);
-    void fn_80199430(long long seed);
-    u32 fn_80199450();
+    R250();
+    R250(const u32* seed);
+    void setSeed(const u32* seed);
+    void setIndex(long long seed);
+    u32 next();
 
-    u32 unk0[250];
-    int unk3E8;
+    /* 0x000 */ u32 mState[250];
+    /* 0x3E8 */ int mIndex;  // the next word
 };
 
 #endif

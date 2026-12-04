@@ -1,68 +1,69 @@
 #ifndef ELEM_BENT_PACKABLEPOOL_H
 #define ELEM_BENT_PACKABLEPOOL_H
 // A memory pool whose blocks can be moved to pack them together (elem/bent/packablepool.cpp).
-// Class names and the members are placeholders (see CLAUDE.md).
 #include "elem/bent/unk_8018BE6C.h"
 
 // A block of the pool: a staged object (its data and size) on the pool's block list
-class Class_8018C888_Block : public Class_8018C5B0, public Class_80182020_Node<Class_8018C888_Block> {
+class PoolBlock : public StagedObject, public CircularLink<PoolBlock> {
 public:
-    Class_8018C888_Block() : Class_8018C5B0(0, 0) {}
-    char* fn_8018CF24_inline5() const  // end of the data
+    PoolBlock() : StagedObject(0, 0) {}
+    char* getEnd() const
     {
-        return (char*)fn_8018C5B0_inline2() + fn_8018C5B0_inline3();
+        return (char*)getData() + getSize();
     }
 
-    int unk2C;  // in use
+    /* 0x2C */ int mUsed;
 };
 
 // Iterator over the pool's blocks
 template <class T>
-class Class_8018C888_It : public Class_8018BE6C_It {
+class PoolIterator : public ListIterator {
 public:
-    Class_8018C888_It() {}
-    Class_8018C888_It(Class_80182020* node) : Class_8018BE6C_It(node) {}
-    T* operator->() const { return static_cast<Class_80182020_Node<T>*>(unk0)->fn_80182020_inline2(); }
+    PoolIterator() {}
+    PoolIterator(CircularNode* node) : ListIterator(node) {}
+    T* operator->() const { return static_cast<CircularLink<T>*>(mNode)->owner(); }
 };
 
 // List of T
 template <class T>
-class Class_8018C888_List : public Class_80182020 {
+class PoolList : public CircularNode {
 public:
-    Class_8018C888_It<T> begin() { return Class_8018C888_It<T>(next); }
-    Class_8018C888_It<T> end() { return Class_8018C888_It<T>(this); }
-    T* fn_8018CF24_inline() { return static_cast<T*>(prev); }  // last
+    PoolIterator<T> begin() { return PoolIterator<T>(next); }
+    PoolIterator<T> end() { return PoolIterator<T>(this); }
+    T* last() { return static_cast<T*>(prev); }
 };
 
-class Class_8018D108 {
+class PackablePoolBase {
 public:
-    virtual Class_8018C888_Block* fn_8018CA40(int size) = 0;  // allocate
-    virtual void fn_8018CC58(Class_8018C888_Block* block) = 0;  // free
-    virtual void fn_8018CD94() = 0;                             // pack
-    virtual char* fn_8018CF24(int size) = 0;                    // take memory off the end
-    virtual ~Class_8018D108() {}
-    virtual void fn_8018D1AC() = 0;                             // out of memory
+    virtual PoolBlock* allocate(int size) = 0;
+    virtual void freeBlock(PoolBlock* block) = 0;
+    virtual void pack() = 0;  // moves the used blocks together
+    virtual char* takeFromEnd(int size) = 0;  // takes memory off the end for good
+    // 0x8018D108
+    virtual ~PackablePoolBase() {}
+    virtual void onOutOfMemory() = 0;
 };
 
-class Class_8018C888 : public Class_8018D108 {
+class PackablePool : public PackablePoolBase {
 public:
-    Class_8018C888(int size, int count);
-    virtual Class_8018C888_Block* fn_8018CA40(int size);
-    virtual void fn_8018CC58(Class_8018C888_Block* block);
-    virtual void fn_8018CD94();
-    virtual char* fn_8018CF24(int size);
-    virtual ~Class_8018C888();
-    virtual void fn_8018D1AC();
-    static Class_8018C888* make(int size, int count);
+    PackablePool(int size, int count);
+    virtual PoolBlock* allocate(int size);
+    virtual void freeBlock(PoolBlock* block);
+    virtual void pack();
+    virtual char* takeFromEnd(int size);
+    virtual ~PackablePool();
+    virtual void onOutOfMemory();
+    static PackablePool* make(int size, int count);  // real (__FUNCTION__)
 
-    int unk4;   // size
-    int unk8;   // size without the memory taken off the end
-    char* unkC; // memory
-    int unk10;  // bytes in use
-    int unk14;  // most bytes ever in use
-    Class_80182020_Free<Class_8018C888_Block> unk18;  // unused blocks
-    Class_8018C888_List<Class_8018C888_Block> unk28;  // blocks in address order
-    Class_8018C888_It<Class_8018C888_Block> unk30;     // where the next search starts
+    /* 0x00 vtable */
+    /* 0x04 */ int mSize;
+    /* 0x08 */ int mUsableSize;  // without the memory taken off the end
+    /* 0x0C */ char* mMemory;
+    /* 0x10 */ int mUsed;  // bytes
+    /* 0x14 */ int mPeakUsed;
+    /* 0x18 */ CircularPool<PoolBlock> mFreeBlocks;  // unused block records
+    /* 0x28 */ PoolList<PoolBlock> mBlocks;  // in address order
+    /* 0x30 */ PoolIterator<PoolBlock> mSearchStart;  // where the next search starts
 };
 
 #endif

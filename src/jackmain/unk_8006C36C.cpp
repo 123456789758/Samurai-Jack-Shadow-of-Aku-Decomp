@@ -3,17 +3,17 @@
 // without <new>: its .rodata starts with its own strings. All names are placeholders (see
 // CLAUDE.md).
 
-void fn_800FEB80(const char* name, unsigned long bits);  // names some bits (elem/mud/unk_800FEB80.cpp)
+void addCollisionGroup(const char* name, unsigned long bits);  // names some bits (elem/mud/unk_800FEB80.cpp)
 
 void fn_8006C36C()
 {
-    fn_800FEB80("critter", 1);
-    fn_800FEB80("item", 2);
-    fn_800FEB80("ladder_bottom", 8);
-    fn_800FEB80("ladder_rung", 8);
-    fn_800FEB80("ladder_top", 0x20);
-    fn_800FEB80("critter_wall", 0x40);
-    fn_800FEB80("switch", 0x80);
-    fn_800FEB80("lock", 0x100);
-    fn_800FEB80("no_jump_attack", 0x200);
+    addCollisionGroup("critter", 1);
+    addCollisionGroup("item", 2);
+    addCollisionGroup("ladder_bottom", 8);
+    addCollisionGroup("ladder_rung", 8);
+    addCollisionGroup("ladder_top", 0x20);
+    addCollisionGroup("critter_wall", 0x40);
+    addCollisionGroup("switch", 0x80);
+    addCollisionGroup("lock", 0x100);
+    addCollisionGroup("no_jump_attack", 0x200);
 }

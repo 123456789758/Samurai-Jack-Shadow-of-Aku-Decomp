@@ -1,80 +1,81 @@
 #line 2 "c:/ad/jack/src/elem/bent/memdebug_common.cpp"
 // The global operator new/delete family, on top of the heap functions. The debug versions take
-// the caller's file and line. Names are the standard operators where __FUNCTION__ ("__nw",
-// "__vn") shows them; the rest are placeholders (see CLAUDE.md).
+// the caller's file and line; __FUNCTION__ shows the operator names ("__nw", "__vn").
 #include <new>
 #include "elem/bent/unk_80180B00.h"
 #include "elem/bent/unk_8018BA3C.h"
 #include "elem/bent/debug.h"
 
+// 0x8018BB4C
 void* operator new(size_t size)
 {
-    // NON-MATCHING: size and p get r31/r30 instead of r30/r31 (same in the debug version below)
-#line 224
-    ELEM_SCOPE();
-    void* p = fn_8018BA3C(size);
-    if (p == 0) {
-        fn_801969F4("Out of memory -- allocation of %d bytes failed.", size);
+    ELEM_SCOPE(224);
+    void* ptr = memAlloc(size);
+    if (ptr == 0) {
+        fatalError("Out of memory -- allocation of %d bytes failed.", size);
     }
-    return p;
+    return ptr;
 }
 
+// 0x8018BBC4
 void* operator new(size_t size, const nothrow_t&)
 {
-#line 236
-    ELEM_SCOPE();
-    return fn_8018BA3C(size);
+    ELEM_SCOPE(236);
+    return memAlloc(size);
 }
 
+// 0x8018BC24
 void* operator new(size_t size, const char* file, int line)
 {
-    // NON-MATCHING: register swap, as in operator new(size_t)
-#line 245
-    ELEM_SCOPE();
-    void* p = fn_8018BA3C(size);
-    if (p == 0) {
-        fn_801969F4("Out of memory -- allocation of %d bytes at %s:%d failed.", size, file, line);
+    ELEM_SCOPE(245);
+    void* ptr = memAlloc(size);
+    if (ptr == 0) {
+        fatalError("Out of memory -- allocation of %d bytes at %s:%d failed.", size, file, line);
     }
-    return p;
+    return ptr;
 }
 
+// 0x8018BCAC
 void* operator new[](size_t size)
 {
-#line 267
-    ELEM_SCOPE();
-    return fn_8018BA3C(size);
+    ELEM_SCOPE(267);
+    return memAlloc(size);
 }
 
+// 0x8018BD0C
 void* operator new[](size_t size, const nothrow_t&)
 {
-#line 275
-    ELEM_SCOPE();
-    return fn_8018BA3C(size);
+    ELEM_SCOPE(275);
+    return memAlloc(size);
 }
 
+// 0x8018BD6C
 void* operator new[](size_t size, const char* file, int line)
 {
-#line 283
-    ELEM_SCOPE();
-    return fn_8018BA3C(size);
+    ELEM_SCOPE(283);
+    return memAlloc(size);
 }
 
-void operator delete(void* p)
+// 0x8018BDCC
+void operator delete(void* ptr)
 {
-    fn_8018BA5C(p);
+    memFree(ptr);
 }
 
-void operator delete(void* p, const nothrow_t&)
+// 0x8018BDF4
+void operator delete(void* ptr, const nothrow_t&)
 {
-    fn_8018BA5C(p);
+    memFree(ptr);
 }
 
-void operator delete[](void* p)
+// 0x8018BE1C
+void operator delete[](void* ptr)
 {
-    fn_8018BA5C(p);
+    memFree(ptr);
 }
 
-void operator delete[](void* p, const nothrow_t&)
+// 0x8018BE44
+void operator delete[](void* ptr, const nothrow_t&)
 {
-    fn_8018BA5C(p);
+    memFree(ptr);
 }

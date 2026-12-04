@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/twig/Resource.cpp"
 // Resource types: each type (a four-character code) is registered once with its version and
-// alignment, kept in a hash map by code and in a list sorted by code. Placeholder names except
-// where the assertion texts give the real ones (see CLAUDE.md).
+// alignment, kept in a hash map by code and in a list sorted by code. The fields are named in the
+// assertion texts ("inconsistent resource spec" names the struct); the other names are made up.
 #include <new>
 #include <vector>
 #include <algorithm>
@@ -10,93 +10,97 @@
 #include "elem/twig/restype.h"
 
 // A resource type
-struct Struct_8017260C {
-    Struct_8017260C(unsigned long t, int v, int a)
+struct ResourceSpec {
+    ResourceSpec(unsigned long code, int ver, int align)
     {
-        version = v;
-        alignment = a;
-        typecode = t;
+        version = ver;
+        alignment = align;
+        typecode = code;
     }
 
-    unsigned long typecode;
-    int version;
-    int alignment;
+    /* 0x0 */ unsigned long typecode;  // real (assert)
+    /* 0x4 */ int version;  // real (assert)
+    /* 0x8 */ int alignment;  // real (assert)
 };
 
-typedef std::hash_map<unsigned long, Struct_8017260C*> Map_8017260C;
+typedef std::hash_map<unsigned long, ResourceSpec*> SpecMap;
 
-static Map_8017260C* lbl_803C038C;  // by code
-static std::vector<Struct_8017260C*>* lbl_803C0390;  // sorted by code
+static SpecMap* s_specsByCode;  // by code
+static std::vector<ResourceSpec*>* s_sortedSpecs;  // sorted by code
 
 // Frees the types at exit. Defined before the functions: its iterator's _M_skip_to_next is
 // instantiated before the sort's. NON-MATCHING (file): the original instantiates the map's
 // clear() first of all the templates (before resize), ours at the end.
-static struct Struct_80173CA8 {
-    ~Struct_80173CA8()
+static struct SpecsCleanup {
+    ~SpecsCleanup()
     {
-        delete lbl_803C0390;
-        for (Map_8017260C::iterator it = lbl_803C038C->begin(); it != lbl_803C038C->end(); ++it) {
+        delete s_sortedSpecs;
+        for (SpecMap::iterator it = s_specsByCode->begin(); it != s_specsByCode->end(); ++it) {
             delete (*it).second;
         }
-        delete lbl_803C038C;
+        delete s_specsByCode;
     }
 
     char unk0[0];  // no storage (the pointers are the file's first .sbss words)
-} lbl_803C0394;
+} s_specsCleanup;
 
-static bool fn_80173E58(const Struct_8017260C* a, const Struct_8017260C* b);
+static bool typecodeLess(const ResourceSpec* first, const ResourceSpec* second);
 
 // A type by code, which must exist (no return after the error: the value stays in r3 for the
 // path that skips it, and nothing calls this)
-Struct_8017260C* fn_80172468(unsigned long typecode)
+// 0x80172468
+ResourceSpec* getResourceSpec(unsigned long typecode)
 {
-    Struct_8017260C* t = (*lbl_803C038C)[typecode];
-    if (t) {
-        return t;
+    ResourceSpec* spec = (*s_specsByCode)[typecode];
+    if (spec) {
+        return spec;
     }
-    fn_801969F4("unknown resource typecode: %.4s", &typecode);
+    fatalError("unknown resource typecode: %.4s", &typecode);
 }
 
+// 0x80172548
 // A type by code
-Struct_8017260C* fn_80172548(unsigned long typecode)
+ResourceSpec* findResourceSpec(unsigned long typecode)
 {
-    return (*lbl_803C038C)[typecode];
+    return (*s_specsByCode)[typecode];
 }
 
-void fn_8017260C(unsigned long typecode, int version, int alignment)
+// 0x8017260C
+void registerResourceSpec(unsigned long typecode, int version, int alignment)
 {
-    if (!lbl_803C038C) {
-        lbl_803C038C = new Map_8017260C(20);
-        lbl_803C0390 = new std::vector<Struct_8017260C*>;
-        lbl_803C0390->reserve(20);
+    if (!s_specsByCode) {
+        s_specsByCode = new SpecMap(20);
+        s_sortedSpecs = new std::vector<ResourceSpec*>;
+        s_sortedSpecs->reserve(20);
     }
-    Struct_8017260C* old = (*lbl_803C038C)[typecode];
+    ResourceSpec* old = (*s_specsByCode)[typecode];
     if (old) {
-#line 88
-        ELEM_ASSERT(old->typecode==typecode);
-        ELEM_ASSERT_MSG(old->version==version, "inconsistent resource spec");
-        ELEM_ASSERT_MSG(old->alignment==alignment, "inconsistent resource spec");
+        ELEM_ASSERT(88, old->typecode==typecode);
+        ELEM_ASSERT_MSG(89, old->version==version, "inconsistent resource spec");
+        ELEM_ASSERT_MSG(90, old->alignment==alignment, "inconsistent resource spec");
     } else {
-        Struct_8017260C* s = new Struct_8017260C(typecode, version, alignment);
-        (*lbl_803C038C)[typecode] = s;
-        lbl_803C0390->push_back(s);
-        std::sort(lbl_803C0390->begin(), lbl_803C0390->end(), fn_80173E58);
+        ResourceSpec* spec = new ResourceSpec(typecode, version, alignment);
+        (*s_specsByCode)[typecode] = spec;
+        s_sortedSpecs->push_back(spec);
+        std::sort(s_sortedSpecs->begin(), s_sortedSpecs->end(), typecodeLess);
     }
 }
 
 
+// 0x80173E20
 // A type by its place in the sorted list
-Struct_8017260C* fn_80173E20(int i)
+ResourceSpec* getResourceSpecAt(int index)
 {
-    if (i >= 0 && (unsigned int)i < lbl_803C0390->size()) {
-        return (*lbl_803C0390)[i];
+    if (index >= 0 && (unsigned int)index < s_sortedSpecs->size()) {
+        return (*s_sortedSpecs)[index];
     }
     return 0;
 }
 
-static bool fn_80173E58(const Struct_8017260C* a, const Struct_8017260C* b)
+// 0x80173E58
+static bool typecodeLess(const ResourceSpec* first, const ResourceSpec* second)
 {
-    return a->typecode < b->typecode;
+    return first->typecode < second->typecode;
 }
 
 #include "elem/unk_static88.h"

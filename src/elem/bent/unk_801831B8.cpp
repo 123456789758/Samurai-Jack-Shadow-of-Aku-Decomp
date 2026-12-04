@@ -1,234 +1,217 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_801831B8.cpp"
-// Named integer settings (value, range, change callback), kept sorted by name in one registry
-// and reached through handles. All names are placeholders (see CLAUDE.md).
+// The settings registry (elem/unk_80183234.h).
 #include <new>
 #include <string.h>
 #include <algorithm>
 #include "elem/bent/unk_8018C6F0.h"
+#include "elem/unk_80183234.h"
 
 // Fixed-capacity array, constructed in place
 template <class T, int N>
-class Class_801831B8_Array {
+class FixedArray {
 public:
-    Class_801831B8_Array() : unk320(unk0) {}
-    ~Class_801831B8_Array() { fn_801831B8_inline(); }
-    T* begin() { return unk0; }
-    T* end() { return unk320; }
-    int size() const { return unk320 - unk0; }
-    T& operator[](int i) { return unk0[i]; }
-    void push_back(const T& x)
+    FixedArray() : mEnd(mData) {}
+    ~FixedArray() { clear(); }
+    T* begin() { return mData; }
+    T* end() { return mEnd; }
+    int size() const { return mEnd - mData; }
+    T& operator[](int i) { return mData[i]; }
+    void push_back(const T& value)
     {
-        new (&unk0[size()]) T(x);
-        ++unk320;
+        new (&mData[size()]) T(value);
+        ++mEnd;
     }
     void erase(T* first, T* last)
     {
-        for (T* p = first; p != last; ++p) {
-            p->~T();
+        for (T* it = first; it != last; ++it) {
+            it->~T();
         }
         std::copy(last, end(), first);  // its inline layers keep __tcf_0 from being deferred
-        unk320 -= last - first;
+        mEnd -= last - first;
     }
-    void fn_801831B8_inline() { erase(begin(), end()); }  // clear
+    void clear() { erase(begin(), end()); }
 
     union {
-        T unk0[N];
-        double unk0_align;  // the storage is 8-aligned (the 4 bytes after unk320 are padding)
+        /* 0x000 */ T mData[N];
+        double mAlign;  // the storage is 8-aligned (the 4 bytes after mEnd are padding)
     };
-    T* unk320;
+    /* N * sizeof(T) */ T* mEnd;
 };
 
-static inline bool fn_801831B8_inline2(const char* a, const char* b) { return strcmp(a, b) < 0; }
-
-class Class_80184180 {
-public:
-    Class_80184180(const char* name);
-    void fn_801841AC(int value);
-    void fn_801841E4(int min, int max);
-    void fn_80184238(const char** labels);
-    Class_80184180& fn_80184240();  // next value, wrapping
-    Class_80184180& fn_801842A0();  // previous value, wrapping
-
-    const char* unk0;  // name
-    int unk4;  // value
-    int unk8;  // min
-    int unkC;  // max (exclusive)
-    void (*unk10)(int value);  // called on changes
-    const char** unk14;  // value labels
-    int unk18;
-};
+static inline bool nameLess(const char* left, const char* right) { return strcmp(left, right) < 0; }
 
 // Orders settings by name. The reference parameters and the helper give the sort functions the
 // original's inlining (and register allocation in __introsort_loop).
-struct Struct_801831B8_Less {
-    bool operator()(Class_80184180* const& a, Class_80184180* const& b) const
+struct SettingLess {
+    bool operator()(Setting* const& left, Setting* const& right) const
     {
-        return fn_801831B8_inline2(a->unk0, b->unk0);
+        return nameLess(left->mName, right->mName);
     }
-    bool operator()(const Class_80184180* a, const char* b) const { return strcmp(a->unk0, b) < 0; }
+    bool operator()(const Setting* left, const char* name) const { return strcmp(left->mName, name) < 0; }
 };
 
-inline void* operator new(size_t size, Class_8018C6F0& alloc) throw()
+inline void* operator new(size_t size, LinearAllocator& alloc) throw()
 {
-    return alloc.fn_8018C768(size);
+    return alloc.allocate(size);
 }
 
-class Class_801831B8 {
+class SettingRegistry {
 public:
-    Class_801831B8() { unk328.fn_8018C6F0_inline(0x15E0); }
-    ~Class_801831B8() { fn_8018BA5C(unk328.unkC); }
-    Class_80184180* fn_801839F8_inline(const char* name)  // find
+    SettingRegistry() { mPool.initOwned(0x15E0); }
+    ~SettingRegistry() { memFree(mPool.mOwned); }
+    Setting* find(const char* name)
     {
-        Class_80184180** it = std::lower_bound(unk0.begin(), unk0.end(), name, Struct_801831B8_Less());
-        if (it != unk0.end() && strcmp((*it)->unk0, name) == 0) {
+        Setting** it = std::lower_bound(mSettings.begin(), mSettings.end(), name, SettingLess());
+        if (it != mSettings.end() && strcmp((*it)->mName, name) == 0) {
             return *it;
         }
         return 0;
     }
-    Class_80184180* fn_80183234_inline(const char* name)  // find or add
+    Setting* findOrAdd(const char* name)
     {
-        Class_80184180** it = std::lower_bound(unk0.begin(), unk0.end(), name, Struct_801831B8_Less());
-        if (it != unk0.end() && strcmp((*it)->unk0, name) == 0) {
+        Setting** it = std::lower_bound(mSettings.begin(), mSettings.end(), name, SettingLess());
+        if (it != mSettings.end() && strcmp((*it)->mName, name) == 0) {
             return *it;
         }
-        Class_80184180* entry = new (unk328) Class_80184180(name);
-        unk0.push_back(entry);
-        std::sort(unk0.begin(), unk0.end(), Struct_801831B8_Less());
+        Setting* entry = new (mPool) Setting(name);
+        mSettings.push_back(entry);
+        std::sort(mSettings.begin(), mSettings.end(), SettingLess());
         return entry;
     }
 
-    Class_801831B8_Array<Class_80184180*, 200> unk0;
-    Class_8018C6F0 unk328;
+    /* 0x000 */ FixedArray<Setting*, 200> mSettings;  // sorted by name
+    /* 0x328 */ LinearAllocator mPool;  // the Setting objects
 };
 
-Class_801831B8& fn_801840F0()
+// 0x801840F0
+SettingRegistry& getSettingRegistry()
 {
-    static Class_801831B8 lbl_80389268;
-    return lbl_80389268;
+    static SettingRegistry registry;
+    return registry;
 }
 
-// Handle to a setting
-class Class_80183234 {
-public:
-    Class_80183234(const char* name);
-    Class_80183234(const char* name, int value, int min, int max, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, int flag, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, const char** labels, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, const char** labels, int flag,
-                   void (*callback)(int));
-    int fn_80184304() const;
-
-    Class_80184180* unk0;
-};
-
-Class_80183234::Class_80183234(const char* name)
+// 0x80183234
+SettingHandle::SettingHandle(const char* name)
 {
-    unk0 = fn_801840F0().fn_80183234_inline(name);
+    mSetting = getSettingRegistry().findOrAdd(name);
 }
 
-Class_80183234::Class_80183234(const char* name, int value, int min, int max, void (*callback)(int))
+// 0x80183390
+SettingHandle::SettingHandle(const char* name, int value, int min, int max, void (*callback)(int))
 {
-    unk0 = fn_801840F0().fn_80183234_inline(name);
-    unk0->unk4 = value;
-    unk0->unk8 = min;
-    unk0->unkC = max;
-    unk0->unk10 = callback;
+    mSetting = getSettingRegistry().findOrAdd(name);
+    mSetting->mValue = value;
+    mSetting->mMin = min;
+    mSetting->mMax = max;
+    mSetting->mCallback = callback;
 }
 
-Class_80183234::Class_80183234(const char* name, int value, int min, int max, int flag, void (*callback)(int))
+// 0x80183518
+SettingHandle::SettingHandle(const char* name, int value, int min, int max, int flag, void (*callback)(int))
 {
-    unk0 = fn_801840F0().fn_80183234_inline(name);
-    unk0->unk4 = value;
-    unk0->unk8 = min;
-    unk0->unkC = max;
-    unk0->unk10 = callback;
+    mSetting = getSettingRegistry().findOrAdd(name);
+    mSetting->mValue = value;
+    mSetting->mMin = min;
+    mSetting->mMax = max;
+    mSetting->mCallback = callback;
     if (flag > 0) {
-        unk0->unk18 = 0;
+        mSetting->mFlag = 0;
     }
 }
 
-Class_80183234::Class_80183234(const char* name, int value, int min, int max, const char** labels,
+// 0x801836B8
+SettingHandle::SettingHandle(const char* name, int value, int min, int max, const char** labels,
+                             void (*callback)(int))
+{
+    mSetting = getSettingRegistry().findOrAdd(name);
+    mSetting->mValue = value;
+    mSetting->mMin = min;
+    mSetting->mMax = max;
+    mSetting->mLabels = labels;
+    mSetting->mCallback = callback;
+}
+
+// 0x8018384C
+SettingHandle::SettingHandle(const char* name, int value, int min, int max, const char** labels, int flag,
                                void (*callback)(int))
 {
-    unk0 = fn_801840F0().fn_80183234_inline(name);
-    unk0->unk4 = value;
-    unk0->unk8 = min;
-    unk0->unkC = max;
-    unk0->unk14 = labels;
-    unk0->unk10 = callback;
-}
-
-Class_80183234::Class_80183234(const char* name, int value, int min, int max, const char** labels, int flag,
-                               void (*callback)(int))
-{
-    unk0 = fn_801840F0().fn_80183234_inline(name);
-    unk0->unk4 = value;
-    unk0->unk8 = min;
-    unk0->unkC = max;
-    unk0->unk14 = labels;
-    unk0->unk10 = callback;
+    mSetting = getSettingRegistry().findOrAdd(name);
+    mSetting->mValue = value;
+    mSetting->mMin = min;
+    mSetting->mMax = max;
+    mSetting->mLabels = labels;
+    mSetting->mCallback = callback;
     if (flag > 0) {
-        unk0->unk18 = 0;
+        mSetting->mFlag = 0;
     }
 }
 
-// The setting with this name, or 0
-Class_80184180* fn_801839F8(const char* name)
+// 0x801839F8
+Setting* findSetting(const char* name)
 {
-    return fn_801840F0().fn_801839F8_inline(name);
+    return getSettingRegistry().find(name);
 }
 
-Class_80184180::Class_80184180(const char* name)
-: unk0(name), unk4(0), unk8(0), unkC(0), unk10(0), unk14(0), unk18(1)
+// 0x80184180
+Setting::Setting(const char* name)
+: mName(name), mValue(0), mMin(0), mMax(0), mCallback(0), mLabels(0), mFlag(1)
 {
 }
 
-void Class_80184180::fn_801841AC(int value)
+// 0x801841AC
+void Setting::setValue(int value)
 {
-    unk4 = value;
-    if (unk10) {
-        unk10(value);
+    mValue = value;
+    if (mCallback) {
+        mCallback(value);
     }
 }
 
-void Class_80184180::fn_801841E4(int min, int max)
+// 0x801841E4
+void Setting::setRange(int min, int max)
 {
-    unk8 = min;
-    unkC = max;
-    if (unk4 < min || unk4 >= max) {
-        fn_801841AC(min);
+    mMin = min;
+    mMax = max;
+    if (mValue < min || mValue >= max) {
+        setValue(min);
     }
 }
 
-void Class_80184180::fn_80184238(const char** labels)
+// 0x80184238
+void Setting::setLabels(const char** labels)
 {
-    unk14 = labels;
+    mLabels = labels;
 }
 
-Class_80184180& Class_80184180::fn_80184240()
+// 0x80184240
+Setting& Setting::increment()
 {
-    int value = unk4 + 1;
-    fn_801841AC(value < unkC ? value : unk8);
+    int value = mValue + 1;
+    setValue(value < mMax ? value : mMin);
     return *this;
 }
 
-Class_80184180& Class_80184180::fn_801842A0()
+// 0x801842A0
+Setting& Setting::decrement()
 {
-    fn_801841AC(unk4 > unk8 ? unk4 - 1 : unkC - 1);
+    setValue(mValue > mMin ? mValue - 1 : mMax - 1);
     return *this;
 }
 
-int Class_80183234::fn_80184304() const
+// 0x80184304
+int SettingHandle::getFlag() const
 {
-    return unk0->unk18;
+    return mSetting->mFlag;
 }
 
-int fn_80184310()  // number of settings
+// 0x80184310
+int getSettingCount()
 {
-    return fn_801840F0().unk0.size();
+    return getSettingRegistry().mSettings.size();
 }
 
-Class_80184180* fn_801843AC(int i)
+// 0x801843AC
+Setting* getSettingAt(int index)
 {
-    return fn_801840F0().unk0[i];
+    return getSettingRegistry().mSettings[index];
 }

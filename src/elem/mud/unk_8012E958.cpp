@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_8012E958.cpp"
 // An animated model in the world: a simulated, renderable set of models ('body') with animation
-// channels, each with a queue of animations ('banm') and effects attached to it. All names are
-// placeholders (see CLAUDE.md).
+// channels, each with a queue of animations ('banm') and effects attached to it. Used by
+// game/unk_800EE050.cpp's model viewer and elem/unk_80147104.cpp's tool.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <stdarg.h>
@@ -19,196 +20,202 @@
 #include "elem/unk_8008D2AC.h"
 #include "game/unk_800F0768.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
-ELEM_RESTYPE('minf', 1, 8);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('m', 'i', 'n', 'f'), 1, 8);
 
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
-void* fn_80170788(char* list, const char* name);  // a model's entry in an "animlist"
-void fn_8013D1DC(const char* name);
-void fn_8014A62C(Class_80149CAC* obj, const Vec& pos, Struct_80132914_Zone* cell);
-Struct_800FB90C fn_8014A850(Class_80149CAC* obj);  // its cell
+class ResourceSet;
+void* findResource(const char* name, unsigned long tag, ResourceSet* fileSet);
+void* findInList(char* list, const char* name);  // a model's entry in an "animlist"
+void addPermanentFile(const char* name);
+void placeThing(Thing* thing, const Vec& pos, LevelCell* zone);
+CellId getThingCell(Thing* thing);
 
 // A set of models (elem/unk_801592AC.cpp)
-class Class_80159690 {
+class ModelSet {
 public:
-    Class_80159690(Class_80192DE8* mgr);
-    void fn_80159560(float t);
-    int fn_801596AC(int id, void* res, int parent, const char* bone);
-    void fn_80159770(int id);
-    void fn_8015992C(int id, void* anim, int flags);
+    ModelSet(TaskManager* manager);
+    void fn_80159560(float time);
+    int addModel(int id, void* res, int parent, const char* bone);
+    void removeModel(int id);
+    void playAnim(int id, void* anim, int flags);
     void fn_80159EF4();
-    void fn_8015A074(int a);
-    void* fn_8015A12C(int id);  // a model
+    void fn_8015A074(int mode);
+    void* getModel(int id);  // a model
 
-    char unk0[0x10];
+    /* 0x00 */ char unk0[0x10];
 };
 
 void* fn_800F0768(void* model, const char* name);
-void fn_800F40F0(void* model, int bone, Struct_800FDADC* out);
+void fn_800F40F0(void* model, int bone, BoneInfo* out);
 unsigned long fn_800F4F2C(void* model);
 void fn_800F13A0(void* model, void* anim, int flags);
 
 // A queued animation
-struct Struct_8012FEBC {
-    void* unk0;  // resource
-    float unk4;  // blend time
-    Struct_8012FEBC* unk8;
-    int unkC;    // looping
+struct QueuedAnim {
+    /* 0x00 */ void* mAnim;  // the 'banm' resource (0: stop)
+    /* 0x04 */ float mBlendTime;  // always 0
+    /* 0x08 */ QueuedAnim* mNext;
+    /* 0x0C */ int mLoop;
 };
 
-class Class_8012FCD0;
+class AnimatedModel;
 
 // An effect attached to a channel's model
-class Class_8012EC6C : public Class_800FDA70 {
+class ChannelEffect : public EffectHost {
 public:
-    virtual void fn_800FDAEC(Mat& m);
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual int fn_800FDAD4(const char* name);
-    virtual void fn_800FDADC(int bone, Struct_800FDADC* out);
-    virtual ~Class_8012EC6C();
+    virtual void getMatrix(Mat& matrix);  // the model's
+    virtual void fn_v02(CellList& out);
+    virtual int findBone(const char* name);
+    virtual void getBone(int bone, BoneInfo* out);
+    virtual ~ChannelEffect();
 
-    Class_800FE1A0 unk8;
-    Class_8012FCD0* unk14;
-    void* unk18;  // model
-    Class_8012EC6C* unk1C;
+    // (0x00 EffectHost, its vtable at 0x04)
+    /* 0x08 */ EffectHandle mEffect;
+    /* 0x14 */ AnimatedModel* mOwner;
+    /* 0x18 */ void* mModel;  // the bones are its
+    /* 0x1C */ ChannelEffect* mNext;
 };
 
 // An animation channel
-struct Struct_8012EB44 {
-    int unk0;  // id
-    std::bitset<128> unk4;   // what to draw: 0 the model, 1 the joints' links, then the
-                             // attachment points and the joints
-    Struct_8012EB44* unk14;
-    Struct_8012FEBC* unk18;  // queue
-    Struct_8012FEBC* unk1C;  // playing
-    Class_8012EC6C* unk20;   // effects
-    int unk24;               // 0 idle, 1 playing, 2 done
+struct AnimChannel {
+    /* 0x00 */ int mId;
+    /* 0x04 */ std::bitset<128> mShown;  // what to draw: 0 the model, 1 the joints' links,
+                                         // then the attachment points and the joints
+    /* 0x14 */ AnimChannel* mNext;
+    /* 0x18 */ QueuedAnim* mQueue;
+    /* 0x1C */ QueuedAnim* mPlaying;  // in mQueue
+    /* 0x20 */ ChannelEffect* mEffects;
+    /* 0x24 */ int mState;  // 0 idle, 1 playing, 2 done
 };
 
-class Class_8012FCD0 : public Class_8014A6C8 {
+class AnimatedModel : public RenderableThing {
 public:
-    Class_8012FCD0();
-    virtual ~Class_8012FCD0();
-    virtual void fn_801916B8();
-    virtual Quat fn_8014A354() const;
+    AnimatedModel();
+    virtual ~AnimatedModel();
+    virtual void update();
+    virtual Quat getRotation() const;
     virtual void fn_801338EC(int what, const void* arg);
-    virtual const Class_80039DD0* fn_v19();
-    virtual int fn_80133928();
-    virtual void fn_v22(Mat& m);
+    virtual const AABox* fn_v19();
+    virtual int isReflection();
+    virtual void fn_v22(Mat& matrix);  // its matrix
 
     void fn_8012EA68();  // updates the bounds
-    int fn_8012EB44(const char* name, void* a, void* b);
-    int fn_8012EC6C(const char* name, int channel);
-    void fn_8012FDFC(const Vec& pos, const Quat& q, void* cell);
-    void fn_8012FE5C(const Vec& pos, const Quat& q);
-    int fn_8012FEBC(const char* name, int channel, int loop);
-    int fn_8012FFA4(int channel);
-    void fn_80130078(int channel);
-    void fn_80130120(int channel);
-    void fn_801301D0(int channel);
-    Struct_8012EB44* fn_8012FC30();
-    Class_80159690* fn_8012FC38();
+    int addChannel(const char* name, void* parent, void* bone);  // the channel's id, or -1
+    int attachEffect(const char* name, int channel);
+    void setPlacement(const Vec& pos, const Quat& rotation, void* zone);
+    void setPlacement(const Vec& pos, const Quat& rotation);
+    int queueAnimation(const char* name, int channel, int loop);
+    int queueStop(int channel);
+    void removeChannel(int channel);
+    void clearQueue(int channel);
+    void removeEffects(int channel);
+    AnimChannel* getChannels();
+    ModelSet* getModels();
 
-    Class_80159690 unk128;
-    Struct_8012EB44* unk138;
-    int unk13C;
-    Class_80039DD0 unk140;
-    Quat unk158;
-    int unk168;  // the last channel id
+    // (0x000 Thing; 0x090 Renderable)
+    /* 0x128 */ ModelSet mModels;  // a model per channel
+    /* 0x138 */ AnimChannel* mChannels;
+    /* 0x13C */ int unk13C;
+    /* 0x140 */ AABox mBounds;
+    /* 0x158 */ Quat mRotation;
+    /* 0x168 */ int mLastChannel;  // the newest channel's id
 };
 
-void Class_8012EC6C::fn_v02(Class_80107BB0_Vec4& out)
+// 0x8012E958
+// Its owner's cell
+void ChannelEffect::fn_v02(CellList& out)
 {
-    Class_80107BB0_Vec4 v(fn_8014A850(unk14));
-    out = v;
+    CellList cells(getThingCell(mOwner));
+    out = cells;
 }
 
-static inline void fn_8012EA68_inline(Class_80039DD0& b, Vec d)  // grows it by d on each side
+static inline void fn_8012EA68_inline(AABox& box, Vec delta)  // grows it by delta on each side
 {
-    b.unk0 -= d;
-    b.unkC += d;
+    box.mMin -= delta;
+    box.mMax += delta;
 }
 
-void Class_8012FCD0::fn_8012EA68()
+void AnimatedModel::fn_8012EA68()
 {
     // NON-MATCHING: the original's `+=` reads d's y and z through the address register of its
     // constructor, its `-=` at frame offsets; here both read the frame
-    unk140.fn_80039DD0();
-    unk140.fn_8017EA60(Class_80149CAC::unk7C);
-    fn_8012EA68_inline(unk140, Vec(2.0f, 2.0f, 2.0f));
+    mBounds.makeEmpty();
+    mBounds.fn_8017EA60(Thing::mPosition);
+    fn_8012EA68_inline(mBounds, Vec(2.0f, 2.0f, 2.0f));
 }
 
-void* fn_8013037C(const char* name, const char* list);
-void* fn_8013044C(const char* name, const char* list);
+void* findBody(const char* name, const char* list);
+void* findAnim(const char* name, const char* list);
 
-// Adds a channel with a model
-int Class_8012FCD0::fn_8012EB44(const char* name, void* a, void* b)
+// 0x8012EB44
+// Adds a channel with a model (from the "animlist" mission resources if it isn't loaded)
+int AnimatedModel::addChannel(const char* name, void* parent, void* bone)
 {
-    void* res = fn_8013037C(name, "animlist");
+    void* res = findBody(name, "animlist");
     if (!res) {
         return -1;
     }
-    Struct_8012EB44* c = (Struct_8012EB44*)operator new(sizeof(Struct_8012EB44));
-    memset(&c->unk4, 0, 0x10);
-    switch (unk168) {
+    AnimChannel* channel = (AnimChannel*)operator new(sizeof(AnimChannel));
+    memset(&channel->mShown, 0, 0x10);
+    switch (mLastChannel) {
     case -1:
-        c->unk0 = 0;
+        channel->mId = 0;
         break;
     case 0:
-        c->unk0 = 1;
+        channel->mId = 1;
         break;
     default:
-        c->unk0 = unk168 + 1;
+        channel->mId = mLastChannel + 1;
         break;
     }
-    c->unk14 = unk138;
-    c->unk18 = 0;
-    c->unk1C = 0;
-    c->unk20 = 0;
-    c->unk24 = 0;
-    c->unk4.set(0);
-    if (!unk128.fn_801596AC(c->unk0, res, (int)a, (const char*)b)) {
-        operator delete(c);
+    channel->mNext = mChannels;
+    channel->mQueue = 0;
+    channel->mPlaying = 0;
+    channel->mEffects = 0;
+    channel->mState = 0;
+    channel->mShown.set(0);
+    if (!mModels.addModel(channel->mId, res, (int)parent, (const char*)bone)) {
+        operator delete(channel);
         return -1;
     }
-    unk138 = c;
-    unk168 = c->unk0;
-    unk128.fn_80159560(0.0f);
+    mChannels = channel;
+    mLastChannel = channel->mId;
+    mModels.fn_80159560(0.0f);
     fn_8012EA68();
-    return c->unk0;
+    return channel->mId;
 }
 
+// 0x8012EC6C
 // Attaches an effect to a channel's model
-int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
+int AnimatedModel::attachEffect(const char* name, int channel)
 {
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (c->unk0 == channel) {
-            void* model = unk128.fn_8015A12C(channel);
+    for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+        if (chan->mId == channel) {
+            void* model = mModels.getModel(channel);
             if (model) {
-                Class_8012EC6C* e = new Class_8012EC6C;
-                e->unk18 = model;
-                e->unk14 = this;
-                e->unk1C = c->unk20;
-                c->unk20 = e;
-                Mat m;
-                fn_v22(m);
-                Struct_800FB90C id = fn_8014A850(this);
-                Class_80107BB0_Vec4 v;
-                if (id.fn_800FB868_inline()) {
-                    v.fn_80107BB0_inline2(id);
+                ChannelEffect* effect = new ChannelEffect;
+                effect->mModel = model;
+                effect->mOwner = this;
+                effect->mNext = chan->mEffects;
+                chan->mEffects = effect;
+                Mat matrix;
+                fn_v22(matrix);
+                CellId id = getThingCell(this);
+                CellList cells;
+                if (id.isValid()) {
+                    cells.pushBack(id);
                 }
-                e->unk8.fn_800FE2E8(name, &v, 1, e, &m, -1);
+                effect->mEffect.fn_800FE2E8(name, &cells, 1, effect, &matrix, -1);
                 return 1;
             }
             return 0;
@@ -217,76 +224,80 @@ int Class_8012FCD0::fn_8012EC6C(const char* name, int channel)
     return 0;
 }
 
-void Class_8012FCD0::fn_801916B8()
+// 0x8012EE00
+// Every frame: starts each channel's next queued animation when the current one ends (the
+// queue starts over at its end); a stop ends the channel, and once every channel has ended
+// they all start over
+void AnimatedModel::update()
 {
-    unk128.fn_80159EF4();
+    mModels.fn_80159EF4();
     int state;
     do {
         state = 0;
-        for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-            if (!c->unk18) {
+        for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+            if (!chan->mQueue) {
                 continue;
             }
-            if (c->unk24 == 2) {
+            if (chan->mState == 2) {
                 if (!state) {
                     state = 1;
                 }
                 continue;
             }
-            void* model = unk128.fn_8015A12C(c->unk0);
-            unsigned long f = fn_800F4F2C(model);
-            if (!f || (f & 0x10)) {
-                Struct_8012FEBC* q = c->unk1C;
-                if (!q || !(q = q->unk8)) {
-                    q = c->unk18;
+            void* model = mModels.getModel(chan->mId);
+            unsigned long flags = fn_800F4F2C(model);
+            if (!flags || (flags & 0x10)) {
+                QueuedAnim* next = chan->mPlaying;
+                if (!next || !(next = next->mNext)) {
+                    next = chan->mQueue;
                 }
-                if (q->unk0) {
-                    fn_800F13A0(model, q->unk0, q->unkC ? 4 : 5);
+                if (next->mAnim) {
+                    fn_800F13A0(model, next->mAnim, next->mLoop ? 4 : 5);
                 } else {
-                    c->unk24 = 2;
+                    chan->mState = 2;
                     if (!state) {
                         state = 1;
                     }
                 }
-                c->unk1C = q;
+                chan->mPlaying = next;
             }
-            if (c->unk24 == 1) {
+            if (chan->mState == 1) {
                 state = 2;
             }
         }
         if (state != 1) {
             break;
         }
-        for (Struct_8012EB44* d = unk138; d; d = d->unk14) {
-            if (d->unk24 == 2) {
-                d->unk24 = 1;
+        for (AnimChannel* other = mChannels; other; other = other->mNext) {
+            if (other->mState == 2) {
+                other->mState = 1;
             }
         }
     } while (state == 1);
-    unk128.fn_80159560(0.0f);
+    mModels.fn_80159560(0.0f);
     fn_8012EA68();
-    fn_80191558_inline7(this);
+    scheduleNextFrame(this);
 }
 
-extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-void fn_8016A9DC(const Mat& m, int a);  // loads the model matrix (elem/rancid/gamecube/rancid.cpp)
-void fn_8015AED4(const Vec& a, const Vec& b, const Vec4& color);  // a debug line (elem/unk_8015AE30.cpp)
-void fn_8015B408(const Vec& c, const Vec& r, const Vec4& color);  // a debug ellipsoid
-extern Mat lbl_8037F130;  // the view
+extern "C" void PSMTX44Concat(const float first[4][4], const float second[4][4], float product[4][4]);
+void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix (elem/rancid/gamecube/rancid.cpp)
+void drawLine(const Vec& from, const Vec& to, const Vec4& color);  // a debug line (elem/unk_8015AE30.cpp)
+void fn_8015B408(const Vec& center, const Vec& radii, const Vec4& color);  // a debug ellipsoid
+extern Mat g_modelMatrices;  // the current model matrix
 
-static inline Mat fn_801338EC_inline(const Mat& a, const Mat& b)
+static inline Mat concatMatrices(const Mat& first, const Mat& second)
 {
-    Mat t;
-    PSMTX44Concat(a.unk0, b.unk0, t.unk0);
-    return t;
+    Mat product;
+    PSMTX44Concat(first.mValues, second.mValues, product.mValues);
+    return product;
 }
 
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& left, const Vec& right)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-void Class_8012FCD0::fn_801338EC(int what, const void* arg)
+void AnimatedModel::fn_801338EC(int what, const void* arg)
 {
     // NON-MATCHING: 27 of 563 instructions differ (ours has 1 fewer), starting before the call to
     // puts.
@@ -294,38 +305,38 @@ void Class_8012FCD0::fn_801338EC(int what, const void* arg)
     fn_v22(m);
     float alpha = 1.0f;
     float lod = 0.0f;
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        Class_800F0F28* model = (Class_800F0F28*)unk128.fn_8015A12C(c->unk0);
+    for (AnimChannel* c = mChannels; c; c = c->mNext) {
+        Class_800F0F28* model = (Class_800F0F28*)mModels.getModel(c->mId);
         if (what & 1) {
-            if (c->unk4.test(0)) {
-                fn_8016A9DC(m, 0);
+            if (c->mShown.test(0)) {
+                setModelMatrix(m, 0);
                 model->fn_800F2F94(this, 0, 0, alpha, lod);
             }
             {
-                Class_8008D2AC<64> s;
+                FixedString<64> s;
                 int n = model->fn_800F536C();
                 for (int i = 0; i < n; i++) {
-                    if (!c->unk4.test(i + 2)) {
+                    if (!c->mShown.test(i + 2)) {
                         continue;
                     }
                     const Struct_800F4A60& a = model->unk4C[i];
                     Mat r;
-                    Quat(*(const Quat*)&a.unk4.unk0[0]).fn_8018DC18(r);
-                    r.fn_80194C2C_inline2(Vec(*(const Vec*)&a.unk4.unk0[8]));
-                    fn_8016A9DC(fn_801338EC_inline(m, r), 0);
+                    Quat(*(const Quat*)&a.unk4.unk0[0]).toMatrix(r);
+                    r.setTranslation(Vec(*(const Vec*)&a.unk4.unk0[8]));
+                    setModelMatrix(concatMatrices(m, r), 0);
                     Vec sc(*(const Vec*)&a.unk4.unk0[4]);
                     float rad = a.unk4.unk0[11];
                     int sel = a.unk4.unk0[7] >= 0.5f;
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), Vec(sc.unk0 * 0.25f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, sc.unk4 * 0.25f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, sc.unk8 * 0.25f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(sc.mX * 0.25f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, sc.mY * 0.25f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, sc.mZ * 0.25f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
                     if (rad > 0.0f) {
                         fn_8015B408(Vec(0.0f, 0.0f, 0.0f), sc * rad, Vec4(0.0f, 1.0f, 1.0f, 1.0f));
                     }
-                    s.fn_8008D2AC("%s%s", (const char*)a.unk0 + a.unk0->unk0, sel ? "*" : "");
-                    fn_80182A08(fn_8018310C(), Vec(-0.25f, -0.25f, -0.25f), s.unk0,
-                                Class_80182A08_Color(1.0f, 1.0f, 1.0f, 1.0f), lbl_8037F130);
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), Vec(-0.25f, -0.25f, -0.25f), Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                    s.format("%s%s", (const char*)a.unk0 + a.unk0->unk0, sel ? "*" : "");
+                    addLabel(getLabels(), Vec(-0.25f, -0.25f, -0.25f), s.mText,
+                                LabelColor(1.0f, 1.0f, 1.0f, 1.0f), g_modelMatrices);
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(-0.25f, -0.25f, -0.25f), Vec4(1.0f, 1.0f, 1.0f, 1.0f));
                 }
             }
             int k = model->fn_800F536C() + 2;
@@ -334,254 +345,281 @@ void Class_8012FCD0::fn_801338EC(int what, const void* arg)
                 const Struct_800F5360& jt = model->unk48[j];
                 int parent = jt.unkB0->unk8;
                 if (parent != -1) {
-                    fn_8016A9DC(fn_801338EC_inline(model->unk48[parent].unk40, m), 0);
+                    setModelMatrix(concatMatrices(model->unk48[parent].unk40, m), 0);
                 } else {
-                    fn_8016A9DC(m, 0);
+                    setModelMatrix(m, 0);
                 }
-                Vec p(jt.unk0.unk0[3][0], jt.unk0.unk0[3][1], jt.unk0.unk0[3][2]);
-                Vec x(jt.unk0.unk0[0][0], jt.unk0.unk0[0][1], jt.unk0.unk0[0][2]);
-                Vec y(jt.unk0.unk0[1][0], jt.unk0.unk0[1][1], jt.unk0.unk0[1][2]);
-                Vec z(jt.unk0.unk0[2][0], jt.unk0.unk0[2][1], jt.unk0.unk0[2][2]);
-                if (c->unk4.test(k + j)) {
-                    fn_8015AED4(p, p + x * 0.1f, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-                    fn_8015AED4(p, p + y * 0.1f, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-                    fn_8015AED4(p, p + z * 0.1f, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
-                    fn_80182A08(fn_8018310C(), Vec(0.0f, 0.0f, -0.5f), (const char*)jt.unkB0 + jt.unkB0->unk0,
-                                Class_80182A08_Color(1.0f, 1.0f, 1.0f, 1.0f), lbl_8037F130);
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, -0.5f), Vec4(0.5f, 0.5f, 1.0f, 1.0f));
+                Vec p(jt.unk0.mValues[3][0], jt.unk0.mValues[3][1], jt.unk0.mValues[3][2]);
+                Vec x(jt.unk0.mValues[0][0], jt.unk0.mValues[0][1], jt.unk0.mValues[0][2]);
+                Vec y(jt.unk0.mValues[1][0], jt.unk0.mValues[1][1], jt.unk0.mValues[1][2]);
+                Vec z(jt.unk0.mValues[2][0], jt.unk0.mValues[2][1], jt.unk0.mValues[2][2]);
+                if (c->mShown.test(k + j)) {
+                    drawLine(p, p + x * 0.1f, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+                    drawLine(p, p + y * 0.1f, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+                    drawLine(p, p + z * 0.1f, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+                    addLabel(getLabels(), Vec(0.0f, 0.0f, -0.5f), (const char*)jt.unkB0 + jt.unkB0->unk0,
+                                LabelColor(1.0f, 1.0f, 1.0f, 1.0f), g_modelMatrices);
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, -0.5f), Vec4(0.5f, 0.5f, 1.0f, 1.0f));
                 }
-                if (jt.unkB9 && c->unk4.test(1)) {
-                    fn_8015AED4(Vec(0.0f, 0.0f, 0.0f), p, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (jt.unkB9 && c->mShown.test(1)) {
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), p, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
                 }
             }
         }
-        if ((what & 4) && c->unk4.test(0)) {
-            fn_8016A9DC(m, 0);
+        if ((what & 4) && c->mShown.test(0)) {
+            setModelMatrix(m, 0);
             model->fn_800F2F94(this, 1, 0, alpha, lod);
         }
     }
 }
 
-Class_8012EC6C::~Class_8012EC6C()
+// 0x8012FB9C
+ChannelEffect::~ChannelEffect()
 {
 }
 
-Quat Class_8012FCD0::fn_8014A354() const
+// 0x8012FC04
+Quat AnimatedModel::getRotation() const
 {
-    return unk158;
+    return mRotation;
 }
 
-Struct_8012EB44* Class_8012FCD0::fn_8012FC30()
+// 0x8012FC30
+AnimChannel* AnimatedModel::getChannels()
 {
-    return unk138;
+    return mChannels;
 }
 
-Class_80159690* Class_8012FCD0::fn_8012FC38()
+// 0x8012FC38
+ModelSet* AnimatedModel::getModels()
 {
-    return &unk128;
+    return &mModels;
 }
 
-const Class_80039DD0* Class_8012FCD0::fn_v19()
+// 0x8012FC40
+const AABox* AnimatedModel::fn_v19()
 {
-    return &unk140;
+    return &mBounds;
 }
 
-int Class_8012FCD0::fn_80133928()
+// 0x8012FC48
+int AnimatedModel::isReflection()
 {
     return 1;
 }
 
-int Class_8012EC6C::fn_800FDAD4(const char* name)
+// 0x8012FC50
+int ChannelEffect::findBone(const char* name)
 {
-    return (int)fn_800F0768(unk18, name);
+    return (int)fn_800F0768(mModel, name);
 }
 
-void Class_8012EC6C::fn_800FDADC(int bone, Struct_800FDADC* out)
+// 0x8012FC74
+void ChannelEffect::getBone(int bone, BoneInfo* out)
 {
-    fn_800F40F0(unk18, bone, out);
+    fn_800F40F0(mModel, bone, out);
 }
 
-void Class_8012EC6C::fn_800FDAEC(Mat& m)
+// 0x8012FC98
+void ChannelEffect::getMatrix(Mat& matrix)
 {
-    unk14->fn_v22(m);
+    mOwner->fn_v22(matrix);
 }
 
-Class_8012FCD0::Class_8012FCD0() : unk128(lbl_803C020C->scheduler), unk138(0), unk13C(0), unk168(-1)
+// 0x8012FCD0
+// Running from the start
+AnimatedModel::AnimatedModel() : mModels(g_sim->scheduler), mChannels(0), unk13C(0), mLastChannel(-1)
 {
-    fn_80191558_inline6();
-    Class_80133938::unk78_r = 5;
+    start();
+    Renderable::mRenderFlags = 5;
 }
 
-Class_8012FCD0::~Class_8012FCD0()
+// 0x8012FD8C
+AnimatedModel::~AnimatedModel()
 {
-    fn_80130078(-1);
-    fn_801301D0(-1);
-    unk128.fn_8015A074(2);
+    removeChannel(-1);
+    removeEffects(-1);
+    mModels.fn_8015A074(2);
 }
 
-void Class_8012FCD0::fn_8012FDFC(const Vec& pos, const Quat& q, void* cell)
+// 0x8012FDFC
+// In a cell, without following portals
+void AnimatedModel::setPlacement(const Vec& pos, const Quat& rotation, void* zone)
 {
-    unk158 = q;
-    fn_8014A62C(this, pos, (Struct_80132914_Zone*)cell);
+    mRotation = rotation;
+    placeThing(this, pos, (LevelCell*)zone);
     fn_8012EA68();
 }
 
-void Class_8012FCD0::fn_8012FE5C(const Vec& pos, const Quat& q)
+// 0x8012FE5C
+// In its own cell
+void AnimatedModel::setPlacement(const Vec& pos, const Quat& rotation)
 {
-    fn_8012FDFC(pos, q, unk78);
+    setPlacement(pos, rotation, mZone);
 }
 
-// Queues an animation on a channel (or all of them)
-int Class_8012FCD0::fn_8012FEBC(const char* name, int channel, int loop)
+// 0x8012FEBC
+// Queues an animation on a channel (or all of them, -1); 0 if there is none
+int AnimatedModel::queueAnimation(const char* name, int channel, int loop)
 {
-    void* res = fn_8013044C(name, "animlist");
+    void* res = findAnim(name, "animlist");
     if (!res) {
         return 0;
     }
-    int r = 0;
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (channel == -1 || c->unk0 == channel) {
-            Struct_8012FEBC* q = (Struct_8012FEBC*)operator new(sizeof(Struct_8012FEBC));
-            q->unk0 = res;
-            q->unk4 = 0.0f;
-            q->unk8 = 0;
-            q->unkC = loop;
-            Struct_8012FEBC** p = &c->unk18;
-            while (*p) {
-                p = &(*p)->unk8;
+    int queued = 0;
+    for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+        if (channel == -1 || chan->mId == channel) {
+            QueuedAnim* anim = (QueuedAnim*)operator new(sizeof(QueuedAnim));
+            anim->mAnim = res;
+            anim->mBlendTime = 0.0f;
+            anim->mNext = 0;
+            anim->mLoop = loop;
+            QueuedAnim** link = &chan->mQueue;
+            while (*link) {
+                link = &(*link)->mNext;
             }
-            *p = q;
-            r = 1;
+            *link = anim;
+            queued = 1;
         }
     }
-    return r;
+    return queued;
 }
 
-// Queues a stop
-int Class_8012FCD0::fn_8012FFA4(int channel)
+// 0x8012FFA4
+// Queues a stop: the channel ends after the animations before it
+int AnimatedModel::queueStop(int channel)
 {
-    int r = 0;
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (channel == -1 || c->unk0 == channel) {
-            Struct_8012FEBC* q = (Struct_8012FEBC*)operator new(sizeof(Struct_8012FEBC));
-            q->unk0 = 0;
-            q->unk4 = 0.0f;
-            q->unk8 = 0;
-            q->unkC = 0;
-            Struct_8012FEBC** p = &c->unk18;
-            while (*p) {
-                p = &(*p)->unk8;
+    int queued = 0;
+    for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+        if (channel == -1 || chan->mId == channel) {
+            QueuedAnim* anim = (QueuedAnim*)operator new(sizeof(QueuedAnim));
+            anim->mAnim = 0;
+            anim->mBlendTime = 0.0f;
+            anim->mNext = 0;
+            anim->mLoop = 0;
+            QueuedAnim** link = &chan->mQueue;
+            while (*link) {
+                link = &(*link)->mNext;
             }
-            *p = q;
-            if (c->unk24 == 0) {
-                c->unk24 = 1;
+            *link = anim;
+            if (chan->mState == 0) {
+                chan->mState = 1;
             }
-            r = 1;
+            queued = 1;
         }
     }
-    return r;
+    return queued;
 }
 
-void Class_8012FCD0::fn_80130078(int channel)
+// 0x80130078
+// With its queue and effects (-1: all)
+void AnimatedModel::removeChannel(int channel)
 {
-    fn_80130120(channel);
-    fn_801301D0(channel);
-    Struct_8012EB44** p = &unk138;
-    while (*p) {
-        if (channel == -1 || (*p)->unk0 == channel) {
-            Struct_8012EB44* c = *p;
-            *p = c->unk14;
-            unk128.fn_80159770(c->unk0);
-            operator delete(c);
+    clearQueue(channel);
+    removeEffects(channel);
+    AnimChannel** link = &mChannels;
+    while (*link) {
+        if (channel == -1 || (*link)->mId == channel) {
+            AnimChannel* chan = *link;
+            *link = chan->mNext;
+            mModels.removeModel(chan->mId);
+            operator delete(chan);
         } else {
-            p = &(*p)->unk14;
+            link = &(*link)->mNext;
         }
     }
 }
 
-void Class_8012FCD0::fn_80130120(int channel)
+// 0x80130120
+// And stops its animation
+void AnimatedModel::clearQueue(int channel)
 {
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (channel == -1 || c->unk0 == channel) {
-            Struct_8012FEBC* q = c->unk18;
-            while (q) {
-                Struct_8012FEBC* next = q->unk8;
-                operator delete(q);
-                q = next;
+    for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+        if (channel == -1 || chan->mId == channel) {
+            QueuedAnim* anim = chan->mQueue;
+            while (anim) {
+                QueuedAnim* next = anim->mNext;
+                operator delete(anim);
+                anim = next;
             }
-            c->unk18 = 0;
-            c->unk1C = 0;
-            c->unk24 = 0;
-            unk128.fn_8015992C(c->unk0, 0, 0);
+            chan->mQueue = 0;
+            chan->mPlaying = 0;
+            chan->mState = 0;
+            mModels.playAnim(chan->mId, 0, 0);
         }
     }
 }
 
-void Class_8012FCD0::fn_801301D0(int channel)
+// 0x801301D0
+void AnimatedModel::removeEffects(int channel)
 {
-    for (Struct_8012EB44* c = unk138; c; c = c->unk14) {
-        if (channel == -1 || c->unk0 == channel) {
-            Class_8012EC6C* e = c->unk20;
-            while (e) {
-                Class_8012EC6C* next = e->unk1C;
-                delete e;
-                e = next;
+    for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
+        if (channel == -1 || chan->mId == channel) {
+            ChannelEffect* effect = chan->mEffects;
+            while (effect) {
+                ChannelEffect* next = effect->mNext;
+                delete effect;
+                effect = next;
             }
-            c->unk20 = 0;
+            chan->mEffects = 0;
         }
     }
 }
 
-// Formats into a 0x40-byte name
-static void fn_80130278(char* buf, const char* fmt, ...)
+// 0x80130278
+// Formats into a 0x40-byte name (unused)
+static void formatName(char* name, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, 0x40, fmt, args);
-    buf[0x3F] = 0;
+    vsnprintf(name, 0x40, fmt, args);
+    name[0x3F] = 0;
 }
 
-void Class_8012FCD0::fn_v22(Mat& m)
+// 0x8013032C
+void AnimatedModel::fn_v22(Mat& matrix)
 {
-    unk158.fn_8018DC18(m);
-    m.fn_80194C2C_inline2(Class_80149CAC::unk7C);
+    mRotation.toMatrix(matrix);
+    matrix.setTranslation(Thing::mPosition);
 }
 
 // A resource of a type, loading the level's mission resources ('minf') if it isn't there yet
 // A self-relative offset: the address it points to
-static inline const char* fn_8013037C_rel(const void* p)
+static inline const char* relPointer(const void* ptr)
 {
-    return (const char*)p + *(const int*)p;
+    return (const char*)ptr + *(const int*)ptr;
 }
 
-void* fn_8013037C(const char* name, const char* list)
+// 0x8013037C
+void* findBody(const char* name, const char* list)
 {
-    void* r = fn_8013C9B0(name, 'body', 0);
-    if (!r) {
-        void* l = fn_8013C9B0(list, 'minf', 0);
-        if (l) {
-            int* e = (int*)fn_80170788((char*)l, name);
-            if (e) {
-                fn_8013D1DC(fn_8013037C_rel(fn_8013037C_rel(e + 1)));
-                r = fn_8013C9B0(name, 'body', 0);
+    void* body = findResource(name, FOURCC('b', 'o', 'd', 'y'), 0);
+    if (!body) {
+        void* missions = findResource(list, FOURCC('m', 'i', 'n', 'f'), 0);
+        if (missions) {
+            int* entry = (int*)findInList((char*)missions, name);
+            if (entry) {
+                addPermanentFile(relPointer(relPointer(entry + 1)));
+                body = findResource(name, FOURCC('b', 'o', 'd', 'y'), 0);
             }
         }
     }
-    return r;
+    return body;
 }
 
-void* fn_8013044C(const char* name, const char* list)
+// 0x8013044C
+void* findAnim(const char* name, const char* list)
 {
-    void* r = fn_8013C9B0(name, 'banm', 0);
-    if (!r) {
-        void* l = fn_8013C9B0(list, 'minf', 0);
-        if (l) {
-            int* e = (int*)fn_80170788((char*)l, name);
-            if (e) {
-                fn_8013D1DC(fn_8013037C_rel(fn_8013037C_rel(e + 1)));
-                r = fn_8013C9B0(name, 'banm', 0);
+    void* anim = findResource(name, FOURCC('b', 'a', 'n', 'm'), 0);
+    if (!anim) {
+        void* missions = findResource(list, FOURCC('m', 'i', 'n', 'f'), 0);
+        if (missions) {
+            int* entry = (int*)findInList((char*)missions, name);
+            if (entry) {
+                addPermanentFile(relPointer(relPointer(entry + 1)));
+                anim = findResource(name, FOURCC('b', 'a', 'n', 'm'), 0);
             }
         }
     }
-    return r;
+    return anim;
 }

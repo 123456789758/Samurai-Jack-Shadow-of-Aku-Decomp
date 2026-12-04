@@ -11,7 +11,7 @@
 #include "jackmain/unk_800DFF98.h"
 #include "jackmain/unk_80065CA8.h"
 
-class Class_801089B0;
+class AttachedEffect;
 class Class_800C1388;
 class Class_800E8328;
 struct Struct_800C1388_At;
@@ -52,15 +52,15 @@ Struct_800E8328_Params* fn_800EB4BC(const char* name);  // a type by name
 int fn_800EB53C();  // how many there are
 Struct_800E8328_Params* fn_800EB558(int i);
 
-class Class_800E8328 : public Class_80191558 {
+class Class_800E8328 : public Task {
 public:
     virtual ~Class_800E8328();
-    virtual void fn_801916B8();  // update
+    virtual void update();  // update
     virtual void fn_800E89B8();  // fires
     virtual void fn_800E8DC4();
-    Class_800683D4* fn_800E933C() { return unk1C.fn_801960B8_inline2(); }  // its owner
+    Class_800683D4* fn_800E933C() { return unk1C.get(); }  // its owner
     Struct_800E8328_Params* fn_800E9354() { return unk18; }
-    Class_801089B0* fn_800E935C() { return unk24.get(); }
+    AttachedEffect* fn_800E935C() { return unk24.get(); }
     void fn_800E9364(float v) { unk2C = v; }
     void fn_800E936C(const Vec& v) { unk30 = v; }
     void fn_800E938C() { unk3C = 1; }  // lobs
@@ -95,16 +95,16 @@ public:
     void fn_800E8BBC(const Struct_800C1388_At* at);
 
     Struct_800E8328_Params* unk18;
-    Class_801960B8_Ref<Class_800683D4> unk1C;  // the owner
-    std::auto_ptr<Class_801089B0> unk24;  // the model
-    std::auto_ptr<Class_801089B0> unk28;  // the charge effect
+    WeakRef<Class_800683D4> unk1C;  // the owner
+    std::auto_ptr<AttachedEffect> unk24;  // the model
+    std::auto_ptr<AttachedEffect> unk28;  // the charge effect
     float unk2C;
     Vec unk30;  // the projectile's velocity
     int unk3C;  // lobbed
     int unk40;  // homing
     int unk44;
     Class_800DFF98 unk48;  // between shots
-    std::auto_ptr<Class_801089B0> unk6C;  // the muzzle effect
+    std::auto_ptr<AttachedEffect> unk6C;  // the muzzle effect
 };
 
 #endif

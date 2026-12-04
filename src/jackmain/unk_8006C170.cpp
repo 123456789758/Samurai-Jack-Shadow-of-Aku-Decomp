@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_8006C170.cpp"
 // What it takes to make a character: its species, where it goes, its controller, what made it.
 // All names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
@@ -18,14 +19,14 @@
 #include "jackmain/unk_80065CA8.h"
 #include "jackmain/unk_8003F26C.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 Struct_800683D4_Params* fn_800D23EC(const char* name);  // finds a species (jackmain/species.cpp)
 void fn_800D2678(Struct_800683D4_Params* p);             // loads it
@@ -52,8 +53,8 @@ Class_800683D4* Struct_8006C170::fn_8006C204(int* ok)
         }
         return 0;
     }
-    if (((Class_80066F58_Spawner*)lbl_803C020C->unkFC)->fn_v02(this)) {
-        ((Class_80066F58_Spawner*)lbl_803C020C->unkFC)->fn_v00(this);
+    if (((Class_80066F58_Spawner*)g_sim->unkFC)->fn_v02(this)) {
+        ((Class_80066F58_Spawner*)g_sim->unkFC)->fn_v00(this);
         if (ok) {
             *ok = 1;
         }

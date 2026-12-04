@@ -1,344 +1,340 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_801055C0.cpp"
-// The node types: registers each type name with a function that allocates and constructs its node
-// (elem/mud/nodegraph.cpp creates the nodes by type name). Most node classes are in
-// elem/mud/unk_80116DBC.cpp, which isn't decompiled yet: their declarations here only give the
-// base, the size and what the constructor sets. All names are placeholders (see CLAUDE.md).
+// The engine's node types: registers each type name (real: the resource's names) with a function
+// that allocates and constructs its node (elem/mud/nodegraph.cpp creates the nodes by type name).
+// The node classes' declarations here only give the base, the size and what the constructor sets;
+// most are in elem/mud/unk_80116DBC.h.
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/shared.h"
+#include "elem/bent/unk_8018F7D0.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-typedef Class_80110DEC* (*Func_8010E6A4)(const Struct_80110DEC_Type* def, Class_80111804* alloc);
-void fn_8010E6A4(const char* name, Func_8010E6A4 create);  // registers a node type
+typedef Node* (*NodeCreateFunc)(const NodeDef* def, NodeAllocator* allocator);
+void registerNodeType(const char* name, NodeCreateFunc create);  // elem/mud/nodegraph.cpp
 
 // A locator: a node that follows a transform and does nothing else. All its virtual functions
 // (and its implicit destructor) are inline: jackmain/pignodes.cpp has the first copies (and the
 // vtable that the code here uses), this file has unused ones, so the class comes from a header that
 // pignodes.cpp includes too.
-class Class_8009FC00 : public Class_800FD498 {
+class LocatorNode : public FollowerNode {
 public:
-    virtual void fn_v06(unsigned long flags) {}
-    virtual int fn_801109D4() {}
+    virtual void updateNode(unsigned long flags) {}
+    virtual int asLocator() {}
 };
 
 // Nodes with constructors of their own
-class Class_80154CFC : public Class_800FD498 {  // elem/mud/unk_80153C68.cpp
+class BodyNode : public FollowerNode {  // elem/mud/unk_80153C68.cpp
 public:
-    Class_80154CFC();
-    virtual void fn_v06(unsigned long flags);
+    BodyNode();
+    virtual void updateNode(unsigned long flags);
     char unk24[0x38];
 };
 
-class Class_8011DBFC : public Class_80110DEC {
+class BlendWeightedNode : public Node {
 public:
-    Class_8011DBFC();
-    virtual void fn_v06(unsigned long flags);
-    char unk1C[0x4];
+    BlendWeightedNode();
+    virtual void updateNode(unsigned long flags);
+    char mInputCount[0x4];
 };
 
-class Class_8011C8F8 : public Class_80110DEC {
+class CameraNode : public Node {
 public:
-    Class_8011C8F8();
-    virtual void fn_v06(unsigned long flags);
+    CameraNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_80158E94 : public Class_80110DEC {  // elem/mud/effectnode.cpp
+class EffectControlNode : public Node {  // elem/mud/effectnode.cpp
 public:
-    Class_80158E94();
-    virtual void fn_v06(unsigned long flags);
+    EffectControlNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_80158928 : public Class_800FD498 {  // elem/mud/effectnode.cpp
+class EffectNode : public FollowerNode {  // elem/mud/effectnode.cpp
 public:
-    Class_80158928();
-    virtual void fn_v06(unsigned long flags);
+    EffectNode();
+    virtual void updateNode(unsigned long flags);
     char unk24[0x34];
 };
 
-class Class_80159088 : public Class_80110DEC {  // elem/unk_80158FAC.cpp
+class ExpressionNode : public Node {  // elem/unk_80158FAC.cpp
 public:
-    Class_80159088();
-    virtual void fn_v06(unsigned long flags);
+    ExpressionNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x4];
 };
 
-class Class_8011DCC8 : public Class_80110DEC {
+class GameSaveControlNode : public Node {
 public:
-    Class_8011DCC8();
-    virtual void fn_v06(unsigned long flags);
+    GameSaveControlNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x60];
 };
 
-class Class_8011DDA0 : public Class_80110DEC {
+class GameStateNode : public Node {
 public:
-    Class_8011DDA0();
-    virtual void fn_v06(unsigned long flags);
+    GameStateNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x2C];
 };
 
-class Class_8011E250 : public Class_80110DEC {
+class HelpNode : public Node {
 public:
-    Class_8011E250();
-    virtual void fn_v06(unsigned long flags);
+    HelpNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x8];
 };
 
-class Class_8011C298 : public Class_80110DEC {
+class LodNode : public Node {
 public:
-    Class_8011C298();
-    virtual void fn_v06(unsigned long flags);
+    LodNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xB8];
 };
 
-class Class_8011C5E8 : public Class_80110DEC {
+class LightNode : public Node {
 public:
-    Class_8011C5E8();
-    virtual void fn_v06(unsigned long flags);
+    LightNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_801096B4 : public Class_80110DEC {  // elem/mud/unk_80108FD0.cpp
+class LuaScriptNode : public Node {  // elem/mud/unk_80108FD0.cpp
 public:
-    Class_801096B4();
-    virtual void fn_v06(unsigned long flags);
+    LuaScriptNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x8];
 };
 
-class Class_8011CB74 : public Class_80110DEC {
+class PAcceleratorNode : public Node {
 public:
-    Class_8011CB74();
-    virtual void fn_v06(unsigned long flags);
+    PAcceleratorNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011D220 : public Class_80110DEC {
+class PBodyEmitterNode : public Node {
 public:
-    Class_8011D220();
-    virtual void fn_v06(unsigned long flags);
+    PBodyEmitterNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011D648 : public Class_80110DEC {
+class PBoxSinkNode : public Node {
 public:
-    Class_8011D648();
-    virtual void fn_v06(unsigned long flags);
+    PBoxSinkNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x10];
 };
 
-class Class_8011D320 : public Class_80110DEC {
+class PBurstEmitterNode : public Node {
 public:
-    Class_8011D320();
-    virtual void fn_v06(unsigned long flags);
+    PBurstEmitterNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011D124 : public Class_80110DEC {
+class PEmitterNode : public Node {
 public:
-    Class_8011D124();
-    virtual void fn_v06(unsigned long flags);
+    PEmitterNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011CC70 : public Class_80110DEC {
+class PGravityNode : public Node {
 public:
-    Class_8011CC70();
-    virtual void fn_v06(unsigned long flags);
+    PGravityNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011DA64 : public Class_80110DEC {
+class PNullNode : public Node {
 public:
-    Class_8011DA64();
-    virtual void fn_v06(unsigned long flags);
+    PNullNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011CF2C : public Class_80110DEC {
+class PPlaneDeflectorNode : public Node {
 public:
-    Class_8011CF2C();
-    virtual void fn_v06(unsigned long flags);
+    PPlaneDeflectorNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011D90C : public Class_80110DEC {
+class PRendererBNode : public Node {
 public:
-    Class_8011D90C();
-    virtual void fn_v06(unsigned long flags);
+    PRendererBNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x4];
 };
 
-class Class_8011D7B4 : public Class_80110DEC {
+class PRendererNode : public Node {
 public:
-    Class_8011D7B4();
-    virtual void fn_v06(unsigned long flags);
+    PRendererNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x4];
 };
 
-class Class_8011D4DC : public Class_80110DEC {
+class PSinkNode : public Node {
 public:
-    Class_8011D4DC();
-    virtual void fn_v06(unsigned long flags);
+    PSinkNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x10];
 };
 
-class Class_8011D028 : public Class_80110DEC {
+class PSphereDeflectorNode : public Node {
 public:
-    Class_8011D028();
-    virtual void fn_v06(unsigned long flags);
+    PSphereDeflectorNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011C9D8 : public Class_80110DEC {
+class PSystemNode : public Node {
 public:
-    Class_8011C9D8();
-    virtual void fn_v06(unsigned long flags);
+    PSystemNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_8011CD6C : public Class_80110DEC {
+class PVortexNode : public Node {
 public:
-    Class_8011CD6C();
-    virtual void fn_v06(unsigned long flags);
+    PVortexNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_80129BB0 : public Class_800FD498 {  // elem/mud/platformnode.cpp
+class PlatformNode : public FollowerNode {  // elem/mud/platformnode.cpp
 public:
-    Class_80129BB0();
-    virtual void fn_v06(unsigned long flags);
+    PlatformNode();
+    virtual void updateNode(unsigned long flags);
     char unk24[0x3C];
 };
 
-class Class_8011E05C : public Class_80110DEC {
+class PolyTrailNode : public Node {
 public:
-    Class_8011E05C();
-    virtual void fn_v06(unsigned long flags);
+    PolyTrailNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0xC];
 };
 
-class Class_801400AC : public Class_80110DEC {  // elem/mud/unk_8013F730.cpp
+class ShaderNode : public Node {  // elem/mud/unk_8013F730.cpp
 public:
-    Class_801400AC();
-    virtual void fn_v06(unsigned long flags);
+    ShaderNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x4];
 };
 
-class Class_8011C680 : public Class_80110DEC {
+class SndfxNode : public Node {
 public:
-    Class_8011C680();
-    virtual void fn_v06(unsigned long flags);
+    SndfxNode();
+    virtual void updateNode(unsigned long flags);
     char unk1C[0x24];
 };
 
 // A transform's base at 0x70 (the transform overrides all of it)
-class Class_8011BA24_Base {
+class TransformContext {
 public:
-    virtual void fn_8011BEBC() = 0;
-    virtual void fn_8011BF4C() = 0;
-    virtual void fn_8011BFD0() = 0;
-    virtual void fn_8011C05C() = 0;
-    virtual void fn_8011C0FC() = 0;
-    virtual void fn_8011C184() = 0;
-    virtual ~Class_8011BA24_Base() {}
+    virtual void getWorldMatrix() = 0;
+    virtual void getParentScale() = 0;
+    virtual void getCameraPosition() = 0;
+    virtual void getCameraRotation() = 0;
+    virtual void getPlayerPosition() = 0;
+    virtual void getPlayerRotation() = 0;
+    virtual ~TransformContext() {}
 };
 
 // A transform node: a node that follows a transform and is one
-class Class_8011BA24 : public Class_800FD498, public Class_800FD1E0, public Class_8011BA24_Base {
+class TransformNode : public FollowerNode, public Transform, public TransformContext {
 public:
-    Class_8011BA24();
-    virtual void fn_v06(unsigned long flags);
-    virtual Vec fn_800FD474() const;
+    TransformNode();
+    virtual void updateNode(unsigned long flags);
+    virtual Vec getScaleVector() const;
     virtual int fn_800FD490();
-    virtual void fn_8011BEBC();
-    virtual void fn_8011BF4C();
-    virtual void fn_8011BFD0();
-    virtual void fn_8011C05C();
-    virtual void fn_8011C0FC();
-    virtual void fn_8011C184();
+    virtual void getWorldMatrix();
+    virtual void getParentScale();
+    virtual void getCameraPosition();
+    virtual void getCameraRotation();
+    virtual void getPlayerPosition();
+    virtual void getPlayerRotation();
 
-    int unk74;
-    int unk78;
-    int unk7C;
-    char unk80[0x40];
+    int mHasLocalMatrix;
+    int mHasInputs;
+    int mAbsolute;
+    char mLocalMatrix[0x40];
 };
 
 // Nodes whose constructors are inline
-class Class_8011B5C0 : public Class_80110DEC {
+class CombinerNode : public Node {
 public:
-    virtual ~Class_8011B5C0();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~CombinerNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_80118558 : public Class_80110DEC {
+class DamperNode : public Node {
 public:
-    virtual ~Class_80118558();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~DamperNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_8011B508 : public Class_8011BA24 {
+class JointNode : public TransformNode {
 public:
-    virtual ~Class_8011B508();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~JointNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-// Class_8011B670's base at 0x1C (it overrides all of it)
-class Class_8011B670_Base {
+class LatchNode : public Node, public SharedVarListener {
 public:
-    virtual void fn_8011C580() = 0;
-    virtual void fn_8011C5AC() = 0;
+    LatchNode() : mVariable(0) {}
+    virtual ~LatchNode();
+    virtual void updateNode(unsigned long flags);
+    virtual void onChanged();
+    virtual void onReleased();
+
+    int mVariable;
 };
 
-class Class_8011B670 : public Class_80110DEC, public Class_8011B670_Base {
+class LevelSwitchNode : public Node {
 public:
-    Class_8011B670() : unk20(0) {}
-    virtual ~Class_8011B670();
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_8011C580();
-    virtual void fn_8011C5AC();
+    LevelSwitchNode() : mDelay(0) {}
+    virtual ~LevelSwitchNode();
+    virtual void updateNode(unsigned long flags);
 
-    int unk20;
+    int mDelay;
 };
 
-class Class_80119CA0 : public Class_80110DEC {
+class MathNode : public Node {
 public:
-    Class_80119CA0() : unk1C(0) {}
-    virtual ~Class_80119CA0();
-    virtual void fn_v06(unsigned long flags);
-
-    int unk1C;
+    virtual ~MathNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_80117588 : public Class_80110DEC {
+class PlayerLocationNode : public LocatorNode {
 public:
-    virtual ~Class_80117588();
-    virtual void fn_v06(unsigned long flags);
-};
+    PlayerLocationNode() : mDelay(0) {}
+    virtual ~PlayerLocationNode();
+    virtual void updateNode(unsigned long flags);
 
-class Class_80119924 : public Class_8009FC00 {
-public:
-    Class_80119924() : unk24(0) {}
-    virtual ~Class_80119924();
-    virtual void fn_v06(unsigned long flags);
-
-    int unk24;
+    int mDelay;
 };
 
 // The projector (elem/mud/unk_80116DBC.cpp)
-class Class_8011A4F0 : public Class_800FD498 {
+class ProjectorNode : public FollowerNode {
 public:
-    virtual ~Class_8011A4F0();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~ProjectorNode();
+    virtual void updateNode(unsigned long flags);
 
     void* unk24;
     int unk28;
@@ -354,374 +350,415 @@ struct Struct_8011B95C_List {
     Struct_8011B95C_List* unk4;
 };
 
-class Class_8011B95C : public Class_8009FC00 {
+class PuppetMasterNode : public LocatorNode {
 public:
-    virtual ~Class_8011B95C();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~PuppetMasterNode();
+    virtual void updateNode(unsigned long flags);
 
-    Struct_8011B95C_List unk24;
-    char unk2C[0xC];
+    Struct_8011B95C_List mSimLink;
+    char mPosition[0xC];
 };
 
-class Class_80119F28 : public Class_80110DEC {
+class RandomNumberNode : public Node {
 public:
-    virtual ~Class_80119F28();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~RandomNumberNode();
+    virtual void updateNode(unsigned long flags);
 
-    char unk1C[0xC];
+    char mNext[0xC];
 };
 
-class Class_80190C40 {  // elem/bent/unk_8018F7D0.cpp
+class RumbleNode : public LocatorNode {
 public:
-    Class_80190C40();
-    ~Class_80190C40();
+    virtual ~RumbleNode();
+    virtual void updateNode(unsigned long flags);
 
-    char unk0[0x28];
+    RumbleSource mRumble;
 };
 
-class Class_8011A410 : public Class_8009FC00 {
+class SequencerNode : public Node {  // elem/mud/unk_8013F2F8.cpp
 public:
-    virtual ~Class_8011A410();
-    virtual void fn_v06(unsigned long flags);
-
-    Class_80190C40 unk24;
-};
-
-class Class_8013F2F8 : public Class_80110DEC {  // elem/mud/unk_8013F2F8.cpp
-public:
-    virtual void fn_v06(unsigned long flags);
+    virtual void updateNode(unsigned long flags);
 };
 
 #include "game/unk_800F0344.h"  // the volume controls
 
-class Class_8011B688 : public Class_80110DEC {
+class AudioBusManipulatorNode : public Node {
 public:
-    virtual ~Class_8011B688();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~AudioBusManipulatorNode();
+    virtual void updateNode(unsigned long flags);
 
-    Class_800F05D8 unk1C[5];
+    Class_800F05D8 mBuses[5];
 };
 
-class Class_801183AC : public Class_80110DEC {
+class TimerNode : public Node {
 public:
-    virtual ~Class_801183AC();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~TimerNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_80117658 : public Class_80110DEC {
+class ToggleNode : public Node {
 public:
-    virtual ~Class_80117658();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~ToggleNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-class Class_8011A384 : public Class_8009FC00 {
+class WorldLocatorNode : public LocatorNode {
 public:
-    virtual ~Class_8011A384();
-    virtual void fn_v06(unsigned long flags);
+    virtual ~WorldLocatorNode();
+    virtual void updateNode(unsigned long flags);
 };
 
-// Allocates and constructs a node
+// Allocates and constructs a node (a copy per type from 0x80106344, after the create functions)
 template <class T>
-Class_80110DEC* fn_80106344(Class_80111804* alloc)
+Node* allocNode(NodeAllocator* allocator)
 {
-    void* p = alloc->fn_v01(sizeof(T));
-    if (p) {
-        return new (p) T;
+    void* memory = allocator->fn_v01(sizeof(T));
+    if (memory) {
+        return new (memory) T;
     }
     return 0;
 }
 
-// The node types' create functions
-Class_80110DEC* fn_80105C84(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// The node types' create functions, named after the type names
+// 0x80105C84
+Node* createBody(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80154CFC>(alloc);
+    return allocNode<BodyNode>(allocator);
 }
 
-Class_80110DEC* fn_80105CA8(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105CA8
+Node* createBlendWeighted(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011DBFC>(alloc);
+    return allocNode<BlendWeightedNode>(allocator);
 }
 
-Class_80110DEC* fn_80105CCC(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105CCC
+Node* createCamera(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011C8F8>(alloc);
+    return allocNode<CameraNode>(allocator);
 }
 
-Class_80110DEC* fn_80105CF0(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105CF0
+Node* createCombiner(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011B5C0>(alloc);
+    return allocNode<CombinerNode>(allocator);
 }
 
-Class_80110DEC* fn_80105D14(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105D14
+Node* createDamper(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80118558>(alloc);
+    return allocNode<DamperNode>(allocator);
 }
 
-Class_80110DEC* fn_80105D38(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105D38
+Node* createEffectControl(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80158E94>(alloc);
+    return allocNode<EffectControlNode>(allocator);
 }
 
-Class_80110DEC* fn_80105D5C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105D5C
+Node* createEffect(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80158928>(alloc);
+    return allocNode<EffectNode>(allocator);
 }
 
-Class_80110DEC* fn_80105D80(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105D80
+Node* createExpression(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80159088>(alloc);
+    return allocNode<ExpressionNode>(allocator);
 }
 
-Class_80110DEC* fn_80105DA4(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105DA4
+Node* createGameSaveControl(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011DCC8>(alloc);
+    return allocNode<GameSaveControlNode>(allocator);
 }
 
-Class_80110DEC* fn_80105DC8(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105DC8
+Node* createGameState(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011DDA0>(alloc);
+    return allocNode<GameStateNode>(allocator);
 }
 
-Class_80110DEC* fn_80105DEC(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105DEC
+Node* createHelpnode(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011E250>(alloc);
+    return allocNode<HelpNode>(allocator);
 }
 
-Class_80110DEC* fn_80105E10(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105E10
+Node* createJoint(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011B508>(alloc);
+    return allocNode<JointNode>(allocator);
 }
 
-Class_80110DEC* fn_80105E34(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105E34
+Node* createLod(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011C298>(alloc);
+    return allocNode<LodNode>(allocator);
 }
 
-Class_80110DEC* fn_80105E58(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105E58
+Node* createLatch(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011B670>(alloc);
+    return allocNode<LatchNode>(allocator);
 }
 
-Class_80110DEC* fn_80105E7C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105E7C
+Node* createLevelSwitch(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80119CA0>(alloc);
+    return allocNode<LevelSwitchNode>(allocator);
 }
 
-Class_80110DEC* fn_80105EA0(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105EA0
+Node* createLight(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011C5E8>(alloc);
+    return allocNode<LightNode>(allocator);
 }
 
-Class_80110DEC* fn_80105EC4(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105EC4
+Node* createLocator(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8009FC00>(alloc);
+    return allocNode<LocatorNode>(allocator);
 }
 
-Class_80110DEC* fn_80105EE8(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105EE8
+Node* createLuaScript(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_801096B4>(alloc);
+    return allocNode<LuaScriptNode>(allocator);
 }
 
-Class_80110DEC* fn_80105F0C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105F0C
+Node* createMathNode(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80117588>(alloc);
+    return allocNode<MathNode>(allocator);
 }
 
-Class_80110DEC* fn_80105F30(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105F30
+Node* createPAccelerator(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011CB74>(alloc);
+    return allocNode<PAcceleratorNode>(allocator);
 }
 
-Class_80110DEC* fn_80105F54(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105F54
+Node* createPBodyEmitter(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D220>(alloc);
+    return allocNode<PBodyEmitterNode>(allocator);
 }
 
-Class_80110DEC* fn_80105F78(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105F78
+Node* createPBoxSink(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D648>(alloc);
+    return allocNode<PBoxSinkNode>(allocator);
 }
 
-Class_80110DEC* fn_80105F9C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105F9C
+Node* createPBurstEmitter(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D320>(alloc);
+    return allocNode<PBurstEmitterNode>(allocator);
 }
 
-Class_80110DEC* fn_80105FC0(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105FC0
+Node* createPEmitter(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D124>(alloc);
+    return allocNode<PEmitterNode>(allocator);
 }
 
-Class_80110DEC* fn_80105FE4(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80105FE4
+Node* createPGravity(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011CC70>(alloc);
+    return allocNode<PGravityNode>(allocator);
 }
 
-Class_80110DEC* fn_80106008(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106008
+Node* createPNull(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011DA64>(alloc);
+    return allocNode<PNullNode>(allocator);
 }
 
-Class_80110DEC* fn_8010602C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x8010602C
+Node* createPPlaneDeflector(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011CF2C>(alloc);
+    return allocNode<PPlaneDeflectorNode>(allocator);
 }
 
-Class_80110DEC* fn_80106050(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106050
+Node* createPRendererB(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D90C>(alloc);
+    return allocNode<PRendererBNode>(allocator);
 }
 
-Class_80110DEC* fn_80106074(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106074
+Node* createPRenderer(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D7B4>(alloc);
+    return allocNode<PRendererNode>(allocator);
 }
 
-Class_80110DEC* fn_80106098(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106098
+Node* createPSink(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D4DC>(alloc);
+    return allocNode<PSinkNode>(allocator);
 }
 
-Class_80110DEC* fn_801060BC(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801060BC
+Node* createPSphereDeflector(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011D028>(alloc);
+    return allocNode<PSphereDeflectorNode>(allocator);
 }
 
-Class_80110DEC* fn_801060E0(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801060E0
+Node* createPSystem(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011C9D8>(alloc);
+    return allocNode<PSystemNode>(allocator);
 }
 
-Class_80110DEC* fn_80106104(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106104
+Node* createPVortex(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011CD6C>(alloc);
+    return allocNode<PVortexNode>(allocator);
 }
 
-Class_80110DEC* fn_80106128(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106128
+Node* createPlatform(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80129BB0>(alloc);
+    return allocNode<PlatformNode>(allocator);
 }
 
-Class_80110DEC* fn_8010614C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x8010614C
+Node* createPlayerLocation(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80119924>(alloc);
+    return allocNode<PlayerLocationNode>(allocator);
 }
 
-Class_80110DEC* fn_80106170(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106170
+Node* createPolyTrail(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011E05C>(alloc);
+    return allocNode<PolyTrailNode>(allocator);
 }
 
-Class_80110DEC* fn_80106194(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106194
+Node* createProjector(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011A4F0>(alloc);
+    return allocNode<ProjectorNode>(allocator);
 }
 
-Class_80110DEC* fn_801061B8(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801061B8
+Node* createPuppetMaster(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011B95C>(alloc);
+    return allocNode<PuppetMasterNode>(allocator);
 }
 
-Class_80110DEC* fn_801061DC(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801061DC
+Node* createRandomNumber(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80119F28>(alloc);
+    return allocNode<RandomNumberNode>(allocator);
 }
 
-Class_80110DEC* fn_80106200(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106200
+Node* createRumble(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011A410>(alloc);
+    return allocNode<RumbleNode>(allocator);
 }
 
-Class_80110DEC* fn_80106224(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106224
+Node* createSequencer(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8013F2F8>(alloc);
+    return allocNode<SequencerNode>(allocator);
 }
 
-Class_80110DEC* fn_80106248(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106248
+Node* createShader(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_801400AC>(alloc);
+    return allocNode<ShaderNode>(allocator);
 }
 
-Class_80110DEC* fn_8010626C(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x8010626C
+Node* createSndfx(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011C680>(alloc);
+    return allocNode<SndfxNode>(allocator);
 }
 
-Class_80110DEC* fn_80106290(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106290
+Node* createAudioBusManipulator(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011B688>(alloc);
+    return allocNode<AudioBusManipulatorNode>(allocator);
 }
 
-Class_80110DEC* fn_801062B4(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801062B4
+Node* createTimer(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_801183AC>(alloc);
+    return allocNode<TimerNode>(allocator);
 }
 
-Class_80110DEC* fn_801062D8(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801062D8
+Node* createToggle(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_80117658>(alloc);
+    return allocNode<ToggleNode>(allocator);
 }
 
-Class_80110DEC* fn_801062FC(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x801062FC
+Node* createTransform(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011BA24>(alloc);
+    return allocNode<TransformNode>(allocator);
 }
 
-Class_80110DEC* fn_80106320(const Struct_80110DEC_Type* def, Class_80111804* alloc)
+// 0x80106320
+Node* createWorldLocator(const NodeDef* def, NodeAllocator* allocator)
 {
-    return fn_80106344<Class_8011A384>(alloc);
+    return allocNode<WorldLocatorNode>(allocator);
 }
 
-void fn_801055C0()
+// 0x801055C0 (jackmain/pignodes.cpp calls it, then registers the game's own)
+void registerNodeTypes()
 {
-    fn_8010E6A4("body", fn_80105C84);
-    fn_8010E6A4("blendWeighted", fn_80105CA8);
-    fn_8010E6A4("camera", fn_80105CCC);
-    fn_8010E6A4("combiner", fn_80105CF0);
-    fn_8010E6A4("damper", fn_80105D14);
-    fn_8010E6A4("effectControl", fn_80105D38);
-    fn_8010E6A4("effect", fn_80105D5C);
-    fn_8010E6A4("expression", fn_80105D80);
-    fn_8010E6A4("gameSaveControl", fn_80105DA4);
-    fn_8010E6A4("gameState", fn_80105DC8);
-    fn_8010E6A4("helpnode", fn_80105DEC);
-    fn_8010E6A4("joint", fn_80105E10);
-    fn_8010E6A4("lod", fn_80105E34);
-    fn_8010E6A4("latch", fn_80105E58);
-    fn_8010E6A4("levelSwitch", fn_80105E7C);
-    fn_8010E6A4("light", fn_80105EA0);
-    fn_8010E6A4("locator", fn_80105EC4);
-    fn_8010E6A4("luaScript", fn_80105EE8);
-    fn_8010E6A4("mathNode", fn_80105F0C);
-    fn_8010E6A4("pAccelerator", fn_80105F30);
-    fn_8010E6A4("pBodyEmitter", fn_80105F54);
-    fn_8010E6A4("pBoxSink", fn_80105F78);
-    fn_8010E6A4("pBurstEmitter", fn_80105F9C);
-    fn_8010E6A4("pEmitter", fn_80105FC0);
-    fn_8010E6A4("pGravity", fn_80105FE4);
-    fn_8010E6A4("pNull", fn_80106008);
-    fn_8010E6A4("pPlaneDeflector", fn_8010602C);
-    fn_8010E6A4("pRendererB", fn_80106050);
-    fn_8010E6A4("pRenderer", fn_80106074);
-    fn_8010E6A4("pSink", fn_80106098);
-    fn_8010E6A4("pSphereDeflector", fn_801060BC);
-    fn_8010E6A4("pSystem", fn_801060E0);
-    fn_8010E6A4("pVortex", fn_80106104);
-    fn_8010E6A4("platform", fn_80106128);
-    fn_8010E6A4("playerLocation", fn_8010614C);
-    fn_8010E6A4("polyTrail", fn_80106170);
-    fn_8010E6A4("projector", fn_80106194);
-    fn_8010E6A4("puppetMaster", fn_801061B8);
-    fn_8010E6A4("randomNumber", fn_801061DC);
-    fn_8010E6A4("rumble", fn_80106200);
-    fn_8010E6A4("sequencer", fn_80106224);
-    fn_8010E6A4("shader", fn_80106248);
-    fn_8010E6A4("sndfx", fn_8010626C);
-    fn_8010E6A4("audioBusManipulator", fn_80106290);
-    fn_8010E6A4("timer", fn_801062B4);
-    fn_8010E6A4("toggle", fn_801062D8);
-    fn_8010E6A4("transform", fn_801062FC);
-    fn_8010E6A4("worldLocator", fn_80106320);
+    registerNodeType("body", createBody);
+    registerNodeType("blendWeighted", createBlendWeighted);
+    registerNodeType("camera", createCamera);
+    registerNodeType("combiner", createCombiner);
+    registerNodeType("damper", createDamper);
+    registerNodeType("effectControl", createEffectControl);
+    registerNodeType("effect", createEffect);
+    registerNodeType("expression", createExpression);
+    registerNodeType("gameSaveControl", createGameSaveControl);
+    registerNodeType("gameState", createGameState);
+    registerNodeType("helpnode", createHelpnode);
+    registerNodeType("joint", createJoint);
+    registerNodeType("lod", createLod);
+    registerNodeType("latch", createLatch);
+    registerNodeType("levelSwitch", createLevelSwitch);
+    registerNodeType("light", createLight);
+    registerNodeType("locator", createLocator);
+    registerNodeType("luaScript", createLuaScript);
+    registerNodeType("mathNode", createMathNode);
+    registerNodeType("pAccelerator", createPAccelerator);
+    registerNodeType("pBodyEmitter", createPBodyEmitter);
+    registerNodeType("pBoxSink", createPBoxSink);
+    registerNodeType("pBurstEmitter", createPBurstEmitter);
+    registerNodeType("pEmitter", createPEmitter);
+    registerNodeType("pGravity", createPGravity);
+    registerNodeType("pNull", createPNull);
+    registerNodeType("pPlaneDeflector", createPPlaneDeflector);
+    registerNodeType("pRendererB", createPRendererB);
+    registerNodeType("pRenderer", createPRenderer);
+    registerNodeType("pSink", createPSink);
+    registerNodeType("pSphereDeflector", createPSphereDeflector);
+    registerNodeType("pSystem", createPSystem);
+    registerNodeType("pVortex", createPVortex);
+    registerNodeType("platform", createPlatform);
+    registerNodeType("playerLocation", createPlayerLocation);
+    registerNodeType("polyTrail", createPolyTrail);
+    registerNodeType("projector", createProjector);
+    registerNodeType("puppetMaster", createPuppetMaster);
+    registerNodeType("randomNumber", createRandomNumber);
+    registerNodeType("rumble", createRumble);
+    registerNodeType("sequencer", createSequencer);
+    registerNodeType("shader", createShader);
+    registerNodeType("sndfx", createSndfx);
+    registerNodeType("audioBusManipulator", createAudioBusManipulator);
+    registerNodeType("timer", createTimer);
+    registerNodeType("toggle", createToggle);
+    registerNodeType("transform", createTransform);
+    registerNodeType("worldLocator", createWorldLocator);
 }
 
 #include "elem/unk_static48.h"

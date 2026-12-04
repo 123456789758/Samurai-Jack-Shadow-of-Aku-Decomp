@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/mud/gamecube/streaming-lowlevel.cpp"
 // Low-level music streaming on the AX voices: one looping voice per channel playing a ring buffer
-// in ARAM, with volume ramps. All names are placeholders (see CLAUDE.md).
+// in ARAM, with volume ramps.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <math.h>
@@ -8,8 +9,8 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_lock.h"
 
-ELEM_RESTYPE('musc', 2, 8);
-ELEM_RESTYPE('mdat', 2, 0x1000);
+ELEM_RESTYPE(FOURCC('m', 'u', 's', 'c'), 2, 8);
+ELEM_RESTYPE(FOURCC('m', 'd', 'a', 't'), 2, 0x1000);
 
 // The parts of the AX structures used here (dolphin/ax.h is MWCC-only)
 struct AXPBMIX {
@@ -85,227 +86,237 @@ void DCStoreRange(void* p, unsigned long n);
 }
 
 // An ARAM block
-struct Struct_8014BEAC {
+struct AramBlock {
     char unk0[0x14];
-    unsigned long unk14;  // address
-    unsigned long unk18;  // size
+    unsigned long mAddress;  // address
+    unsigned long mSize;  // size
 };
 
-Struct_8014BEAC* fn_8014BEAC(unsigned long size);
-void fn_8014C0B0(Struct_8014BEAC* b);
-void fn_8014C4F0(unsigned long aram, const void* src, unsigned long size, void (*cb)(void* arg), void* arg);
+AramBlock* allocAram(unsigned long size);
+void freeAramBlock(AramBlock* b);
+void copyToAram(unsigned long aram, const void* src, unsigned long size, void (*cb)(void* arg), void* arg);
 extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a);
-extern "C" int fn_8013C274(int x, int align);  // rounds up
-void fn_80191DC4(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize);
-void fn_80191DFC();
-void fn_80191E0C();
+extern "C" int roundUp(int x, int align);
+void startUpload(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize);
+void isUploadDone();
+void continueUpload();
 
-// A volume ramp
-class Class_80153230 {
+// A volume ramp: steps towards its target over a few updates
+class VolumeRamp {
 public:
-    Class_80153230(unsigned short v);
-    void fn_80153248();
-    void fn_8015325C(unsigned short v);
-    int fn_8015326C();
+    VolumeRamp(unsigned short volume);
+    void startFromSilence();
+    void rampTo(unsigned short volume);
+    int step();  // the change
 
-    unsigned short unk0;  // target
-    unsigned short unk2;  // current
-    int unk4;             // steps left
+    /* 0x00 */ unsigned short mTarget;
+    /* 0x02 */ unsigned short mCurrent;
+    /* 0x04 */ int mSteps;  // left
 };
 
-Class_80153230::Class_80153230(unsigned short v)
+// 0x80153230
+VolumeRamp::VolumeRamp(unsigned short volume)
 {
-    unk0 = v;
-    unk2 = v;
-    unk4 = 0;
+    mTarget = volume;
+    mCurrent = volume;
+    mSteps = 0;
 }
 
-void Class_80153230::fn_80153248()
+// 0x80153248
+void VolumeRamp::startFromSilence()
 {
-    unk2 = 0;
-    unk4 = 1;
+    mCurrent = 0;
+    mSteps = 1;
 }
 
-void Class_80153230::fn_8015325C(unsigned short v)
+// 0x8015325C
+void VolumeRamp::rampTo(unsigned short volume)
 {
-    unk0 = v;
-    unk4 = 3;
+    mTarget = volume;
+    mSteps = 3;
 }
 
-int Class_80153230::fn_8015326C()
+// 0x8015326C
+int VolumeRamp::step()
 {
-    int n = unk4;
-    if (n != 0) {
-        unk4 = n - 1;
-        int d = (int)(unk0 - unk2) / n;
-        unk2 += d;
-        return d;
+    int steps = mSteps;
+    if (steps != 0) {
+        mSteps = steps - 1;
+        int delta = (int)(mTarget - mCurrent) / steps;
+        mCurrent += delta;
+        return delta;
     }
     return 0;
 }
 
-struct Struct_80378F94 {
-    AXVPB* volatile unk0;  // cleared by the voice's drop callback
-    Struct_8014BEAC* unk4;
+struct StreamChannel {
+    /* 0x00 */ AXVPB* volatile mVoice;  // cleared by the voice's drop callback
+    /* 0x04 */ AramBlock* mBlock;  // its ring buffer
 };
 
-#define MAX_CHANNELS 2
+#define MAX_CHANNELS 2  // real (assert)
 
-static int s_nChannels = 0;  // lbl_803BF1F0 (the name is in an assert)
-static unsigned long lbl_803BF1F4 = 0;  // sample rate
-static unsigned long lbl_803BF1F8 = 0;  // buffer size
-static int lbl_803BF1FC = 0;
-static int lbl_803BF200 = 0;
-static Class_80153230 lbl_803C02A4(0x8000);
-static Class_80153230 lbl_803C02AC(0x8000);
-static int lbl_803C02B4;  // format: 0 PCM8, 1 PCM16, 2 ADPCM
-static AXPBADPCM lbl_80378F38[2];
-static Struct_80378F94 lbl_80378F94[2];
+static int s_nChannels = 0;  // real (assert)
+static unsigned long s_sampleRate = 0;
+static unsigned long s_bufferSize = 0;  // per channel
+static int s_bytesPerSecond = 0;
+static int s_blockAlign = 0;  // the bytes of the smallest unit: 1, 2 or 8 (an ADPCM frame)
+static VolumeRamp s_leftVolume(0x8000);
+static VolumeRamp s_rightVolume(0x8000);
+static int s_format;  // format: 0 PCM8, 1 PCM16, 2 ADPCM
+static AXPBADPCM s_adpcm[2];
+static StreamChannel s_channels[2];
 
-int fn_80152FB0();
+int acquireStreamVoices();
 
-int fn_80152644(int format, int channels, unsigned long rate, const AXPBADPCM* adpcm)
+// 0x80152644
+// Sets the format up and gets each channel's ring buffer (two seconds, at least 32 KB in all)
+int openMusicStream(int format, int channels, unsigned long rate, const AXPBADPCM* adpcm)
 {
-#line 109
-    ELEM_ASSERT(s_nChannels <= MAX_CHANNELS);
-    lbl_803C02B4 = format;
+    ELEM_ASSERT(109, s_nChannels <= MAX_CHANNELS);
+    s_format = format;
     s_nChannels = channels;
-    lbl_803BF1F4 = rate;
-    memcpy(lbl_80378F38, adpcm, sizeof(lbl_80378F38));
+    s_sampleRate = rate;
+    memcpy(s_adpcm, adpcm, sizeof(s_adpcm));
     switch (format) {
     case 0:
-        lbl_803BF200 = 1;
-        lbl_803BF1FC = rate;
+        s_blockAlign = 1;
+        s_bytesPerSecond = rate;
         break;
     case 1:
-        lbl_803BF200 = 2;
-        lbl_803BF1FC = rate << 1;
+        s_blockAlign = 2;
+        s_bytesPerSecond = rate << 1;
         break;
     case 2:
-        lbl_803BF200 = 8;
-        lbl_803BF1FC = (int)(rate << 3) / 14;
+        s_blockAlign = 8;
+        s_bytesPerSecond = (int)(rate << 3) / 14;
         break;
     default:
-        fn_801969F4("Unsupported music format");
+        fatalError("Unsupported music format");
     }
-    int size = lbl_803BF1FC * 2;
+    int size = s_bytesPerSecond * 2;
     if (size < 0x8000 / channels) {
         size = 0x8000 / channels;
     }
-    lbl_803BF1F8 = fn_8013C274(size, 0x20);
+    s_bufferSize = roundUp(size, 0x20);
     for (int i = 0; i < channels; i++) {
-        lbl_80378F94[i].unk4 = fn_8014BEAC(lbl_803BF1F8);
-        if (!lbl_80378F94[i].unk4) {
+        s_channels[i].mBlock = allocAram(s_bufferSize);
+        if (!s_channels[i].mBlock) {
             while (i-- > 0) {
-                fn_8014C0B0(lbl_80378F94[i].unk4);
-                lbl_80378F94[i].unk4 = 0;
+                freeAramBlock(s_channels[i].mBlock);
+                s_channels[i].mBlock = 0;
             }
             return 0;
         }
     }
-    fn_80152FB0();
+    acquireStreamVoices();
     return 1;
 }
 
-// A value clamped to a range
-static inline float fn_80152884_inline2(float v, float lo, float hi)
+static inline float clampBetween(float value, float low, float high)
 {
-    float c;
-    if (v > lo) {
-        if (v < hi) {
-            c = v;
+    float result;
+    if (value > low) {
+        if (value < high) {
+            result = value;
         } else {
-            c = hi;
+            result = high;
         }
     } else {
-        c = lo;
+        result = low;
     }
-    return c;
+    return result;
 }
 
-static inline unsigned short fn_80152884_inline(float db)
+static inline unsigned short dbToVolume(float decibels)
 {
-    float c = fn_80152884_inline2(powf(10.0f, db * 0.05f) * 32767.0f, 0.0f, 32767.0f);
-    return (unsigned short)(int)floor(c + 0.5);
+    float volume = clampBetween(powf(10.0f, decibels * 0.05f) * 32767.0f, 0.0f, 32767.0f);
+    return (unsigned short)(int)floor(volume + 0.5);
 }
 
-void fn_80152884(float left, float right)
+// 0x80152884
+// In decibels
+void setMusicVolume(float left, float right)
 {
-    Struct_80151A6C_Lock lock;
-    lbl_803C02A4.fn_8015325C(fn_80152884_inline(left));
-    lbl_803C02AC.fn_8015325C(fn_80152884_inline(right));
+    InterruptLock lock;
+    s_leftVolume.rampTo(dbToVolume(left));
+    s_rightVolume.rampTo(dbToVolume(right));
 }
 
-void fn_801529A0()
+// 0x801529A0
+// Steps the volume ramps into the voices (a mono stream pans one voice)
+void updateMusicVolume()
 {
     if (s_nChannels == 1) {
-        if (lbl_80378F94[0].unk0) {
+        if (s_channels[0].mVoice) {
             AXPBMIX mix;
             memset(&mix, 0, sizeof(mix));
-            mix.vL = lbl_803C02A4.unk2;
-            mix.vDeltaL = lbl_803C02A4.fn_8015326C() / 160;
-            mix.vR = lbl_803C02AC.unk2;
-            mix.vDeltaR = lbl_803C02AC.fn_8015326C() / 160;
-            AXSetVoiceMix(lbl_80378F94[0].unk0, &mix);
+            mix.vL = s_leftVolume.mCurrent;
+            mix.vDeltaL = s_leftVolume.step() / 160;
+            mix.vR = s_rightVolume.mCurrent;
+            mix.vDeltaR = s_rightVolume.step() / 160;
+            AXSetVoiceMix(s_channels[0].mVoice, &mix);
         }
     } else {
         AXPBVE ve;
-        if (lbl_80378F94[0].unk0) {
-            ve.currentVolume = lbl_803C02A4.unk2;
-            ve.currentDelta = lbl_803C02A4.fn_8015326C() / 160;
-            AXSetVoiceVe(lbl_80378F94[0].unk0, &ve);
+        if (s_channels[0].mVoice) {
+            ve.currentVolume = s_leftVolume.mCurrent;
+            ve.currentDelta = s_leftVolume.step() / 160;
+            AXSetVoiceVe(s_channels[0].mVoice, &ve);
         }
-        if (lbl_80378F94[1].unk0) {
-            ve.currentVolume = lbl_803C02AC.unk2;
-            ve.currentDelta = lbl_803C02AC.fn_8015326C() / 160;
-            AXSetVoiceVe(lbl_80378F94[1].unk0, &ve);
+        if (s_channels[1].mVoice) {
+            ve.currentVolume = s_rightVolume.mCurrent;
+            ve.currentDelta = s_rightVolume.step() / 160;
+            AXSetVoiceVe(s_channels[1].mVoice, &ve);
         }
     }
 }
 
+// 0x80152BAC
 // 0 not set up, 1 stopped, 2 playing, 3 a voice is missing
-int fn_80152BAC()
+int getMusicState()
 {
-    Struct_80151A6C_Lock lock;
-    if (!lbl_80378F94[0].unk4) {
+    InterruptLock lock;
+    if (!s_channels[0].mBlock) {
         return 0;
     }
     for (int i = 0; i < s_nChannels; i++) {
-        if (!lbl_80378F94[i].unk0) {
+        if (!s_channels[i].mVoice) {
             return 3;
         }
     }
-    if (lbl_80378F94[0].unk0->unk146 != 0) {
+    if (s_channels[0].mVoice->unk146 != 0) {
         return 2;
     }
     return 1;
 }
 
-// The play and write positions
-int fn_80152C58(unsigned long* play, unsigned long* write)
+// 0x80152C58
+// The play position and how far ahead it is safe to write
+int getMusicPositions(unsigned long* play, unsigned long* write)
 {
     // The (volatile) voice pointer is read once more, unused, between the address reads and the
     // format test (perhaps a compiled-out debug print's argument).
-    Struct_80151A6C_Lock lock;
-    if (lbl_80378F94[0].unk0) {
-        unsigned long loop = *(const unsigned long*)&lbl_80378F94[0].unk0->loopAddressHi;
-        unsigned long n = *(const unsigned long*)&lbl_80378F94[0].unk0->currentAddressHi - loop;
-        lbl_80378F94[0].unk0;  // read again, unused
-        switch (lbl_80378F94[0].unk0->unk1A8) {
+    InterruptLock lock;
+    if (s_channels[0].mVoice) {
+        unsigned long loop = *(const unsigned long*)&s_channels[0].mVoice->loopAddressHi;
+        unsigned long offset = *(const unsigned long*)&s_channels[0].mVoice->currentAddressHi - loop;
+        s_channels[0].mVoice;  // read again, unused
+        switch (s_channels[0].mVoice->unk1A8) {
         case 0x19:  // PCM8
             break;
         case 10:
-            n <<= 1;
+            offset <<= 1;
             break;
         case 0:
-            n >>= 1;
+            offset >>= 1;
             break;
         }
-        *play = n * s_nChannels;
-        if (lbl_80378F94[0].unk0->unk146 != 0) {
-            *write = fn_8013C260((n + (lbl_803BF1FC + 29) / 30) % lbl_803BF1F8, 0x20) * s_nChannels;
+        *play = offset * s_nChannels;
+        if (s_channels[0].mVoice->unk146 != 0) {
+            *write = fn_8013C260((offset + (s_bytesPerSecond + 29) / 30) % s_bufferSize, 0x20) * s_nChannels;
         } else {
-            *write = n * s_nChannels;
+            *write = offset * s_nChannels;
         }
         return 1;
     }
@@ -314,37 +325,39 @@ int fn_80152C58(unsigned long* play, unsigned long* write)
     return 0;
 }
 
-static void fn_801532EC(void* p);
+static void onVoiceDropped(void* p);
 
-AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
+// 0x80152D80
+// A looping voice on the channel's ring buffer
+AXVPB* acquireStreamVoice(AramBlock* block, int channel)
 {
-    AXVPB* v = AXAcquireVoice(31, fn_801532EC, 0);
-    if (!v) {
+    AXVPB* voice = AXAcquireVoice(31, onVoiceDropped, 0);
+    if (!voice) {
         return 0;
     }
     unsigned short format;
     unsigned long loop;
     unsigned long cur;
     unsigned long end;
-    switch (lbl_803C02B4) {
+    switch (s_format) {
     case 0:
         format = 0x19;
-        lbl_80378F38[channel].gain = 0x100;
-        cur = b->unk14;
-        end = cur + b->unk18 - 1;
+        s_adpcm[channel].gain = 0x100;
+        cur = block->mAddress;
+        end = cur + block->mSize - 1;
         loop = cur;
         break;
     case 1:
         format = 10;
-        lbl_80378F38[channel].gain = 0x800;
-        cur = b->unk14 >> 1;
-        end = ((b->unk14 + b->unk18) >> 1) - 1;
+        s_adpcm[channel].gain = 0x800;
+        cur = block->mAddress >> 1;
+        end = ((block->mAddress + block->mSize) >> 1) - 1;
         loop = cur;
         break;
     case 2:
         format = 0;
-        cur = (b->unk14 << 1) + 2;
-        end = ((b->unk14 + b->unk18) << 1) - 1;
+        cur = (block->mAddress << 1) + 2;
+        end = ((block->mAddress + block->mSize) << 1) - 1;
         loop = cur;
         break;
     default:
@@ -360,17 +373,17 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
     addr.loopAddress = loop;
     addr.endAddress = end;
     addr.currentAddress = cur;
-    AXSetVoiceAddr(v, &addr);
+    AXSetVoiceAddr(voice, &addr);
     AXPBSRC src;
     memset(&src, 0, sizeof(src));
-    *(unsigned long*)&src.ratioHi = (int)(lbl_803BF1F4 << 8) / 125;
-    AXSetVoiceSrc(v, &src);
-    AXSetVoiceAdpcm(v, &lbl_80378F38[channel]);
-    AXSetVoiceType(v, 1);
+    *(unsigned long*)&src.ratioHi = (int)(s_sampleRate << 8) / 125;
+    AXSetVoiceSrc(voice, &src);
+    AXSetVoiceAdpcm(voice, &s_adpcm[channel]);
+    AXSetVoiceType(voice, 1);
     AXPBVE ve;
     ve.currentVolume = 0x8000;
     ve.currentDelta = 0;
-    AXSetVoiceVe(v, &ve);
+    AXSetVoiceVe(voice, &ve);
     AXPBMIX mix;
     memset(&mix, 0, sizeof(mix));
     if (s_nChannels == 1) {
@@ -386,17 +399,18 @@ AXVPB* fn_80152D80(Struct_8014BEAC* b, int channel)
             break;
         }
     }
-    AXSetVoiceMix(v, &mix);
-    return v;
+    AXSetVoiceMix(voice, &mix);
+    return voice;
 }
 
-int fn_80152FB0()
+// 0x80152FB0
+int acquireStreamVoices()
 {
-    Struct_80151A6C_Lock lock;
+    InterruptLock lock;
     for (int i = 0; i < s_nChannels; i++) {
-        if (!lbl_80378F94[i].unk0) {
-            lbl_80378F94[i].unk0 = fn_80152D80(lbl_80378F94[i].unk4, i);
-            if (!lbl_80378F94[i].unk0) {
+        if (!s_channels[i].mVoice) {
+            s_channels[i].mVoice = acquireStreamVoice(s_channels[i].mBlock, i);
+            if (!s_channels[i].mVoice) {
                 return 0;
             }
         }
@@ -404,142 +418,156 @@ int fn_80152FB0()
     return 1;
 }
 
-void fn_80153058()
+// 0x80153058
+void startMusicVoices()
 {
-    Struct_80151A6C_Lock lock;
+    InterruptLock lock;
     for (int i = 0; i < s_nChannels; i++) {
-        if (!lbl_80378F94[i].unk0) {
+        if (!s_channels[i].mVoice) {
             return;
         }
     }
-    lbl_803C02A4.fn_80153248();
-    lbl_803C02AC.fn_80153248();
+    s_leftVolume.startFromSilence();
+    s_rightVolume.startFromSilence();
     if (s_nChannels == 1) {
         AXPBMIX mix;
         memset(&mix, 0, sizeof(mix));
-        mix.vL = lbl_803C02A4.unk2;
-        mix.vR = lbl_803C02AC.unk2;
-        AXSetVoiceMix(lbl_80378F94[0].unk0, &mix);
+        mix.vL = s_leftVolume.mCurrent;
+        mix.vR = s_rightVolume.mCurrent;
+        AXSetVoiceMix(s_channels[0].mVoice, &mix);
     } else {
         AXPBVE ve;
-        ve.currentVolume = lbl_803C02A4.unk2;
+        ve.currentVolume = s_leftVolume.mCurrent;
         ve.currentDelta = 0;
-        AXSetVoiceVe(lbl_80378F94[0].unk0, &ve);
-        ve.currentVolume = lbl_803C02AC.unk2;
-        AXSetVoiceVe(lbl_80378F94[1].unk0, &ve);
+        AXSetVoiceVe(s_channels[0].mVoice, &ve);
+        ve.currentVolume = s_rightVolume.mCurrent;
+        AXSetVoiceVe(s_channels[1].mVoice, &ve);
     }
     for (int i = 0; i < s_nChannels; i++) {
-        AXSetVoiceState(lbl_80378F94[i].unk0, 1);
+        AXSetVoiceState(s_channels[i].mVoice, 1);
     }
 }
 
-void fn_801532A8()
+// 0x801532A8
+void resetStreamChannels()
 {
     for (int i = 0; i < MAX_CHANNELS; i++) {
-        lbl_80378F94[i].unk0 = 0;
-        lbl_80378F94[i].unk4 = 0;
+        s_channels[i].mVoice = 0;
+        s_channels[i].mBlock = 0;
     }
 }
 
-unsigned long fn_801532DC()
+// 0x801532DC
+unsigned long getMusicBufferSize()
 {
-    return lbl_803BF1F8 * s_nChannels;
+    return s_bufferSize * s_nChannels;
 }
 
-// A voice was dropped: forget it and stop the others
-static void fn_801532EC(void* p)
+// 0x801532EC
+// AX dropped a voice: forget it and stop the others at their loop start
+static void onVoiceDropped(void* dropped)
 {
     for (int i = 0; i < s_nChannels; i++) {
-        if (p == lbl_80378F94[i].unk0) {
-            lbl_80378F94[i].unk0 = 0;
-        } else if (lbl_80378F94[i].unk0) {
-            AXVPB* v = lbl_80378F94[i].unk0;
-            AXSetVoiceState(v, 0);
-            *(unsigned long*)&v->currentAddressHi = *(const unsigned long*)&v->loopAddressHi;
-            v->sync |= 0x10000;
+        if (dropped == s_channels[i].mVoice) {
+            s_channels[i].mVoice = 0;
+        } else if (s_channels[i].mVoice) {
+            AXVPB* voice = s_channels[i].mVoice;
+            AXSetVoiceState(voice, 0);
+            *(unsigned long*)&voice->currentAddressHi = *(const unsigned long*)&voice->loopAddressHi;
+            voice->sync |= 0x10000;
         }
     }
 }
 
-void fn_8015338C()
+// 0x8015338C
+void stopMusicVoices()
 {
-    Struct_80151A6C_Lock lock;
+    InterruptLock lock;
     for (int i = 0; i < s_nChannels; i++) {
-        if (lbl_80378F94[i].unk0) {
-            AXSetVoiceState(lbl_80378F94[i].unk0, 0);
+        if (s_channels[i].mVoice) {
+            AXSetVoiceState(s_channels[i].mVoice, 0);
         }
     }
 }
 
-void fn_80153408()
+// 0x80153408
+void closeMusicStream()
 {
-    Struct_80151A6C_Lock lock;
+    InterruptLock lock;
     for (int i = 0; i < s_nChannels; i++) {
-        if (lbl_80378F94[i].unk0) {
-            AXFreeVoice(lbl_80378F94[i].unk0);
-            lbl_80378F94[i].unk0 = 0;
+        if (s_channels[i].mVoice) {
+            AXFreeVoice(s_channels[i].mVoice);
+            s_channels[i].mVoice = 0;
         }
-        fn_8014C0B0(lbl_80378F94[i].unk4);
-        lbl_80378F94[i].unk4 = 0;
+        freeAramBlock(s_channels[i].mBlock);
+        s_channels[i].mBlock = 0;
     }
 }
 
-static void fn_80153648(void* arg);
+static void onUploadDone(void* arg);
 
-// Uploads part of a channel's buffer
-// C linkage: elem/bent/unk_80191CA8.cpp calls it
-extern "C" void fn_8015349C(int channel, int offset, void* q, int n)
+// 0x8015349C
+// Uploads part of a channel's buffer (C linkage: elem/bent/unk_80191CA8.cpp calls it)
+extern "C" void streamUploadChannel(int channel, int offset, void* data, int size)
 {
-    unsigned char* p = (unsigned char*)q;
-    DCStoreRange(p, n);
-    fn_8014C4F0(lbl_80378F94[channel].unk4->unk14 + offset, p, n, fn_80153648, 0);
-    if (offset == 0 && lbl_80378F94[channel].unk0) {
+    unsigned char* bytes = (unsigned char*)data;
+    DCStoreRange(bytes, size);
+    copyToAram(s_channels[channel].mBlock->mAddress + offset, bytes, size, onUploadDone, 0);
+    if (offset == 0 && s_channels[channel].mVoice) {
         AXPBADPCMLOOP loop;
         loop.loop_yn1 = 0;
-        loop.loop_pred_scale = *p;
+        loop.loop_pred_scale = *bytes;
         loop.loop_yn2 = 0;
-        AXSetVoiceAdpcmLoop(lbl_80378F94[channel].unk0, &loop);
+        AXSetVoiceAdpcmLoop(s_channels[channel].mVoice, &loop);
     }
 }
 
-extern "C" int fn_80153668(int x, int a);
+extern "C" int roundDown(int value, int align);
 
-unsigned long fn_8015353C(void* a, void* b, unsigned long n)
+// 0x8015353C
+unsigned long uploadMusic(void* dest, void* src, unsigned long size)
 {
-    unsigned long m = fn_80153668(n, lbl_803BF200 * s_nChannels);
-    fn_80191DC4((unsigned long)a, lbl_803BF1F8, (const char*)b, m, s_nChannels, lbl_803BF200);
-    return m;
+    unsigned long whole = roundDown(size, s_blockAlign * s_nChannels);
+    startUpload((unsigned long)dest, s_bufferSize, (const char*)src, whole, s_nChannels, s_blockAlign);
+    return whole;
 }
 
-unsigned long fn_801535A0(void* a, unsigned long n)
+// 0x801535A0
+unsigned long uploadSilence(void* dest, unsigned long size)
 {
-    unsigned long m = fn_80153668(n, lbl_803BF200 * s_nChannels);
-    fn_80191DC4((unsigned long)a, lbl_803BF1F8, 0, m, s_nChannels, lbl_803BF200);
-    return m;
+    unsigned long whole = roundDown(size, s_blockAlign * s_nChannels);
+    startUpload((unsigned long)dest, s_bufferSize, 0, whole, s_nChannels, s_blockAlign);
+    return whole;
 }
 
-void fn_80153600()
+// 0x80153600
+void pollUpload()
 {
-    fn_80191DFC();
+    isUploadDone();
 }
 
-unsigned long fn_80153620(int x, int a)
+// 0x80153620
+// Unreferenced copies of the round-up
+unsigned long streamRoundUp(int value, int align)
 {
-    return (x + a - 1) & -a;
+    return (value + align - 1) & -align;
 }
 
-unsigned long fn_80153634(unsigned long x, int a)
+// 0x80153634
+unsigned long streamRoundUp2(unsigned long value, int align)
 {
-    return (x + a - 1) & -a;
+    return (value + align - 1) & -align;
 }
 
-static void fn_80153648(void* arg)
+// 0x80153648
+static void onUploadDone(void* arg)
 {
-    fn_80191E0C();
+    continueUpload();
 }
 
+// 0x80153668
 // C linkage: elem/bent/gamecube/disk.cpp calls it
-extern "C" int fn_80153668(int x, int a)
+extern "C" int roundDown(int value, int align)
 {
-    return x & -a;
+    return value & -align;
 }

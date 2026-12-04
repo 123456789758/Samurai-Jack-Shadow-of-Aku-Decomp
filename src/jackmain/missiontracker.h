@@ -98,7 +98,7 @@ public:
     int unk124[5];  // the swords' levels, by element (0: perma zen)
     int unk138[3];  // the movies seen
     Struct_800961F4 unk144[75];  // the levels
-    Class_8008D2AC<0x50> unk1D64;  // the current level
+    FixedString<0x50> unk1D64;  // the current level
     int unk1DB4[PD_MAX_PICKUP_TYPES];  // the pickups seen
     char unk1E10[75][0xA0];  // the debug lines
     int unk4CF0;  // the mission

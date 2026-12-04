@@ -7,8 +7,8 @@
 #include "elem/bent/unk_80194800.h"
 #include "jackmain/unk_80078F5C.h"
 
-class Class_8013EA5C;
-class Class_800FBE84;
+class ResourceSet;
+class ConfigTable;
 class Class_800E7D00;
 
 float fn_800E7840(float x, int origin);  // a HUD x position on the screen
@@ -27,7 +27,7 @@ public:
     void fn_800E7E3C(float x, float y);  // its centre
     void fn_800E7E48(float w, float h);  // resizes it
     void fn_800E7E54();  // draws it
-    Class_800E7D00(Class_800FBE84& t);  // from a config table
+    Class_800E7D00(ConfigTable& t);  // from a config table
     void fn_800E7654();  // shows it
     void fn_800E76D4();  // hides it
 

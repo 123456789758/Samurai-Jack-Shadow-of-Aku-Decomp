@@ -1,296 +1,304 @@
 #line 2 "c:/ad/jack/src/elem/unk_8016F504.cpp"
 // Joint transforms: a joint's matrix from its translation, rotation (Euler angles or a
 // quaternion) and scale with its pivots, joint orientation and rotation axis, then a billboard
-// mode that turns it towards the camera. All names are placeholders (see CLAUDE.md).
+// mode that turns it towards the camera. The names are made up (Maya's terms for the joint's
+// parts); the unmatched builders keep their address names.
+#include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 extern "C" void PSMTX44Identity(float m[4][4]);
 
-void fn_801952B0(Mat& m, const Vec& t);  // a translation
-void fn_8019546C(Mat& m, const Vec& s);  // scales it
-void fn_80195368(Mat& m, const Vec& s);
-void fn_801953FC(Mat& m, float s);
-void fn_80185E28(const Vec& e, int order, Mat& m);  // a rotation from angles
+void makeTranslation(Mat& m, const Vec& t);  // a translation
+void scaleColumns(Mat& m, const Vec& s);  // scales it
+void scaleRows(Mat& m, const Vec& s);
+void scaleRows(Mat& m, float s);
+void eulerToMatrix(const Vec& e, int order, Mat& m);  // a rotation from angles
 Quat fn_80185EF4(const Vec& e, int order);
-void fn_80195D10(const Mat& m, const Vec& p, Vec4& out);
-void fn_80195E54(const Mat& m, const Vec& v, Vec& out);
+void transformPoint4(const Mat& m, const Vec& p, Vec4& out);
+void rotateVector(const Mat& m, const Vec& v, Vec& out);
 
-// The camera, as the billboards see it
-class Class_8016F7FC {
+// What the transform node tells the builders (elem/mud/unk_80116DBC.h)
+class TransformContext {
 public:
-    virtual void fn_v01(Mat& m);  // the view
-    virtual void fn_v02(Vec& s);         // scale
-    virtual void fn_v03(Vec& p);         // position
-    virtual void fn_v04(Quat& q);        // rotation
-    virtual void fn_v05(Vec& p);
-    virtual void fn_v06(Quat& q);
+    virtual void getWorldMatrix(Mat& out);
+    virtual void getParentScale(Vec& out);
+    virtual void getCameraPosition(Vec& out);
+    virtual void getCameraRotation(Quat& out);
+    virtual void getPlayerPosition(Vec& out);
+    virtual void getPlayerRotation(Quat& out);
 };
 
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
 static inline Vec operator/(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 / b.unk0, a.unk4 / b.unk4, a.unk8 / b.unk8);
+    return Vec(a.mX / b.mX, a.mY / b.mY, a.mZ / b.mZ);
 }
 
-// A joint
-struct Struct_8016F504 {
-    char unk0[0x20];
-    Vec unk20;  // scale pivot
-    Vec unk2C;  // scale pivot translation
-    Vec unk38;  // rotate pivot
-    Vec unk44;  // rotate pivot translation
-    unsigned char unk50;  // billboard mode
-    unsigned char unk51;  // rotation order
-    char unk52[0x2];
-    unsigned char unk54;  // compensates the parent's scale
-    char unk55[0x3];
-    Quat unk58;  // joint orientation
-    Quat unk68;  // rotation axis
+// A transform node's NodeDef (elem/mud/unk_80116DBC.cpp has its first part)
+struct TransformNodeDef {
+    /* 0x00 */ char unk0[0x20];  // the NodeDef
+    /* 0x20 */ Vec mScalePivot;
+    /* 0x2C */ Vec mScalePivotTranslation;
+    /* 0x38 */ Vec mRotatePivot;
+    /* 0x44 */ Vec mRotatePivotTranslation;
+    /* 0x50 */ unsigned char mKind;  // what the matrix is built from: 0 the world matrix, 9 identity, else a billboard
+    /* 0x51 */ unsigned char mRotationOrder;
+    /* 0x52 */ char unk52[0x2];
+    /* 0x54 */ unsigned char mScaleCompensate;  // a joint divides out its parent's scale
+    /* 0x55 */ char unk55[0x3];
+    /* 0x58 */ Quat mJointOrient;
+    /* 0x68 */ Quat mRotateAxis;
 };
 
-static inline void fn_8016F504_inline(Mat& m, const Vec& v)  // moves the translation
+// Moves the translation
+static inline void addTranslation(Mat& matrix, const Vec& offset)
 {
-    m.unk0[3][0] += v.unk0;
-    m.unk0[3][1] += v.unk4;
-    m.unk0[3][2] += v.unk8;
+    matrix.mValues[3][0] += offset.mX;
+    matrix.mValues[3][1] += offset.mY;
+    matrix.mValues[3][2] += offset.mZ;
 }
 
-void fn_8016F504(const Struct_8016F504* j, const Vec& t, const Vec& r, const Vec& s, Mat& m)
+// 0x8016F504
+// From Euler angles, with the pivots
+void buildJointMatrix(const TransformNodeDef* def, const Vec& translation, const Vec& rotation, const Vec& scale, Mat& out)
 {
-    Vec sp = -j->unk20;
-    Vec a = j->unk20 + j->unk2C - j->unk38;
-    Vec b = j->unk38 + j->unk44;
-    fn_801952B0(m, sp);
-    fn_8019546C(m, s);
-    fn_8016F504_inline(m, a);
-    Mat rm;
-    fn_80185E28(Vec(r), j->unk51, rm);
-    PSMTX44Concat(m.unk0, rm.unk0, m.unk0);
-    fn_8016F504_inline(m, b + t);
+    Vec scalePivot = -def->mScalePivot;
+    Vec toRotatePivot = def->mScalePivot + def->mScalePivotTranslation - def->mRotatePivot;
+    Vec rotatePivot = def->mRotatePivot + def->mRotatePivotTranslation;
+    makeTranslation(out, scalePivot);
+    scaleColumns(out, scale);
+    addTranslation(out, toRotatePivot);
+    Mat rotationMatrix;
+    eulerToMatrix(Vec(rotation), def->mRotationOrder, rotationMatrix);
+    PSMTX44Concat(out.mValues, rotationMatrix.mValues, out.mValues);
+    addTranslation(out, rotatePivot + translation);
 }
 
-void fn_8016F6C4(const Struct_8016F504* j, Class_8016F7FC* parent, const Vec& t, const Vec& r, const Vec& s,
-                 Mat& m)
+// 0x8016F6C4
+// A joint's: the rotation between its rotate axis and joint orientation
+void buildJointMatrixQuat(const TransformNodeDef* def, TransformContext* parent, const Vec& translation, const Vec& rotation,
+                          const Vec& scale, Mat& out)
 {
-    Quat a = fn_80185EF4(Vec(r), j->unk51);
-    Quat q = j->unk68 * a * j->unk58;
-    q.fn_8018DC18(m);
-    if (j->unk54) {
-        Vec ps;
-        parent->fn_v02(ps);
-        fn_8019546C(m, Vec(1.0f, 1.0f, 1.0f) / ps);
+    Quat euler = fn_80185EF4(Vec(rotation), def->mRotationOrder);
+    Quat joint = def->mRotateAxis * euler * def->mJointOrient;
+    joint.toMatrix(out);
+    if (def->mScaleCompensate) {
+        Vec parentScale;
+        parent->getParentScale(parentScale);
+        scaleColumns(out, Vec(1.0f, 1.0f, 1.0f) / parentScale);
     }
-    m.fn_80194C2C_inline2(t);
-    fn_80195368(m, s);
+    out.setTranslation(translation);
+    scaleRows(out, scale);
 }
 
 static inline void fn_8016F7FC_inline(Vec& v)  // normalizes in place
 {
-    float l = v.fn_80194800_inline2();
+    float l = v.lengthSquared();
     if (0.0f != l) {
-        v *= fn_80194800_inline(l);
+        v *= fastRsqrt(l);
     }
 }
 
 static inline Vec fn_8016F7FC_inline2(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
 static inline Vec fn_8016F7FC_inline3(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8,
-               a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ,
+               a.mX * b.mY - a.mY * b.mX);
 }
 
 static inline Vec fn_8016F7FC_inline4(const Mat& m, const Vec& v)  // transformed
 {
     Vec r;
-    fn_80195C18(m, v, r);
+    transformPoint(m, v, r);
     return r;
 }
 
 static inline Vec fn_8016F7FC_inline5(const Quat& q, const Vec& v)  // rotated
 {
     Vec r;
-    q.fn_8018E92C(v, r);
+    q.rotate(v, r);
     return r;
 }
 
 static inline Vec fn_8016F7FC_inline6(const Mat& m, const Vec& v)  // rotated
 {
     Vec r;
-    fn_80195E54(m, v, r);
+    rotateVector(m, v, r);
     return r;
 }
 
-void fn_8016F7FC(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, Mat& m)
+void fn_8016F7FC(const TransformNodeDef* j, TransformContext* cam, const Vec& t, Mat& m)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 157 of 754 instructions differ
     // (ours has 1 more), starting before the call to PSMTX44Identity.
-    const Vec& pv = j->unk38;
-    switch (j->unk50) {
+    const Vec& pv = j->mRotatePivot;
+    switch (j->mKind) {
     case 0:
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         break;
     case 9:
-        PSMTX44Identity(m.unk0);
+        PSMTX44Identity(m.mValues);
         break;
     case 1: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec p = pv + t;
-        fn_801952B0(m, fn_8016F7FC_inline4(m, p) - p);
+        makeTranslation(m, fn_8016F7FC_inline4(m, p) - p);
         break;
     }
     case 2: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec p = pv + t;
         Quat q(m);
-        Vec d = Quat(-q.unk0, -q.unk4, -q.unk8, q.unkC).fn_8018EF6C();
+        Vec d = Quat(-q.mX, -q.mY, -q.mZ, q.mW).getZAxis();
         Quat c;
         {
             Vec a(0.0f, 0.0f, 1.0f);
             Vec b = d;
             fn_8016F7FC_inline(a);
             fn_8016F7FC_inline(b);
-            Vec h = fn_8016F7FC_inline2(a, b).fn_80194800_inline3();
+            Vec h = fn_8016F7FC_inline2(a, b).normalized();
             Vec axis = fn_8016F7FC_inline3(a, h);
-            c.fn_8018DD74_inline3(axis.unk0, axis.unk4, axis.unk8, a.unk0 * h.unk0 + a.unk4 * h.unk4 + a.unk8 * h.unk8);
+            c.set(axis.mX, axis.mY, axis.mZ, a.mX * h.mX + a.mY * h.mY + a.mZ * h.mZ);
         }
         Quat r = q * c;
-        m.fn_80194C2C_inline2(fn_8016F7FC_inline4(m, p) - fn_8016F7FC_inline5(r, p));
-        r.fn_8018ED5C(m);
+        m.setTranslation(fn_8016F7FC_inline4(m, p) - fn_8016F7FC_inline5(r, p));
+        r.toRotation(m);
         break;
     }
     case 4: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec p = pv + t;
         Vec w = fn_8016F7FC_inline4(m, p);
         Vec e;
-        cam->fn_v03(e);
-        Vec d(e.unk0 - w.unk0, e.unk4 - w.unk4, e.unk8 - w.unk8);
-        Vec z(m.unk0[2][0], m.unk0[2][1], m.unk0[2][2]);
-        Vec x(z.unk4 * d.unk8 - z.unk8 * d.unk4, d.unk0 * z.unk8 - z.unk0 * d.unk8, z.unk0 * d.unk4 - z.unk4 * d.unk0);
-        float l = x.fn_80194800_inline2();
-        Vec y(z.unk4 * x.unk8 - z.unk8 * x.unk4, z.unk8 * x.unk0 - z.unk0 * x.unk8, z.unk0 * x.unk4 - z.unk4 * x.unk0);
-        float sx = fn_80194800_inline6(Vec(m.unk0[0][0], m.unk0[0][1], m.unk0[0][2]).fn_80194800_inline2());
+        cam->getCameraPosition(e);
+        Vec d(e.mX - w.mX, e.mY - w.mY, e.mZ - w.mZ);
+        Vec z(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]);
+        Vec x(z.mY * d.mZ - z.mZ * d.mY, d.mX * z.mZ - z.mX * d.mZ, z.mX * d.mY - z.mY * d.mX);
+        float l = x.lengthSquared();
+        Vec y(z.mY * x.mZ - z.mZ * x.mY, z.mZ * x.mX - z.mX * x.mZ, z.mX * x.mY - z.mY * x.mX);
+        float sx = fastSqrt(Vec(m.mValues[0][0], m.mValues[0][1], m.mValues[0][2]).lengthSquared());
         if (l != 0.0f) {
-            float k = fn_80194800_inline(l) * sx;
-            x.fn_80194800_inline4(x.unk0 * k, x.unk4 * k, x.unk8 * k);
+            float k = fastRsqrt(l) * sx;
+            x.set(x.mX * k, x.mY * k, x.mZ * k);
         }
-        float sy = fn_80194800_inline6(Vec(m.unk0[1][0], m.unk0[1][1], m.unk0[1][2]).fn_80194800_inline2());
-        l = y.fn_80194800_inline2();
+        float sy = fastSqrt(Vec(m.mValues[1][0], m.mValues[1][1], m.mValues[1][2]).lengthSquared());
+        l = y.lengthSquared();
         if (l != 0.0f) {
-            float k = sy * fn_80194800_inline(l);
-            y.fn_80194800_inline4(y.unk0 * k, y.unk4 * k, y.unk8 * k);
+            float k = sy * fastRsqrt(l);
+            y.set(y.mX * k, y.mY * k, y.mZ * k);
         }
-        m.unk0[0][0] = x.unk0;
-        m.unk0[0][1] = x.unk4;
-        m.unk0[0][2] = x.unk8;
-        m.unk0[1][0] = y.unk0;
-        m.unk0[1][1] = y.unk4;
-        m.unk0[1][2] = y.unk8;
-        m.fn_80194C2C_inline2(w - fn_8016F7FC_inline6(m, p));
+        m.mValues[0][0] = x.mX;
+        m.mValues[0][1] = x.mY;
+        m.mValues[0][2] = x.mZ;
+        m.mValues[1][0] = y.mX;
+        m.mValues[1][1] = y.mY;
+        m.mValues[1][2] = y.mZ;
+        m.setTranslation(w - fn_8016F7FC_inline6(m, p));
         break;
     }
     case 3: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec p = pv + t;
         Quat q;
-        cam->fn_v04(q);
-        q = Quat(q.unk4, -q.unk0, q.unkC, -q.unk8);
-        float s = fn_80194800_inline6(Vec(m.unk0[0][0], m.unk0[0][1], m.unk0[0][2]).fn_80194800_inline2());
+        cam->getCameraRotation(q);
+        q = Quat(q.mY, -q.mX, q.mW, -q.mZ);
+        float s = fastSqrt(Vec(m.mValues[0][0], m.mValues[0][1], m.mValues[0][2]).lengthSquared());
         Vec w = fn_8016F7FC_inline4(m, p);
-        m.fn_80194C2C_inline2(w - fn_8016F7FC_inline5(q, p) * s);
-        q.fn_8018ED5C(m);
-        fn_801953FC(m, s);
+        m.setTranslation(w - fn_8016F7FC_inline5(q, p) * s);
+        q.toRotation(m);
+        scaleRows(m, s);
         break;
     }
     case 5: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec e;
-        cam->fn_v03(e);
-        m.fn_80194C2C_inline2(e - pv);
+        cam->getCameraPosition(e);
+        m.setTranslation(e - pv);
         break;
     }
     case 7: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec e;
         Quat q;
-        cam->fn_v05(e);
-        cam->fn_v06(q);
-        q.fn_8018DC18(m);
-        fn_80195D10(m, Vec(-pv.unk0, -pv.unk4, -pv.unk8), *(Vec4*)m[3]);
-        fn_8016F504_inline(m, e);
+        cam->getPlayerPosition(e);
+        cam->getPlayerRotation(q);
+        q.toMatrix(m);
+        transformPoint4(m, Vec(-pv.mX, -pv.mY, -pv.mZ), *(Vec4*)m[3]);
+        addTranslation(m, e);
         break;
     }
     case 8: {
-        cam->fn_v01(m);
+        cam->getWorldMatrix(m);
         Vec e;
         Quat q;
-        cam->fn_v03(e);
-        cam->fn_v04(q);
-        q.fn_8018DC18(m);
-        fn_80195D10(m, Vec(-pv.unk0, -pv.unk4, -pv.unk8), *(Vec4*)m[3]);
-        fn_8016F504_inline(m, e);
+        cam->getCameraPosition(e);
+        cam->getCameraRotation(q);
+        q.toMatrix(m);
+        transformPoint4(m, Vec(-pv.mX, -pv.mY, -pv.mZ), *(Vec4*)m[3]);
+        addTranslation(m, e);
         break;
     }
     case 6: {
-        cam->fn_v01(m);
-        float l = Vec(m.unk0[2][0], m.unk0[2][1], m.unk0[2][2]).fn_80194800_inline2();
+        cam->getWorldMatrix(m);
+        float l = Vec(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]).lengthSquared();
         if (fabsf(l - 1.0f) <= 0.0001f) {
             break;
         }
-        float k = fn_80194800_inline(l);
+        float k = fastRsqrt(l);
         Vec p = pv + t;
-        fn_80195D10(m, p, *(Vec4*)m[3]);
-        fn_801953FC(m, k);
-        fn_80195D10(m, -p, *(Vec4*)m[3]);
+        transformPoint4(m, p, *(Vec4*)m[3]);
+        scaleRows(m, k);
+        transformPoint4(m, -p, *(Vec4*)m[3]);
         break;
     }
     }
 }
 
-void fn_80170494(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, const Vec& r, const Vec& s,
-                 Mat& m, Mat& out)
+// 0x80170494
+void buildTransformMatrix(const TransformNodeDef* def, TransformContext* context, const Vec& translation,
+                          const Vec& rotation, const Vec& scale, Mat& local, Mat& out)
 {
-    Mat b;
-    fn_8016F504(j, t, r, s, m);
-    fn_8016F7FC(j, cam, t, b);
-    PSMTX44Concat(m.unk0, b.unk0, out.unk0);
+    Mat billboard;
+    buildJointMatrix(def, translation, rotation, scale, local);
+    fn_8016F7FC(def, context, translation, billboard);
+    PSMTX44Concat(local.mValues, billboard.mValues, out.mValues);
 }
 
-void fn_80170504(const Struct_8016F504* j, Class_8016F7FC* cam, const Vec& t, const Vec& r, const Vec& s,
+void fn_80170504(const TransformNodeDef* j, TransformContext* cam, const Vec& t, const Vec& r, const Vec& s,
                  Mat& m, Mat& out)
 {
-    // NON-MATCHING: largely different code; the original calls fn_8016F6C4 where ours inlines it;
-    // ours calls __ml, fn_80185EF4, fn_8018DC18 where the original inlines it; the original's stack
+    // NON-MATCHING: largely different code; the original calls buildJointMatrixQuat where ours inlines it;
+    // ours calls __ml, fn_80185EF4, toMatrix where the original inlines it; the original's stack
     // frame is 0x50 bytes smaller; 71 of 81 instructions differ (ours has 57 more), starting before
-    // the call to fn_8016F6C4.
+    // the call to buildJointMatrixQuat.
     Mat b;
-    fn_8016F6C4(j, cam, t, r, s, m);
+    buildJointMatrixQuat(j, cam, t, r, s, m);
     fn_8016F7FC(j, cam, t, b);
-    PSMTX44Concat(m.unk0, b.unk0, out.unk0);
+    PSMTX44Concat(m.mValues, b.mValues, out.mValues);
 }

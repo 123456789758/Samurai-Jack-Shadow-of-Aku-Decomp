@@ -2,6 +2,7 @@
 // A hit zone: an effect at a point that hits and knocks back the player when they come close
 // enough, once. It is a transform node (the effect's parent) and a timer task. All names are
 // placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include "elem/mud/nodegraph.h"
@@ -20,18 +21,18 @@
 #include "jackmain/unk_8006EC50.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-void fn_801952B0(Mat& m, const Vec& p);  // a translation
+void makeTranslation(Mat& m, const Vec& p);  // a translation
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-Class_80192DE8* fn_80084FBC();
+TaskManager* fn_80084FBC();
 
 int lbl_803BE688 = 0;
 int lbl_803BE68C = 0;
@@ -85,65 +86,65 @@ struct Struct_8006EE80_Msg2A {
 
 
 // Runs a task again next frame
-static inline void fn_8006EC50_inline(Class_80191558* t)
+static inline void fn_8006EC50_inline(Task* t)
 {
-    Class_80192DE8* mgr = t->unk8;
-    t->unkC = mgr->unk0 + 1;
-    t->fn_80191558_inline4(mgr->unk31C + (t->unkC & 63));
+    TaskManager* mgr = t->mManager;
+    t->mFrame = mgr->mFrame + 1;
+    t->linkBefore(mgr->mFrameLists + (t->mFrame & 63));
 }
 
 void Class_8006F59C::fn_8006EC50()
 {
-    // NON-MATCHING: register allocation differs near the call to fn_801952B0.
+    // NON-MATCHING: register allocation differs near the call to makeTranslation.
     Mat m;
     Mat* pm = &m;
-    Class_800FE1A0& n = unk90;
-    fn_801952B0(*pm, unk20.unk0);
-    PSMTX44Concat(unk30.unk0, pm->unk0, pm->unk0);
+    EffectHandle& n = unk90;
+    makeTranslation(*pm, unk20.unk0);
+    PSMTX44Concat(unk30.mValues, pm->mValues, pm->mValues);
     const char* fx = unk8C;
     {
-        Struct_800FB90C id;
-        id.fn_800FB868_inline2(unk20.unkC);
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
+        CellId id;
+        id.set(unk20.unkC);
+        CellList cells;
+        if (id.isValid()) {
+            cells.pushBack(id);
         }
         n.fn_800FE22C(fx, &cells, 3, this, pm, fn_80084FBC(), 7);
     }
     fn_8006EC50_inline(this);
 }
 
-void Class_8006F59C::fn_v02(Class_80107BB0_Vec4& out)
+void Class_8006F59C::fn_v02(CellList& out)
 {
-    Struct_800FB90C id;
-    id.fn_800FB868_inline2(unk20.unkC);
-    Class_80107BB0_Vec4 cells;
-    if (id.fn_800FB868_inline()) {
-        cells.fn_80107BB0_inline2(id);
+    CellId id;
+    id.set(unk20.unkC);
+    CellList cells;
+    if (id.isValid()) {
+        cells.pushBack(id);
     }
     out = cells;
 }
 
-void Class_8006F59C::fn_801916B8()
+void Class_8006F59C::update()
 {
     // NON-MATCHING: 37 of 259 instructions differ (ours has 2 more).
-    if (unk90.fn_800FE5E0()) {
+    if (unk90.isEmpty()) {
         fn_8006F8F8(this);
         return;
     }
-    Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
-    float d = fn_vecops_inline3(p->unk7C, unk20.unk0);
-    if (unk88 > d - p->fn_8014A3BC()) {
-        if (!unk7C || (unk88 - unk84 < d + (float)(((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A3BC()) &&
-                       fabsf(unk20.unk0.unk8 - ((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C.unk8) < unk80)) {
-        p = (Class_800683D4*)lbl_803C020C->playerCritter;
+    Class_800683D4* p = (Class_800683D4*)g_sim->playerCritter;
+    float d = fn_vecops_inline3(p->mPosition, unk20.unk0);
+    if (unk88 > d - p->getRadius()) {
+        if (!unk7C || (unk88 - unk84 < d + (float)(((Class_800683D4*)g_sim->playerCritter)->getRadius()) &&
+                       fabsf(unk20.unk0.mZ - ((Class_800683D4*)g_sim->playerCritter)->mPosition.mZ) < unk80)) {
+        p = (Class_800683D4*)g_sim->playerCritter;
         if (p->unk18C != 99 && p->unk18C != 0x57 && !p->unk1B8) {
-            p->fn_8014A464(&Struct_8006EE80_Msg2A(unk70));
-            ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Msg(0, unk20.unk0, unk78, (int)unk74, 0x40, 0));
+            p->handleMessage(tempPtr(Struct_8006EE80_Msg2A(unk70)));
+            ((Class_800683D4*)g_sim->playerCritter)->handleMessage(tempPtr(Struct_8006EE80_Msg(0, unk20.unk0, unk78, (int)unk74, 0x40, 0)));
             if (unk78 > 1.75) {
-                Vec dir = (((Class_800683D4*)lbl_803C020C->playerCritter)->unk7C - unk20.unk0).fn_80194800_inline3();
+                Vec dir = (((Class_800683D4*)g_sim->playerCritter)->mPosition - unk20.unk0).normalized();
                 dir = dir * 10.0f + Vec(0.0f, 0.0f, 25.0f);
-                ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&Struct_8006EE80_Push(unk70, dir, (int)unk74));
+                ((Class_800683D4*)g_sim->playerCritter)->handleMessage(tempPtr(Struct_8006EE80_Push(unk70, dir, (int)unk74)));
                 return;
             }
             return;
@@ -165,7 +166,7 @@ Struct_8006F56C* Class_8006F59C::fn_8006F594()
 
 Class_8006F59C::Class_8006F59C(const char* fx, const Struct_8006F56C* where, const Mat& m, Class_800683D4* from,
                                float kind, float amount, int flat, float height, float inner)
-    : Class_80191558(fn_80084FBC(), 5), unk20(*where), unk30(m), unk70(from), unk74(kind), unk78(amount),
+    : Task(fn_80084FBC(), 5), unk20(*where), unk30(m), unk70(from), unk74(kind), unk78(amount),
       unk7C(flat), unk80(height), unk84(inner), unk8C(fx)
 {
 }
@@ -181,7 +182,7 @@ Class_8006F59C* Class_8006F59C::fn_8006F780(const char* fx, const Struct_8006F56
     return new Class_8006F59C(fx, where, m, from, kind, amount, flat, height, inner);
 }
 
-void Class_8006F59C::fn_800FDAF4(const float* v)
+void Class_8006F59C::setControls(const float* v)
 {
     unk88 = v[0];
 }

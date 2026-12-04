@@ -3,12 +3,14 @@
 // graphs' saved state per level, and the card checks the menus use. All names are placeholders
 // (see CLAUDE.md).
 // NON-MATCHING: 9 of 38 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <set>
 #include <vector>
 #include <string.h>
 #include "elem/bent/debug.h"
 #include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/unk_8018A2F8.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/resourcemanager.h"
 #include <vector>
@@ -16,7 +18,7 @@
 #include "elem/bent/unk_80190F58.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/twig/restype.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/unk_800FD99C.h"
@@ -29,79 +31,10 @@
 
 extern "C" long long OSGetTime(void);
 
-// The memory card (elem/mud/gamecube/memcard.cpp)
-namespace mc {
-enum Slot { SLOT_A, SLOT_B };
-}
+#include "elem/mud/gamecube/memcard.h"
 
-// A file name
-struct Struct_8014CA14_Name {
-    void fn_8014CA14_inline(const char* s)  // (as elem/mud/gamecube/memcard.cpp's)
-    {
-        if (s) {
-            fn_80191BC0(unk0, s, sizeof(unk0));
-        } else {
-            unk0[0] = 0;
-        }
-    }
-    Struct_8014CA14_Name() { unk0[0] = 0; }
-    Struct_8014CA14_Name(const Struct_8014CA14_Name& o)
-    {
-        if (o.unk0) {
-            fn_80191BC0(unk0, o.unk0, sizeof(unk0));
-        } else {
-            unk0[0] = 0;
-        }
-    }
-
-    char unk0[0x20];
-};
-
-struct Struct_8014D0E8_Tex;
-
-// The pictures of a save
-struct Struct_8014F944 {
-    Struct_8014F944();  // elem/mud/gamecube/memcard.cpp
-
-    const Struct_8014D0E8_Tex* unk0;  // banner
-    const Struct_8014D0E8_Tex* unk4;  // icon
-    int unk8[8];
-    int unk28;
-};
-
-// What a save is
-struct Struct_8014F978 {
-    Struct_8014F978();  // elem/mud/gamecube/memcard.cpp
-
-    Struct_8014CA14_Name unk0;   // game name
-    Struct_8014CA14_Name unk20;  // comment
-    const void* unk40;  // data
-    unsigned long unk44;  // its size
-    const void* unk48;  // more data
-    unsigned long unk4C;  // its size
-    Struct_8014F944 unk50;
-};
-
-void fn_8014E1A8(mc::Slot slot, int n, const Struct_8014F978* saves, int* out);  // whether they fit
-void fn_8014E2F4(mc::Slot slot, const char* pattern, std::vector<Struct_8014CA14_Name>* out);  // lists files
-void fn_8014E744(mc::Slot slot, const char* filename, const Struct_8014F978* save);  // writes
-void fn_8014E910(mc::Slot slot, const char* filename, void* buf, unsigned long size, int second);  // reads
-void fn_8014EA94(mc::Slot slot, const char* filename);  // deletes
-void fn_8014F5B8(mc::Slot slot, int* out);  // the card's state
-void fn_8014F6AC(mc::Slot slot);
-int fn_8014F8B8(float* progress);  // the operation's progress
-int fn_8014F8D0();  // waits for the operation
-
-// MD5 (elem/bent)
-struct Struct_8018AC40 {
-    char unk0[0x58];
-};
-void fn_8018B9A4(Struct_8018AC40* c);
-void fn_8018AC40(Struct_8018AC40* c, const void* p, unsigned long n);
-void fn_8018AE10(Struct_8018AC40* c, unsigned char* digest);
-
-void fn_8013CFF4(Set_8035C6C0& out);  // the files that are loaded
-void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture by name
+void getPermanentFiles(FileNameSet& out);  // the files that are loaded
+void* fn_800625BC(const char* name, ResourceSet* a);  // a texture by name
 void fn_80084BFC();  // a new set of missions (jackmain/game.cpp)
 void fn_80084DF4();  // waits for the files to load (jackmain/game.cpp)
 
@@ -111,21 +44,21 @@ public:
 };
 extern Class_8008A768* lbl_803BEB90;  // the sword
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 // A request to go somewhere (the sim's unkDC->unk10, as in jackmain/game.cpp)
 struct Struct_802CF974 {
-    Class_8008D2AC<0x104> unk0;  // a movie or what to do
-    Class_8008D2AC<0x104> unk104;  // the level
-    Class_8008D2AC<0x104> unk208;  // the start spot
+    FixedString<0x104> unk0;  // a movie or what to do
+    FixedString<0x104> unk104;  // the level
+    FixedString<0x104> unk208;  // the start spot
 };
 
 // A start position (the sim's unkDC->unk8)
@@ -155,7 +88,7 @@ struct Struct_802D40D4 {
     Struct_802D40D4() {}
     Struct_802D40D4(mc::Slot s) { unk0 = s; }
     mc::Slot unk0;
-    Struct_8014CA14_Name unk4;
+    CardFileName unk4;
 };
 
 // What is written: a header and the slots
@@ -202,13 +135,13 @@ Struct_800C6E18::Struct_800C6E18()
 int fn_800C34C4()
 {
     int state;
-    fn_8014F5B8(mc::SLOT_A, &state);
-    if (fn_8014F8D0() != 11) {
+    probeCard(mc::SLOT_A, &state);
+    if (waitForOperation() != 11) {
         return 0;
     }
-    std::vector<Struct_8014CA14_Name> names;
-    fn_8014E2F4(mc::SLOT_A, "SJACK???", &names);
-    if (fn_8014F8D0() != 11) {
+    std::vector<CardFileName> names;
+    findFiles(mc::SLOT_A, "SJACK???", &names);
+    if (waitForOperation() != 11) {
         return 0;
     }
     return 1;
@@ -220,32 +153,32 @@ int fn_800C35D8(int slot)
     // Class_80093A94::fn_800960D0.
     fn_80084BFC();
     static Struct_802CF974 req;
-    req.unk0.unk0[0] = 0;
-    req.unk208.unk0[0] = 0;
+    req.unk0.mText[0] = 0;
+    req.unk208.mText[0] = 0;
     if (slot == -1 || !lbl_802D4118.unk10[slot].unk0) {
-        req.unk104 = lbl_803C020C->unkC;
-        lbl_803C020C->unkDC->unk10 = (int)&req;
-        lbl_803C020C->fn_80143240("startspot");
+        req.unk104 = g_sim->name;
+        g_sim->requests->mLevelRequest = (int)&req;
+        g_sim->activateNode("startspot");
         return 1;
     }
     Struct_800C6E18* s = &lbl_802D4118.unk10[slot];
     lbl_803BED10 = 1;
     g_pMissionTracker->fn_80094D4C(s);
-    for (int i = 0; i < 75 && strlen(lbl_802D4118.unk10[slot].unk1B4[i].unk0); i++) {
-        g_pMissionTracker->fn_800960D0(lbl_802D4118.unk10[slot].unk1B4[i].unk0, lbl_802D4118.unk10[slot].unk10542[i],
+    for (int i = 0; i < 75 && strlen(lbl_802D4118.unk10[slot].unk1B4[i].mText); i++) {
+        g_pMissionTracker->fn_800960D0(lbl_802D4118.unk10[slot].unk1B4[i].mText, lbl_802D4118.unk10[slot].unk10542[i],
                                        lbl_802D4118.unk10[slot].unk105D8[i]);
     }
     if (lbl_802D4118.unk10[slot].unk1A8) {
-        const char* spot = lbl_802D4118.unk10[slot].unk158.unk0;
-        lbl_803C020C->fn_80143240(spot);
+        const char* spot = lbl_802D4118.unk10[slot].unk158.mText;
+        g_sim->activateNode(spot);
         req.unk208 = spot;
     } else {
         static Struct_802D3D78 start;
         start = lbl_802D4118.unk10[slot].unk4;
-        lbl_803C020C->unkDC->unk8 = (int)&start;
+        g_sim->requests->mPlayerStart = (int)&start;
     }
-    req.unk104 = lbl_802D4118.unk10[slot].unk108.unk0;
-    lbl_803C020C->unkDC->unk10 = (int)&req;
+    req.unk104 = lbl_802D4118.unk10[slot].unk108.mText;
+    g_sim->requests->mLevelRequest = (int)&req;
     return 1;
 }
 
@@ -277,40 +210,39 @@ int fn_800C3878(int slot, const char* spot)
     if (lbl_803BEB98) {
         lbl_803BEB98->fn_800889CC(0);
     }
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B668();
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->unk230 = 0.0f;
+    ((Class_800683D4*)g_sim->playerCritter)->fn_8006B668();
+    ((Class_800683D4*)g_sim->playerCritter)->unk230 = 0.0f;
     Struct_800C6E18* s = fn_800C6E18(slot);
     if (g_pMissionTracker->unk4CF4) {
-        ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8006B784();
+        ((Class_800683D4*)g_sim->playerCritter)->fn_8006B784();
     }
     int a;
     char a2[4];
     Struct_800C3878_Msg m(0x11, &a, a2);
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m);
+    ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m);
     s->unk2C = a;
     int b;
     char b2[4];
     Struct_800C3878_Msg m2(0x13, &b, b2);
-    ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m2);
+    ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m2);
     s->unk34 = b;
-    lbl_803C020C->fn_80143240(spot);
-    static Struct_80119DF0 req;
-    req.unk0.unk0[0] = 0;
+    g_sim->activateNode(spot);
+    static LevelRequest req;
+    req.mCutScene.mText[0] = 0;
     if (spot) {
-        fn_80191BC0(req.unk208.unk0, spot, sizeof(req.unk208.unk0));
+        strlcpy(req.mStartSpot.mText, spot, sizeof(req.mStartSpot.mText));
     } else {
-        req.unk208.unk0[0] = 0;
+        req.mStartSpot.mText[0] = 0;
     }
-    req.unk104.fn_80119DF0_inline2(lbl_803C020C->unkC);
-    lbl_803C020C->unkDC->unk10 = (int)&req;
+    req.mLevel.set(g_sim->name);
+    g_sim->requests->mLevelRequest = (int)&req;
     return 1;
 }
 
 int fn_800C3A54(int slot, const char* spot, const char* level)
 {
     if (strcmp(level, "levels/frontend_level")) {
-#line 273
-        ELEM_ASSERT(slot>=0);
+        ELEM_ASSERT(273, slot>=0);
         if (!lbl_803BED10) {
             slot = 0;
         }
@@ -327,8 +259,8 @@ int fn_800C3A54(int slot, const char* spot, const char* level)
 int fn_800C6A1C()
 {
     int state;
-    fn_8014F5B8(mc::SLOT_A, &state);
-    return fn_8014F8D0() == 11;
+    probeCard(mc::SLOT_A, &state);
+    return waitForOperation() == 11;
 }
 
 int fn_800C6A54(int slot, const char* spot, const char* level, int check, int* done)
@@ -337,8 +269,7 @@ int fn_800C6A54(int slot, const char* spot, const char* level, int check, int* d
         slot = 0;
         lbl_803BED10 = 1;
     }
-#line 316
-    ELEM_ASSERT(slot>=0);
+    ELEM_ASSERT(316, slot>=0);
     fn_800C3A54(slot, spot, level);
     if (check) {
         int same;
@@ -365,16 +296,15 @@ void fn_800C6BAC(int a, int slot)
 {
     lbl_803BED10 = a;
     if (a) {
-#line 386
-        ELEM_ASSERT(slot>=0);
+        ELEM_ASSERT(386, slot>=0);
     }
 }
 
 static inline int fn_800C3BB0_inline(const Struct_800C6E18* s, const char* level)  // a level's index
 {
     int i;
-    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].unk0); i++) {
-        if (!strlen(s->unk1B4[i].unk0)) {
+    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].mText); i++) {
+        if (!strlen(s->unk1B4[i].mText)) {
             return -1;
         }
     }
@@ -384,7 +314,7 @@ static inline int fn_800C3BB0_inline(const Struct_800C6E18* s, const char* level
     return i;
 }
 
-int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, const Struct_80133F68* res)
+int fn_800C3BB0(Struct_800C6E18* s, const char* level, NodeGraph* graph, const RenderLevelDef* res)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 58 of 121 instructions differ
     // (ours has 3 fewer), starting before the call to strlen.
@@ -392,38 +322,37 @@ int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, co
     if (i == -1) {
         return 0;
     }
-    Struct_8010EB24 state;
-    state.unk0 = s->unk1924 + s->unk10384[i];
-    state.unk4 = state.unk0 + (s->unk10384[i + 1] - s->unk10384[i]);
+    ReadCursor state;
+    state.mPos = s->unk1924 + s->unk10384[i];
+    state.mEnd = state.mPos + (s->unk10384[i + 1] - s->unk10384[i]);
     int graphLoaded;
     {
-        Class_80107BB0_Vec4 cells;
-        Struct_800FB90C id;
-        id = lbl_803C0364;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
+        CellList cells;
+        CellId id;
+        id = g_noCell;
+        if (id.isValid()) {
+            cells.pushBack(id);
         }
         const int* def = (const int*)((const char*)res + 4);
-        graphLoaded = graph->init((const Struct_8011127C_Def*)((const char*)def + *def), &state, cells, 0,
-                                  (Class_80111804*)lbl_803C020C->unkB8);
+        graphLoaded = graph->init((const NodeGraphDef*)((const char*)def + *def), &state, cells, 0,
+                                  (NodeAllocator*)g_sim->unkB8);
     }
-#line 500
-    ELEM_ASSERT(graphLoaded);
+    ELEM_ASSERT(500, graphLoaded);
     return 1;
 }
 
-int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
+int fn_800C3D94(Struct_800C6E18* s, const char* level, NodeGraph* graph)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 62 of 131 instructions differ (ours
-    // has 5 fewer), starting before the call to Class_8011127C::fn_8010F48C.
+    // has 5 fewer), starting before the call to NodeGraph::fn_8010F48C.
     std::vector<char> data;
     graph->fn_8010F48C(data);
     int i;
     for (i = 0; i < 75; i++) {
-        if (!strcasecmp(level, s->unk1B4[i].unk0)) {
+        if (!strcasecmp(level, s->unk1B4[i].mText)) {
             break;
         }
-        if (!strlen(s->unk1B4[i].unk0)) {
+        if (!strlen(s->unk1B4[i].mText)) {
             s->unk1B4[i] = level;
             break;
         }
@@ -431,13 +360,12 @@ int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
     if (i == 75) {
         i = -1;
     }
-    if (!strlen(s->unk1B4[i].unk0)) {
+    if (!strlen(s->unk1B4[i].mText)) {
         s->unk1B4[i] = level;
     }
     if (!s->unk10384[i + 1]) {
         int nextOffset = s->unk10384[i] + data.size();
-#line 521
-        ELEM_ASSERT(nextOffset<=60000);
+        ELEM_ASSERT(521, nextOffset<=60000);
         s->unk10384[i + 1] = nextOffset;
     }
     memcpy(s->unk1924 + s->unk10384[i], data.empty() ? 0 : &data[0], data.size());
@@ -447,12 +375,12 @@ int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph)
 int fn_800C3FA0(int a)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 234 of 947 instructions differ
-    // (ours has 2 fewer), starting before the call to fn_8014F5B8.
+    // (ours has 2 fewer), starting before the call to probeCard.
     lbl_802D40B4.clear();
     for (int i = 0; i < 1; i++) {
         int state;
-        fn_8014F5B8((mc::Slot)i, &state);
-        if (fn_8014F8D0() != 11) {
+        probeCard((mc::Slot)i, &state);
+        if (waitForOperation() != 11) {
             return 4;
         }
         if (state == 3) {
@@ -467,9 +395,9 @@ int fn_800C3FA0(int a)
     lbl_802D40C4.clear();
     lbl_802D40D4.clear();
     for (unsigned int i = 0; i < lbl_802D40B4.size(); i++) {
-        std::vector<Struct_8014CA14_Name> names;
-        fn_8014E2F4(lbl_802D40B4[i], lbl_803C1860, &names);
-        int r = fn_8014F8D0();
+        std::vector<CardFileName> names;
+        findFiles(lbl_802D40B4[i], lbl_803C1860, &names);
+        int r = waitForOperation();
         fn_800C6ED4();
         switch (r) {
         case 3:
@@ -502,10 +430,10 @@ int fn_800C3FA0(int a)
             return 0;
         }
         lbl_802D40F4 = lbl_802D40D4[0];
-        fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_802D4118, 0x41A10, 0);
-        if (fn_8014F8D0() == 11) {
-            fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_80357538, 2, 1);
-            if (fn_8014F8D0() == 11) {
+        readSave(lbl_802D40F4.unk0, lbl_802D40F4.unk4.mText, &lbl_802D4118, 0x41A10, 0);
+        if (waitForOperation() == 11) {
+            readSave(lbl_802D40F4.unk0, lbl_802D40F4.unk4.mText, &lbl_80357538, 2, 1);
+            if (waitForOperation() == 11) {
                 return 0;
             }
         }
@@ -514,11 +442,11 @@ int fn_800C3FA0(int a)
     }
     lbl_802D40E4.clear();
     for (unsigned int i = 0; lbl_802D40B4.size() > i; i++) {
-        Struct_8014F978 save;
-        save.unk44 = 0x41A10;
+        SaveDesc save;
+        save.mDataSize = 0x41A10;
         int fits;
-        fn_8014E1A8(lbl_802D40B4[i], 1, &save, &fits);
-        int r = fn_8014F8D0();
+        checkRoom(lbl_802D40B4[i], 1, &save, &fits);
+        int r = waitForOperation();
         if (r == 3) {
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
         } else if (r == 11 && fits == 1) {
@@ -537,12 +465,12 @@ int fn_800C3FA0(int a)
 int fn_800C4E6C(void* buf)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 207 of 718 instructions differ
-    // (ours has 4 fewer), starting before the call to fn_8014F5B8.
+    // (ours has 4 fewer), starting before the call to probeCard.
     lbl_802D40B4.clear();
     for (int i = 0; i < 1; i++) {
         int state;
-        fn_8014F5B8((mc::Slot)i, &state);
-        if (fn_8014F8D0() != 11) {
+        probeCard((mc::Slot)i, &state);
+        if (waitForOperation() != 11) {
             return 4;
         }
         if (state == 3) {
@@ -557,9 +485,9 @@ int fn_800C4E6C(void* buf)
     lbl_802D40C4.clear();
     lbl_802D40D4.clear();
     for (unsigned int i = 0; lbl_802D40B4.size() > i; i++) {
-        std::vector<Struct_8014CA14_Name> names;
-        fn_8014E2F4(lbl_802D40B4[i], lbl_803C1860, &names);
-        switch (fn_8014F8D0()) {
+        std::vector<CardFileName> names;
+        findFiles(lbl_802D40B4[i], lbl_803C1860, &names);
+        switch (waitForOperation()) {
         case 3:
             lbl_802D40C4.push_back(lbl_802D40B4[i]);
             continue;
@@ -588,21 +516,21 @@ int fn_800C4E6C(void* buf)
     int n = lbl_802D40D4.size();
     if (n) {
         lbl_802D40F4 = lbl_802D40D4[0];
-        fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, buf, 0x41A10, 0);
-        if (fn_8014F8D0() == 11) {
-            fn_8014E910(lbl_802D40F4.unk0, lbl_802D40F4.unk4.unk0, &lbl_80357538, 2, 1);
-            if (fn_8014F8D0() == 11) {
+        readSave(lbl_802D40F4.unk0, lbl_802D40F4.unk4.mText, buf, 0x41A10, 0);
+        if (waitForOperation() == 11) {
+            readSave(lbl_802D40F4.unk0, lbl_802D40F4.unk4.mText, &lbl_80357538, 2, 1);
+            if (waitForOperation() == 11) {
                 return 0;
             }
             return 9;
         }
         return 9;
     }
-    Struct_8014F978 save;
-    save.unk44 = 0x41A10;
+    SaveDesc save;
+    save.mDataSize = 0x41A10;
     int fits = n;
-    fn_8014E1A8(mc::SLOT_A, 1, &save, &fits);
-    switch (fn_8014F8D0()) {
+    checkRoom(mc::SLOT_A, 1, &save, &fits);
+    switch (waitForOperation()) {
     case 4:
         return 7;
     case 2:
@@ -625,7 +553,7 @@ int fn_800C4E6C(void* buf)
 int fn_800C6C20(int* done)
 {
     lbl_803BED14 = 1;
-    int r = fn_8014F8B8(0);
+    int r = getOperationResult(0);
     if (r == 0) {
         *done = 0;
         return 14;
@@ -658,7 +586,7 @@ int fn_800C6C20(int* done)
 int fn_800C6CD4(int* done)
 {
     lbl_803BED14 = 1;
-    int r = fn_8014F8B8(0);
+    int r = getOperationResult(0);
     if (r == 0) {
         *done = 0;
         return 1;
@@ -677,8 +605,8 @@ int fn_800C6D48(Struct_800C6E18* s, const char* level, int add)
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 29 of 52 instructions differ
     // (ours has 5 fewer), starting before the call to strlen.
     int i;
-    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].unk0); i++) {
-        if (!strlen(s->unk1B4[i].unk0)) {
+    for (i = 0; i < 75 && strcasecmp(level, s->unk1B4[i].mText); i++) {
+        if (!strlen(s->unk1B4[i].mText)) {
             if (add) {
                 s->unk1B4[i] = level;
                 return i;
@@ -709,14 +637,14 @@ int fn_800C6E5C()
 
 void fn_800C6E84(int a)
 {
-    fn_8014F6AC((mc::Slot)a);
+    formatCard((mc::Slot)a);
 }
 
 void fn_800C6EA4()
 {
-    fn_8014EA94(mc::SLOT_A, lbl_803C1860);
+    deleteSave(mc::SLOT_A, lbl_803C1860);
     fn_800C6ED4();
-    fn_8014F8D0();
+    waitForOperation();
 }
 
 void fn_800C6ED4()
@@ -730,7 +658,7 @@ void fn_800C6ED8(int status)
 void fn_800C59A4()
 {
     Struct_802D40D4 f(mc::SLOT_A);
-    f.unk4.fn_8014CA14_inline("SAMJACK");
+    f.unk4.set("SAMJACK");
     lbl_802D40F4 = f;
     for (int i = 0; i < 4; i++) {
         fn_800C6B40(i);
@@ -741,40 +669,40 @@ int fn_800C5AC0(int slot, int* done)
 {
     // NON-MATCHING: the original's stack frame is 0x38 bytes smaller; 100 of 256 instructions
     // differ (ours has 5 more), starting before the call to __15Struct_8014F978.
-    Struct_8014F978 save;
-    save.unk0.fn_8014CA14_inline("Samurai Jack");
-    save.unk20.fn_8014CA14_inline("Save Game");
-    save.unk40 = &lbl_802D4118;
-    save.unk44 = 0x41A10;
-    save.unk48 = &lbl_802D40A4;
-    save.unk4C = 2;
-    Struct_8018AC40 md5;
-    fn_8018B9A4(&md5);
+    SaveDesc save;
+    save.mGameName.set("Samurai Jack");
+    save.mComment.set("Save Game");
+    save.mData = &lbl_802D4118;
+    save.mDataSize = 0x41A10;
+    save.mExtraData = &lbl_802D40A4;
+    save.mExtraSize = 2;
+    MD5Context md5;
+    md5Init(&md5);
     long long t = OSGetTime();
     fn_8018AC40(&md5, &t, 8);
     fn_8018AE10(&md5, lbl_802D40A4.unk0);
     lbl_80357538 = lbl_802D40A4;
     {
-        Set_8035C6C0 loaded;
-        fn_8013CFF4(loaded);
-        Set_8035C6C0 keep;
-        Set_8035C6C0::iterator it;
+        FileNameSet loaded;
+        getPermanentFiles(loaded);
+        FileNameSet keep;
+        FileNameSet::iterator it;
         for (it = loaded.begin(); it != loaded.end(); ++it) {
-            Class_8013E05C_Name n((*it).unk0);
-            if ((strncmp("characters", n.unk0, 10) || !strcmp("characters/jack3.res", n.unk0) ||
-                 !strcmp("characters/frontend_jack.res", n.unk0) || !strcmp("characters/menu_chicken.res", n.unk0)) &&
-                (strncmp("levels", n.unk0, 6) || !strcmp("levels/frontend_level.res", n.unk0))) {
+            FileName n((*it).mText);
+            if ((strncmp("characters", n.mText, 10) || !strcmp("characters/jack3.res", n.mText) ||
+                 !strcmp("characters/frontend_jack.res", n.mText) || !strcmp("characters/menu_chicken.res", n.mText)) &&
+                (strncmp("levels", n.mText, 6) || !strcmp("levels/frontend_level.res", n.mText))) {
                 keep.insert(n);
             }
         }
-        keep.insert(Class_8013E05C_Name("front/memcard.res"));
-        fn_8013CCDC(keep, 0);
+        keep.insert(FileName("front/memcard.res"));
+        setPermanentFiles(keep, 0);
         fn_80084DF4();
     }
-    save.unk50.unk0 = (const Struct_8014D0E8_Tex*)fn_800625BC("memcard/gcbanner.tif", 0);
-    save.unk50.unk4 = (const Struct_8014D0E8_Tex*)fn_800625BC("memcard/gc_icon_0000.tif", 0);
-    fn_8014E744((mc::Slot)slot, lbl_803C1860, &save);
-    int r = fn_8014F8B8(0);
+    save.mPictures.mBanner = (const SaveTexture*)fn_800625BC("memcard/gcbanner.tif", 0);
+    save.mPictures.mIcon = (const SaveTexture*)fn_800625BC("memcard/gc_icon_0000.tif", 0);
+    writeSave((mc::Slot)slot, lbl_803C1860, &save);
+    int r = getOperationResult(0);
     if (r == 11) {
         *done = 1;
         return 1;
@@ -789,15 +717,15 @@ int fn_800C5AC0(int slot, int* done)
 int fn_800C5EAC(int slot, int* same)
 {
     int state;
-    fn_8014F5B8((mc::Slot)slot, &state);
-    if (fn_8014F8D0() == 11) {
+    probeCard((mc::Slot)slot, &state);
+    if (waitForOperation() == 11) {
         if (state != 3) {
             *same = 0;
             return 4;
         }
         Struct_802D40A4 id;
-        fn_8014E910((mc::Slot)slot, lbl_803C1860, &id, 2, 1);
-        switch (fn_8014F8D0()) {
+        readSave((mc::Slot)slot, lbl_803C1860, &id, 2, 1);
+        switch (waitForOperation()) {
         case 11:
             // empty loops over the two id bytes: compiled-out debug prints of both ids
             for (int i = 0; i < 2; i++) {
@@ -829,9 +757,9 @@ int fn_800C5EAC(int slot, int* same)
     return 15;
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

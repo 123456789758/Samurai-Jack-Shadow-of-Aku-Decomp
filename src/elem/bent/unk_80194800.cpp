@@ -1,43 +1,44 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80194800.cpp"
-// 4x4 matrices (row vectors, translation in row 3). All names are placeholders (see CLAUDE.md).
+// 4x4 matrices (elem/bent/unk_80194800.h): row vectors, translation in row 3.
 #include <new>
 #include "elem/bent/unk_80194800.h"
 
 extern "C" void PSMTX44Concat(const Mat* a, const Mat* b, Mat* ab);
 
-static inline Vec fn_801949D4_inline3(const Vec& a, const Vec& b)  // cross
+static inline Vec cross(const Vec& left, const Vec& right)  // cross
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ, left.mX * right.mY - left.mY * right.mX);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& left, const Vec& right)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-static inline float fn_80194E1C_inline(const Vec& a, const Vec& b)  // dot
+static inline float dot3(const Vec& left, const Vec& right)
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return left.mX * right.mX + left.mY * right.mY + left.mZ * right.mZ;
 }
 
-void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out);
+void transformPoint4(const Mat& m, const Vec& in, Vec4& out);
+void rotateVector(const Mat& m, const Vec& in, Vec& out);
 
+// 0x80194800
 // A vector perpendicular to v
-Vec fn_80194800(const Vec& v)
+Vec perpendicular(const Vec& vec)
 {
-    float ax = fn_80194800_inline5(v.unk0);
-    float ay = fn_80194800_inline5(v.unk4);
-    if (ax < ay) {
-        if (ax < fn_80194800_inline5(v.unk8)) {
-            return Vec(0.0f, v.unk8, -v.unk4);
+    float absX = absValue(vec.mX);
+    float absY = absValue(vec.mY);
+    if (absX < absY) {
+        if (absX < absValue(vec.mZ)) {
+            return Vec(0.0f, vec.mZ, -vec.mY);
         }
-        return Vec(v.unk4, -v.unk0, 0.0f);
+        return Vec(vec.mY, -vec.mX, 0.0f);
     }
-    if (ay < fn_80194800_inline5(v.unk8)) {
-        return Vec(-v.unk8, 0.0f, v.unk0);
+    if (absY < absValue(vec.mZ)) {
+        return Vec(-vec.mZ, 0.0f, vec.mX);
     }
-    return Vec(v.unk4, -v.unk0, 0.0f);
+    return Vec(vec.mY, -vec.mX, 0.0f);
 }
 
 // Rotation by angle around axis
@@ -46,137 +47,142 @@ void fn_801948A8(Mat& m, const Vec& axis, float angle)
     // NON-MATCHING: same instructions, different scheduling and registers
     float c = cosf(angle);
     float s = sinf(angle);
-    float r = fn_80194800_inline(axis.fn_80194800_inline2());
-    float x = axis.unk0 * r;
-    float y = axis.unk4 * r;
-    float z = axis.unk8 * r;
+    float r = fastRsqrt(axis.lengthSquared());
+    float x = axis.mX * r;
+    float y = axis.mY * r;
+    float z = axis.mZ * r;
     float t = 1.0f - c;
-    m.unk0[0][1] = (s * z) + (t * x * y);
-    m.unk0[1][0] = t * x * y - s * z;
-    m.unk0[1][2] = t * y * z + s * x;
-    m.unk0[0][2] = t * x * z - s * y;
-    m.unk0[0][0] = t * x * x + c;
-    m.unk0[1][1] = t * y * y + c;
-    m.unk0[2][2] = t * z * z + c;
-    m.unk0[2][0] = t * x * z + s * y;
-    m.unk0[2][1] = t * y * z - s * x;
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    fn_801956C8_inline(m.unk0[2][3], 0);
-    fn_801956C8_inline(m.unk0[3][0], 0);
-    fn_801956C8_inline(m.unk0[3][1], 0);
-    fn_801956C8_inline(m.unk0[3][2], 0);
-    fn_801956C8_inline(m.unk0[3][3], 0x3F800000);
+    m.mValues[0][1] = (s * z) + (t * x * y);
+    m.mValues[1][0] = t * x * y - s * z;
+    m.mValues[1][2] = t * y * z + s * x;
+    m.mValues[0][2] = t * x * z - s * y;
+    m.mValues[0][0] = t * x * x + c;
+    m.mValues[1][1] = t * y * y + c;
+    m.mValues[2][2] = t * z * z + c;
+    m.mValues[2][0] = t * x * z + s * y;
+    m.mValues[2][1] = t * y * z - s * x;
+    setFloatBits(m.mValues[0][3], 0);
+    setFloatBits(m.mValues[1][3], 0);
+    setFloatBits(m.mValues[2][3], 0);
+    setFloatBits(m.mValues[3][0], 0);
+    setFloatBits(m.mValues[3][1], 0);
+    setFloatBits(m.mValues[3][2], 0);
+    setFloatBits(m.mValues[3][3], 0x3F800000);
 }
 
 // View matrix at eye looking at target
 void fn_801949D4(Mat& m, const Vec& eye, const Vec& target, const Vec& up)
 {
     // NON-MATCHING: the original stores m[3][0] with an update store (stfsu) through a copy of m, which changes the scheduling
-    Vec z = (eye - target).fn_80194800_inline3();
-    Vec x = fn_801949D4_inline3(up, z).fn_80194800_inline3();
-    Vec y = fn_801949D4_inline3(z, x);
-    m.fn_801949D4_inline(0, x);
-    m.fn_801949D4_inline(1, y);
-    m.fn_801949D4_inline(2, z);
-    m.fn_801949D4_inline2(3, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-    fn_80195D10(m, -eye, *(Vec4*)m[3]);
+    Vec z = (eye - target).normalized();
+    Vec x = cross(up, z).normalized();
+    Vec y = cross(z, x);
+    m.setColumn(0, x);
+    m.setColumn(1, y);
+    m.setColumn(2, z);
+    m.setColumn(3, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    transformPoint4(m, -eye, *(Vec4*)m[3]);
 }
 
-static inline Vec fn_80194C2C_inline3(const Mat& m, const Vec& v)
+static inline Vec rotateCopy(const Mat& matrix, const Vec& vec)
 {
-    Vec r;
-    fn_80195E54(m, v, r);
-    return r;
+    Vec result;
+    rotateVector(matrix, vec, result);
+    return result;
 }
 
-static inline void fn_80194C2C_inline4(float& a, float& b)
+static inline void swapFloats(float& left, float& right)
 {
-    float t = a;
-    a = b;
-    b = t;
+    float saved = left;
+    left = right;
+    right = saved;
 }
 
+// 0x80194C2C
 // Inverts a rotation and translation in place
-void fn_80194C2C(Mat& m)
+void invertRigid(Mat& matrix)
 {
-    fn_80194C2C_inline4(m[0][1], m[1][0]);
-    fn_80194C2C_inline4(m[0][2], m[2][0]);
-    fn_80194C2C_inline4(m[1][2], m[2][1]);
-    Vec t(*(const Vec*)m.unk0[3]);  // translation
-    m.fn_80194C2C_inline2(fn_80194C2C_inline3(m, -t));
+    swapFloats(matrix[0][1], matrix[1][0]);
+    swapFloats(matrix[0][2], matrix[2][0]);
+    swapFloats(matrix[1][2], matrix[2][1]);
+    Vec translation(*(const Vec*)matrix.mValues[3]);
+    matrix.setTranslation(rotateCopy(matrix, -translation));
 }
 
-// m * v (column vector)
-void fn_80194CF0(const Mat& m, const Vec4& v, Vec4& out)
+// 0x80194CF0
+// matrix * vec, as a column vector
+void multiplyColumn(const Mat& matrix, const Vec4& vec, Vec4& out)
 {
-    float x = v.fn_80194CF0_inline(m.fn_80194CF0_inline2(0));
-    float y = v.fn_80194CF0_inline(m.fn_80194CF0_inline2(1));
-    float z = v.fn_80194CF0_inline(m.fn_80194CF0_inline2(2));
-    float w = v.fn_80194CF0_inline(m.fn_80194CF0_inline2(3));
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
-    out.unkC = w;
+    float resultX = vec.dot(matrix.getRow(0));
+    float resultY = vec.dot(matrix.getRow(1));
+    float resultZ = vec.dot(matrix.getRow(2));
+    float resultW = vec.dot(matrix.getRow(3));
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
+    out.mW = resultW;
 }
 
+// 0x80194E1C
 // Reflection in a plane (normal, distance)
-void fn_80194E1C(Mat& m, const Vec4& plane)
+void makeReflection(Mat& matrix, const Vec4& plane)
 {
-    const Vec& n = *(const Vec*)&plane;
-    Vec p = n * -plane.unkC;
-    float d = fn_80194E1C_inline(n, p) * 2.0f;
-    m.fn_80194E1C_inline(0, 1.0f - n.unk0 * n.unk0 * 2.0f, n.unk0 * -2.0f * n.unk4, n.unk0 * -2.0f * n.unk8, d * n.unk0);
-    m.fn_80194E1C_inline(1, n.unk0 * -2.0f * n.unk4, 1.0f - n.unk4 * n.unk4 * 2.0f, n.unk4 * -2.0f * n.unk8, d * n.unk4);
-    m.fn_80194E1C_inline(2, n.unk0 * -2.0f * n.unk8, n.unk4 * -2.0f * n.unk8, 1.0f - n.unk8 * n.unk8 * 2.0f, d * n.unk8);
-    Vec4 w;
-    w.unk0 = w.unk4 = w.unk8 = 0.0f;
-    w.unkC = 1.0f;
-    m.fn_801949D4_inline2(3, w);
+    const Vec& normal = *(const Vec*)&plane;
+    Vec point = normal * -plane.mW;
+    float offset = dot3(normal, point) * 2.0f;
+    matrix.setColumn(0, 1.0f - normal.mX * normal.mX * 2.0f, normal.mX * -2.0f * normal.mY, normal.mX * -2.0f * normal.mZ, offset * normal.mX);
+    matrix.setColumn(1, normal.mX * -2.0f * normal.mY, 1.0f - normal.mY * normal.mY * 2.0f, normal.mY * -2.0f * normal.mZ, offset * normal.mY);
+    matrix.setColumn(2, normal.mX * -2.0f * normal.mZ, normal.mY * -2.0f * normal.mZ, 1.0f - normal.mZ * normal.mZ * 2.0f, offset * normal.mZ);
+    Vec4 lastColumn;
+    lastColumn.mX = lastColumn.mY = lastColumn.mZ = 0.0f;
+    lastColumn.mW = 1.0f;
+    matrix.setColumn(3, lastColumn);
 }
 
-class Class_80194800_Pair {
+class MatPair {
 public:
-    Class_80194800_Pair(const Mat& a, const Mat& b) : unk0(a), unk40(b) {}
+    MatPair(const Mat& first, const Mat& second) : mFirst(first), mSecond(second) {}
 
-    Mat unk0;
-    Mat unk40;
+    /* 0x00 */ Mat mFirst;
+    /* 0x40 */ Mat mSecond;
 };
 
-Mat lbl_8038AE7C(1.0f);  // identity
-Mat lbl_8038AEBC(0.0f);
-Class_80194800_Pair lbl_8038AEFC(lbl_8038AE7C, lbl_8038AE7C);
-Class_80194800_Pair lbl_8038AF7C(lbl_8038AEBC, lbl_8038AEBC);
+Mat g_identity(1.0f);
+Mat g_zeroMatrix(0.0f);
+MatPair g_identityPair(g_identity, g_identity);
+MatPair g_zeroPair(g_zeroMatrix, g_zeroMatrix);
 
-// Scale
-Mat& fn_801951D8(Mat& m, float x, float y, float z, float w)
+// 0x801951D8
+Mat& makeScale(Mat& matrix, float scaleX, float scaleY, float scaleZ, float scaleW)
 {
-    m.unk0[0][0] = x;
-    m.unk0[0][1] = 0.0f;
-    m.unk0[0][2] = 0.0f;
-    m.unk0[0][3] = 0.0f;
-    m.unk0[1][0] = 0.0f;
-    m.unk0[1][1] = y;
-    m.unk0[1][2] = 0.0f;
-    m.unk0[1][3] = 0.0f;
-    m.unk0[2][0] = 0.0f;
-    m.unk0[2][1] = 0.0f;
-    m.unk0[2][2] = z;
-    m.unk0[2][3] = 0.0f;
-    m.unk0[3][0] = 0.0f;
-    m.unk0[3][1] = 0.0f;
-    m.unk0[3][2] = 0.0f;
-    m.unk0[3][3] = w;
-    return m;
+    matrix.mValues[0][0] = scaleX;
+    matrix.mValues[0][1] = 0.0f;
+    matrix.mValues[0][2] = 0.0f;
+    matrix.mValues[0][3] = 0.0f;
+    matrix.mValues[1][0] = 0.0f;
+    matrix.mValues[1][1] = scaleY;
+    matrix.mValues[1][2] = 0.0f;
+    matrix.mValues[1][3] = 0.0f;
+    matrix.mValues[2][0] = 0.0f;
+    matrix.mValues[2][1] = 0.0f;
+    matrix.mValues[2][2] = scaleZ;
+    matrix.mValues[2][3] = 0.0f;
+    matrix.mValues[3][0] = 0.0f;
+    matrix.mValues[3][1] = 0.0f;
+    matrix.mValues[3][2] = 0.0f;
+    matrix.mValues[3][3] = scaleW;
+    return matrix;
 }
 
 Mat& fn_80195228(Mat& m, const Vec4& s)
 {
     // NON-MATCHING: the original loads s.unkC first
-    return fn_801951D8(m, s.unk0, s.unk4, s.unk8, s.unkC);
+    return makeScale(m, s.mX, s.mY, s.mZ, s.mW);
 }
 
-void fn_80195288(Mat& m)
+// 0x80195288
+// Clears the matrix with paired-single stores
+void makeZero(Mat& matrix)
 {
     asm volatile("psq_st %1,0(%0),0,0\n\t"
                  "psq_st %1,8(%0),0,0\n\t"
@@ -187,12 +193,12 @@ void fn_80195288(Mat& m)
                  "psq_st %1,48(%0),0,0\n\t"
                  "psq_st %1,56(%0),0,0"
                  :
-                 : "b"(&m), "f"(lbl_803BF2F0)
+                 : "b"(&matrix), "f"(g_floatZero)
                  : "memory");
 }
 
-// Translation
-void fn_801952B0(Mat& m, const Vec& t)
+// 0x801952B0
+void makeTranslation(Mat& matrix, const Vec& translation)
 {
     asm volatile("psq_l 1,0(%1),0,0\n\t"
                  "psq_l 2,8(%1),1,0\n\t"
@@ -207,253 +213,271 @@ void fn_801952B0(Mat& m, const Vec& t)
                  "psq_st 1,48(%0),0,0\n\t"
                  "psq_st 2,56(%0),0,0"
                  :
-                 : "b"(&m), "b"(&t), "f"(lbl_803BF2F0)
+                 : "b"(&matrix), "b"(&translation), "f"(g_floatZero)
                  : "fr1", "fr2", "fr3", "fr4", "memory");
 }
 
-void fn_801952E8(Mat& m, const Vec& axis, float angle)
+// 0x801952E8
+// matrix = rotation * matrix
+void preRotate(Mat& matrix, const Vec& axis, float angle)
 {
-    Mat r;
-    fn_801948A8(r, axis, angle);
-    PSMTX44Concat(&r, &m, &m);
+    Mat rotation;
+    fn_801948A8(rotation, axis, angle);
+    PSMTX44Concat(&rotation, &matrix, &matrix);
 }
 
-void fn_80195328(Mat& m, const Vec& axis, float angle)
+// 0x80195328
+// matrix = matrix * rotation
+void postRotate(Mat& matrix, const Vec& axis, float angle)
 {
-    Mat r;
-    fn_801948A8(r, axis, angle);
-    PSMTX44Concat(&m, &r, &m);
+    Mat rotation;
+    fn_801948A8(rotation, axis, angle);
+    PSMTX44Concat(&matrix, &rotation, &matrix);
 }
 
-void fn_80195368(Mat& m, const Vec& s)
+// 0x80195368
+// Scales the three axis rows
+void scaleRows(Mat& matrix, const Vec& scale)
 {
-    m.unk0[0][0] *= s.unk0;
-    m.unk0[0][1] *= s.unk0;
-    m.unk0[0][2] *= s.unk0;
-    m.unk0[1][0] *= s.unk4;
-    m.unk0[1][1] *= s.unk4;
-    m.unk0[1][2] *= s.unk4;
-    m.unk0[2][0] *= s.unk8;
-    m.unk0[2][1] *= s.unk8;
-    m.unk0[2][2] *= s.unk8;
+    matrix.mValues[0][0] *= scale.mX;
+    matrix.mValues[0][1] *= scale.mX;
+    matrix.mValues[0][2] *= scale.mX;
+    matrix.mValues[1][0] *= scale.mY;
+    matrix.mValues[1][1] *= scale.mY;
+    matrix.mValues[1][2] *= scale.mY;
+    matrix.mValues[2][0] *= scale.mZ;
+    matrix.mValues[2][1] *= scale.mZ;
+    matrix.mValues[2][2] *= scale.mZ;
 }
 
-void fn_801953FC(Mat& m, float s)
+// 0x801953FC
+void scaleRows(Mat& matrix, float scale)
 {
-    m.unk0[0][0] *= s;
-    m.unk0[0][1] *= s;
-    m.unk0[0][2] *= s;
-    m.unk0[1][0] *= s;
-    m.unk0[1][1] *= s;
-    m.unk0[1][2] *= s;
-    m.unk0[2][0] *= s;
-    m.unk0[2][1] *= s;
-    m.unk0[2][2] *= s;
+    matrix.mValues[0][0] *= scale;
+    matrix.mValues[0][1] *= scale;
+    matrix.mValues[0][2] *= scale;
+    matrix.mValues[1][0] *= scale;
+    matrix.mValues[1][1] *= scale;
+    matrix.mValues[1][2] *= scale;
+    matrix.mValues[2][0] *= scale;
+    matrix.mValues[2][1] *= scale;
+    matrix.mValues[2][2] *= scale;
 }
 
-void fn_8019546C(Mat& m, const Vec& s)
+// 0x8019546C
+// Scales the first three columns of all rows (the translation too)
+void scaleColumns(Mat& matrix, const Vec& scale)
 {
-    m.unk0[0][0] *= s.unk0;
-    m.unk0[0][1] *= s.unk4;
-    m.unk0[0][2] *= s.unk8;
-    m.unk0[1][0] *= s.unk0;
-    m.unk0[1][1] *= s.unk4;
-    m.unk0[1][2] *= s.unk8;
-    m.unk0[2][0] *= s.unk0;
-    m.unk0[2][1] *= s.unk4;
-    m.unk0[2][2] *= s.unk8;
-    m.unk0[3][0] *= s.unk0;
-    m.unk0[3][1] *= s.unk4;
-    m.unk0[3][2] *= s.unk8;
+    matrix.mValues[0][0] *= scale.mX;
+    matrix.mValues[0][1] *= scale.mY;
+    matrix.mValues[0][2] *= scale.mZ;
+    matrix.mValues[1][0] *= scale.mX;
+    matrix.mValues[1][1] *= scale.mY;
+    matrix.mValues[1][2] *= scale.mZ;
+    matrix.mValues[2][0] *= scale.mX;
+    matrix.mValues[2][1] *= scale.mY;
+    matrix.mValues[2][2] *= scale.mZ;
+    matrix.mValues[3][0] *= scale.mX;
+    matrix.mValues[3][1] *= scale.mY;
+    matrix.mValues[3][2] *= scale.mZ;
 }
 
-void fn_80195530(Mat& m, float s)
+// 0x80195530
+void scaleColumns(Mat& matrix, float scale)
 {
-    m.unk0[0][0] *= s;
-    m.unk0[0][1] *= s;
-    m.unk0[0][2] *= s;
-    m.unk0[1][0] *= s;
-    m.unk0[1][1] *= s;
-    m.unk0[1][2] *= s;
-    m.unk0[2][0] *= s;
-    m.unk0[2][1] *= s;
-    m.unk0[2][2] *= s;
-    m.unk0[3][0] *= s;
-    m.unk0[3][1] *= s;
-    m.unk0[3][2] *= s;
+    matrix.mValues[0][0] *= scale;
+    matrix.mValues[0][1] *= scale;
+    matrix.mValues[0][2] *= scale;
+    matrix.mValues[1][0] *= scale;
+    matrix.mValues[1][1] *= scale;
+    matrix.mValues[1][2] *= scale;
+    matrix.mValues[2][0] *= scale;
+    matrix.mValues[2][1] *= scale;
+    matrix.mValues[2][2] *= scale;
+    matrix.mValues[3][0] *= scale;
+    matrix.mValues[3][1] *= scale;
+    matrix.mValues[3][2] *= scale;
 }
 
-void fn_801955C4(Mat& m, const Vec& s)
+// 0x801955C4
+// Scales the first three columns of the axis rows
+void scaleBasisColumns(Mat& matrix, const Vec& scale)
 {
-    m.unk0[0][0] *= s.unk0;
-    m.unk0[0][1] *= s.unk4;
-    m.unk0[0][2] *= s.unk8;
-    m.unk0[1][0] *= s.unk0;
-    m.unk0[1][1] *= s.unk4;
-    m.unk0[1][2] *= s.unk8;
-    m.unk0[2][0] *= s.unk0;
-    m.unk0[2][1] *= s.unk4;
-    m.unk0[2][2] *= s.unk8;
+    matrix.mValues[0][0] *= scale.mX;
+    matrix.mValues[0][1] *= scale.mY;
+    matrix.mValues[0][2] *= scale.mZ;
+    matrix.mValues[1][0] *= scale.mX;
+    matrix.mValues[1][1] *= scale.mY;
+    matrix.mValues[1][2] *= scale.mZ;
+    matrix.mValues[2][0] *= scale.mX;
+    matrix.mValues[2][1] *= scale.mY;
+    matrix.mValues[2][2] *= scale.mZ;
 }
 
-void fn_80195658(Mat& m, float s)
+// 0x80195658
+void scaleBasisColumns(Mat& matrix, float scale)
 {
-    m.unk0[0][0] *= s;
-    m.unk0[0][1] *= s;
-    m.unk0[0][2] *= s;
-    m.unk0[1][0] *= s;
-    m.unk0[1][1] *= s;
-    m.unk0[1][2] *= s;
-    m.unk0[2][0] *= s;
-    m.unk0[2][1] *= s;
-    m.unk0[2][2] *= s;
+    matrix.mValues[0][0] *= scale;
+    matrix.mValues[0][1] *= scale;
+    matrix.mValues[0][2] *= scale;
+    matrix.mValues[1][0] *= scale;
+    matrix.mValues[1][1] *= scale;
+    matrix.mValues[1][2] *= scale;
+    matrix.mValues[2][0] *= scale;
+    matrix.mValues[2][1] *= scale;
+    matrix.mValues[2][2] *= scale;
 }
 
 // Orthographic projections
-void fn_801956C8(Mat& m, float w, float h, float n, float f)
+// 0x801956C8
+void ortho(Mat& matrix, float width, float height, float nearZ, float farZ)
 {
-    m.unk0[0][0] = 2.0f / w;
-    float d = 1.0f / (n - f);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = 2.0f / h;
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    fn_801956C8_inline(m.unk0[2][0], 0);
-    fn_801956C8_inline(m.unk0[2][1], 0);
-    m.unk0[2][2] = -d;
-    fn_801956C8_inline(m.unk0[2][3], 0);
-    fn_801956C8_inline(m.unk0[3][0], 0);
-    fn_801956C8_inline(m.unk0[3][1], 0);
-    m.unk0[3][2] = n * d;
-    fn_801956C8_inline(m.unk0[3][3], 0x3F800000);
+    matrix.mValues[0][0] = 2.0f / width;
+    float depthScale = 1.0f / (nearZ - farZ);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = 2.0f / height;
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    setFloatBits(matrix.mValues[2][0], 0);
+    setFloatBits(matrix.mValues[2][1], 0);
+    matrix.mValues[2][2] = -depthScale;
+    setFloatBits(matrix.mValues[2][3], 0);
+    setFloatBits(matrix.mValues[3][0], 0);
+    setFloatBits(matrix.mValues[3][1], 0);
+    matrix.mValues[3][2] = nearZ * depthScale;
+    setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
-void fn_8019573C(Mat& m, float w, float h, float n, float f)
+// 0x8019573C
+void ortho2(Mat& matrix, float width, float height, float nearZ, float farZ)
 {
-    m.unk0[0][0] = 2.0f / w;
-    float d = -1.0f / (f - n);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = 2.0f / h;
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    fn_801956C8_inline(m.unk0[2][0], 0);
-    fn_801956C8_inline(m.unk0[2][1], 0);
-    m.unk0[2][2] = d;
-    fn_801956C8_inline(m.unk0[2][3], 0);
-    fn_801956C8_inline(m.unk0[3][0], 0);
-    fn_801956C8_inline(m.unk0[3][1], 0);
-    m.unk0[3][2] = f * d;
-    fn_801956C8_inline(m.unk0[3][3], 0x3F800000);
+    matrix.mValues[0][0] = 2.0f / width;
+    float depthScale = -1.0f / (farZ - nearZ);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = 2.0f / height;
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    setFloatBits(matrix.mValues[2][0], 0);
+    setFloatBits(matrix.mValues[2][1], 0);
+    matrix.mValues[2][2] = depthScale;
+    setFloatBits(matrix.mValues[2][3], 0);
+    setFloatBits(matrix.mValues[3][0], 0);
+    setFloatBits(matrix.mValues[3][1], 0);
+    matrix.mValues[3][2] = farZ * depthScale;
+    setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
 void fn_801957AC(Mat& m, float l, float r, float b, float t, float n, float f)
 {
     // NON-MATCHING: b + t is computed before b - t in the original (scheduling)
-    m.unk0[0][0] = -2.0f / (l - r);
+    m.mValues[0][0] = -2.0f / (l - r);
     float d = 1.0f / (n - f);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = -2.0f / (b - t);
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    fn_801956C8_inline(m.unk0[2][0], 0);
-    fn_801956C8_inline(m.unk0[2][1], 0);
-    m.unk0[2][2] = -d;
-    fn_801956C8_inline(m.unk0[2][3], 0);
-    m.unk0[3][0] = (l + r) / (l - r);
-    m.unk0[3][1] = (b + t) / (b - t);
-    m.unk0[3][2] = n * d;
-    fn_801956C8_inline(m.unk0[3][3], 0x3F800000);
+    setFloatBits(m.mValues[0][1], 0);
+    setFloatBits(m.mValues[0][2], 0);
+    setFloatBits(m.mValues[0][3], 0);
+    setFloatBits(m.mValues[1][0], 0);
+    m.mValues[1][1] = -2.0f / (b - t);
+    setFloatBits(m.mValues[1][2], 0);
+    setFloatBits(m.mValues[1][3], 0);
+    setFloatBits(m.mValues[2][0], 0);
+    setFloatBits(m.mValues[2][1], 0);
+    m.mValues[2][2] = -d;
+    setFloatBits(m.mValues[2][3], 0);
+    m.mValues[3][0] = (l + r) / (l - r);
+    m.mValues[3][1] = (b + t) / (b - t);
+    m.mValues[3][2] = n * d;
+    setFloatBits(m.mValues[3][3], 0x3F800000);
 }
 
 void fn_80195838(Mat& m, float l, float r, float b, float t, float n, float f)
 {
     // NON-MATCHING: b + t is computed before b - t in the original (scheduling)
-    m.unk0[0][0] = -2.0f / (l - r);
+    m.mValues[0][0] = -2.0f / (l - r);
     float d = -1.0f / (f - n);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = -2.0f / (b - t);
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    fn_801956C8_inline(m.unk0[2][0], 0);
-    fn_801956C8_inline(m.unk0[2][1], 0);
-    m.unk0[2][2] = d;
-    fn_801956C8_inline(m.unk0[2][3], 0);
-    m.unk0[3][0] = (l + r) / (l - r);
-    m.unk0[3][1] = (b + t) / (b - t);
-    m.unk0[3][2] = f * d;
-    fn_801956C8_inline(m.unk0[3][3], 0x3F800000);
+    setFloatBits(m.mValues[0][1], 0);
+    setFloatBits(m.mValues[0][2], 0);
+    setFloatBits(m.mValues[0][3], 0);
+    setFloatBits(m.mValues[1][0], 0);
+    m.mValues[1][1] = -2.0f / (b - t);
+    setFloatBits(m.mValues[1][2], 0);
+    setFloatBits(m.mValues[1][3], 0);
+    setFloatBits(m.mValues[2][0], 0);
+    setFloatBits(m.mValues[2][1], 0);
+    m.mValues[2][2] = d;
+    setFloatBits(m.mValues[2][3], 0);
+    m.mValues[3][0] = (l + r) / (l - r);
+    m.mValues[3][1] = (b + t) / (b - t);
+    m.mValues[3][2] = f * d;
+    setFloatBits(m.mValues[3][3], 0x3F800000);
 }
 
 // Perspective projections
-void fn_801958C0(Mat& m, float l, float r, float b, float t, float n, float f)
+// 0x801958C0
+void frustum(Mat& matrix, float left, float right, float bottom, float top, float nearZ, float farZ)
 {
-    float d = f / (n - f);
-    m.unk0[0][0] = 2.0f / (r - l);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = 2.0f / (t - b);
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    m.unk0[2][0] = (l + r) / (r - l);
-    m.unk0[2][1] = (b + t) / (t - b);
-    m.unk0[2][2] = d;
-    fn_801956C8_inline(m.unk0[2][3], 0xBF800000);
-    fn_801956C8_inline(m.unk0[3][0], 0);
-    fn_801956C8_inline(m.unk0[3][1], 0);
-    m.unk0[3][2] = n * d;
-    fn_801956C8_inline(m.unk0[3][3], 0);
+    float depthScale = farZ / (nearZ - farZ);
+    matrix.mValues[0][0] = 2.0f / (right - left);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = 2.0f / (top - bottom);
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    matrix.mValues[2][0] = (left + right) / (right - left);
+    matrix.mValues[2][1] = (bottom + top) / (top - bottom);
+    matrix.mValues[2][2] = depthScale;
+    setFloatBits(matrix.mValues[2][3], 0xBF800000);
+    setFloatBits(matrix.mValues[3][0], 0);
+    setFloatBits(matrix.mValues[3][1], 0);
+    matrix.mValues[3][2] = nearZ * depthScale;
+    setFloatBits(matrix.mValues[3][3], 0);
 }
 
-void fn_80195940(Mat& m, float l, float r, float b, float t, float n, float f)
+// 0x80195940
+void frustum2(Mat& matrix, float left, float right, float bottom, float top, float nearZ, float farZ)
 {
-    m.unk0[0][0] = 2.0f / (r - l);
-    float d = f / (n - f);
-    fn_801956C8_inline(m.unk0[0][1], 0);
-    fn_801956C8_inline(m.unk0[0][2], 0);
-    fn_801956C8_inline(m.unk0[0][3], 0);
-    fn_801956C8_inline(m.unk0[1][0], 0);
-    m.unk0[1][1] = 2.0f / (t - b);
-    fn_801956C8_inline(m.unk0[1][2], 0);
-    fn_801956C8_inline(m.unk0[1][3], 0);
-    m.unk0[2][0] = (l + r) / (r - l);
-    m.unk0[2][1] = (b + t) / (t - b);
-    m.unk0[3][2] = n * d;
-    m.unk0[2][2] = d + 1.0f;
-    fn_801956C8_inline(m.unk0[2][3], 0xBF800000);
-    fn_801956C8_inline(m.unk0[3][0], 0);
-    fn_801956C8_inline(m.unk0[3][1], 0);
-    fn_801956C8_inline(m.unk0[3][3], 0);
+    matrix.mValues[0][0] = 2.0f / (right - left);
+    float depthScale = farZ / (nearZ - farZ);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = 2.0f / (top - bottom);
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    matrix.mValues[2][0] = (left + right) / (right - left);
+    matrix.mValues[2][1] = (bottom + top) / (top - bottom);
+    matrix.mValues[3][2] = nearZ * depthScale;
+    matrix.mValues[2][2] = depthScale + 1.0f;
+    setFloatBits(matrix.mValues[2][3], 0xBF800000);
+    setFloatBits(matrix.mValues[3][0], 0);
+    setFloatBits(matrix.mValues[3][1], 0);
+    setFloatBits(matrix.mValues[3][3], 0);
 }
 
-void fn_801959CC(Mat& m, float fovx, float fovy, float aspect, float n, float f)
+// 0x801959CC
+void perspective(Mat& matrix, float fovX, float fovY, float aspect, float nearZ, float farZ)
 {
-    float x = tanf(fovx * 0.008726646f);
-    float y = tanf(fovy * 0.008726646f);
-    if (x > y * aspect) {
-        x = y * aspect;
+    float halfWidth = tanf(fovX * 0.008726646f);
+    float halfHeight = tanf(fovY * 0.008726646f);
+    if (halfWidth > halfHeight * aspect) {
+        halfWidth = halfHeight * aspect;
     } else {
-        y = x / aspect;
+        halfHeight = halfWidth / aspect;
     }
-    fn_801958C0(m, -x, x, -y, y, n, f);
+    frustum(matrix, -halfWidth, halfWidth, -halfHeight, halfHeight, nearZ, farZ);
 }
 
 void fn_80195AEC(Mat& m, float fovx, float fovy, float aspect, float n, float f)
 {
-    // NON-MATCHING: the inlined fn_80195940 computes f / (n - f) last in the original
+    // NON-MATCHING: the inlined frustum2 computes f / (n - f) last in the original
     float x = tanf(fovx * 0.008726646f);
     float y = tanf(fovy * 0.008726646f);
     if (x > y * aspect) {
@@ -461,112 +485,124 @@ void fn_80195AEC(Mat& m, float fovx, float fovy, float aspect, float n, float f)
     } else {
         y = x / aspect;
     }
-    fn_80195940(m, -x, x, -y, y, n, f);
+    frustum2(m, -x, x, -y, y, n, f);
 }
 
+// 0x80195C18
 // Transforms a point
-void fn_80195C18(const Mat& m, const Vec& in, Vec& out)
+void transformPoint(const Mat& matrix, const Vec& in, Vec& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0] + m.unk0[3][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1] + m.unk0[3][1];
-    float z = in.unk0 * m.unk0[0][2] + in.unk4 * m.unk0[1][2] + in.unk8 * m.unk0[2][2] + m.unk0[3][2];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0] + matrix.mValues[3][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1] + matrix.mValues[3][1];
+    float resultZ = in.mX * matrix.mValues[0][2] + in.mY * matrix.mValues[1][2] + in.mZ * matrix.mValues[2][2] + matrix.mValues[3][2];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
 }
 
-void fn_80195C94(const Mat& m, const Vec& in, Vec& out)
+// 0x80195C94
+// The same as transformPoint
+void transformPointAlt(const Mat& matrix, const Vec& in, Vec& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0] + m.unk0[3][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1] + m.unk0[3][1];
-    float z = in.unk0 * m.unk0[0][2] + in.unk4 * m.unk0[1][2] + in.unk8 * m.unk0[2][2] + m.unk0[3][2];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0] + matrix.mValues[3][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1] + matrix.mValues[3][1];
+    float resultZ = in.mX * matrix.mValues[0][2] + in.mY * matrix.mValues[1][2] + in.mZ * matrix.mValues[2][2] + matrix.mValues[3][2];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
 }
 
-void fn_80195D10(const Mat& m, const Vec& in, Vec4& out)
+// 0x80195D10
+void transformPoint4(const Mat& matrix, const Vec& in, Vec4& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0] + m.unk0[3][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1] + m.unk0[3][1];
-    float z = in.unk0 * m.unk0[0][2] + in.unk4 * m.unk0[1][2] + in.unk8 * m.unk0[2][2] + m.unk0[3][2];
-    float w = in.unk0 * m.unk0[0][3] + in.unk4 * m.unk0[1][3] + in.unk8 * m.unk0[2][3] + m.unk0[3][3];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
-    out.unkC = w;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0] + matrix.mValues[3][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1] + matrix.mValues[3][1];
+    float resultZ = in.mX * matrix.mValues[0][2] + in.mY * matrix.mValues[1][2] + in.mZ * matrix.mValues[2][2] + matrix.mValues[3][2];
+    float resultW = in.mX * matrix.mValues[0][3] + in.mY * matrix.mValues[1][3] + in.mZ * matrix.mValues[2][3] + matrix.mValues[3][3];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
+    out.mW = resultW;
 }
 
-void fn_80195DB0(const Mat& m, const Vec4& in, Vec4& out)
+// 0x80195DB0
+void transformVec4(const Mat& matrix, const Vec4& in, Vec4& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0] + in.unkC * m.unk0[3][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1] + in.unkC * m.unk0[3][1];
-    float z = in.unk0 * m.unk0[0][2] + in.unk4 * m.unk0[1][2] + in.unk8 * m.unk0[2][2] + in.unkC * m.unk0[3][2];
-    float w = in.unk0 * m.unk0[0][3] + in.unk4 * m.unk0[1][3] + in.unk8 * m.unk0[2][3] + in.unkC * m.unk0[3][3];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
-    out.unkC = w;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0] + in.mW * matrix.mValues[3][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1] + in.mW * matrix.mValues[3][1];
+    float resultZ = in.mX * matrix.mValues[0][2] + in.mY * matrix.mValues[1][2] + in.mZ * matrix.mValues[2][2] + in.mW * matrix.mValues[3][2];
+    float resultW = in.mX * matrix.mValues[0][3] + in.mY * matrix.mValues[1][3] + in.mZ * matrix.mValues[2][3] + in.mW * matrix.mValues[3][3];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
+    out.mW = resultW;
 }
 
+// 0x80195E54
 // Rotates a vector
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out)
+void rotateVector(const Mat& matrix, const Vec& in, Vec& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1];
-    float z = in.unk0 * m.unk0[0][2] + in.unk4 * m.unk0[1][2] + in.unk8 * m.unk0[2][2];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1];
+    float resultZ = in.mX * matrix.mValues[0][2] + in.mY * matrix.mValues[1][2] + in.mZ * matrix.mValues[2][2];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
 }
 
-void fn_80195EB8(const Mat& m, const Vec& in, float* out)
+// 0x80195EB8
+void rotateVectorXY(const Mat& matrix, const Vec& in, float* out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[1][0] + in.unk8 * m.unk0[2][0];
-    float y = in.unk0 * m.unk0[0][1] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[2][1];
-    out[0] = x;
-    out[1] = y;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[1][0] + in.mZ * matrix.mValues[2][0];
+    float resultY = in.mX * matrix.mValues[0][1] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[2][1];
+    out[0] = resultX;
+    out[1] = resultY;
 }
 
+// 0x80195F00
 // Rotates by the transpose
-void fn_80195F00(const Mat& m, const Vec& in, Vec& out)
+void rotateVectorTransposed(const Mat& matrix, const Vec& in, Vec& out)
 {
-    float x = in.unk0 * m.unk0[0][0] + in.unk4 * m.unk0[0][1] + in.unk8 * m.unk0[0][2];
-    float y = in.unk0 * m.unk0[1][0] + in.unk4 * m.unk0[1][1] + in.unk8 * m.unk0[1][2];
-    float z = in.unk0 * m.unk0[2][0] + in.unk4 * m.unk0[2][1] + in.unk8 * m.unk0[2][2];
-    out.unk0 = x;
-    out.unk4 = y;
-    out.unk8 = z;
+    float resultX = in.mX * matrix.mValues[0][0] + in.mY * matrix.mValues[0][1] + in.mZ * matrix.mValues[0][2];
+    float resultY = in.mX * matrix.mValues[1][0] + in.mY * matrix.mValues[1][1] + in.mZ * matrix.mValues[1][2];
+    float resultZ = in.mX * matrix.mValues[2][0] + in.mY * matrix.mValues[2][1] + in.mZ * matrix.mValues[2][2];
+    out.mX = resultX;
+    out.mY = resultY;
+    out.mZ = resultZ;
 }
 
-void fn_80195F64(const Mat& m, const Vec4& in, Vec4& out)
+// 0x80195F64
+// multiplyColumn with the rigid inverse of matrix
+void multiplyColumnInverse(const Mat& matrix, const Vec4& in, Vec4& out)
 {
-    Mat t;
-    t = m;
-    fn_80194C2C(t);
-    fn_80194CF0(t, in, out);
+    Mat inverse;
+    inverse = matrix;
+    invertRigid(inverse);
+    multiplyColumn(inverse, in, out);
 }
 
-int fn_80196014(const Mat& a, const Mat& b, float eps)
+// 0x80196014
+int matricesNearlyEqual(const Mat& left, const Mat& right, float epsilon)
 {
-    const float* p = &a[0][0];
-    const float* q = &b[0][0];
+    const float* leftValues = &left[0][0];
+    const float* rightValues = &right[0][0];
     for (int i = 0; i < 16; i++) {
-        float d = p[i] - q[i];
-        if (d < -eps || d > eps) {
+        float diff = leftValues[i] - rightValues[i];
+        if (diff < -epsilon || diff > epsilon) {
             return 0;
         }
     }
     return 1;
 }
 
-int fn_80196058(const Mat& a, const Mat& b)
+// 0x80196058
+int matricesEqual(const Mat& left, const Mat& right)
 {
-    const float* p = &a.unk0[0][0] - 1;
-    const float* q = &b.unk0[0][0] - 1;
+    const float* leftValues = &left.mValues[0][0] - 1;
+    const float* rightValues = &right.mValues[0][0] - 1;
     int i = 16;
     do {
-        if (*++p != *++q) {
+        if (*++leftValues != *++rightValues) {
             return 0;
         }
     } while (--i);

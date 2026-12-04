@@ -4,6 +4,7 @@
 // with it when that object moves) and picks animation variants. The class is abstract (its task
 // has no update); the controllers of the player and the enemies derive from it. All names are
 // placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include "elem/unk_80149CAC.h"
 #include "elem/unk_801960B8_list.h"
@@ -23,19 +24,19 @@
 #include "jackmain/unk_80004D5C.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-int fn_801941FC(int lo, int hi);  // random in [lo, hi)
+int randomInt(int lo, int hi);  // random in [lo, hi)
 unsigned long fn_800F4F2C(void* a);
 
 Class_80004D5C::Class_80004D5C()
@@ -49,34 +50,34 @@ void Class_80004D5C::fn_80004E38()
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 102 of 200 instructions differ
     // (ours has 6 fewer), starting before the call to fn_80149624.
     Class_800683D4* c = unk28;
-    Vec from = c->unk7C + Vec(0.0f, 0.0f, 2.0f);
+    Vec from = c->mPosition + Vec(0.0f, 0.0f, 2.0f);
     Vec to = from - Vec(0.0f, 0.0f, 10.0f);
     Struct_800683D4_Params* p = c->unk134;
-    float r = c->fn_8014A3BC();
-    Struct_80149624_Hit hit;
-    if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, from, to, 0.0f, r, r * p->unkF8, 0x2010, &hit)) {
-        unk2C = hit.unk3C;
-        unk40 = hit.unk0;
-        unk34 = unk2C.fn_801960B8_inline2()->fn_8014A8BC(unk40);
-        unk70 = hit.unkC;
-        Vec pos = from + (to - from) * hit.unk18;
-        c->fn_800683D4(0.0f, pos, unk28->fn_8014A354());
+    float r = c->getRadius();
+    SweepHit hit;
+    if (fn_80149624((BoxTree*)g_sim->things, c, from, to, 0.0f, r, r * p->unkF8, 0x2010, &hit)) {
+        unk2C = hit.mThing;
+        unk40 = hit.mPoint;
+        unk34 = unk2C.get()->worldToLocal(unk40);
+        unk70 = hit.mNormal;
+        Vec pos = from + (to - from) * hit.mTime;
+        c->fn_800683D4(0.0f, pos, unk28->getRotation());
     }
 }
 
 // A character's position, by value (as in unk_800A4E94.cpp)
 static inline Vec fn_800BE6BC_inline(const Class_800683D4* c)
 {
-    return c->unk7C;
+    return c->mPosition;
 }
 
 void Class_80004D5C::fn_80005158(const Quat& rot)
 {
     Class_800683D4* c = unk28;
     bool moved = false;
-    if (unk2C.fn_801960B8_inline2() && (unk2C.fn_801960B8_inline2()->unk88 & 0x20000000)) {
-        float h = c->fn_8014A3BC() * c->unk134->unkF8;
-        Vec p = unk2C.fn_801960B8_inline2()->fn_8014A8DC(unk34);
+    if (unk2C.get() && (unk2C.get()->mFlags & 0x20000000)) {
+        float h = c->getRadius() * c->unk134->unkF8;
+        Vec p = unk2C.get()->localToWorld(unk34);
         if (p != unk40) {
             unk40 = p;
             c->fn_800683D4(0.0f, unk40 + Vec(0.0f, 0.0f, h), rot);
@@ -90,17 +91,17 @@ void Class_80004D5C::fn_80005158(const Quat& rot)
 
 void Class_80004D5C::fn_80005318(const Quat& rot)
 {
-    if (unk28->unk134->unk118 == 0.0f && unk2C.fn_801960B8_inline2()) {
+    if (unk28->unk134->unk118 == 0.0f && unk2C.get()) {
         fn_80005158(rot);
         return;
     }
     if (unk7C) {
-        Class_8006BB78::unk0.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-        unk28->fn_8006B21C(0.0f, unk28->unk7C, 0, unk28->unk7C, rot);
+        Class_8006BB78::unk0.set(0.0f, 0.0f, 0.0f);
+        unk28->fn_8006B21C(0.0f, unk28->mPosition, 0, unk28->mPosition, rot);
     } else {
         Vec v(0.0f, 0.0f, 0.0f);
-        Class_8006BB78::unk0.unk8 -= 50.0f;
-        fn_80005404(unk8->unk18, rot, v, 1, 1);
+        Class_8006BB78::unk0.mZ -= 50.0f;
+        fn_80005404(mManager->mScaledFrameTime, rot, v, 1, 1);
     }
 }
 
@@ -110,18 +111,18 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
     // other way round; 161 of 334 instructions differ (ours has 4 fewer), starting before the call
     // to __15Struct_80099B2C.
     Class_800683D4* c = unk28;
-    float r = c->fn_8014A3BC();
+    float r = c->getRadius();
     float h = r * c->unk134->unkF8;
     Struct_80099B2C m;
     m.unk4 = r;
     m.unk8 = h;
     m.unk0 = unk28;
     m.unk1C = Class_8006BB78::unk0;
-    m.unk10 = unk28->unk7C;
+    m.unk10 = unk28->mPosition;
     m.unk28 = v;
     m.unkC = t;
     m.unk38 = 0;
-    m.unk3C = unk2C.fn_801960B8_inline2();
+    m.unk3C = unk2C.get();
     m.unk40 = unk40;
     m.unk4C = unk34;
     m.unk34 = b;
@@ -129,33 +130,33 @@ int Class_80004D5C::fn_80005404(float t, const Quat& rot, const Vec& v, int a, i
     m.fn_80099B2C();
     Quat q = rot;
     if (m.unk3C) {
-        if (m.unk3C->unk88 & 0x20000000) {
-            if (unk2C.fn_801960B8_inline2() == m.unk3C) {
-                Quat g = unk2C.fn_801960B8_inline2()->fn_8014A354();
-                Quat d = g * unk4C.fn_8018D71C_inline2() * q;
-                float s = fn_80194800_inline(d.fn_8018D71C_inline());
-                if (d.unkC < 0.0f) {
+        if (m.unk3C->mFlags & 0x20000000) {
+            if (unk2C.get() == m.unk3C) {
+                Quat g = unk2C.get()->getRotation();
+                Quat d = g * unk4C.inverse() * q;
+                float s = fastRsqrt(d.lengthSquared());
+                if (d.mW < 0.0f) {
                     s = -s;
                 }
-                q.fn_8018DD74_inline3(d.unk0 * s, d.unk4 * s, d.unk8 * s, d.unkC * s);
+                q.set(d.mX * s, d.mY * s, d.mZ * s, d.mW * s);
             }
-            unk4C = m.unk3C->fn_8014A354();
+            unk4C = m.unk3C->getRotation();
         } else {
-            unk4C = m.unk3C->fn_8014A354();
+            unk4C = m.unk3C->getRotation();
         }
     }
     Class_8006BB78::unk0 = m.unk64;
     unk2C = m.unk3C;
     unk34 = m.unk4C;
     unk40 = m.unk40;
-    unk70 = m.unk84.unkC;
+    unk70 = m.unk84.mNormal;
     unk5C = m.unk70;
     if (!a) {
         t = 0.0f;
     }
     c->fn_800683D4(t, m.unk58, q);
-    if (unk2C.fn_801960B8_inline2()) {
-        unk2C.fn_801960B8_inline2()->fn_8014A464(&Struct_80004D5C_Msg(unk28, unk40, &unk5C));
+    if (unk2C.get()) {
+        unk2C.get()->handleMessage(tempPtr(Struct_80004D5C_Msg(unk28, unk40, &unk5C)));
     }
     return m.unk168 ^ 1;
 }
@@ -247,7 +248,7 @@ int Class_80004D5C::fn_80005A98(int anim, int keep)
         n++;
     }
     if (lo != n) {
-        return fn_801941FC(lo, n);
+        return randomInt(lo, n);
     }
     return anim;
 }
@@ -269,12 +270,12 @@ Class_800683D4* Class_80004D5C::fn_8000611C() const
 
 Quat Class_80004D5C::fn_80006124() const
 {
-    return unk28->fn_8014A354();
+    return unk28->getRotation();
 }
 
 Vec Class_80004D5C::fn_8000616C() const
 {
-    return unk28->unk7C;
+    return unk28->mPosition;
 }
 
 void* Class_80004D5C::fn_80006194() const
@@ -289,7 +290,7 @@ void* Class_80004D5C::fn_800061A0()
 
 float Class_80004D5C::fn_800061AC() const
 {
-    return fn_800FCC7C(unk28->fn_8014A354());
+    return getHeading(unk28->getRotation());
 }
 
 Struct_800683D4_Params* Class_80004D5C::fn_800061F0() const
@@ -302,41 +303,41 @@ int Class_80004D5C::fn_800061FC() const
     return unk28->unk18C;
 }
 
-Class_80149CAC* Class_80004D5C::fn_80006208()
+Thing* Class_80004D5C::fn_80006208()
 {
-    return unk2C.fn_801960B8_inline2();
+    return unk2C.get();
 }
 
 void Class_80004D5C::fn_80006220(Class_800683D4* c, const Struct_8006C170* desc)
 {
     if (c) {
-        fn_80191644(c->Class_80191558::unk8);
-        fn_801913F0(5);
-        unk80 = fn_80191558_inline5()->unk0;
+        setManager(c->Task::mManager);
+        setPriority(5);
+        unk80 = getManager()->mFrame;
     }
     unk28 = c;
 }
 
 float Class_80004D5C::fn_80006278() const
 {
-    return (unsigned long)(unk8->unk0 - unk80) * unk8->unk18;
+    return (unsigned long)(mManager->mFrame - unk80) * mManager->mScaledFrameTime;
 }
 
 void Class_80004D5C::fn_800062BC()
 {
-    fn_80005158(unk28->fn_8014A354());
+    fn_80005158(unk28->getRotation());
 }
 
 int Class_80004D5C::fn_80006310(const Quat& rot, const Vec& v, int a, int b)
 {
-    Class_8006BB78::unk0.unk8 -= 50.0f;
-    return fn_80005404(unk8->unk18, rot, v, a, b);
+    Class_8006BB78::unk0.mZ -= 50.0f;
+    return fn_80005404(mManager->mScaledFrameTime, rot, v, a, b);
 }
 
-void Class_80004D5C::fn_80006350(Class_80149CAC* o, const Vec& p, int x)
+void Class_80004D5C::fn_80006350(Thing* o, const Vec& p, int x)
 {
     if (o) {
-        o->fn_8014A464(&Struct_80004D5C_Msg(unk28, p, (const void*)x));
+        o->handleMessage(tempPtr(Struct_80004D5C_Msg(unk28, p, (const void*)x)));
     }
 }
 

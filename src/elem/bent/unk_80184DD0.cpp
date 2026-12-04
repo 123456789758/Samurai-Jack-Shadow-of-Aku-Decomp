@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80184DD0.cpp"
-// The task scheduler's nodes and scheduler objects, Euler angles (rotation orders, conversions to
-// and from matrices and quaternions) and the operators of a float expression network. First
-// drafts. All names are placeholders (see CLAUDE.md).
+// The behavior scheduler's stacks and scheduler objects, Euler angles (rotation orders, conversions to
+// and from matrices and quaternions) and the operators of a float expression network.
 #include <new>
 #include <math.h>
 #include <string.h>
@@ -9,148 +8,158 @@
 #include "elem/bent/unk_801844C4.h"
 #include "elem/bent/unk_80194800.h"
 
-// Makes a node of s's list
-static inline Class_801844C4_Node* fn_80184DD0_inline(Class_801844C4* s)
+// Adds an empty stack to the scheduler's list
+static inline BehaviorStack* newStack(BehaviorScheduler* scheduler)
 {
-    Class_801844C4_Node* const n = new Class_801844C4_Node(s);
-    fn_801821CC(s, n);
-    return n;
+    BehaviorStack* const stack = new BehaviorStack(scheduler);
+    moveToBack(scheduler, stack);
+    return stack;
 }
 
 // Placement new without a throw() specification, so without the null test
-inline void* operator new(size_t, Class_801844C4_Node* p)
+inline void* operator new(size_t, BehaviorStack* stack)
 {
-    return p;
+    return stack;
 }
 
-// Constructs a node in place and puts it in its scheduler's list
-Class_801844C4_Node* fn_80184DD0(Class_801844C4_Node* n, Class_801844C4* owner)
+// 0x80184DD0
+// Constructs a stack in place and puts it in its scheduler's list
+BehaviorStack* constructStack(BehaviorStack* stack, BehaviorScheduler* owner)
 {
-    new (n) Class_801844C4_Node(owner);
-    fn_801821CC(owner, n);
-    return n;
+    new (stack) BehaviorStack(owner);
+    moveToBack(owner, stack);
+    return stack;
 }
 
-// The node's destructor out of line
-void fn_80184E28(Class_801844C4_Node* n, unsigned int flags)
+// 0x80184E28
+// The stack's destructor, out of line
+void destroyStack(BehaviorStack* stack, unsigned int flags)
 {
-    n->~Class_801844C4_Node();
+    stack->~BehaviorStack();
     if (flags & 1) {
-        ::operator delete(n);
+        ::operator delete(stack);
     }
 }
 
-void fn_80184EB4(Class_801844C4_Node* n, Class_80184D48* chain)
+// 0x80184EB4
+void pushChainOnto(BehaviorStack* stack, BehaviorTask* chain)
 {
-    n->fn_801844C4_inline(chain);
+    stack->pushChain(chain);
 }
 
-void fn_80184EF4(Class_801844C4_Node* n)
+// 0x80184EF4
+void suspendStack(BehaviorStack* stack)
 {
-    if (n->unkC != 0) {
-        n->unkC->fn_80184D14();
+    if (stack->mTop != 0) {
+        stack->mTop->onSuspend();
     }
 }
 
-void fn_80184F34(Class_801844C4_Node* n)
+// 0x80184F34
+void resumeStack(BehaviorStack* stack)
 {
-    if (n->unkC != 0) {
-        n->unkC->fn_80184D18();
+    if (stack->mTop != 0) {
+        stack->mTop->onResume();
     }
 }
 
-extern "C" int fn_80184F74(Class_801844C4_Node* node, int msg)
+// 0x80184F74
+extern "C" int sendStackEvent(BehaviorStack* node, int msg)
 {
-    return node->fn_801844C4_inline2(msg);
+    return node->dispatchEvent(msg);
 }
 
-// The scheduler's constructor
-Class_801844C4::Class_801844C4()
+// 0x80185008
+BehaviorScheduler::BehaviorScheduler()
 {
-    unk8 = 0;
+    mCurrent = 0;
 }
 
-// The scheduler's destructor
-Class_801844C4::~Class_801844C4()
+// 0x80185020
+BehaviorScheduler::~BehaviorScheduler()
 {
-    unk8 = 0;
-    fn_801847B0();
+    mCurrent = 0;
+    dropOthers();
 }
 
-// Puts a chain in front of the current node's
-void fn_80185080(Class_801844C4* s, Class_80184D48* chain)
+// 0x80185080
+// Puts a chain on top of the current stack
+void pushOnCurrent(BehaviorScheduler* scheduler, BehaviorTask* chain)
 {
-    s->unk8->fn_801844C4_inline(chain);
+    scheduler->mCurrent->pushChain(chain);
 }
 
-// Gives a chain a node of its own
-Class_801844C4_Node* fn_801850C4(Class_801844C4* s, Class_80184D48* chain)
+// 0x801850C4
+// Gives a chain a stack of its own
+BehaviorStack* addStack(BehaviorScheduler* scheduler, BehaviorTask* chain)
 {
-    Class_801844C4_Node* n = fn_80184DD0_inline(s);
-    n->fn_801844C4_inline(chain);
-    return n;
+    BehaviorStack* stack = newStack(scheduler);
+    stack->pushChain(chain);
+    return stack;
 }
 
-// Moves the tasks before task to a node of their own
-Class_801844C4_Node* Class_801844C4::fn_80185164(Class_80184D48* task)
+// 0x80185164
+BehaviorStack* BehaviorScheduler::split(BehaviorTask* task)
 {
     if (task == 0) {
         return 0;
     }
-    Class_80184D48* first = task->unk4->unkC;
-    Class_80184D48* prev = first;
+    BehaviorTask* first = task->mStack->mTop;
+    BehaviorTask* prev = first;
     if (task == first) {
         return 0;
     }
-    while (prev->unk0 != task) {
-        prev = prev->unk0;
+    while (prev->mNext != task) {
+        prev = prev->mNext;
     }
-    unk8->unkC = task;
-    prev->unk0 = 0;
-    Class_801844C4_Node* n = fn_80184DD0_inline(this);
-    n->fn_801844C4_inline(first);
-    return n;
+    mCurrent->mTop = task;
+    prev->mNext = 0;
+    BehaviorStack* stack = newStack(this);
+    stack->pushChain(first);
+    return stack;
 }
 
-// Gives a scheduler a current node while it lives, if it has none
-class Class_8018525C {
+// Gives a scheduler a current stack while it lives, if it has none
+class CurrentStackScope {
 public:
-    Class_8018525C(Class_801844C4* s);
-    ~Class_8018525C();
+    CurrentStackScope(BehaviorScheduler* s);
+    ~CurrentStackScope();
 
-    Class_801844C4* unk0;
-    Class_801844C4_Node* unk4;  // the node it made
+    /* 0x00 */ BehaviorScheduler* mScheduler;
+    /* 0x04 */ BehaviorStack* mMadeStack;  // the one it made, if any
 };
 
-Class_8018525C::Class_8018525C(Class_801844C4* s) : unk0(s), unk4(0)
+// 0x8018525C
+CurrentStackScope::CurrentStackScope(BehaviorScheduler* scheduler) : mScheduler(scheduler), mMadeStack(0)
 {
-    if (s->unk8 == 0) {
-        Class_801844C4_Node* n = fn_80184DD0_inline(s);
-        s->unk8 = n;
-        unk4 = n;
+    if (scheduler->mCurrent == 0) {
+        BehaviorStack* stack = newStack(scheduler);
+        scheduler->mCurrent = stack;
+        mMadeStack = stack;
     }
 }
 
-Class_8018525C::~Class_8018525C()
+// 0x801852DC
+CurrentStackScope::~CurrentStackScope()
 {
-    if (unk4 != 0) {
-        unk0->unk8 = 0;
-        Class_801844C4_Node* n = unk4;
-        if (n->unkC == 0) {
-            delete n;
+    if (mMadeStack != 0) {
+        mScheduler->mCurrent = 0;
+        BehaviorStack* stack = mMadeStack;
+        if (stack->mTop == 0) {
+            delete stack;
         }
     }
 }
 
 // Rotation orders: the axes in the order they are applied
-static const int lbl_8024362C[6][3] = {
+static const int s_orderAxes[6][3] = {
     {0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}, {1, 0, 2}, {0, 2, 1},
 };
 
-// Parity of each order
+// The parity of each order
 // (extern: emitted where it is defined, so the file's .sdata2 objects come before
 // elem/unk_static88.h's block as in the original)
-extern const signed char lbl_803C2CE4[6] = {1, 1, 1, -1, -1, -1};
+extern const signed char g_orderParity[6] = {1, 1, 1, -1, -1, -1};
 extern const int lbl_803C2CEC = 0;  // unreferenced
 
 // Wraps an angle into [lo, hi)
@@ -172,7 +181,7 @@ static inline float fn_80185370_inline2(float x, float lo, float hi)  // clamp
 Vec fn_80185370(const Vec& e, int order)
 {
     // NON-MATCHING: register allocation (the original keeps z and y in f30/f31 and the bounds in f28/f29)
-    const int* o = lbl_8024362C[order];
+    const int* o = s_orderAxes[order];
     float r[3];
     float x = e[o[0]] + 3.1415927f;
     float z = e[o[2]] + 3.1415927f;
@@ -186,7 +195,7 @@ Vec fn_80185370(const Vec& e, int order)
 // whether two angles are within tol
 static inline int fn_801854B4_inline(float a, float b, float tol)
 {
-    return fn_80194800_inline5(a - b) <= tol;
+    return absValue(a - b) <= tol;
 }
 
 // Whether two sets of Euler angles give the same rotation
@@ -194,23 +203,23 @@ int fn_801854B4(const Vec& a, const Vec& b, int order, float tol)
 {
     // NON-MATCHING: the original copies each of the six wrapped angles into a second register
     // (six more saved FPRs) and has 0x30 more bytes of frame (six 8-byte inline frames?)
-    const int* o = lbl_8024362C[order];
-    const float* pa = &a.unk0;
-    const float* pb = &b.unk0;
+    const int* o = s_orderAxes[order];
+    const float* pa = &a.mX;
+    const float* pb = &b.mX;
     float a0 = fn_80185370_inline(pa[o[0]], -3.1415927f, 3.1415927f);
     float a1 = fn_80185370_inline(pa[o[1]], -3.1415927f, 3.1415927f);
     float a2 = fn_80185370_inline(pa[o[2]], -3.1415927f, 3.1415927f);
     float b0 = fn_80185370_inline(pb[o[0]], -3.1415927f, 3.1415927f);
     float b1 = fn_80185370_inline(pb[o[1]], -3.1415927f, 3.1415927f);
     float b2 = fn_80185370_inline(pb[o[2]], -3.1415927f, 3.1415927f);
-    float g = (float)lbl_803C2CE4[order] * 3.1415927f * 0.5f;
+    float g = (float)g_orderParity[order] * 3.1415927f * 0.5f;
     if (fn_801854B4_inline(a1, -g, tol) && fn_801854B4_inline(b1, -g, tol)) {
-        return fn_80194800_inline5(fn_80185370_inline((a0 + a2) - (b0 + b2), -3.1415927f, 3.1415927f)) <= tol;
+        return absValue(fn_80185370_inline((a0 + a2) - (b0 + b2), -3.1415927f, 3.1415927f)) <= tol;
     }
     if (fn_801854B4_inline(a1, g, tol) && fn_801854B4_inline(b1, g, tol)) {
-        return fn_80194800_inline5(fn_80185370_inline((a0 - a2) - (b0 - b2), -3.1415927f, 3.1415927f)) <= tol;
+        return absValue(fn_80185370_inline((a0 - a2) - (b0 - b2), -3.1415927f, 3.1415927f)) <= tol;
     }
-    if (fn_80194800_inline5(a1) > 1.5707964f) {
+    if (absValue(a1) > 1.5707964f) {
         // the wrapped angles are dropped (only fmodf's calls remain in the game's code)
         a2 += 3.1415927f;
         fn_80185370_inline(a2, -3.1415927f, 3.1415927f);
@@ -219,7 +228,7 @@ int fn_801854B4(const Vec& a, const Vec& b, int order, float tol)
         a0 += 3.1415927f;
         fn_80185370_inline(a0, -3.1415927f, 3.1415927f);
     }
-    if (fn_80194800_inline5(b1) > 1.5707964f) {
+    if (absValue(b1) > 1.5707964f) {
         // the wrapped angles are dropped (only fmodf's calls remain in the game's code)
         b2 += 3.1415927f;
         fn_80185370_inline(b2, -3.1415927f, 3.1415927f);
@@ -240,14 +249,14 @@ Vec fn_801858FC(const Vec& ref, const Vec& e, int order)
     int i;
     float d0 = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = fn_80194800_inline5(fn_80185370_inline(e[i] - ref[i], -3.1415927f, 3.1415927f));
+        float d = absValue(fn_80185370_inline(e[i] - ref[i], -3.1415927f, 3.1415927f));
         if (d0 < d) {
             d0 = d;
         }
     }
     float d1 = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = fn_80194800_inline5(fn_80185370_inline(alt[i] - ref[i], -3.1415927f, 3.1415927f));
+        float d = absValue(fn_80185370_inline(alt[i] - ref[i], -3.1415927f, 3.1415927f));
         if (d1 < d) {
             d1 = d;
         }
@@ -262,113 +271,116 @@ Vec fn_801858FC(const Vec& ref, const Vec& e, int order)
     return r;
 }
 
-// A matrix element by row and column
-static inline float& fn_80185AF4_inline(Mat& m, int r, int c)
+static inline float& elementRef(Mat& matrix, int row, int column)
 {
-    return m.unk0[r][c];
+    return matrix.mValues[row][column];
 }
 
+// 0x80185AF4
 // The rotation part of a matrix from Euler angles
-void fn_80185AF4(const Vec& e, int order, Mat& m)
+void eulerToRotation(const Vec& angles, int order, Mat& out)
 {
-    int i = lbl_8024362C[order][0];
-    int j = lbl_8024362C[order][1];
-    int k = lbl_8024362C[order][2];
-    float s = lbl_803C2CE4[order];
-    float ci = cosf(e[i]);
-    float si = s * sinf(e[i]);
-    float cj = cosf(e[j]);
-    float sj = s * sinf(e[j]);
-    float ck = cosf(e[k]);
-    float sk = s * sinf(e[k]);
-    fn_80185AF4_inline(m, i, i) = cj * ck;
-    fn_80185AF4_inline(m, i, j) = cj * sk;
-    fn_80185AF4_inline(m, i, k) = -sj;
-    fn_80185AF4_inline(m, j, i) = -ci * sk + si * sj * ck;
-    fn_80185AF4_inline(m, j, j) = ci * ck + si * sj * sk;
-    fn_80185AF4_inline(m, j, k) = si * cj;
-    fn_80185AF4_inline(m, k, i) = si * sk + ci * sj * ck;
-    fn_80185AF4_inline(m, k, j) = -si * ck + ci * sj * sk;
-    fn_80185AF4_inline(m, k, k) = ci * cj;
+    int axis0 = s_orderAxes[order][0];
+    int axis1 = s_orderAxes[order][1];
+    int axis2 = s_orderAxes[order][2];
+    float parity = g_orderParity[order];
+    float cos0 = cosf(angles[axis0]);
+    float sin0 = parity * sinf(angles[axis0]);
+    float cos1 = cosf(angles[axis1]);
+    float sin1 = parity * sinf(angles[axis1]);
+    float cos2 = cosf(angles[axis2]);
+    float sin2 = parity * sinf(angles[axis2]);
+    elementRef(out, axis0, axis0) = cos1 * cos2;
+    elementRef(out, axis0, axis1) = cos1 * sin2;
+    elementRef(out, axis0, axis2) = -sin1;
+    elementRef(out, axis1, axis0) = -cos0 * sin2 + sin0 * sin1 * cos2;
+    elementRef(out, axis1, axis1) = cos0 * cos2 + sin0 * sin1 * sin2;
+    elementRef(out, axis1, axis2) = sin0 * cos1;
+    elementRef(out, axis2, axis0) = sin0 * sin2 + cos0 * sin1 * cos2;
+    elementRef(out, axis2, axis1) = -sin0 * cos2 + cos0 * sin1 * sin2;
+    elementRef(out, axis2, axis2) = cos0 * cos1;
 }
 
-// The same, and the transpose into m[1]
-void fn_80185C74(const Vec& e, int order, Mat* m)
+// 0x80185C74
+// The same, and the transpose (the inverse) into out[1]
+void eulerToRotationPair(const Vec& angles, int order, Mat* out)
 {
-    int i = lbl_8024362C[order][0];
-    int j = lbl_8024362C[order][1];
-    int k = lbl_8024362C[order][2];
-    float s = lbl_803C2CE4[order];
-    float ci = cosf(e[i]);
-    float si = s * sinf(e[i]);
-    float cj = cosf(e[j]);
-    float sj = s * sinf(e[j]);
-    float ck = cosf(e[k]);
-    float sk = s * sinf(e[k]);
-    fn_80185AF4_inline(m[0], i, i) = cj * ck;
-    fn_80185AF4_inline(m[0], i, j) = cj * sk;
-    fn_80185AF4_inline(m[0], i, k) = -sj;
-    float ji = -ci * sk + si * sj * ck;
-    fn_80185AF4_inline(m[0], j, i) = ji;
-    float jj = ci * ck + si * sj * sk;
-    fn_80185AF4_inline(m[0], j, j) = jj;
-    fn_80185AF4_inline(m[0], j, k) = si * cj;
-    float ki = si * sk + ci * sj * ck;
-    fn_80185AF4_inline(m[0], k, i) = ki;
-    float kj = -si * ck + ci * sj * sk;
-    fn_80185AF4_inline(m[0], k, j) = kj;
-    fn_80185AF4_inline(m[0], k, k) = ci * cj;
-    fn_80185AF4_inline(m[1], i, i) = cj * ck;
-    fn_80185AF4_inline(m[1], j, i) = cj * sk;
-    fn_80185AF4_inline(m[1], k, i) = -sj;
-    fn_80185AF4_inline(m[1], i, j) = ji;
-    fn_80185AF4_inline(m[1], j, j) = jj;
-    fn_80185AF4_inline(m[1], k, j) = si * cj;
-    fn_80185AF4_inline(m[1], i, k) = ki;
-    fn_80185AF4_inline(m[1], j, k) = kj;
-    fn_80185AF4_inline(m[1], k, k) = ci * cj;
+    int axis0 = s_orderAxes[order][0];
+    int axis1 = s_orderAxes[order][1];
+    int axis2 = s_orderAxes[order][2];
+    float parity = g_orderParity[order];
+    float cos0 = cosf(angles[axis0]);
+    float sin0 = parity * sinf(angles[axis0]);
+    float cos1 = cosf(angles[axis1]);
+    float sin1 = parity * sinf(angles[axis1]);
+    float cos2 = cosf(angles[axis2]);
+    float sin2 = parity * sinf(angles[axis2]);
+    elementRef(out[0], axis0, axis0) = cos1 * cos2;
+    elementRef(out[0], axis0, axis1) = cos1 * sin2;
+    elementRef(out[0], axis0, axis2) = -sin1;
+    float elem10 = -cos0 * sin2 + sin0 * sin1 * cos2;
+    elementRef(out[0], axis1, axis0) = elem10;
+    float elem11 = cos0 * cos2 + sin0 * sin1 * sin2;
+    elementRef(out[0], axis1, axis1) = elem11;
+    elementRef(out[0], axis1, axis2) = sin0 * cos1;
+    float elem20 = sin0 * sin2 + cos0 * sin1 * cos2;
+    elementRef(out[0], axis2, axis0) = elem20;
+    float elem21 = -sin0 * cos2 + cos0 * sin1 * sin2;
+    elementRef(out[0], axis2, axis1) = elem21;
+    elementRef(out[0], axis2, axis2) = cos0 * cos1;
+    elementRef(out[1], axis0, axis0) = cos1 * cos2;
+    elementRef(out[1], axis1, axis0) = cos1 * sin2;
+    elementRef(out[1], axis2, axis0) = -sin1;
+    elementRef(out[1], axis0, axis1) = elem10;
+    elementRef(out[1], axis1, axis1) = elem11;
+    elementRef(out[1], axis2, axis1) = sin0 * cos1;
+    elementRef(out[1], axis0, axis2) = elem20;
+    elementRef(out[1], axis1, axis2) = elem21;
+    elementRef(out[1], axis2, axis2) = cos0 * cos1;
 }
 
-// Rotation matrix from Euler angles
-void fn_80185E28(const Vec& e, int order, Mat& m)
+// 0x80185E28
+// A rotation matrix from Euler angles
+void eulerToMatrix(const Vec& angles, int order, Mat& out)
 {
-    fn_80185AF4(e, order, m);
-    m.unk0[0][3] = 0.0f;
-    m.unk0[1][3] = 0.0f;
-    m.unk0[2][3] = 0.0f;
-    m.unk0[3][0] = 0.0f;
-    m.unk0[3][1] = 0.0f;
-    m.unk0[3][2] = 0.0f;
-    m.unk0[3][3] = 1.0f;
+    eulerToRotation(angles, order, out);
+    out.mValues[0][3] = 0.0f;
+    out.mValues[1][3] = 0.0f;
+    out.mValues[2][3] = 0.0f;
+    out.mValues[3][0] = 0.0f;
+    out.mValues[3][1] = 0.0f;
+    out.mValues[3][2] = 0.0f;
+    out.mValues[3][3] = 1.0f;
 }
 
-// Rotation matrix and its inverse from Euler angles
-void fn_80185E80(const Vec& e, int order, Mat* m)
+// 0x80185E80
+// A rotation matrix and its inverse from Euler angles
+void eulerToMatrixPair(const Vec& angles, int order, Mat* out)
 {
-    fn_80185C74(e, order, m);
-    m[0].unk0[0][3] = 0.0f;
-    m[0].unk0[1][3] = 0.0f;
-    m[0].unk0[2][3] = 0.0f;
-    m[0].unk0[3][0] = 0.0f;
-    m[0].unk0[3][1] = 0.0f;
-    m[0].unk0[3][2] = 0.0f;
-    m[0].unk0[3][3] = 1.0f;
-    m[1].unk0[0][3] = 0.0f;
-    m[1].unk0[1][3] = 0.0f;
-    m[1].unk0[2][3] = 0.0f;
-    m[1].unk0[3][0] = 0.0f;
-    m[1].unk0[3][1] = 0.0f;
-    m[1].unk0[3][2] = 0.0f;
-    m[1].unk0[3][3] = 1.0f;
+    eulerToRotationPair(angles, order, out);
+    out[0].mValues[0][3] = 0.0f;
+    out[0].mValues[1][3] = 0.0f;
+    out[0].mValues[2][3] = 0.0f;
+    out[0].mValues[3][0] = 0.0f;
+    out[0].mValues[3][1] = 0.0f;
+    out[0].mValues[3][2] = 0.0f;
+    out[0].mValues[3][3] = 1.0f;
+    out[1].mValues[0][3] = 0.0f;
+    out[1].mValues[1][3] = 0.0f;
+    out[1].mValues[2][3] = 0.0f;
+    out[1].mValues[3][0] = 0.0f;
+    out[1].mValues[3][1] = 0.0f;
+    out[1].mValues[3][2] = 0.0f;
+    out[1].mValues[3][3] = 1.0f;
 }
 
 // Quaternion from Euler angles
 Vec4 fn_80185EF4(const Vec& e, int order)
 {
     // NON-MATCHING: case 4's products are scheduled differently
-    float hx = e.unk0 * 0.5f;
-    float hy = e.unk4 * 0.5f;
-    float hz = e.unk8 * 0.5f;
+    float hx = e.mX * 0.5f;
+    float hy = e.mY * 0.5f;
+    float hz = e.mZ * 0.5f;
     float sx = sinf(hx);
     float cx = cosf(hx);
     float sy = sinf(hy);
@@ -396,19 +408,19 @@ Vec4 fn_80185EF4(const Vec& e, int order)
 Vec& fn_801861F0(Vec& e, const Mat& m, int order)
 {
     // NON-MATCHING: the stores to r[k] and r[j] have their address operands the other way round
-    int j = lbl_8024362C[order][1];
-    int i = lbl_8024362C[order][0];
-    int k = lbl_8024362C[order][2];
-    float* r = &e.unk0;
-    float s = lbl_803C2CE4[order];
-    if (m.fn_80194CF0_inline2(j)[k] != 0.0f || m.fn_80194CF0_inline2(k)[k] != 0.0f) {
-        r[k] = atan2f(s * m.fn_80194CF0_inline2(i)[j], m.fn_80194CF0_inline2(i)[i]);
-        r[j] = asinf(fn_80185370_inline2(-s * m.fn_80194CF0_inline2(i)[k], -1.0f, 1.0f));
-        r[i] = atan2f(s * m.fn_80194CF0_inline2(j)[k], m.fn_80194CF0_inline2(k)[k]);
+    int j = s_orderAxes[order][1];
+    int i = s_orderAxes[order][0];
+    int k = s_orderAxes[order][2];
+    float* r = &e.mX;
+    float s = g_orderParity[order];
+    if (m.getRow(j)[k] != 0.0f || m.getRow(k)[k] != 0.0f) {
+        r[k] = atan2f(s * m.getRow(i)[j], m.getRow(i)[i]);
+        r[j] = asinf(fn_80185370_inline2(-s * m.getRow(i)[k], -1.0f, 1.0f));
+        r[i] = atan2f(s * m.getRow(j)[k], m.getRow(k)[k]);
     } else {
         s = -s;
-        r[k] = atan2f(s * m.fn_80194CF0_inline2(j)[i], m.fn_80194CF0_inline2(j)[j]);
-        r[j] = asinf(fn_80185370_inline2(s * m.fn_80194CF0_inline2(i)[k], -1.0f, 1.0f));
+        r[k] = atan2f(s * m.getRow(j)[i], m.getRow(j)[j]);
+        r[j] = asinf(fn_80185370_inline2(s * m.getRow(i)[k], -1.0f, 1.0f));
         r[i] = 0.0f;
     }
     return e;
@@ -418,18 +430,18 @@ Vec& fn_801861F0(Vec& e, const Mat& m, int order)
 // 85 of 132 instructions differ (ours has 2 more), starting before the call to asinf.
 Vec& fn_80186538(Vec& e, const Vec4& q, int order)
 {
-    int i = lbl_8024362C[order][0];
-    int j = lbl_8024362C[order][1];
-    int k = lbl_8024362C[order][2];
-    float* r = &e.unk0;
-    float s = lbl_803C2CE4[order];
+    int i = s_orderAxes[order][0];
+    int j = s_orderAxes[order][1];
+    int k = s_orderAxes[order][2];
+    float* r = &e.mX;
+    float s = g_orderParity[order];
     float qj = q[j];
-    float w = s * q.unkC;
+    float w = s * q.mW;
     float qk = q[k];
     float qi = q[i];
     float t = qi * qk - w * qj;
     float t2 = t + t;
-    if (fn_80194800_inline5(t2) <= 0.9999) {
+    if (absValue(t2) <= 0.9999) {
         float c = qi * qi + qj * qj;
         float d = qk * qk + qj * qj;
         float f = qj * qk + w * qi;
@@ -451,9 +463,9 @@ Vec& fn_80186538(Vec& e, const Vec4& q, int order)
 // The smallest of the differences is within tol
 int fn_80186740(const Vec& a, const Vec& b, float tol)
 {
-    float x = fn_80194800_inline5(a.unk0 - b.unk0);
-    float y = fn_80194800_inline5(a.unk4 - b.unk4);
-    float z = fn_80194800_inline5(a.unk8 - b.unk8);
+    float x = absValue(a.mX - b.mX);
+    float y = absValue(a.mY - b.mY);
+    float z = absValue(a.mZ - b.mZ);
     // NON-MATCHING: the original's minimums are in the bso form (it keeps x and branches over
     // the copy; see CLAUDE.md's float clamps)
     float d = x <= y ? x : y;
@@ -468,14 +480,14 @@ void fn_801867A4(const Vec& a, const Vec& b)
 {
     float m = 0.0f;
     for (int i = 0; i < 3; i++) {
-        float d = fn_80194800_inline5(fn_80185370_inline((&b.unk0)[i] - (&a.unk0)[i], -3.1415927f, 6.2831855f - 3.1415927f));
+        float d = absValue(fn_80185370_inline((&b.mX)[i] - (&a.mX)[i], -3.1415927f, 6.2831855f - 3.1415927f));
         if (m < d) {
             m = d;
         }
     }
 }
 
-// Applies operator op (see fn_80186F0C) to n inputs; sel is the selected input in and the chosen
+// Applies operator op (see findLogicOp) to n inputs; sel is the selected input in and the chosen
 // one out, out the result (and the running sum for selectsum). fn_80186864 below has the
 // NON-MATCHING note.
 // a mod b, never negative
@@ -700,35 +712,36 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     *sel = (float)res;
 }
 
-struct Struct_80186F0C {
-    const char* unk0;  // name
-    int unk4;          // operator
+struct LogicOpName {
+    /* 0x00 */ const char* mName;
+    /* 0x04 */ int mOp;
 };
 
-// Operator by name, by binary search; 0 if unknown
-int fn_80186F0C(const char* name)
+// 0x80186F0C
+// An operator by name (a binary search); 0 if unknown
+int findLogicOp(const char* name)
 {
-    Struct_80186F0C ops[29] = {
+    LogicOpName names[29] = {
         {"!=", 17}, {"<", 20}, {"<=", 21}, {"=", 16}, {"==", 16}, {">", 18}, {">=", 19},
         {"and", 7}, {"elevator", 15}, {"equal", 16}, {"greater", 18}, {"greaterorequal", 19},
         {"less", 20}, {"lessorequal", 21}, {"max", 4}, {"min", 5}, {"minus", 2}, {"nand", 12},
         {"nor", 13}, {"not", 9}, {"notequal", 17}, {"or", 6}, {"plus", 1}, {"range", 22},
         {"select", 10}, {"selectsum", 11}, {"times", 3}, {"xnor", 14}, {"xor", 8},
     };
-    int hi = 29;
-    int lo = 0;
+    int high = 29;
+    int low = 0;
     do {
-        int mid = (hi + lo) / 2;
-        int c = strcmp(name, ops[mid].unk0);
-        if (c == 0) {
-            return ops[mid].unk4;
+        int mid = (high + low) / 2;
+        int order = strcmp(name, names[mid].mName);
+        if (order == 0) {
+            return names[mid].mOp;
         }
-        if (c > 0) {
-            lo = mid + 1;
+        if (order > 0) {
+            low = mid + 1;
         } else {
-            hi = mid;
+            high = mid;
         }
-    } while (lo < hi);
+    } while (low < high);
     return 0;
 }
 

@@ -1,86 +1,84 @@
 #ifndef ELEM_BENT_UNK_8018D6C8_H
 #define ELEM_BENT_UNK_8018D6C8_H
-// Quaternions (elem/bent/unk_8018D6C8.cpp). All names are placeholders (see CLAUDE.md).
+// Quaternions (elem/bent/unk_8018D6C8.cpp)
 #include "elem/bent/unk_80194800.h"
 
-class Class_8018D71C {
+class Quat {
 public:
-    Class_8018D71C() {}
-    Class_8018D71C(float x, float y, float z, float w)
+    Quat() {}
+    Quat(float x, float y, float z, float w)
     {
-        unk0 = x;
-        unk4 = y;
-        unk8 = z;
-        unkC = w;
+        mX = x;
+        mY = y;
+        mZ = z;
+        mW = w;
     }
-    Class_8018D71C(const Class_8018D71C& o)
+    Quat(const Quat& other)
     {
-        unk0 = o.unk0;
-        unk4 = o.unk4;
-        unk8 = o.unk8;
-        unkC = o.unkC;
+        mX = other.mX;
+        mY = other.mY;
+        mZ = other.mZ;
+        mW = other.mW;
     }
-    Class_8018D71C& operator=(const Class_8018D71C& o)
+    Quat& operator=(const Quat& other)
     {
-        unk0 = o.unk0;
-        unk4 = o.unk4;
-        unk8 = o.unk8;
-        unkC = o.unkC;
+        mX = other.mX;
+        mY = other.mY;
+        mZ = other.mZ;
+        mW = other.mW;
         return *this;
     }
-    explicit Class_8018D71C(const Mat& m) { fn_8018D824(m); }  // from a rotation matrix
-    float& operator[](int i) { return (&unk0)[i]; }
-    bool operator!=(const Class_8018D71C& o) const
+    explicit Quat(const Mat& rotation) { setFromMatrix(rotation); }
+    float& operator[](int index) { return (&mX)[index]; }
+    bool operator!=(const Quat& other) const
     {
-        return unk0 != o.unk0 || unk4 != o.unk4 || unk8 != o.unk8 || unkC != o.unkC;
+        return mX != other.mX || mY != other.mY || mZ != other.mZ || mW != other.mW;
     }
-    void fn_8018DD74_inline3(float x, float y, float z, float w)
+    void set(float x, float y, float z, float w)
     {
-        unk0 = x;
-        unk4 = y;
-        unk8 = z;
-        unkC = w;
+        mX = x;
+        mY = y;
+        mZ = z;
+        mW = w;
     }
-    void fn_8018DD74_inline4(const Vec& v, float w)
+    void set(const Vec& xyz, float w)
     {
-        unk0 = v.unk0;
-        unk4 = v.unk4;
-        unk8 = v.unk8;
-        unkC = w;
+        mX = xyz.mX;
+        mY = xyz.mY;
+        mZ = xyz.mZ;
+        mW = w;
     }
-    const float& operator[](int i) const { return (&unk0)[i]; }
-    float fn_8018D71C_inline() const { return unk0 * unk0 + unk4 * unk4 + unk8 * unk8 + unkC * unkC; }
-    Class_8018D71C fn_8018D71C_inline2() const  // inverse
+    const float& operator[](int index) const { return (&mX)[index]; }
+    float lengthSquared() const { return mX * mX + mY * mY + mZ * mZ + mW * mW; }
+    Quat inverse() const
     {
-        float s = -(1.0f / fn_8018D71C_inline());
-        return Class_8018D71C(unk0 * s, unk4 * s, unk8 * s, -unkC * s);
+        float scale = -(1.0f / lengthSquared());
+        return Quat(mX * scale, mY * scale, mZ * scale, -mW * scale);
     }
 
-    Class_8018D71C& operator*=(const Class_8018D71C& b);
-    void fn_8018D824(const Mat& m);
-    void fn_8018D9FC(const Mat& m);
-    void fn_8018DC18(Mat& m) const;
-    Vec fn_8018DCDC(int axis) const;
-    Class_8018D71C fn_8018DD74(float t) const;
-    void fn_8018E92C(const Vec& in, Vec& out) const;
-    unsigned long fn_8018EA34() const;
-    void fn_8018EBE0(unsigned long packed);
-    void fn_8018ED5C(Mat& m) const;
-    inline void fn_8018ED5C_inline(Mat& m) const;
-    void fn_8018EDFC(const Vec& pos, Mat& m) const;
-    Vec fn_8018EECC() const;
-    Vec fn_8018EF1C() const;
-    Vec fn_8018EF6C() const;
-    void fn_8018EFBC(float maxAngle);
+    Quat& operator*=(const Quat& other);
+    void setFromMatrix(const Mat& rotation);
+    void setFromScaledMatrix(const Mat& rotation);
+    void toMatrix(Mat& out) const;
+    Vec fn_8018DCDC(int axis) const;  // one axis of the rotation
+    Quat scaleAngle(float factor) const;
+    void rotate(const Vec& in, Vec& out) const;
+    unsigned long fn_8018EA34() const;  // packed into 32 bits
+    void fn_8018EBE0(unsigned long packed);  // unpacked
+    void toRotation(Mat& out) const;
+    inline void toRotationInline(Mat& out) const;
+    void toTransform(const Vec& position, Mat& out) const;
+    Vec getXAxis() const;
+    Vec getYAxis() const;
+    Vec getZAxis() const;
+    void clampAngle(float maxAngle);
 
-    float unk0;
-    float unk4;
-    float unk8;
-    float unkC;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
+    /* 0x08 */ float mZ;
+    /* 0x0C */ float mW;
 };
 
-typedef Class_8018D71C Quat;
-
-Quat operator*(const Quat& a, const Quat& b);
+Quat operator*(const Quat& first, const Quat& second);
 
 #endif

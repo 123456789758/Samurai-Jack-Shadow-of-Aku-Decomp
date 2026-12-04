@@ -17,14 +17,14 @@ struct Struct_8006F56C {
     int unkC;  // cell (0xFFFF: none)
 };
 
-class Class_8006F59C : public Class_800FDA70, public Class_80191558 {
+class Class_8006F59C : public EffectHost, public Task {
 public:
     Class_8006F59C(const char* fx, const Struct_8006F56C* where, const Mat& m, Class_800683D4* from, float kind,
                    float amount, int flat, float height, float inner);
     virtual ~Class_8006F59C();
-    virtual void fn_801916B8();
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual void fn_800FDAF4(const float* v);
+    virtual void update();
+    virtual void fn_v02(CellList& out);
+    virtual void setControls(const float* v);
     void fn_8006EC50();  // starts it
     void fn_8006F56C(const Struct_8006F56C& where);
     Struct_8006F56C* fn_8006F594();
@@ -43,7 +43,7 @@ public:
     float unk84;  // how far inside the edge it stops hitting
     float unk88;  // radius
     const char* unk8C;  // its effect
-    Class_800FE1A0 unk90;
+    EffectHandle unk90;
 };
 
 #endif

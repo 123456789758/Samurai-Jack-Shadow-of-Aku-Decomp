@@ -3,6 +3,7 @@
 // broken or corrupt card, ...), one page each, with the same picture items as the card menu
 // (jackmain/cardmenu.cpp). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 4 of 36 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <stdio.h>
@@ -30,29 +31,29 @@
 #include "jackmain/savegamemenu.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
-void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture
-void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-void fn_8015E3B8();  // draws the batch
+class ResourceSet;
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
+void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+void flushImmediate();  // draws the batch
 void fn_80169674();
 void fn_80169414();
-void fn_801691D8(const Vec4& color, int a);
+void setClearColor(const Vec4& color, int a);
 void fn_8016569C(int a);  // ends the frame
-extern Vec4 lbl_80389164;  // the background color
+extern Vec4 g_blackF;  // the background color
 void fn_80084FEC(const char* level, const char* spot);  // goes there (jackmain/game.cpp)
 void fn_800CB1C0(const char* msg);  // shows a message (jackmain/unk_800C9BB4.cpp)
 extern int lbl_803BFF44;     // the player's pad
@@ -156,16 +157,16 @@ inline void Class_800C95BC::fn_80092EDC()
 void Class_800C95BC::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFF1C), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFF1C), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220, unk224);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk220, unk224);
     }
 }
 
@@ -176,7 +177,7 @@ void Class_800C9990::fn_800C7154(int check)
         return;
     }
     int r = fn_800C3FA0(0);
-    Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
+    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
     const char* spot;
     const char* level;
     if (req) {
@@ -193,7 +194,7 @@ void Class_800C9990::fn_800C7154(int check)
             unk172C = 18;
             return;
         }
-        lbl_803BFB88 = fn_80192DE8()->unk0;
+        lbl_803BFB88 = getTaskManager()->mFrame;
         unk172C = 3;
         return;
     }
@@ -201,7 +202,7 @@ void Class_800C9990::fn_800C7154(int check)
     case 2: {
         int done;
         fn_800C6A54(lbl_803BE6E4, spot, level, 0, &done);
-        lbl_803BFB88 = fn_80192DE8()->unk0;
+        lbl_803BFB88 = getTaskManager()->mFrame;
         unk172C = 3;
         return;
     }
@@ -233,8 +234,7 @@ void Class_800C9990::fn_800C7154(int check)
         unk172C = 14;
         return;
     }
-#line 296
-    ELEM_ASSERT(!"Weird status back from checkCardsForSaving");
+    ELEM_ASSERT(296, !"Weird status back from checkCardsForSaving");
 }
 
 void Class_800C9990::fn_800C9700(int page)
@@ -364,8 +364,7 @@ void Class_800C9990::fn_800C99CC()
 {
     lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
     g_font = fn_800625E8("font/quagmiremedium32", 0);
-#line 489
-    ELEM_ASSERT(g_font);
+    ELEM_ASSERT(489, g_font);
     for (int i = 0; i < unk1730; i++) {
         fn_80092FAC(i)->fn_80093328();
     }
@@ -373,11 +372,11 @@ void Class_800C9990::fn_800C99CC()
 
 void Class_800C9990::fn_800C9A90()
 {
-    fn_8015E3B8();
+    flushImmediate();
     fn_80169674();
-    Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
+    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
     if (req) {
-        lbl_803C020C->unkDC->unk10 = 0;
+        g_sim->requests->mLevelRequest = 0;
         fn_80084FEC(req->unk104, req->unk208);
     }
 }
@@ -394,12 +393,12 @@ void Class_800C9990::fn_800C7334(int fromMenu)
     if (m_bAlreadyInitted) {
         fn_800C99CC();
     }
-    Struct_802CF974* req = (Struct_802CF974*)lbl_803C020C->unkDC->unk10;
+    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
     const char* cur;
     const char* level;
     if (req) {
         level = req->unk104;
-        cur = lbl_803C020C->unkC;
+        cur = g_sim->name;
     } else {
         cur = "boss_battle_hub";
         level = "frontend_menu";
@@ -585,14 +584,13 @@ void Class_800C9990::fn_800C7334(int fromMenu)
 
 void Class_800C9990::fn_800C8CCC()
 {
-#line 933
-    ELEM_ASSERT(m_bAlreadyInitted);
+    ELEM_ASSERT(933, m_bAlreadyInitted);
     if (unk1728) {
         fn_800CB1C0("pulled_controller");
         return;
     }
     fn_80169414();
-    fn_801691D8(lbl_80389164, 3);
+    setClearColor(g_blackF, 3);
     lbl_803BFF1C = (float)lbl_803BED44 / ((float)lbl_803BED48 * 0.5f);
     if (1.0f < lbl_803BFF1C) {
         lbl_803BFF1C = 2.0f - lbl_803BFF1C;
@@ -601,15 +599,15 @@ void Class_800C9990::fn_800C8CCC()
     if (unk172C != 2) {
         fn_80092FAC(unk172C)->fn_80092894();
     }
-    fn_8015E3B8();
+    flushImmediate();
     fn_8016569C(1);
 }
 
 // Whether a button went down this frame
-static inline int fn_800C8E20_inline(Class_80199134* pad, int i)
+static inline int fn_800C8E20_inline(PadState* pad, int i)
 {
-    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    if (pad->isDown(i) && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -617,19 +615,19 @@ static inline int fn_800C8E20_inline(Class_80199134* pad, int i)
 
 int Class_800C9990::fn_800C8E20()
 {
-    // NON-MATCHING: 37 of 175 instructions differ, starting before the call to fn_801967A8.
+    // NON-MATCHING: 37 of 175 instructions differ, starting before the call to getPad.
     static int pushed[3];
     if (unk172C == 2) {
         return 1;
     }
     float t = 0.05f;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    if (!pad->unk88) {
+    PadState* pad = getPad(lbl_803BFF44);
+    if (!pad->mConnected) {
         unk1728 = 1;
     }
     if (unk1728) {
         for (int i = 0; i < 4; i++) {
-            if (fn_800C8E20_inline(fn_801967A8(i), 7)) {
+            if (fn_800C8E20_inline(getPad(i), 7)) {
                 lbl_803BFF44 = i;
                 unk1728 = 0;
             }
@@ -643,20 +641,20 @@ int Class_800C9990::fn_800C8E20()
     } else {
         for (int i = 0; i < 3; i++) {
             if (pushed[i]) {
-                if (pad->unk0[i].unk0 >= -t && pad->unk0[i].unk0 <= t && pad->unk0[i].unk4 >= -t && pad->unk0[i].unk4 <= t) {
+                if (pad->mAxes[i].mX >= -t && pad->mAxes[i].mX <= t && pad->mAxes[i].mY >= -t && pad->mAxes[i].mY <= t) {
                 pushed[i] = 0;
             }
             } else {
-                if (pad->unk0[i].unk0 < -t) {
+                if (pad->mAxes[i].mX < -t) {
                     pushed[i] = 1;
                     fn_800998FC(page);
-                } else if (pad->unk0[i].unk0 > t) {
+                } else if (pad->mAxes[i].mX > t) {
                     pushed[i] = 1;
                     fn_80099940(page);
-                } else if (pad->unk0[i].unk4 < -t) {
+                } else if (pad->mAxes[i].mY < -t) {
                     pushed[i] = 1;
                     fn_800999E4(page);
-                } else if (pad->unk0[i].unk4 > t) {
+                } else if (pad->mAxes[i].mY > t) {
                     pushed[i] = 1;
                     fn_80099984(page);
                 }
@@ -669,14 +667,14 @@ int Class_800C9990::fn_800C8E20()
     return 0;
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+inline void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

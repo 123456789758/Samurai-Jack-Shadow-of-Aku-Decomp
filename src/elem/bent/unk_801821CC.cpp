@@ -1,52 +1,45 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_801821CC.cpp"
-// Circular list splicing, and box-against-planes tests. All names are placeholders
-// (see CLAUDE.md).
+// Circular list splicing (elem/bent/circular.h), and box-against-planes tests (frustum culling).
 #include <new>
+#include "elem/bent/circular.h"
 
-// Same layout as the node in elem/bent/circular.cpp
-class Class_80182020 {
+class Vec3 {
 public:
-    Class_80182020* next;
-    Class_80182020* prev;
-};
-
-class Class_8018227C_Vec {
-public:
-    Class_8018227C_Vec() {}
-    Class_8018227C_Vec(const Class_8018227C_Vec& o)
+    Vec3() {}
+    Vec3(const Vec3& other)
     {
-        unk0[0] = o.unk0[0];
-        unk0[1] = o.unk0[1];
-        unk0[2] = o.unk0[2];
+        mValues[0] = other.mValues[0];
+        mValues[1] = other.mValues[1];
+        mValues[2] = other.mValues[2];
     }
-    float& operator[](int i) { return unk0[i]; }
-    const float& operator[](int i) const { return unk0[i]; }
+    float& operator[](int i) { return mValues[i]; }
+    const float& operator[](int i) const { return mValues[i]; }
 
-    float unk0[3];
+    /* 0x00 */ float mValues[3];
 };
 
-static inline float fn_8018227C_inline(const Class_8018227C_Vec& a, const Class_8018227C_Vec& b)
+static inline float dot(const Vec3& left, const Vec3& right)
 {
-    return a.unk0[0] * b.unk0[0] + a.unk0[1] * b.unk0[1] + a.unk0[2] * b.unk0[2];
+    return left.mValues[0] * right.mValues[0] + left.mValues[1] * right.mValues[1] + left.mValues[2] * right.mValues[2];
 }
 
-struct Struct_8018227C_Plane {
-    Class_8018227C_Vec unk0;
-    float unkC;
+struct Plane {
+    /* 0x00 */ Vec3 mNormal;
+    /* 0x0C */ float mDistance;
 };
 
-struct Struct_8018227C_Planes {
-    Struct_8018227C_Plane unk0[16];
-    int unk100;
+struct PlaneSet {
+    /* 0x000 */ Plane mPlanes[16];
+    /* 0x100 */ int mCount;
 };
 
-struct Struct_8018227C_Box {
-    Class_8018227C_Vec unk0;  // min
-    Class_8018227C_Vec unkC;  // max
+struct Box {
+    /* 0x00 */ Vec3 mMin;
+    /* 0x0C */ Vec3 mMax;
 };
 
-// Moves node in front of list
-void fn_801821CC(Class_80182020* list, Class_80182020* node)
+// 0x801821CC
+void moveToBack(CircularNode* list, CircularNode* node)
 {
     node->next->prev = node->prev;
     node->prev->next = node->next;
@@ -56,8 +49,8 @@ void fn_801821CC(Class_80182020* list, Class_80182020* node)
     list->prev = node;
 }
 
-// Moves node behind list
-void fn_80182200(Class_80182020* list, Class_80182020* node)
+// 0x80182200
+void moveToFront(CircularNode* list, CircularNode* node)
 {
     node->next->prev = node->prev;
     node->prev->next = node->next;
@@ -67,15 +60,17 @@ void fn_80182200(Class_80182020* list, Class_80182020* node)
     list->next = node;
 }
 
-void fn_80182234(Class_80182020* list, Class_80182020* node)
+// 0x80182234
+void insertRingAfter(CircularNode* list, CircularNode* ring)
 {
-    list->next->prev = node->prev;
-    node->prev->next = list->next;
-    node->prev = list;
-    list->next = node;
+    list->next->prev = ring->prev;
+    ring->prev->next = list->next;
+    ring->prev = list;
+    list->next = ring;
 }
 
-void fn_80182258(Class_80182020* node)
+// 0x80182258
+void unlinkNode(CircularNode* node)
 {
     node->next->prev = node->prev;
     node->prev->next = node->next;
@@ -83,51 +78,53 @@ void fn_80182258(Class_80182020* node)
     node->prev = node;
 }
 
+// 0x8018227C
 // 0 if the box is completely behind one of the planes
-int fn_8018227C(const Struct_8018227C_Planes* planes, const Struct_8018227C_Box* box)
+int isBoxVisible(const PlaneSet* planes, const Box* box)
 {
-    const Class_8018227C_Vec& lo = box->unk0;
-    const Class_8018227C_Vec& hi = box->unkC;
-    for (int i = 0; i < planes->unk100; i++) {
-        const Struct_8018227C_Plane& plane = planes->unk0[i];
-        Class_8018227C_Vec v;
-        v[0] = plane.unk0[0] < 0.0f ? lo[0] : hi[0];
-        v[1] = plane.unk0[1] < 0.0f ? lo[1] : hi[1];
-        v[2] = plane.unk0[2] < 0.0f ? lo[2] : hi[2];
-        Class_8018227C_Vec n = plane.unk0;
-        if (fn_8018227C_inline(n, v) + plane.unkC < 0.0f) {
+    const Vec3& lo = box->mMin;
+    const Vec3& hi = box->mMax;
+    for (int i = 0; i < planes->mCount; i++) {
+        const Plane& plane = planes->mPlanes[i];
+        Vec3 corner;
+        corner[0] = plane.mNormal[0] < 0.0f ? lo[0] : hi[0];
+        corner[1] = plane.mNormal[1] < 0.0f ? lo[1] : hi[1];
+        corner[2] = plane.mNormal[2] < 0.0f ? lo[2] : hi[2];
+        Vec3 normal = plane.mNormal;
+        if (dot(normal, corner) + plane.mDistance < 0.0f) {
             return 0;
         }
     }
     return 1;
 }
 
+// 0x80182360
 // 0 unless the box is completely in front of all planes
-int fn_80182360(const Struct_8018227C_Planes* planes, const Struct_8018227C_Box* box)
+int isBoxFullyInside(const PlaneSet* planes, const Box* box)
 {
-    for (int i = 0; i < planes->unk100; i++) {
-        const Struct_8018227C_Plane& plane = planes->unk0[i];
-        Class_8018227C_Vec v;
-        const Class_8018227C_Vec& max = box->unkC;
-        Class_8018227C_Vec lo = box->unk0;
-        Class_8018227C_Vec hi = max;
-        if (plane.unk0[0] > 0.0f) {
-            v[0] = lo[0];
+    for (int i = 0; i < planes->mCount; i++) {
+        const Plane& plane = planes->mPlanes[i];
+        Vec3 corner;
+        const Vec3& max = box->mMax;
+        Vec3 lo = box->mMin;
+        Vec3 hi = max;
+        if (plane.mNormal[0] > 0.0f) {
+            corner[0] = lo[0];
         } else {
-            v[0] = hi[0];
+            corner[0] = hi[0];
         }
-        if (plane.unk0[1] > 0.0f) {
-            v[1] = lo[1];
+        if (plane.mNormal[1] > 0.0f) {
+            corner[1] = lo[1];
         } else {
-            v[1] = hi[1];
+            corner[1] = hi[1];
         }
-        if (plane.unk0[2] > 0.0f) {
-            v[2] = lo[2];
+        if (plane.mNormal[2] > 0.0f) {
+            corner[2] = lo[2];
         } else {
-            v[2] = hi[2];
+            corner[2] = hi[2];
         }
-        Class_8018227C_Vec n = plane.unk0;
-        if (fn_8018227C_inline(n, v) + plane.unkC < 0.0f) {
+        Vec3 normal = plane.mNormal;
+        if (dot(normal, corner) + plane.mDistance < 0.0f) {
             return 0;
         }
     }

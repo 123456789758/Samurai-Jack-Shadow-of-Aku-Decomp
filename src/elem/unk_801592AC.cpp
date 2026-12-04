@@ -1,7 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/unk_801592AC.cpp"
 // A set of models ('body') by id, each optionally attached to a bone of another one; the list is
 // kept in an order where a model comes after the one it is attached to. Most functions pass a
-// call on to one model or to all of them. All names are placeholders (see CLAUDE.md).
+// call on to one model or to all of them (AnimatedModel::mModels, a model per animation channel,
+// elem/mud/unk_8012E958.cpp). The names are made up.
+#include "elem/macros.h"
 #include <new>
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80194800.h"
@@ -10,443 +12,480 @@
 #include "game/unk_800F0768.h"
 #include "elem/unk_8008D2AC.h"
 
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-class Class_80192DE8;
+class TaskManager;
 
-struct Struct_801596AC : public Class_80182020 {
-    Struct_801596AC(void* res, Class_80192DE8* mgr) : unk8(res, mgr) {}
+struct ModelSetEntry : public CircularNode {
+    ModelSetEntry(void* res, TaskManager* manager) : mModel(res, manager) {}
 
-    Class_800F0F28 unk8;
-    Struct_801596AC* unk1BC;  // the one it is attached to
-    int unk1C0;  // id
-    int unk1C4;  // the id of the one it is attached to, or -1
-    char unk1C8[0x40];  // the bone it is attached to
-    int unk208;  // its index
+    /* 0x000 CircularNode */
+    /* 0x008 */ Class_800F0F28 mModel;
+    /* 0x1BC */ ModelSetEntry* mParent;  // the one it is attached to
+    /* 0x1C0 */ int mId;
+    /* 0x1C4 */ int mParentId;  // the id of the one it is attached to, or -1
+    /* 0x1C8 */ char mBone[0x40];  // the joint or attachment point it is attached to
+    /* 0x208 */ int mBoneIndex;  // in the parent
 };
 
-class Class_80159690 : public Class_8018BE6C_List {
+class ModelSet : public ListHead {
 public:
-    Class_80159690(Class_80192DE8* mgr);
-    ~Class_80159690();
+    ModelSet(TaskManager* manager);
+    ~ModelSet();
     void fn_801592AC();  // reorders and reattaches the models
-    Vec fn_80159430(const char* bone);
+    Vec getAttachPointPos(const char* bone);
     void fn_801594D8(const Vec4& a, const Vec4& b);
     void fn_80159560(float t);
-    int fn_801596AC(int id, void* res, int parent, const char* bone);
-    int fn_80159770(int id);
-    Struct_801596AC* fn_801597E4(int id);
-    void* fn_80159804(const char* bone);
-    float fn_8015987C(int id);
-    float fn_801598B8(int id);
-    int fn_801598F4(int id);
-    void fn_8015992C(int id, void* anim, int flags);
-    void fn_80159974(void* anim, int flags);
-    void fn_801599E8(float t);
-    void fn_80159A60(float t, int id);
-    void fn_80159AA0(float t);
-    void fn_80159B14(float t, int id);
-    void fn_80159B54(float t);
-    void fn_80159BC8(float t, int id);
-    void fn_80159C08(float t);
-    void fn_80159C7C(float s, int id);
-    void fn_80159CD0(float s);
-    void fn_80159D50(float s, int id);
-    void fn_80159DA4(float s);
-    void fn_80159E24(float v, int id);
-    void fn_80159E5C(float v);
-    void fn_80159EA0(int mirrored);
+    int addModel(int id, void* res, int parent, const char* bone);
+    int removeModel(int id);
+    ModelSetEntry* findEntry(int id);
+    void* findAttachPoint(const char* bone);
+    float getAnimTime(int id);
+    float getAnimProgress(int id);
+    int getAnimFlags(int id);
+    void playAnim(int id, void* anim, int flags);
+    void playAnim(void* anim, int flags);
+    void fn_801599E8(float time);
+    void setAnimSpeed(float speed, int id);
+    void setAnimSpeed(float speed);
+    void setAnimTime(float time, int id);
+    void setAnimTime(float time);
+    void setMarker(float time, int id);
+    void setMarker(float time);
+    void setAnimProgress(float fraction, int id);
+    void setAnimProgress(float fraction);
+    void setMarkerProgress(float fraction, int id);
+    void setMarkerProgress(float fraction);
+    void setBlendTime(float time, int id);
+    void setBlendTime(float time);
+    void setMirrored(int mirrored);
     void fn_80159EF4();
-    void fn_80159F58(int x, int y, int z, float a, float b);
+    void draw(int renderable, int pass, int keep, float alpha, float lod);
     void fn_80159FF4();
-    void fn_8015A030(int id, int b);
-    Class_800F0F28* fn_8015A12C(int id);
-    const Class_800F0F28* fn_8015A160(int id) const;
-    int fn_8015A194(int id);
-    const char* fn_8015A1C8(int id);
+    void setMeshMaterial(int id, int material);
+    Class_800F0F28* getModel(int id);
+    const Class_800F0F28* getModel(int id) const;
+    int getParentId(int id);
+    const char* getAttachBone(int id);
 
-    Class_80192DE8* unk8;
-    int unkC;  // mirrored
+    /* 0x0 ListHead */
+    /* 0x8 */ TaskManager* mManager;
+    /* 0xC */ int mMirrored;  // given to each model
 };
 
-Struct_801596AC* fn_801593E0(Class_8018BE6C_List* list, int id);  // defined at the end: the original doesn't inline it
+ModelSetEntry* findModelEntry(ListHead* list, int id);  // defined at the end: the original doesn't inline it
 
-void Class_80159690::fn_801592AC()
+void ModelSet::fn_801592AC()
 {
-    Class_80182020 tmp;
+    CircularNode tmp;
     if (next != this) {
-        Class_80182020* first = next;
-        fn_80182258(this);
-        fn_80182234(tmp.prev, first);
+        CircularNode* first = next;
+        unlinkNode(this);
+        insertRingAfter(tmp.prev, first);
     }
     while (tmp.next != &tmp) {
-        Struct_801596AC* e;
-        Class_80182020* n = tmp.next;
+        ModelSetEntry* e;
+        CircularNode* n = tmp.next;
         if (n->empty()) {
             e = 0;
         } else {
-            fn_80182258(n);
-            e = static_cast<Struct_801596AC*>(n);
+            unlinkNode(n);
+            e = static_cast<ModelSetEntry*>(n);
         }
-        fn_801821CC(this, e);
-        e->unk1BC = 0;
-        while (e->unk1C4 != -1 && !e->unk1BC) {
-            Struct_801596AC* p = fn_801597E4(e->unk1C4);
+        moveToBack(this, e);
+        e->mParent = 0;
+        while (e->mParentId != -1 && !e->mParent) {
+            ModelSetEntry* p = findEntry(e->mParentId);
             if (p) {
-                e->unk1BC = p;
-                e->unk208 = p->unk8.fn_800F0768(e->unk1C8);
+                e->mParent = p;
+                e->mBoneIndex = p->mModel.fn_800F0768(e->mBone);
                 break;
             }
-            p = fn_801593E0((Class_8018BE6C_List*)&tmp, e->unk1C4);
+            p = findModelEntry((ListHead*)&tmp, e->mParentId);
             if (!p) {
                 break;
             }
-            e->unk1BC = p;
-            e->unk208 = p->unk8.fn_800F0768(e->unk1C8);
-            fn_801821CC(e, p);
+            e->mParent = p;
+            e->mBoneIndex = p->mModel.fn_800F0768(e->mBone);
+            moveToBack(e, p);
             e = p;
         }
     }
 }
 
-Vec Class_80159690::fn_80159430(const char* bone)
+// 0x80159430
+Vec ModelSet::getAttachPointPos(const char* bone)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        if (static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4A60(bone)) {
-            return static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F52B8(bone);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        if (static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4A60(bone)) {
+            return static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F52B8(bone);
         }
     }
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-void Class_80159690::fn_801594D8(const Vec4& a, const Vec4& b)
+void ModelSet::fn_801594D8(const Vec4& a, const Vec4& b)
 {
     // NON-MATCHING: 22 of 34 instructions differ.
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
-        e->unk8.unk5C = a;
-        e->unk8.unk6C = b;
+    for (ListIterator it = begin(); it != end(); ++it) {
+        ModelSetEntry* e = static_cast<ModelSetEntry*>(&*it);
+        e->mModel.unk5C = a;
+        e->mModel.unk6C = b;
     }
 }
 
-void Class_80159690::fn_80159560(float t)
+void ModelSet::fn_80159560(float t)
 {
     // NON-MATCHING: 13 of 48 instructions differ, starting before the call to
     // Class_800F0F28::fn_800F40F0.
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_800FDADC b;
-        const Mat* m = &lbl_8038AE7C;
-        if (static_cast<Struct_801596AC*>(&*it)->unk1BC) {
-            static_cast<Struct_801596AC*>(&*it)->unk1BC->unk8.fn_800F40F0(static_cast<Struct_801596AC*>(&*it)->unk208, &b);
-            if (b.unk70) {
-                m = &b.unk0;
+    for (ListIterator it = begin(); it != end(); ++it) {
+        BoneInfo b;
+        const Mat* m = &g_identity;
+        if (static_cast<ModelSetEntry*>(&*it)->mParent) {
+            static_cast<ModelSetEntry*>(&*it)->mParent->mModel.fn_800F40F0(static_cast<ModelSetEntry*>(&*it)->mBoneIndex, &b);
+            if (b.mHasMatrix) {
+                m = &b.mMatrix;
             }
         }
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F1F80(t, *m);
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F2A58();
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F1F80(t, *m);
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F2A58();
     }
 }
 
-Class_80159690::Class_80159690(Class_80192DE8* mgr) : unk8(mgr), unkC(0) {}
+// 0x80159690
+ModelSet::ModelSet(TaskManager* manager) : mManager(manager), mMirrored(0) {}
 
 // Copies a name into a 0x40-byte buffer (none: empty)
-static inline void fn_801596AC_inline(char* dst, const char* src)
+static inline void copyBoneName(char* dst, const char* src)
 {
     if (src) {
-        fn_80191BC0(dst, src, 0x40);
+        strlcpy(dst, src, 0x40);
     } else {
         dst[0] = 0;
     }
 }
 
-int Class_80159690::fn_801596AC(int id, void* res, int parent, const char* bone)
+// 0x801596AC
+int ModelSet::addModel(int id, void* res, int parent, const char* bone)
 {
-    fn_80159770(id);
-    Struct_801596AC* e = new Struct_801596AC(res, unk8);
-    e->unk1C0 = id;
-    e->unk1C4 = parent;
-    fn_801596AC_inline(e->unk1C8, bone);
-    if (e) {
-        Class_800F0F28& m = e->unk8;
-        m.unk1B0_f.b31 = unkC;
-        fn_801821CC(this, e);
+    removeModel(id);
+    ModelSetEntry* entry = new ModelSetEntry(res, mManager);
+    entry->mId = id;
+    entry->mParentId = parent;
+    copyBoneName(entry->mBone, bone);
+    if (entry) {
+        Class_800F0F28& model = entry->mModel;
+        model.unk1B0_f.b31 = mMirrored;
+        moveToBack(this, entry);
         fn_801592AC();
         return 1;
     }
     return 0;
 }
 
-int Class_80159690::fn_80159770(int id)
+// 0x80159770
+int ModelSet::removeModel(int id)
 {
-    Struct_801596AC* e = fn_801597E4(id);
-    if (e) {
-        delete e;
+    ModelSetEntry* entry = findEntry(id);
+    if (entry) {
+        delete entry;
         fn_801592AC();
         return 1;
     }
     return 0;
 }
 
-Struct_801596AC* Class_80159690::fn_801597E4(int id)
+// 0x801597E4
+ModelSetEntry* ModelSet::findEntry(int id)
 {
-    return fn_801593E0(this, id);
+    return findModelEntry(this, id);
 }
 
-void* Class_80159690::fn_80159804(const char* bone)
+// 0x80159804
+void* ModelSet::findAttachPoint(const char* bone)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        void* b = static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4A60(bone);
-        if (b) {
-            return b;
+    for (ListIterator it = begin(); it != end(); ++it) {
+        void* point = static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4A60(bone);
+        if (point) {
+            return point;
         }
     }
     return 0;
 }
 
-float Class_80159690::fn_8015987C(int id)
+// 0x8015987C
+float ModelSet::getAnimTime(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        return e->unk8.fn_800F4F54();
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        return entry->mModel.fn_800F4F54();
     }
     return 0.0f;
 }
 
-float Class_80159690::fn_801598B8(int id)
+// 0x801598B8
+float ModelSet::getAnimProgress(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        return e->unk8.fn_800F4FBC();
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        return entry->mModel.fn_800F4FBC();
     }
     return 0.0f;
 }
 
-int Class_80159690::fn_801598F4(int id)
+// 0x801598F4
+int ModelSet::getAnimFlags(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        return e->unk8.fn_800F4F2C();
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        return entry->mModel.fn_800F4F2C();
     }
     return 0;
 }
 
-void Class_80159690::fn_8015992C(int id, void* anim, int flags)
+// 0x8015992C
+void ModelSet::playAnim(int id, void* anim, int flags)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F13A0((int)anim, flags);
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F13A0((int)anim, flags);
     }
 }
 
-void Class_80159690::fn_80159974(void* anim, int flags)
+// 0x80159974
+void ModelSet::playAnim(void* anim, int flags)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F13A0((int)anim, flags);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F13A0((int)anim, flags);
     }
 }
 
-void Class_80159690::fn_801599E8(float t)
+// 0x801599E8
+void ModelSet::fn_801599E8(float time)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4ED8(t, 0);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4ED8(time, 0);
     }
 }
 
-void Class_80159690::fn_80159A60(float t, int id)
+// 0x80159A60
+void ModelSet::setAnimSpeed(float speed, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F4E98(t);
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F4E98(speed);
     }
 }
 
-void Class_80159690::fn_80159AA0(float t)
+// 0x80159AA0
+void ModelSet::setAnimSpeed(float speed)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4E98(t);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4E98(speed);
     }
 }
 
-void Class_80159690::fn_80159B14(float t, int id)
+// 0x80159B14
+void ModelSet::setAnimTime(float time, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F4F40(t);
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F4F40(time);
     }
 }
 
-void Class_80159690::fn_80159B54(float t)
+// 0x80159B54
+void ModelSet::setAnimTime(float time)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4F40(t);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4F40(time);
     }
 }
 
-void Class_80159690::fn_80159BC8(float t, int id)
+// 0x80159BC8
+void ModelSet::setMarker(float time, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F4F7C(t);
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F4F7C(time);
     }
 }
 
-void Class_80159690::fn_80159C08(float t)
+// 0x80159C08
+void ModelSet::setMarker(float time)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F4F7C(t);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4F7C(time);
     }
 }
 
-void Class_80159690::fn_80159C7C(float s, int id)
+// 0x80159C7C
+void ModelSet::setAnimProgress(float fraction, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F4F40(s * e->unk8.fn_800F4FF4());
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F4F40(fraction * entry->mModel.fn_800F4FF4());
     }
 }
 
-void Class_80159690::fn_80159CD0(float s)
+// 0x80159CD0
+void ModelSet::setAnimProgress(float fraction)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
-        e->unk8.fn_800F4F40(s * e->unk8.fn_800F4FF4());
+    for (ListIterator it = begin(); it != end(); ++it) {
+        ModelSetEntry* entry = static_cast<ModelSetEntry*>(&*it);
+        entry->mModel.fn_800F4F40(fraction * entry->mModel.fn_800F4FF4());
     }
 }
 
-void Class_80159690::fn_80159D50(float s, int id)
+// 0x80159D50
+void ModelSet::setMarkerProgress(float fraction, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F4F7C(s * e->unk8.fn_800F4FF4());
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F4F7C(fraction * entry->mModel.fn_800F4FF4());
     }
 }
 
-void Class_80159690::fn_80159DA4(float s)
+// 0x80159DA4
+void ModelSet::setMarkerProgress(float fraction)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Struct_801596AC* e = static_cast<Struct_801596AC*>(&*it);
-        e->unk8.fn_800F4F7C(s * e->unk8.fn_800F4FF4());
+    for (ListIterator it = begin(); it != end(); ++it) {
+        ModelSetEntry* entry = static_cast<ModelSetEntry*>(&*it);
+        entry->mModel.fn_800F4F7C(fraction * entry->mModel.fn_800F4FF4());
     }
 }
 
-void Class_80159690::fn_80159E24(float v, int id)
+// 0x80159E24
+void ModelSet::setBlendTime(float time, int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.unk54 = v;
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.unk54 = time;
     }
 }
 
-void Class_80159690::fn_80159E5C(float v)
+// 0x80159E5C
+void ModelSet::setBlendTime(float time)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.unk54 = v;
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.unk54 = time;
     }
 }
 
-void Class_80159690::fn_80159EA0(int mirrored)
+// 0x80159EA0
+void ModelSet::setMirrored(int mirrored)
 {
-    unkC = mirrored;
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        Class_800F0F28& m = static_cast<Struct_801596AC*>(&*it)->unk8;
-        m.unk1B0_f.b31 = mirrored;
+    mMirrored = mirrored;
+    for (ListIterator it = begin(); it != end(); ++it) {
+        Class_800F0F28& model = static_cast<ModelSetEntry*>(&*it)->mModel;
+        model.unk1B0_f.b31 = mirrored;
     }
 }
 
-void Class_80159690::fn_80159EF4()
+// 0x80159EF4
+void ModelSet::fn_80159EF4()
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F5384();
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F5384();
     }
 }
 
-void Class_80159690::fn_80159F58(int x, int y, int z, float a, float b)
+// 0x80159F58
+void ModelSet::draw(int renderable, int pass, int keep, float alpha, float lod)
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
-        static_cast<Struct_801596AC*>(&*it)->unk8.fn_800F2F94((Class_80133938*)x, y, z, a, b);
+    for (ListIterator it = begin(); it != end(); ++it) {
+        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F2F94((Renderable*)renderable, pass, keep, alpha, lod);
     }
 }
 
-void Class_80159690::fn_80159FF4()
+// 0x80159FF4
+void ModelSet::fn_80159FF4()
 {
-    for (Class_8018BE6C_It it = begin(); it != end(); ++it) {
+    for (ListIterator it = begin(); it != end(); ++it) {
     }
 }
 
-void Class_80159690::fn_8015A030(int id, int b)
+// 0x8015A030
+void ModelSet::setMeshMaterial(int id, int material)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        e->unk8.fn_800F53CC(0, (void*)b);
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        entry->mModel.fn_800F53CC(0, (void*)material);
     }
 }
 
-Class_80159690::~Class_80159690()
+// 0x8015A074
+ModelSet::~ModelSet()
 {
     while (next != this) {
-        Struct_801596AC* e;
-        Class_80182020* n = next;
-        if (n->empty()) {
-            e = 0;
+        ModelSetEntry* entry;
+        CircularNode* node = next;
+        if (node->empty()) {
+            entry = 0;
         } else {
-            fn_80182258(n);
-            e = static_cast<Struct_801596AC*>(n);
+            unlinkNode(node);
+            entry = static_cast<ModelSetEntry*>(node);
         }
-        if (e) {
-            e->unk8.~Class_800F0F28();
-            e->prev->next = e->next;
-            e->next->prev = e->prev;
-            delete (char*)e;
+        if (entry) {
+            entry->mModel.~Class_800F0F28();
+            entry->prev->next = entry->next;
+            entry->next->prev = entry->prev;
+            delete (char*)entry;
         }
     }
 }
 
-Class_800F0F28* Class_80159690::fn_8015A12C(int id)
+// 0x8015A12C
+Class_800F0F28* ModelSet::getModel(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    Class_800F0F28* m = 0;
-    if (e) {
-        m = &e->unk8;
+    ModelSetEntry* entry = findModelEntry(this, id);
+    Class_800F0F28* model = 0;
+    if (entry) {
+        model = &entry->mModel;
     }
-    return m;
+    return model;
 }
 
-const Class_800F0F28* Class_80159690::fn_8015A160(int id) const
+// 0x8015A160
+const Class_800F0F28* ModelSet::getModel(int id) const
 {
-    Struct_801596AC* e = fn_801593E0((Class_8018BE6C_List*)this, id);
-    const Class_800F0F28* m = 0;
-    if (e) {
-        m = &e->unk8;
+    ModelSetEntry* entry = findModelEntry((ListHead*)this, id);
+    const Class_800F0F28* model = 0;
+    if (entry) {
+        model = &entry->mModel;
     }
-    return m;
+    return model;
 }
 
-int Class_80159690::fn_8015A194(int id)
+// 0x8015A194
+int ModelSet::getParentId(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    int p = -1;
-    if (e) {
-        p = e->unk1C4;
+    ModelSetEntry* entry = findModelEntry(this, id);
+    int parent = -1;
+    if (entry) {
+        parent = entry->mParentId;
     }
-    return p;
+    return parent;
 }
 
-const char* Class_80159690::fn_8015A1C8(int id)
+// 0x8015A1C8
+const char* ModelSet::getAttachBone(int id)
 {
-    Struct_801596AC* e = fn_801593E0(this, id);
-    if (e) {
-        return e->unk1C8;
+    ModelSetEntry* entry = findModelEntry(this, id);
+    if (entry) {
+        return entry->mBone;
     }
     return "";
 }
 
-Struct_801596AC* fn_801593E0(Class_8018BE6C_List* list, int id)
+// 0x801593E0
+ModelSetEntry* findModelEntry(ListHead* list, int id)
 {
-    for (Class_8018BE6C_It it = list->begin(); it != list->end(); ++it) {
-        if (static_cast<Struct_801596AC&>(*it).unk1C0 == id) {
-            return static_cast<Struct_801596AC*>(&*it);
+    for (ListIterator it = list->begin(); it != list->end(); ++it) {
+        if (static_cast<ModelSetEntry&>(*it).mId == id) {
+            return static_cast<ModelSetEntry*>(&*it);
         }
     }
     return 0;

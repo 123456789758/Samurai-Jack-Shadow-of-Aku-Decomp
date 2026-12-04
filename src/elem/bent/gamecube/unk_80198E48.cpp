@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/elem/bent/gamecube/unk_80198E48.cpp"
 // GameCube platform glue: the heap (dlmalloc on the OS arena), and the controller state kept per
-// pad (elem/bent/unk_801960B8.cpp). All names are placeholders (see CLAUDE.md).
+// pad (elem/bent/unk_801960B8.cpp).
 // Built without automatic inlining (cflags_game_O2): the functions are in source order.
 #include <new>
 #include <stddef.h>
@@ -29,100 +29,114 @@ extern "C" void* realloc(void* p, size_t size);
 extern "C" size_t malloc_usable_size(void* p);
 extern "C" struct mallinfo mallinfo(void);
 
+static void* s_arenaEnd = 0;
+static int s_resetDisconnected = 1;  // reset a pad's state when it is unplugged
 
 // Called from C (dlmalloc and elem/bent/unk_8018BA3C.h), so these have C linkage
-static void* lbl_803BF3B8 = 0;
-static int lbl_803BF3BC = 1;
 
-extern "C" void fn_80198E48(const char* fmt, ...)
+// 0x80198E48
+// dlmalloc's statistics output, compiled out
+extern "C" void platformPrintf(const char* fmt, ...)
 {
 }
 
+// 0x80198E94
 // MORECORE for dlmalloc: the first call hands out the whole arena
-extern "C" void* fn_80198E94(int increment)
+extern "C" void* platformMoreCore(int increment)
 {
-    if (lbl_803BF3B8 == 0) {
+    if (s_arenaEnd == 0) {
         void* lo = OSGetArenaLo();
-        OSSetArenaLo(lbl_803BF3B8 = OSGetArenaHi());
+        OSSetArenaLo(s_arenaEnd = OSGetArenaHi());
         return lo;
     }
     if (increment != 0) {
         return (void*)-1;
     }
-    return lbl_803BF3B8;
+    return s_arenaEnd;
 }
 
-extern "C" void* fn_80198EF4(size_t size)
+// 0x80198EF4
+extern "C" void* platformMalloc(size_t size)
 {
     return malloc(size);
 }
 
-extern "C" void fn_80198F14(void* p)
+// 0x80198F14
+extern "C" void platformFree(void* p)
 {
     if (p != 0) {
         free(p);
     }
 }
 
-extern "C" void* fn_80198F3C(void* p, size_t size)
+// 0x80198F3C
+extern "C" void* platformRealloc(void* p, size_t size)
 {
     return realloc(p, size);
 }
 
-extern "C" size_t fn_80198F5C(void* p)
+// 0x80198F5C
+extern "C" size_t platformBlockSize(void* p)
 {
     return malloc_usable_size(p);
 }
 
-int fn_80198F7C()
+// 0x80198F7C
+int platformHeapSize()
 {
     return mallinfo().arena;
 }
 
-int fn_80198FA4()
+// 0x80198FA4
+int platformHeapFree()
 {
     return mallinfo().fordblks;
 }
 
-void fn_80198FCC()
+// 0x80198FCC
+void updatePadLocks()
 {
-    int enabled = lbl_803BF3BC;
-    for (int pad = 0; pad <= 3; pad++) {
-        Class_80199134* state = fn_801967A8(pad);
-        if (state->unk88 == 0) {
-            if (state->unk8C != 0 && enabled) {
-                state->fn_80199134_inline();
-                state->unk8C = 1;
+    int enabled = s_resetDisconnected;
+    for (int pad = 0; pad < 4; pad++) {
+        PadState* state = getPad(pad);
+        if (state->mConnected == 0) {
+            if (state->mWasConnected != 0 && enabled) {
+                state->reset();
+                state->mWasConnected = 1;
             }
         } else {
-            for (int i = 0; i < 9; i++) {
-                if (state->unk64[i] != 0 && state->unk18[i] == 0.0f) {
-                    state->unk64[i] = 0;
+            for (int i = 0; i < ARRAY_SIZE(state->mLocked); i++) {
+                if (state->mLocked[i] != 0 && state->mButtons[i] == 0.0f) {
+                    state->mLocked[i] = 0;
                 }
             }
         }
     }
 }
 
-void fn_80199120(int enabled)
+// 0x80199120
+void setResetDisconnected(int enabled)
 {
-    lbl_803BF3BC = enabled;
+    s_resetDisconnected = enabled;
 }
 
-void fn_80199128(int* enabled)
+// 0x80199128
+void getResetDisconnected(int* enabled)
 {
-    *enabled = lbl_803BF3BC;
+    *enabled = s_resetDisconnected;
 }
 
-void fn_80199134(Class_80199134* state)
+// 0x80199134
+void resetPad(PadState* state)
 {
-    state->fn_80199134_inline();
+    state->reset();
 }
 
-void fn_801991C4(Class_80199134* state)
+// 0x801991C4
+void lockHeldButtons(PadState* state)
 {
-    for (int i = 0; i < 9; i++) {
-        state->unk64[i] = state->unk18[i] > 0.0f;
+    for (int i = 0; i < ARRAY_SIZE(state->mLocked); i++) {
+        state->mLocked[i] = state->mButtons[i] > 0.0f;
     }
 }
 
@@ -132,29 +146,30 @@ static inline float fn_801991F8_inline(float a, float b)
 }
 
 // Rescales a stick position so that its (square-ish) magnitude maps to [lo, hi]
-void fn_801991F8(Class_801991F8* out, const Class_801991F8* in, float lo, float hi)
+void fn_801991F8(PadAxis* out, const PadAxis* in, float lo, float hi)
 {
     // NON-MATCHING: both max() compares have their operands (and the branch) the other way round
-    float x = in->unk0;
-    float y = in->unk4;
+    float x = in->mX;
+    float y = in->mY;
     float ay = __builtin_fabsf(y);
     float ax = __builtin_fabsf(x);
     if (fn_801991F8_inline(ay, ax) < 0.001f) {
-        out->unk4 = out->unk0 = 0.0f;
+        out->mY = out->mX = 0.0f;
         return;
     }
     float scale = ((ax + ay) / fn_801991F8_inline(ay, ax) - 1.0f) * (hi - lo) + lo;
-    out->unk0 = x * scale;
-    out->unk4 = y * scale;
+    out->mX = x * scale;
+    out->mY = y * scale;
 }
 
-void fn_80199280()
+// 0x80199280
+void savePrevButtons()
 {
-    for (int pad = 0; pad <= 3; pad++) {
-        Class_80199134* state = fn_801967A8(pad);
-        if ((state->unk8C = state->unk88) != 0) {
-            for (int i = 0; i < 9; i++) {
-                state->unk3C[i] = state->unk18[i];
+    for (int pad = 0; pad < 4; pad++) {
+        PadState* state = getPad(pad);
+        if ((state->mWasConnected = state->mConnected) != 0) {
+            for (int i = 0; i < ARRAY_SIZE(state->mButtons); i++) {
+                state->mPrevButtons[i] = state->mButtons[i];
             }
         }
     }

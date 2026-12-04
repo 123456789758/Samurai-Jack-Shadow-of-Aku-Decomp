@@ -2,6 +2,7 @@
 // The player's damage table: named amounts ("damage10", "damage25knockdown", ...) worked out from
 // the player species' health, and hitting the player with one of them by name.
 // All names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <stdlib.h>
@@ -24,7 +25,7 @@
 #include "elem/bent/unk_80193B24.h"
 #include "elem/unk_basicstring.h"
 
-typedef std::hash_map<const char*, int, Struct_800855A8_Hash, Struct_800855A8_Eq> Map_800855A8;
+typedef std::hash_map<const char*, int, CStringHash, CStringEqual> Map_800855A8;
 
 // A message with only a type and a sender (0x2A: knocked down)
 struct Struct_80085C40_Msg {
@@ -43,9 +44,9 @@ struct Struct_80085C40_Hit {
     Struct_80085C40_Hit(Class_800683D4* from, const Vec& p, float amount, int kind, int a, int b)
     {
         unk4 = from;
-        unk8.unk0 = p.unk0;
-        unk8.unk4 = p.unk4;
-        unk8.unk8 = p.unk8;
+        unk8.mX = p.mX;
+        unk8.mY = p.mY;
+        unk8.mZ = p.mZ;
         unk14 = amount;
         unk18 = kind;
         unk1C = a;
@@ -105,30 +106,30 @@ void Class_800855A8::fn_80085C40(const char* name)
     // differ (ours has 2 more), starting before the call to strlen.
     if (name && strlen(name) && unk0.find(name) != unk0.end()) {
         int damage = unk0[name];
-        Class_800683D4* player = (Class_800683D4*)lbl_803C020C->playerCritter;
+        Class_800683D4* player = (Class_800683D4*)g_sim->playerCritter;
         if ((unsigned int)(player->unk18C - 0xE6) > 3) {
-        player->fn_8014A464(&Struct_80085C40_Msg(0x2A, 0));
-        Vec p = player->unk7C + player->fn_8014A37C();
-        player->fn_8014A464(&Struct_80085C40_Hit(0, p, 4.0f, abs(damage), 0x10, 0));
+        player->handleMessage(tempPtr(Struct_80085C40_Msg(0x2A, 0)));
+        Vec p = player->mPosition + player->getVelocity();
+        player->handleMessage(tempPtr(Struct_80085C40_Hit(0, p, 4.0f, abs(damage), 0x10, 0)));
     }
         if (damage < 0) {
-        Quat q = player->fn_8014A354();
-        Vec f = q.fn_8018EF1C();
+        Quat q = player->getRotation();
+        Vec f = q.getYAxis();
         Vec v = -f * 1000.0f;
-        v.unk8 = fn_80194800_inline6(0.0f);
-        player->fn_8014A464(&Struct_80085C40_Push(player, v, 0));
+        v.mZ = fastSqrt(0.0f);
+        player->handleMessage(tempPtr(Struct_80085C40_Push(player, v, 0)));
     }
     }
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 Class_800855A8* Class_800855A8::fn_80086A40()
 {

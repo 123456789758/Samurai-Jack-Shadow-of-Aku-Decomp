@@ -11,12 +11,12 @@
 #include "jackmain/missiontracker.h"
 #include "jackmain/unk_80078F5C.h"
 
-class Class_800FFE88;
+class Font;
 class Class_80088214;
 class Class_800E7D00;
 
 // A boss's name (unk_800E0E98 sets the first character)
-typedef Class_8008D2AC<0x50> Struct_800E0E98_Name;  // a name
+typedef FixedString<0x50> Struct_800E0E98_Name;  // a name
 
 // A boss meter's value
 struct Struct_800E0E98_Value {
@@ -44,7 +44,7 @@ struct Struct_800E0E98_Text {
     float unk10;
 };
 
-class Class_800E0E98 : public Class_80191558 {
+class Class_800E0E98 : public Task {
 public:
     float fn_800E6838() { return unk18; }  // iconVelocity
     int fn_800E6840() { return unk1C; }  // iconSize
@@ -73,7 +73,7 @@ public:
 
     Class_800E0E98();
     virtual ~Class_800E0E98();
-    virtual void fn_801916B8();  // update
+    virtual void update();  // update
     void fn_800E1240();  // lays it out
     void fn_800E168C();  // reads the values shown
     void fn_800E1B30();  // loads the textures
@@ -151,7 +151,7 @@ public:
     int unk12C;  // boss meters shown
     Struct_800E0E98_Name unk130[2];  // boss names
     Struct_800E0E98_Value unk1D0[2];  // boss meters
-    Class_800FFE88* mStarFont;  // the font (named by an assert)
+    Font* mStarFont;  // the font (named by an assert)
     Struct_800E0E98_Text unk1DC[3];
     Struct_80078F5C unk218;  // health and honor meters
     Struct_80078F5C unk220;
@@ -217,11 +217,11 @@ public:
 };
 
 extern Class_800E0E98* lbl_803BEE8C;  // the HUD
-extern Class_80183234 lbl_803BFFB4;  // render/ui
-extern Class_80183234 lbl_803BFFB8;  // debug/Big FPS
-extern Class_80183234 lbl_803BFFBC;  // debug/TV Safe (action)
-extern Class_80183234 lbl_803BFFC0;  // debug/TV Safe (title)
-extern Class_80183234 lbl_803BFFC4;  // debug/TV Safe (xbox)
+extern SettingHandle lbl_803BFFB4;  // render/ui
+extern SettingHandle lbl_803BFFB8;  // debug/Big FPS
+extern SettingHandle lbl_803BFFBC;  // debug/TV Safe (action)
+extern SettingHandle lbl_803BFFC0;  // debug/TV Safe (title)
+extern SettingHandle lbl_803BFFC4;  // debug/TV Safe (xbox)
 
 int fn_800E698C(int armorType);  // its bar
 void fn_800E4F10();  // draws the TV safe areas

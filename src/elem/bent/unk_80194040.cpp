@@ -1,180 +1,193 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80194040.cpp"
 // Random numbers from the current R250 generator, four-character codes, byte-swapping copies and
-// a few helpers. All names are placeholders (see CLAUDE.md).
+// a few helpers.
 #include <new>
 #include <string.h>
 #include "elem/bent/gamecube/unk_801992F4.h"
 
 extern "C" long long OSGetTime(void);
 
-static Class_801992F4 lbl_8038A690;
-static u32 lbl_8038AA7C[256];  // random words for fn_801943AC
-static Class_801992F4* lbl_803BF39C = &lbl_8038A690;  // current generator
-static int lbl_803BF3A0 = 0;
+static R250 s_defaultRandom;
+static u32 s_hashWords[256];  // random words for hashWord
+static R250* s_random = &s_defaultRandom;
+static int s_hashReady = 0;
 
-// Makes rng the current generator; returns the previous one
-Class_801992F4* fn_80194080(Class_801992F4* rng)
+// 0x80194080
+// Makes random the current generator; returns the previous one
+R250* setRandomGenerator(R250* random)
 {
-    Class_801992F4* old = lbl_803BF39C;
-    lbl_803BF39C = rng;
-    return old;
+    R250* previous = s_random;
+    s_random = random;
+    return previous;
 }
 
-void fn_80194090()
+// 0x80194090
+void seedRandomFromTime()
 {
-    lbl_803BF39C->fn_80199430(OSGetTime());
+    s_random->setIndex(OSGetTime());
 }
 
-// In [0, x)
-float fn_801940CC(float x)
+// 0x801940CC
+// In [0, max)
+float randomFloat(float max)
 {
-    return x * ((float)lbl_803BF39C->fn_80199450() * (1.0f / 4294967296.0f));
+    return max * ((float)s_random->next() * (1.0f / 4294967296.0f));
 }
 
+// 0x8019412C
 // In [lo, hi)
-float fn_8019412C(float lo, float hi)
+float randomFloat(float lo, float hi)
 {
-    return lo + (hi - lo) * ((float)lbl_803BF39C->fn_80199450() * (1.0f / 4294967296.0f));
+    return lo + (hi - lo) * ((float)s_random->next() * (1.0f / 4294967296.0f));
 }
 
-u32 fn_8019419C()
+// 0x8019419C
+u32 randomWord()
 {
-    return lbl_803BF39C->fn_80199450();
+    return s_random->next();
 }
 
-// In [0, n)
-u32 fn_801941C0(u32 n)
+// 0x801941C0
+// In [0, count)
+u32 randomInt(u32 count)
 {
-    return ((unsigned long long)lbl_803BF39C->fn_80199450() * n) >> 32;
+    return ((unsigned long long)s_random->next() * count) >> 32;
 }
 
+// 0x801941FC
 // In [lo, hi)
-int fn_801941FC(int lo, int hi)
+int randomInt(int lo, int hi)
 {
-    u32 n = hi - lo;
-    return (((unsigned long long)lbl_803BF39C->fn_80199450() * n) >> 32) + lo;
+    u32 range = hi - lo;
+    return (((unsigned long long)s_random->next() * range) >> 32) + lo;
 }
 
+// 0x8019423C
 // The first four characters as a big-endian code
-int fn_8019423C(const char* s)
+int makeCode(const char* str)
 {
-    if (!s || !*s) {
+    if (!str || !*str) {
         return 0;
     }
-    int code = *s << 24;
-    if (!*++s) {
+    int code = *str << 24;
+    if (!*++str) {
         return code;
     }
-    code |= *s << 16;
-    if (!*++s) {
+    code |= *str << 16;
+    if (!*++str) {
         return code;
     }
-    code |= *s << 8;
-    if (!*++s) {
+    code |= *str << 8;
+    if (!*++str) {
         return code;
     }
-    code |= *s;
+    code |= *str;
     return code;
 }
 
-// The same with at most n characters
-int fn_801942A8(const char* s, int n)
+// 0x801942A8
+// The same with at most count characters
+int makeCode(const char* str, int count)
 {
-    if (!s || !*s || n <= 0) {
+    if (!str || !*str || count <= 0) {
         return 0;
     }
-    int code = *s << 24;
-    if (!*++s || !--n) {
+    int code = *str << 24;
+    if (!*++str || !--count) {
         return code;
     }
-    code |= *s << 16;
-    if (!*++s || !--n) {
+    code |= *str << 16;
+    if (!*++str || !--count) {
         return code;
     }
-    code |= *s << 8;
-    if (!*++s || !--n) {
+    code |= *str << 8;
+    if (!*++str || !--count) {
         return code;
     }
-    code |= *s;
+    code |= *str;
     return code;
 }
 
+// 0x80194334
 // Copies elements of elemSize bytes, reversing the bytes of each
-void fn_80194334(void* dst, const void* src, int size, int elemSize)
+void copySwapped(void* dst, const void* src, int size, int elemSize)
 {
     if (elemSize <= 1) {
         memcpy(dst, src, size);
         return;
     }
-    char* d = (char*)dst;
-    const char* s = (const char*)src;
-    int n = size / elemSize;
-    for (int i = 0; i < n; i++) {
-        for (int j = 0; j < elemSize; j++) {
-            *d++ = s[elemSize - 1 - j];
+    char* out = (char*)dst;
+    const char* in = (const char*)src;
+    int count = size / elemSize;
+    for (int i = 0; i < count; i++) {
+        for (int byte = 0; byte < elemSize; byte++) {
+            *out++ = in[elemSize - 1 - byte];
         }
-        s += elemSize;
+        in += elemSize;
     }
 }
 
-static inline u32 fn_801943AC_inline(u32 key)
+static inline u32 hashWordInline(u32 key)
 {
     u32 hash = 0;
     for (int i = 0; i < 4; i++) {
-        hash = ((hash >> 7) | (hash << 25)) ^ lbl_8038AA7C[key & 0xFF];
+        hash = ((hash >> 7) | (hash << 25)) ^ s_hashWords[key & 0xFF];
         key >>= 8;
     }
     return hash;
 }
 
-u32 fn_801943AC(u32 key)
+// 0x801943AC
+u32 hashWord(u32 key)
 {
-    if (!lbl_803BF3A0) {
+    if (!s_hashReady) {
         for (int i = 0; i < 256; i++) {
-            lbl_8038AA7C[i] = lbl_803BF39C->fn_80199450();
+            s_hashWords[i] = s_random->next();
         }
-        lbl_803BF3A0 = 1;
+        s_hashReady = 1;
     }
-    return fn_801943AC_inline(key);
+    return hashWordInline(key);
 }
 
-// Moves *x towards target at speed for dt; returns the integral of x over that time
-static inline float fn_80194440_inline(float* x, float cur, float target, float dt, float speed, float d)
+static inline float finishMove(float* value, float current, float target, float dt, float speed, float distance)
 {
-    float t = d / speed;
-    float sum = (cur + target) * 0.5f * t + target * (dt - t);
-    *x = target;
+    float moveTime = distance / speed;
+    float sum = (current + target) * 0.5f * moveTime + target * (dt - moveTime);
+    *value = target;
     return sum;
 }
 
-float fn_80194440(float* x, float target, float dt, float speed)
+// 0x80194440
+// Moves *value towards target at speed for dt; returns the integral of the value over dt
+float moveTowards(float* value, float target, float dt, float speed)
 {
-    float cur = *x;
-    if (cur < target) {
-        float next = cur + speed * dt;
+    float current = *value;
+    if (current < target) {
+        float next = current + speed * dt;
         if (next <= target) {
-            *x = next;
-            return (cur + next) * 0.5f * dt;
+            *value = next;
+            return (current + next) * 0.5f * dt;
         }
-        return fn_80194440_inline(x, cur, target, dt, speed, target - cur);
+        return finishMove(value, current, target, dt, speed, target - current);
     } else {
-        float next = cur - speed * dt;
+        float next = current - speed * dt;
         if (next >= target) {
-            *x = next;
-            return (cur + next) * 0.5f * dt;
+            *value = next;
+            return (current + next) * 0.5f * dt;
         }
-        return fn_80194440_inline(x, cur, target, dt, speed, cur - target);
+        return finishMove(value, current, target, dt, speed, current - target);
     }
 }
 
-// The power of two above the highest set bit
-u32 fn_801944E0(u32 x)
+// 0x801944E0
+// The power of two above the highest set bit (1 for 0)
+u32 nextPowerOfTwo(u32 value)
 {
-    if (!x) {
+    if (!value) {
         return 1;
     }
-    while (x & (x - 1)) {
-        x &= x - 1;
+    while (value & (value - 1)) {
+        value &= value - 1;
     }
-    return x << 1;
+    return value << 1;
 }

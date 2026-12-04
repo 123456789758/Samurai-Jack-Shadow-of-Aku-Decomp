@@ -1,33 +1,19 @@
 #line 2 "c:/ad/jack/src/elem/unk_8016CF20.cpp"
 // Terrain collision: a terrain is a set of chunks of triangles (vertices in 1/256 units from the
 // chunk's origin, triangles sorted along x) found through a spatial index; a swept sphere, a box
-// and a vertical ray against it. All names are placeholders (see CLAUDE.md).
+// and a vertical ray against it. The names are made up; the helpers keep their address names.
+#include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include <stl/_algobase.h>
 #include "elem/unk_80174594.h"
+#include "elem/bent/unk_80187B50.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
-void fn_801953FC(Mat& m, float s);
-void fn_80195D10(const Mat& m, const Vec& p, Vec4& out);
-
-// A triangle (elem/bent/unk_80187B50.cpp)
-struct Struct_80187B8C {
-    Vec unk0[3];
-};
-
-// A contact (elem/bent/unk_80187B50.cpp)
-struct Struct_80188E88 {
-    Vec unk0;     // point
-    Vec unkC;     // normal
-    float unk18;  // time
-    float unk1C;  // depth
-};
-
-int fn_80187D50(const Vec& o, const Vec& d, const Struct_80187B8C& tri, float* t, float* uv);
-int fn_80189508(float r, float tmax, const Struct_80187B8C& tri, const Vec& o, const Vec& d, Struct_80188E88* out);
+void scaleRows(Mat& m, float s);
+void transformPoint4(const Mat& m, const Vec& p, Vec4& out);
 
 // What was hit
 struct Struct_8016D1B0_Surface {
@@ -40,7 +26,7 @@ struct Struct_8016D1B0_Surface {
     int unk10;
 };
 
-struct Struct_8016D1B0 : Struct_80188E88 {
+struct Struct_8016D1B0 : Contact {
     Struct_8016D1B0_Surface unk20;
     char unk34[0xC];
 };
@@ -54,42 +40,43 @@ struct Struct_8016CF20_Table {
 };
 
 // A chunk, 0x24 bytes
-struct Struct_8016CF20_Chunk {
-    char unk0[0x6];
-    unsigned short unk6;  // flags
-    char unk8[0x6];
-    short unkE[3];  // origin
-    Struct_8016CF20_Table<short> unk14;  // the vertices: three shorts each
-    Struct_8016CF20_Table<unsigned char> unk1C;  // the triangles: three vertices and the first triangle that can reach
+struct TerrainChunk {
+    /* 0x00 */ char unk0[0x6];
+    /* 0x06 */ unsigned short mFlags;
+    /* 0x08 */ char unk8[0x6];
+    /* 0x0E */ short mOrigin[3];
+    /* 0x14 */ Struct_8016CF20_Table<short> mVertices;  // three shorts each
+    // three vertices each, and the first triangle that can reach it
+    /* 0x1C */ Struct_8016CF20_Table<unsigned char> mTriangles;
 };
 
-struct Struct_8016CF20 {
-    int unk0;
-    int unk4;  // the chunks (self-relative)
-    int unk8;  // the spatial index (self-relative)
-    Class_80039DD0 unkC;  // bounds
+struct Terrain {
+    /* 0x00 */ int mChunkCount;
+    /* 0x04 */ int mChunks;  // self-relative
+    /* 0x08 */ int mIndex;  // the spatial index (self-relative)
+    /* 0x0C */ AABox mBounds;
 };
 
-// A terrain's placement
-struct Struct_8016D1B0_Xform {
-    Mat unk0;   // to the world
-    Mat unk40;  // from the world
+// A terrain's placement (MatrixPair in elem/mud/platform.h)
+struct MatrixPair {
+    /* 0x00 */ Mat mMatrix;  // to the world
+    /* 0x40 */ Mat mInverse;  // from the world
 };
 
-typedef Class_80191A44_Vec<int> Class_8016CF20_Vec;
+typedef ScratchVector<int> Class_8016CF20_Vec;
 
-static inline const short* fn_8016CF20_inline(const Struct_8016CF20_Chunk* c, int i)  // a vertex
+static inline const short* fn_8016CF20_inline(const TerrainChunk* c, int i)  // a vertex
 {
-    return c->unk14.fn_8016CF20_Table_inline() + 3 * i;
+    return c->mVertices.fn_8016CF20_Table_inline() + 3 * i;
 }
 
-static inline const unsigned char* fn_8016CF20_inline2(const Struct_8016CF20_Chunk* c, int i)  // a triangle
+static inline const unsigned char* fn_8016CF20_inline2(const TerrainChunk* c, int i)  // a triangle
 {
-    return c->unk1C.fn_8016CF20_Table_inline() + 4 * i;
+    return c->mTriangles.fn_8016CF20_Table_inline() + 4 * i;
 }
 
 // A vertex as a vector
-static inline Vec fn_8016CF20_inline7(const Struct_8016CF20_Chunk* c, int i)
+static inline Vec fn_8016CF20_inline7(const TerrainChunk* c, int i)
 {
     const short* s = fn_8016CF20_inline(c, i);
     return Vec(s[0], s[1], s[2]);
@@ -98,38 +85,38 @@ static inline Vec fn_8016CF20_inline7(const Struct_8016CF20_Chunk* c, int i)
 static inline Vec fn_8016CF20_inline3(const Mat& m, const Vec& v)
 {
     Vec o;
-    fn_80195C18(m, v, o);
+    transformPoint(m, v, o);
     return o;
 }
 
-int fn_8016E998(const Struct_8016CF20_Chunk* c, int key, int lo, int hi);
+int findTriangleAfter(const TerrainChunk* c, int key, int lo, int hi);
 
-static inline const float& fn_8016CF20_inline5(const Vec& v, int i) { return (&v.unk0)[i]; }
+static inline const float& fn_8016CF20_inline5(const Vec& v, int i) { return (&v.mX)[i]; }
 static inline const short& fn_8016CF20_inline6(const short* v, int i) { return v[i]; }
 
 // A point's coordinate along an axis, in a chunk's units
-static inline int fn_8016CF20_inline4(const Struct_8016CF20_Chunk* c, const Vec& p, int a)
+static inline int fn_8016CF20_inline4(const TerrainChunk* c, const Vec& p, int a)
 {
-    return (int)floor((fn_8016CF20_inline5(p, a) - fn_8016CF20_inline6(c->unkE, a)) * 256.0f);
+    return (int)floor((fn_8016CF20_inline5(p, a) - fn_8016CF20_inline6(c->mOrigin, a)) * 256.0f);
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
 static inline Vec fn_8016E138_inline(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - a.mY * b.mX);
 }
 
 // The triangles of a chunk that can overlap a box along x
-static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec& hi, int* first, int* last)
+static void fn_8016CF20(const TerrainChunk* c, const Vec& lo, const Vec& hi, int* first, int* last)
 {
     // NON-MATCHING: 34 of 88 instructions differ (ours has 2 fewer), starting before the call to
     // floor.
@@ -137,15 +124,15 @@ static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec
     int l = fn_8016CF20_inline4(c, lo, 0);
     int e;
     if (h >= 0x7FFF) {
-        e = c->unk1C.unk0;
+        e = c->mTriangles.unk0;
     } else {
-        e = fn_8016E998(c, h, 0, c->unk1C.unk0);
+        e = findTriangleAfter(c, h, 0, c->mTriangles.unk0);
     }
     int b;
     if (l <= -32768) {
         b = 0;
     } else {
-        b = fn_8016E998(c, l, 0, e);
+        b = findTriangleAfter(c, l, 0, e);
     }
     if (b > 0) {
         b = fn_8016CF20_inline2(c, b)[-1];
@@ -159,27 +146,27 @@ static void fn_8016CF20(const Struct_8016CF20_Chunk* c, const Vec& lo, const Vec
 }
 
 // The chunks that overlap a box
-void fn_8016D080(const Struct_8016CF20* t, const Class_80039DD0& b, Class_8016CF20_Vec& out)
+void fn_8016D080(const Terrain* t, const AABox& b, Class_8016CF20_Vec& out)
 {
     // NON-MATCHING: ours has an extra `lfs f1, 0x4(r29)`; the original has an extra `lfs f1,
     // 0x4(r29)` near the call to floor.
-    Class_8017E668 q;
-    const Vec& lo = b.unk0;
-    const Vec& hi = b.unkC;
-    q.unk0[0] = (int)floor(lo.unk0);
-    q.unk0[1] = (int)floor(lo.unk4);
-    q.unk0[2] = (int)floor(lo.unk8);
-    q.unk0[3] = 0;
-    q.unk8[0] = (int)floor(hi.unk0) + 1;
-    q.unk8[1] = (int)floor(hi.unk4) + 1;
-    q.unk8[2] = (int)floor(hi.unk8) + 1;
-    q.unk8[3] = 0;
-    const int* r = &t->unk8;
-    fn_80174C70((const Struct_80174594*)((const char*)r + *r), q, out);
-    int n = out.unkC;
+    ShortBox q;
+    const Vec& lo = b.mMin;
+    const Vec& hi = b.mMax;
+    q.mMin[0] = (int)floor(lo.mX);
+    q.mMin[1] = (int)floor(lo.mY);
+    q.mMin[2] = (int)floor(lo.mZ);
+    q.mMin[3] = 0;
+    q.mMax[0] = (int)floor(hi.mX) + 1;
+    q.mMax[1] = (int)floor(hi.mY) + 1;
+    q.mMax[2] = (int)floor(hi.mZ) + 1;
+    q.mMax[3] = 0;
+    const int* r = &t->mIndex;
+    findChunksInBox((const ChunkIndex*)((const char*)r + *r), q, out);
+    int n = out.mSize;
     for (int i = 0; i < n; i++) {
-        int* p = out.fn_80191A44_inline2() + i;
-        *p = (int)((const char*)&t->unk4 + t->unk4 + *p * 0x24);
+        int* p = out.begin() + i;
+        *p = (int)((const char*)&t->mChunks + t->mChunks + *p * 0x24);
     }
 }
 
@@ -187,7 +174,7 @@ static inline float fn_8016D1B0_inline(float a, float b) { return a <= b ? a : b
 static inline float fn_8016D1B0_inline2(float a, float b) { return a >= b ? a : b; }  // the larger
 
 // A sphere moving from one point to another
-int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& to, const Struct_8016D1B0_Xform* xf,
+int fn_8016D1B0(const Terrain* t, float r, const Vec& from, const Vec& to, const MatrixPair* xf,
                 Struct_8016D1B0* out, unsigned long mask)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 101 of 507 instructions differ
@@ -196,53 +183,53 @@ int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& t
         return 0;
     }
     Class_8016CF20_Vec v(0);
-    Class_80039DD0 lb;
-    Class_80039DD0 b;
-    Vec lo(fn_8016D1B0_inline(from.unk0, to.unk0) - r, fn_8016D1B0_inline(from.unk4, to.unk4) - r, fn_8016D1B0_inline(from.unk8, to.unk8) - r);
-    Vec hi(fn_8016D1B0_inline2(from.unk0, to.unk0) + r, fn_8016D1B0_inline2(from.unk4, to.unk4) + r,
-           fn_8016D1B0_inline2(from.unk8, to.unk8) + r);
-    b.unk0 = lo;
-    b.unkC = hi;
-    b.fn_8017EBC0(xf->unk40, lb);
+    AABox lb;
+    AABox b;
+    Vec lo(fn_8016D1B0_inline(from.mX, to.mX) - r, fn_8016D1B0_inline(from.mY, to.mY) - r, fn_8016D1B0_inline(from.mZ, to.mZ) - r);
+    Vec hi(fn_8016D1B0_inline2(from.mX, to.mX) + r, fn_8016D1B0_inline2(from.mY, to.mY) + r,
+           fn_8016D1B0_inline2(from.mZ, to.mZ) + r);
+    b.mMin = lo;
+    b.mMax = hi;
+    b.fn_8017EBC0(xf->mInverse, lb);
     fn_8016D080(t, lb, v);
-    if (v.unkC) {
-        const Struct_8016CF20_Chunk* best = 0;
-        Vec d(to.unk0 - from.unk0, to.unk4 - from.unk4, to.unk8 - from.unk8);
+    if (v.mSize) {
+        const TerrainChunk* best = 0;
+        Vec d(to.mX - from.mX, to.mY - from.mY, to.mZ - from.mZ);
         float tmax = 1.0f;
-        int* p = v.fn_80191A44_inline2();
-        while (p != v.fn_80191A44_inline2() + v.unkC) {
-            const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*p++;
+        int* p = v.begin();
+        while (p != v.begin() + v.mSize) {
+            const TerrainChunk* c = (const TerrainChunk*)*p++;
             int first;
             int last;
-            if (!(c->unk6 & mask)) {
+            if (!(c->mFlags & mask)) {
                 continue;
             }
-            fn_8016CF20(c, lb.unk0, lb.unkC, &first, &last);
+            fn_8016CF20(c, lb.mMin, lb.mMax, &first, &last);
             if (first >= last) {
                 continue;
             }
-            Mat m = xf->unk0;
-            fn_80195D10(m, Vec(c->unkE[0], c->unkE[1], c->unkE[2]), *(Vec4*)m[3]);
-            fn_801953FC(m, 1.0f / 256.0f);
+            Mat m = xf->mMatrix;
+            transformPoint4(m, Vec(c->mOrigin[0], c->mOrigin[1], c->mOrigin[2]), *(Vec4*)m[3]);
+            scaleRows(m, 1.0f / 256.0f);
             for (int i = first; i < last; i++) {
                 Vec w[3] = {fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[0])),
                             fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[1])),
                             fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[2]))};
-                if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
-                    !(w[0].unk0 > b.unkC.unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
-                    !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
-                    !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
-                    !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
-                    !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8) &&
-                    fn_80189508(r, tmax, *(const Struct_80187B8C*)w, from, d, out)) {
-                    tmax = out->unk18;
-                    r -= out->unk1C;
+                if (!(w[0].mX < b.mMin.mX && w[1].mX < b.mMin.mX && w[2].mX < b.mMin.mX) &&
+                    !(w[0].mX > b.mMax.mX && w[1].mX > b.mMax.mX && w[2].mX > b.mMax.mX) &&
+                    !(w[0].mY < b.mMin.mY && w[1].mY < b.mMin.mY && w[2].mY < b.mMin.mY) &&
+                    !(w[0].mY > b.mMax.mY && w[1].mY > b.mMax.mY && w[2].mY > b.mMax.mY) &&
+                    !(w[0].mZ < b.mMin.mZ && w[1].mZ < b.mMin.mZ && w[2].mZ < b.mMin.mZ) &&
+                    !(w[0].mZ > b.mMax.mZ && w[1].mZ > b.mMax.mZ && w[2].mZ > b.mMax.mZ) &&
+                    fn_80189508(r, tmax, *(const Triangle*)w, from, d, out)) {
+                    tmax = out->mTime;
+                    r -= out->mDepth;
                     best = c;
                 }
             }
         }
         if (best) {
-            out->unk20 = Struct_8016D1B0_Surface(best->unk6 | 0x8000);
+            out->unk20 = Struct_8016D1B0_Surface(best->mFlags | 0x8000);
             return 1;
         }
     }
@@ -250,48 +237,48 @@ int fn_8016D1B0(const Struct_8016CF20* t, float r, const Vec& from, const Vec& t
 }
 
 // A box
-int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_8016D1B0_Xform& xf, Struct_8016D1B0* out,
+int fn_8016D994(const Terrain* t, const AABox& b, const MatrixPair& xf, Struct_8016D1B0* out,
                 unsigned long mask)
 {
     // NON-MATCHING: 69 of 489 instructions differ, starting before the call to
-    // Class_80039DD0::fn_80039DD0.
-    Class_80039DD0 lb;
-    b.fn_8017EBC0(xf.unk40, lb);
+    // AABox::makeEmpty.
+    AABox lb;
+    b.fn_8017EBC0(xf.mInverse, lb);
     Class_8016CF20_Vec v(0);
     fn_8016D080(t, lb, v);
-    if (!v.unkC) {
+    if (!v.mSize) {
         return 0;
     }
-    int* p = v.fn_80191A44_inline2();
-    for (; p != v.fn_80191A44_inline2() + v.unkC; p++) {
-        const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*p;
+    int* p = v.begin();
+    for (; p != v.begin() + v.mSize; p++) {
+        const TerrainChunk* c = (const TerrainChunk*)*p;
         int first;
         int last;
-        if (!(c->unk6 & mask)) {
+        if (!(c->mFlags & mask)) {
             continue;
         }
-        fn_8016CF20(c, lb.unk0, lb.unkC, &first, &last);
+        fn_8016CF20(c, lb.mMin, lb.mMax, &first, &last);
         if (first >= last) {
             continue;
         }
-        Mat m = xf.unk0;
-        fn_80195D10(m, Vec(c->unkE[0], c->unkE[1], c->unkE[2]), *(Vec4*)m[3]);
-        fn_801953FC(m, 1.0f / 256.0f);
+        Mat m = xf.mMatrix;
+        transformPoint4(m, Vec(c->mOrigin[0], c->mOrigin[1], c->mOrigin[2]), *(Vec4*)m[3]);
+        scaleRows(m, 1.0f / 256.0f);
         for (int i = first; i < last; i++) {
             Vec w[3] = {fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[0])),
                         fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[1])),
                         fn_8016CF20_inline3(m, fn_8016CF20_inline7(c, fn_8016CF20_inline2(c, i)[2]))};
-            if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
-                !(b.unkC.unk0 < w[0].unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
-                !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
-                !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
-                !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
-                !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8)) {
-                out->unk20 = Struct_8016D1B0_Surface(c->unk6 | 0x8000);
-                out->unkC = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3();
-                out->unk0 = (b.unkC + b.unk0) * 0.5f;
-                out->unk18 = 0.0f;
-                out->unk1C = 0.0f;
+            if (!(w[0].mX < b.mMin.mX && w[1].mX < b.mMin.mX && w[2].mX < b.mMin.mX) &&
+                !(b.mMax.mX < w[0].mX && w[1].mX > b.mMax.mX && w[2].mX > b.mMax.mX) &&
+                !(w[0].mY < b.mMin.mY && w[1].mY < b.mMin.mY && w[2].mY < b.mMin.mY) &&
+                !(w[0].mY > b.mMax.mY && w[1].mY > b.mMax.mY && w[2].mY > b.mMax.mY) &&
+                !(w[0].mZ < b.mMin.mZ && w[1].mZ < b.mMin.mZ && w[2].mZ < b.mMin.mZ) &&
+                !(w[0].mZ > b.mMax.mZ && w[1].mZ > b.mMax.mZ && w[2].mZ > b.mMax.mZ)) {
+                out->unk20 = Struct_8016D1B0_Surface(c->mFlags | 0x8000);
+                out->mNormal = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).normalized();
+                out->mPoint = (b.mMax + b.mMin) * 0.5f;
+                out->mTime = 0.0f;
+                out->mDepth = 0.0f;
                 return 1;
             }
         }
@@ -300,73 +287,74 @@ int fn_8016D994(const Struct_8016CF20* t, const Class_80039DD0& b, const Struct_
 }
 
 // A vertical ray from a point: 1 when the ground was hit from above, -1 from below
-int fn_8016E138(const Struct_8016CF20* t, const Vec& p, Struct_8016D1B0* out, unsigned long mask)
+int fn_8016E138(const Terrain* t, const Vec& p, Struct_8016D1B0* out, unsigned long mask)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 514 instructions differ
     // (ours has 8 more), starting before the call to __14Class_80191A44Ul.
     float tmax = 10000.0f;
-    Class_80039DD0 b(p, p + Vec(0.0f, 0.0f, 10000.0f));
+    AABox b(p, p + Vec(0.0f, 0.0f, 10000.0f));
     Class_8016CF20_Vec v(0);
     fn_8016D080(t, b, v);
-    if (!v.unkC) {
+    if (!v.mSize) {
         return 0;
     }
-    const Struct_8016CF20_Chunk* best = 0;
+    const TerrainChunk* best = 0;
     Vec bn(0.0f, 0.0f, 0.0f);
-    int* q = v.fn_80191A44_inline2();
-    while (q != v.fn_80191A44_inline2() + v.unkC) {
-        const Struct_8016CF20_Chunk* c = (const Struct_8016CF20_Chunk*)*q++;
+    int* q = v.begin();
+    while (q != v.begin() + v.mSize) {
+        const TerrainChunk* c = (const TerrainChunk*)*q++;
         int first;
         int last;
-        if (!(c->unk6 & mask)) {
+        if (!(c->mFlags & mask)) {
             continue;
         }
-        fn_8016CF20(c, b.unk0, b.unkC, &first, &last);
-        Vec o(c->unkE[0], c->unkE[1], c->unkE[2]);
+        fn_8016CF20(c, b.mMin, b.mMax, &first, &last);
+        Vec o(c->mOrigin[0], c->mOrigin[1], c->mOrigin[2]);
         for (int i = first; i < last; i++) {
-            Struct_80187B8C tri;
+            Triangle tri;
             const short* s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[0]);
-            tri.unk0[0] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
+            tri.mVertices[0] = Vec(s[0] * (1.0f / 256.0f) + o.mX, s[1] * (1.0f / 256.0f) + o.mY, s[2] * (1.0f / 256.0f) + o.mZ);
             s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[1]);
-            tri.unk0[1] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
+            tri.mVertices[1] = Vec(s[0] * (1.0f / 256.0f) + o.mX, s[1] * (1.0f / 256.0f) + o.mY, s[2] * (1.0f / 256.0f) + o.mZ);
             s = fn_8016CF20_inline(c, fn_8016CF20_inline2(c, i)[2]);
-            tri.unk0[2] = Vec(s[0] * (1.0f / 256.0f) + o.unk0, s[1] * (1.0f / 256.0f) + o.unk4, s[2] * (1.0f / 256.0f) + o.unk8);
-            const Vec* w = tri.unk0;
-            if (!(w[0].unk0 < b.unk0.unk0 && w[1].unk0 < b.unk0.unk0 && w[2].unk0 < b.unk0.unk0) &&
-                !(w[0].unk0 > b.unkC.unk0 && w[1].unk0 > b.unkC.unk0 && w[2].unk0 > b.unkC.unk0) &&
-                !(w[0].unk4 < b.unk0.unk4 && w[1].unk4 < b.unk0.unk4 && w[2].unk4 < b.unk0.unk4) &&
-                !(w[0].unk4 > b.unkC.unk4 && w[1].unk4 > b.unkC.unk4 && w[2].unk4 > b.unkC.unk4) &&
-                !(w[0].unk8 < b.unk0.unk8 && w[1].unk8 < b.unk0.unk8 && w[2].unk8 < b.unk0.unk8) &&
-                !(w[0].unk8 > b.unkC.unk8 && w[1].unk8 > b.unkC.unk8 && w[2].unk8 > b.unkC.unk8)) {
+            tri.mVertices[2] = Vec(s[0] * (1.0f / 256.0f) + o.mX, s[1] * (1.0f / 256.0f) + o.mY, s[2] * (1.0f / 256.0f) + o.mZ);
+            const Vec* w = tri.mVertices;
+            if (!(w[0].mX < b.mMin.mX && w[1].mX < b.mMin.mX && w[2].mX < b.mMin.mX) &&
+                !(w[0].mX > b.mMax.mX && w[1].mX > b.mMax.mX && w[2].mX > b.mMax.mX) &&
+                !(w[0].mY < b.mMin.mY && w[1].mY < b.mMin.mY && w[2].mY < b.mMin.mY) &&
+                !(w[0].mY > b.mMax.mY && w[1].mY > b.mMax.mY && w[2].mY > b.mMax.mY) &&
+                !(w[0].mZ < b.mMin.mZ && w[1].mZ < b.mMin.mZ && w[2].mZ < b.mMin.mZ) &&
+                !(w[0].mZ > b.mMax.mZ && w[1].mZ > b.mMax.mZ && w[2].mZ > b.mMax.mZ)) {
                 float h;
-                if (fn_80187D50(p, Vec(0.0f, 0.0f, 1.0f), tri, &h, 0)) {
+                if (rayTriangle(p, Vec(0.0f, 0.0f, 1.0f), tri, &h, 0)) {
                     if (h > 0.0f && h < tmax) {
                         tmax = h;
                         best = c;
-                        bn = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3();
-                        b.unkC.unk8 = p.unk8 + h;
+                        bn = fn_8016E138_inline(w[1] - w[0], w[2] - w[0]).normalized();
+                        b.mMax.mZ = p.mZ + h;
                     }
                 }
             }
         }
     }
     if (best) {
-        out->unk20 = Struct_8016D1B0_Surface(best->unk6 | 0x8000);
-        out->unkC = bn;
-        out->unk18 = tmax;
-        return bn.unk8 < 0.0f ? 1 : -1;
+        out->unk20 = Struct_8016D1B0_Surface(best->mFlags | 0x8000);
+        out->mNormal = bn;
+        out->mTime = tmax;
+        return bn.mZ < 0.0f ? 1 : -1;
     }
     return 0;
 }
 
-static inline int fn_8016EAE4();
+static inline int sortAxis();
 
+// 0x8016E998
 // The first triangle whose first vertex is past a key along x
-int fn_8016E998(const Struct_8016CF20_Chunk* c, int key, int lo, int hi)
+int findTriangleAfter(const TerrainChunk* chunk, int key, int lo, int hi)
 {
     while (lo < hi) {
         int mid = (lo + hi) >> 1;
-        if (fn_8016CF20_inline6(fn_8016CF20_inline(c, fn_8016CF20_inline2(c, mid)[0]), fn_8016EAE4()) > key) {
+        if (fn_8016CF20_inline6(fn_8016CF20_inline(chunk, fn_8016CF20_inline2(chunk, mid)[0]), sortAxis()) > key) {
             hi = mid;
         } else {
             lo = mid + 1;
@@ -375,26 +363,28 @@ int fn_8016E998(const Struct_8016CF20_Chunk* c, int key, int lo, int hi)
     return lo;
 }
 
-// A terrain's bounds
-void fn_8016EA34(const Struct_8016CF20* t, Class_80039DD0& b)
+// 0x8016EA34
+void getTerrainBounds(const Terrain* terrain, AABox& bounds)
 {
-    b = t->unkC;
+    bounds = terrain->mBounds;
 }
 
+// 0x8016EA6C
 // The chunks that a query of the index finds
-void fn_8016EA6C(const Struct_8016CF20* t, const Class_8017FBE4& q, Class_8016CF20_Vec& out)
+void findTerrainChunks(const Terrain* terrain, const OrientedBox& box, Class_8016CF20_Vec& out)
 {
-    const int* r = &t->unk8;
-    fn_80175160((const Struct_80174594*)((const char*)r + *r), q, out);
-    int n = out.unkC;
-    for (int i = 0; i < n; i++) {
-        int* p = out.fn_80191A44_inline2() + i;
-        *p = (int)((const char*)&t->unk4 + t->unk4 + *p * 0x24);
+    const int* index = &terrain->mIndex;
+    findChunksInOrientedBox((const ChunkIndex*)((const char*)index + *index), box, out);
+    int count = out.mSize;
+    for (int i = 0; i < count; i++) {
+        int* entry = out.begin() + i;
+        *entry = (int)((const char*)&terrain->mChunks + terrain->mChunks + *entry * 0x24);
     }
 }
 
+// 0x8016EAE4
 // The axis the triangles are sorted on
-static inline int fn_8016EAE4()
+static inline int sortAxis()
 {
     return 0;
 }

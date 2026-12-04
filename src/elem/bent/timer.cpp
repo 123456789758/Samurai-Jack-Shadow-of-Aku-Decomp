@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/bent/timer.cpp"
 // Hierarchical profiling timers: a tree of named timers ("a.b.c" paths under a "root"), each
 // keeping the ticks of the last 10 frames plus min/max/total, for itself and with its children.
-// All names are placeholders (see CLAUDE.md).
+// pushTimer/popTimer charge the time between calls to the timer on top of a stack.
 #include <new>
 #include <string.h>
 #include <stdlib.h>
@@ -14,279 +14,295 @@ typedef unsigned long u32;
 extern "C" s64 OSGetTime(void);
 
 // Dolphin OS globals at 0x80000000 (only the bus clock is used here)
-struct Struct_80000000 {
-    char unk0[0xF8];
-    u32 unkF8;
+struct OSGlobals {
+    /* 0x00 */ char mUnused[0xF8];
+    /* 0xF8 */ u32 mBusClock;
 };
-#define OS_TIMER_CLOCK (((Struct_80000000*)0x80000000)->unkF8 / 4)
+#define OS_TIMER_CLOCK (((OSGlobals*)0x80000000)->mBusClock / 4)
 
-class Class_801936E8 {
+enum { TIMER_FRAMES = 10 };
+
+class Timer {
 public:
-    Class_801936E8(const char* name, Class_801936E8* parent);
-    ~Class_801936E8();
-    void fn_80193098();
-    void fn_80193278(int indent);
+    Timer(const char* name, Timer* parent);
+    ~Timer();
+    void computeStats();
+    void print(int indent);
 
-    char unk0[64];
-    Class_801936E8* unk40;
-    Class_801936E8* unk44;
-    Class_801936E8* unk48;
-    s64 unk50[10];
-    s64 unkA0;
-    s64 unkA8;
-    s64 unkB0;
-    s64 unkB8[10];
-    s64 unk108;
-    s64 unk110;
-    s64 unk118;
+    /* 0x000 */ char mName[64];
+    /* 0x040 */ Timer* mParent;
+    /* 0x044 */ Timer* mFirstChild;  // sorted by name
+    /* 0x048 */ Timer* mNextSibling;
+    /* 0x050 */ s64 mTicks[TIMER_FRAMES];  // a ring, indexed by s_frameSlot
+    /* 0x0A0 */ s64 mMin;  // over the frames (computeStats)
+    /* 0x0A8 */ s64 mMax;
+    /* 0x0B0 */ s64 mSum;
+    /* 0x0B8 */ s64 mTotalTicks[TIMER_FRAMES];  // with the children
+    /* 0x108 */ s64 mTotalMin;
+    /* 0x110 */ s64 mTotalMax;
+    /* 0x118 */ s64 mTotalSum;
 };
 
-class Class_80193504 {
+class Stopwatch {
 public:
-    float fn_80193504();
-    void fn_80193694();
+    float elapsed();
+    void reset();
 
-    s64 unk0;
+    /* 0x00 */ s64 mStart;
 };
 
-float fn_801935D8(u64 ticks);
-void fn_801936C8();
-void fn_801937B8(Class_801936E8* timer);
-void fn_80193824(Class_801936E8* timer);
-void fn_801938B8(Class_801936E8* timer);
-void fn_80193930(Class_801936E8* timer);
-void fn_80193990();
-void fn_80193A60();
-void fn_80193A90();
+float ticksToSeconds(u64 ticks);
+void destroyTimersAtExit();
+void chargeTimer(Timer* timer);
+void pushTimer(Timer* timer);
+void popTimer(Timer* timer);
+void clearTimerFrame(Timer* timer);
+void nextTimerFrame();
+void printTimers();
+void destroyTimers();
 
-float lbl_803C03F8 = 1000.0f / OS_TIMER_CLOCK;
-Class_801936E8* lbl_803C03FC;
-static s64 lbl_803C0400;
-static int lbl_803BF394 = 0;
-static int lbl_803BF398 = 0;
-static Class_801936E8* lbl_8038A640[20];
+float g_msPerTick = 1000.0f / OS_TIMER_CLOCK;
+Timer* g_rootTimer;
+static s64 s_lastTime;  // when time was last charged
+static int s_frameSlot = 0;
+static int s_stackDepth = 0;
+static Timer* s_timerStack[20];  // the root at the bottom
 
-Class_801936E8* fn_80192F24(const char* path)
+// 0x80192F24
+Timer* getTimer(const char* path)
 {
-    static int lbl_803C03F0;  // unused
-    static int lbl_803C03F4;
+    static int unused;
+    static int registered;  // the atexit cleanup
 
-    if (lbl_803C03FC == 0) {
-        if (lbl_803C03F4 == 0) {
-            lbl_803C03F4 = 1;
-            atexit(fn_801936C8);
+    if (g_rootTimer == 0) {
+        if (registered == 0) {
+            registered = 1;
+            atexit(destroyTimersAtExit);
         }
-        lbl_803C03FC = new Class_801936E8("root", 0);
-        lbl_8038A640[0] = lbl_803C03FC;
+        g_rootTimer = new Timer("root", 0);
+        s_timerStack[0] = g_rootTimer;
     }
 
-    Class_801936E8* node = lbl_803C03FC;
-    const char* p = path;
+    Timer* node = g_rootTimer;
+    const char* cursor = path;
     char buf[64];
     char* dst = buf;
     for (;;) {
-        char c = *p;
-        if (c == '.' || c == '\0') {
-// The original assert is on line 184
-#line 184
-            ELEM_ASSERT(dst - buf < (signed)sizeof(buf));
+        char ch = *cursor;
+        if (ch == '.' || ch == '\0') {
+            ELEM_ASSERT(184, dst - buf < (signed)sizeof(buf));
             *dst = '\0';
 
-            Class_801936E8** link = &node->unk44;
-            Class_801936E8* child;
+            Timer** link = &node->mFirstChild;
+            Timer* child;
             while ((child = *link) != 0) {
-                int cmp = strcmp(child->unk0, buf);
+                int cmp = strcmp(child->mName, buf);
                 if (cmp == 0) {
                     goto found;
                 }
                 if (cmp > 0) {
                     break;
                 }
-                link = &child->unk48;
+                link = &child->mNextSibling;
             }
-            child = new Class_801936E8(buf, node);
-            child->unk48 = *link;
+            child = new Timer(buf, node);
+            child->mNextSibling = *link;
             *link = child;
         found:
             node = child;
-            if (*p == '\0') {
+            if (*cursor == '\0') {
                 break;
             }
-            p++;
+            cursor++;
             dst = buf;
         } else {
-            *dst = *p;
-            p++;
+            *dst = *cursor;
+            cursor++;
             dst++;
         }
     }
     return node;
 }
 
-void Class_801936E8::fn_80193098()
+// 0x80193098
+void Timer::computeStats()
 {
     int i;
-    for (i = 0; i < 10; i++) {
-        unkB8[i] = unk50[i];
+    for (i = 0; i < TIMER_FRAMES; i++) {
+        mTotalTicks[i] = mTicks[i];
     }
-    for (Class_801936E8* child = unk44; child != 0; child = child->unk48) {
-        child->fn_80193098();
-        for (i = 0; i < 10; i++) {
-            unkB8[i] += child->unkB8[i];
+    for (Timer* child = mFirstChild; child != 0; child = child->mNextSibling) {
+        child->computeStats();
+        for (i = 0; i < TIMER_FRAMES; i++) {
+            mTotalTicks[i] += child->mTotalTicks[i];
         }
     }
-    unkB0 = unkA8 = unkA0 = unk50[0];
-    unk118 = unk110 = unk108 = unkB8[0];
-    for (i = 1; i < 10; i++) {
-        s64 t = unk50[i];
-        if (unkA0 > t) {
-            unkA0 = t;
+    mSum = mMax = mMin = mTicks[0];
+    mTotalSum = mTotalMax = mTotalMin = mTotalTicks[0];
+    for (i = 1; i < TIMER_FRAMES; i++) {
+        s64 ticks = mTicks[i];
+        if (mMin > ticks) {
+            mMin = ticks;
         }
-        if (t > unkA8) {
-            unkA8 = t;
+        if (ticks > mMax) {
+            mMax = ticks;
         }
-        unkB0 += t;
-        t = unkB8[i];
-        if (unk108 > t) {
-            unk108 = t;
+        mSum += ticks;
+        ticks = mTotalTicks[i];
+        if (mTotalMin > ticks) {
+            mTotalMin = ticks;
         }
-        if (t > unk110) {
-            unk110 = t;
+        if (ticks > mTotalMax) {
+            mTotalMax = ticks;
         }
-        unk118 += t;
+        mTotalSum += ticks;
     }
 }
 
 // Formats "<indent spaces><label>:" padded to column 40. The line is then printed by a debug
 // print that is compiled out of this build, so only the formatting is left.
-static inline void fn_80193278_inline(char* buf, int indent, const char* label)
+static inline void formatLabel(char* buf, int indent, const char* label)
 {
-    char* p = buf;
+    char* cursor = buf;
     for (int i = 0; i < indent; i++) {
-        *p++ = ' ';
+        *cursor++ = ' ';
     }
-    strcpy(p, label);
-    p += strlen(label);
-    *p++ = ':';
+    strcpy(cursor, label);
+    cursor += strlen(label);
+    *cursor++ = ':';
     int width = 40 - indent;
-    while (p - buf < width) {
-        *p++ = ' ';
+    while (cursor - buf < width) {
+        *cursor++ = ' ';
     }
-    *p = '\0';
+    *cursor = '\0';
 }
 
-void Class_801936E8::fn_80193278(int indent)
+// 0x80193278
+void Timer::print(int indent)
 {
     char buf[128];
     bool hasChildTime = false;
 
-    for (Class_801936E8* child = unk44; child != 0; child = child->unk48) {
-        if (child->unk110 != 0) {
+    for (Timer* child = mFirstChild; child != 0; child = child->mNextSibling) {
+        if (child->mTotalMax != 0) {
             hasChildTime = true;
             break;
         }
     }
 
     if (hasChildTime) {
-        for (Class_801936E8* child = unk44; child != 0; child = child->unk48) {
-            child->fn_80193278(indent + 2);
+        for (Timer* child = mFirstChild; child != 0; child = child->mNextSibling) {
+            child->print(indent + 2);
         }
-        if (unkB0 != 0) {
-            fn_80193278_inline(buf, indent + 2, "other");
+        if (mSum != 0) {
+            formatLabel(buf, indent + 2, "other");
         }
-        fn_80193278_inline(buf, indent, "total");
-    } else if (unkA8 != 0) {
-        fn_80193278_inline(buf, indent, unk0);
+        formatLabel(buf, indent, "total");
+    } else if (mMax != 0) {
+        formatLabel(buf, indent, mName);
     }
 }
 
-// Same body as fn_801935D8, which is defined later and so can't be inlined here
-static inline float fn_801935D8_inline(u64 ticks)
+// Same body as ticksToSeconds, which is defined later and so can't be inlined here
+static inline float ticksToSecondsInline(u64 ticks)
 {
     float clock = OS_TIMER_CLOCK;
     return (float)ticks / clock;
 }
 
-float Class_80193504::fn_80193504()
+// 0x80193504
+float Stopwatch::elapsed()
 {
-    return fn_801935D8_inline(OSGetTime() - unk0);
+    return ticksToSecondsInline(OSGetTime() - mStart);
 }
 
-float fn_801935D8(u64 ticks)
+// 0x801935D8
+float ticksToSeconds(u64 ticks)
 {
-    return fn_801935D8_inline(ticks);
+    return ticksToSecondsInline(ticks);
 }
 
-void Class_80193504::fn_80193694()
+// 0x80193694
+void Stopwatch::reset()
 {
-    unk0 = OSGetTime();
+    mStart = OSGetTime();
 }
 
-void fn_801936C8()
+// 0x801936C8
+void destroyTimersAtExit()
 {
-    fn_80193A90();
+    destroyTimers();
 }
 
-Class_801936E8::Class_801936E8(const char* name, Class_801936E8* parent)
-    : unk40(parent), unk44(0), unk48(0)
+// 0x801936E8
+Timer::Timer(const char* name, Timer* parent)
+    : mParent(parent), mFirstChild(0), mNextSibling(0)
 {
-    strncpy(unk0, name, sizeof(unk0) - 1);
-    unk0[sizeof(unk0) - 1] = '\0';
-    for (int i = 9; i >= 0; i--) {
-        unk50[i] = 0;
+    strncpy(mName, name, sizeof(mName) - 1);
+    mName[sizeof(mName) - 1] = '\0';
+    for (int i = TIMER_FRAMES - 1; i >= 0; i--) {
+        mTicks[i] = 0;
     }
 }
 
-Class_801936E8::~Class_801936E8()
+// 0x80193754
+Timer::~Timer()
 {
-    delete unk44;
-    delete unk48;
+    delete mFirstChild;
+    delete mNextSibling;
 }
 
-void fn_801937B8(Class_801936E8* timer)
+// 0x801937B8
+void chargeTimer(Timer* timer)
 {
     s64 now = OSGetTime();
-    timer->unk50[lbl_803BF394] += now - lbl_803C0400;
-    lbl_803C0400 = now;
+    timer->mTicks[s_frameSlot] += now - s_lastTime;
+    s_lastTime = now;
 }
 
-void fn_80193824(Class_801936E8* timer)
+// 0x80193824
+void pushTimer(Timer* timer)
 {
-    fn_801937B8(lbl_8038A640[lbl_803BF398]);
-    lbl_8038A640[++lbl_803BF398] = timer;
+    chargeTimer(s_timerStack[s_stackDepth]);
+    s_timerStack[++s_stackDepth] = timer;
 }
 
-void fn_801938B8(Class_801936E8* timer)
+// 0x801938B8
+void popTimer(Timer* timer)
 {
-    fn_801937B8(timer);
-    lbl_803BF398--;
+    chargeTimer(timer);
+    s_stackDepth--;
 }
 
-void fn_80193930(Class_801936E8* timer)
+// 0x80193930
+void clearTimerFrame(Timer* timer)
 {
-    timer->unk50[lbl_803BF394] = 0;
-    for (Class_801936E8* child = timer->unk44; child != 0; child = child->unk48) {
-        fn_80193930(child);
+    timer->mTicks[s_frameSlot] = 0;
+    for (Timer* child = timer->mFirstChild; child != 0; child = child->mNextSibling) {
+        clearTimerFrame(child);
     }
 }
 
-void fn_80193990()
+// 0x80193990
+void nextTimerFrame()
 {
-    fn_801937B8(lbl_803C03FC);
-    lbl_803BF394 = (lbl_803BF394 + 1) % 10;
-    fn_80193930(lbl_803C03FC);
+    chargeTimer(g_rootTimer);
+    s_frameSlot = (s_frameSlot + 1) % TIMER_FRAMES;
+    clearTimerFrame(g_rootTimer);
 }
 
-void fn_80193A60()
+// 0x80193A60
+void printTimers()
 {
-    lbl_803C03FC->fn_80193098();
-    lbl_803C03FC->fn_80193278(0);
+    g_rootTimer->computeStats();
+    g_rootTimer->print(0);
 }
 
-void fn_80193A90()
+// 0x80193A90
+void destroyTimers()
 {
-    if (lbl_803C03FC != 0) {
-        delete lbl_803C03FC;
+    if (g_rootTimer != 0) {
+        delete g_rootTimer;
     }
-    lbl_803BF398 = 0;
+    s_stackDepth = 0;
 }

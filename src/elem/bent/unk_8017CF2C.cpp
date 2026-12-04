@@ -1,14 +1,14 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8017CF2C.cpp"
-// The bounding box tree: Morton codes, insertion, moving leaves and the queries. All names are
-// placeholders (see CLAUDE.md).
+// The bounding box tree (elem/bent/unk_8017CF2C.h): Morton codes, insertion, moving leaves and the
+// queries.
 #include <new>
 #include <math.h>
 
 #include "elem/bent/unk_8017CF2C.h"
 #include "elem/bent/unk_8017CF2C_inl.h"
 
-// Spreads the 8 bits of the index to every third bit
-static const unsigned long lbl_80242F50[256] = {
+// The 8 bits of the index, spread out to every third bit
+static const unsigned long s_spreadBits[256] = {
     0x00000000, 0x00000001, 0x00000008, 0x00000009, 0x00000040, 0x00000041, 0x00000048, 0x00000049,
     0x00000200, 0x00000201, 0x00000208, 0x00000209, 0x00000240, 0x00000241, 0x00000248, 0x00000249,
     0x00001000, 0x00001001, 0x00001008, 0x00001009, 0x00001040, 0x00001041, 0x00001048, 0x00001049,
@@ -43,255 +43,274 @@ static const unsigned long lbl_80242F50[256] = {
     0x00249200, 0x00249201, 0x00249208, 0x00249209, 0x00249240, 0x00249241, 0x00249248, 0x00249249,
 };
 
-Vec fn_8017CF2C(long long key)
+// 0x8017CF2C
+// The grid point a key stands for (21 bits per axis)
+Vec keyToPoint(long long key)
 {
-    long long mx = 0x4924924924924924LL;
-    long long my = 0x2492492492492492LL;
-    long long mz = 0x1249249249249249LL;
-    long long kx = key & mx;
-    long long ky = key & my;
-    long long kz = key & mz;
+    long long maskX = 0x4924924924924924LL;
+    long long maskY = 0x2492492492492492LL;
+    long long maskZ = 0x1249249249249249LL;
+    long long keyX = key & maskX;
+    long long keyY = key & maskY;
+    long long keyZ = key & maskZ;
     unsigned long bit = 0x80000000;
-    unsigned long long m = 0x7000000000000000LL;
-    int x = 0;
-    int y = 0;
-    int z = 0;
-    for (; m != 0; m >>= 3) {
-        if (kx & m) {
-            x += bit;
+    unsigned long long mask = 0x7000000000000000LL;
+    int gridX = 0;
+    int gridY = 0;
+    int gridZ = 0;
+    for (; mask != 0; mask >>= 3) {
+        if (keyX & mask) {
+            gridX += bit;
         }
-        if (ky & m) {
-            y += bit;
+        if (keyY & mask) {
+            gridY += bit;
         }
-        if (kz & m) {
-            z += bit;
+        if (keyZ & mask) {
+            gridZ += bit;
         }
         bit >>= 1;
     }
-    return Vec(x * (1.0f / 262144.0f), y * (1.0f / 262144.0f), z * (1.0f / 262144.0f));
+    return Vec(gridX * (1.0f / 262144.0f), gridY * (1.0f / 262144.0f), gridZ * (1.0f / 262144.0f));
 }
 
-static inline int fn_8017D084_inline5(const float& v)
+// 128 cells per unit
+static inline int toGrid(const float& value)
 {
-    return (int)floor(v * 128.0f);
+    return (int)floor(value * 128.0f);
 }
 
-void Class_8017D084::fn_8017D084()
+// 0x8017D084
+// The Morton code of a random point in the bounds, as a leaf's
+void BoxTreeNode::computeKey()
 {
-    const Vec& c = unk0.fn_80180A04();
-    int x = fn_8017D084_inline5(c.unk0);
-    int y = fn_8017D084_inline5(c.unk4);
-    int z = fn_8017D084_inline5(c.unk8);
+    const Vec& point = mBounds.randomPoint();
+    int gridX = toGrid(point.mX);
+    int gridY = toGrid(point.mY);
+    int gridZ = toGrid(point.mZ);
     // the bits of each axis, spread out to every third bit
-    unsigned long long mx = (unsigned long long)lbl_80242F50[x & 0xFF] << 2 |
-                            (unsigned long long)lbl_80242F50[(x >> 8) & 0xFF] << 26 |
-                            (unsigned long long)lbl_80242F50[(x >> 16) & 0xFF] << 50;
-    unsigned long long my = (unsigned long long)lbl_80242F50[y & 0xFF] << 1 |
-                            (unsigned long long)lbl_80242F50[(y >> 8) & 0xFF] << 25 |
-                            (unsigned long long)lbl_80242F50[(y >> 16) & 0xFF] << 49;
-    unsigned long long mz = (unsigned long long)lbl_80242F50[z & 0xFF] |
-                            (unsigned long long)lbl_80242F50[(z >> 8) & 0xFF] << 24 |
-                            (unsigned long long)lbl_80242F50[(z >> 16) & 0xFF] << 48;
-    unk18 = mx | my | mz | 0x8000000000000000LL;
+    unsigned long long bitsX = (unsigned long long)s_spreadBits[gridX & 0xFF] << 2 |
+                            (unsigned long long)s_spreadBits[(gridX >> 8) & 0xFF] << 26 |
+                            (unsigned long long)s_spreadBits[(gridX >> 16) & 0xFF] << 50;
+    unsigned long long bitsY = (unsigned long long)s_spreadBits[gridY & 0xFF] << 1 |
+                            (unsigned long long)s_spreadBits[(gridY >> 8) & 0xFF] << 25 |
+                            (unsigned long long)s_spreadBits[(gridY >> 16) & 0xFF] << 49;
+    unsigned long long bitsZ = (unsigned long long)s_spreadBits[gridZ & 0xFF] |
+                            (unsigned long long)s_spreadBits[(gridZ >> 8) & 0xFF] << 24 |
+                            (unsigned long long)s_spreadBits[(gridZ >> 16) & 0xFF] << 48;
+    mKey = bitsX | bitsY | bitsZ | 0x8000000000000000LL;
 }
 
 // The distance between two keys: the higher the first differing bit, the farther
-static inline unsigned long long fn_8017D268_inline(const Class_8017D084* a, const Class_8017D084* b)
+static inline unsigned long long keyDistance(const BoxTreeNode* first, const BoxTreeNode* second)
 {
-    return (a->unk18 ^ b->unk18) & 0x7FFFFFFFFFFFFFFFLL;
+    return (first->mKey ^ second->mKey) & 0x7FFFFFFFFFFFFFFFLL;
 }
 
-void Class_8017D3F8::fn_8017D268(Class_8017DEF8* leaf)
+// 0x8017D268
+// Puts a leaf in (its key's place, if its bounds aren't empty)
+void BoxTree::insertLeaf(BoxTreeLeaf* leaf)
 {
-    leaf->unk24 = this;
-    if (leaf->unk0.fn_80039DD0_inline()) {
-        leaf->unk20 = 0;
+    leaf->mTree = this;
+    if (leaf->mBounds.isEmpty()) {
+        leaf->mParent = 0;
         return;
     }
-    leaf->fn_8017D084();
-    Class_8017D084* n = unk0;
+    leaf->computeKey();
+    BoxTreeNode* node = mRoot;
     for (;;) {
-        if (n->fn_8017D084_inline()) {
-            fn_8017E258(n, leaf, &leaf->unk28);
+        if (node->isLeaf()) {
+            joinAbove(node, leaf, &leaf->mBranch);
             return;
         }
-        Class_8017D084_Node* in = (Class_8017D084_Node*)n;
-        const unsigned long long da = fn_8017D268_inline(leaf, in->unk28[0]);
-        const unsigned long long db = fn_8017D268_inline(leaf, in->unk28[1]);
-        if ((da & db) > (da ^ db)) {
-            // As far from both children: joins here
-            fn_8017E258(n, leaf, &leaf->unk28);
+        BoxTreeBranch* branch = (BoxTreeBranch*)node;
+        const unsigned long long dist0 = keyDistance(leaf, branch->mChildren[0]);
+        const unsigned long long dist1 = keyDistance(leaf, branch->mChildren[1]);
+        if ((dist0 & dist1) > (dist0 ^ dist1)) {
+            // no closer to either child: it joins here
+            joinAbove(node, leaf, &leaf->mBranch);
             return;
         }
-        n = da > db ? in->unk28[1] : in->unk28[0];
+        node = dist0 > dist1 ? branch->mChildren[1] : branch->mChildren[0];
     }
 }
 
-Class_8017D3F8::Class_8017D3F8()
+BoxTree::BoxTree()
 {
     // NON-MATCHING: the code matches, but it is small enough to be inlinable (62 RTL insns, the limit
     // is 72), so it is deferred to the end of the file; the original's is not
-    unk8.unk20 = 0;
-    unk0 = &unk8;
-    unk8.unk0.fn_80039DD0();
-    unk8.unk18 = 0x8765432112345678LL;
+    mSentinel.mParent = 0;
+    mRoot = &mSentinel;
+    mSentinel.mBounds.makeEmpty();
+    mSentinel.mKey = 0x8765432112345678LL;
 }
 
-void Class_8017D3F8::fn_8017D49C(const Class_80039DD0& q, Class_8017D3F8_Vec& out, Class_8017D084* n)
+// 0x8017D49C
+// Collects the leaves under node that overlap the box
+void BoxTree::collectInBox(const AABox& box, BoxTreeLeafVector& out, BoxTreeNode* node)
 {
-    while (!n->fn_8017D084_inline()) {
-        Class_8017D084_Node* in = (Class_8017D084_Node*)n;
-        Class_8017D084* b = in->unk28[1];
-        Class_8017D084* a = in->unk28[0];
-        if (q.fn_8017E8C0(b->fn_8017D084_inline4())) {
-            if (q.fn_8017E8C0(a->fn_8017D084_inline4())) {
-                fn_8017D49C(q, out, a);
+    while (!node->isLeaf()) {
+        BoxTreeBranch* branch = (BoxTreeBranch*)node;
+        BoxTreeNode* second = branch->mChildren[1];
+        BoxTreeNode* first = branch->mChildren[0];
+        if (box.overlaps(second->getBounds())) {
+            if (box.overlaps(first->getBounds())) {
+                collectInBox(box, out, first);
             }
-            n = b;
+            node = second;
         } else {
-            if (!q.fn_8017E8C0(a->fn_8017D084_inline4())) {
+            if (!box.overlaps(first->getBounds())) {
                 return;
             }
-            n = a;
+            node = first;
         }
     }
-    if (n != &unk8) {
-        out.fn_80191A44_inline6(static_cast<Class_8017DEF8*>(n));
+    if (node != &mSentinel) {
+        out.push_back(static_cast<BoxTreeLeaf*>(node));
     }
 }
 
-void Class_8017D3F8::fn_8017D608(const Class_8017FBE4& q, Class_8017D3F8_Vec& out, Class_8017D084* n)
+// 0x8017D608
+void BoxTree::collectInOrientedBox(const OrientedBox& box, BoxTreeLeafVector& out, BoxTreeNode* node)
 {
-    while (!n->fn_8017D084_inline()) {
-        Class_8017D084_Node* in = (Class_8017D084_Node*)n;
-        Class_8017D084* b = in->unk28[1];
-        Class_8017D084* a = in->unk28[0];
-        if (q.fn_8017FBE4(b->fn_8017D084_inline4())) {
-            if (q.fn_8017FBE4(a->fn_8017D084_inline4())) {
-                fn_8017D608(q, out, a);
+    while (!node->isLeaf()) {
+        BoxTreeBranch* branch = (BoxTreeBranch*)node;
+        BoxTreeNode* second = branch->mChildren[1];
+        BoxTreeNode* first = branch->mChildren[0];
+        if (box.fn_8017FBE4(second->getBounds())) {
+            if (box.fn_8017FBE4(first->getBounds())) {
+                collectInOrientedBox(box, out, first);
             }
-            n = b;
+            node = second;
         } else {
-            if (!q.fn_8017FBE4(a->fn_8017D084_inline4())) {
+            if (!box.fn_8017FBE4(first->getBounds())) {
                 return;
             }
-            n = a;
+            node = first;
         }
     }
-    if (n != &unk8) {
-        out.fn_80191A44_inline6(static_cast<Class_8017DEF8*>(n));
+    if (node != &mSentinel) {
+        out.push_back(static_cast<BoxTreeLeaf*>(node));
     }
 }
 
-void Class_8017D3F8::fn_8017D774(const Struct_8018227C_Planes* q, Class_8017D3F8_Vec& out, Class_8017D084* n)
+// 0x8017D774
+void BoxTree::collectVisible(const PlaneSet* planes, BoxTreeLeafVector& out, BoxTreeNode* node)
 {
-    while (!n->fn_8017D084_inline()) {
-        Class_8017D084_Node* in = (Class_8017D084_Node*)n;
-        Class_8017D084* b = in->unk28[1];
-        Class_8017D084* a = in->unk28[0];
-        if (fn_8018227C(q, (const Struct_8018227C_Box*)&b->fn_8017D084_inline4())) {
-            if (fn_8018227C(q, (const Struct_8018227C_Box*)&a->fn_8017D084_inline4())) {
-                fn_8017D774(q, out, a);
+    while (!node->isLeaf()) {
+        BoxTreeBranch* branch = (BoxTreeBranch*)node;
+        BoxTreeNode* second = branch->mChildren[1];
+        BoxTreeNode* first = branch->mChildren[0];
+        if (isBoxVisible(planes, (const Box*)&second->getBounds())) {
+            if (isBoxVisible(planes, (const Box*)&first->getBounds())) {
+                collectVisible(planes, out, first);
             }
-            n = b;
+            node = second;
         } else {
-            if (!fn_8018227C(q, (const Struct_8018227C_Box*)&a->fn_8017D084_inline4())) {
+            if (!isBoxVisible(planes, (const Box*)&first->getBounds())) {
                 return;
             }
-            n = a;
+            node = first;
         }
     }
-    if (n != &unk8) {
-        out.fn_80191A44_inline6(static_cast<Class_8017DEF8*>(n));
+    if (node != &mSentinel) {
+        out.push_back(static_cast<BoxTreeLeaf*>(node));
     }
 }
 
-unsigned long Class_8017D3F8::fn_8017D8E0(const Class_80039DD0& q, Class_8017D3F8_Vec& out)
+// 0x8017D8E0
+// Finds the leaves that overlap a box
+unsigned long BoxTree::findInBox(const AABox& box, BoxTreeLeafVector& out)
 {
-    out.fn_80191A44_inline5();
-    if (q.fn_8017E8C0(fn_8017D3F8_inline()->fn_8017D084_inline4())) {
-        fn_8017D49C(q, out, fn_8017D3F8_inline());
+    out.clear();
+    if (box.overlaps(getRoot()->getBounds())) {
+        collectInBox(box, out, getRoot());
     }
-    return out.fn_80191A44_inline();
+    return out.size();
 }
 
-unsigned long Class_8017D3F8::fn_8017D9C0(const Class_8017FBE4& q, Class_8017D3F8_Vec& out)
+// 0x8017D9C0
+unsigned long BoxTree::findInOrientedBox(const OrientedBox& box, BoxTreeLeafVector& out)
 {
-    out.fn_80191A44_inline5();
-    if (q.fn_8017FBE4(fn_8017D3F8_inline()->fn_8017D084_inline4())) {
-        fn_8017D608(q, out, fn_8017D3F8_inline());
+    out.clear();
+    if (box.fn_8017FBE4(getRoot()->getBounds())) {
+        collectInOrientedBox(box, out, getRoot());
     }
-    return out.fn_80191A44_inline();
+    return out.size();
 }
 
-unsigned long Class_8017D3F8::fn_8017DAA0(const Struct_8018227C_Planes* q, Class_8017D3F8_Vec& out)
+// 0x8017DAA0
+unsigned long BoxTree::findVisible(const PlaneSet* planes, BoxTreeLeafVector& out)
 {
-    out.fn_80191A44_inline5();
-    if (fn_8018227C(q, (const Struct_8018227C_Box*)&fn_8017D3F8_inline()->fn_8017D084_inline4())) {
-        fn_8017D774(q, out, fn_8017D3F8_inline());
+    out.clear();
+    if (isBoxVisible(planes, (const Box*)&getRoot()->getBounds())) {
+        collectVisible(planes, out, getRoot());
     }
-    return out.fn_80191A44_inline();
+    return out.size();
 }
 
+// 0x8017DB80
 // The overlapping leaf pairs between two subtrees
-void Class_8017D3F8::fn_8017DB80(Class_8017D3F8_Vec& out, Class_8017D084* a, Class_8017D084* b)
+void BoxTree::collectPairs(BoxTreeLeafVector& out, BoxTreeNode* first, BoxTreeNode* second)
 {
-    if (!a->unk0.fn_8017E8C0(b->unk0)) {
+    if (!first->mBounds.overlaps(second->mBounds)) {
         return;
     }
-    if (a->fn_8017D084_inline()) {
-        if (b->fn_8017D084_inline()) {
-            out.fn_80191A44_inline6(static_cast<Class_8017DEF8*>(a));
-            out.fn_80191A44_inline6(static_cast<Class_8017DEF8*>(b));
+    if (first->isLeaf()) {
+        if (second->isLeaf()) {
+            out.push_back(static_cast<BoxTreeLeaf*>(first));
+            out.push_back(static_cast<BoxTreeLeaf*>(second));
         } else {
-            fn_8017DB80(out, a, ((Class_8017D084_Node*)b)->unk28[0]);
-            fn_8017DB80(out, a, ((Class_8017D084_Node*)b)->unk28[1]);
+            collectPairs(out, first, ((BoxTreeBranch*)second)->mChildren[0]);
+            collectPairs(out, first, ((BoxTreeBranch*)second)->mChildren[1]);
         }
-    } else if (b->fn_8017D084_inline()) {
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[0], b);
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[1], b);
+    } else if (second->isLeaf()) {
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[0], second);
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[1], second);
     } else {
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[0], ((Class_8017D084_Node*)b)->unk28[0]);
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[0], ((Class_8017D084_Node*)b)->unk28[1]);
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[1], ((Class_8017D084_Node*)b)->unk28[0]);
-        fn_8017DB80(out, ((Class_8017D084_Node*)a)->unk28[1], ((Class_8017D084_Node*)b)->unk28[1]);
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[0], ((BoxTreeBranch*)second)->mChildren[0]);
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[0], ((BoxTreeBranch*)second)->mChildren[1]);
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[1], ((BoxTreeBranch*)second)->mChildren[0]);
+        collectPairs(out, ((BoxTreeBranch*)first)->mChildren[1], ((BoxTreeBranch*)second)->mChildren[1]);
     }
 }
 
+// 0x8017DE00
 // All overlapping leaf pairs
-unsigned long Class_8017D3F8::fn_8017DE00(Class_8017D3F8_Vec& out)
+unsigned long BoxTree::findPairs(BoxTreeLeafVector& out)
 {
-    out.fn_80191A44_inline5();
-    Class_8017D084* root = unk0;
-    if (!root->fn_8017D084_inline()) {
-        Class_8017D084_Node* in = (Class_8017D084_Node*)root;
-        fn_8017E528(out, in->unk28[0]);
-        fn_8017E528(out, in->unk28[1]);
-        fn_8017DB80(out, in->unk28[0], in->unk28[1]);
+    out.clear();
+    BoxTreeNode* root = mRoot;
+    if (!root->isLeaf()) {
+        BoxTreeBranch* branch = (BoxTreeBranch*)root;
+        collectPairsWithin(out, branch->mChildren[0]);
+        collectPairsWithin(out, branch->mChildren[1]);
+        collectPairs(out, branch->mChildren[0], branch->mChildren[1]);
     }
-    return out.fn_80191A44_inline();
+    return out.size();
 }
 
-void Class_8017DEF8::fn_8017DEF8(const Class_80039DD0& box)
+// 0x8017DEF8
+// Moves a leaf
+void BoxTreeLeaf::setBounds(const AABox& box)
 {
-    if (unk0 == box) {
+    if (mBounds == box) {
         return;
     }
-    if (unk24 == 0) {
-        unk0 = box;
+    if (mTree == 0) {
+        mBounds = box;
         return;
     }
-    if (!box.fn_80039DD0_inline() && !unk0.fn_80039DD0_inline()) {
-        // Still around its key: only the bounds above it change
-        Vec c = fn_8017CF2C(unk18);
-        if (box.fn_8017E7B0(c)) {
-            unk0 = box;
-            unk24->fn_8017E484(unk20);
+    if (!box.isEmpty() && !mBounds.isEmpty()) {
+        // still around its key: it can stay where it is
+        Vec point = keyToPoint(mKey);
+        if (box.contains(point)) {
+            mBounds = box;
+            mTree->refitFrom(mParent);
             return;
         }
     }
-    Class_8017D3F8* tree = unk24;
-    tree->fn_8017E354(this);
-    unk0 = box;
-    tree->fn_8017D268(this);
+    BoxTree* tree = mTree;
+    tree->removeLeaf(this);
+    mBounds = box;
+    tree->insertLeaf(this);
 }

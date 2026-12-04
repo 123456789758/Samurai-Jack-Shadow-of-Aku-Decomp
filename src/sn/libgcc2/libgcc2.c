@@ -3044,7 +3044,7 @@ __default_terminate ()
   abort ();
 }
 
-void (*__terminate_func)() = __default_terminate;
+void (*__terminate_func)() = (void (*)()) __default_terminate;
 
 void
 __terminate ()

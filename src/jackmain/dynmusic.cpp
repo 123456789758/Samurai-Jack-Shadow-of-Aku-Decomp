@@ -2,6 +2,7 @@
 // The dynamic music: each level has adventure, conflict and special tracks (from the levelMusic
 // table), and a state machine fades between them as the player gets into and out of combat. The
 // m_ names are from asserts; all other names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <map>
@@ -14,14 +15,14 @@
 #include "jackmain/dynmusic.h"
 #include "jackmain/options.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
 
-static inline int fn_8006D2C4_int(Class_801053E8& v) { return (int)v.fn_80105530(); }
-int fn_801941FC(int lo, int hi);  // a random number
+static inline int fn_8006D2C4_int(SharedVarHandle& v) { return (int)v.get(); }
+int randomInt(int lo, int hi);  // a random number
 void fn_801463C0(const char* name);  // plays a music stream (elem/unk_80145348.cpp)
-void fn_801464E8(float t);  // fades it in
-void fn_801465C0(float t);  // fades it out
+void playMusic(float t);  // fades it in
+void stopMusic(float t);  // fades it out
 namespace streaming {
 int queueLength();
 }
@@ -31,25 +32,25 @@ int lbl_803BE658 = 10;  // how many tracks of each kind a level can have
 int lbl_803BE65C = 0;
 int lbl_803BE660 = 0;
 int lbl_803BE664 = 0;
-Class_801053E8 lbl_803BFB44("special_music", 0.0f);
-Class_801053E8 lbl_803BFB48("music_level", 1.0f);
-Class_801053E8 lbl_803BFB4C("enable_conflict_interrupt", 0.0f);
+SharedVarHandle lbl_803BFB44("special_music", 0.0f);
+SharedVarHandle lbl_803BFB48("music_level", 1.0f);
+SharedVarHandle lbl_803BFB4C("enable_conflict_interrupt", 0.0f);
 
 void Class_8006EAC4::fn_8006CB38(const char* level)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 78 of 484 instructions differ
     // (ours has 1 more), starting before the call to __14Class_800FBE84PCc.
-    Class_800FBE84 t("levelMusic");
+    ConfigTable t("levelMusic");
     unk94 = 3;
-    lbl_803BFB44.fn_80105550(0.0f);
-    unk0 = t.fn_800FBE84_inline("combatDecayTime", 300);
-    unk4 = t.fn_800FC214("conflictFadeOutTime", 3.0f);
-    unk8 = t.fn_800FC214("adventureFadeInTime", 2.5f);
-    unkC = t.fn_800FC214("adventureFadeInTime", 0.5f);
+    lbl_803BFB44.set(0.0f);
+    unk0 = t.getInt("combatDecayTime", 300);
+    unk4 = t.getFloat("conflictFadeOutTime", 3.0f);
+    unk8 = t.getFloat("adventureFadeInTime", 2.5f);
+    unkC = t.getFloat("adventureFadeInTime", 0.5f);
     unkEC = unk0 + 1;
     unkF0 = 100000;
     m_trackNum = 0;
-    if (!t.fn_800FBD6C(level)) {
+    if (!t.descend(level)) {
         unk94 = 1;
         return;
     }
@@ -59,19 +60,19 @@ void Class_8006EAC4::fn_8006CB38(const char* level)
     for (int i = 0; i < lbl_803BE658; i++) {
         Struct_8006CB38_Name a;
         fn_8006523C(a.unk0, "adventure_%d", i);
-        const char* s = t.fn_800FC2A4(a.unk0, 0);
+        const char* s = t.getString(a.unk0, 0);
         if (s) {
             m_levelData.adventureTracks.push_back(Struct_8006CB38_Name(s));
         }
         Struct_8006CB38_Name c;
         fn_8006523C(c.unk0, "conflict_%d", i);
-        s = t.fn_800FC2A4(c.unk0, 0);
+        s = t.getString(c.unk0, 0);
         if (s) {
             m_levelData.conflictTracks.push_back(Struct_8006CB38_Name(s));
         }
         Struct_8006CB38_Name p;
         fn_8006523C(p.unk0, "special_%d", i);
-        s = t.fn_800FC2A4(p.unk0, 0);
+        s = t.getString(p.unk0, 0);
         if (s) {
             m_levelData.unk70[i] = Struct_8006CB38_Name(s);
         }
@@ -86,7 +87,7 @@ int Class_8006EAC4::fn_8006D2C4()
     if (lbl_802D0F00.unk4 < 0.1f) {
         return 0;
     }
-    if (unkEC < unk0 && lbl_803BFB4C.fn_80105530() != 0.0f) {
+    if (unkEC < unk0 && lbl_803BFB4C.get() != 0.0f) {
         return 6;
     }
     if (fn_8006D2C4_int(lbl_803BFB48) == 2) {
@@ -120,10 +121,9 @@ void Class_8006EAC4::fn_8006D3A4(int state)
                 m_trackNum = 0;
             }
             if (state != unk94) {
-                m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
+                m_trackNum = randomInt(0, m_levelData.adventureTracks.size());
             }
-#line 184
-            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
+            ELEM_ASSERT(184, m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
             unk9C = m_levelData.adventureTracks[m_trackNum];
         } else {
             m_trackNum = 0;
@@ -138,10 +138,9 @@ void Class_8006EAC4::fn_8006D3A4(int state)
         }
         if (m_levelData.adventureTracks.size()) {
             if (unk94 != 3 && unk94 != 5) {
-                m_trackNum = fn_801941FC(0, m_levelData.adventureTracks.size());
+                m_trackNum = randomInt(0, m_levelData.adventureTracks.size());
             }
-#line 208
-            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
+            ELEM_ASSERT(208, m_trackNum>=0 && m_trackNum< m_levelData.adventureTracks.size());
             unk9C = m_levelData.adventureTracks[m_trackNum];
         } else {
             m_trackNum = 0;
@@ -155,10 +154,9 @@ void Class_8006EAC4::fn_8006D3A4(int state)
                 m_trackNum = 0;
             }
             if (state != unk94) {
-                m_trackNum = fn_801941FC(0, m_levelData.conflictTracks.size());
+                m_trackNum = randomInt(0, m_levelData.conflictTracks.size());
             }
-#line 225
-            ELEM_ASSERT(m_trackNum>=0 && m_trackNum< m_levelData.conflictTracks.size());
+            ELEM_ASSERT(225, m_trackNum>=0 && m_trackNum< m_levelData.conflictTracks.size());
             unk9C = m_levelData.conflictTracks[m_trackNum];
         } else {
             m_trackNum = 0;
@@ -171,8 +169,7 @@ void Class_8006EAC4::fn_8006D3A4(int state)
         unk9C = m_levelData.unk70[m_trackNum];
         break;
     default:
-#line 243
-        ELEM_ASSERT(!"picking music fell through switch");
+        ELEM_ASSERT(243, !"picking music fell through switch");
         break;
     }
 }
@@ -182,16 +179,16 @@ void Class_8006EAC4::fn_8006D9DC()
     unkEC++;
     unkF0++;
     if (unk94 != 2 && unk94 != 0) {
-        fn_801464E8(0.0f);
+        playMusic(0.0f);
     } else {
-        fn_801465C0(0.25f);
+        stopMusic(0.25f);
     }
     int s = unk94;
     switch (unk94) {
     case 11:
         s = fn_8006D2C4();
         if (s != 11) {
-            fn_801465C0(0.0f);
+            stopMusic(0.0f);
             unk94 = s;
             return;
         }
@@ -215,8 +212,7 @@ void Class_8006EAC4::fn_8006D9DC()
     case 1:
         return;
     case 2:
-#line 306
-        ELEM_ASSERT(!streaming::queueLength());
+        ELEM_ASSERT(306, !streaming::queueLength());
         s = fn_8006D2C4();
         if (s == 2) {
             return;
@@ -235,9 +231,9 @@ void Class_8006EAC4::fn_8006D9DC()
             return;
         }
         if (s == 2 || s == 0) {
-            fn_801465C0(0.0f);
+            stopMusic(0.0f);
         } else {
-            fn_801465C0(unkC);
+            stopMusic(unkC);
         }
         unk94 = 4;
         return;
@@ -261,17 +257,16 @@ void Class_8006EAC4::fn_8006D9DC()
             unkF0 = 0;
             return;
         default:
-#line 360
-            ELEM_ASSERT(!"fell through adventure fade out state machine");
+            ELEM_ASSERT(360, !"fell through adventure fade out state machine");
             return;
         }
     case 6:
         s = fn_8006D2C4();
         if (s != 6) {
             if (s == 2 || s == 0) {
-                fn_801465C0(0.0f);
+                stopMusic(0.0f);
             } else {
-                fn_801465C0(unk4);
+                stopMusic(unk4);
             }
             unk94 = 7;
             return;
@@ -298,9 +293,9 @@ void Class_8006EAC4::fn_8006D9DC()
             return;
         }
         if (s == 2 || s == 0) {
-            fn_801465C0(0.0f);
+            stopMusic(0.0f);
         } else {
-            fn_801465C0(unkC);
+            stopMusic(unkC);
         }
         unk94 = 10;
         return;
@@ -319,8 +314,7 @@ void Class_8006EAC4::fn_8006D9DC()
         }
         return;
     default:
-#line 439
-        ELEM_ASSERT(!"fell through Dynamic state machine");
+        ELEM_ASSERT(439, !"fell through Dynamic state machine");
         return;
     }
 }

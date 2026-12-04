@@ -1,72 +1,71 @@
 #ifndef ELEM_BENT_UNK_80182A08_H
 #define ELEM_BENT_UNK_80182A08_H
-// A list of labels at 3D positions (elem/bent/unk_80182A08.cpp). All names are placeholders (see
-// CLAUDE.md).
+// Debug labels: text at 3D positions (elem/bent/unk_80182A08.cpp).
 #include <vector>
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_80191A1C.h"
 
-class Class_80182A08_Color {
+class LabelColor {
 public:
-    Class_80182A08_Color(float r, float g, float b, float a)
+    LabelColor(float red, float green, float blue, float alpha)
     {
-        unk0 = r;
-        unk4 = g;
-        unk8 = b;
-        unkC = a;
+        mRed = red;
+        mGreen = green;
+        mBlue = blue;
+        mAlpha = alpha;
     }
-    Class_80182A08_Color(const Class_80182A08_Color& o)
+    LabelColor(const LabelColor& other)
     {
-        unk0 = o.unk0;
-        unk4 = o.unk4;
-        unk8 = o.unk8;
-        unkC = o.unkC;
+        mRed = other.mRed;
+        mGreen = other.mGreen;
+        mBlue = other.mBlue;
+        mAlpha = other.mAlpha;
     }
 
-    float unk0;
-    float unk4;
-    float unk8;
-    float unkC;
+    /* 0x00 */ float mRed;
+    /* 0x04 */ float mGreen;
+    /* 0x08 */ float mBlue;
+    /* 0x0C */ float mAlpha;
 };
 
-class Class_80182A08_String {
+class LabelText {
 public:
-    Class_80182A08_String(const char* s)
+    LabelText(const char* text)
     {
-        if (s) {
-            fn_80191BC0(unk0, s, 80);
+        if (text) {
+            strlcpy(mText, text, sizeof(mText));
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
-    Class_80182A08_String(const Class_80182A08_String& o)
+    LabelText(const LabelText& other)
     {
-        if (o.unk0) {
-            fn_80191BC0(unk0, o.unk0, 80);
+        if (other.mText) {
+            strlcpy(mText, other.mText, sizeof(mText));
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
 
-    ~Class_80182A08_String() {}
+    ~LabelText() {}
 
-    char unk0[80];
+    /* 0x00 */ char mText[80];
 };
 
-class Class_80182A08_Entry {
+class Label {
 public:
-    Class_80182A08_Entry(Class_80194800_Vec p, Class_80182A08_Color c, const char* name)
-        : unk0(p), unkC(c), unk1C(name)
+    Label(Vec position, LabelColor color, const char* text)
+        : mPosition(position), mColor(color), mText(text)
     {
     }
 
-    Class_80194800_Vec unk0;
-    Class_80182A08_Color unkC;
-    Class_80182A08_String unk1C;
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ LabelColor mColor;
+    /* 0x1C */ LabelText mText;
 };
 
-void fn_80182A08(std::vector<Class_80182A08_Entry>& list, const Class_80194800_Vec& p, const char* name,
-                 const Class_80182A08_Color& c, const Class_80194800_Mat& m);
-std::vector<Class_80182A08_Entry>& fn_8018310C();
+void addLabel(std::vector<Label>& list, const Vec& position, const char* text, const LabelColor& color,
+              const Mat& transform);
+std::vector<Label>& getLabels();
 
 #endif

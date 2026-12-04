@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/mud/effectnode.cpp"
-// A node that runs an effect (an effect graph and its sound) while its scale is set, and the
-// effect control node an effect graph uses to stop itself. All names are placeholders (see
-// CLAUDE.md).
+// The "effect" node, which runs an effect (an effect graph and its sound) while its scale is set,
+// and the "effectControl" node an effect graph uses to stop itself (the type names,
+// elem/mud/unk_801055C0.cpp).
+#include "elem/macros.h"
 #include <new>
 #include <stdarg.h>
 #include "elem/mud/nodegraph.h"
@@ -9,347 +10,379 @@
 #include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_800FDB24.h"
 #include "elem/mud/unk_80116DBC.h"
+#include "elem/mud/nodeinitcontext.h"
 #include <vector>
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80190F58.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
-#include "elem/mud/unk_80119DF0.h"
+#include "elem/mud/levelrequest.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-class Class_8013EA5C;
-void* fn_8000E418(const char* name, Class_8013EA5C* a);
-void* fn_8006CAE0(const char* name, Class_8013EA5C* a);
+class ResourceSet;
+void* fn_8000E418(const char* name, ResourceSet* fileSet);  // a 'node' resource
+void* fn_8006CAE0(const char* name, ResourceSet* fileSet);  // a 'wave' resource
 void fn_8004E8B8(char* buf, const char* fmt, ...);
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);
-void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
-Class_80107BB0_Vec4 fn_80107BB0(Class_80110DEC* n);
+void* findResource(const char* name, unsigned long tag, ResourceSet* fileSet);
+void transformPoint4(const Mat& matrix, const Vec& in, Vec4& out);
+CellList fn_80107BB0(Node* node);  // the node's cells
 
-// Class_80181E2C (elem/bent): a profiling scope
-class Class_80181E2C {
-public:
-    Class_80181E2C(const char* file, int line, const char* func);
-    ~Class_80181E2C();
-
-    char unk0[0x18];
+// The effect node's part of its NodeDef
+struct EffectNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ int mEffectName;  // self-relative
 };
 
-class Class_80158928 : public Class_800FD498, public Class_800FDA70 {
+// CallScope (elem/bent): a profiling scope
+class CallScope {
 public:
-    Class_80158928();
-    virtual ~Class_80158928();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_8010E930(std::vector<char>& out);
-    virtual int fn_8010EB24(Struct_8010EB24& in);
-    virtual void fn_v06(unsigned long flags);
-    virtual int fn_80110A04();
+    CallScope(const char* file, int line, const char* func);
+    ~CallScope();
 
-    virtual void fn_800FDAEC(Mat& m);
-    virtual void fn_v02(Class_80107BB0_Vec4& out);
-    virtual void fn_800FDAF0(float* v);
-    virtual void fn_800FDAF4(const float* v);
-    virtual int fn_800FDAD4(const char* name);
-    virtual void fn_800FDADC(int bone, Struct_800FDADC* out);
-
-    const char* unk2C;          // the effect's name
-    Class_800FE1A0 unk30;
-    void* unk3C;                // the effect graph resource
-    void* unk40;                // the sound
-    Class_801960B8_Ref<Class_800FDA70> unk44;  // the parent (in its list)
-    int unk4C;
-    int unk50;                  // running
-    int unk54;                  // saved: running
+    /* 0x00 */ char unk0[0x18];
 };
 
-int Class_80158928::fn_80110F74(Struct_80110F74* ctx)
+class EffectNode : public FollowerNode, public EffectHost {
+public:
+    EffectNode();
+    virtual ~EffectNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void saveState(std::vector<char>& out);
+    virtual int loadState(ReadCursor& in);
+    virtual void updateNode(unsigned long flags);
+    virtual int asEffectNode();
+
+    virtual void getMatrix(Mat& matrix);  // its followed matrix, moved by attributes 1-3
+    virtual void fn_v02(CellList& out);  // the cells
+    virtual void getControls(float* controls);  // attributes 11-20
+    virtual void setControls(const float* controls);  // attributes 21-30
+    virtual int findBone(const char* name);
+    virtual void getBone(int bone, BoneInfo* out);
+
+    // (0x00 FollowerNode, its vtable at 0x18; 0x24 EffectHost, its vtable at 0x28)
+    /* 0x2C */ const char* mEffectName;
+    /* 0x30 */ EffectHandle mEffect;
+    /* 0x3C */ void* mGraphResource;
+    /* 0x40 */ void* mSound;  // "<name>_sfx"
+    /* 0x44 */ WeakRef<EffectHost> mParent;  // the graph's parent, if the graph is an effect graph
+    /* 0x4C */ int mRunningRead;  // an output reads attribute 8 (running)
+    /* 0x50 */ int mActive;  // attribute 4 set and the scale nonzero
+    /* 0x54 */ int mEnabled;  // saved
+};
+
+// 0x80157DC8
+int EffectNode::init(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F74(ctx)) {
+    if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const int* p = (const int*)((char*)unk14 + 0x28);
-    unk2C = (const char*)p + *p;
-    if (!unk2C) {
+    const int* name = &((const EffectNodeDef*)mDef)->mEffectName;
+    mEffectName = (const char*)name + *name;
+    if (!mEffectName) {
         return 0;
     }
-    unk3C = fn_8000E418(unk2C, 0);
-    Struct_80119DF0_Name buf;
-    fn_8004E8B8(buf.unk0, "%s_sfx", unk2C);
-    unk40 = fn_8006CAE0(buf.unk0, 0);
-    unk44.fn_801960B8_inline3(*(Class_801960B8**)ctx);
+    mGraphResource = fn_8000E418(mEffectName, 0);
+    PathBuffer sfx;
+    fn_8004E8B8(sfx.mText, "%s_sfx", mEffectName);
+    mSound = fn_8006CAE0(sfx.mText, 0);
+    mParent.attach(&((EffectHost*)ctx->mParent)->mChildren);
     return 1;
 }
 
-void Class_80158928::fn_v06(unsigned long flags)
+void EffectNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 15 of 236 instructions differ, starting before the call to
-    // Class_800FE1A0::fn_800FDB24.
-    Class_80181E2C scope("c:/ad/jack/src/elem/mud/effectnode.cpp", 65, "updateNode");
-    if (!unk54) {
+    // EffectHandle::start.
+    CallScope scope("c:/ad/jack/src/elem/mud/effectnode.cpp", 65, "updateNode");
+    if (!mEnabled) {
         return;
     }
     if (flags & 0x11) {
         int on = 0;
-        if (unk8[4] != 0.0f) {
-            on = fn_800FD568() != 0.0f;
+        if (mAttributes[4] != 0.0f) {
+            on = getWorldScale() != 0.0f;
         }
-        int changed = unk50 != on;
-        unk50 = on;
+        int changed = mActive != on;
+        mActive = on;
         if (!changed) {
             return;
         }
         if (on) {
-            unsigned long f = unk8[9] != 0.0f;
-            if (unk8[10] != 0.0f) {
+            unsigned long f = mAttributes[9] != 0.0f;
+            if (mAttributes[10] != 0.0f) {
                 f |= 2;
             }
-            if (*(void**)((char*)Class_80110DEC::unk0 + 0x44) == lbl_803C020C->unkB8) {
+            if ((void**)Node::mGraph->mAllocator == g_sim->unkB8) {
                 f |= 8;
             }
-            if (!unk3C) {
-                unk3C = fn_8000E418(unk2C, 0);
+            if (!mGraphResource) {
+                mGraphResource = fn_8000E418(mEffectName, 0);
             }
-            if (!unk40) {
+            if (!mSound) {
                 char buf[0x104];
                 buf[0] = 0;
-                fn_8004E8B8(buf, "%s_sfx", unk2C);
-                unk40 = fn_8006CAE0(buf, 0);
+                fn_8004E8B8(buf, "%s_sfx", mEffectName);
+                mSound = fn_8006CAE0(buf, 0);
             }
-            if (unk3C || unk40) {
-                Class_80107BB0_Vec4 cells = fn_80107BB0(this);
-                unk30.fn_800FDB24(unk3C, unk40, &cells, f, this, 0, lbl_803C020C->scheduler,
-                                 Class_80110DEC::unk0->unk10_b);
+            if (mGraphResource || mSound) {
+                CellList cells = fn_80107BB0(this);
+                mEffect.start(mGraphResource, mSound, &cells, f, this, 0, g_sim->scheduler,
+                                 Node::mGraph->mPriority);
             }
-            fn_80110D58(0x60);
-            if (!unk30.fn_800FE5E0()) {
-                unk8[7] += 1.0f;
-                if (unk4C) {
-                    unk8[8] = 1.0f;
+            markDirty(0x60);
+            if (!mEffect.isEmpty()) {
+                mAttributes[7] += 1.0f;
+                if (mRunningRead) {
+                    mAttributes[8] = 1.0f;
                 }
             }
         } else {
-            if (!unk30.fn_800FE5E0()) {
-                unk30.fn_800FDDC8();
+            if (!mEffect.isEmpty()) {
+                mEffect.release();
             }
         }
     }
-    if (!unk30.fn_800FE5E0()) {
-        if ((flags & 0x20) && unk8[5] != 0.0f) {
-            unk30.fn_800FE3B8(0);
+    if (!mEffect.isEmpty()) {
+        if ((flags & 0x20) && mAttributes[5] != 0.0f) {
+            mEffect.stop(0);
         }
-        if ((flags & 0x40) && unk8[6] != 0.0f) {
-            unk30.fn_800FE404();
+        if ((flags & 0x40) && mAttributes[6] != 0.0f) {
+            mEffect.detach();
         }
     }
-    if (unk4C && unk8[8] != 0.0f) {
-        if (unk30.fn_800FE5E0()) {
-            unk8[8] = 0.0f;
+    if (mRunningRead && mAttributes[8] != 0.0f) {
+        if (mEffect.isEmpty()) {
+            mAttributes[8] = 0.0f;
         } else {
-            fn_80110D58(0x80000000);
+            markDirty(0x80000000);
         }
     }
 }
 
-void Class_80158928::fn_v02(Class_80107BB0_Vec4& out)
+// 0x80158280
+void EffectNode::fn_v02(CellList& out)
 {
-    Class_80107BB0_Vec4 v = fn_80107BB0(this);
-    out = v;
+    CellList cells = fn_80107BB0(this);
+    out = cells;
 }
 
-void Class_80158928::fn_8010E930(std::vector<char>& out)
+// 0x80158348
+// Saves whether it is enabled: not once its effect has ended
+void EffectNode::saveState(std::vector<char>& out)
 {
-    if (unk30.fn_800FE5E0()) {
-        unk54 = 0;
+    if (mEffect.isEmpty()) {
+        mEnabled = 0;
     }
-    Class_800FD498::fn_8010E930(out);
-    out.insert(out.end(), (char*)&unk54, (char*)(&unk54 + 1));
+    FollowerNode::saveState(out);
+    out.insert(out.end(), (char*)&mEnabled, (char*)(&mEnabled + 1));
 }
 
-// The effect control node
-class Class_80158E94 : public Class_80110DEC {
+// The effect control node: stops its graph (attribute 2, or 0 and 1), detaches it from its parent
+// (3), and passes attributes 14-23 to the parent's controls
+class EffectControlNode : public Node {
 public:
-    Class_80158E94();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual int fn_801109FC();
+    EffectControlNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual int asEffectControl();
 };
 
-void Class_80158E94::fn_v06(unsigned long flags)
+// 0x801584E4
+void EffectControlNode::updateNode(unsigned long flags)
 {
-    float* a = unk8;
-    if (a[2] != 0.0f || (a[0] != 0.0f && a[1] != 0.0f)) {
-        unk0->fn_801115E0(1);
+    float* attrs = mAttributes;
+    if (attrs[2] != 0.0f || (attrs[0] != 0.0f && attrs[1] != 0.0f)) {
+        mGraph->setFlags(1);
     }
-    if ((flags & 8) && unk8[3] != 0.0f) {
-        Class_80156C58* g = (Class_80156C58*)unk0->fn_80110CDC();
-        if (g) {
-            g->fn_80157BDC(0);
+    if ((flags & 8) && mAttributes[3] != 0.0f) {
+        EffectGraph* graph = (EffectGraph*)mGraph->asEffectGraph();
+        if (graph) {
+            graph->setParent(0);
         }
     }
     if (flags & 0xFFC000) {
-        Class_80156C58* g = (Class_80156C58*)unk0->fn_80110CDC();
-        if (g) {
-            Class_800FDA70* p = (Class_800FDA70*)g->unk68.unk0;
-            if (p) {
-                float v[10];
-                const float* s = unk8 + 14;
+        EffectGraph* graph = (EffectGraph*)mGraph->asEffectGraph();
+        if (graph) {
+            EffectHost* parent = (EffectHost*)graph->parentRef.mList;
+            if (parent) {
+                float controls[10];
+                const float* src = mAttributes + 14;
                 for (int i = 0; i < 10; i++) {
-                    v[i] = s[i];
+                    controls[i] = src[i];
                 }
-                p->fn_800FDAF4(v);
+                parent->setControls(controls);
             }
         }
     }
 }
 
+// 0x801588FC
+// Empty, unreferenced
 void fn_801588FC()
 {
 }
 
-int Class_80158928::fn_80110A04()
+// 0x80158900
+int EffectNode::asEffectNode()
 {
+    // a bare blr: returns this
 }
 
-int Class_80158E94::fn_801109FC()
+// 0x80158924
+int EffectControlNode::asEffectControl()
 {
     return (int)this;
 }
 
-Class_80158928::Class_80158928() : unk2C(0), unk4C(0), unk50(0), unk54(1)
+EffectNode::EffectNode() : mEffectName(0), mRunningRead(0), mActive(0), mEnabled(1)
 {
 }
 
-Class_80158928::~Class_80158928()
+// 0x801589A0
+EffectNode::~EffectNode()
 {
 }
 
-// Formats into a 0x104-byte path
-static void fn_80158A4C(char* buf, const char* fmt, ...)
+// 0x80158A4C
+// Formats into a 0x104-byte path (unused)
+static void formatPath(char* path, const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buf, 0x104, fmt, args);
-    buf[0x103] = 0;
+    vsnprintf(path, 0x104, fmt, args);
+    path[0x103] = 0;
 }
 
-int Class_80158928::fn_80110F7C(Struct_80110F74* ctx)
+// 0x80158B00
+// Whether an output reads attribute 8
+int EffectNode::postInit(NodeInitContext* ctx)
 {
-    if (!Class_800FD498::fn_80110F7C(ctx)) {
+    if (!FollowerNode::postInit(ctx)) {
         return 0;
     }
-    unk4C = fn_801110B4(8);
+    mRunningRead = hasOutput(8);
     return 1;
 }
 
+// 0x80158B4C
 // A bone of the effect graph (1..), or of the parent (0x10000..)
-int Class_80158928::fn_800FDAD4(const char* name)
+int EffectNode::findBone(const char* name)
 {
-    Class_80110DEC* n = (Class_80110DEC*)Class_80110DEC::unk0->fn_801116B4(name);
-    if (n) {
-        return (unsigned short)n->unk4 + 1;
+    Node* node = (Node*)Node::mGraph->findTransformNode(name);
+    if (node) {
+        return (unsigned short)node->mIndex + 1;
     }
-    Class_800FDA70* p = (Class_800FDA70*)unk44.unk0;
-    if (p) {
-        int b = p->fn_800FDAD4(name);
-        return b > 0 ? b + 0x10000 : 0;
+    EffectHost* parent = (EffectHost*)mParent.mList;
+    if (parent) {
+        int bone = parent->findBone(name);
+        return bone > 0 ? bone + 0x10000 : 0;
     }
     return 0;
 }
 
-void Class_80158928::fn_800FDADC(int bone, Struct_800FDADC* out)
+// 0x80158BD8
+void EffectNode::getBone(int bone, BoneInfo* out)
 {
     if (bone <= 0) {
         return;
     }
     if (bone < 0x10000) {
-        Class_8011BA24* x = Class_80110DEC::unk0->fn_80111374(bone - 1)->fn_801109DC();
-        if (x) {
-            x->fn_80116EF4(out);
+        TransformNode* transformNode = Node::mGraph->getNode(bone - 1)->asTransformNode();
+        if (transformNode) {
+            transformNode->saveBone(out);
         }
     } else {
-        Class_800FDA70* p = (Class_800FDA70*)unk44.unk0;
-        if (p) {
-            p->fn_800FDADC(bone - 0x10000, out);
+        EffectHost* parent = (EffectHost*)mParent.mList;
+        if (parent) {
+            parent->getBone(bone - 0x10000, out);
         }
     }
 }
 
-void Class_80158928::fn_800FDAEC(Mat& m)
+void EffectNode::getMatrix(Mat& m)
 {
     // NON-MATCHING: the original fills the vector at 0x8(r1) frame-relative and passes its address
     // straight in r4; ours fills it through the copy constructor's this (r8)
-    m = fn_800FD588();
-    Vec v(*(const Vec*)(unk8 + 1));
-    fn_80195D10(m, v, *(Vec4*)m.unk0[3]);
+    m = getFollowedMatrix();
+    Vec v(*(const Vec*)(mAttributes + 1));
+    transformPoint4(m, v, *(Vec4*)m.mValues[3]);
 }
 
-void Class_80158928::fn_800FDAF0(float* v)
+// 0x80158D44
+void EffectNode::getControls(float* controls)
 {
     for (int i = 11; i < 21; i++) {
-        *v++ = unk8[i];
+        *controls++ = mAttributes[i];
     }
 }
 
-void Class_80158928::fn_800FDAF4(const float* v)
+// 0x80158D6C
+void EffectNode::setControls(const float* controls)
 {
     for (int i = 0; i < 10; i++) {
-        fn_80111008(i + 0x15, *v++);
+        setAttribute(i + 0x15, *controls++);
     }
-    fn_80110D58(0x80000000);
+    markDirty(0x80000000);
 }
 
-// Reads up to size bytes and returns how many it read (the node graph's copy,
-// elem/mud/nodegraph.cpp)
-static inline unsigned long fn_80158928_read(Struct_8010EB24& in, void* dst, unsigned long size)
+// Reads up to size bytes and returns how many it read (elem/mud/nodegraph.cpp has a copy)
+static inline unsigned long readBytes(ReadCursor& in, void* dest, unsigned long size)
 {
-    unsigned long n = size;
-    if (n > (unsigned long)(in.unk4 - in.unk0)) {
-        n = in.unk4 - in.unk0;
+    unsigned long count = size;
+    if (count > (unsigned long)(in.mEnd - in.mPos)) {
+        count = in.mEnd - in.mPos;
     }
-    char* d = (char*)dst;
-    const char* e = in.unk0 + n;
-    while (in.unk0 < e) {
-        *d++ = *in.unk0++;
+    char* out = (char*)dest;
+    const char* end = in.mPos + count;
+    while (in.mPos < end) {
+        *out++ = *in.mPos++;
     }
-    return n;
+    return count;
 }
 
-int Class_80158928::fn_8010EB24(Struct_8010EB24& in)
+// 0x80158DFC
+int EffectNode::loadState(ReadCursor& in)
 {
-    int ok = Class_800FD498::fn_8010EB24(in);
-    return fn_80158928_read(in, &unk54, 4) == 4 && ok;
+    int loaded = FollowerNode::loadState(in);
+    return readBytes(in, &mEnabled, 4) == 4 && loaded;
 }
 
-Class_80158E94::Class_80158E94()
+// 0x80158E94
+EffectControlNode::EffectControlNode()
 {
 }
 
-int Class_80158E94::fn_80110F74(Struct_80110F74* ctx)
+// 0x80158ED0
+int EffectControlNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
     return 1;
 }
 
-void* fn_80158F28(const char* name, Class_8013EA5C* a)
+// 0x80158F28
+// The resource lookups (unreferenced copies)
+void* fn_80158F28(const char* name, ResourceSet* fileSet)
 {
-    return fn_8013C9B0(name, 'node', a);
+    return findResource(name, FOURCC('n', 'o', 'd', 'e'), fileSet);
 }
 
-void* fn_80158F54(const char* name, Class_8013EA5C* a)
+// 0x80158F54
+void* fn_80158F54(const char* name, ResourceSet* fileSet)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), fileSet);
 }
 
 #include "elem/unk_static88.h"

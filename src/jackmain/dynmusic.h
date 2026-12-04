@@ -11,7 +11,7 @@ struct Struct_8006CB38_Name {
     void fn_8006CB38_inline(const char* s)
     {
         if (s) {
-            fn_80191BC0(unk0, s, 0x50);
+            strlcpy(unk0, s, 0x50);
         } else {
             unk0[0] = 0;
         }

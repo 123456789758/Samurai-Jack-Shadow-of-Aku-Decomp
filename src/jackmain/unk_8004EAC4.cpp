@@ -3,6 +3,7 @@
 // with a flamethrower), the tree gnome and the grove boss (its top and its treads): behaviour
 // tasks of the AI controller, their factories and message handlers. All names are placeholders
 // (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include "elem/unk_8008D2AC.h"
 #include <string>
@@ -30,38 +31,38 @@
 #include "jackmain/unk_8000E4D0.h"
 #include "elem/unk_atof.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-class Class_8013EA5C;
-int fn_801941FC(int lo, int hi);             // random in [lo, hi)
-unsigned long fn_801941C0(unsigned long n);  // random in [0, n)
-Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
-void* fn_8000E418(const char* name, Class_8013EA5C* a);  // a 'node' resource
-inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a);  // a 'wave' resource
+class ResourceSet;
+int randomInt(int lo, int hi);             // random in [lo, hi)
+unsigned long randomInt(unsigned long n);  // random in [0, n)
+CellId getThingCell(Thing* o);  // its cell
+void* fn_8000E418(const char* name, ResourceSet* a);  // a 'node' resource
+inline void* fn_8000E4A4(const char* name, ResourceSet* a);  // a 'wave' resource
 int fn_800D435C(Struct_800683D4_Params* p);  // its damage (jackmain/species.cpp)
-void fn_801952B0(Mat& m, const Vec& t);      // translation
-unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
+void makeTranslation(Mat& m, const Vec& t);      // translation
+unsigned long strlcpy(char* dst, const char* src, unsigned long size);  // strlcpy
 extern void* g_pMissionTracker;  // the mission tracker
-extern Mat lbl_8038AE7C;    // the identity
+extern Mat g_identity;    // the identity
 extern "C" void PSMTX44Identity(float m[4][4]);
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 
 // An attachment point (elem/mud/unk_80107F98.cpp)
-class Class_801089B0 {
+class AttachedEffect {
 public:
-    Vec fn_801084EC(const char* bone);  // a bone's position
+    Vec getNodePosition(const char* bone);  // a bone's position
 };
 
 struct Struct_800C1388_At;  // a point and its cell (jackmain/unk_800C1388.h)
@@ -74,7 +75,7 @@ struct Struct_800E8328_Params {
     int unk48;    // frames between shots
 };
 
-class Class_800E8328 : public Class_80191558 {
+class Class_800E8328 : public Task {
 public:
     virtual void fn_v03();
     virtual void fn_v04();
@@ -86,7 +87,7 @@ public:
 
     Struct_800E8328_Params* unk18;
     char unk1C[0x8];
-    Class_801089B0* unk24;
+    AttachedEffect* unk24;
     char unk28[0x8];
     Vec unk30;  // the projectile's velocity
     int unk3C;  // lobbed
@@ -116,10 +117,10 @@ int fn_800581EC()
 // it and hits it. "<path> <variable>"
 class Class_8004EC18 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     Class_800ECCE8* unk14;  // the path
-    Class_801053E8 unk18;
+    SharedVarHandle unk18;
     int unk1C;  // the point it goes to
     int unk20;  // which way, 1 or -1
     int unk24;
@@ -131,39 +132,39 @@ void fn_8004EAC4(Class_80044144* ai, const char* arg)
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 44 of 85 instructions differ,
     // starting before the call to __builtin_new.
     Class_8004EC18* t = new Class_8004EC18;
-    Class_8008D2AC<0x104> name(arg);
-    char* sp = strchr(name.unk0, ' ');
-    Class_8008D2AC<0x104> rest(sp);
-    Class_8008D2AC<0x104> var;
-    if (strlen(rest.unk0) != 0) {
-        fn_80191BC0(var.unk0, rest.unk0 + 1, 0x104);
+    FixedString<0x104> name(arg);
+    char* sp = strchr(name.mText, ' ');
+    FixedString<0x104> rest(sp);
+    FixedString<0x104> var;
+    if (strlen(rest.mText) != 0) {
+        strlcpy(var.mText, rest.mText + 1, 0x104);
     }
     t->unk24 = 0;
     t->unk1C = 0;
-    (*(name.unk0 + strlen(name.unk0) - strlen(rest.unk0))) = 0;
+    (*(name.mText + strlen(name.mText) - strlen(rest.mText))) = 0;
     Class_800ECCE8* path;
-    if (strlen(name.unk0) != 0) {
-        path = fn_800ECCE8(name.unk0);
+    if (strlen(name.mText) != 0) {
+        path = fn_800ECCE8(name.mText);
     }
     t->unk20 = 1;
     ai->unk28->unk23C = 0;
     t->unk14 = path;
-    t->unk18.fn_80105488(var.unk0, 0.0f);
+    t->unk18.bind(var.mText, 0.0f);
     ai->fn_8004E558(t);
 }
 
-int Class_8004EC18::fn_801849B8()
+int Class_8004EC18::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 246 of 690 instructions
-    // differ (ours has 2 more), starting before the call to Class_801053E8::fn_80105530.
+    // differ (ours has 2 more), starting before the call to SharedVarHandle::get.
     Class_80044144* ai = unkC;
     Class_800683D4* p = fn_8000E4D0_inline();
     Class_800683D4* c = ai->unk28;
-    if (unk18.fn_80105530() != 0.0f && c->unk23C == 0) {
+    if (unk18.get() != 0.0f && c->unk23C == 0) {
         c->unk23C = 1;
         unk24 = 3;
     } else {
-        if (unk18.fn_80105530() == 0.0f && c->unk23C == 1 && unk24 != 6 && unk24 != 8) {
+        if (unk18.get() == 0.0f && c->unk23C == 1 && unk24 != 6 && unk24 != 8) {
             c->unk23C = 0;
             unk24 = 0;
         }
@@ -203,8 +204,8 @@ int Class_8004EC18::fn_801849B8()
         return 0;
     }
     case 3: {
-        Vec f = c->fn_8014A354().fn_8018EF1C();
-        Vec d = p->unk7C - c->unk7C;
+        Vec f = c->getRotation().getYAxis();
+        Vec d = p->mPosition - c->mPosition;
         if (0.0f > fn_vecops_inline(f, d)) {
             if (unk20 >= 1) {
                 unk1C--;
@@ -231,9 +232,9 @@ int Class_8004EC18::fn_801849B8()
         return 0;
     }
     case 4: {
-        Vec d = p->unk7C - c->unk7C;
-        Quat q = fn_8003F3B0(unkC->unk28->unk134->unk120, c->fn_8014A354(), d, &done);
-        c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+        Vec d = p->mPosition - c->mPosition;
+        Quat q = fn_8003F3B0(unkC->unk28->unk134->unk120, c->getRotation(), d, &done);
+        c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
         if (done) {
             c->fn_8006AEFC(0x2A, 2);
             unk24 = 5;
@@ -242,18 +243,18 @@ int Class_8004EC18::fn_801849B8()
     }
     case 5: {
         Vec pt = path->fn_v01(unk1C).unk0;
-        Vec d = pt - c->fn_8014A8DC(Vec(0.0f, 0.0f, 0.0f));
-        float l = fn_80194800_inline6(d.fn_80194800_inline2());
-        float far = (c->unk7C - pt).fn_80194800_inline2();
-        if ((pt - p->unk7C).fn_80194800_inline2() < far && far > (c->unk7C - p->unk7C).fn_80194800_inline2()) {
-            d = p->unk7C - c->unk7C;
-            l = d.fn_80194800_inline2();
+        Vec d = pt - c->localToWorld(Vec(0.0f, 0.0f, 0.0f));
+        float l = fastSqrt(d.lengthSquared());
+        float far = (c->mPosition - pt).lengthSquared();
+        if ((pt - p->mPosition).lengthSquared() < far && far > (c->mPosition - p->mPosition).lengthSquared()) {
+            d = p->mPosition - c->mPosition;
+            l = d.lengthSquared();
         }
         if (l > 0.5f) {
             ai->Class_8006BB78::unk0 = d;
-            Vec flat(d.unk0, d.unk4, 0.0f);
+            Vec flat(d.mX, d.mY, 0.0f);
             int turned;
-            Quat q = unkC->fn_80044144_inline(c->fn_8014A354(), flat, &turned);
+            Quat q = unkC->fn_80044144_inline(c->getRotation(), flat, &turned);
             fn_vecops_inline2(d, unkC->unk28->unk134->unk118);
             ai->fn_80006310(q, d, 1, 0);
         } else {
@@ -265,13 +266,13 @@ int Class_8004EC18::fn_801849B8()
                 unk24 = 8;
             }
         }
-        if (fn_vecops_inline3(c->unk7C, p->unk7C) < c->unk134->unk12C) {
+        if (fn_vecops_inline3(c->mPosition, p->mPosition) < c->unk134->unk12C) {
             c->fn_8006AEFC(0x84, 4);
             int damage = fn_800D435C(c->unk134);
-            p->fn_8014A464(&Struct_80006514_Msg(c, c->fn_8014A2F0(), 0.8f, damage, -1, 0));
-            Vec v = (p->unk7C - c->unk7C).fn_80194800_inline3();
-            v = v * 10.0f + Vec(0.0f, 0.0f, fn_80194800_inline6(600.0f));
-            p->fn_8014A464(&Struct_8000E52C_Push(c, v, damage));
+            p->handleMessage(tempPtr(Struct_80006514_Msg(c, c->getCenter(), 0.8f, damage, -1, 0)));
+            Vec v = (p->mPosition - c->mPosition).normalized();
+            v = v * 10.0f + Vec(0.0f, 0.0f, fastSqrt(600.0f));
+            p->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, damage)));
             unk24 = 6;
             return 3;
         }
@@ -290,7 +291,7 @@ int Class_8004EC18::fn_801849B8()
             return 3;
         }
         unk24 = 3;
-        ai->fn_80047CFC(fn_801941FC(1, 2) * 60, 0);
+        ai->fn_80047CFC(randomInt(1, 2) * 60, 0);
         return 3;
     }
     return 3;
@@ -299,14 +300,14 @@ int Class_8004EC18::fn_801849B8()
 // The kami's fight: waits for the player, faces it, fights in melee
 class Class_8004F6D8 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
     int unk1C;
 };
 
-int Class_8004F6D8::fn_801849B8()
+int Class_8004F6D8::step()
 {
     Class_80044144* ai = unkC;
     switch (unk14) {
@@ -353,14 +354,14 @@ void fn_80058254(Class_80044144* ai, const char* arg)
 // A kami that rises up, then guards
 class Class_8004F7D0 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
     float unk1C;
 };
 
-int Class_8004F7D0::fn_801849B8()
+int Class_8004F7D0::step()
 {
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
@@ -394,7 +395,7 @@ int Class_8004F7D0::fn_801849B8()
         unk14++;
         return 0;
     case 7:
-        ai->fn_801847B0();
+        ai->dropOthers();
         ai->fn_80047944();
         unk14++;
         return 0;
@@ -413,7 +414,7 @@ static inline void fn_8004EAC4_word(char* dst, const char* src, unsigned long le
     if (n > len) {
         n = len;
     }
-    fn_80191BC0(dst, src, n);
+    strlcpy(dst, src, n);
 }
 
 void fn_80058314(Class_80044144* ai, const char* arg)
@@ -435,14 +436,14 @@ void fn_80058314(Class_80044144* ai, const char* arg)
 // A kami that climbs out of a tree, then guards
 class Class_8004F940 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
     float unk1C;
 };
 
-int Class_8004F940::fn_801849B8()
+int Class_8004F940::step()
 {
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
@@ -465,7 +466,7 @@ int Class_8004F940::fn_801849B8()
         return 0;
     case 4: {
         Vec l(0.0f, c->unk144 * 2.05, c->unk144 * -8.0f);
-        c->fn_800683D4(0.0f, c->fn_8014A8DC(l), c->fn_8014A354());
+        c->fn_800683D4(0.0f, c->localToWorld(l), c->getRotation());
         unk14++;
         return 3;
     }
@@ -482,7 +483,7 @@ int Class_8004F940::fn_801849B8()
         unk14++;
         return 0;
     case 8:
-        ai->fn_801847B0();
+        ai->dropOthers();
         ai->fn_80047944();
         unk14++;
         return 0;
@@ -531,20 +532,20 @@ static inline Vec fn_8000EBC8_inline(Class_800683D4* c, int a)
 }
 
 // A kami's fist hit something: hurts the player (or knocks it down, at that stage of the fight)
-void fn_8004FB50(Class_800683D4* c, int a, Struct_80149624_Hit* h)
+void fn_8004FB50(Class_800683D4* c, int a, SweepHit* h)
 {
     Vec pos = fn_8000EBC8_inline(c, a);
-    if (h->unk3C->fn_8014A2D8() == (int)fn_8000E4D0_inline()) {
+    if (h->mThing->asCritter() == (int)fn_8000E4D0_inline()) {
         float k = 0.0f;
         int damage = fn_800D435C(c->unk134);
         if (c->unk23C == 3) {
             if (fn_8004EAC4_inline() == 2) {
-                fn_8000E4D0_inline()->fn_8014A464(&Struct_8000E4D0_Msg(0x2A, c));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x2A, c)));
             } else {
-                fn_8000E4D0_inline()->fn_8014A464(&Struct_80006514_Msg(c, h->unk0, k, damage, -1, 0));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, h->mPoint, k, damage, -1, 0)));
             }
         } else {
-            fn_8000E4D0_inline()->fn_8014A464(&Struct_80006514_Msg(c, h->unk0, k, damage, -1, 0));
+            fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, h->mPoint, k, damage, -1, 0)));
         }
     }
 }
@@ -556,13 +557,13 @@ void fn_8005866C(Class_80044144* ai);
 // A wood kami: waits for the player, faces it, then punches, grabs or dodges
 class Class_8004FD10 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
 };
 
-int Class_8004FD10::fn_801849B8()
+int Class_8004FD10::step()
 {
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
@@ -575,7 +576,7 @@ int Class_8004FD10::fn_801849B8()
         int i = 0;
         w->unk2A8[i] = "L_hand";  // the original indexes element 0 through a variable
     }
-    ai->fn_80005318(c->fn_8014A354());
+    ai->fn_80005318(c->getRotation());
     switch (unk14) {
     case 0:
         ai->fn_80047E8C(unk18);
@@ -587,12 +588,12 @@ int Class_8004FD10::fn_801849B8()
         return 0;
     case 2: {
         c->unk23C = 0;
-        int r = fn_801941C0(15);
+        int r = randomInt(15);
         if (r == 1) {
             fn_80058718(ai);
         } else if (r == 2) {
             fn_80058964(ai);
-        } else if (fn_vecops_inline3(fn_8000E4D0_inline()->unk7C, c->unk7C) > 3.0f) {
+        } else if (fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition) > 3.0f) {
             ai->fn_80048488(0x1E, 0x2A, 2.0f, 1, 0.0f);
         } else {
             fn_8005866C(ai);
@@ -618,13 +619,13 @@ void fn_800585AC(Class_80044144* ai, const char* arg)
 // A punch: turns towards the player as the animation moves it, hitting with the fists
 class Class_80050950 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how long it has rested
 };
 
-int Class_80050950::fn_801849B8()
+int Class_80050950::step()
 {
     // NON-MATCHING: 37 of 155 instructions differ (ours has 2 fewer), starting before the call to
     // fn_8003F3B0.
@@ -636,15 +637,15 @@ int Class_80050950::fn_801849B8()
         case 0: {
             int done = 0;
             Quat q;
-            q = ai->fn_80044144_inline(c->fn_8014A354(), p->unk7C - c->unk7C, &done);
+            q = ai->fn_80044144_inline(c->getRotation(), p->mPosition - c->mPosition, &done);
             Quat turn;
             Vec mv;
-            c->unk138->fn_800F109C(lbl_803C020C->scheduler->unk18, &mv, &turn, 0);
+            c->unk138->fn_800F109C(g_sim->scheduler->mScaledFrameTime, &mv, &turn, 0);
             Vec v = mv * 60.0f;
             turn *= q;
             Mat m;
-            turn.fn_8018DC18(m);
-            fn_80195C18(m, v, v);
+            turn.toMatrix(m);
+            transformPoint(m, v, v);
             ai->Class_8006BB78::unk0 = v;
             ai->fn_80006310(q, v, 1, 0);
         }
@@ -657,11 +658,11 @@ int Class_80050950::fn_801849B8()
             }
             return 3;
         case 2:
-            unk18 += ai->Class_80191558::unk8->unk18;
+            unk18 += ai->Task::mManager->mScaledFrameTime;
             if (unk18 > 0.5f) {
                 return 1;
             }
-            ai->fn_80005318(c->fn_8014A354());
+            ai->fn_80005318(c->getRotation());
             return 3;
         case 3:
             return 1;
@@ -686,15 +687,15 @@ void fn_8005866C(Class_80044144* ai)
 class Class_80050BBC : public Class_8000E4D0 {
 public:
     ~Class_80050BBC();
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
-    Class_80193504 unk18;  // since it started
+    Stopwatch unk18;  // since it started
     float unk20;           // how long it tries
-    Class_801991F8 unk24;  // its drift
+    PadAxis unk24;  // its drift
 };
 
-int Class_80050BBC::fn_801849B8()
+int Class_80050BBC::step()
 {
     // NON-MATCHING: 77 of 368 instructions differ, starting before the call to
     // Class_80004D5C::fn_80006310.
@@ -707,7 +708,7 @@ int Class_80050BBC::fn_801849B8()
         return 1;
     }
     if (unk14 != 1) {
-        ai->fn_80006310(c->fn_8014A354(), zero, 1, 0);
+        ai->fn_80006310(c->getRotation(), zero, 1, 0);
     }
     switch (unk14) {
     case 0:
@@ -717,35 +718,35 @@ int Class_80050BBC::fn_801849B8()
         c->fn_800696B0();
         c->fn_8006AEFC(0x86, 2);
         unk14 = 1;
-        unk18.fn_80193504_inline();
-        unk24.fn_80199134_inline2(fn_801941FC(-1, 1), fn_801941FC(-1, 1));
+        unk18.reset();
+        unk24.set(randomInt(-1, 1), randomInt(-1, 1));
         break;
     case 1: {
-        if (unk18.fn_80193504() > unk20) {
+        if (unk18.elapsed() > unk20) {
             c->fn_8006BC44();
             ai->fn_80006428(0x95, 4);
             ai->unk28->unk23C = 3;
             unk14 = 3;
             break;
         }
-        unk24.unk0 += fn_801941FC(-40, 40) / 80.0f;
-        unk24.unk4 += fn_801941FC(-40, 40) / 80.0f;
-        Vec d = p->unk7C - c->unk7C;
+        unk24.mX += randomInt(-40, 40) / 80.0f;
+        unk24.mY += randomInt(-40, 40) / 80.0f;
+        Vec d = p->mPosition - c->mPosition;
         fn_vecops_inline6(d);
         zero = ai->Class_8006BB78::unk0;
         zero = zero + d;
-        zero.unk0 += unk24.unk0 * ai->fn_80191558_inline5()->unk18;
-        zero.unk4 += unk24.unk4 * ai->fn_80191558_inline5()->unk18;
+        zero.mX += unk24.mX * ai->getManager()->mScaledFrameTime;
+        zero.mY += unk24.mY * ai->getManager()->mScaledFrameTime;
         ai->Class_8006BB78::unk0 = zero;
-        ai->fn_80006310(c->fn_8014A354(), zero, 1, 0);
+        ai->fn_80006310(c->getRotation(), zero, 1, 0);
     }
     case 2:
         if (c->unk288 && c->unk288->fn_80086D70(-1, 0) && fn_8004EAC4_inline() < 2 && 0 <= fn_8004EAC4_inline()) {
             if (c->unk288->fn_80087A4C(-1, p)) {
-                Vec d = p->unk7C - c->unk7C;
+                Vec d = p->mPosition - c->mPosition;
                 int done;
-                Quat q = fn_8003F4E4(760.0f, c->fn_8014A354(), d, &done);
-                c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+                Quat q = fn_8003F4E4(760.0f, c->getRotation(), d, &done);
+                c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
                 c->fn_8006BC44();
                 ai->fn_80006428(0x95, 4);
                 ai->unk28->unk23C = 3;
@@ -777,7 +778,7 @@ void fn_80058718(Class_80044144* ai)
     t->unk14 = 0;
     ai->fn_80006428(0x98, 4);
     ai->unk28->unk288->fn_800871B4(-1);
-    t->unk20 = fn_801941FC(2, 5) * 0.5f;
+    t->unk20 = randomInt(2, 5) * 0.5f;
     ai->fn_8004E558(t);
 }
 
@@ -789,20 +790,20 @@ Class_80050BBC::~Class_80050BBC()
 // A ranged kami: comes near the player, finds a clear shot (moving if it must) and lobs at it
 class Class_8005117C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
 };
 
-int Class_8005117C::fn_801849B8()
+int Class_8005117C::step()
 {
     // NON-MATCHING: 101 of 379 instructions differ, starting before the call to
     // Class_80044144::fn_80047944.
     Class_80044144* ai = unkC;
     Class_800683D4* p = fn_8000E4D0_inline();
     Class_800683D4* c = ai->unk28;
-    if (fn_vecops_inline3(Vec(p->unk7C), c->unk7C) > unk18 + 15.0f) {
+    if (fn_vecops_inline3(Vec(p->mPosition), c->mPosition) > unk18 + 15.0f) {
         return 3;
     }
     switch (unk14) {
@@ -815,27 +816,27 @@ int Class_8005117C::fn_801849B8()
         unk14 = 2;
         return 0;
     case 2:
-        ai->fn_80049644(Vec(p->unk7C));
+        ai->fn_80049644(Vec(p->mPosition));
         unk14 = 3;
         return 0;
     case 3: {
-        Struct_80149624_Hit hit;
-        if (!fn_80047740(c->unk7C, 0.05f, p->unk7C, &hit)) {
+        SweepHit hit;
+        if (!fn_80047740(c->mPosition, 0.05f, p->mPosition, &hit)) {
             c->fn_8006AEFC(0x7B, 4);
             ai->fn_80049870(0);
             unk14 = 5;
             return 0;
         }
-        Vec pos = c->unk7C;
+        Vec pos = c->mPosition;
         int found = 0;
         for (int i = 0; i < 3; i++) {
-            float a = fn_801941C0(360) * 0.017453292f;
-            Vec d(cosf(a), sinf((float)(fn_801941C0(360) * 0.017453292f)), 0.0f);
+            float a = randomInt(360) * 0.017453292f;
+            Vec d(cosf(a), sinf((float)(randomInt(360) * 0.017453292f)), 0.0f);
             fn_vecops_inline2(d, 0.5f);
-            pos = c->unk7C;
+            pos = c->mPosition;
             pos = pos + d;
-            Struct_80149624_Hit h;
-            Vec down(pos.unk0, pos.unk4, pos.unk8 - 2.0f);
+            SweepHit h;
+            Vec down(pos.mX, pos.mY, pos.mZ - 2.0f);
             if (fn_80047740(pos, 0.01f, down, &h)) {
                 found = 1;
                 break;
@@ -849,10 +850,10 @@ int Class_8005117C::fn_801849B8()
         return 3;
     }
     case 5: {
-        Vec t = p->unk7C;
-        Vec m = c->unk26C[0]->unk24->fn_801084EC("m_muzzle");
-        Vec v((t.unk0 - m.unk0) + fn_801941FC(-100, 100) / 70.0f, (t.unk4 - m.unk4) + fn_801941FC(-100, 100) / 70.0f,
-              (t.unk8 - m.unk8) + 25.0f + fn_801941FC(-100, 100) / 90.0f);
+        Vec t = p->mPosition;
+        Vec m = c->unk26C[0]->unk24->getNodePosition("m_muzzle");
+        Vec v((t.mX - m.mX) + randomInt(-100, 100) / 70.0f, (t.mY - m.mY) + randomInt(-100, 100) / 70.0f,
+              (t.mZ - m.mZ) + 25.0f + randomInt(-100, 100) / 90.0f);
         Class_800E8328* gun = c->unk26C[0].get();
         gun->unk30 = Vec(v);
         c->unk26C[0]->unk3C = 1;
@@ -864,7 +865,7 @@ int Class_8005117C::fn_801849B8()
         return 0;
     }
     case 6:
-        ai->fn_80047CFC(fn_801941FC(3, 5) * 60, 0);
+        ai->fn_80047CFC(randomInt(3, 5) * 60, 0);
         unk14 = 0;
         return 0;
     }
@@ -888,17 +889,17 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...);
 // Burrows away and comes up again next to the player
 class Class_80051768 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how long it stays down
     Vec unk1C;    // where it comes up
-    Class_800FE1A0 unk28;
+    EffectHandle unk28;
 };
 
-int Class_80051768::fn_801849B8()
+int Class_80051768::step()
 {
-    // NON-MATCHING: 159 of 478 instructions differ, starting before the call to fn_801941C0.
+    // NON-MATCHING: 159 of 478 instructions differ, starting before the call to randomInt.
     Class_80044144* ai = unkC;
     Class_800683D4* p = fn_8000E4D0_inline();
     Class_800683D4* c = ai->unk28;
@@ -912,14 +913,14 @@ int Class_80051768::fn_801849B8()
         int i = 0;
         do {
             i++;
-            float a = fn_801941C0(360) * 0.017453292f;
-            Vec d(cosf(a), sinf(fn_801941C0(360) * 0.017453292f), 0.0f);
+            float a = randomInt(360) * 0.017453292f;
+            Vec d(cosf(a), sinf(randomInt(360) * 0.017453292f), 0.0f);
             fn_vecops_inline2(d, (float)i);
-            unk1C = p->unk7C;
+            unk1C = p->mPosition;
             unk1C = unk1C + d;
-            unk1C.unk8 += 0.5f;
-            Struct_80149624_Hit hit;
-            Vec down(unk1C.unk0, unk1C.unk4, unk1C.unk8 - 2.5f);
+            unk1C.mZ += 0.5f;
+            SweepHit hit;
+            Vec down(unk1C.mX, unk1C.mY, unk1C.mZ - 2.5f);
             if (fn_80047740(unk1C, 0.5f, down, &hit)) {
                 found = 1;
                 break;
@@ -930,13 +931,13 @@ int Class_80051768::fn_801849B8()
         }
         c->fn_8006AEFC(0x3A, 4);
         Mat m;
-        PSMTX44Identity(m.unk0);
+        PSMTX44Identity(m.mValues);
         char name[264];
         name[0] = 0;
         fn_8004E8B8(name, "characters/%s/fx/fx_birth", ai->unk28->unk134->unk50);
         {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
-            unk28.fn_800FE2E8(name, &cells, 1, static_cast<Class_800FDA70*>(c), &m, -1);
+            CellList cells(getThingCell(c));
+            unk28.fn_800FE2E8(name, &cells, 1, static_cast<EffectHost*>(c), &m, -1);
         }
         unk14 = 1;
         return 3;
@@ -944,32 +945,32 @@ int Class_80051768::fn_801849B8()
     case 1:
         if (ai->fn_800063C4()) {
             c->unk224 = 0.0f;
-            c->fn_8014A8FC(c->unk88 | 0x1000);
+            c->setFlags(c->mFlags | 0x1000);
             c->fn_8006AD64(0.0f);
             int frames = (int)(unk18 * 60.0f);
             unk14 = 2;
             ai->fn_80047CFC(frames, 0);
             return 0;
         }
-        ai->fn_80005318(c->fn_8014A354());
+        ai->fn_80005318(c->getRotation());
         return 3;
     case 2: {
         int done;
-        Vec d = p->unk7C - unk1C;
-        q = fn_8003F4E4(360.0f, c->fn_8014A354(), d, &done);
+        Vec d = p->mPosition - unk1C;
+        q = fn_8003F4E4(360.0f, c->getRotation(), d, &done);
         c->fn_8006AD64(c->unk134->unk100);
-        c->fn_800683D4(ai->Class_80191558::unk8->unk18, unk1C, q);
-        c->fn_8014A8FC(c->unk88 & ~0x1000);
+        c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, unk1C, q);
+        c->setFlags(c->mFlags & ~0x1000);
         c->unk224 = 1.0f;
         c->fn_8006AEFC(0x38, 4);
         Mat m;
-        PSMTX44Identity(m.unk0);
+        PSMTX44Identity(m.mValues);
         char name[264];
         name[0] = 0;
         fn_8004E8B8(name, "characters/%s/fx/fx_birth", ai->unk28->unk134->unk50);
         {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
-            unk28.fn_800FE2E8(name, &cells, 1, static_cast<Class_800FDA70*>(c), &m, -1);
+            CellList cells(getThingCell(c));
+            unk28.fn_800FE2E8(name, &cells, 1, static_cast<EffectHost*>(c), &m, -1);
         }
         unk14 = 3;
         c->unk23C = 0;
@@ -979,9 +980,9 @@ int Class_80051768::fn_801849B8()
         if (ai->fn_800063C4()) {
             return 1;
         }
-        Vec t(p->unk7C.unk0, p->unk7C.unk4, unk1C.unk8);
+        Vec t(p->mPosition.mX, p->mPosition.mY, unk1C.mZ);
         int done;
-        q = fn_8003F4E4(360.0f, c->fn_8014A354(), t - unk1C, &done);
+        q = fn_8003F4E4(360.0f, c->getRotation(), t - unk1C, &done);
         ai->fn_80006310(q, Vec(0.0f, 0.0f, 20.0f), 1, 0);
         return 3;
     }
@@ -994,7 +995,7 @@ void fn_80058964(Class_80044144* ai)
     Class_80051768* t = new Class_80051768;
     t->unk14 = 0;
     ai->unk28->unk23C = 4;
-    t->unk18 = fn_801941FC(1, 3) * 0.5f;
+    t->unk18 = randomInt(1, 3) * 0.5f;
     ai->fn_8004E558(t);
 }
 
@@ -1011,12 +1012,12 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...)
 void fn_80051EE0(Class_80044144* ai, const int* msg)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 39 of 161 instructions differ
-    // (ours has 6 fewer), starting before the call to fn_801941C0.
+    // (ours has 6 fewer), starting before the call to randomInt.
     Class_800683D4* c = ai->unk28;
-    float d = fn_vecops_inline3(fn_8000E4D0_inline()->unk7C, c->unk7C);
+    float d = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
     switch (msg[0]) {
     case 0x1D:
-        if (msg[2] && d < 4.0f && c->unk23C != 4 && fn_801941C0(10) == 1) {
+        if (msg[2] && d < 4.0f && c->unk23C != 4 && randomInt(10) == 1) {
             fn_80058964(ai);
         }
         break;
@@ -1053,14 +1054,14 @@ void fn_80058EBC(Class_80044144* ai);
 // The leaf kami: waits for the player, then keeps changing between its attacks
 class Class_80052164 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
     int unk1C;    // the last attack
 };
 
-int Class_80052164::fn_801849B8()
+int Class_80052164::step()
 {
     // NON-MATCHING: 32 of 120 instructions differ (ours has 2 fewer), starting before the call to
     // Class_80044144::fn_80047E8C.
@@ -1076,13 +1077,13 @@ int Class_80052164::fn_801849B8()
         unk1C = 7;
         return 0;
     case 1: {
-        float d = fn_vecops_inline3(p->unk7C, c->unk7C);
+        float d = fn_vecops_inline3(p->mPosition, c->mPosition);
         if (2.0f > d && d > 1.0f) {
             if (unk1C != 2) {
                 unk14 = 2;
                 return 3;
             }
-            if (fn_801941C0(4) != 1) {
+            if (randomInt(4) != 1) {
                 unk14 = 7;
                 return 3;
             }
@@ -1091,7 +1092,7 @@ int Class_80052164::fn_801849B8()
                 unk14 = 2;
                 return 3;
             }
-            if (fn_801941C0(4) != 1) {
+            if (randomInt(4) != 1) {
                 unk14 = 6;
                 return 3;
             }
@@ -1128,7 +1129,7 @@ void fn_80058AFC(Class_80044144* ai, const char* arg)
         t->unk18 = 20.0f;
     }
     ai->unk28->unk224 = 0.0f;
-    ai->unk28->fn_8014A8FC(ai->unk28->unk88 | 0x1000);
+    ai->unk28->setFlags(ai->unk28->mFlags | 0x1000);
     ai->unk28->fn_8006AEFC(1, 2);
     ai->fn_8004E558(t);
 }
@@ -1178,7 +1179,7 @@ void fn_80052344(Class_80044144* ai, const int* msg)
 // Reels from a hit, then sinks
 class Class_80058C4C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
 };
@@ -1192,7 +1193,7 @@ void fn_80058BEC(Class_80044144* ai)
 
 void fn_80058DA0(Class_80044144* ai);
 
-int Class_80058C4C::fn_801849B8()
+int Class_80058C4C::step()
 {
     Class_80044144* ai = unkC;
     switch (unk14) {
@@ -1214,12 +1215,12 @@ int Class_80058C4C::fn_801849B8()
 // Comes up out of the ground, turning to the player
 class Class_800524C0 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
 };
 
-int Class_800524C0::fn_801849B8()
+int Class_800524C0::step()
 {
     // NON-MATCHING: 29 of 292 instructions differ, starting before the call to fn_80149624.
     Class_80044144* ai = unkC;
@@ -1233,30 +1234,30 @@ int Class_800524C0::fn_801849B8()
     c->unk23C = 0;
     switch (unk14) {
     case 0: {
-        Vec d = p->unk7C - c->unk7C;
+        Vec d = p->mPosition - c->mPosition;
         d[2] = 0.0f;
         int done = 0;
-        q = fn_8003F3B0(360.0f, c->fn_8014A354(), d, &done);
-        c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+        q = fn_8003F3B0(360.0f, c->getRotation(), d, &done);
+        c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
         if (done) {
             c->fn_8006AD64(c->unk134->unk100);
             c->unk224 = 1.0f;
-            c->fn_8014A8FC(c->unk88 & ~0x1000);
-            ai->fn_80005318(c->fn_8014A354());
+            c->setFlags(c->mFlags & ~0x1000);
+            ai->fn_80005318(c->getRotation());
             c->fn_8006AEFC(0x38, 4);
-            Struct_80149624_Hit hit;
-            if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, c->unk7C + Vec(0.0f, 0.0f, 1.0f), c->unk7C - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &hit)) {
+            SweepHit hit;
+            if (fn_80149624((BoxTree*)g_sim->things, c, c->mPosition + Vec(0.0f, 0.0f, 1.0f), c->mPosition - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &hit)) {
                 Mat m;
-                fn_801952B0(m, hit.unk0);
-                Class_800FE1A0 fx;
+                makeTranslation(m, hit.mPoint);
+                EffectHandle fx;
                 char name[256];
                 sprintf(name, "characters/%s/fx/fx_birth", (const char*)c->unk134);
                 {
-                    Class_80107BB0_Vec4 cells(fn_8014A850(c));
+                    CellList cells(getThingCell(c));
                     fx.fn_800FE2E8(name, &cells, 0, 0, &m, -1);
                 }
-                Class_80107BB0_Vec4 cells2(fn_8014A850(c));
-                fx.fn_800FE4A0(cells2);
+                CellList cells2(getThingCell(c));
+                fx.setCells(cells2);
                 unk14 = 1;
             }
         }
@@ -1266,7 +1267,7 @@ int Class_800524C0::fn_801849B8()
         if (ai->fn_800063C4()) {
             return 1;
         }
-        ai->fn_80005318(c->fn_8014A354());
+        ai->fn_80005318(c->getRotation());
         break;
     }
     return 3;
@@ -1282,34 +1283,34 @@ void fn_80058D10(Class_80044144* ai)
 // Sinks into the ground
 class Class_80052950 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
 };
 
-int Class_80052950::fn_801849B8()
+int Class_80052950::step()
 {
     // NON-MATCHING: 19 of 218 instructions differ, starting before the call to sprintf.
     Class_800683D4* c = unkC->unk28;
     Mat unused;  // never used: the original's frame has 64 bytes here
     switch (unk14) {
     case 0: {
-        Struct_80149624_Hit hit;
-        if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, c->unk7C + Vec(0.0f, 0.0f, 1.0f), c->unk7C - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &hit)) {
+        SweepHit hit;
+        if (fn_80149624((BoxTree*)g_sim->things, c, c->mPosition + Vec(0.0f, 0.0f, 1.0f), c->mPosition - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &hit)) {
             Mat m;
-            fn_801952B0(m, hit.unk0);
-            Class_800FE1A0 fx;
+            makeTranslation(m, hit.mPoint);
+            EffectHandle fx;
             char name[256];
             sprintf(name, "characters/%s/fx/fx_birth", (const char*)c->unk134);
             {
-                Class_80107BB0_Vec4 cells(fn_8014A850(c));
+                CellList cells(getThingCell(c));
                 fx.fn_800FE2E8(name, &cells, 0, 0, &m, -1);
             }
-            Class_80107BB0_Vec4 cells2(fn_8014A850(c));
-            fx.fn_800FE4A0(cells2);
+            CellList cells2(getThingCell(c));
+            fx.setCells(cells2);
         }
         c->fn_8006AEFC(0x3A, 4);
-        c->fn_8014A8FC(c->unk88 | 0x1000);
+        c->setFlags(c->mFlags | 0x1000);
         unk14++;
         return 3;
     }
@@ -1333,15 +1334,15 @@ void fn_80058DA0(Class_80044144* ai)
 // The leaf kami's shot: comes up, spits at the player (twice) if it is level with it, sinks
 class Class_80052CB8 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     int unk18;  // the player stands on something
-    Struct_80149624_Hit unk1C;
-    Struct_80149624_Hit unk68;
+    SweepHit unk1C;
+    SweepHit unk68;
 };
 
-int Class_80052CB8::fn_801849B8()
+int Class_80052CB8::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 226 of 595 instructions differ
     // (ours has 1 fewer), starting before the call to fn_800476E4.
@@ -1354,9 +1355,9 @@ int Class_80052CB8::fn_801849B8()
     }
     switch (unk14) {
     case 0: {
-        Struct_80149624_Hit hit;
-        Vec down = c->unk7C - Vec(0.0f, 0.0f, 1.0f);
-        if (fn_800476E4(c, ai->unk28->unk134->unkF4, c->unk7C, down, &hit, 0x10) && hit.unk3C->fn_8014A2D8()) {
+        SweepHit hit;
+        Vec down = c->mPosition - Vec(0.0f, 0.0f, 1.0f);
+        if (fn_800476E4(c, ai->unk28->unk134->unkF4, c->mPosition, down, &hit, 0x10) && hit.mThing->asCritter()) {
             return 1;
         }
         fn_80058D10(ai);
@@ -1364,21 +1365,21 @@ int Class_80052CB8::fn_801849B8()
         return 0;
     }
     case 1: {
-        Vec from = p->unk7C + Vec(0.0f, 0.0f, 1.0f);
-        Vec to = p->unk7C - Vec(0.0f, 0.0f, 2.0f);
-        if (!fn_80149624((Class_8017D3F8*)lbl_803C020C->things, p, from, to, 0.0f, 0.05f, 0.5f, 0x100, &unk68)) {
+        Vec from = p->mPosition + Vec(0.0f, 0.0f, 1.0f);
+        Vec to = p->mPosition - Vec(0.0f, 0.0f, 2.0f);
+        if (!fn_80149624((BoxTree*)g_sim->things, p, from, to, 0.0f, 0.05f, 0.5f, 0x100, &unk68)) {
             unk14 = 6;
             return 3;
         }
         unk18 = 1;
-        if (fabsf(c->unk7C.unk8 - p->unk7C.unk8) <= 3.0f) {
-            Struct_80149624_Hit hit;
-            if (!fn_800476E4(c, 0.01f, c->unk7C, p->unk7C, &hit, 0x10) || hit.unk3C == p) {
+        if (fabsf(c->mPosition.mZ - p->mPosition.mZ) <= 3.0f) {
+            SweepHit hit;
+            if (!fn_800476E4(c, 0.01f, c->mPosition, p->mPosition, &hit, 0x10) || hit.mThing == p) {
                 c->fn_8006AEFC(0x7C, 4);
                 if (c->unk134->unk1F8[0]) {
                     c->unk26C[0]->fn_800E88F0();
                 }
-                fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, c->unk7C, c->unk7C - Vec(0.0f, 0.0f, 1.5f), 0.0f, 0.05f, 0.1f, 0x100, &unk1C);
+                fn_80149624((BoxTree*)g_sim->things, c, c->mPosition, c->mPosition - Vec(0.0f, 0.0f, 1.5f), 0.0f, 0.05f, 0.1f, 0x100, &unk1C);
                 unk14 = 2;
                 return 0;
             }
@@ -1390,24 +1391,24 @@ int Class_80052CB8::fn_801849B8()
         int frame = c->unk134->unk1F8[0];
         if (frame && c->unk138->fn_800F4F54() * 60.0f < (float)frame) {
             int done = 0;
-            Vec d = p->unk7C - c->unk7C;
-            d.unk8 = 0.0f;
-            Quat q = ai->fn_80044144_inline2(c->fn_8014A354(), d, &done);
-            c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+            Vec d = p->mPosition - c->mPosition;
+            d.mZ = 0.0f;
+            Quat q = ai->fn_80044144_inline2(c->getRotation(), d, &done);
+            c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
             return 3;
         }
         unk14 = 3;
         return 3;
     }
     case 3: {
-        Vec m = c->unk26C[0]->unk24->fn_801084EC("m_muzzle");
+        Vec m = c->unk26C[0]->unk24->getNodePosition("m_muzzle");
         if (unk18) {
-            Vec d = p->unk7C - m;
+            Vec d = p->mPosition - m;
             fn_vecops_inline2(d, c->unk26C[0]->unk18->unk30);
-            d.unk8 = 0.0f;
+            d.mZ = 0.0f;
             c->unk26C[0]->unk30 = Vec(d);
-            m.unk8 = unk1C.unk0.unk8;
-            if (fabs(unk1C.unk0.unk8) < 7.26294) {
+            m.mZ = unk1C.mPoint.mZ;
+            if (fabs(unk1C.mPoint.mZ) < 7.26294) {
                 Class_800E8328* gun = c->unk26C[0].get();
                 gun->fn_800E8BBC((const Struct_800C1388_At*)&m);
                 gun->fn_v05();
@@ -1422,8 +1423,8 @@ int Class_80052CB8::fn_801849B8()
         if (!ai->fn_800063C4()) {
             return 3;
         }
-        Struct_80149624_Hit hit;
-        if (!(!fn_800476E4(c, 0.01f, c->unk7C, p->unk7C, &hit, 0x10) || hit.unk3C == p)) {
+        SweepHit hit;
+        if (!(!fn_800476E4(c, 0.01f, c->mPosition, p->mPosition, &hit, 0x10) || hit.mThing == p)) {
             unk14 = 7;
             return 3;
         }
@@ -1435,19 +1436,19 @@ int Class_80052CB8::fn_801849B8()
         int frame = c->unk134->unk1F8[1];
         if (frame && c->unk138->fn_800F4F54() * 60.0f < (float)frame) {
             int done = 0;
-            Vec d = p->unk7C - c->unk7C;
-            d.unk8 = 0.0f;
-            Quat q = ai->fn_80044144_inline2(c->fn_8014A354(), d, &done);
-            c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+            Vec d = p->mPosition - c->mPosition;
+            d.mZ = 0.0f;
+            Quat q = ai->fn_80044144_inline2(c->getRotation(), d, &done);
+            c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
             return 3;
         }
-        Vec m = c->unk26C[0]->unk24->fn_801084EC("m_muzzle");
-        Vec d = p->unk7C - m;
+        Vec m = c->unk26C[0]->unk24->getNodePosition("m_muzzle");
+        Vec d = p->mPosition - m;
         fn_vecops_inline2(d, c->unk26C[0]->unk18->unk30);
-        d.unk8 = 0.0f;
+        d.mZ = 0.0f;
         c->unk26C[0]->unk30 = Vec(d);
-        m.unk8 = unk1C.unk0.unk8;
-        if (fabs(unk1C.unk0.unk8) < 7.26294) {
+        m.mZ = unk1C.mPoint.mZ;
+        if (fabs(unk1C.mPoint.mZ) < 7.26294) {
             Class_800E8328* gun = c->unk26C[0].get();
             gun->fn_800E8BBC((const Struct_800C1388_At*)&m);
             gun->fn_v05();
@@ -1458,7 +1459,7 @@ int Class_80052CB8::fn_801849B8()
     case 6:
         if (ai->fn_800063C4()) {
             c->fn_8006AEFC(2, 2);
-            ai->fn_80047CFC(fn_801941FC(0x1E, 0x3C), 0);
+            ai->fn_80047CFC(randomInt(0x1E, 0x3C), 0);
             unk14 = 7;
             return 0;
         }
@@ -1485,13 +1486,13 @@ void fn_80058E30(Class_80044144* ai)
 // The fish kami: comes up, snaps at the player for a while (rippling the water), sinks
 class Class_80053604 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
-    Class_80193504 unk18;  // since the last ripple
+    Stopwatch unk18;  // since the last ripple
 };
 
-int Class_80053604::fn_801849B8()
+int Class_80053604::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 183 of 497 instructions differ
     // (ours has 3 more), starting before the call to fn_800476E4.
@@ -1504,53 +1505,53 @@ int Class_80053604::fn_801849B8()
     }
     switch (unk14) {
     case 0: {
-        Struct_80149624_Hit hit;
-        Vec down = c->unk7C - Vec(0.0f, 0.0f, 1.0f);
-        if (fn_800476E4(c, ai->unk28->unk134->unkF4, c->unk7C, down, &hit, 0x10) && hit.unk3C->fn_8014A2D8()) {
-            Vec d = hit.unk0 - hit.unk3C->unk7C;
+        SweepHit hit;
+        Vec down = c->mPosition - Vec(0.0f, 0.0f, 1.0f);
+        if (fn_800476E4(c, ai->unk28->unk134->unkF4, c->mPosition, down, &hit, 0x10) && hit.mThing->asCritter()) {
+            Vec d = hit.mPoint - hit.mThing->mPosition;
             fn_vecops_inline2(d, ai->unk28->unk134->unkF4);
-            c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C + d, c->fn_8014A354());
+            c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition + d, c->getRotation());
         }
         fn_80058D10(ai);
         unk14 = 1;
         return 0;
     }
     case 1:
-        unk18.fn_80193504_inline();
+        unk18.reset();
         c->fn_8006AEFC(0x85, 4);
         unk14 = 3;
         return 3;
     case 3: {
         int done = 0;
-        Vec d = p->unk7C - c->unk7C;
+        Vec d = p->mPosition - c->mPosition;
         d[2] = 0.0f;
-        Quat q = ai->fn_80044144_inline2(c->fn_8014A354(), d, &done);
-        c->fn_800683D4(ai->Class_80191558::unk8->unk18, c->unk7C, q);
+        Quat q = ai->fn_80044144_inline2(c->getRotation(), d, &done);
+        c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
         if (fn_80042154(ai)) {
             int damage = fn_800D435C(c->unk134);
-            p->fn_8014A464(&Struct_80006514_Msg(c, c->fn_8014A2F0(), 0.0f, damage, -1, 0));
+            p->handleMessage(tempPtr(Struct_80006514_Msg(c, c->getCenter(), 0.0f, damage, -1, 0)));
         }
         if (ai->fn_800063C4()) {
             unk14 = 5;
             fn_80058DA0(ai);
             return 0;
         }
-        if (fn_vecops_inline3(p->unk7C, c->unk7C) < 7.0f) {
-            Struct_80149624_Hit hit;
-            Vec from = c->unk7C + Vec(0.0f, 0.0f, 1.0f);
-            if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, from, c->unk7C - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.05f, 0.5f, 0x100, &hit) &&
-                unk18.fn_80193504() > fn_801941C0(15) / 20.0f + 0.5f) {
-                unk18.fn_80193504_inline();
+        if (fn_vecops_inline3(p->mPosition, c->mPosition) < 7.0f) {
+            SweepHit hit;
+            Vec from = c->mPosition + Vec(0.0f, 0.0f, 1.0f);
+            if (fn_80149624((BoxTree*)g_sim->things, c, from, c->mPosition - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.05f, 0.5f, 0x100, &hit) &&
+                unk18.elapsed() > randomInt(15) / 20.0f + 0.5f) {
+                unk18.reset();
                 Mat m;
-                fn_801952B0(m, hit.unk0);
-                Class_800FE1A0 fx;
+                makeTranslation(m, hit.mPoint);
+                EffectHandle fx;
                 {
-                    Class_80107BB0_Vec4 cells(fn_8014A850(c));
+                    CellList cells(getThingCell(c));
                     fx.fn_800FE2E8("fx/fx_ripple", &cells, 0, 0, &m, -1);
                 }
-                fx.fn_800FE3B8(0);
-                Class_80107BB0_Vec4 cells2(fn_8014A850(c));
-                fx.fn_800FE4A0(cells2);
+                fx.stop(0);
+                CellList cells2(getThingCell(c));
+                fx.setCells(cells2);
             }
         }
         return 3;
@@ -1573,15 +1574,15 @@ void fn_80058EBC(Class_80044144* ai)
 // bubbling
 class Class_80053DBC : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
-    Class_80193504 unk18;  // since the last bubbles
-    Class_80193504 unk20;  // since it started
+    Stopwatch unk18;  // since the last bubbles
+    Stopwatch unk20;  // since it started
     float unk28;           // how long it swims
-    Class_801991F8 unk2C;  // its drift
+    PadAxis unk2C;  // its drift
     int unk34;             // towards the player (or away)
-    Class_800FE1A0 unk38;
+    EffectHandle unk38;
 };
 
 // Clamps x into [-k, k]
@@ -1597,7 +1598,7 @@ static inline void fn_80053DBC_inline(float& x, float k)
     x = r;
 }
 
-int Class_80053DBC::fn_801849B8()
+int Class_80053DBC::step()
 {
     // NON-MATCHING: the original's first `return 1` jumps into case 1's copy (cross-jumped), and
     // its cell list pushes have no null test
@@ -1613,67 +1614,67 @@ int Class_80053DBC::fn_801849B8()
     case 0:
         unk14 = 1;
         c->unk23C = 0;
-        unk20.fn_80193504_inline();
-        unk18.fn_80193504_inline();
-        unk2C.fn_80199134_inline2(fn_801941FC(-1, 1) * 0.5f, fn_801941FC(-1, 1) * 0.5f);
+        unk20.reset();
+        unk18.reset();
+        unk2C.set(randomInt(-1, 1) * 0.5f, randomInt(-1, 1) * 0.5f);
         return 3;
     case 1: {
-        if (unk20.fn_80193504() > unk28) {
+        if (unk20.elapsed() > unk28) {
             return 1;
         }
-        unk2C.unk0 += fn_801941FC(-15, 15) / 30.0f;
-        unk2C.unk4 += fn_801941FC(-15, 15) / 30.0f;
-        fn_80053DBC_inline(unk2C.unk0, 2.0f);
-        fn_80053DBC_inline(unk2C.unk4, 2.0f);
+        unk2C.mX += randomInt(-15, 15) / 30.0f;
+        unk2C.mY += randomInt(-15, 15) / 30.0f;
+        fn_80053DBC_inline(unk2C.mX, 2.0f);
+        fn_80053DBC_inline(unk2C.mY, 2.0f);
         Vec d;
         Vec v;
-        Struct_80149624_Hit water;
-        if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, c->unk7C + Vec(0.0f, 0.0f, 1.0f), c->unk7C - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &water)) {
-            d = p->unk7C - c->unk7C;
+        SweepHit water;
+        if (fn_80149624((BoxTree*)g_sim->things, c, c->mPosition + Vec(0.0f, 0.0f, 1.0f), c->mPosition - Vec(0.0f, 0.0f, 2.0f), 0.0f, 0.2f, 0.5f, 0x100, &water)) {
+            d = p->mPosition - c->mPosition;
             fn_vecops_inline6(d);
             v = ai->Class_8006BB78::unk0;
             v = v + (unk34 ? d : -d);
-            v.unk0 += unk2C.unk0 * ai->fn_80191558_inline5()->unk18;
-            v.unk8 = 0.0f;
-            v.unk4 += unk2C.unk4 * ai->fn_80191558_inline5()->unk18;
-            if (fn_vecops_inline3(p->unk7C, c->unk7C) < 10.0f &&
-                unk18.fn_80193504() > (fn_801941C0(25) + 2.2f) / (fabsf(v.unk0) + fabsf(v.unk4) + 1.0f)) {
-                unk18.fn_80193504_inline();
+            v.mX += unk2C.mX * ai->getManager()->mScaledFrameTime;
+            v.mZ = 0.0f;
+            v.mY += unk2C.mY * ai->getManager()->mScaledFrameTime;
+            if (fn_vecops_inline3(p->mPosition, c->mPosition) < 10.0f &&
+                unk18.elapsed() > (randomInt(25) + 2.2f) / (fabsf(v.mX) + fabsf(v.mY) + 1.0f)) {
+                unk18.reset();
                 Mat m;
-                fn_801952B0(m, water.unk0);
-                Class_800FE1A0 fx;
+                makeTranslation(m, water.mPoint);
+                EffectHandle fx;
                 char name[256];
                 sprintf(name, "characters/%s/fx/fx_bubbles", (const char*)c->unk134);
                 {
-                    Class_80107BB0_Vec4 cells(fn_8014A850(c));
+                    CellList cells(getThingCell(c));
                     fx.fn_800FE2E8(name, &cells, 0, 0, &m, -1);
                 }
-                Class_80107BB0_Vec4 cells2(fn_8014A850(c));
-                fx.fn_800FE4A0(cells2);
+                CellList cells2(getThingCell(c));
+                fx.setCells(cells2);
             }
         } else {
-            Class_8003FBAC_Home* h = (Class_8003FBAC_Home*)c->unk17C.unk0;
+            Class_8003FBAC_Home* h = (Class_8003FBAC_Home*)c->unk17C.mList;
             if (h) {
-                d = h->fn_v01(0) - c->unk7C;
+                d = h->fn_v01(0) - c->mPosition;
             } else {
                 d = ai->Class_8006BB78::unk0;
             }
             fn_vecops_inline6(d);
             v = -ai->Class_8006BB78::unk0;
             v = v + d;
-            v.unk0 -= unk2C.unk0 * ai->fn_80191558_inline5()->unk18;
-            v.unk4 -= unk2C.unk4 * ai->fn_80191558_inline5()->unk18;
-            v.unk8 = 0.0f;
+            v.mX -= unk2C.mX * ai->getManager()->mScaledFrameTime;
+            v.mY -= unk2C.mY * ai->getManager()->mScaledFrameTime;
+            v.mZ = 0.0f;
         }
-        fn_80053DBC_inline(v.unk0, 12.0f);
-        fn_80053DBC_inline(v.unk4, 12.0f);
+        fn_80053DBC_inline(v.mX, 12.0f);
+        fn_80053DBC_inline(v.mY, 12.0f);
         Vec step = v;
         fn_vecops_inline2(step, 0.7f);
-        if (fn_80149624((Class_8017D3F8*)lbl_803C020C->things, c, c->unk7C, c->unk7C + step, 0.0f, 0.7f, 0.1f, 0x2010, &water)) {
-            v.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        if (fn_80149624((BoxTree*)g_sim->things, c, c->mPosition, c->mPosition + step, 0.0f, 0.7f, 0.1f, 0x2010, &water)) {
+            v.set(0.0f, 0.0f, 0.0f);
         }
         ai->Class_8006BB78::unk0 = v;
-        ai->fn_80005404(ai->fn_80191558_inline5()->unk18, c->fn_8014A354(), v, 1, 0);
+        ai->fn_80005404(ai->getManager()->mScaledFrameTime, c->getRotation(), v, 1, 0);
         return 3;
     }
     }
@@ -1684,8 +1685,8 @@ void fn_80058F84(Class_80044144* ai)
 {
     Class_80053DBC* t = new Class_80053DBC;
     t->unk14 = 0;
-    t->unk28 = fn_801941FC(2, 5) / 3.0f;
-    t->unk34 = fn_801941C0(4) != 0;
+    t->unk28 = randomInt(2, 5) / 3.0f;
+    t->unk34 = randomInt(4) != 0;
     ai->fn_8004E558(t);
 }
 
@@ -1693,57 +1694,57 @@ void fn_80058F84(Class_80044144* ai)
 class Class_8005487C : public Class_8000E4D0 {
 public:
     ~Class_8005487C();
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     int unk18;  // frames left
-    Class_801452A8* unk1C;
+    Sound* unk1C;
     void* unk20;
-    Class_800FE1A0 unk24;
-    Class_800FE1A0 unk30;
+    EffectHandle unk24;
+    EffectHandle unk30;
 };
 
-int Class_8005487C::fn_801849B8()
+int Class_8005487C::step()
 {
     // NON-MATCHING: 92 of 330 instructions differ (ours has 3 fewer), starting before the call to
     // PSMTX44Identity.
     Class_800683D4* c = unkC->unk28;
     if (unk14 == 0) {
         Mat m;
-        PSMTX44Identity(m.unk0);
+        PSMTX44Identity(m.mValues);
         {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
+            CellList cells(getThingCell(c));
             unk24.fn_800FE2E8("characters/termite_flamethrower/fx/fx_flame_stream", &cells, 0xC,
-                              static_cast<Class_800FDA70*>(c), &m, -1);
+                              static_cast<EffectHost*>(c), &m, -1);
         }
         {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
+            CellList cells(getThingCell(c));
             unk30.fn_800FE2E8("characters/termite_flamethrower/fx/fx_flame_stream", &cells, 0xC,
-                              static_cast<Class_800FDA70*>(c), &m, -1);
+                              static_cast<EffectHost*>(c), &m, -1);
         }
-        unk30.fn_800FE4EC("m_gun");
-        unk24.fn_800FE4EC("m_gun_2");
+        unk30.setParentBone("m_gun");
+        unk24.setParentBone("m_gun_2");
         c->unk26C[0]->fn_800E8328(1);
         c->unk26C[1]->fn_800E8328(2);
         unk14++;
     }
     if (unk14 == 1) {
         if (unk1C) {
-            if (unk1C->fn_80144954()) {
-                unk1C->fn_80144AD0(c->unk7C);
+            if (unk1C->is3D()) {
+                unk1C->setPosition(c->mPosition);
             }
-            if (!unk1C->fn_80144B7C()) {
-                unk1C->fn_80144B28();
+            if (!unk1C->isPlaying()) {
+                unk1C->play();
             }
         }
-        Vec m = c->unk26C[0]->unk24->fn_801084EC("m_muzzle");
-        Vec f = c->fn_8014A354().fn_8018EF1C();
+        Vec m = c->unk26C[0]->unk24->getNodePosition("m_muzzle");
+        Vec f = c->getRotation().getYAxis();
         fn_vecops_inline2(f, c->unk26C[0]->unk18->unk30);
         c->unk26C[0]->unk30 = Vec(f);
         Class_800E8328* gun = c->unk26C[0].get();
         gun->fn_v03();
         gun->fn_v05();
-        m = c->unk26C[1]->unk24->fn_801084EC("m_muzzle");
+        m = c->unk26C[1]->unk24->getNodePosition("m_muzzle");
         c->unk26C[1]->unk30 = Vec(f);
         gun = c->unk26C[1].get();
         gun->fn_v03();
@@ -1752,11 +1753,11 @@ int Class_8005487C::fn_801849B8()
             unk14++;
         }
     } else if (unk14 == 2) {
-        unk24.fn_800FE3B8(0);
-        unk30.fn_800FE3B8(0);
+        unk24.stop(0);
+        unk30.stop(0);
         if (unk1C) {
-            unk1C->fn_80144B5C();
-            unk1C->fn_80144BEC();
+            unk1C->stop();
+            unk1C->releaseWhenDone();
         }
         return 1;
     }
@@ -1772,7 +1773,7 @@ void fn_80059060(Class_80044144* ai, int frames)
     if (strcmp((const char*)ai->unk28->unk134, "termite_flamethrower") == 0) {
         t->unk20 = fn_8000E4A4("characters/termite_flamethrower/sounds/attack_01", 0);
         if (t->unk20) {
-            t->unk1C = fn_8014458C((const Struct_801500D4_Data*)t->unk20, 0x30, 0);
+            t->unk1C = createSound((const SoundData*)t->unk20, 0x30, 0);
         }
     }
     ai->fn_8004E558(t);
@@ -1781,8 +1782,8 @@ void fn_80059060(Class_80044144* ai, int frames)
 Class_8005487C::~Class_8005487C()
 {
     if (unk1C) {
-        unk1C->fn_80144B5C();
-        unk1C->fn_80144BEC();
+        unk1C->stop();
+        unk1C->releaseWhenDone();
     }
     unk14 = 0;
 }
@@ -1790,14 +1791,14 @@ Class_8005487C::~Class_8005487C()
 // "termite_flamethrower": waits for the player, faces it, burns it, now and then runs at it
 class Class_80054DA4 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
     int unk1C;    // how long it burns
 };
 
-int Class_80054DA4::fn_801849B8()
+int Class_80054DA4::step()
 {
     Class_80044144* ai = unkC;
     Class_800683D4* c = ai->unk28;
@@ -1820,7 +1821,7 @@ int Class_80054DA4::fn_801849B8()
         unk14++;
         return 3;
     case 4:
-        unk1C = fn_801941FC(0xB4, 0x168);
+        unk1C = randomInt(0xB4, 0x168);
         fn_80059060(ai, unk1C + 0x78);
         unk14++;
         return 2;
@@ -1841,7 +1842,7 @@ int Class_80054DA4::fn_801849B8()
         unk14++;
         return 3;
     case 9:
-        ai->fn_801847B0();
+        ai->dropOthers();
         unk14 = 2;
         return 3;
     }
@@ -1890,29 +1891,29 @@ void fn_80054FE8(Class_80044144* ai, const int* msg)
             if (c->unk1B8 == 0) {
                 c->fn_8006B58C((int)c->fn_800685B8((float)hit->unk18, hit->unk1C));
                 c->fn_8006B444(hit->unk14);
-                Vec f = c->fn_8014A354().fn_8018EF1C();
-                Vec d = p->unk7C - c->unk7C;
+                Vec f = c->getRotation().getYAxis();
+                Vec d = p->mPosition - c->mPosition;
                 if (fn_vecops_inline(f, d) < 0.0f) {
                     if (hit->unk1C != 1) {
                         if (c->unk22C) {
                             return;
                         }
-                        if (c->unk88 & 0x1000000) {
+                        if (c->mFlags & 0x1000000) {
                             return;
                         }
                     }
-                    ai->fn_801847B0();
+                    ai->dropOthers();
                     ai->fn_80046098();
                     char name[256];
                     sprintf(name, "characters/%s/fx/fx_explode", (const char*)c->unk134);
                     Struct_80054FE8_At at;
-                    at.unk0 = c->fn_8014A8DC(Vec(0.0f, 0.0f, 0.0f));
-                    at.unkC = fn_8014A850(c).unk0;
-                    Class_8006F59C::fn_8006F780(name, (const Struct_8006F56C*)&at, c, 0, lbl_8038AE7C, 10.0f, 0.8f, 1.0f, 1.0f)->fn_8006EC50();
+                    at.unk0 = c->localToWorld(Vec(0.0f, 0.0f, 0.0f));
+                    at.unkC = getThingCell(c).mIndex;
+                    Class_8006F59C::fn_8006F780(name, (const Struct_8006F56C*)&at, c, 0, g_identity, 10.0f, 0.8f, 1.0f, 1.0f)->fn_8006EC50();
                     return;
                 }
-                if (c->unk22C == 0 && !(c->unk88 & 0x1000000)) {
-                    ai->fn_801847B0();
+                if (c->unk22C == 0 && !(c->mFlags & 0x1000000)) {
+                    ai->dropOthers();
                     ai->fn_80046098();
                     return;
                 }
@@ -1931,13 +1932,13 @@ void fn_80054FE8(Class_80044144* ai, const int* msg)
 // "termite_flying": guards, chasing the player when it comes near
 class Class_800552FC : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     float unk18;  // how near
 };
 
-int Class_800552FC::fn_801849B8()
+int Class_800552FC::step()
 {
     Class_80044144* ai = unkC;
     switch (unk14) {
@@ -1958,7 +1959,7 @@ int Class_800552FC::fn_801849B8()
         unk14++;
         return 0;
     case 4:
-        ai->fn_801847B0();
+        ai->dropOthers();
         ai->fn_80047944();
         unk14++;
         return 0;
@@ -1985,39 +1986,39 @@ void fn_800592C4(Class_80044144* ai, const char* arg)
 // The grove boss's treads: run the player down and throw it aside
 class Class_800553FC : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     int unk18;
     int unk1C;
 };
 
-int Class_800553FC::fn_801849B8()
+int Class_800553FC::step()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 136 of 309 instructions
     // differ (ours has 2 more), starting before the call to fn_800476E4.
     Class_800683D4* c = unkC->unk28;
     Class_800683D4* p = fn_8000E4D0_inline();
-    float d = fn_vecops_inline3(c->unk7C, p->unk7C);
-    if (d < (c->fn_8014A3BC() + p->fn_8014A3BC()) + 1.75) {
-        Struct_80149624_Hit hit;
-        Vec b = c->fn_8014A8DC(Vec(-1.24f, 2.657f, 1.568f));
-        if (fn_800476E4(c, 1.0f, c->fn_8014A8DC(Vec(1.24f, 2.657f, 1.568f)), b, &hit, 0x10)) {
-            Class_800683D4* o = (Class_800683D4*)hit.unk3C;
+    float d = fn_vecops_inline3(c->mPosition, p->mPosition);
+    if (d < (c->getRadius() + p->getRadius()) + 1.75) {
+        SweepHit hit;
+        Vec b = c->localToWorld(Vec(-1.24f, 2.657f, 1.568f));
+        if (fn_800476E4(c, 1.0f, c->localToWorld(Vec(1.24f, 2.657f, 1.568f)), b, &hit, 0x10)) {
+            Class_800683D4* o = (Class_800683D4*)hit.mThing;
             if (o == fn_8000E4D0_inline() && o->unk18C != 99 && o->unk18C != 0x57 && o->unk1B8 == 0) {
                 int damage = fn_800D435C(c->unk134);
-                fn_8000E4D0_inline()->fn_8014A464(&Struct_8000E4D0_Msg(0x2A, c));
-                fn_8000E4D0_inline()->fn_8014A464(&Struct_80006514_Msg(c, c->fn_8014A2F0(), 0.8f, damage, -1, 0));
-                Vec v = fn_8000E4D0_inline()->unk7C - c->unk7C;
-                v = c->fn_8014A8BC(v);
-                v.unk4 = fabsf(v.unk4);
-                v = c->fn_8014A8DC(v) - c->unk7C;
+                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x2A, c)));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, c->getCenter(), 0.8f, damage, -1, 0)));
+                Vec v = fn_8000E4D0_inline()->mPosition - c->mPosition;
+                v = c->worldToLocal(v);
+                v.mY = fabsf(v.mY);
+                v = c->localToWorld(v) - c->mPosition;
                 v[2] = 0.0f;
                 fn_vecops_inline6(v);
                 Vec push = v * 16.0f;
-                push.unk8 = fn_80194800_inline6(1000.0f);
+                push.mZ = fastSqrt(1000.0f);
                 // the knockback names the player as its own sender
-                fn_8000E4D0_inline()->fn_8014A464(&Struct_8000E52C_Push(fn_8000E4D0_inline(), push, 0));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(fn_8000E4D0_inline(), push, 0)));
             }
         }
     }
@@ -2036,9 +2037,9 @@ void fn_80059384(Class_80044144* ai)
 // player is going
 class Class_800558C8 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
-    Class_801960B8_Ref<Class_800683D4> unk14;  // the target
+    WeakRef<Class_800683D4> unk14;  // the target
     int unk1C;
     int unk20;  // lobs it
     int unk24;  // which gun
@@ -2047,7 +2048,7 @@ public:
     Vec unk30;  // the shot's velocity
 };
 
-int Class_800558C8::fn_801849B8()
+int Class_800558C8::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 152 of 430 instructions differ
     // (ours has 14 more), starting before the call to Class_800683D4::fn_8006AEFC.
@@ -2065,28 +2066,28 @@ int Class_800558C8::fn_801849B8()
         if (unk24 == 1) {
             void* s = fn_8000E4A4("characters/grove_boss_top/sounds/fx_projectile_sfx", 0);
             if (s) {
-                fn_801451FC((const Struct_801500D4_Data*)s, 0x20, 0, c->unk7C);
+                playSoundOnce((const SoundData*)s, 0x20, 0, c->mPosition);
             }
         }
         if (c->unk26C[unk24].get()) {
-            Vec m = c->unk26C[unk24]->unk24->fn_801084EC("m_muzzle");
-            Class_800683D4* target = unk14.fn_801960B8_inline2();
+            Vec m = c->unk26C[unk24]->unk24->getNodePosition("m_muzzle");
+            Class_800683D4* target = unk14.get();
             if (target) {
                 if (unk20 != 0) {
-                Vec w = c->fn_8014A8DC(Vec(0.0f, 30.0f, 60.0f));
+                Vec w = c->localToWorld(Vec(0.0f, 30.0f, 60.0f));
                 unk30 = w - m;
                 Class_800683D4* p = fn_8000E4D0_inline();
-                Vec v = p->fn_8014A37C();
-                Vec aim = p->unk7C + v * 2.0f;
-                float r = fn_vecops_inline3(aim, c->unk7C);
-                fn_vecops_inline2(unk30, fn_80194800_inline6(fabsf(r) * 50.0f / 0.95f));
+                Vec v = p->getVelocity();
+                Vec aim = p->mPosition + v * 2.0f;
+                float r = fn_vecops_inline3(aim, c->mPosition);
+                fn_vecops_inline2(unk30, fastSqrt(fabsf(r) * 50.0f / 0.95f));
             } else {
-                unk30 = unk14.fn_801960B8_inline2()->unk7C - m;
+                unk30 = unk14.get()->mPosition - m;
                 fn_vecops_inline2(unk30, c->unk26C[unk24]->unk18->unk30);
             }
             } else {
-                Vec l = c->fn_8014A8BC(m);
-                Vec w = c->fn_8014A8DC(Vec(l.unk0, 30.0f, l.unk8));
+                Vec l = c->worldToLocal(m);
+                Vec w = c->localToWorld(Vec(l.mX, 30.0f, l.mZ));
                 unk30 = w - m;
                 fn_vecops_inline2(unk30, c->unk26C[unk24]->unk18->unk30);
             }
@@ -2104,8 +2105,8 @@ int Class_800558C8::fn_801849B8()
         }
     }
     if (11 >= (unk1C - 3)) {
-        unk30.unk0 += fn_801941FC(-300, 300) / 100.0f;
-        unk30.unk8 += fn_801941FC(-150, 0) / 100.0f;
+        unk30.mX += randomInt(-300, 300) / 100.0f;
+        unk30.mZ += randomInt(-150, 0) / 100.0f;
         Class_800E8328* gun = c->unk26C[unk24].get();
         gun->unk30 = Vec(unk30);
         gun = c->unk26C[unk24].get();
@@ -2121,7 +2122,7 @@ int Class_800558C8::fn_801849B8()
 void fn_80059458(Class_80044144* ai, Class_800683D4* target, int anim, int mode, int gun, int lob)
 {
     Class_800558C8* t = new Class_800558C8;
-    t->unk14.fn_801960B8_inline3(target);
+    t->unk14.attach(target);
     t->unk20 = lob;
     t->unk1C = 0;
     t->unk24 = gun;
@@ -2132,10 +2133,10 @@ void fn_80059458(Class_80044144* ai, Class_800683D4* target, int anim, int mode,
 
 int lbl_803BE474 = 0;  // hits the grove boss took that hurt
 int lbl_803BE47C = 0;  // hits on its weak spot
-extern Class_800FE1A0 lbl_802CACD0;  // the treads' dust, right
-extern Class_800FE1A0 lbl_802CACDC;  // and left
+extern EffectHandle lbl_802CACD0;  // the treads' dust, right
+extern EffectHandle lbl_802CACDC;  // and left
 int lbl_803BFA74;  // where the grove boss fight is
-Class_80192DE8* fn_80084FBC();  // the scheduler effects run on
+TaskManager* fn_80084FBC();  // the scheduler effects run on
 
 void fn_80059638(Class_80044144* ai, const char* arg);
 
@@ -2155,12 +2156,12 @@ void fn_80059554(Class_80044144* ai, const int* msg)
 // "grove_boss_ouch": a hit on its weak spot showers sparks and hurts it
 class Class_80055F48 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
 };
 
-int Class_80055F48::fn_801849B8()
+int Class_80055F48::step()
 {
     // NON-MATCHING: ours calls Class_80044144::fn_80049D84 where the original inlines it; the
     // original's stack frame is 0x28 bytes smaller; an if/else is laid out the other way round; 76
@@ -2177,25 +2178,25 @@ int Class_80055F48::fn_801849B8()
         }
         Vec at;
         c->fn_8006B8CC(&at, 0);
-        Vec l = c->fn_8014A8BC(at);
-        if (l.unk4 < 1.0f && fabsf(l.unk0) < 1.0f) {
+        Vec l = c->worldToLocal(at);
+        if (l.mY < 1.0f && fabsf(l.mX) < 1.0f) {
             lbl_803BE47C++;
             c->fn_8006AEFC(0x72, 4);
             c->fn_8006B58C(1000);
             Mat t;
-            fn_801952B0(t, at);
-            Quat q = c->fn_8014A354();
+            makeTranslation(t, at);
+            Quat q = c->getRotation();
             Quat r;
-            r.unk0 = q.unk4;
-            r.unk4 = -q.unk0;
-            r.unk8 = q.unkC;
-            r.unkC = -q.unk8;
+            r.mX = q.mY;
+            r.mY = -q.mX;
+            r.mZ = q.mW;
+            r.mW = -q.mZ;
             Mat m;
-            r.fn_8018DC18(m);
-            PSMTX44Concat(m.unk0, t.unk0, m.unk0);
-            Class_800FE1A0 fx;
+            r.toMatrix(m);
+            PSMTX44Concat(m.mValues, t.mValues, m.mValues);
+            EffectHandle fx;
             {
-                Class_80107BB0_Vec4 cells(fn_8014A850(c));
+                CellList cells(getThingCell(c));
                 fx.fn_800FE22C("characters/grove_boss_top/fx/fx_spark_shower", &cells, 3, 0, &m, fn_80084FBC(), 5);
             }
             if (lbl_803BE47C < 3) {
@@ -2230,7 +2231,7 @@ void fn_80059638(Class_80044144* ai, const char* arg)
 // player, drops its guard to be hit on the trunk, and gives way after three rounds
 class Class_8005630C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     char unk18[0x4];
@@ -2243,8 +2244,8 @@ public:
     int unkFC;          // the round
     int unk100;         // frames it stays open
     Class_800683D4* unk104;  // its treads
-    Class_801053E8 unk108;
-    Class_801053E8 unk10C;
+    SharedVarHandle unk108;
+    SharedVarHandle unk10C;
     int unk110;
 };
 
@@ -2253,7 +2254,7 @@ void fn_800597A8(Class_80044144* ai, Class_800683D4* treads);
 void fn_80056204(Class_80044144* ai, const char* arg)
 {
     Class_8005630C* const t = new Class_8005630C;
-    ai->unk28->fn_8014A8FC(ai->unk28->unk88 | 0x1000);
+    ai->unk28->setFlags(ai->unk28->mFlags | 0x1000);
     t->unk14 = 0;
     t->unk1C = fn_800ECCE8(arg);
     t->unk2C = -1;
@@ -2261,8 +2262,8 @@ void fn_80056204(Class_80044144* ai, const char* arg)
     t->unk30 = 0;
     sprintf(t->unk34, "%s", "characters/grove_boss_top/fx/fx_engine_");
     t->unkFC = 1;
-    t->unk108.fn_80105488("groveenemiesnode", 0.0f);
-    t->unk10C.fn_80105488("grovestartnode", 0.0f);
+    t->unk108.bind("groveenemiesnode", 0.0f);
+    t->unk10C.bind("grovestartnode", 0.0f);
     t->unk104 = 0;
     lbl_803BE474 = 0;
     lbl_803BFA74 = 0;
@@ -2272,11 +2273,11 @@ void fn_80056204(Class_80044144* ai, const char* arg)
 static inline Vec fn_8004EAC4_inline4(const Quat& q, const Vec& v)  // rotates v
 {
     Vec r;
-    q.fn_8018E92C(v, r);
+    q.rotate(v, r);
     return r;
 }
 
-int Class_8005630C::fn_801849B8()
+int Class_8005630C::step()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 89 of 768 instructions differ (ours
     // has 4 fewer), starting before the call to _._15Struct_8006C170.
@@ -2293,14 +2294,14 @@ int Class_8005630C::fn_801849B8()
         Struct_8006C170 d;
         d.unk8 = fn_8006C2DC("grove_boss_treads");
         d.unkC = "grove_boss_treads bosspath";
-        d.unk0 = c->unk17C.unk0;
+        d.unk0 = c->unk17C.mList;
         d.unk4 = c->unk184;
         d.unk38 = 0;
-        d.unk20 = c->fn_8014A354();
-        Vec pos = c->fn_8014A2F0();
-        pos.unk8 -= 3.9f;
+        d.unk20 = c->getRotation();
+        Vec pos = c->getCenter();
+        pos.mZ -= 3.9f;
         d.unk14 = pos;
-        d.unk10 = c->unk78;
+        d.unk10 = c->mZone;
         unk104 = d.fn_8006C204(0);
         unk104->unk1B8 = 1;
         unk14++;
@@ -2324,17 +2325,17 @@ int Class_8005630C::fn_801849B8()
             ai->fn_80044144(0.0f, 1.9f, 1);
         } else {
             Class_800683D4* p = fn_8000E4D0_inline();
-            float r = fn_vecops_inline3(c->unk7C, p->unk7C);
-            Vec d = p->unk7C - c->unk7C;
+            float r = fn_vecops_inline3(c->mPosition, p->mPosition);
+            Vec d = p->mPosition - c->mPosition;
             float a = asinf(2.0 / r);
             if (unk2C < 0) {
-                Quat q = fn_800FC630(a, 0.0f, 0.0f);
+                Quat q = rotationFromAngles(a, 0.0f, 0.0f);
                 d = fn_8004EAC4_inline4(q, d);
-                ai->fn_80049644(c->unk7C + d);
+                ai->fn_80049644(c->mPosition + d);
             } else {
-                Quat q = fn_800FC630(-a, 0.0f, 0.0f);
+                Quat q = rotationFromAngles(-a, 0.0f, 0.0f);
                 d = fn_8004EAC4_inline4(q, d);
-                ai->fn_80049644(c->unk7C + d);
+                ai->fn_80049644(c->mPosition + d);
             }
         }
         unk14 = 5;
@@ -2354,7 +2355,7 @@ int Class_8005630C::fn_801849B8()
                 c->unk26C[1]->fn_800E8328(3);
                 fn_80059458(ai, 0, 0x7D, 4, 1, 0);
             }
-            if (23.0f < fn_vecops_inline3(c->unk7C, fn_8000E4D0_inline()->unk7C)) {
+            if (23.0f < fn_vecops_inline3(c->mPosition, fn_8000E4D0_inline()->mPosition)) {
                 unk30 = unkFC;
             }
         }
@@ -2374,7 +2375,7 @@ int Class_8005630C::fn_801849B8()
         }
         return 3;
     case 8:
-        if (fn_vecops_inline3(c->unk7C, fn_8000E4D0_inline()->unk7C) < c->unk134->unk12C) {
+        if (fn_vecops_inline3(c->mPosition, fn_8000E4D0_inline()->mPosition) < c->unk134->unk12C) {
             lbl_803BFA74 = 1;
             unk14 = 9;
         } else {
@@ -2395,7 +2396,7 @@ int Class_8005630C::fn_801849B8()
         return 3;
     case 11:
         lbl_803BFA74 = 5;
-        ai->fn_801847B0();
+        ai->dropOthers();
         fn_800597A8(ai, unk104);
         unk14++;
         return 2;
@@ -2451,8 +2452,8 @@ int Class_8005630C::fn_801849B8()
             return 0;
         }
         sprintf(unk98, "%s%d", unk34, unkFC);
-        if (unk108.fn_80105530() == 0.0f) {
-            unk108.fn_80105550(1.0f);
+        if (unk108.get() == 0.0f) {
+            unk108.set(1.0f);
         }
         const char* fx;
         if (unkFC == 1) {
@@ -2481,7 +2482,7 @@ void fn_80059840(Class_80044144* ai);
 // open run at the player
 class Class_80056F0C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     char unk18[0x4];
@@ -2489,7 +2490,7 @@ public:
     Class_800ECCE8* unk28;  // its path
 };
 
-int Class_80056F0C::fn_801849B8()
+int Class_80056F0C::step()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 221 of 538 instructions
     // differ (ours has 13 fewer), starting before the call to Class_80044144::fn_80047944.
@@ -2518,7 +2519,7 @@ int Class_80056F0C::fn_801849B8()
         unk14++;
         return 3;
     case 4:
-        if (lbl_802CACD0.fn_800FE5E0() && lbl_802CACDC.fn_800FE5E0()) {
+        if (lbl_802CACD0.isEmpty() && lbl_802CACDC.isEmpty()) {
             fn_80057910(ai, c, "characters/grove_boss_treads/fx/fx_tread_dust",
                         "characters/grove_boss_treads/fx/fx_tread_dust", "R_tread", "L_tread", 0, 360);
             unk14++;
@@ -2526,27 +2527,27 @@ int Class_80056F0C::fn_801849B8()
         }
         unk14++;
     case 5: {
-        Vec p = fn_8000E4D0_inline()->unk7C;
-        Vec a = p - c->unk7C;
+        Vec p = fn_8000E4D0_inline()->mPosition;
+        Vec a = p - c->mPosition;
         a[2] = 0.0f;
         const Struct_8009F438& home = unk28->fn_v01(0);
-        Vec b = home.unk0 - c->unk7C;
+        Vec b = home.unk0 - c->mPosition;
         b[2] = 0.0f;
         fn_vecops_inline2(a, 20.0f);
         fn_vecops_inline2(b, 20.0f);
-        Struct_80149624_Hit hit;
-        if (fn_80047740(c->unk7C, 0.01f, p, &hit)) {
-            ai->fn_80049FC4(3.0f, 2.0f, c->unk7C + b, 1);
+        SweepHit hit;
+        if (fn_80047740(c->mPosition, 0.01f, p, &hit)) {
+            ai->fn_80049FC4(3.0f, 2.0f, c->mPosition + b, 1);
         } else {
-            ai->fn_80049FC4(3.0f, 2.0f, c->unk7C + a, 1);
+            ai->fn_80049FC4(3.0f, 2.0f, c->mPosition + a, 1);
         }
         unk14++;
         return 3;
     }
     case 6:
         ai->fn_80044144(0.0f, 0.0f, 1);
-        lbl_802CACD0.fn_800FE3B8(0);
-        lbl_802CACDC.fn_800FE3B8(0);
+        lbl_802CACD0.stop(0);
+        lbl_802CACDC.stop(0);
         unk14 = 4;
         return 0;
     case 7:
@@ -2560,31 +2561,31 @@ int Class_80056F0C::fn_801849B8()
         return 3;
     case 9:
         if (lbl_803BFA74 == 5) {
-            ai->fn_801847B0();
+            ai->dropOthers();
             fn_80059840(ai);
             unk14++;
             return 2;
         }
         return 3;
     case 10: {
-        unk1C = fn_8000E4D0_inline()->unk7C - c->unk7C;
-        unk1C.unk8 = 0.0f;
+        unk1C = fn_8000E4D0_inline()->mPosition - c->mPosition;
+        unk1C.mZ = 0.0f;
         fn_vecops_inline2(unk1C, 200.0f);
-        if (fn_80194800_inline6(unk1C.fn_80194800_inline2()) < 5.0f) {
-            Vec w = c->fn_8014A8DC(Vec(0.0f, 200.0f, 0.0f));
-            unk1C = w - c->unk7C;
-            unk1C.unk8 = 0.0f;
+        if (fastSqrt(unk1C.lengthSquared()) < 5.0f) {
+            Vec w = c->localToWorld(Vec(0.0f, 200.0f, 0.0f));
+            unk1C = w - c->mPosition;
+            unk1C.mZ = 0.0f;
         }
-        ai->fn_8004A098(20.0f, 1.0f, c->unk7C + unk1C, 1);
+        ai->fn_8004A098(20.0f, 1.0f, c->mPosition + unk1C, 1);
         unk14++;
         return 2;
     }
     case 11: {
         fn_vecops_inline2(unk1C, 2.0f);
-        Struct_80149624_Hit hit;
-        Vec to = unk1C + c->unk7C;
-        if (!(!fn_800476E4(c, c->fn_8014A3BC(), c->unk7C, to, &hit, 0x10))) {
-            if (hit.unk3C->fn_8014A2D8()) {
+        SweepHit hit;
+        Vec to = unk1C + c->mPosition;
+        if (!(!fn_800476E4(c, c->getRadius(), c->mPosition, to, &hit, 0x10))) {
+            if (hit.mThing->asCritter()) {
                 return 3;
             }
             unk14++;
@@ -2594,7 +2595,7 @@ int Class_80056F0C::fn_801849B8()
         return 3;
     }
     case 12:
-        ai->fn_801847B0();
+        ai->dropOthers();
         if (lbl_803BFA74 != 0) {
             return 3;
         }
@@ -2610,28 +2611,28 @@ void fn_800596F8(Class_80044144* ai, const char* arg)
     t->unk14 = 0;
     t->unk28 = fn_800ECCE8(arg);
     ai->fn_8004E558(t);
-    ai->unk28->fn_8014A8FC(ai->unk28->unk88 | 0x1000);
+    ai->unk28->setFlags(ai->unk28->mFlags | 0x1000);
 }
 
 // The grove boss's top rides on its treads
 class Class_80057774 : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     char unk18[0x4];
     Class_800683D4* unk1C;  // the treads
 };
 
-int Class_80057774::fn_801849B8()
+int Class_80057774::step()
 {
     Class_800683D4* t = unk1C;
     Class_800683D4* c = unkC->unk28;
     if (t) {
         Class_800F0F28* a = t->unk138;
         int anim = t->unk190;
-        Vec top = t->fn_8014A8DC(a->fn_800F0F28(a->fn_800F4F54(), "m_top", anim));
-        c->fn_8006B21C(0.0f, top, 0, top, c->fn_8014A354());
+        Vec top = t->localToWorld(a->fn_800F0F28(a->fn_800F4F54(), "m_top", anim));
+        c->fn_8006B21C(0.0f, top, 0, top, c->getRotation());
         return 3;
     }
     return 1;
@@ -2648,16 +2649,16 @@ void fn_800597A8(Class_80044144* ai, Class_800683D4* treads)
 // The treads wait for the top to call them over, then drive the boss path
 class Class_8005784C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
 };
 
-int Class_8005784C::fn_801849B8()
+int Class_8005784C::step()
 {
     Class_80044144* ai = unkC;
     if (unk14 == 1) {
-        ai->fn_801847B0();
+        ai->dropOthers();
         fn_800596F8(ai, "bosspath");
         lbl_803BFA74 = 2;
         unk14 = 0;
@@ -2679,7 +2680,7 @@ void fn_80059840(Class_80044144* ai)
 // Plays the treads' dust on both treads for some frames
 class Class_80057B9C : public Class_8000E4D0 {
 public:
-    virtual int fn_801849B8();
+    virtual int step();
 
     int unk14;
     const char* unk18;  // the first effect's bone
@@ -2693,21 +2694,21 @@ void fn_80057910(Class_80044144* ai, Class_800683D4* c, const char* fx, const ch
                  const char* bone2, int a, int frames)
 {
     // NON-MATCHING: 26 of 163 instructions differ (ours has 1 fewer), starting before the call to
-    // Class_800FE1A0::fn_800FE5E0.
-    if (lbl_802CACD0.fn_800FE5E0() && lbl_802CACDC.fn_800FE5E0()) {
+    // EffectHandle::isEmpty.
+    if (lbl_802CACD0.isEmpty() && lbl_802CACDC.isEmpty()) {
         Class_80057B9C* t = new Class_80057B9C;
         t->unk14 = 0;
         Mat m;
-        PSMTX44Identity(m.unk0);
+        PSMTX44Identity(m.mValues);
         t->unk18 = bone;
         t->unk1C = bone2;
         if (fx) {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
-            lbl_802CACD0.fn_800FE2E8(fx, &cells, 4, static_cast<Class_800FDA70*>(c), &m, -1);
+            CellList cells(getThingCell(c));
+            lbl_802CACD0.fn_800FE2E8(fx, &cells, 4, static_cast<EffectHost*>(c), &m, -1);
         }
         if (fx2) {
-            Class_80107BB0_Vec4 cells(fn_8014A850(c));
-            lbl_802CACDC.fn_800FE2E8(fx2, &cells, 4, static_cast<Class_800FDA70*>(c), &m, -1);
+            CellList cells(getThingCell(c));
+            lbl_802CACDC.fn_800FE2E8(fx2, &cells, 4, static_cast<EffectHost*>(c), &m, -1);
         }
         t->unk20 = a;
         t->unk24 = frames;
@@ -2716,7 +2717,7 @@ void fn_80057910(Class_80044144* ai, Class_800683D4* c, const char* fx, const ch
     }
 }
 
-int Class_80057B9C::fn_801849B8()
+int Class_80057B9C::step()
 {
     Class_800683D4* c = unkC->unk28;
     Mat m;
@@ -2724,18 +2725,18 @@ int Class_80057B9C::fn_801849B8()
     c->fn_8006ADEC(m);
     if (unk14 == 0) {
         if (unk1C) {
-            lbl_802CACDC.fn_800FE4EC(unk1C);
+            lbl_802CACDC.setParentBone(unk1C);
         }
         if (unk18) {
-            lbl_802CACD0.fn_800FE4EC(unk18);
+            lbl_802CACD0.setParentBone(unk18);
         }
     }
-    if (--unk24 < 0 || (c->unk88 & 4)) {
+    if (--unk24 < 0 || (c->mFlags & 4)) {
         unk14 = 2;
     }
     if (unk14 == 2) {
-        lbl_802CACD0.fn_800FE3B8(0);
-        lbl_802CACDC.fn_800FE3B8(0);
+        lbl_802CACD0.stop(0);
+        lbl_802CACDC.stop(0);
         return 1;
     }
     return 3;
@@ -2769,15 +2770,15 @@ JACK_BEHAVIOUR("grove_boss_ouch", fn_80059638);
 JACK_BEHAVIOUR("grove_boss_ouch_message", fn_80059554);
 JACK_BEHAVIOUR("tree_gnome", fn_8005F310);
 
-Class_800FE1A0 lbl_802CACD0;
-Class_800FE1A0 lbl_802CACDC;
+EffectHandle lbl_802CACD0;
+EffectHandle lbl_802CACDC;
 
 // The resource lookups' copies (the calls go to the first ones)
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
 
-inline void* fn_8000E4A4(const char* name, Class_8013EA5C* a)
+inline void* fn_8000E4A4(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }
 
 #include "elem/unk_static88.h"

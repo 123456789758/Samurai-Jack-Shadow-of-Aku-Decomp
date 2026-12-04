@@ -1,12 +1,11 @@
 #ifndef ELEM_MUD_CAMERASTACK_H
 #define ELEM_MUD_CAMERASTACK_H
-// The stack of active cameras (elem/mud/camerastack.cpp). All names are placeholders (see
-// CLAUDE.md).
+// The stack of active cameras (elem/mud/camerastack.cpp): the top one is the camera used
 #include <vector>
 
 // The camera class is only known through the stack's calls. GCC 2.95 puts the vtable pointer after
 // the data of the class that introduces it: 0x6C here.
-class Class_800F60D0_Base {
+class StackCameraBase {
 public:
     char unk0[0x6C];
     virtual void fn_v01();
@@ -34,30 +33,33 @@ public:
     virtual void fn_v23();
     virtual void fn_v24();
     virtual void fn_v25();
-    virtual int fn_vD0();  // nonzero: it can be the active camera
+    virtual int fn_vD0();  // nonzero if it can be the active camera
     virtual void fn_v27();
     virtual void fn_v28();
     virtual void fn_v29();
-    virtual void fn_vF0(Class_800F60D0_Base* prev);  // it became the active camera
+    virtual void fn_vF0(StackCameraBase* previous);  // it became the active camera
+
+    /* 0x6C vtable */
 };
 
-class Class_800F60D0_Camera : public Class_800F60D0_Base {
+class StackCamera : public StackCameraBase {
 public:
-    char unk70[0x40];
-    int unkB0;  // on the stack
+    /* 0x70 */ char unk70[0x40];
+    /* 0xB0 */ int mOnStack;
 };
 
-class Class_800F67EC {
+class CameraStack {
 public:
-    Class_800F67EC();
-    virtual ~Class_800F67EC();
-    virtual void fn_800F60D0(Class_800F60D0_Camera* cam);  // push (moves it to the top)
-    virtual void fn_800F62BC(Class_800F60D0_Camera* cam);  // remove
-    Class_800F60D0_Camera* fn_800F681C();                  // top
-    int fn_800F6838();
-    int fn_800F63D8();
+    CameraStack();
+    virtual ~CameraStack();
+    virtual void push(StackCamera* camera);  // to the top (from where it was, if it was on the stack)
+    virtual void remove(StackCamera* camera);
+    StackCamera* top();
+    int topIsUsable();
+    int activateUsable();  // pushes the highest one that can be active, if the top one can't
 
-    std::vector<Class_800F60D0_Camera*> activeCameras;
+    /* 0x00 */ std::vector<StackCamera*> activeCameras;  // real (assert)
+    /* 0x10 vtable */
 };
 
 #endif

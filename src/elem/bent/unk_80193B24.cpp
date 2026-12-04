@@ -1,86 +1,88 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80193B24.cpp"
-// Bob Jenkins' lookup2 hash, and a word copy. All names are placeholders (see CLAUDE.md).
+// Bob Jenkins' lookup2 hash, and a word copy.
 #include <new>
 
 typedef unsigned char u8;
 typedef unsigned long u32;
 
-#define fn_80193B24_mix(a, b, c) \
+#define LOOKUP2_MIX(wordA, wordB, wordC) \
     {                            \
-        a -= b;                  \
-        a -= c;                  \
-        a ^= (c >> 13);          \
-        b -= c;                  \
-        b -= a;                  \
-        b ^= (a << 8);           \
-        c -= a;                  \
-        c -= b;                  \
-        c ^= (b >> 13);          \
-        a -= b;                  \
-        a -= c;                  \
-        a ^= (c >> 12);          \
-        b -= c;                  \
-        b -= a;                  \
-        b ^= (a << 16);          \
-        c -= a;                  \
-        c -= b;                  \
-        c ^= (b >> 5);           \
-        a -= b;                  \
-        a -= c;                  \
-        a ^= (c >> 3);           \
-        b -= c;                  \
-        b -= a;                  \
-        b ^= (a << 10);          \
-        c -= a;                  \
-        c -= b;                  \
-        c ^= (b >> 15);          \
+        wordA -= wordB;                  \
+        wordA -= wordC;                  \
+        wordA ^= (wordC >> 13);          \
+        wordB -= wordC;                  \
+        wordB -= wordA;                  \
+        wordB ^= (wordA << 8);           \
+        wordC -= wordA;                  \
+        wordC -= wordB;                  \
+        wordC ^= (wordB >> 13);          \
+        wordA -= wordB;                  \
+        wordA -= wordC;                  \
+        wordA ^= (wordC >> 12);          \
+        wordB -= wordC;                  \
+        wordB -= wordA;                  \
+        wordB ^= (wordA << 16);          \
+        wordC -= wordA;                  \
+        wordC -= wordB;                  \
+        wordC ^= (wordB >> 5);           \
+        wordA -= wordB;                  \
+        wordA -= wordC;                  \
+        wordA ^= (wordC >> 3);           \
+        wordB -= wordC;                  \
+        wordB -= wordA;                  \
+        wordB ^= (wordA << 10);          \
+        wordC -= wordA;                  \
+        wordC -= wordB;                  \
+        wordC ^= (wordB >> 15);          \
     }
 
-u32 fn_80193B24(const u8* k, u32 length, u32 initval)
+// 0x80193B24
+u32 hashLookup2(const u8* key, u32 length, u32 initval)
 {
-    u32 a, b, c, len;
-    len = length;
-    a = b = 0x9e3779b9;
-    c = initval;
-    while (len >= 12) {
-        a += k[0] + ((u32)k[1] << 8) + ((u32)k[2] << 16) + ((u32)k[3] << 24);
-        b += k[4] + ((u32)k[5] << 8) + ((u32)k[6] << 16) + ((u32)k[7] << 24);
-        c += k[8] + ((u32)k[9] << 8) + ((u32)k[10] << 16) + ((u32)k[11] << 24);
-        fn_80193B24_mix(a, b, c);
-        k += 12;
-        len -= 12;
+    u32 wordA, wordB, wordC, left;
+    left = length;
+    wordA = wordB = 0x9e3779b9;
+    wordC = initval;
+    while (left >= 12) {
+        wordA += key[0] + ((u32)key[1] << 8) + ((u32)key[2] << 16) + ((u32)key[3] << 24);
+        wordB += key[4] + ((u32)key[5] << 8) + ((u32)key[6] << 16) + ((u32)key[7] << 24);
+        wordC += key[8] + ((u32)key[9] << 8) + ((u32)key[10] << 16) + ((u32)key[11] << 24);
+        LOOKUP2_MIX(wordA, wordB, wordC);
+        key += 12;
+        left -= 12;
     }
-    c += length;
-    switch (len) {
+    wordC += length;
+    switch (left) {
     case 11:
-        c += (u32)k[10] << 24;
+        wordC += (u32)key[10] << 24;
     case 10:
-        c += (u32)k[9] << 16;
+        wordC += (u32)key[9] << 16;
     case 9:
-        c += (u32)k[8] << 8;
+        wordC += (u32)key[8] << 8;
     case 8:
-        b += (u32)k[7] << 24;
+        wordB += (u32)key[7] << 24;
     case 7:
-        b += (u32)k[6] << 16;
+        wordB += (u32)key[6] << 16;
     case 6:
-        b += (u32)k[5] << 8;
+        wordB += (u32)key[5] << 8;
     case 5:
-        b += k[4];
+        wordB += key[4];
     case 4:
-        a += (u32)k[3] << 24;
+        wordA += (u32)key[3] << 24;
     case 3:
-        a += (u32)k[2] << 16;
+        wordA += (u32)key[2] << 16;
     case 2:
-        a += (u32)k[1] << 8;
+        wordA += (u32)key[1] << 8;
     case 1:
-        a += k[0];
+        wordA += key[0];
     }
-    fn_80193B24_mix(a, b, c);
-    return c;
+    LOOKUP2_MIX(wordA, wordB, wordC);
+    return wordC;
 }
 
+// 0x80193E0C
 // Copies size bytes (a multiple of 4) a word at a time
-void fn_80193E0C(u32* dst, const u32* src, int size)
+void copyWords(u32* dst, const u32* src, int size)
 {
     switch (size) {
     case 0:
@@ -105,52 +107,52 @@ void fn_80193E0C(u32* dst, const u32* src, int size)
         return;
     }
     if (((u32)src & 0xF) == ((u32)dst & 0xF)) {
-        const u32* s = src;
-        u32* d = dst;
+        const u32* in = src;
+        u32* out = dst;
         switch ((u32)src & 0xF) {
         case 4:
-            d[0] = s[0];
-            d[1] = s[1];
-            d[2] = s[2];
-            s += 3;
-            d += 3;
+            out[0] = in[0];
+            out[1] = in[1];
+            out[2] = in[2];
+            in += 3;
+            out += 3;
             size -= 12;
             break;
         case 8:
-            d[0] = s[0];
-            d[1] = s[1];
-            s += 2;
-            d += 2;
+            out[0] = in[0];
+            out[1] = in[1];
+            in += 2;
+            out += 2;
             size -= 8;
             break;
         case 12:
-            d[0] = s[0];
-            s += 1;
-            d += 1;
+            out[0] = in[0];
+            in += 1;
+            out += 1;
             size -= 4;
             break;
         }
         while (size > 15) {
-            d[0] = s[0];
-            d[1] = s[1];
-            d[2] = s[2];
-            d[3] = s[3];
+            out[0] = in[0];
+            out[1] = in[1];
+            out[2] = in[2];
+            out[3] = in[3];
             size -= 16;
-            s += 4;
-            d += 4;
+            in += 4;
+            out += 4;
         }
         switch (size) {
         case 4:
-            d[0] = s[0];
+            out[0] = in[0];
             return;
         case 8:
-            d[0] = s[0];
-            d[1] = s[1];
+            out[0] = in[0];
+            out[1] = in[1];
             return;
         case 12:
-            d[0] = s[0];
-            d[1] = s[1];
-            d[2] = s[2];
+            out[0] = in[0];
+            out[1] = in[1];
+            out[2] = in[2];
             return;
         }
     } else {

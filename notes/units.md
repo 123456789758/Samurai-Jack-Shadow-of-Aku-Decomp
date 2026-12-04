@@ -5,7 +5,7 @@ is, its classes and fields, split/data-boundary corrections and what is still un
 `python tools/mk.py notes <unit>` prints the notes that mention a unit. General matching rules
 stay in CLAUDE.md.
 
-- elem/unk_801605F4.cpp's material setup `Class_801641F0::fn_801614FC` (11.5 KB, 70%): the
+- elem/unk_801605F4.cpp's material setup `RenderMaterial::fn_801614FC` (11.5 KB, 70%): the
   stage-type switch's blocks come in the order 0/1, 2, 3/6, 7, 4, 8, 5, 10, 9, 11 (5 and 8 each
   have their own copy of the projection body), with an empty stage handled in an `else` at the
   end of the loop body. The "projected" stages 4 and 7 build their texture matrix into one
@@ -17,16 +17,16 @@ stay in CLAUDE.md.
   1, 2, 4, 3, 5, 7, 8, 6 (7 and 8 separate); each case computes the joint's position itself
   (`Vec p = pv + t` with `const Vec& pv = j->unk38` at the top: the original computes `j + 0x38`
   before the switch), and case 2 turns the matrix's Z axis towards the camera's with the
-  half-way vector (the same idiom as elem/mud/unk_800FC630.cpp's `fn_800FC738_inline4`), written
+  half-way vector (the same idiom as elem/mud/unk_800FC630.cpp's `turnZAxisTowards`), written
   in the case: the conjugate is a named `c` that the axis quaternion overwrites, and the
   vectors `a`, `b`, `h` sit in an inner block (the product `q * c` reuses `a`'s slot). Matrix
   elements are `m.unk0[i][j]` (not `m[i][j]`, which keeps a row pointer); the scales are
-  `sqrt(Vec(row).fn_80194800_inline2())` of row temporaries; the last row is set with
-  `m.fn_80194C2C_inline2(w - o)` (float stores) and moved with a `(Mat&, const Vec&)` inline
+  `sqrt(Vec(row).lengthSquared())` of row temporaries; the last row is set with
+  `m.setTranslation(w - o)` (float stores) and moved with a `(Mat&, const Vec&)` inline
   (`+=` per field). Case 3's conjugate is `q = Quat(...)` (its temporary's last word survives at
   0x34). Left: the rotated point's return slot in case 2 (0x88 in the original), case 3's `w`
   (0x38 there: the row temporary still holds 0x28), and scheduling in case 4.
-- jackmain/unk_8005AC14.cpp's drone dive (`Class_8005E540::fn_801849B8`, 57%): case 1 falls
+- jackmain/unk_8005AC14.cpp's drone dive (`Class_8005E540::step`, 57%): case 1 falls
   through into case 2 and case 3 into case 4, whose block is the dive (the hit on the player,
   then the landing check); the draft had a `break` to it after the switch. The dive computes
   the distance before testing `unk3C`. Still different: case 1 copies the turn helper's `Quat`
@@ -38,13 +38,13 @@ stay in CLAUDE.md.
   (`fn_vecops_inline4` in `jackmain/vecops.h`); the original folds the constant operand
   (`d.x*0 - d.y*0` survives), which no helper form tried (references, values, a `Vec` member,
   field-by-field construction) reproduces.
-- The character (jackmain/unk_80065CA8.cpp) is `Class_8014A6C8` (the drawn sim object of
-  `elem/unk_8014928C.h`: `Class_80149CAC` + the renderable `Class_80133938` at 0x90) plus the
-  transform node `Class_800FDA70` at 0x128, the parent of its effects (`static_cast` to it is the
+- The character (jackmain/unk_80065CA8.cpp) is `RenderableThing` (the drawn sim object of
+  `elem/unk_8014928C.h`: `Thing` + the renderable `Renderable` at 0x90) plus the
+  transform node `EffectHost` at 0x128, the parent of its effects (`static_cast` to it is the
   null-checked `c + 0x128`). GCC 2.95 can't resolve an ambiguous data member, not even with a
   using-declaration, so the renderable's fields that the sim object also has are `unk74_r`,
-  `unk78_r`, `unk7C_r` (offsets within `Class_80133938`), and `Class_800FDA70` has its child list
-  as a member (`unk0`) rather than as a second `Class_801960B8` base. Its guns are
+  `unk78_r`, `unk7C_r` (offsets within `Renderable`), and `EffectHost` has its child list
+  as a member (`unk0`) rather than as a second `RefList` base. Its guns are
   `std::auto_ptr`s (`fn_8006BBD4` is `reset`); all characters are in a
   `hash_map<int, Class_800683D4*>` by id, whose `vector<void*>` `reserve`/`_M_fill_insert` are
   the first copies other hash map users call (the later copies are `$local`).
@@ -113,18 +113,18 @@ stay in CLAUDE.md.
   its type table is `.data`) and `jackmain/unk_800DFF98.h` (the timer, formerly declared in
   game.cpp, aicombat.cpp and unk_8003F26C.cpp). Armor hides Jack's lower arms, hair and ponytail by
   scaling their bone overrides by 0.
-- jackmain/unk_8008B878.cpp is the game's platform types (`Class_80126214` subclasses made by
-  surface name through `fn_801260E4`): shrines, essence locks, locks, switches, ladders, relics,
+- jackmain/unk_8008B878.cpp is the game's platform types (`Platform` subclasses made by
+  surface name through `registerPlatformCreator`): shrines, essence locks, locks, switches, ladders, relics,
   traps, respawn points, water. Each class has its message handler in the .cpp (the key method),
   so its inline members (destructor, constructor, accessors) are emitted at the class definition in
   the deferred block; water's virtuals are all inline, so its vtable and virtuals come with the
   template that constructs it, at the end. The allocation template `fn_8008D688<T, A>` is in
-  `elem/mud/platform.h` (first copy here). A varargs template member (`Class_8008D2AC<64>`'s format
+  `elem/mud/platform.h` (first copy here). A varargs template member (`FixedString<64>`'s format
   function) is emitted in the deferred block where its first caller is defined: here that put the
   shrine's question function after the deferred answer callbacks in the source. The dialog box
   is the sim's overlays (`fn_800D622C()`, `jackmain/unk_800D46E4.h`; "show"/"take away" are
-  `fn_800D60F0`/`fn_800D60F4`, "busy" its `unk30`). The handlers that pass other messages to the
-  base are `if (m->unk0 == 0) { ...; Base::fn_8014A464(e); } else { Base::fn_8014A464(e); }` (the
+  `startOverlay`/`stopOverlay`, "busy" its `unk30`). The handlers that pass other messages to the
+  base are `if (m->unk0 == 0) { ...; Base::handleMessage(e); } else { Base::handleMessage(e); }` (the
   else's call sits at the end; an early return puts it at the top). The shrine's handler reads
   `g_pMissionTracker` in every case and writes the "not enough essence" message code out in each
   case of its second switch, with the string literal in both branches (each case loads its string
@@ -136,9 +136,9 @@ stay in CLAUDE.md.
   starts at its table, `803BE938`.
 - jackmain/unk_8008DA04.cpp is the lock-on reticle (`Class_8008DA04`, a transform node + task
   like the bow and sword). Its "forget the targets" helper only inlines (and is deferred) when the
-  references are cleared with a plain unlink-and-null (`Class_801960B8_Ref::fn_801960B8_inline4`);
-  the relinking `fn_801960B8_inline3(0)` puts it over the size limit. A task constructor that reads
-  its character's scheduler reads `c + 0x60` directly: write `c->Class_80191558::unk8` (a cast to
+  references are cleared with a plain unlink-and-null (`WeakRef::clear`);
+  the relinking `attach(0)` puts it over the size limit. A task constructor that reads
+  its character's scheduler reads `c + 0x60` directly: write `c->Task::unk8` (a cast to
   the base pointer adds a null check).
 - jackmain/unk_8008F984.cpp is the enemies' rescue-call board (`jackmain/unk_8008F984.h`, a
   task cleared every 30 frames; its global instance `lbl_802CAC84` is in unk_8003F26C.cpp). Its
@@ -149,8 +149,8 @@ stay in CLAUDE.md.
   60 Hz steps per frame, carrying the remainder). What it sets up is one struct,
   `lbl_802D06FC` in game.cpp (`jackmain/game.h`: data root, player species, level, start locator):
   it is written through one base pointer, which is also why other files read the species with
-  `lis`/`lwz`. `main` passes `&argc, &argv` to the platform startup `fn_80197828` (which ignores
-  them), declares `lbl_803BF24C` as a scalar (small-data store; unk_8015DA50.cpp defines five), and
+  `lis`/`lwz`. `main` passes `&argc, &argv` to the platform startup `platformInit` (which ignores
+  them), declares `g_refreshRate` as a scalar (small-data store; unk_8015DA50.cpp defines five), and
   sets particlething.cpp's "no particles" setting, so that one isn't `static`.
 - jackmain/unk_8009247C.cpp is the menus (`jackmain/unk_8009247C.h`: a menu of 20 pages, each
   with a per-frame callback, a back page, a title from the "frontend" string table and a
@@ -172,9 +172,9 @@ stay in CLAUDE.md.
 - jackmain/unk_80099B2C.cpp is the mover (`Struct_80099B2C::fn_80099B2C`: up to 7 sweeps per
   move, keeping the highest, flattest and lowest hits, sliding with friction 10, or 0.2 on a
   material with flag 1, and a bounce per hit from `lbl_8026D898`) and the surface tests by
-  material name (`Struct_80149624_Mat::unk10`: "grass", "sand", "water", "lethal"). A hit's
+  material name (`HitSurface::unk10`: "grass", "sand", "water", "lethal"). A hit's
   `unk1C` is a float (how deep it is in). The scheduler frame time it divides by is the hit
-  object's `Class_80191558::unk8->unk18`. Its `.sdata` is `803BEA14`-`A28` (no bone-name
+  object's `Task::unk8->unk18`. Its `.sdata` is `803BEA14`-`A28` (no bone-name
   table); pickup.cpp's starts at `A28`.
   The mover went from 51% to 93%: its height ratio is an if/else (that jump is the barrier
   loop.c moves the seventh-hit exit block to, before the loop); dead stores of `unk64 * unkC`
@@ -201,7 +201,7 @@ stay in CLAUDE.md.
   other templates at the end).
 - jackmain/unk_800A0344.cpp is the follow camera (`Class_800A0484`, a `game/unk_800F5AE0.h`
   camera; game.cpp makes it with `fn_800A495C`). Its mode functions are virtuals (slots 34-44)
-  taking `(dt, const Struct_8014A904& state, pad)`: the target's state, whose position is what the
+  taking `(dt, const ThingState& state, pad)`: the target's state, whose position is what the
   camera follows, and whose float at 0x1C allows turning it. The mode word at 0x124 selects them
   in the update (0x80: turn behind the target). Its sweep radius `lbl_803BFE2C` and the near plane
   width come from one inline of the field of view (folded for the global). The camera base's
@@ -250,7 +250,7 @@ stay in CLAUDE.md.
     hat weaving's unknown steps loop back to the switch. Its reticle setters
     (`fn_8008F3DC`/`F64C`/`F514`, which forget the targets when a value changes) are inlined in
     the original, so they are inline in the reticle's header there (the draft calls them).
-  - `lbl_803BFE9C`..`lbl_803BFEB0` are setting handles (`Class_80183234`). `lbl_802D3A24` is a
+  - `lbl_803BFE9C`..`lbl_803BFEB0` are setting handles (`SettingHandle`). `lbl_802D3A24` is a
     task (`Class_800BF2B8`, vtable `802328B8`) that freezes the game for a few frames when a hit
     lands, through jackmain/game.cpp's speed setters `fn_80084FCC`/`fn_80084FDC` (not rumble).
   - The input struct has a constructor (`fn_800BDD68`) and a `vector<int>` at 0x134; 0xB8/0xC4 are
@@ -276,9 +276,9 @@ stay in CLAUDE.md.
     an inline called by pickups 2 and 11 and by message 0x2C. The cheats re-read the cheat's name
     (`msg[2] + 0x20`) for every comparison and spell out the twelve combo unlocks and each
     sword's level cycle. The hat's reset copies the identity's rows through a by-value row and a
-    row setter (`Mat::fn_80194CF0_inline2`/`_inline3`). Still different: the honor hit builds its
-    cell list twice as a temporary (one for the effect's start, one for `fn_800FE4A0`), and that
-    temporary's erase is an element loop, not the header's `memmove` (the `Class_80107BB0_Vec`
+    row setter (`Mat::getRow`/`_inline3`). Still different: the honor hit builds its
+    cell list twice as a temporary (one for the effect's start, one for `setCells`), and that
+    temporary's erase is an element loop, not the header's `memmove` (the `InPlaceVector`
     note in CLAUDE.md); the strcmp results get `mr` + `cmpwi` where ours combine to `mr.`.
   - The deferred block's order places its members (from which functions call each one out of
     line): the input constructor and the small helpers up to the button checks before the punch
@@ -296,7 +296,7 @@ stay in CLAUDE.md.
     (`fn_800A84F4`, the bow's `fn_800BA1D4`). The flags at 0x88/0x90 show no difference.
     Clearing groups of bits is one assignment per field (two `rlwinm`s: a combined mask isn't
     one `rlwinm`, so combine leaves them), "pressed and not yet used" is
-    `pad->fn_80199134_inline3(i) && !pad->unk64[i]` (`li 0`, test, `subfic`/`adde`), and the
+    `pad->isDown(i) && !pad->unk64[i]` (`li 0`, test, `subfic`/`adde`), and the
     press-consuming helper returns `bool`.
   - The direction tests of the combo inputs (`fn_800A84F4`, 78% to 94%) are written out per
     direction (sweep, hit test and the debug draw, whose two end points are temporaries that
@@ -337,8 +337,8 @@ stay in CLAUDE.md.
   levels through a local table of 7 pairs. Its map `_M_erase` copy is `80095550`.
 - jackmain/unk_80090AA4.cpp is the scripts' character functions (`find_critter`, `make_critter`,
   `warp_critter`, ...; static `lua_CFunction`s, `scope:local`), registered by `fn_80090F64`. A
-  locator is `node->fn_801109D4()` (a `Class_800FD498`); its position is its attributes 1-3
-  through `fn_800FD588()`'s matrix, its rotation `fn_80107F2C`.
+  locator is `node->asLocator()` (a `FollowerNode`); its position is its attributes 1-3
+  through `getFollowedMatrix()`'s matrix, its rotation `getFollowedRotation`.
 - jackmain/unk_800BF41C.cpp only implements `jackmain/unk_800BF41C.h` (`#pragma implementation`):
   a task with a value and a character reference whose members nothing in the DOL calls (they are
   emitted in header order with its vtable), and a static member that runs a powerup type's
@@ -346,7 +346,7 @@ stay in CLAUDE.md.
 - jackmain/unk_800BF880.cpp is the powerup types (`jackmain/unk_800BF880.h`, the Lua table
   `powerup.type`: icon, icon3d, duration, effect, behavior): a `vector` of the types (each
   constructor adds itself) and a function-local static `map<string, fn>` of behaviours, as in the
-  behaviour registry. Its `duration` default is `fn_800FBE84_inline(key, 0)`: the int `0`
+  behaviour registry. Its `duration` default is `getInt(key, 0)`: the int `0`
   through the inline's parameter becomes a hoisted double `0.0` (`lfd` + `frsp`), which also
   makes the loop hoist its other invariants.
 - jackmain/unk_800C1388.cpp is the projectile (`Class_800C1388` in `jackmain/unk_800C1388.h`,
@@ -374,9 +374,9 @@ stay in CLAUDE.md.
     loads the cell as a word (`lwz 0x6c`), has 8 more bytes of locals, and its push has no null
     test, as if the id came from an inline taking the cell as an `unsigned long` (one returning
     the id scored only 0.5 more, so it isn't used).
-  - The update (`fn_801916B8`, 95%) is `unk70 += unk7C * dt`, reads the manager through
-    `fn_80191558_inline5()` (the base pointer `this + 8` the original keeps in r28) and
-    reschedules with `fn_80191558_inline7(this)`.
+  - The update (`update`, 95%) is `unk70 += unk7C * dt`, reads the manager through
+    `getManager()` (the base pointer `this + 8` the original keeps in r28) and
+    reschedules with `scheduleNextFrame(this)`.
 - jackmain/savegame.cpp (`jackmain/savegame.h`): the save slot `Struct_800C6E18` (0x10680 bytes:
   the checkpoint's level, spot and start position, the player's values, the missions, 75 levels'
   names, their node graphs' state in a 60000-byte area with an offset table at 0x10384, the
@@ -431,7 +431,7 @@ stay in CLAUDE.md.
   r3:r4; the time is unused) and returns a `long long` result that starts at 0 and is the game's
   draw result in state 0x17; its case list has empty cases 2, 4, 9-0xD and 0x1E (the original's
   tree also tests 0x1E, which GCC drops from ours).
-- jackmain/unk_800CC354.cpp is the sim's character spawner (`lbl_803C020C->unkFC`,
+- jackmain/unk_800CC354.cpp is the sim's character spawner (`g_sim->unkFC`,
   `Class_80066F58_Spawner` in `jackmain/unk_80065CA8.h`, an interface base at 0x18 of the task
   `Class_800CC4F4`): characters far from the camera sleep as records (`Class_800CD280`, a box tree
   leaf with a list node at 0x58, the species, owner and parent references, the position also
@@ -465,7 +465,7 @@ stay in CLAUDE.md.
   has to keep that name for the assert text), set by the cleanup `fn_800D3F48`. Each species has a
   `hash_multimap<int, sound>` of its animations' sounds (`fn_800D2588` picks one at random through
   `equal_range`). Float settings with a whole-number default go through
-  `Class_800FBE84::fn_800FBE84_inline2` (the converted default is hoisted, like the int ones).
+  `ConfigTable::getFloatFromInt` (the converted default is hoisted, like the int ones).
   The file has its own copies of the `'banm'`/`'wave'`/`'body'`/`'surf'` lookups and of the two
   `vsnprintf` helpers (`$local`; calls go to the first copies); its list loops differ
   (`for (it = begin(); ...)` in the lookup, `for (iterator it = begin(); ...)` in the cleanup), and a
@@ -476,8 +476,8 @@ stay in CLAUDE.md.
   species.cpp `803BEDF0`-`EE20`, unk_800D46E4.cpp `EE20`-`EE2C` (three zero words, no table),
   unk_800D63C0.cpp from `EE2C`. The 0x3C `.sbss` bytes after the list are unreferenced.
 - jackmain/unk_800D46E4.cpp is the sim's overlays (`jackmain/unk_800D46E4.h`, `Class_800D46E4`,
-  in `lbl_803C020C->unkE4`, made by `fn_800D61F4` and returned by `fn_800D622C`): the interface
-  `Class_80142760_E4` of `elem/mud/sim.h` (a virtual destructor, start/stop by name and two that
+  in `g_sim->unkE4`, made by `fn_800D61F4` and returned by `fn_800D622C`): the interface
+  `OverlayManager` of `elem/mud/sim.h` (a virtual destructor, start/stop by name and two that
   return 0, all inline: its vtable and copies are emitted here; unk_80116DBC.cpp's
   `Class_8011E3A0_Help` is the same interface, declared there separately) plus a task at 4 (second
   scheduler, `fn_80084FC4`). Its `map<string, Class_800D63C0*>` holds jackmain/unk_800D63C0.cpp's
@@ -563,9 +563,9 @@ stay in CLAUDE.md.
 - game/unk_800E7FA8.cpp is the characters' gun (`game/unk_800E7FA8.h`, `Class_800E8328`, 0x70 bytes,
   the character's `unk26C[5]`): a task with its type (`Struct_800E8328_Params`, looked up by name
   through `fn_800EB4BC`; its factory at 0x58 makes the gun, and the "default" factory is registered
-  with `fn_800E9940` in the static initializer), a `Class_801960B8_Ref<Class_800683D4>` to its owner,
+  with `fn_800E9940` in the static initializer), a `WeakRef<Class_800683D4>` to its owner,
   the model attached at `m_gun`/`m_gun_<n>` and the charge and muzzle effects as
-  `std::auto_ptr<Class_801089B0>` (the effect class moved to `elem/mud/unk_80107F98.h`), the lob/homing
+  `std::auto_ptr<AttachedEffect>` (the effect class moved to `elem/mud/unk_80107F98.h`), the lob/homing
   flags and a timer between shots. The update deletes the effects once they have finished. The
   effects are made with a named local: `std::auto_ptr<T> e(new T); unk6C = e;` matches, `.reset(new
   T)` and assigning a temporary don't. Its small members are in-class inlines (emitted here, the
@@ -582,11 +582,11 @@ stay in CLAUDE.md.
 - game/unk_800EB5EC.cpp is the AI cookies (`game/unk_800EB5EC.h`): critter generator points named
   `AICookie/<flags>` (flags "boss", "spawn", "escape", "path00"-"path15" joined by ';', parsed into
   a bit mask through a local table of the 19 names) become box tree leaves (`Class_800EC8B4`, a
-  `Class_8017DEF8` plus the mask and the point's index) in a `std::set` of pointers that the sim
+  `BoxTreeLeaf` plus the mask and the point's index) in a `std::set` of pointers that the sim
   keeps at `unk100` (game.cpp makes and deletes it, pignodes.cpp adds, moves and removes them), and
   are found by mask into a scratch vector. The prefix length is a static int initialized with
   `strlen("AICookie/")` (the static initializer stores 9). The unit also has an unreferenced copy of
-  `Class_80039DD0::fn_80039DD0` (`$local`). Unmatched: the draft inlines the set's constructor into
+  `AABox::makeEmpty` (`$local`). Unmatched: the draft inlines the set's constructor into
   `fn_800EC88C` (the original calls its out-of-line copy at `800ECAA4`).
 - game/unk_800ECB38.cpp (linked as Matching) is the point sets by name (`game/unk_800ECB38.h`,
   `Class_800ECB38`: two pure virtuals, the count and a point with its cell, then the destructor,
@@ -597,16 +597,16 @@ stay in CLAUDE.md.
   `const_iterator` with an early `return 0`, the unregister loop a default-constructed iterator
   assigned in the `for` (`it; for (it = begin(); ...)`).
 - game/unk_800EE050.cpp is the debug menu's "Character preview..." (`Class_800EE768`, which
-  jackmain/unk_80062640.cpp adds): an animated model (`Class_8012FCD0`, declared locally) placed
+  jackmain/unk_80062640.cpp adds): an animated model (`AnimatedModel`, declared locally) placed
   2.5 units in front of the camera's target, a submenu per 'body' entry of the "animlist" 'minf'
   resource (`Class_800EFF2C`) listing its 'banm' animations (`Class_800EFCE4`), `vector`s of
   references to the models shown and animations playing (numbered in their labels), and the
   "Super-Deluxe Character Preview Tool" of elem/unk_80147104.cpp (its state struct is in
   `elem/unk_80147104.h` now; the first copies of its three tree `_M_erase`s are here, and that
-  unit's set copy is `$local`). An item's name and label are `Class_8008D2AC<100>`, which got a
+  unit's set copy is `$local`). An item's name and label are `FixedString<100>`, which got a
   `const char*` constructor (`strlcpy`, or 0 for null: the item constructor has no zero store
   before it); the name is copied into the menu item's text by struct assignment.
-  `Class_80107B24_Ref` got an `operator=(T*)` (one count up, no temporary). Its `.text` ends at
+  `CountedRef` got an `operator=(T*)` (one count up, no temporary). Its `.text` ends at
   `800F0344`: after its `_GLOBAL_.I` stub come the sound buses, a file without `<new>`
   (game/unk_800F0344.cpp, which also has the three getters/setters the detected next unit
   started with; that unit is game/unk_800F0768.cpp now). Unmatched: the label function is deferred
@@ -629,12 +629,12 @@ stay in CLAUDE.md.
   attachment points by name (the two name lookups cache their last index in `.sdata` statics). The
   pose blends the channels per joint (slerp unless the joint's flag 0xA is set), and the world
   matrices are recomputed only for joints whose pose changed or whose parent's scale changed. Draws
-  go through a material (`Class_801049C8`) per mesh, with a two-pass depth-then-colour path when
+  go through a material (`GameShader`) per mesh, with a two-pass depth-then-colour path when
   faded (flag 0x40000000); the sign bit of 0x1B0 mirrors it (negated x). Code ids: 0x4000 | joint,
   0x8000 | attachment point. Its `bad_alloc` is typed as three floats by dtk. Unmatched: the
   draft defers six functions the original keeps out of line (`fn_800F08D4`, `0F28`, `0FEC`,
   `1A54`, `1EB0`, `3E54`), lacks the out-of-line copies of the joint and attachment constructors,
-  emits an extra `Class_80039DD0::fn_80039DD0` (from `elem/bent/unk_8017E22C.h`). The material's
+  emits an extra `AABox::makeEmpty` (from `elem/bent/unk_8017E22C.h`). The material's
   small members are ordinary functions now (gameshader.cpp), so they are calls as in the original.
   The bone lookup `fn_800F40F0` is a `switch` with the `default` first; its field copies (the
   quaternion and two vectors copied float by float through address registers) are still off. The
@@ -642,7 +642,7 @@ stay in CLAUDE.md.
   versions of the material class.
 - game/unk_800F54D0.cpp is the cameras (`game/unk_800F5AE0.h`): the base camera `Class_800F5AE0`
   (a sim object with position 0x90, rotation 0x9C, field of view 0xAC, "on the camera stack" 0xB0;
-  slot 12 `fn_8014A3B4` is pure and returns what it looks at) and the camera node's camera
+  slot 12 `getTarget` is pure and returns what it looks at) and the camera node's camera
   `Class_800F5DFC` (elem/mud/unk_80116DBC.cpp now uses the header; it passes a `Quat`, the node's
   matrix rotation times a constant -90ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â° turn about x). The header's in-class inlines are emitted
   here in declaration order (both vtables are this file's). A camera's bounds are a box of the
@@ -654,11 +654,11 @@ stay in CLAUDE.md.
   with the lookup2 hasher). It reads the player's species from `lbl_802D06FC.unk4`
   (`jackmain/game.h`).
 - elem/mud/unk_8012D558.cpp (particle renderer) and elem/unk_8015FB00.cpp (the quad drawer)
-  share `elem/unk_8015FB00.h`: the settings struct (`Struct_8015FB00`, whose constructor is
+  share `elem/unk_8015FB00.h`: the settings struct (`ParticleLook`, whose constructor is
   `fn_8012E5EC` here, with a color ramp holding a `Vec[2]` and two float ramps, each with an
   inline setter for its ages that goes through the ramp's address) and the particle
-  (`Struct_8012D5A8`, 0x30, all floats). The renderer holds the settings as a member at 8; its
-  base has the reference count at 0 (`unk0(1)`), then the vptr. `fn_8012D5A8` (sorting by depth)
+  (`Particle`, 0x30, all floats). The renderer holds the settings as a member at 8; its
+  base has the reference count at 0 (`unk0(1)`), then the vptr. `sortParticles` (sorting by depth)
   is `static` and too big to inline: the view direction comes from an inline returning a `Vec`
   (with the direction as a `const Vec&` argument), the matrix setup from an inline taking `Mat&`,
   and the depth from a dot-product inline. Unmatched: the layout check `fn_8012D558` (the
@@ -672,7 +672,7 @@ stay in CLAUDE.md.
   vertex writer reads (word copy); the FIFO is a member at 0x8000 of a struct at `0xCC000000`
   (`lis 0xcc01` + `-0x8000`); the byte clamp keeps 255 in a variable (`cmpw`).
 - jackmain/unk_80062640.cpp: the debug submenu base `Class_8006352C` has an inline constructor
-  that sets the fill callback (`unk8C = fn_8010E3FC; unk90 = 0;`): the derived constructors
+  that sets the fill callback (`mCallback = toggleSubmenu; mData = 0;`): the derived constructors
   store those before their vptr. It has no out-of-line copy in the original (nor in ours). The
   root page's base `Class_800634E0` has an ordinary constructor (deferred, inlined into the root
   page's) and an inline virtual destructor: its own constructor copy is what keeps a reference to
@@ -691,22 +691,22 @@ stay in CLAUDE.md.
 - jackmain/unk_8009247C.h: the page set `Class_80092EF0` has a user-declared inline destructor
   (savegamemenu.cpp's static destruction inlines it).
 - jackmain/game.cpp: the disc error messages (`fn_80081D70`) have an unused 0x180-byte text buffer
-  (`Class_8008D2AC<0x180>`) after the config table; with it the function is 65 insns and stays
+  (`FixedString<0x180>`) after the config table; with it the function is 65 insns and stays
   out of line, as in the original (`fn_80084DF4` calls it: 0% to 99.6%).
 - jackmain/game.cpp: `lua_tonumber` returns a float (`lua_Number`, src/lua/luauser.h); the old
   `double` declaration added an `frsp` and moved each value's conversion after the map lookup in
   the persistent-value reader `fn_8007BDA0` (15% to 99.5%: the values are read into locals
-  first). The frame draw `fn_8007F538` (57% to 85%): the screen size is a `Struct_8014BD20`
+  first). The frame draw `fn_8007F538` (57% to 85%): the screen size is a `Size2D`
   copy; the shake rotation helper takes radians, tests `fabsf(...) < FLT_MIN` first and fills a
   local `Quat` it returns (the copy through 0x40 is the return); the shake offsets are two
   address-taken floats (slots at the top of the frame); the view quaternion and the box are built
   from statement temporaries (their slots are reused); the frustum is copied plane by plane
-  (`Struct_803886CC`, `Vec4` planes); each object under the camera fills a `Struct_80149A1C_Hit`
+  (`ClipPlanes`, `Vec4` planes); each object under the camera fills a `ContactHit`
   (its contact built with flags 0x8000) and then a 0x30-byte record through the sim object's
   virtual `fn_8014A3D4(void*)` (renamed), copied into a white-initialized `best` that is never
   read. Three unused `Vec4` constants (0,1,1,1), (0,0.5,0,1) and (0,1,0,1) sit in the frame at
   0x10/0x18, probably arguments of compiled-out calls; the scoped `(0,0.5,0,1)` gives the
-  original's slots but scores 1% lower than function scope. `fn_80169670` (rancid.cpp, empty)
+  original's slots but scores 1% lower than function scope. `saveScreenshot` (rancid.cpp, empty)
   takes the screenshot's file name.
 - jackmain/game.cpp's small functions from `fn_8008481C` to `fn_80084B74` ("whether a name is
   set") are defined right after `fn_8007C308`: that function calls `fn_80084B74`, while the level
@@ -729,33 +729,33 @@ stay in CLAUDE.md.
   identical calls (not cross-jumped by ours), a ternary nor a selected pointer reproduces them.
   The carry helper `fn_800B3C94` that inlines it is 79 insns, one under its limit, so ours
   inlines it into `fn_800B40AC` where the original calls it. The two missing insns are the
-  `no_return_label` jumps (CLAUDE.md): a `case` label anywhere after the update `fn_801916B8`
+  `no_return_label` jumps (CLAUDE.md): a `case` label anywhere after the update `update`
   makes it 81. The update is what leaves the return value set, by synthesizing
   `Struct_800A4FAC`'s constructor at its `Struct_800A4FAC in;`. In the original that
   constructor comes later in the deferred block (after `_._15Struct_800BDAAC`, its copy and
   `_._15Struct_800A6868`, before `__tcf_0`), so it was synthesized or defined elsewhere.
 - jackmain/pickup.cpp: the kinds table's names are fixed strings with their own constructors
-  (`Class_8008D2AC<0x50>`, `<0x100>`), which load both string arguments first (static
+  (`FixedString<0x50>`, `<0x100>`), which load both string arguments first (static
   initialization 54% to 97%). The kinds' name list `lbl_803BFE00` is an 8-byte STLport list (its
   node at +4), so the unit's `.sbss` starts at `803BFE00` (pausemenu.cpp's dummy word is gone).
   The trajectory task `Class_8009D984` takes its three vectors by value (renamed) and reads the
-  player critter (`unkC8`); the add/remove calls are `Class_8014AA04` members (also in
+  player critter (`unkC8`); the add/remove calls are `ThingSet` members (also in
   elem/mud/unk_80109E6C.cpp). pickup.cpp 70% to 81.5%.
-- `fn_801969F4` (elem/bent/debug.h, the fatal error) is `noreturn`: code after a call to it
+- `fatalError` (elem/bent/debug.h, the fatal error) is `noreturn`: code after a call to it
   keeps using registers from before the call (six units improved, memdebug_common.cpp to 100% and
   linked). resourcemanager.h's file name tests `if (s)` first, like the other fixed strings. The
   armor (`Class_80088784`, jackmain/JackArmor.h) initializes its four ints as member initializers
   and reads the player's scheduler through the inherited accessor (no null check).
-- `fn_8014BA38` (elem/unk_8014B978.cpp, 2D setup) takes its scale as `const Struct_8014BD20&`:
-  every caller builds a `Struct_8014BD20(1.0f, 1.0f)` temporary (through the constructor's `this`,
+- `fn_8014BA38` (elem/unk_8014B978.cpp, 2D setup) takes its scale as `const Size2D&`:
+  every caller builds a `Size2D(1.0f, 1.0f)` temporary (through the constructor's `this`,
   and the slot is reused right after the call). Declared in elem/unk_8014B978.h now.
 - jackmain/unk_80065CA8.cpp: the respawn helper `fn_80066F58` reads its owner through the
   reference's accessor and picks the platform with a ternary; that makes it 74 insns, so the
   character update calls it (69% to 88%).
 - Header inlines that other files inline but one file emits (deferred, with its class's vtable):
-  `Class_8018C4F8`'s destructor (elem/bent/unk_8018BE6C.h), the movement controller's
+  `StageListener`'s destructor (elem/bent/unk_8018BE6C.h), the movement controller's
   (jackmain/unk_80004D5C.h). The particle thing, the model (unk_8012E958.cpp) and
-  unk_80155148.cpp's class derive from the drawn sim object `Class_8014A6C8` (elem/unk_8014928C.h),
+  unk_80155148.cpp's class derive from the drawn sim object `RenderableThing` (elem/unk_8014928C.h),
   not from its two bases.
 - jackmain/unk_8006EC50.h (new): the damage zone `Class_8006F59C`; callers make one with the static
   `Class_8006F59C::fn_8006F780(fx, where, from, flat, m, kind, amount, height, inner)` and start it
@@ -764,32 +764,32 @@ stay in CLAUDE.md.
   plain `Vec` there, still to check.
 - elem/unk_801592AC.cpp uses the real animation player (`game/unk_800F0768.h`) now; its colours
   `unk5C`/`unk6C` are `Vec4`s (the set's colour setter copies them field by field through an
-  address register). elem/mud/unk_80129D5C.cpp's trail derives from `Class_8014A6C8` (the draft's
+  address register). elem/mud/unk_80129D5C.cpp's trail derives from `RenderableThing` (the draft's
   `Class_8014A768` was named after its destructor's address).
-- elem/unk_801605F4.cpp: the texture object `Class_8016445C`'s constructor and destructor are
+- elem/unk_801605F4.cpp: the texture object `TextureObjects`'s constructor and destructor are
   ordinary functions defined before their users (the release callback and `fn_80160A64` inline
   them; the copies stay in the deferred block).
 - jackmain/unk_800A4E94.cpp: `fn_800A7BC4` iterates with `it = begin()` (a stored temporary); it
   is 58 insns and still inlined into the destructor, which the original calls it from. The list
   `clear` copy at `800BF1C0` is the only one, so it has the plain name now.
-- elem/bent/unk_8017CF2C_inl.h: the tree's leaf removal `fn_8017E354` and refit `fn_8017E484` are
+- elem/bent/unk_8017CF2C_inl.h: the tree's leaf removal `removeLeaf` and refit `refitFrom` are
   inline only in the tree's two files; every other caller calls unk_8017E22C.cpp's copy (five
   units improved). The original's arrangement is unknown; a second `#pragma interface` header
   that only those two files include gives it.
-- The transform node `Class_8011BA24` (elem/mud/unk_80116DBC.h) derives directly from
-  `Class_800FD498`, `Class_800FD1E0` (at 0x24, its vptr at 0x6C) and `Class_8011BA24_Base` (0x70):
+- The transform node `TransformNode` (elem/mud/unk_80116DBC.h) derives directly from
+  `FollowerNode`, `Transform` (at 0x24, its vptr at 0x6C) and `TransformContext` (0x70):
   the original has no vtable for a class combining the first two (the draft's `Class_801109DC`),
-  and the transform's destructor keeps its own vtable stores. The node virtual `fn_801109DC`
-  returns `Class_8011BA24*`, and its users call the transform's methods as members
-  (`fn_8011BB8C`, `fn_8011BBA8`, `fn_80116EF4`, `fn_80117044`); they include the header. The
-  transform's saved state is `Struct_800FDADC` (elem/mud/unk_800FD99C.h; unk_80116DBC.cpp still
+  and the transform's destructor keeps its own vtable stores. The node virtual `asTransformNode`
+  returns `TransformNode*`, and its users call the transform's methods as members
+  (`isFindable`, `setLocalMatrix`, `saveBone`, `restoreBone`); they include the header. The
+  transform's saved state is `BoneInfo` (elem/mud/unk_800FD99C.h; unk_80116DBC.cpp still
   defines its own copy).
-- elem/mud/gamecube/memcard.cpp: the buffered card writer `Struct_8014F164` and reader
-  `Struct_8014F3F8` are ordinary members (the original emits them all, in the deferred block):
-  the writer's constructor, `fn_8014F1BC`, `fn_8014F1D4`, `fn_8014F27C`, `fn_8014F30C` and
-  `fn_8014F330` are defined before `fn_8014D208` (which inlines them), then the flush
-  `fn_8014F354` (the earlier helpers call it, `Class_8014D6AC::fn_v03` inlines its own direct
-  call), then the reader's constructor, `fn_8014F454` and `fn_8014F488`. The constructors
+- elem/mud/gamecube/memcard.cpp: the buffered card writer `CardWriter` and reader
+  `CardReader` are ordinary members (the original emits them all, in the deferred block):
+  the writer's constructor, `tell`, `align`, `write`, `resetDigest` and
+  `getDigest` are defined before `fn_8014D208` (which inlines them), then the flush
+  `flush` (the earlier helpers call it, `WriteOperation::fn_v03` inlines its own direct
+  call), then the reader's constructor, `seek` and `getDigest`. The constructors
   initialize the end pointers from the members (`unkC(unk8 + bufSize), unk10(unkC)`): out of
   line that folds away, inlined into a function with the object on the stack it reloads `unk8`.
   Every CARD result is a `switch` (`case 0: break;`, one `unk70 = N; break;` per error, cross-jumped
@@ -797,75 +797,75 @@ stay in CLAUDE.md.
   `return 12` default near the loop's end. The buffered read/write compute the available count
   and clamp a copy of it (`avail`, then `k = avail`). The save header's two names are an array
   (`unk10[2]`, a constructor loop of 2), and the save writer declares the writer object before
-  the header. `fn_8014CCFC` (the file-name generator) hashes `n` and the time in an inline helper
+  the header. `makeFileName` (the file-name generator) hashes `n` and the time in an inline helper
   with its own MD5 context (the context's address is rematerialized as `addi r3, r1, 0x18`
   before every call, the inline frame's constant equivalence, while the digest's address sits in
-  a register); its code matches, but the original calls it from `Class_8014CE30::fn_v03`, which
+  a register); its code matches, but the original calls it from `NewNameOperation::fn_v03`, which
   ours inlines (72 insns, the limit is 88; nothing natural found that adds 16, and inlines with
-  read-only parameters add none). The reader's `fn_8014DD54` is 91 insns only with a `void*`
+  read-only parameters add none). The reader's `read` is 91 insns only with a `void*`
   copy of its destination (`dst`); that keeps it out of line as in the original. Still
-  materialized: the banner/icon texture test (`fn_8014D0E8_inline`), whose last comparison
+  materialized: the banner/icon texture test (`isPictureOf`), whose last comparison
   becomes a store-flag in ours (also with `if`/`return 1`) but is a branch in the original.
-- elem/mud/platform.h: the collision surface `Struct_8012883C` has a `Vec` speed at 4 and a
+- elem/mud/platform.h: the collision surface `SurfaceInfo` has a `Vec` speed at 4 and a
   constructor from the flags that zeroes the rest (`unk198(0x8000)` in the platform's constructor,
-  `unk198 = Struct_8012883C(0x8100)` in water's setter: a temporary and a word copy); its
-  getter `fn_801282C4` matched with it.
-- elem/mud/resourcemanager.cpp: the file set's `fn_8013EF8C`/`fn_8013EF94` (begin/end) are
-  ordinary members defined after `fn_8013EF20` (the original calls them).
-- elem/mud/unk_80116DBC.cpp: `fn_8011B99C` (a point through a matrix) is called, not inlined, by
+  `unk198 = SurfaceInfo(0x8100)` in water's setter: a temporary and a word copy); its
+  getter `getSurface` matched with it.
+- elem/mud/resourcemanager.cpp: the file set's `begin`/`end` (begin/end) are
+  ordinary members defined after `setSearchable` (the original calls them).
+- elem/mud/unk_80116DBC.cpp: `pointThroughMatrix` (a point through a matrix) is called, not inlined, by
   every caller, so it's an ordinary function defined after them; the original emits it among
   the header's inlines (after the puppet master's destructor), which this doesn't reproduce.
 - elem/unk_8015AE30.cpp (debug drawing): the line vertices are built from initializer lists
-  through a `Vec` constructor (`Struct_8015AED4_Vertex v[2] = {a, b};`). `fn_80166620` takes
-  `const unsigned short*` indices and `const void*` vertices. Unmatched: `fn_8015AED4` is small
+  through a `Vec` constructor (`DebugVertex v[2] = {a, b};`). `fn_80166620` takes
+  `const unsigned short*` indices and `const void*` vertices. Unmatched: `drawLine` is small
   enough for ours to inline into `fn_8015D568`.
 - jackmain/unk_80004D5C.cpp defines the mover's constructor `Struct_80099B2C::Struct_80099B2C()`
   (first in its deferred block; other files call it). The mover's three hits are separate members
   (`unk84`, `unkD0`, `unk11C`, constructed one by one), not an array.
-- elem/mud/gameshader.cpp is the material (`Class_801049C8`, `elem/mud/gameshader.h`): one TEV
-  setup per description type (the `switch` in `fn_80103724`, case blocks in the original's
+- elem/mud/gameshader.cpp is the material (`GameShader`, `elem/mud/gameshader.h`): one TEV
+  setup per description type (the `switch` in `setUp`, case blocks in the original's
   order 1, 8, 9, 0/4, 6, 3, 24, 10/11, 18, 12-17, 23/25, 19-22). Its small members are ordinary
   functions defined first in the file (other files call them; its own setups inline them). The
   setups index their TEV operations with a stage variable (`int i = 0; ... i++`), test flag 0x10
   through an `int` inline of the description (except in `fn_80101684` and `fn_801024E4`, which
-  test it directly), and the translucency helper `fn_80104A9C` sets the opaque bit in a nested
-  `if`. Unmatched: `fn_80101D94` (its stage loop), `fn_801041B8`, the shadow functions.
-- elem/mud/effectGraph.cpp: `Class_80156C58` has 4 unknown bytes after its cell list (`unk64`): the
+  test it directly), and the translucency helper `updateTranslucency` sets the opaque bit in a nested
+  `if`. Unmatched: `fn_80101D94` (its stage loop), `setDef`, the shadow functions.
+- elem/mud/effectGraph.cpp: `EffectGraph` has 4 unknown bytes after its cell list (`unk64`): the
   original's fields from `unk68` on are 4 bytes later than the draft had them (its constructor
   zeroes 0x68-0x70), and its size is 0xD8 (`new` in the original). Padding the node graph base or
   making the in-place vector hold 6 elements also moved them but broke other units.
-- elem/mud/unk_80129D5C.cpp is the poly trail (`Class_80129D5C`, a renderable with a ring of
+- elem/mud/unk_80129D5C.cpp is the poly trail (`PolyTrail`, a renderable with a ring of
   segments `unk1E8`). Its constructor's defaults are width 0.5, `unk200` 0, `unk204` 1, both colors
   (1, 1, 1) and `unk220` 0.001 (the draft had other values: objdiff doesn't see constants). Its square
   roots are the math header's `frsqrte` inlines, its draw packs the colour as `floor(c * 256)` with a
   clamp (`Vec4` through a packing inline) and builds the vectors with `+`/`-` temporaries (local
-  operators here), and `fn_801916B8` is defined after `fn_8012D414`, which it inlines (that is what
-  emits the box helper `fn_80039DD0` first in the deferred block). The cell update `fn_8012B8D0` calls
-  the cell graph's members (`Class_800FB764::fn_800FB868`/`fn_800FB7C0`) through the renderer
+  operators here), and `update` is defined after `updateBounds`, which it inlines (that is what
+  emits the box helper `makeEmpty` first in the deferred block). The cell update `setCells` calls
+  the cell graph's members (`CellPortalGraph::removeRenderable`/`addRenderable`) through the renderer
   pointer kept in a local; it is still deferred in ours (62 RTL insns, limit 80). Still far off:
   the draw (19%) and the segment interpolation `fn_8012A80C` (33%: the original calls the plane
   intersection twice and has 280 more instructions).
 - elem/mud/unk_8010A5D0.cpp's page pad handler `fn_8010B454` hands a page's own handler a
-  `Struct_8010B454_Pad` (time, stick x and y, choose, back, up, down: ints for the buttons), now
-  the parameter of `Func_8010E56C`; elem/unk_80147104.cpp's float slider callback `fn_801486D8`
-  reads it (0% to 99.8%), and it and `fn_801487A4` are in-class statics defined before the setter
-  `fn_80148924`, which they therefore call (the slider's members are emitted in class order).
-- elem/mud/platformnode.cpp's `Class_80129BB0::fn_v01`: cases 2 and 3 each end with their own
-  `fn_80191558_inline2(this)` (68% to 99%).
+  `MenuPadInput` (time, stick x and y, choose, back, up, down: ints for the buttons), now
+  the parameter of `MenuPadHandler`; elem/unk_80147104.cpp's float slider callback `handlePad`
+  reads it (0% to 99.8%), and it and `choose` are in-class statics defined before the setter
+  `setValue`, which they therefore call (the slider's members are emitted in class order).
+- elem/mud/platformnode.cpp's `PlatformNode::fn_v01`: cases 2 and 3 each end with their own
+  `scheduleNextFrameIfIdle(this)` (68% to 99%).
 
-- elem/mud/unk_8012E958.cpp is the animated model (`Class_8012FCD0`, its channels
-  `Struct_8012EB44`). A channel's flags at 4 are a `std::bitset<128>` (the original's range check
+- elem/mud/unk_8012E958.cpp is the animated model (`AnimatedModel`, its channels
+  `AnimChannel`). A channel's flags at 4 are a `std::bitset<128>` (the original's range check
   prints "bitset" and aborts): bit 0 draws the model, bit 1 the joints' links to their parents, then
   one bit per attachment point and one per joint (`fn_801338EC`, the debug draw, 96%). Its
   alpha and LOD (1 and 0) are function-scope variables: the original keeps them in saved FPRs for
-  the whole loop (`fmr f1, f25`). The cell lookup `fn_8014A850` returns one cell id by value; the
-  bounds update is `fn_80039DD0()` + `fn_8017EA60` + `-=`/`+=` of a `Vec(2, 2, 2)`, and the
-  second placement calls the first (`fn_8012FDFC(pos, q, unk78)`). The new id is a `switch`
+  the whole loop (`fmr f1, f25`). The cell lookup `getThingCell` returns one cell id by value; the
+  bounds update is `makeEmpty()` + `fn_8017EA60` + `-=`/`+=` of a `Vec(2, 2, 2)`, and the
+  second placement calls the first (`setPlacement(pos, q, unk78)`). The new id is a `switch`
   on the last one (the default re-reads it). Still off: `.rodata` has the node graph's "NULL"
   after `bad_alloc` (sim.h and unk_800FDB24.h include nodegraph.h; the original file doesn't),
-  and `fn_8012EC6C`'s cell list push keeps placement new's null test, which the original folds.
+  and `attachEffect`'s cell list push keeps placement new's null test, which the original folds.
 - Angle wraps (`fmodf(x - lo, hi - lo)`, `+= hi - lo` when negative, `+ lo`) go through
-  `fn_80194800_inline7(x, -PI, PI)` (elem/bent/unk_80194800.h): every original computes `PI - -PI`
+  `wrapValue(x, -PI, PI)` (elem/bent/unk_80194800.h): every original computes `PI - -PI`
   at run time (two `fsubs` before each `fmodf`), which literals in the caller would fold. Used in
   aicombat.cpp, unk_8003F26C.cpp, unk_80065CA8.cpp, unk_8008DA04.cpp and soundchan.cpp. The
   turning helper `fn_8003F3B0` (unk_8003F26C.cpp) now matches 99%, but its RTL is 81 insns
@@ -892,39 +892,39 @@ stay in CLAUDE.md.
 - jackmain/unk_8005AC14.cpp, the drone's update (`Class_8005E540`, 58% to 73%): one
   function-scope `Quat q` (at 0x8) that the turning cases assign (`q = fn_8003F4E4(...)`, a
   return temporary and a field copy), and case 2 passes it to `fn_800683D4` without ever
-  setting it: the original reads the uninitialized local (no `fn_8014A354` call there). The
+  setting it: the original reads the uninitialized local (no `getRotation` call there). The
   velocity steps are `unk24 += unk30 * dt` and `Vec to = c->unk7C + unk24 * dt` (dt read
   again each time; `operator+=` is in jackmain/vecops.h now), and the landing message is
   `{2, c, hit.unk0, &hit.unk20}`, sent when `fn_80047740` hits. Later 73% to 81.8%: case 1's
   turn is `ai->fn_80044144_inline3(0.5f, ...)`, the landing message is a temporary built by its
   own constructor (`unk8(p)`, float copies; the movement controller's type 2 message with the
   same layout copies by assignment, which scores better in unk_80004D5C.cpp), and the knockback
-  is `(p - c).fn_80194800_inline3() * 16.0f + Vec(0, 0, sqrt(800))`. The knockback message
+  is `(p - c).normalized() * 16.0f + Vec(0, 0, sqrt(800))`. The knockback message
   (`Struct_8000E52C_Push`, jackmain/unk_8000E4D0.h) copies its vector with initializers: it
   raised every unit that sends it.
 - jackmain/unk_8005AC14.cpp, the slave driver guard (`Class_8005B3F0`, 68% to 92%): the
   original's tests are the other way round (the early exits first, written with `<`/`>`), case 4
   copies both positions into locals like case 3, its flattened direction is
   `Vec dir = r->fn_v01(0) - c->unk7C; dir.unk8 = 0.0f;`, the character's time step is
-  `c->Class_80191558::unk8->unk18`, and every `break` had its own `unk14++; return 0;`.
+  `c->Task::unk8->unk18`, and every `break` had its own `unk14++; return 0;`.
 - jackmain/unk_8005AC14.cpp, the drone's guard update (`Class_8005D1B4`, 79% to 88.6%): case 3
-  reuses `dir` for the second vector (`dir = c->fn_8014A8DC(...) - c->unk7C;`, a word copy from
+  reuses `dir` for the second vector (`dir = c->localToWorld(...) - c->unk7C;`, a word copy from
   the return temporary) and reads the speeds through `unkC`; case 4 tests `d < 2.5` first and
-  then `d > 9.0f && fn_801941C0(0xFA) == 1`; case 9 assigns the two fist positions to earlier
+  then `d > 9.0f && randomInt(0xFA) == 1`; case 9 assigns the two fist positions to earlier
   declared `Vec`s (word copies out of a reused temporary), compares the transformed points with
   `Vec::operator!=` (a materialized bool, elem/bent/unk_80194800.h), and tests
   `fn_800476E4(...) || distance < radius` without the flag.
 - More of jackmain/unk_8005AC14.cpp (unit 86.6% to 92.5%): the gas plant's blink
   (`Class_8005D07C`, 67% to 99.4%, the rest are `.rodata` references) keeps its colours in `Vec4`s
-  set through `Vec4::fn_80194800_inline8` (a field setter; a temporary gives a field copy) and
+  set through `Vec4::set` (a field setter; a temporary gives a field copy) and
   assigns them whole to the animation's `unk5C`/`unk6C`, with `c1` set before `unk1C--`. The
   shockwave guard (`Class_8005C648`, 78% to 97%) computes `Vec d = p - c` at the top, never uses
   it, and later assigns `d = -(player - unkC->unk28->unk7C)` before normalizing it. The slave
   driver's blast (`Class_8005AFE8`, 84% to 93%) uses `unkC` throughout (no `ai` local) and builds
-  its position as `Struct_80054FE8_At(c->fn_8014A8DC(...), fn_8014A850(c))`, the layout of
+  its position as `Struct_80054FE8_At(c->localToWorld(...), getThingCell(c))`, the layout of
   `Struct_8006F56C` (the effect spawner's) and aicombat.cpp's `Struct_80037168_At`. The coin
   drop (`Class_8005AC14`) is a `switch`, and reads "coinHonor" with
-  `fn_800FBE84_inline(key, 2)` into an `int`. `Class_8005F970` (80% to 94%) writes its flattened
+  `getInt(key, 2)` into an `int`. `Class_8005F970` (80% to 94%) writes its flattened
   direction's z as `d[2] = 0.0f` and `d[2] = 0.2f` (`operator[]` stores through the vector's
   address register; three more sites in unk_8003F26C.cpp and unk_800A4E94.cpp improved, most
   others were the same). `Class_8005FE98` matches with `unkC` in place of the `ai` local.
@@ -954,10 +954,10 @@ stay in CLAUDE.md.
 - The pickup constructor is `Class_8009B8BC(const Struct_8009DE14&, int*)`: unk_8000E52C.cpp,
   unk_8003F26C.cpp and unk_8005AC14.cpp declared it with an `int` (no score change, but a wrong
   symbol for linking). `build/matchkit/structscan.txt` lists 191 such callee mismatches.
-- The sim object's first 0x58 bytes (`Struct_80149CAC`, elem/unk_80149CAC.h) have the layout of a
-  bounding box tree leaf (`Class_8017DEF8`: two nodes, each a box built by an out-of-line
-  `fn_80039DD0` and two cleared pointers at 0x20/0x24), which is what its constructor builds
-  (66% to 99.7%). Deriving from `Class_8017DEF8` itself breaks the DOL: its `long long` key makes
+- The sim object's first 0x58 bytes (`ThingLeaf`, elem/unk_80149CAC.h) have the layout of a
+  bounding box tree leaf (`BoxTreeLeaf`: two nodes, each a box built by an out-of-line
+  `makeEmpty` and two cleared pointers at 0x20/0x24), which is what its constructor builds
+  (66% to 99.7%). Deriving from `BoxTreeLeaf` itself breaks the DOL: its `long long` key makes
   it 8-aligned, the sim object grows to 0x98 and every later field moves, so the header has a
   4-aligned stand-in with the same layout. How the original avoided the alignment is unknown.
 - jackmain/aicombat.cpp, the splash task's update (`Class_8001C964`, 52% to 89.5%): the character
@@ -968,34 +968,34 @@ stay in CLAUDE.md.
   returning `Mat` by value (`t = fn_8001C964_inline2(r, t)`: two block copies), and each cell list
   sits in its own block. Still off: each cell push keeps placement new's null test (the
   original's list constructor stores through the frame address, ours through a register; also in
-  elem/mud/unk_8012E958.cpp's `fn_8012EC6C`).
+  elem/mud/unk_8012E958.cpp's `attachEffect`).
 - jackmain/unk_8000E52C.cpp's cop whip `fn_8000EBC8` (37% to 86%): the bone's position is fetched
-  into an unused local first, the direction is `(p - c).fn_80194800_inline3()`, and each branch
+  into an unused local first, the direction is `(p - c).normalized()`, and each branch
   sends its own knockback (no shared tail); the messages are temporaries.
-- elem/unk_8015AE30.cpp (the debug draws): a corner goes through `fn_8015C718_inline(m, v)` (a
+- elem/unk_8015AE30.cpp (the debug draws): a corner goes through `transformedPoint(m, v)` (a
   transform returning `Vec` by value: an out vector, then a copy) and the boxes read their
   corners through `const Vec&`s; the timed box (`fn_8015C718`, 29% to 92%) passes both
   transformed ends of each edge as temporaries, the plain one (`fn_8015AFBC`, 43% to 77%) builds
   its vertices with `Vertex(const Vec&)` in the array's initializer. The ellipsoid (`fn_8015B408`,
   47% to 58%) assigns each ring vertex a whole `Vertex(c + d * r, normal)` temporary
   (component-wise vector operators; the normal helper takes `d` by value).
-  The line draw `fn_8015AED4` matches 99.7% but has 80 RTL insns against a limit of 88, so it is
+  The line draw `drawLine` matches 99.7% but has 80 RTL insns against a limit of 88, so it is
   inlined into `fn_8015D568`'s loop (0%), which the original calls; same problem as
   `fn_8003F3B0` in jackmain/unk_8003F26C.cpp.
 - jackmain/unk_800D63C0.cpp's text layout `fn_800D879C`: the width test measures inside the
-  condition (`x + font->fn_801003C8(s.substr(0, lt).c_str()) < (float)width`: the comparison is
+  condition (`x + font->getTextWidth(s.substr(0, lt).c_str()) < (float)width`: the comparison is
   materialized before the substring dies), and the tab stop is two statements (`x =
   ceilf(x / tab) * tab` or with `x + 1.0f`, tails cross-jumped) followed by `cur.unk28 +=
   (int)x`. Both match the original's code there but cost 0.3 points elsewhere for now; the icon
   handler's two erases still share more of their tails than in the original.
 - Compiler flags of the gamecube/ files: elem/mud/gamecube/soundchan.cpp and
-  elem/rancid/gamecube/rancid.cpp are `-O2` (only gains; rancid's small `fn_801696CC` sits in
+  elem/rancid/gamecube/rancid.cpp are `-O2` (only gains; rancid's small `createDistortionTexture` sits in
   the middle of the file, not in a deferred block). memcard.cpp is `-O3` (at `-O2` it drops 11
   points), as are elem/unk_80145348.cpp (its STLport copies only match at `-O3`) and
   jackmain/ui.cpp; unk_8014FA34.cpp and streaming-lowlevel.cpp score the same either way.
 - elem/mud/Renderer.cpp's draw list `fn_80133D28` is unrolled four times by hand (`n % 4` items
   first, then four per pass; `prev` is updated after the mask test): 29% to 98%, and it is no
-  longer inlined into the frame draw `fn_80134530` (0% to 99.8%; the clear and fog calls take
+  longer inlined into the frame draw `renderFrame` (0% to 99.8%; the clear and fog calls take
   `const Vec4&`, the fog `(start, end, color)` when the end is positive). Unit 74% to 89%.
 - jackmain/ui.cpp: the shadowed text draw `fn_800E2980` uses a screen-point `operator+` (`at +
   shadow + off`, the shadow a `(2, -2)` local, the black a temporary), 69% to 92%, which keeps it
@@ -1010,7 +1010,7 @@ stay in CLAUDE.md.
   while (n <= 15);` (0% to 86%). elem/unk_80174594.cpp's bounds `fn_80174D4C` (0% to 82%) tests
   the node count first, takes min/max as ternaries (no reference temporaries) and sets the
   corners through a `(box, const Vec&, const Vec&)` helper (word copies, no box temporary).
-- elem/mud/pcomponents.cpp's branching line emitter `Class_8012518C::fn_80121594` (48% to 92%):
+- elem/mud/pcomponents.cpp's branching line emitter `BurstEmitter::fn_80121594` (48% to 92%):
   the smoothing section has three `Vec[3]` locals (points, out- and in-tangents: three empty
   3-element construct loops at the block start), all arithmetic is vector temporaries with word
   copies, the midpoint is a local of the loop body and of the tail (best-fit slot reuse puts it
@@ -1019,14 +1019,14 @@ stay in CLAUDE.md.
   is written twice (its compare stays in cr4, saved with `mfcr`).
 - elem/mud/pcomponents.cpp's other components (the unit from 72% to 88%) were written the same
   way, with vector operators. The force fields and collisions `fn_v02` (45-62% to 95-97%):
-  - `Vec c = fn_80121594_inline(m, pos)` transforms through an inline returning `Vec`;
+  - `Vec c = transformedPoint(m, pos)` transforms through an inline returning `Vec`;
   - `p->unk10 += ...` uses whole-vector `+=`;
-  - a dot product inline; length squared is `Vec::fn_80194800_inline2`;
+  - a dot product inline; length squared is `Vec::lengthSquared`;
   - the plane is `Vec4(n, -dot(n, c))`, and the bounce is
     `p->unk10 = (p->unk10 - vn) * a + -vn * b` (one word copy).
 
-  The vortex rotates the axis and the offsets through `fn_80195E54`, using a `Vec`-returning
-  inline and the cross product of `fn_80120838`.
+  The vortex rotates the axis and the offsets through `rotateVector`, using a `Vec`-returning
+  inline and the cross product of `basisFromDirection`.
 
   Other changes:
   - The emitters' matrix lerp scales each row as a `Vec4`.
@@ -1034,10 +1034,10 @@ stay in CLAUDE.md.
     elem/bent/unk_80194800.h), which gives the counted loop with separate base registers.
   - The emitter tail is `Vec d = (p1 - p0) * k; b[i].unk10 += d`.
   - The concat is a `(Mat&, a, b)` helper: the matrix's address lives in a register.
-  - The direction matrix `fn_80120838` (100%) builds its four `Vec4` rows in one call of a
+  - The direction matrix `basisFromDirection` (100%) builds its four `Vec4` rows in one call of a
     four-row helper.
   - The predicates are built as temporaries in the `remove_if` call.
-  - The sphere test is `(p.unk0 - unk8).fn_80194800_inline2()`.
+  - The sphere test is `(p.unk0 - unk8).lengthSquared()`.
   - The Hermite emitter has `Vec A = -d + -d + t0 + t1; Vec B = d * 3.0f - (t0 + t0) - t1`.
   - The branch point is `Vec p = a + (b - a) * f` before `Vec d = b - a`, with an axis-angle
     `Quat` inline.
@@ -1045,15 +1045,15 @@ stay in CLAUDE.md.
 - More vector-operator rewrites (the scan in CLAUDE.md, "Runs of `stfs`..."):
   - elem/bent/unk_8017E22C.cpp:
     - The OBB/box test `fn_8017FBE4` (45% to 70%): each row is read as a
-      `unk0.fn_80194CF0_inline2(i)` `Vec4` by value, once per use. The 3x3 |R| is a local `Mat`.
+      `unk0.getRow(i)` `Vec4` by value, once per use. The 3x3 |R| is a local `Mat`.
     - Each cross-axis test computes its `fabs(...)` into a float before the `if`. With the
       `Vec4` temporaries in the condition, its cleanup point materializes the compare.
     - Its bounds are written `(e terms) + (x terms)`.
     - `d = (const Vec&)row(3) - (e + b.unk0)` makes the centre a temporary.
     - The corner `fn_80180468` is vector arithmetic on `Vec4` row copies. The box transform
-      `fn_8017EBC0` passes `Class_80039DD0(lo + e, hi + e)` temporaries.
+      `fn_8017EBC0` passes `AABox(lo + e, hi + e)` temporaries.
   - elem/mud/platform.cpp's velocity and collision virtuals (9-63% to 65-96%) use
-    `Vec`-returning transform and rotate inlines, defined before `fn_8014A8A4`.
+    `Vec`-returning transform and rotate inlines, defined before `testSweep`.
   - elem/mud/cellportalgraph.cpp's portal test `fn_800F8FC0` (85%): the side test is
     `!(da < 0.0f) != (db < 0.0f)` (both materialized), the cell is `da < 0.0f ? unk16C :
     unk170`, the edge loop indexes one `const Vec* pts = unk98.unk4` and computes
@@ -1064,38 +1064,38 @@ stay in CLAUDE.md.
     `Vec(*(const Vec*)&unk4.unk0[4]) * s`. The sphere hit `fn_800F3BB4` writes into a
     `{Vec, Vec, float, float}` result.
   - elem/mud/gamecube/soundchan.cpp's sound list display `fn_80151240` (41% to 72%): the names
-    go through the text cursor (`Struct_801564CC`, `fn_801564CC`/`fn_801568EC`), and the list is
+    go through the text cursor (`TextCursor`, `drawText3D`/`newLines`), and the list is
     walked with an iterator that has a user copy constructor and an int `!=`
-    (`Class_80182020_It`, local for now: circular.h has none). `fn_8015DA50` takes a
+    (`CircularIterator`, local for now: circular.h has none). `setImmediateMaterial` takes a
     `const Vec4&`.
 - elem/mud/unk_80156398.cpp (the text cursor, 87% to 95%):
   - the newline is `c.unk4 -= c.unk1C * h; c.unk10 = c.unk4;`;
   - the advance is `c.unk10 = c.unk4 + c.unk28 * x`;
   - the glyph loops are `p += right * w`.
 
-  `fn_80156398`, `fn_801568EC`, `fn_801569D8` and `fn_80156B04` match 100%.
+  `moveToColumn`, `newLines`, `drawGlyphs` and `drawWideGlyphs` match 100%.
 - elem/mud/Renderer.cpp's constructor (20% to 99.6%) initializes every scalar in the member
   initializer list (so the four `vector`s, declared last, are constructed last), with only the fog
   end assigned in the body. The clear colour `unk20` is a `Vec4`.
-- elem/unk_801435C8.h: the envelope `Struct_801452DC` has a field-by-field copy constructor (its
+- elem/unk_801435C8.h: the envelope `SoundEnvelope` has a field-by-field copy constructor (its
   getter returns float copies).
 - The debug boxes' colour argument is `const Vec4&` (`fn_8015AFBC`): the white is a
   `Vec4(1, 1, 1, 1)` temporary in the call (two pcomponents `fn_v01`s to 99.8%), and
   elem/mud/unk_8011FDF4.cpp's marker draws `unk80 -/+ Vec(0.05f, ...)` and `unk80 + Vec(...)`.
 - jackmain/JackArmor.cpp's `fn_800893AC` (75% to 97%) resets the hair's rows with
-  `fn_80194CF0_inline3(i, lbl_8038AE7C.fn_80194CF0_inline2(i))`. Its opposite `fn_80088D94`
+  `setRow(i, g_identity.getRow(i))`. Its opposite `fn_80088D94`
   (50% to 92%) scales the rows through `Mat::operator[]` (row pointers), assigns the last row
   `*(Vec4*)b->unk0[3] = Vec4(0, 0, 0, 1)`, and has the 0.0 inside the inline (as a parameter it
   sat in a saved FPR across the bone lookups).
-- jackmain/pickup.cpp: the pickup's flight (`Class_8009D984::fn_801916B8`, 66% to 78%) reads the
-  player as `lbl_803C020C->playerCritter` at every use (no local; `playerThing` was wrong) and
+- jackmain/pickup.cpp: the pickup's flight (`Class_8009D984::update`, 66% to 78%) reads the
+  player as `g_sim->playerCritter` at every use (no local; `playerThing` was wrong) and
   accelerates with `unk30 += unk4C * dt`. aicombat.cpp's Mad Jack projectile (`Class_80030A2C`)
   is the same homing code. `x = a + x` on a vector was `x += a` in two more places.
 - jackmain/ui.cpp's HUD draw `fn_800E2D44` (79% to 91%): each element's slide-in offset comes
   from a `Struct_80078F5C`-returning inline (`fn_800E2D44_inline`: built in place for the first
   `off`, a temporary plus word copy for the later assignments), the position is a block-scoped
   `Struct_80078F5C at(base + off)`, the alpha is a plain if/else (`lbl_803BEE9C ? a : 1`), and the
-  FPS colour is set with `Vec4::fn_80194800_inline8` in each arm of `if (fps < 59.0f)`. The fades'
+  FPS colour is set with `Vec4::set` in each arm of `if (fps < 59.0f)`. The fades'
   maximum is a `cror`/`bso` in the original that no form gives (ours makes `fsel` or `bns`).
 - jackmain/unk_800D63C0.cpp: the image loader `fn_800D6688` (33% to 94%) loops as
   `while (1) { ...; if (tex) { push; i++; } else { break; } }` (a `for (;;)` with an early
@@ -1115,7 +1115,7 @@ stay in CLAUDE.md.
   the initializer list: its position is a float copy. This raised 8 units. The aicombat,
   unk_80006514 and unk_8004EAC4 hit handlers keep `Vec pos = c->unk288->fn_80087250(a).unk0;`,
   which is unused but in the original. Their one-use messages are temporaries
-  (`o->fn_8014A464(&Struct_80006514_Msg(...))`): the original loads the vtable before the
+  (`o->handleMessage(&Struct_80006514_Msg(...))`): the original loads the vtable before the
   arguments. unk_8000E52C.cpp's one stays named.
 - The rez/derez settings init (`Struct_8000CF3C::fn_8000CF3C` and its copies in unk_8000E52C.cpp
   and unk_8003F26C.cpp, 39% to 61%) assigns the texture through a self-relative pointer class:
@@ -1124,9 +1124,9 @@ stay in CLAUDE.md.
 
   The two float pairs at 0x8C/0x94 are a chained assignment of one temporary. The vectors'
   temporaries are still filled through a pointer where the original stores them directly.
-  The struct's layout from 0x14 is the shader description `Struct_8013F730`
-  (jackmain/unk_80065CA8.cpp), with its first texture layer `Struct_8013FFBC` at 0x6C and the
-  pointer class `Struct_8013FFBC_Ptr`. The four inits (these three and
+  The struct's layout from 0x14 is the shader description `MaterialDef`
+  (jackmain/unk_80065CA8.cpp), with its first texture layer `MaterialLayer` at 0x6C and the
+  pointer class `RelativePtr`. The four inits (these three and
   `Class_800683D4::fn_80069340`'s, 43%) are probably one shared default initializer of that type.
   Not done yet.
 - elem/unk_801697F4.cpp's orthographic setup `fn_80169BA0` (38% to 64%): two planes are set,
@@ -1138,7 +1138,7 @@ stay in CLAUDE.md.
   helper, `Quat q; q = from;`, an if/else `*done` and a shared turning inline all fall short.
 - jackmain/unk_800034C0.cpp (the player's interaction task): the six small members
   (`fn_80004BB4`..`fn_80004CCC`, the message senders and the point setter) are ordinary
-  functions defined in the .cpp before the update `fn_801916B8`, which inlines them (as in-class
+  functions defined in the .cpp before the update `update`, which inlines them (as in-class
   inlines they are compiled at the end of the file and stay calls); no other unit uses them. The
   update's cases are in order 0-5, the stick and button are zeroed with a chained assignment, and
   the button's `0 < pad->unk18[0]` is materialized first. Each failure path of cases 2-4 is
@@ -1146,7 +1146,7 @@ stay in CLAUDE.md.
   `li rN, 0` + `cmpwi` test) and `unk18 = ...; break;`, the success path last; case 4 tests
   `button != 0.0f` first. The original cross-jumps only the shared `unk18 = 0`/`unk18 = 1`
   tails (62.8% to 83%).
-- elem/mud/unk_80153C68.cpp's `Class_80154CFC::fn_80153D40` (plays the current line): the line
+- elem/mud/unk_80153C68.cpp's `BodyNode::playLine` (plays the current line): the line
   index is clamped with `std::max(0, i)` then `std::min(7, i)`. Every function of the unit
   matches; the node's stream read is a file-local copy of nodegraph.cpp's reader that returns
   the count. It doesn't link yet: it holds the first copies of STLport's `rfind` and `search`,
@@ -1154,14 +1154,14 @@ stay in CLAUDE.md.
 - elem/mud/unk_80129D5C.cpp's ribbon interpolation `fn_8012A80C` (33% to 88%): the lerp is an inline
   written with vector operators (its temporaries are part of its frame, so each call takes new
   slots), the projected ends are two `Vec[2]` locals, each bisector plane is built by an inline
-  that computes the midpoint first, normalizes with `Vec::fn_80194800_inline3` and writes the
-  normal field by field (like `fn_8018D3E4`). When `fn_8018D4F8` finds no line it nudges the
+  that computes the midpoint first, normalizes with `Vec::normalized` and writes the
+  normal field by field (like `makePlane`). When `intersectPlanes` finds no line it nudges the
   second points sideways and calls it again with the same, unchanged planes (a bug in the game,
   reproduced). Both ends are written out with named locals (`s = u * len - r` through an inline
-  whose `u` argument is a temporary, then `lin`, then `out = lin + s`). `fn_8018D4F8` takes
+  whose `u` argument is a temporary, then `lin`, then `out = lin + s`). `intersectPlanes` takes
   `unk_8018D264.cpp`'s own vector class, so the call casts to a forward-declared
-  `Class_8018D264_Vec`.
-- The rest of elem/mud/unk_80129D5C.cpp (unit 72.9% to 92.6%; `fn_801916B8` and `fn_8012D414` match):
+  `PlaneVec`.
+- The rest of elem/mud/unk_80129D5C.cpp (unit 72.9% to 92.6%; `update` and `updateBounds` match):
   - A trail point's two ends are `Vec unk0[2]`. Its implicit constructor and copy are the empty
     and float-copy loops over `li 1` in the add-point code. The two-point values of the
     subdivision (`cur`, `last`, `p`) are `Vec[2]` arrays as well. `cur` and `last` are
@@ -1174,7 +1174,7 @@ stay in CLAUDE.md.
       `std::uninitialized_copy` segments when the ring wraps, then runs an empty destroy loop and
       frees the old storage.
     - The trim's first loop decrements `unk8` directly; the age loop uses the pop.
-  - Add-point's distance is `fn_80194800_inline6(x*x + y*y + z*z)` (the `frsqrte`/`fsel` root), not
+  - Add-point's distance is `fastSqrt(x*x + y*y + z*z)` (the `frsqrte`/`fsel` root), not
     `sqrtf`.
   - The draw `fn_80133920` (19.5% to 81%):
     - A separate vertex index `j = count*2 - 2` steps by 2. With `&verts[i*2]`, GCSE turns `i--`
@@ -1193,7 +1193,7 @@ stay in CLAUDE.md.
   - The constructor (69% to 94%) initializes everything up to the shader member in its
     member-initializer list. Both it and the update reschedule without the "already linked" test
     (a file-local copy of platformnode.cpp's helper). The index vector is set up with `resize(0xF0)`.
-  - The cell lists' end is `Class_80107BB0_Vec::fn_80107BB0_inline5()`. The vector's
+  - The cell lists' end is `InPlaceVector::end()`. The vector's
     `operator=` reads the source's end once. No function in the 83 units that use the header got
     worse; many cell overrides went up, and effectnode.cpp's `fn_v02` reached 100%.
 - elem/unk_8016CF20.cpp (terrain collision, 58.9% to 92.3%):
@@ -1207,11 +1207,11 @@ stay in CLAUDE.md.
     is inlined into the three queries and each loses about 100 instructions.
   - The box and sweep queries build their triangle in place from the three transforms, with no
     construction loop: `Vec w[3] = {...}`, through a vertex-to-`Vec` inline. The sweep query passes
-    it to `fn_80189508` as a `Struct_80187B8C`. The vertical ray default-constructs its
+    it to `fn_80189508` as a `Triangle`. The vertical ray default-constructs its
     triangle and assigns the vertices (the `mtctr 3` loop).
   - The triangle-box tests are `!(w0 < min && w1 < min && w2 < min)` per axis (plain `bge`/`ble`,
     no `cror`).
-  - The normal is one expression, `cross(w[1] - w[0], w[2] - w[0]).fn_80194800_inline3()`. The
+  - The normal is one expression, `cross(w[1] - w[0], w[2] - w[0]).normalized()`. The
     slots come out as result, cross product, then the two edges.
   - The sweep query:
     - starts with `from == to` (`Vec::operator==`, materialized);
@@ -1219,15 +1219,15 @@ stay in CLAUDE.md.
     - its float min/max are by value. They are still unmatched: the original branches with
       `cror`/`bso`, ours with `bns`, and `if (!(r <= b))` becomes `fsel`.
 - elem/bent/unk_80187B50.cpp (intersection tests, 53.6% to 88.4%, then 91%):
-  - The moving-sphere tests `fn_80189358` (99.6%) and `fn_80188E88` (91%) declare
+  - The moving-sphere tests `spheresMeet` (99.6%) and `fn_80188E88` (91%) declare
     `Vec m = a0 - b0` after `a = dot(v, v)`: the original's `a1 - a0` temporary keeps its stores
     because `m` reuses its slot only after the loads of `v`. In `fn_80188E88` the contact normal
     goes straight into `out->unkC` (no named `n`, its slot is reused), and the touching branch
     stores `out->unk0` before the distance. Open there: the second branch's `a1 - a0` slot
     (0x48 in the original, where the outer-first rule would put the product).
-  - `fn_8018A1D8` and `fn_8018A250` (sphere and unit-cylinder first hit) are small deferred
+  - `fn_8018A1D8` and `rayCylinderSegment` (sphere and unit-cylinder first hit) are small deferred
     functions defined before the capsule test, in that order: the capsule `fn_80188AC8` (62% to
-    94%) inlines `fn_8018A250` (the materialized 0/1, with `tt = t[0]` set inside). The cylinder
+    94%) inlines `rayCylinderSegment` (the materialized 0/1, with `tt = t[0]` set inside). The cylinder
     hit keeps its times and heights in one `float t[4]` (`t`, `t + 2`): two 8-byte `float[2]`
     arrays are DImode, get their slots only after optimization (above everything, 0x88), while
     the 16-byte array gets the expansion-time slot at 0x48 that the original shows. The capsule
@@ -1245,36 +1245,36 @@ stay in CLAUDE.md.
     return 0;`), and the out-parameter pairs are stored `[0]` then `[1]` (they come out reversed).
   - `x * 2.0f` is folded to `x + x` (fold-const.c), so `a = 2.0f * dot` gives the original's
     separate `fadds` register, which `a = dot; a = a + a;` doesn't. Square roots use the header's
-    `fn_80194800_inline6`; the file's own copy (with the `0.5f` product after the Newton step) is gone.
-  - Point-triangle distance `fn_80187F40` (100%): the region is the sign bits of `s + t - det`,
+    `fastSqrt`; the file's own copy (with the `0.5f` product after the Newton step) is gone.
+  - Point-triangle distance `pointTriangleDistSq` (100%): the region is the sign bits of `s + t - det`,
     `s - 0` and `t - 0`, each taken through a 2-argument inline that stores the difference to the
     stack and shifts the word (three slots, `srwi`/`rlwinm`). The cases are 7, 3, 5, 1, `2/6`, 4, 0.
     Each leaf assigns `s` and `t`, stores them through a `void` inline, and returns its own
     `fabs(...)` (the stores come before the distance). `tmp0`, `tmp1`, `numer` and `denom` are
     function-scope variables shared by the cases (one register each across them). The three edge
     vectors are declared first, then assigned through a temporary (`diff` gets the first slot).
-  - The box against a plane (`fn_80188878`, `fn_80188960`) takes a `const Class_80039DD0&` (now
+  - The box against a plane (`boxPlaneDistance`, `boxPlaneSide`) takes a `const AABox&` (now
     in symbols.txt and in jackmain/unk_800034C0.cpp's declaration). The corners are copied with
-    the box's accessors (`Vec lo(box.fn_80039DD0_inline2())`), which is what lets the original load
+    the box's accessors (`Vec lo(box.getMin())`), which is what lets the original load
     all six floats before storing any; the signed distance is an inline that builds the normal as
     a temporary (rebuilt for each test). Still open: the original stores the last component of
     the chosen corner through `&p` after copying `&p` into a second register (`mr r11, r9`).
   - Two moving spheres `fn_80188E88` (19% to 78%): the overlap case comes first
     (`c < rr * rr && b <= 0.0f`), and `v` is declared before `m` (`m` reuses `v`'s temporary
-    slot). The fallback normal is set with `fn_80194800_inline4` (the stores go through
+    slot). The fallback normal is set with `set` (the stores go through
     `out + 0xC`). The frame is still bigger (0xE0 against 0xC8). The original's slots say the
-    contact normal is a statement temporary (`out->unkC = (pa - pb).fn_80194800_inline3();`),
+    contact normal is a statement temporary (`out->unkC = (pa - pb).normalized();`),
     but that scores 0.4 lower, so the draft keeps a named `n`.
 - elem/rancid/gamecube/rancid.cpp's CPU environment mapping `fn_80167B30` (52% to 66%; the unit
   66% to 70%):
   - It is written with vector operators. A two-float `Class_80167B30_Vec2` with a user copy
     constructor (word copies) holds the texture coordinates.
-  - The water parameters are two matrices: `lbl_8037F4B4` and `lbl_8037F4F4`, 0x40 each. They
+  - The water parameters are two matrices: `g_waterWaves` and `g_waterScroll`, 0x40 each. They
     are merged in symbols.txt, as elem/unk_801605F4.cpp writes them. Their rows are read as
     `Vec2`s.
   - The format is a `switch` with cases 0, 1 and an empty 2 (the tree tests 1 first).
   - `mvp = model * F0 * B0` uses an inline `Mat` product (a local `r`, then a copy).
-  - `fn_80195D10` writes the model matrix's own row 3.
+  - `transformPoint4` writes the model matrix's own row 3.
   - The camera rows are `Vec` copies.
   - The per-vertex inline does these in place:
     - the slope through a `Vec2&` into the normal (each `*=` goes through memory), normalized
@@ -1310,12 +1310,12 @@ stay in CLAUDE.md.
     original.
   - `fn_800A84F4`: each direction's sweep test is one inline (it returns the raw hit too), and
     the debug draw is a second inline the caller runs after acting on the result. The stick
-    comes in as a `Class_801991F8` copy.
+    comes in as a `PadAxis` copy.
   - `fn_800B1BE4`: the updraft is the `if` branch. `want` is built once before the test and
     reassigned in the updraft.
 - jackmain/unk_800C9BB4.cpp: cases 0x25 and 0x26 were separate cases with identical bodies.
-  `fn_8014FE60`/`fn_8014FEA8` (elem/mud/gamecube/unk_8014FA34.cpp) take the movie
-  (`const Struct_8014FBB8*`); ui.cpp passes its local. The original's success path loads the
+  `getMovieWidth`/`getMovieHeight` (elem/mud/gamecube/unk_8014FA34.cpp) take the movie
+  (`const MovieParams*`); ui.cpp passes its local. The original's success path loads the
   next state into `r10` and jumps to a tail shared by all movie cases (the scale stored as one
   two-float struct). A `next` parameter on the start inline merges too much, so the draft
   keeps the caller's store.
@@ -1326,22 +1326,22 @@ stay in CLAUDE.md.
   returning `Vec` by value, assigned to a named local. The ambient total is scaled in all four
   components, then x, y and z are offset and w is set to 1.
 - elem/mud/unk_80116DBC.cpp's particle nodes: parameter triples are copied as whole `Vec`s
-  (`= *(const Vec*)&unk8[6]`, word copies) and ranges as `Struct_80124E80_Range`. The emitter's
+  (`= *(const Vec*)&unk8[6]`, word copies) and ranges as `RandomRange`. The emitter's
   last parameter is the float `unk110`, not `unk10C`. Its `find` copy at `8011ADC4` is reproduced
-  by an unused inline over a `vector<Class_80139D7C*>`; the element type is a guess, since any
+  by an unused inline over a `vector<Shadow*>`; the element type is a guess, since any
   4-byte element gives the same code.
 - elem/mud/cellportalgraph.cpp: the zone's destructor is out of line (`800FB40C`), which makes
-  the graph's destructor match. The portals (`Class_800FB5C8`) are 0x1B0 bytes (`delete[]`
+  the graph's destructor match. The portals (`Portal`) are 0x1B0 bytes (`delete[]`
   steps by it); the last 4 bytes are an unknown `unk1AC`.
-  The plane `Struct_8018D264` (`elem/mud/unk_800F9224.h`) has a field-by-field `operator=`: the
+  The plane `Plane` (`elem/mud/unk_800F9224.h`) has a field-by-field `operator=`: the
   polygon's implicit assignment then copies its points as words in a counted loop and the plane
   as floats (the clip `fn_800F85D0` 62% to 91%, `fn_800F8230` 48% to 91%). The clip keeps the
   point count in the result (`r.unk4[r.unk0++] = ...`). The zone walks its entries with the list
-  iterator `Class_80182020_It` (now in `elem/bent/circular.h`) and re-reads `it.unk0` for each
-  use (`fn_800F945C` 100%). The zone name is a `Class_8008D2AC<0x50>` assigned from a
-  `const char*` (the template's `operator=`; `fn_800FB70C` 100%). The polygon distance's square
-  root is `x * fn_80194800_inline(x)` + `fsel`, and its loop leaves with `d = e; break;`.
-- The TEV setup's flags word (`Class_801641F0::unkC`, `elem/unk_801641F0.h`) is a union with
+  iterator `CircularIterator` (now in `elem/bent/circular.h`) and re-reads `it.unk0` for each
+  use (`removeRenderable` 100%). The zone name is a `FixedString<0x50>` assigned from a
+  `const char*` (the template's `operator=`; `initialize` 100%). The polygon distance's square
+  root is `x * fastRsqrt(x)` + `fsel`, and its loop leaves with `d = e; break;`.
+- The TEV setup's flags word (`RenderMaterial::unkC`, `elem/unk_801641F0.h`) is a union with
   1-bit fields (`unkC_f.bN`, N the bit number). The original writes it bit by bit: the depth
   compare (b4-b7), cull (b16-b19) and top byte (b24-b31) groups are cleared one bit at a time and
   then one bit is set, which combine turns into `rlwinm` clears and `ori`/`oris` (a multi-bit
@@ -1349,51 +1349,51 @@ stay in CLAUDE.md.
   Converted: gameshader.cpp, cellportalgraph.cpp's portal fog, unk_8015DA50.cpp,
   unk_800F0768.cpp, unk_8015AE30.cpp, unk_8015FB00.cpp. unk_8013864C.cpp has its own copy of the
   struct and still uses masks.
-- jackmain/game.cpp: the save screen `fn_8007D13C` builds both names as `Class_8008D2AC<0x104>`
+- jackmain/game.cpp: the save screen `fn_8007D13C` builds both names as `FixedString<0x104>`
   (the base name from its `const char*` constructor), uses boxes (-128, -64, 256, 128) and
   (-32, 70, 64, 64), and is `while (!flag) { n++; r = ...; if (!flag) switch (r) {...} }` with
   `int r` (case 14 draws, 3-8, 10-13 and 15 set the flag); its `n % 4 == 0` is not folded to an
   `andi.` in the original (unexplained). `fn_8008165C` starts with an unused
-  `Class_8008D2AC<0x104>` (only its constructor's store is left). The save writer's
+  `FixedString<0x104>` (only its constructor's store is left). The save writer's
   questions (0x11, 0x13) are five words `{type, 0, 0, &a, &b}` and the second pair of answers
   starts at 0; its hash map loops initialize the iterator in the `for`. The loader's messages
   (0x12, 0x14, 0x2C) go through constructors.
 - jackmain/unk_8008DA04.cpp: the reticle's target search keeps its heading quaternion in a named
   local, skips with `continue` on plain `>` tests, updates the best value before the target and
-  computes the pitch's bone angle first (`r = fn_800FCCB4(d); r = wrap(fn_800FCD0C(unk78) - r)`).
+  computes the pitch's bone angle first (`r = getPitch(d); r = wrap(getPitch(unk78) - r)`).
   The reticle update transforms through a `Vec`-returning inline, sums the bone rows as
   `sum += Vec((const Vec&)row)`, clamps the size with a `(x, lo, hi)` inline and builds the
   offset from the bounds' size vector (`off *= height`).
 - jackmain/unk_80086B44.cpp's bone sweep passes copies of both endpoints made after the hit
   record (`Vec a = last; Vec b = cur;`); jackmain/unk_800A4E94.cpp's two sword effects assign
   the final matrix (`Mat m; m = r * s * t;`, an extra block copy) and build the cell list after
-  `fn_8014A850`. That declaration order also holds in unk_8008A768.cpp, unk_8003F26C.cpp and
+  `getThingCell`. That declaration order also holds in unk_8008A768.cpp, unk_8003F26C.cpp and
   unk_80065CA8.cpp's `fn_800696B0`; most other sites keep the list first.
-- jackmain/unk_80065CA8.cpp: the character's sphere test against a box (`fn_8014A8AC`) writes a
-  `Struct_80149624_Hit` (point, normal, `unk20 = Struct_80149624_Mat(0x8011)`, a temporary
+- jackmain/unk_80065CA8.cpp: the character's sphere test against a box (`testBox`) writes a
+  `SweepHit` (point, normal, `unk20 = HitSurface(0x8011)`, a temporary
   copied as words; the material got a flags constructor next to the default one, which a
   default argument would have changed elsewhere). Its points go through a `Vec`-returning
   transform inline, the retry offset is `Vec(row 2) * ((height - 1) * r)`, the two retries are
   one `if (!a && !b) return 0;` (materialized: the condition has temporaries) and the normal is
-  `((min + max) * 0.5f - pos).fn_80194800_inline3()`. Its bounds update `fn_v21` grows the box
+  `((min + max) * 0.5f - pos).normalized()`. Its bounds update `fn_v21` grows the box
   through an inline taking the box by reference (`unk0 -= e; unkC += e;`) and builds the
-  sphere-free bounds as `Class_80039DD0(p - e, p + e)` and `unk164.unk0 = p - ge`.
-- elem/mud/unk_8011FDF4.cpp's `fn_801202C0` is `p.unk0 = transform(m, p.unk0); p.unk10 =
+  sphere-free bounds as `AABox(p - e, p + e)` and `unk164.unk0 = p - ge`.
+- elem/mud/unk_8011FDF4.cpp's `transformParticle` is `p.unk0 = transform(m, p.unk0); p.unk10 =
   rotate(m, p.unk10);` through `Vec`-returning inlines (100%).
 - elem/mud/unk_800FC630.cpp (95%): the half-way inline declares its result `Quat d;` first
   (set with the setter) and copies `b = up` before normalizing `a`; the look-at passes its roll
-  0.0f through an inline `(dir, roll)` wrapper around `fn_800FC630`, which keeps the constant in
-  a saved FPR for the later normalize compares (97.7%). `fn_800FC630` is called, not inlined,
+  0.0f through an inline `(dir, roll)` wrapper around `rotationFromAngles`, which keeps the constant in
+  a saved FPR for the later normalize compares (97.7%). `rotationFromAngles` is called, not inlined,
   in the original: writing the half angles in each `sinf`/`cosf` argument
   (`Quat qh(0, 0, sinf(heading * 0.5f), cosf(heading * 0.5f))`) is enough RTL to keep it out of
-  line (`fn_800FCBB8` 0% to 100%). Its quaternions are still filled through `this` registers
+  line (`rotationFromDirection` 0% to 100%). Its quaternions are still filled through `this` registers
   (frame-relative stores in the original).
 - elem/unk_8016F504.cpp: the scale/rotate pivot transform is vector operators (`sp = -pivot`,
   `a = pivot + translation - rotatePivot`, then the row-3 `+=` inline with `a` and later
   `b + t`; 100%) with an
-  argument copy `Vec(r)` for the Euler rotation; the quaternion joint (`fn_8016F6C4`) also takes
+  argument copy `Vec(r)` for the Euler rotation; the quaternion joint (`buildJointMatrixQuat`) also takes
   `Vec(r)`, divides `Vec(1, 1, 1) / parentScale` and sets the row with the setter. The original
-  `fn_8016F6C4` is too big to inline (98 RTL insns here against 112), so `fn_80170504` calls it;
+  `buildJointMatrixQuat` is too big to inline (98 RTL insns here against 112), so `fn_80170504` calls it;
   ours inlines it (0%). Its division reads the `Vec(1, 1, 1)` temporary back from memory, as a
   member through `this` would; unresolved.
 - jackmain/unk_8003F26C.cpp's `Class_8004139C` (follow the player) keeps `Vec p = player->unk7C;
@@ -1404,13 +1404,13 @@ stay in CLAUDE.md.
   (the original reloads `unk24` at every access), copy the velocity by value into the fire
   helper, and build flattened copies of the muzzle and player positions plus an unused
   `(0, horizontal distance, height difference)` vector whose stores are left (in `Class_80017BF0`
-  the same slot is the aim offset passed to `fn_8014A8DC`). The circling task's center is a `Vec`
+  the same slot is the aim offset passed to `localToWorld`). The circling task's center is a `Vec`
   at 0x1C (`off = pos - center`, `d += center`, velocity z cleared), copied whole by its creator,
   which also zeroes `unk28`.
 - jackmain/aicombat.cpp: the minion projectile's constructor is `inline` (over the size limit,
   but emitted out of line since the file emits the class's vtable, and inlined into the
   spawner); its position and cell are one member struct `Struct_80037168_At(p, cell)` at 0x40,
-  which is why `fn_8014A850` runs between the velocity and position stores. The spawner passes
+  which is why `getThingCell` runs between the velocity and position stores. The spawner passes
   `Vec(at), Vec(v), Vec(g)` copies (filled after the allocation) and switches on its step.
   The Mad Jack machine's force field update scales the saved rows as `Vec4` products
   (`row(0) * k * unk20`, `row(i) * k`) through the row setter; its show/hide helpers
@@ -1434,14 +1434,14 @@ stay in CLAUDE.md.
   axis-angle rotation is game.cpp's `fn_8007F538_inline` shape (a named `Quat` written through
   `Quat& r = q` with the two setters, `fabsf(l * a) < 1.1754944e-38f`, `sinf` before the inverse
   square root, `axis * s` as a temporary). The pad's move vector is scaled with `move *= 8.0f` and
-  `move *= s` (`turn *= k`), tested with `fn_80194800_inline2() != 0.0f`, and shift sets
+  `move *= s` (`turn *= k`), tested with `lengthSquared() != 0.0f`, and shift sets
   `move.unk8 = a; move.unk8 += b;`. The toggle is a local copy of the menus' "went down this
   frame" inline (`fn_8006F964_inline4(pad, 0)`; the original stores through `unk64 + index`).
   Still open: the original reaches `move` through `r31 = &move` (the frame base) for `unk0` and
   `unk8`, and its third rotation's `Vec(0, 0, 1)` is stored at constant addresses, so the length
   folds to 1 (ours fills it through a register; a named or by-value axis changes nothing).
-- `fn_80191558_inline7(Class_80191558* task)` (elem/bent/unk_80190F58.h) is the reschedule
-  without `fn_80191558_inline2`'s "already linked" test. Through the base pointer it gives the
+- `scheduleNextFrame(Task* task)` (elem/bent/unk_80190F58.h) is the reschedule
+  without `scheduleNextFrameIfIdle`'s "already linked" test. Through the base pointer it gives the
   original's `this + 8` addressing (the `unkC` store and one manager load); game.cpp has its own
   copy (`fn_8007B584_inline`). A per-site sweep kept it at 13 of 44 tails (unk_80089A78.cpp 93.0%
   to 93.7%, elem/mud/unk_800FE754.cpp 83.2% to 84.0%, unk_8008A768.cpp, unk_800D46E4.cpp, ...); the
@@ -1450,7 +1450,7 @@ stay in CLAUDE.md.
   `Struct_80078F5C unk4` (the old `unk4`/`unk8` floats): the save menu assigns it whole, and the
   spreading functions no longer need casts. frontend.cpp went from 84.9% to 85.3%.
 - jackmain/unk_8003F26C.cpp, the facing helper `Class_80044144::fn_80044144` (0x80044144, among
-  the large functions): `Vec at; at = p->unk7C + p->fn_8014A37C() * ahead; t->unk14 = at;`. The
+  the large functions): `Vec at; at = p->unk7C + p->getVelocity() * ahead; t->unk14 = at;`. The
   plain `t->unk14 = p->unk7C + ...` scores 92.8% alone but is small enough to inline into
   `Class_80044D6C`'s update, which the original calls (56.6% to 66.9% there); the named copy keeps
   it out of line (85.6%). The strafing shooter `Class_80044D6C` (95%): its aim `unk34` is a
@@ -1465,17 +1465,17 @@ stay in CLAUDE.md.
 - jackmain/unk_8004EAC4.cpp: its copy of the varargs name formatter (`80058A18`) is
   `fn_8004E8B8__FPcPCce$local`, the first copy being unk_8004A994.cpp's; the source calls
   `fn_8004E8B8`, so its calls go to the first copy as in the original (they went to its own
-  `fn_80058A18`). elem/mud/unk_800FDB24.cpp's unreferenced `fn_800FE61C` is another copy of it
+  `fn_80058A18`). elem/mud/unk_800FDB24.cpp's unreferenced `formatResourcePath` is another copy of it
   (same 0x104-byte buffer), still under its own name. The spawner `Class_80051768` (64.8% to
   82.6%): a function-scope `Quat q` (cases 2 and 3 assign it), and the landing search is
   `do { ... } while (i <= 2)` on an `int` with `unk1C = unk1C + d;` and `unk1C.unk8 += 0.5f;`.
-- jackmain/aicombat.cpp's Mad Jack projectile `Class_80030A2C::fn_801916B8` (58% to 65%): the
+- jackmain/aicombat.cpp's Mad Jack projectile `Class_80030A2C::update` (58% to 65%): the
   new position is a ternary of two vector expressions (`p = d2 < 1.0f ? unk48 + (gun - unk48) *
   dt * 32.0f : unk48 + unk3C * dt; unk48 = p;`), then `if (d2 < 0.25f)` with the muzzle effect
   (`Mat`, then the effect object, then the id and the list in an inner block, so the list dies
   before `unk34 = 1`) and the reschedule in the `else`. Still open: our two reschedule copies are
   cross-jumped into one (the original's use different base registers), and the list pushes keep
-  their null test. The original constructs the list after `fn_8014A850` and stores its end
+  their null test. The original constructs the list after `getThingCell` and stores its end
   pointer frame-relative from an address held in a saved register since the function's start;
   a constructor written `{ unk8 = unk0; }` changes nothing in any of the 83 dependent units.
 - jackmain/unk_80006514.cpp's driller `Class_8000A758` (75% to 94.6%): its cases are in the order
@@ -1495,31 +1495,31 @@ stay in CLAUDE.md.
     four-word copy (a 16-byte return type, but `Vec4`'s `operator=` would copy floats; this file
     declares it returning `Vec`).
   - The charger's knockback `Class_800553FC` (71% to 91%): one `Vec v` reused for each step
-    (`v = p - c; v = c->fn_8014A8BC(v); v.unk4 = fabsf(v.unk4); v = c->fn_8014A8DC(v) - c->unk7C;
+    (`v = p - c; v = c->worldToLocal(v); v.unk4 = fabsf(v.unk4); v = c->localToWorld(v) - c->unk7C;
     v[2] = 0.0f;` normalized in place), `push = v * 16.0f` with `push.unk8 = sqrt(1000)`. The
     knockback's sender is the player itself (a game bug, kept).
   - The grove boss's shot `Class_800558C8` (74% to 81%): `aim = p->unk7C + v * 2.0f`, the speed
     `sqrt(fabsf(r) * 50.0f / 0.95f)` in single precision, and the straight shot re-reads the
-    target reference (`unk14.fn_801960B8_inline2()->unk7C - m`).
+    target reference (`unk14.get()->unk7C - m`).
   - `Class_800524C0`'s two lists stay list-first (the id-first order scores lower there).
   - The path patroller `Class_8004EC18` (79% to 83%): case 5's `top` is only a temporary
-    (`Vec d = pt - c->fn_8014A8DC(Vec(0.0f, 0.0f, 0.0f))`), and its knockback reuses the
+    (`Vec d = pt - c->localToWorld(Vec(0.0f, 0.0f, 0.0f))`), and its knockback reuses the
     normalized direction (`v = v * 10.0f + Vec(0, 0, sqrt(600))`). The other knockbacks
     (aicombat.cpp, unk_8000E52C.cpp, unk_8005AC14.cpp) score lower that way: they build a new `Vec`.
 - Two adjacent float fields set from two calls, with the first value kept in a saved FPR across
   the second call and both stored afterwards (`stfs f31` after the second `bl`), were a 2D vector
-  `Class_801991F8` (elem/bent/unk_801960B8.h) set with its two-float setter
-  `fn_80199134_inline2(a, b)`. Row-wise access through it also gives the original's single base
+  `PadAxis` (elem/bent/unk_801960B8.h) set with its two-float setter
+  `set(a, b)`. Row-wise access through it also gives the original's single base
   pointer for two arrays of them. Seen in:
   - the cop laser's beam rates (unk_8000E52C.cpp `Class_800125F0`, `unk1C[3]`/`unk34[3]`);
   - the leaf kami's drift (unk_8004EAC4.cpp `Class_80053DBC`, `unk2C`);
   - the drifter `Class_80050BBC` (`unk24`).
 - jackmain/unk_8000E52C.cpp, the cop laser `Class_800125F0` (72% to 82%):
-  - The beam loop reads the time step through `ai->fn_80191558_inline5()` on each use, and holds
-    `Class_801991F8& rate = unk1C[i]; Class_801991F8& step = unk34[i];`.
+  - The beam loop reads the time step through `ai->getManager()` on each use, and holds
+    `PadAxis& rate = unk1C[i]; PadAxis& step = unk34[i];`.
   - Its probe passes `unk4C + d` as a temporary into a `stop` hit declared before it. The second
     probe writes into the same `stop`. `len` starts at 15.0f, and the beam's rotation comes from
-    `d` (`fn_800FCBB8(d, 0.0f)`).
+    `d` (`rotationFromDirection(d, 0.0f)`).
   - Case 3 turns through `ai->fn_80044144_inline`.
   - Case 4 is still off: the original's matrix sits after the cell list in the frame although it
     is initialized first.
@@ -1550,9 +1550,9 @@ stay in CLAUDE.md.
   - The sink `Class_80052950` (71% to 89%) and the emerge `Class_800524C0` (74% to 84%) are
     `switch`es on `unk14`, and their probes pass the endpoints as argument temporaries. The
     emerge's `Quat q` is declared before `d`.
-- The cell id `Struct_800FB90C` (elem/mud/unk_800FB90C.h) set from a wider field: the original
+- The cell id `CellId` (elem/mud/unk_800FB90C.h) set from a wider field: the original
   loads the word (`lwz`), tests its low half (`clrlwi rN, rM, 16`) and stores the register with
-  `sth`. That is `id.fn_800FB868_inline2(x)`, a setter taking `unsigned long`, declared and set
+  `sth`. That is `id.set(x)`, a setter taking `unsigned long`, declared and set
   before the list it goes into. Results:
   - the projectile cell lists `fn_v02` (aicombat.cpp `Class_80037168`, unk_8006EC50.cpp): 84%
     to 99.6%;
@@ -1563,16 +1563,16 @@ stay in CLAUDE.md.
   pushes.
 - The "surface too steep to stand on" test `hit.unkC.unk8 <= 0.6f` is materialized at all three
   of its uses (aicombat.cpp twice, unk_800A0344.cpp): it is an inline
-  `Struct_80149624_Hit::fn_80149624_inline()` returning `int`.
+  `SweepHit::isSteep()` returning `int`.
 - aicombat.cpp's blob minion projectile hit `Class_80037168::fn_80037364` (36% to 86%): its cell
   list is in its own block, which ends before `at` takes the list's slot.
 - unk_8000E52C.cpp's cop message handler `fn_8000E868` (46% to 91%): `case 4` falls into
   `case 0: case 3:` (the hit reaction). The default case has its own copy of the reaction (for
   stars and arrows); its tail is cross-jumped with the first copy's.
-- The shader's texture layer `Struct_8013FFBC` (jackmain/unk_80065CA8.cpp, elem/mud/unk_8013F730.cpp):
+- The shader's texture layer `MaterialLayer` (jackmain/unk_80065CA8.cpp, elem/mud/unk_8013F730.cpp):
   - Its implicit assignment and copy constructor are out of line in the original. The first
     copies are at `8006A5E0`/`8006BD50` in unk_80065CA8, now named
-    `__as__15Struct_8013FFBCRC15Struct_8013FFBC` and `__15Struct_8013FFBCRC15Struct_8013FFBC`.
+    `__as__13MaterialLayerRC13MaterialLayer` and `__13MaterialLayerRC13MaterialLayer`.
     unk_8013F730's own assignment copy at `8013FFBC` is `...$local`.
   - They are too large to inline only because the self-relative pointer's accessor is defined
     first in its class, which lets its copy constructor and assignment inline it. It is written
@@ -1586,8 +1586,8 @@ stay in CLAUDE.md.
   - unk_80065CA8's flash shader setup `fn_80069340` (46% to 68%):
     - It writes the function-local static by name (symbol-plus-offset addresses), not through
       a reference.
-    - Its defaults include `unk8 = Vec(...)` from `lbl_80389154` and a chained copy of
-      `Vec(lbl_80389164)`.
+    - Its defaults include `unk8 = Vec(...)` from `g_whiteF` and a chained copy of
+      `Vec(g_blackF)`.
     - The second layer is reset through an inline (`fn_8013FFBC_inline2`, base address in a
       register).
     - The pointer's constructor has a null test.
@@ -1596,11 +1596,11 @@ stay in CLAUDE.md.
     - unk_80065CA8 went from 84.7% to 88.5%, unk_8013F730 from 72% to 81%.
 - Growing a box by a vector on each side, with the constants used straight from registers and
   the temporary stored after the arithmetic: one temporary passed to one inline,
-  `Class_80039DD0::fn_80039DD0_inline4(const Vec&)` (elem/bent/unk_8017E22C.h).
-  - aicombat.cpp's blob slam `Class_80037A1C` (61% to 84%): `Vec d = p->fn_8014A2F0() -
-    c->fn_8014A2F0();` at function scope, and the list is declared before the box.
+  `AABox::grow(const Vec&)` (elem/bent/unk_8017E22C.h).
+  - aicombat.cpp's blob slam `Class_80037A1C` (61% to 84%): `Vec d = p->getCenter() -
+    c->getCenter();` at function scope, and the list is declared before the box.
     - It returns early when nothing was found.
-    - The segment's ends are set with `fn_80194800_inline4` from its own `unk1C`/`unk28`.
+    - The segment's ends are set with `set` from its own `unk1C`/`unk28`.
     - The knockback normalizes `d`, zeroes the copy's z, and normalizes again.
   - unk_800A4E94.cpp's shock wave `fn_800B8304` (78% to 82%).
   - unk_80065CA8.cpp keeps its free helper `fn_v21_inline(box, e)`: the member scores lower
@@ -1610,7 +1610,7 @@ stay in CLAUDE.md.
     so it is defined among the static-initialized globals at the end, with an `extern` before
     its uses. Its static initializer went from 5% to 99%.
   - The dialog calls go through the overlay manager (`jackmain/unk_800D46E4.h`, slot
-    `fn_800D60F0`), now included. The map's `_M_erase` copy at `80095550` has the `$local`
+    `startOverlay`), now included. The map's `_M_erase` copy at `80095550` has the `$local`
     name but is still not emitted.
 - jackmain/unk_80087C70.cpp's HUD bar constructor `Class_80088214` (28% to 77%, unit 71% to 79%):
   - It is a member-initializer list: four layouts, the origin, and two lengths.
@@ -1644,21 +1644,21 @@ stay in CLAUDE.md.
     the same open problem as `fn_8003F3B0`.
 - The in-place vector's constructor (`elem/mud/unk_80107BB0.h`) is `unk8(begin())`: see CLAUDE.md's
   cell list paragraph for why that removes the push's reload and null test. 12 units improved
-  (aicombat's Mad Jack projectile `Class_80030A2C::fn_801916B8` from 65% to 76%; the copy
+  (aicombat's Mad Jack projectile `Class_80030A2C::update` from 65% to 76%; the copy
   constructor takes `begin()` too). unk_8006EC50.cpp's `Class_8006F59C::fn_8006EC50` still had an
   `unsigned short` placement-new push: rewritten with the id setter, the list in its own block
   (40% to 95%).
-- aicombat.cpp's Mad Jack projectile update (`Class_80030A2C::fn_801916B8`, 90%): the frame time is
-  read through the scheduler base (`fn_80191558_inline5()->unk18`, the base is at `this + 8`),
+- aicombat.cpp's Mad Jack projectile update (`Class_80030A2C::update`, 90%): the frame time is
+  read through the scheduler base (`getManager()->unk18`, the base is at `this + 8`),
   which also keeps the early return's reschedule from being cross-jumped with the last one; the
   capped acceleration is normalized in place behind a `!= 0` test; the position update is an
   `if`/`else` (the arms share their temporaries' slots), with `Vec p` declared before `d2`.
 - jackmain/pignodes.cpp (83% to 89%):
   - `fn_8009FE8C(i)` (a point in world space) is `def` read first, then
-    `Vec p = fn_8009F438_inline(fn_800FD588(), def->unk30.fn_8009E0B0_inline3(i)); return p;`.
+    `Vec p = fn_8009F438_inline(getFollowedMatrix(), def->unk30.fn_8009E0B0_inline3(i)); return p;`.
     It is inlined into `fn_8009E330`, `fn_8009F438`, `fn_800FCE70` and `fn_v01`
     (`return fn_8009FE8C(i);`), so the ctor, dtor, `fn_8009FDD0` and it are defined before
-    `fn_80110F74` (their deferred order is unchanged). `fn_800FCE70`, `fn_v01` and
+    `init` (their deferred order is unchanged). `fn_800FCE70`, `fn_v01` and
     `fn_8009FE8C` match.
   - The def's point count and offset at 0x30 are a struct of their own
     (`Struct_8009E0B0_Points`): the original computes `def + 0x30` and then the offset at +4.
@@ -1671,7 +1671,7 @@ stay in CLAUDE.md.
   - `fn_8009F438` (79%): the wrap-around index needs `int j = i + 1` (or `n - (i + 1)` folds),
     and the cell is an `if`/`else`. The original still builds the result in a temporary at
     0x8 and copies it after the list's destruction.
-- jackmain/pickup.cpp's flying pickup (`Class_8009D984::fn_801916B8`, 78% to 87%) has the Mad Jack
+- jackmain/pickup.cpp's flying pickup (`Class_8009D984::update`, 78% to 87%) has the Mad Jack
   projectile's homing code: the same fixes (frame time through the scheduler base,
   `(a + 1.0f) * inline(l)` with a float `0.0f` test, `if (d < 1.0f)` with `step = unk3C + ...`
   in each arm).
@@ -1679,13 +1679,13 @@ stay in CLAUDE.md.
   `Vec4(n, -fn_vecops_inline(n, pos +/- axis * 0.33f))` with `n` assigned from a temporary, and the
   distance test is one expression. The original still has one more 16-byte slot alive at 0x18.
 - jackmain/unk_800A0344.cpp `fn_800A267C`: `target = lbl_803BEAD0` is set before the sweep and
-  only the not-steep arm (`!hit.fn_80149624_inline()`) changes it. The cross products' constant is
+  only the not-steep arm (`!hit.isSteep()`) changes it. The cross products' constant is
   an inline returning `Vec(0, 0, 1)` by value (see CLAUDE.md, "Stack temporaries in inlined code").
 - aicombat.cpp:
-  - `Class_800202C0::fn_801849B8` (60% to 91%): a `switch` with a `default`. `fn_8015BC74` takes
-    two fresh `fn_8014A2F0()` results, the hit is declared after it, then `from` and `ahead`
-    (`v.fn_80194800_inline3()`), and the turn takes a named `Quat r = c->fn_8014A354()`.
-  - `Class_8002F114::fn_801849B8` (81% to 90%): an `if`/`else if` chain on `unk10`, not a
+  - `Class_800202C0::step` (60% to 91%): a `switch` with a `default`. `queueLine` takes
+    two fresh `getCenter()` results, the hit is declared after it, then `from` and `ahead`
+    (`v.normalized()`), and the turn takes a named `Quat r = c->getRotation()`.
+  - `Class_8002F114::step` (81% to 90%): an `if`/`else if` chain on `unk10`, not a
     `switch`. The matrix takes the position as a temporary, the hit message is a temporary, the
     id comes before the list, and the turn takes a named `Quat r`. The crossing test
     (`fn_8002F114_inline2`) keeps `crossed` as an `int` and tests `t < last` first; the
@@ -1702,69 +1702,69 @@ stay in CLAUDE.md.
     with it.
   - The sweep `fn_80149624` (51% to 92.5%) uses the shared hit (`elem/unk_80149624.h`, with its
     constructor; the unit's own copy of the layout is gone). Order of locals: list, box, capsule
-    (`Class_8017FBE4` without a constructor, `PSMTX44Identity` on its matrix), sweep, hit. The
+    (`OrientedBox` without a constructor, `PSMTX44Identity` on its matrix), sweep, hit. The
     hit records the query's shape (`unk34` 0 or 1, `unk38` the box or capsule), the box grows by
-    `fn_80039DD0_inline4(Vec(r, r, h))`, the capsule branch assigns a temporary capsule. The
+    `grow(Vec(r, r, h))`, the capsule branch assigns a temporary capsule. The
     sweep's fields are stored self, t, from, to, r, h, then the ratios (`unk10` first) and the
     mask; the scaled end point field by field.
-  - The contact `Struct_80149A1C` has the surface's constructor (`0x8000`, zero push, 0):
-    `fn_80149A1C` starts with `*out = Struct_80149A1C();`, its loop hit is constructed
+  - The contact `ContactSurface` has the surface's constructor (`0x8000`, zero push, 0):
+    `fn_80149A1C` starts with `*out = ContactSurface();`, its loop hit is constructed
     through it, and the push is accumulated with `out->unk4 += h.unk20.unk4` (59% to 87%).
-    It's the same layout as `Struct_80149624_Mat`; game.cpp and unk_800A4E94.cpp still declare
+    It's the same layout as `HitSurface`; game.cpp and unk_800A4E94.cpp still declare
     their own.
 - "First cell or none" is an `if (cells.unk0 == cells.unk8) id = none; else id = cells.unk0[0];`
   everywhere so far, not a ternary or a default-then-overwrite (pignodes.cpp's two pickers,
   elem/mud/unk_80155148.cpp, jackmain/unk_80090AA4.cpp).
-- elem/unk_80145348.cpp (streamed music) is `-O3`: at `-O2` `fn_80146154` goes from 0% to 66%, but
-  the STLport `_M_allocate` copy drops to 33%. Its helpers (`fn_801454F8`, `fn_8014594C`,
-  `fn_80145FDC`, `fn_801460B0`) are 43-57 RTL insns in ours, under the 64 limit, so ours inlines
+- elem/unk_80145348.cpp (streamed music) is `-O3`: at `-O2` `updateStreaming` goes from 0% to 66%, but
+  the STLport `_M_allocate` copy drops to 33%. Its helpers (`startRead`, `fn_8014594C`,
+  `updateMusicFade`, `checkFadedOut`) are 43-57 RTL insns in ours, under the 64 limit, so ours inlines
   them where the original calls them; the original's source must be quite different.
 - elem/mud/unk_80155148.cpp (87% to 98%):
-  - `fn_80155254` is the box reset `unk16C.fn_80039DD0()`, `fn_8017EA60`, and
-    `fn_80039DD0_inline4(Vec(2, 2, 2))`. Written out field by field it was small enough to
+  - `fn_80155254` is the box reset `unk16C.makeEmpty()`, `fn_8017EA60`, and
+    `grow(Vec(2, 2, 2))`. Written out field by field it was small enough to
     inline into its callers, which the original doesn't.
   - The model is `Class_800F0F28` (game/unk_800F0768.h's name, `fn_800F13A0(int, int)`), deleted
     with `delete`.
-  - The update's reschedule is `fn_80191558_inline7(this)` (the base is at 0x58).
+  - The update's reschedule is `scheduleNextFrame(this)` (the base is at 0x58).
   - `fn_801338EC` keeps its two constants in saved FPRs (named locals reproduce it).
-- The box grow `fn_80039DD0_inline4` replaced hand-written grows in cellportalgraph.cpp (2),
+- The box grow `AABox::grow` replaced hand-written grows in cellportalgraph.cpp (2),
   unk_80130518.cpp and unk_8013864C.cpp (small gains in each).
-- `fn_80191558_inline7(this)` in place of a hand-written reschedule (a sweep over all 23 copies)
+- `scheduleNextFrame(this)` in place of a hand-written reschedule (a sweep over all 23 copies)
   only changed elem/mud/unk_8012E958.cpp; the others give the same code.
 - elem/mud/unk_801362A4.cpp (83% to 94%):
-  - The cache lookup `fn_801363AC` is `unk10 = unk0.find(key); if (unk10 != end()) while (...)`
-    (find, not lower_bound). The release inline (`fn_801368F4_inline`) does the same lookup itself,
-    through a `Class_801362A4& c = lbl_8035AE94;` taken after the null test and before the
+  - The cache lookup `findShader` is `unk10 = unk0.find(key); if (unk10 != end()) while (...)`
+    (find, not lower_bound). The release inline (`releaseShader`) does the same lookup itself,
+    through a `ShaderCache& c = g_shaderCache;` taken after the null test and before the
     reference count drops; that made the destructor match.
   - The mesh key's copy constructor is `memset`, `memcpy(this, &o, sizeof(*this))` (expanded inline
     as a block move), then `unk0 = o.unk0`.
   - The sector setup `fn_801366E4` reads its data through a struct with self-relative
     `{count, offset}` arrays at 0x1C (zone ids) and 0x3C (detail levels); the box is one struct
     copy. Its two pushes compute the slot as `begin() + size()`: a second push method,
-    `fn_80107BB0_inline6`, in the vector header. As the general push it lowers 12 units, so the
-    other files really use `new (unk8) T(x)`. The zone graph's `fn_800FB8C4` and the zone's
-    `fn_800F9224` are members (the original's manglings).
-  - `fn_801338E8`'s detail-level search is a `goto` loop. The original's isn't a loop to loop.c
+    `pushBackAtSize`, in the vector header. As the general push it lowers 12 units, so the
+    other files really use `new (unk8) T(x)`. The zone graph's `getCell` and the zone's
+    `addRenderable` are members (the original's manglings).
+  - `selectDetail`'s detail-level search is a `goto` loop. The original's isn't a loop to loop.c
     (`n - 1` recomputed inside, no strength reduction), and every `for`/`while` form gets both.
     The levels are indexed through `unk138.begin()`.
 - elem/unk_801697F4.cpp (73% to 90%):
   - The clip planes are all pushed from an empty list (`c.unk100 = 0;` then six pushes): with
     `unk100 = 2` and two direct stores, CSE folds the first push's index, which the original
-    reloads. The push takes `const Vec4&`; the view-space copy (`fn_8016A0B0`) assigns the
+    reloads. The push takes `const Vec4&`; the view-space copy (`updateViewClipPlanes`) assigns the
     transformed plane to a local first (`Vec4 v; v = fn_8016A0B0_inline(...)`).
-  - The perspective setup normalizes each plane through `Vec::fn_80194800_inline3` and loads
+  - The perspective setup normalizes each plane through `Vec::normalized` and loads
     the projection through `fn_801697F4_inline4` (a transposed copy in the inline's frame).
-    `fn_8016AAC4` writes the same copy as `Mat p; Mat& q = p; q = lbl_8037F0B0 = m;` (the copy's
+    `setProjection` writes the same copy as `Mat p; Mat& q = p; q = g_projection = m;` (the copy's
     address stays in a saved register, unlike the inline's).
-  - The camera setters (`fn_80169DC8`, `fn_80169F34`) use the quaternion inverse inline and `-p`;
+  - The camera setters (`setViewTransform`, `setCamera`) use the quaternion inverse inline and `-p`;
     both end with a block move of the view matrix onto itself, reproduced as
-    `lbl_8037F0F0 = lbl_8037F0F0` (what the original wrote there is unknown).
-  - `fn_8016AC20` is `if (tx > x) tx = x; else ty = tx / aspect;`.
+    `g_view = g_view` (what the original wrote there is unknown).
+  - `setPerspective` is `if (tx > x) tx = x; else ty = tx / aspect;`.
   - Lights: the colour clamp is `if (i > 0) { r = 0xFF; if (r > i) r = i; } else r = 0;` with
     an `int r`; the light position is transformed back into `p` itself.
 - elem/unk_801605F4.cpp:
   - The model-view loader `fn_80160FD0` (38% to 84%) uses the `Mat`/`Vec` helpers
-    (`fn_80195D10(const Mat&, const Vec&, Vec4&)`, `fn_80196058(const Mat&, const Mat&)`; the
+    (`transformPoint4(const Mat&, const Vec&, Vec4&)`, `matricesEqual(const Mat&, const Mat&)`; the
     draft's float-array declarations called differently mangled names). The products go through
     a `Mat`-returning concat inline, the texture kinds are a `switch` with case 7 first, and the
     projected kind copies column 3 into column 2. Still unmatched: the cached position/normal
@@ -1775,21 +1775,21 @@ stay in CLAUDE.md.
     (an array of `Vec4` would get an empty construction loop, which the original only has for
     `unk24C[8]`).
 - elem/mud/shared.cpp (71% to 96%):
-  - A variable's listeners are a `std::list<Class_80140F24*>` (12-byte nodes, the list's
+  - A variable's listeners are a `std::list<SharedVarListener*>` (12-byte nodes, the list's
     `clear` out of line at `80142658`), so the variable is `{ float; list }` with an inline
     constructor in shared.cpp.
-  - The registry is `Class_80142540`, a `hash_map` subclass whose destructor calls
-    `fn_80141728` (the atexit cleanup runs it before the map's own destruction). Its implicit
+  - The registry is `SharedVarRegistry`, a `hash_map` subclass whose destructor calls
+    `deleteSharedVars` (the atexit cleanup runs it before the map's own destruction). Its implicit
     constructor is over the inline limit, so it is out of line (`80142540`).
   - The key has a user-written copy constructor (the same null-tested string copy as the
-    `const char*` one), and `fn_80141108` builds the key as a temporary after fetching the map.
-  - `fn_80141880` fills a `Class_80191A44_Vec<const char*>` with its clear and push inlines.
-  - Still unmatched: the notify function `fn_80140FD8` matches but is inlinable in ours (it
+    `const char*` one), and `findSharedVar` builds the key as a temporary after fetching the map.
+  - `fn_80141880` fills a `ScratchVector<const char*>` with its clear and push inlines.
+  - Still unmatched: the notify function `notify` matches but is inlinable in ours (it
     is out of line in the original), so `fn_8014144C` inlines it.
 - elem/unk_801605F4.cpp, the GX state setters: the blend mode, alpha compare, z compare location,
   z mode and cull mode are each an inline that compares the shadows and sets them
-  (`fn_801605F4_inline`..`inline3`, `fn_80160DB0_inline`/`inline2`), called with constants in each
-  branch; `fn_801605F4` and `fn_80160DB0` now match. The z-mode shadows are stored update,
+  (`setBlendModeCached`..`inline3`, `setZModeCached`/`inline2`), called with constants in each
+  branch; `applyBlendMode` and `applyDepthAndCull` now match. The z-mode shadows are stored update,
   compare, func (as in rancid.cpp's init). The "lit" flag is an `if`/`else` store. The colour
   clamp `fn_801614FC_inline10` is the `int r` form (`fn_801614FC` 75% to 76%).
 - jackmain/game.cpp `fn_8007F348` (41% to 100%): the screen's `fn_801691D4` takes the clear
@@ -1803,63 +1803,63 @@ stay in CLAUDE.md.
 - elem/mud/unk_80116DBC.cpp:
   - The fader (`unkD4`) has fade-in at slot 0 and fade-out at slot 1 (elem/mud/unk_800FE754.cpp's
     order); the draft's local declaration called slots 1 and 2.
-  - The nodes' `dt` is the graph's scheduler's (`unk0->fn_80191558_inline5()->unk18`), not a
+  - The nodes' `dt` is the graph's scheduler's (`unk0->getManager()->unk18`), not a
     field at 0x40.
-  - The fade nodes set their timer before `fn_80110D58`, and `Class_80119CA0::fn_v06` rereads
+  - The fade nodes set their timer before `markDirty`, and `LevelSwitchNode::fn_v06` rereads
     the fade time through a local pointer to the definition (100%). The level-switch names are
-    three buffers with an inline setter (`Struct_80119DF0_Name`, 100%).
-  - `Class_80119924::fn_v23` (37% to 94%): the transform returns a `Vec`, and the cell list sits
+    three buffers with an inline setter (`PathBuffer`, 100%).
+  - `PlayerLocationNode::fn_v23` (37% to 94%): the transform returns a `Vec`, and the cell list sits
     in its own block (with the list dying at the end of the function, its erase folds away).
-  - The line emitter's setup copies its six ranges as `Struct_80124E80_Range`s (65% to 98%).
+  - The line emitter's setup copies its six ranges as `RandomRange`s (65% to 98%).
   - Still unmatched: three `max`es with 0 that the original branches over in jump.c's `bso`
-    form (`fn_8011D124_inline` and two hand-written ones); no spelling of the inline found yet.
+    form (`larger` and two hand-written ones); no spelling of the inline found yet.
 - jackmain/game.cpp:
   - The reset check `fn_8007B4C0` (58% to 100%) is `if (pressed && !down && !busy) { reset }
     else { pressed = (pressed != 0) | (down != 0); }`. It matches but is inlinable in ours: the
     original keeps it out of line (at its place, not deferred), so its callers (the loading
     screen `fn_8007CF1C`, 49% to 68%) still inline it.
   - The loading screen's sprites are at (-128, -64, 256, 128) and (-32, 70, 64, 64), and the
-    frame base name is a `Class_8013E05C_Name` (the null-tested copy).
+    frame base name is a `FileName` (the null-tested copy).
 - jackmain/savegame.cpp `fn_800C3BB0` (42% to 82%): the level lookup is an inline returning the
   index (`fn_800C3BB0_inline`; the result is a separate value from the loop counter), and the
   cell list and the graph `init` call are in their own block (the list is destroyed before the
   assert). Still unmatched: the original's `strlen` address is its own induction variable
   (`i * 0x50`, added to `s` each time) instead of sharing the `strcasecmp` pointer.
 - elem/unk_8015DA50.cpp (the 2D/3D batch, 66% to 99.6%, 17 of 18 functions):
-  - The texture coordinates are `Struct_8015DA50_UV`, with a two-float constructor and a
+  - The texture coordinates are `TexCoordPair`, with a two-float constructor and a
     user-written copy constructor (BLKmode: its temporaries get their slots before an inlined
     callee's frame). The vertex holds one at 0x1C, assigned whole (a block move of two words).
     The vertex index is an `int` stored as a short (`srawi`).
-  - The variants are layered: `fn_8015E4B4` inlines `fn_8015E450`, `fn_8015E614` inlines
-    `fn_8015E58C`, and `fn_8015E19C` inlines `fn_8015E7D8`, so it is defined after it (both
-    keep their output order: everything from `fn_8015E3B8` on is deferred). Points are `Vec`
+  - The variants are layered: `addLine2D` inlines `addLine2D`, `addTriangle2D` inlines
+    `addTriangle2D`, and `addQuad2D` inlines `addQuad`, so it is defined after it (both
+    keep their output order: everything from `flushImmediate` on is deferred). Points are `Vec`
     temporaries built from `p[0], p[1]` and the depth.
-  - `fn_8015E858`'s texture bounds are `(u0, u1, v0, v1)`.
-  - The batch setup `fn_8015DA50` writes the stage operations in both arms of `if (tex)`, with
+  - `addRect`'s texture bounds are `(u0, u1, v0, v1)`.
+  - The batch setup `setImmediateMaterial` writes the stage operations in both arms of `if (tex)`, with
     an `int i = 0` declared in each arm (in the no-texture arm CSE replaces the index with
     `tex`, which is 0 there). Still unmatched: the copies of `color` and `tex` come after `a`'s
     in our prologue.
 - elem/unk_80147104.cpp (the character preview tool, 70% to 93%):
-  - The submenu base `Class_801485BC` has an out-of-class destructor and `fn_80148420`, defined
+  - The submenu base `RebuildingSubmenu` has an out-of-class destructor and `rebuild`, defined
     after the "Targets..." and "Transform..." classes: the destructor is called (not inlined)
     by theirs, and the key method makes the file emit every inline member (both constructors,
-    `fn_v07`, `fn_8010DAC8`).
-  - The slider `Class_801487F0` has an out-of-class destructor, and its setters are ordinary
-    members defined after the class (the six-argument constructor calls `fn_80148924`). The
+    `setOpen`, `refresh`).
+  - The slider `FloatSlider` has an out-of-class destructor, and its setters are ordinary
+    members defined after the class (the six-argument constructor calls `setValue`). The
     clamp is a file-static helper that stores `unkA4` in both arms (merged into one store), with
-    the wrap through `fn_80194800_inline7`.
+    the wrap through `wrapValue`.
   - The two submenus' constructors are defined after the page constructor, which calls them.
-    `fn_80148484` (the change callback) is global. The attachment point `unk30` is a
-    `Class_8008D2AC<0x40>`, initialized before the set (with `unk2C(-1)`).
+    `notifyChanged` (the change callback) is global. The attachment point `unk30` is a
+    `FixedString<0x40>`, initialized before the set (with `unk2C(-1)`).
   - Still unmatched: the model data constructor calls the two maps' constructors out of line
     (`fn_80148264`, `fn_801482CC`; the set's is inlined) and ours inlines them; the "Transform..."
-    handler calls `fn_80147390`, which is under the inlining limit in ours (61 of 72 insns); the
+    handler calls `readTransform`, which is under the inlining limit in ours (61 of 72 insns); the
     "Targets..." handler's `it == end()` keeps both iterators on the stack.
 - lua/lbaselib.c is linked: `luaB_print` is stock Lua 5.0 with each `fputs(s, stdout)` replaced by
-  a call to elem/bent/unk_8018A2F4.cpp's empty function (`fn_8018A2F4__Fv`, a C++ function
+  a call to elem/bent/unk_8018A2F4.cpp's empty function (`consoleWrite__Fv`, a C++ function
   without parameters that the C file calls with the string; the call has no `crclr`, so it was
   prototyped).
-- jackmain/frontend.cpp: the page title (`Class_800710F4::unk8`) is a `Class_8008D2AC<0x100>`:
+- jackmain/frontend.cpp: the page title (`Class_800710F4::unk8`) is a `FixedString<0x100>`:
   its constructor clears it before the item vectors are built, and the key loaders' `if (s)
   strlcpy else clear` is its assignment (85% to 87% for the file). The card callbacks
   `fn_8007AE28` (preloads the page and the result, one store at the end, `return done;`) and
@@ -1868,27 +1868,27 @@ stay in CLAUDE.md.
   `fn_80078834` inlines `fn_8007865C` (the original calls it), 89% to 68%: their top-level
   `return done;` leaves cp/decl.c's `current_function_return_value` set (see CLAUDE.md), so
   `fn_8007865C` is two RTL insns short of the limit. Before, the old `fn_8007AE28`'s case labels
-  cleared the value the six difficulty functions (with their local `static Struct_80119DF0`) had
+  cleared the value the six difficulty functions (with their local `static LevelRequest`) had
   set. Moving the callbacks after `fn_80078740` (allowed by both output orders) isn't enough:
   something between the difficulty functions and `fn_8007865C` must clear it in the original.
-- elem/unk_80145348.cpp: the streamer state `lbl_8035C7E0` is one 0x120-byte object; dtk had split
+- elem/unk_80145348.cpp: the streamer state `s_streamer` is one 0x120-byte object; dtk had split
   it into 14 symbols, so every field reference past the first had another name (merged in
-  symbols.txt: 11 to 19 functions at 100%). `fn_8013B0B0`'s stores follow the store-rotate rule
+  symbols.txt: 11 to 19 functions at 100%). `onDone`'s stores follow the store-rotate rule
   and its `-=` uses the value already loaded.
 - elem/rancid/gamecube/rancid.cpp's static data (static init 32% to 98%):
   - The globals are four static objects with constructors, initialized in declaration order
     (each one gets its own base address in the static initializer):
-    - the display `lbl_8037F3CC` (0x80 bytes: the mode struct, four flags in its initializer
+    - the display `g_display` (0x80 bytes: the mode struct, four flags in its initializer
       list, the render mode; its constructor calls `fn_8015D6A8`, whose parameter is
-      `Struct_8015D6A8*`);
-    - the viewport `lbl_8037F44C`;
-    - the display size `lbl_803C033C` (`.sbss`, a two-float constructor called with 0, 0);
-    - the frame buffers and FIFO `lbl_8037F45C`, whose destructor frees them (hence a
+      `VideoMode*`);
+    - the viewport `g_viewport`;
+    - the display size `g_displaySize` (`.sbss`, a two-float constructor called with 0, 0);
+    - the frame buffers and FIFO `s_frameBuffers`, whose destructor frees them (hence a
       `_GLOBAL_.D` stub).
   - The clear colours are `Vec4`s copy-initialized from the background colour.
   - symbols.txt had the two stubs swapped and unnamed, and the objects split into dtk's pieces
-    (merged). The render target's image is a self-relative pointer (`Struct_80166F34_Ptr`).
-  - Still unmatched: `fn_801691D8` keeps four float compares whose branches all return (the
+    (merged). The render target's image is a self-relative pointer (`ImagePtr`).
+  - Still unmatched: `setClearColor` keeps four float compares whose branches all return (the
     original's branches were removed late, so its source had something there).
 - The mover's struct `Struct_80099B2C` (jackmain/unk_80099B2C.h) has no user constructor: every
   file that makes one emits a copy of the implicit one, and calls go to
@@ -1898,20 +1898,20 @@ stay in CLAUDE.md.
   as in missiontracker.cpp).
 - jackmain/game.cpp calls the mission tracker's members, not free functions: `fn_80084BB8` takes
   the level name and passes it on to `fn_80094B7C` (r4 straight through); elem/unk_8014928C.cpp's
-  empty `fn_8014A99C` takes the things (game.cpp passes them).
+  empty `updateThingTree` takes the things (game.cpp passes them).
 - `build/matchkit/structscan.txt`'s CALLEE lines list 139 calls whose declaration in the caller
   mangles differently from the callee's definition (free functions with `void*` for members,
   missing or extra parameters); each one is an undefined symbol at link time. Only game.cpp's
   are fixed.
-- elem/unk_8015DA50.cpp is linked. `fn_8015DA50`'s parameters are `(color, tex, a, b, alpha)` (the
-  prologue copies `color` and `tex` before `a`); all 104 calls were reordered. `lbl_803BF24C` is
+- elem/unk_8015DA50.cpp is linked. `setImmediateMaterial`'s parameters are `(color, tex, a, b, alpha)` (the
+  prologue copies `color` and `tex` before `a`); all 104 calls were reordered. `g_refreshRate` is
   the first of five `int`s in `.sdata` (60, then four zeros), not an array.
 - elem/unk_801592AC.cpp (the attached models, 91% to 96%):
-  - An entry is `new Struct_801596AC(res, mgr)` (no null test before the constructor) and is
+  - An entry is `new ModelSetEntry(res, mgr)` (no null test before the constructor) and is
     removed with `delete e` (its implicit destructor unlinks it).
   - The entry has no mirrored bitfield of its own: the mirrored flag is the model's `unk1B0` sign
     bit (`Class_800F0F28::unk1B0_f.b31`), set through a reference to the model.
-  - The accessors are `if (e) return ...; return 0;`. `fn_80159F58`'s parameters are
+  - The accessors are `if (e) return ...; return 0;`. `draw`'s parameters are
     `(x, y, z, a, b)` (renamed).
   - The bone name is copied by a helper taking the destination (its address is computed before
     the test).
@@ -1921,13 +1921,13 @@ stay in CLAUDE.md.
   `0xFFFF` test. Its `.sbss` range ends at `803C0368`: the 0x14 unreferenced bytes up to
   `unk_801708C0.cpp`'s range are an `auto_` unit (whose they are is unknown).
 - elem/unk_8015A394.cpp (the "options" Lua global) is linked (`if (s) {...; return 1;} return 0;`).
-  elem/unk_8015A22C.cpp's `fn_8015A2F8` still keeps the shared-variable handle's address in a
+  elem/unk_8015A22C.cpp's `getGameStateField` still keeps the shared-variable handle's address in a
   saved register where the original recomputes it for both calls.
 - elem/unk_8014AA04.cpp is linked: the insert assigns its result to an unused
-  `pair<iterator, bool>` local, and `fn_8014B7DC` is defined before `fn_8014AA04` (its set
+  `pair<iterator, bool>` local, and `addThing` is defined before `removeThing` (its set
   templates come before the erase's).
 - elem/unk_801647CC.cpp (linked): the static initializer ends with an empty loop of 10, an array
-  of ten size-0 objects (zero-length array member) with an empty constructor. `fn_80164894` keeps
+  of ten size-0 objects (zero-length array member) with an empty constructor. `gxColorIndexFormat` keeps
   a `cmpwi r3, 3` with no branch: its returns only became equal after CSE (`case 3: return fmt +
   6;` stands in for the unknown value) and merged after reload. A literal `return 9` in the case
   drops the test; `int r = 9; ... return r;` keeps it only without the array in the file.
@@ -1938,13 +1938,13 @@ stay in CLAUDE.md.
   a struct at 0x1C of the node type, and the file includes `elem/unk_static48.h` (its 48 zero
   bytes come between `"NULL"` and the vtable).
 - elem/mud/unk_80107440.cpp (the "Change level..." menu, 99.6%): the menu item's destructor is
-  an in-class inline (`fn_v07` is the key method), the `'minf'` lookup it calls is
-  `game/unk_800EE050.cpp`'s inline `fn_800F01D8` (this file's copy, `$local`, is defined after
-  its use), and the chosen level is one function-local static (`lbl_8035A738.330`, 0x30C, guard
+  an in-class inline (`setOpen` is the key method), the `'minf'` lookup it calls is
+  `game/unk_800EE050.cpp`'s inline `findMinfResource` (this file's copy, `$local`, is defined after
+  its use), and the chosen level is one function-local static (`request.330`, 0x30C, guard
   `_.tmp_0.331`; the 0x20 unreferenced `.sbss` bytes after the guard are an `auto_` unit). It
-  doesn't link: `_M_deallocate` comes out after `Class_80107B24`'s destructor and the lookup,
+  doesn't link: `_M_deallocate` comes out after `RefCounted`'s destructor and the lookup,
   one round of finish_file's loop later than in the original.
-- elem/twig/Resource.cpp: `fn_80172468` loads the looked-up value into r3 in the original (see
+- elem/twig/Resource.cpp: `getResourceSpec` loads the looked-up value into r3 in the original (see
   the later entry for its data and template order).
 - elem/bent/unk_8017E22C.cpp: the interval min/max are `if (a <= b) b = a; return b;` (CLAUDE.md);
   `fn_8017F4C8` reads the rows through one reassigned `Vec4` and a `const Vec&` to it (43% to
@@ -1959,7 +1959,7 @@ stay in CLAUDE.md.
 - elem/bent/unk_80187000.cpp: FUNC_MIN/MAX in the same form, OP_LT as a `<` ternary (94% to 97%).
 - elem/mud/unk_800FEB80.cpp (linked): the name list's copy clamps with the buffer size in a
   variable and computes the next position first, and copies through a pointer `p` to the buffer
-  but looks up `name`; the hash map `lbl_8035A41C` is one 0x1C symbol. It is a
+  but looks up `name`; the hash map `s_collisionGroups` is one 0x1C symbol. It is a
   `hash_map<const char*, int>` with jackmain/unk_800855A8.cpp's functors
   (`elem/bent/unk_80193B24.h`): the original's calls go to that file's copies, so this file's
   `resize`/`_M_insert`/`clear` are `$local` in symbols.txt (its `hash_map` destructor has no
@@ -1975,54 +1975,54 @@ stay in CLAUDE.md.
   read before `fn_800BF8FC()` is called); it doesn't link because the behaviour map's `_M_erase`
   is instantiated late (CLAUDE.md).
 - elem/unk_8015E9EC.cpp (the matrix palette, 67% to 92%): the plain setter reads the third column
-  through the matrix's by-value row (`fn_80194CF0_inline2(r)[2]`, a stack copy of the row), and
+  through the matrix's by-value row (`getRow(r)[2]`, a stack copy of the row), and
   the concatenating setters copy through a pointer to the product taken before the call; the
-  mirrored one negates through the destination pointer. In the original `fn_8015E9EC` (static)
-  and `fn_8015EA58` are too big to be inlinable; here they are deferred.
+  mirrored one negates through the destination pointer. In the original `setPaletteMatrix` (static)
+  and `setPaletteProductMirrored` are too big to be inlinable; here they are deferred.
 - elem/unk_8015D6A8.cpp (video modes, 92% to 99.5%): the default mode is a `switch` on
   `VIGetTvFormat()` (cases 0, 1, 5, 2), the line heights are ternaries, and the mode's sizes go
   through locals.
 - elem/mud/unk_800FD5E0.cpp (the 3D labels, 97%): the inverse view matrix is used through a
-  reference to the local; the font is `Class_800FFE88`.
-- elem/mud/gamecube/memcard.cpp: the bus clock is `((Struct_80000000*)0x80000000)->unkF8`
+  reference to the local; the font is `Font`.
+- elem/mud/gamecube/memcard.cpp: the bus clock is `((OSGlobals*)0x80000000)->unkF8`
   (the draft's struct put it at offset 0). The save's picture and save constructors
-  (`Struct_8014F944`, `Struct_8014F978`) are ordinary functions defined after `fn_8014F8D0`
-  (savegame.cpp and `fn_8014E744` call them); the save's is `: unk40(0), unk44(0), unk48(0),
+  (`SavePictures`, `SaveDesc`) are ordinary functions defined after `waitForOperation`
+  (savegame.cpp and `writeSave` call them); the save's is `: unk40(0), unk44(0), unk48(0),
   unk4C(0) {}` (the names clear themselves). `fn_8014D0E8` returns `int` (the block count divides
   signed). More CARD results are switches (`CARDFreeBlocks`'s two callers, with `case 0` holding
   the work), and the worker waits in `while (!s_operation) OSWaitCond(...)`.
 - elem/mud/unk_801099C4.cpp (100%, not linked): the coroutine scheduling inline has
-  `Class_80191558::fn_80191498`'s branch order, the delay is `delay < 1 ? 1 : delay`, and the
-  creators return early. The original emits both creators before `fn_801916B8`, ours defers
+  `Task::schedule`'s branch order, the delay is `delay < 1 ? 1 : delay`, and the
+  creators return early. The original emits both creators before `update`, ours defers
   them (about 70 RTL insns against the limit of 88). Its `.rodata` has the 48 zero bytes.
 - jackmain/unk_800D46E4.cpp: `fn_800D6238` (unreferenced, between `fn_800D622C` and
   `fn_800D6288`) is a `std::string`'s destructor called through a pointer, returning 1 (renamed
   in symbols.txt); what it was for is unknown.
 - elem/mud/audioducking.cpp: the task's destructor is implicit (no vtable store), its time stamp
-  is a `Class_80193504` (`fn_80193504__14Class_80193504`), and the ramp clamps a separate `n`; the
+  is a `Stopwatch` (`fn_80193504__14Class_80193504`), and the ramp clamps a separate `n`; the
   original jumps over one shared `n = target` (a goto form gives it, not natural code).
 - elem/mud/resourcemanager.cpp: its `.sbss` starts at `803C01D4`: the two `std::list`s are at
   `803C01D4`/`803C01DC` (their node pointers, at +4, are what dtk saw as `lbl_803C01D8`/`E0`).
 - jackmain/unk_80065CA8.cpp: the shader's four colours and the float after them are one member
-  struct (`Struct_8013F730_Colors`), which is what the implicit copy constructor copies through.
+  struct (`MaterialColors`), which is what the implicit copy constructor copies through.
 - elem/mud/unk_800FCC7C.cpp (linked): the pitch reads `v.unk8` into a local first, and the
   reciprocal square root is `h = e * k; e = -(e * e * x - k2) * h`.
 - jackmain/unk_800A4E94.cpp: `Class_800A5794::fn_80006220` reschedules itself through
-  `fn_80191558_inline7(this)` (its task base is at 0x10).
+  `scheduleNextFrame(this)` (its task base is at 0x10).
 - elem/unk_8014BEAC.cpp (ARAM blocks, linked): the allocator walks the free list with a
-  `Class_80182020_It` and reads the block through `it.unk0` at every use (the iterator lives in
-  memory); the new block is written to `r` directly. The synchronous copy `fn_8014C614` calls
-  the asynchronous `fn_8014C4F0` (inlined) with `fn_8014C7A4` and `&done`. `fn_8014C750` is an
+  `CircularIterator` and reads the block through `it.unk0` at every use (the iterator lives in
+  memory); the new block is written to `r` directly. The synchronous copy `copyToAramAndWait` calls
+  the asynchronous `copyToAram` (inlined) with `setDone` and `&done`. `fn_8014C750` is an
   unreferenced copy of ResourceFile.cpp's round-up. Data: an unreferenced `.sdata` word after
-  `lbl_803BF1A8`, the list `lbl_803C0238` is one 8-byte symbol, and `.bss` ends at `8036C9D8`.
-- elem/mud/unk_80156398.cpp (text cursor): `fn_80156398` is `static`; the formatted print uses
+  `g_firstAramBlock`, the list `g_freeAramBlocks` is one 8-byte symbol, and `.bss` ends at `8036C9D8`.
+- elem/mud/unk_80156398.cpp (text cursor): `moveToColumn` is `static`; the formatted print uses
   one `va_start` for both `vsnprintf` calls. The newline's scaled vector is stored twice in the
   original (two temporaries; unresolved).
-- game/unk_800F54D0.cpp: the camera's `fn_8014A3B4` is `if (unkBC) return ...; return 0;`; its
+- game/unk_800F54D0.cpp: the camera's `getTarget` is `if (unkBC) return ...; return 0;`; its
   bounds grow a box of `(p, p)` with a half-width vector (see the note in the function).
 - jackmain/unk_800CC354.cpp: the record's box update `fn_800CD2F4` and its constructor are
   ordinary functions defined before `fn_800CC354` (deferred); the update builds
-  `Class_80039DD0 box(unk78, unk78)` and grows it with `-=`/`+=`.
+  `AABox box(unk78, unk78)` and grows it with `-=`/`+=`.
 - game/unk_800F0768.cpp: the bone and attachment constructors (`Struct_800F5360`,
   `Struct_800F4A60`) are ordinary, defined after `fn_800F4AFC`, and zero the pose with
   `std::fill_n`.
@@ -2036,37 +2036,37 @@ stay in CLAUDE.md.
   The position query reads the voice pointer once more, unused, before the format test (an
   expression statement), and the volume's clamp is an inline with the bounds as parameters.
   Linked: its `.bss`, `.sdata` and `.sbss` splits end at its last variable (dtk's coarse
-  `lbl_803BF200`/`lbl_803C02B4` covered unreferenced words, now `auto_` units).
+  `s_blockAlign`/`s_format` covered unreferenced words, now `auto_` units).
 - elem/bent/unk_801821CC.cpp (circular list links, frustum tests): built at `-O2` (the four
   small list functions come first, in source order; at `-O3` they would be deferred). The box
   test reads the max corner through a reference declared in the loop, which lets loop.c hoist
   all six corner loads.
 - elem/mud/unk_80108FD0.cpp (Lua node handles): the graph accessor copies the list pointer into
-  a local before the downcast; `fn_80109288` returns early (the `key` test on its own, which also
+  a local before the downcast; `handleNewIndex` returns early (the `key` test on its own, which also
   keeps it over the inlining limit: 75 RTL insns); the handle metamethods are defined before the
   script node (their strings come first in `.rodata`). Linked: its `.sdata` split ends after the
   metatable reference, and the unreferenced `.sbss` words after it are `auto_` units.
 - elem/unk_8015A5F0.cpp: the stereo pair's inline members are emitted in declaration order with
-  `fn_8015AB80` (an ordinary function, the `_GLOBAL_` key) between `fn_80150C58` and
-  `fn_80152068`, and the constructor has an out-of-line copy; no arrangement found gives both.
-- elem/mud/sim.cpp: the request constructor `Struct_801431E0` is inlined into the sim's
-  constructor (the first function) but also emitted between `fn_8014316C` and `fn_80143204`;
+  `applyVolumes` (an ordinary function, the `_GLOBAL_` key) between `setChannelVolumes` and
+  `setPitch`, and the constructor has an out-of-line copy; no arrangement found gives both.
+- elem/mud/sim.cpp: the request constructor `SimRequests` is inlined into the sim's
+  constructor (the first function) but also emitted between `endUpdate` and `setName`;
   as an ordinary function there the sim's constructor calls it instead (unresolved).
-- elem/mud/unk_801055C0.cpp (node registry, linked): the projector `Class_8011A4F0` has the
+- elem/mud/unk_801055C0.cpp (node registry, linked): the projector `ProjectorNode` has the
   members of elem/mud/unk_80116DBC.cpp's copy (a `std::vector<unsigned short>` at 0x30) and no
   user constructor; the vector constructor's default `allocator_type()` temporary is the 8 bytes
-  of frame its `fn_80106344` copy has.
-- elem/bent/unk_8017CF2C.cpp: the Morton key `fn_8017D084` builds each axis's spread bits in its
+  of frame its `allocNode` copy has.
+- elem/bent/unk_8017CF2C.cpp: the Morton key `computeKey` builds each axis's spread bits in its
   own `unsigned long long` local, then ORs them with the top bit. Still unlinked: the tree's
   constructor `__14Class_8017D3F8` is emitted in source order in the original (after
-  `fn_8017D268`) but deferred in ours (62 RTL insns, 72 needed); that also moves the file's
-  `static const` table before `fn_80039DD0$local`'s constants in `.rodata`.
-- elem/mud/unk_800FD5E0.cpp (3D labels): the quad is a named `Struct_801564CC` local (the callee
+  `insertLeaf`) but deferred in ours (62 RTL insns, 72 needed); that also moves the file's
+  `static const` table before `makeEmpty$local`'s constants in `.rodata`.
+- elem/mud/unk_800FD5E0.cpp (3D labels): the quad is a named `TextCursor` local (the callee
   takes a non-const reference) built from `up * s` and `right * s` temporaries; its square root
-  is the shared `fn_80194800_inline6` (matched). Not linked: the split gives it 0x1C bytes of
+  is the shared `fastSqrt` (matched). Not linked: the split gives it 0x1C bytes of
   `.sdata` and 0x28 of `.sbss`, but only the first word of each is referenced (the font and its
   "created" flag), and the units up to gameshader.cpp have no small data of their own.
-- elem/bent/unk_8018D6C8.cpp: the 4x4 inverse `fn_8018F144` (matched) is Intel's Cramer's rule
+- elem/bent/unk_8018D6C8.cpp: the 4x4 inverse `invertMatrix` (matched) is Intel's Cramer's rule
   reading `m` directly (no `src` copy) into a local `dst[16]` declared after `tmp[12]`, then
   `out[i] = dst[i] * det` (so `out` may be `m`; the callers pass `(m, m)`); three `tmp`
   products have the other operand order. The affine inverse `fn_8018F5CC` (66% to 93%) computes
@@ -2103,8 +2103,8 @@ stay in CLAUDE.md.
   them among the non-deferred functions): `fn_8003F3B0` (83 insns, 4 args), `fn_80046098` (56,
   1) and three task updates of jackmain/unk_8003F26C.cpp, `fn_8001509C` (unk_8000E52C.cpp,
   four callers lose ~45 instructions each), `fn_800D2498` (species.cpp, 76, 3),
-  `fn_800EE050` (game/unk_800EE050.cpp, 74, 2), `fn_8012653C` (platform.cpp, 78, 2),
-  `fn_800FDDC8` (unk_800FDB24.cpp) and `fn_8015AED4` (unk_8015AE30.cpp). In
+  `fn_800EE050` (game/unk_800EE050.cpp, 74, 2), `setDrawZone` (platform.cpp, 78, 2),
+  `release` (unk_800FDB24.cpp) and `drawLine` (unk_8015AE30.cpp). In
   unk_8003F26C.cpp the deferred/out-of-line boundary for one-argument functions is between 53
   and 55 insns; every bound fits `8 * (8 + args) - 18`. Not the ProDG version (3.5-3.9.3 all
   agree), `-g`, `-fno-omit-frame-pointer` or `-finline-limit`; the cause is unknown, so these
@@ -2113,59 +2113,59 @@ stay in CLAUDE.md.
   in the deferred block although it has 197 RTL insns: it was declared `inline` (the limit is
   then 10000), which lets `fn_8004BC68` inline it (73% to 100%).
 - elem/mud/gamecube/soundchan.cpp (an `-O2` file): everything after its static initializer
-  (destructors, accessors, `fn_80151ACC`, `fn_80151B08`..`fn_8015229C`) was `inline` (at `-O2`
+  (destructors, accessors, `voiceDropped`, `freeVoice`..`release`) was `inline` (at `-O2`
   only inline functions are deferred and inlined); the voice helpers are defined before the
   functions that inline them.
-- elem/mud/ResourceFile.cpp: the resource file's constructor is defined before `fn_8013A698`,
-  which inlines it (with `fn_8013B720`/`B728`, keeping the deferred order).
-- elem/unk_8016EB18.cpp (61% to 74%): a curve's keys are a `Struct_8016EB18_Keys` at 4 (count,
+- elem/mud/ResourceFile.cpp: the resource file's constructor is defined before `loadResourceFile`,
+  which inlines it (with `getState`/`B728`, keeping the deferred order).
+- elem/unk_8016EB18.cpp (61% to 74%): a curve's keys are a `CurveKeys` at 4 (count,
   self-relative offset) with the accessor; its destructor is an ordinary function after
-  `fn_8016F2EC` (called out of line there); the search tests `t >= k[mid]` first and the
+  `copyCurve` (called out of line there); the search tests `t >= k[mid]` first and the
   segment returns the value first when its tangent is infinite.
-- elem/mud/unk_8013F730.cpp (81% to 91%): the shader copy is `*unk1C = *src` (colours are
-  `Struct_8013F730_Colors`, four `Vec`s and a float, block-copied; `unk44`/`unk4C`/`unk50` are
+- elem/mud/unk_8013F730.cpp (81% to 91%): the shader copy is `*mShader = *src` (colours are
+  `MaterialColors`, four `Vec`s and a float, block-copied; `unk44`/`unk4C`/`unk50` are
   ints), and the update writes the 13 colour floats out one by one.
-- elem/mud/gameshader.cpp: `fn_801050BC` and `fn_8010517C` are the last deferred functions,
-  defined after `fn_801041B8` (which calls the first out of line).
-- jackmain/pignodes.cpp: the spawner reschedules through `fn_80191558_inline8` (unlink, then
-  `fn_80191498`'s body), a non-member inline in elem/bent/unk_80190F58.h (89.9% to 91.9%).
-- elem/mud/unk_80116DBC.cpp: the projector's cells are a `std::vector<Struct_800FB90C>` (the
+- elem/mud/gameshader.cpp: `checkMoving` and `findSurface` are the last deferred functions,
+  defined after `setDef` (which calls the first out of line).
+- jackmain/pignodes.cpp: the spawner reschedules through `scheduleInline` (unlink, then
+  `schedule`'s body), a non-member inline in elem/bent/unk_80190F58.h (89.9% to 91.9%).
+- elem/mud/unk_80116DBC.cpp: the projector's cells are a `std::vector<CellId>` (the
   insert path copies element by element), as is the context's cell list.
 - game/unk_800F5AE0.h: the near plane's half width takes the length of a
-  `Struct_8014BD20(1.0f, 0.75f)` (the original stores it to the stack and computes the length at
+  `Size2D(1.0f, 0.75f)` (the original stores it to the stack and computes the length at
   run time; ours still folds `0.75 * 0.75`).
 - jackmain/unk_800A4E94.cpp `fn_800AB654` (idle animation, 54% to 100%): the 1/9/10 block comes
   before the 0xC-0x24 range, each sound choice is its own `return fn_80005A98(K, 0)`.
 - elem/unk_80145348.cpp (streamed music, 78% to 97%): the functions read the streamer state
-  `lbl_8035C7E0` directly, not through a `Class_80146B78& s = ...` local. Each direct access
+  `s_streamer` directly, not through a `Streamer& s = ...` local. Each direct access
   expands to its own address pair before CSE merges them, and that RTL is what keeps
-  `fn_8014594C`, `fn_80145FDC` and `fn_801460B0` out of line. `fn_801454F8` also needs its two
+  `fn_8014594C`, `updateMusicFade` and `checkFadedOut` out of line. `startRead` also needs its two
   early returns (65 insns; one combined test gives 63, under the limit of 64). The main update
-  `fn_80146154` (0% to 100%) declares `a` before `b`, tests `if (a)` first, and stores
+  `updateStreaming` (0% to 100%) declares `a` before `b`, tests `if (a)` first, and stores
   `unkE4, unkE8, unk40, unkE0`.
-  - The free-list moves pass the front node straight to `fn_801821CC`, which relinks it
-    (`unk8.fn_80182020_inline3(t)`, no pop inline). `fn_80145848`'s loop is
+  - The free-list moves pass the front node straight to `moveToBack`, which relinks it
+    (`unk8.release(t)`, no pop inline). `fn_80145848`'s loop is
     `if (!empty) do {...} while (!empty)`.
   - The ring test returns `bool`.
   - The negative modulo keeps `x + 1` in its own variable (`unsigned long y = x + 1`), so
     `n - (x + 1)` isn't folded to `(n - 1) - x`.
-  - The volume and fade clamps go through `fn_80145FDC_inline(x, lo, hi)`, whose bounds are
+  - The volume and fade clamps go through `clampValue(x, lo, hi)`, whose bounds are
     reloaded at each use.
   - The volume's base dB is its own variable (`base`) next to the result.
-  - `fn_80145EA4` names the read size before the call.
+  - `clearAhead` names the read size before the call.
   - `fn_80145348` stores `unk28` first and tests the "same format" case first.
-  - A track's name is a `Class_8008D2AC<0x104>`, assigned from the `const char*`.
-  - `fn_8016F43C` is declared as unk_8016EB18.cpp defines it: `(const Struct_8016F43C*, const char*)`.
-  - `Class_80146E8C`'s constructor is defined right after its class, before the streamer's
+  - A track's name is a `FixedString<0x104>`, assigned from the `const char*`.
+  - `findIndexEntry` is declared as unk_8016EB18.cpp defines it: `(const ResourceIndex*, const char*)`.
+  - `StreamUpdater`'s constructor is defined right after its class, before the streamer's
     in-class constructor, which inlines it into the static initializer.
 - elem/mud/platform.cpp: the zone reference `unk1C4` is a
-  `Class_801960B8_Ref<Class_8012653C_Zone>` (elem/unk_801960B8_list.h). `fn_8012653C` relinks
-  it with `fn_801960B8_inline3(list)` and calls the old zone through its `operator->`. That
+  `WeakRef<Class_8012653C_Zone>` (elem/unk_801960B8_list.h). `setDrawZone` relinks
+  it with `attach(list)` and calls the old zone through its `operator->`. That
   makes it 80 insns (limit 80), so the destructor calls it out of line, as the original does
   (0% to 100%).
-- elem/mud/unk_800FDB24.cpp (92% to 97%): the effect handle `Class_800FE1A0` derives from
-  `Class_801960B8_Ref<Class_8011127C>`. Its relinks are the Ref's `operator=` (`= 0` keeps the
-  null test), and its destructor is just `fn_800FDDC8()`.
+- elem/mud/unk_800FDB24.cpp (92% to 97%): the effect handle `EffectHandle` derives from
+  `WeakRef<NodeGraph>`. Its relinks are the Ref's `operator=` (`= 0` keeps the
+  null test), and its destructor is just `release()`.
 - jackmain/species.cpp: the animation sounds' map is a `Class_800D3E00`, a class derived from
   the `hash_multimap` with no constructor of its own. Its synthesized constructor is out of line
   (the first deferred function, renamed in symbols.txt), as in the original.
@@ -2175,10 +2175,10 @@ stay in CLAUDE.md.
   - The two texture-space matrices are `Struct_8035AEA8`s built by a 16-value constructor
     (that also gives the original's constant order).
   - The fixed shadow direction defaults to (1, 1, 5).
-  - The unit box is two `Vec` globals, `lbl_8035AFE4`/`lbl_8035AFF0`.
+  - The unit box is two `Vec` globals, `g_unitBoxMin`/`g_unitBoxMax`.
   - The four `.sbss` settings come before them in the source.
 - jackmain/savegame.cpp: a save slot's level, start spot and level list are
-  `Class_8008D2AC<0x50>`s; the slot constructor's array construction then keeps it out of
+  `FixedString<0x50>`s; the slot constructor's array construction then keeps it out of
   line in the static initializer, as in the original (87% to 89%). missiontracker.cpp reads
   them with `.unk0`.
 - elem/mud/unk_801362A4.cpp: the shader registry has a user constructor, defined `inline` in the
@@ -2187,15 +2187,15 @@ stay in CLAUDE.md.
   pair, which breaks the DOL. The `renderer/reuse shaders` setting is defined before the
   registry.
 - elem/unk_801605F4.cpp's static initializer (75% to 99.9%): the projections are a `Mat[8]`
-  (an empty constructor loop), and the texture list head `lbl_803C0320` is defined before
-  `lbl_8037EDE8`.
-- game/unk_800F5AE0.h: `fn_800F5AE0_inline(const Struct_8014BD20& s, float a)` takes the screen
-  size and the half angle in radians; its callers pass `Struct_8014BD20(1.0f, 0.75f)` and write
+  (an empty constructor loop), and the texture list head `g_textureObjects` is defined before
+  `g_textureMemoryListener`.
+- game/unk_800F5AE0.h: `fn_800F5AE0_inline(const Size2D& s, float a)` takes the screen
+  size and the half angle in radians; its callers pass `Size2D(1.0f, 0.75f)` and write
   `fov * 0.017453292f * 0.5f`. The static initializers' arguments are then one folded constant,
   as in the original; a multiplication inside the inline is never folded. With the struct as an
   argument its constants come before the angle's in the pool, and its first field is read back
   from memory (the camera constructor, 60% to 98%).
-- game/unk_800EE050.cpp: the label function goes through a `Class_8008D2AC<100>&` to `unkFC`
+- game/unk_800EE050.cpp: the label function goes through a `FixedString<100>&` to `unkFC`
   (86% to 95%). The fill tests `*p != 1` first in its self-relative inline and counts with an
   `int`. The preview placement zeroes the direction's z through `dir[2]`; its address is in a
   register, so CSE folds `z * z` in the length, as the original does (89% to 97%).
@@ -2205,19 +2205,19 @@ stay in CLAUDE.md.
   Forty `(void)0;` lines in `fn_800EE050` (UID 176 to 256, limit 240) took it out of line.
   None of the open cases is near the UID limit, so this isn't their cause.
 - elem/rancid/gamecube/rancid.cpp (72.7% to 88.2%):
-  - The scratch allocator `fn_80169464` is one `inline` function. It is defined right after
-    `fn_80165AD8`, which calls its out-of-line copy (at the deferred position, `-O2`); every later
+  - The scratch allocator `allocScratch` is one `inline` function. It is defined right after
+    `setupVertices`, which calls its out-of-line copy (at the deferred position, `-O2`); every later
     function inlines it. It rounds `size` up after the assert, and the inlined copies keep that as a
     parameter copy (`mr r28, r25`).
-  - The eye and view setup (`fn_80167674`, `fn_80168BD0`): `Mat inv = view;` then an inline
+  - The eye and view setup (`fn_80167674`, `computeReflections`): `Mat inv = view;` then an inline
     `Vec fn_80167674_inline(Mat& m)` that inverts in place, transforms the eye and returns
     `Vec(r.x, r.y, r.z)`. The reference parameter becomes a constant frame address, so the target
     recomputes `addi r3, r1, 0x48` for each call; at the frame base it stays a register. The asm
-    routines `fn_8016C46C`/`fn_8016C600`/`fn_8016C76C` are `extern "C"`.
-  - The format and array switches of `fn_80165E7C`/`fn_80167674` are real `switch`es; `fn_80165E7C`'s
+    routines `reflectPacked`/`reflectFloat`/`reflectIndexed` are `extern "C"`.
+  - The format and array switches of `setMeshArrays`/`fn_80167674` are real `switch`es; `setMeshArrays`'s
     first one has an empty `case 0: break;` (its tree tests `> 2` first).
-  - The vertex format table `lbl_8023E960` is an array (`[0]`, the skin's `[1]`, `[kind]`), not
-    small data; the attribute cache is `lbl_803BD8B0[fmt][attr]` (from attribute 0). The format
+  - The vertex format table `s_vertexFormats` is an array (`[0]`, the skin's `[1]`, `[kind]`), not
+    small data; the attribute cache is `g_vertexFormatStates[fmt][attr]` (from attribute 0). The format
     lists are `GXVtxAttrFmtList` (`frac` is a byte).
   - The FIFO is `((volatile Struct_CC000000*)0xCC000000)->unk8000` (as in elem/unk_8015FB00.cpp),
     which gives `lis 0xcc01` and `-0x8000`; the direct vertex writes go through the SDK's
@@ -2229,18 +2229,18 @@ stay in CLAUDE.md.
     `int`. The environment map uses the same inline. The fog's near value is 0.1f.
   - Each video mode centres a smaller display with its own literal `if (w < 0x280) ... >> 1`
     copy; cross-jumping merges the identical ones.
-  - `fn_801691D8` keeps four float compares and two flag tests with nothing after them; neither an
+  - `setClearColor` keeps four float compares and two flag tests with nothing after them; neither an
     empty `if` nor a dead assignment reproduces it.
 - elem/unk_8015AE30.cpp: the TEV setup's per-stage words at 0x20C and 0x22C are two `int[8]`
   arrays (`elem/unk_801641F0.h`); `fn_8015AE30` indexes them with a local `int stage = 0` (the
   original's `stwx` with a zero register), the operation arrays with literal `[0]`. The point
-  cross `fn_8015CE80` is `fn_8015BC74(p - d, p + d, c, frames)` three times (54% to 71%); the
+  cross `queueCross` is `queueLine(p - d, p + d, c, frames)` three times (54% to 71%); the
   original also copies `d` into a fresh 16-byte slot for each `+`, and its `p - d` result sits
   below `d` in the frame, which neither a by-value `operator+` nor a temporary-initialized `d`
   gives.
   - The ellipsoid's rings (`fn_8015B408`, 58% to 88%): the vertex array is declared before the
     index array, the counter is an `int`, each vertex builds its direction twice as a
-    temporary (`c + Vec(co, s, 0) * r` and `(Vec(co, s, 0) / r).fn_80194800_inline3()`, whose
+    temporary (`c + Vec(co, s, 0) * r` and `(Vec(co, s, 0) / r).normalized()`, whose
     division result sits below its argument), and `j = (i + 1) % 16` comes after the vertices,
     just before the six index stores.
   - The point marker `fn_8015BA64` takes its colour as a second parameter (the original passes
@@ -2255,25 +2255,25 @@ stay in CLAUDE.md.
   doesn't explain it either; nothing else in 2.95.3's `function_cannot_inline_p` applies (no
   static locals, varargs, alloca or EH notes).
 - elem/mud/unk_80130518.cpp (the particle pool; 91.6% to 95.7%):
-  - The ranges are walked with `Class_80182020_It` (`elem/bent/circular.h`, which now also has
+  - The ranges are walked with `CircularIterator` (`elem/bent/circular.h`, which now also has
     `--` and a `bool ==`).
   - The compaction `fn_80130ADC` (54% to 95%) is `It last(&unk8); --last; if (last != It(&unk8))
     { ... }`; every field access goes through the iterator again
-    (`static_cast<Class_80131D94*>(it.unk0)->unk8`), so the original reloads it from the stack
+    (`static_cast<ParticleRange*>(it.unk0)->unk8`), so the original reloads it from the stack
     each time.
   - The resize `fn_801306A4` (58% to 95%) grows first and shrinks in a trailing `else if (n < cap)`.
     Its neighbour tests use `==` (tested directly, while `!=` is materialized); `where` is an
     iterator (`It where(0)`); the scan backwards `for (It it(unk8.prev); ...; --it)` handles the
     start of the storage after the loop.
   - The shrink `fn_80130A00` passes `unk18 + (unk18 >> 1)` (the draft passed `unk18`).
-  - `fn_80132228` copies `begin` into a local pointer and stores `unk20` before `unk24` (100%).
-  - `fn_80132380` loads `unk98.unkC`/`unk8` before the call `fn_80132484()` in the argument list,
+  - `emitParticle` copies `begin` into a local pointer and stores `unk20` before `unk24` (100%).
+  - `fn_80132380` loads `unk98.unkC`/`unk8` before the call `timeSinceEmission()` in the argument list,
     as inline accessors would (calls are expanded first, right to left). The header is
     `#pragma interface` and the unit has no accessor copies; a pair of file-scope `const&`
     accessors only gives 85.7%, so it is left as is.
 - elem/bent/unk_8018A2F8.cpp (vector operator node and MD5) is an `-O2` file: the operator name
-  lookup `fn_8018AC2C` sits in source order and the MD5 digest `fn_8018B9E4` calls MD5Init
-  (100% with a `Struct_8018AC40* c = &ctx` pointer, the address in a saved register). The
+  lookup `getVectorOpName` sits in source order and the MD5 digest `md5Digest` calls MD5Init
+  (100% with a `MD5Context* c = &ctx` pointer, the address in a saved register). The
   operator node `fn_8018A2F8` (93%) takes `&in[1]` per case: cases 0-2 are `*out = in[0] op
   in[1]` through reference operators, the loops index `in[0][i]`, `in[1][i]`, `(*out)[i]`, the
   cross product and the distances are reference inlines, `(*out)[0]` is written before the
@@ -2282,7 +2282,7 @@ stay in CLAUDE.md.
   copies the leading bytes to `ctx->unk18 + 64 - t` with `t = 64 - (t & 0x3F)`, and MD5Final pads
   with `count + 8`.
 - elem/bent/unk_8017E22C.cpp: a row of a `Vec4` by-value temporary read as a `Vec` goes through
-  `fn_8017E22C_inline10(const Vec4&)` (returns `*(const Vec*)&v`): its reference parameter keeps
+  `xyzOf(const Vec4&)` (returns `*(const Vec*)&v`): its reference parameter keeps
   the temporary's address in a register, which the original shows for every row copy and
   partial sum of the box corner `fn_80180468` (53% to 86%; plain `(const Vec&)` casts fold the
   addresses). The capsule box `fn_8017F14C` (49% to 62%) builds its centre and axis in one
@@ -2292,21 +2292,21 @@ stay in CLAUDE.md.
   produce: `if (r2 == -1.0f) r2 = r;` stays a branch in the original, ours becomes two `fsel`
   (a double literal still converts, in double precision).
 - elem/mud/unk_80114CD4.cpp (the node pages of the debug menu, 92% to 95%): the node-list
-  vector `Class_80114CD4_Vec` has its own member `unk10` (the longest name, `0x10` past the
+  vector `NodeList` has its own member `mNameWidth` (the longest name, `0x10` past the
   in-place vector), widened by a member inline with an always-store maximum, and no
   destructor of its own (the base's loop is the only one). The submenu inline takes its colour
   as a parameter (the `1` is loaded before the `new`). The relative pointer is
   `*p == 1 ? 0 : p + *p`, the digit count `n < 10 ? 1 : (n < 100 ? 2 : 3)`. The levelSwitch and
-  pSystem accessors are members (`Class_80119CA0`, a local `Class_8011C9D8` declaration). The
+  pSystem accessors are members (`LevelSwitchNode`, a local `PSystemNode` declaration). The
   MEL dump `fn_8011551C` (86%): opcodes are `int` from the byte, branch offsets
   `(signed char)` (the draft's unsigned offsets were wrong), and the two `pc` loops have their
   own counters (the second is in memory for `labels.find`). The particle component loop
   recomputes its end `rel(t + 0x38) + count` every iteration.
 - elem/mud/platform.cpp (91.7% to 98.9%, 45 of 47 functions at 100%):
-  - **Collision virtual `fn_8014A8A4`** (70% to 93%):
+  - **Collision virtual `testSweep`** (70% to 93%):
     - Both scale matrices go through `fn_8014A8A4_inline(m, x, y, z)`. Its float parameters copy the constant 1.0f into a saved FPR, which the original shows; elem/mud/unk_80109E6C.cpp has the same.
     - They are adjacent in the frame, so they are probably one two-matrix struct (the terrain passes only its address).
-    - The concatenated pair comes from the inline `fn_8014A8A4_inline2(pair, a, b)`, returned by value into an initializer (`fn_8014A8AC` uses it too, to 100%).
+    - The concatenated pair comes from the inline `fn_8014A8A4_inline2(pair, a, b)`, returned by value into an initializer (`testBox` uses it too, to 100%).
     - The frame test is computed before the speed test.
     - All three transforms of the hit point go into one `p`.
     - Rows are read through a by-value position accessor `fn_8014A37C_inline(const Mat&)` written `Vec(m.unk0[3][0], m.unk0[3][1], m.unk0[3][2])`; `*(const Vec*)m[3]` folds the row address.
@@ -2317,22 +2317,22 @@ stay in CLAUDE.md.
   - `fn_8016D1B0` takes `(mesh, float r, ...)` and an `unsigned long` mask. The mesh-first order also raised the function itself, and the terrain passes `seg->unk18` without zero-extending.
   - Its hit `Struct_8016D1B0` is 0x40 bytes: the platform's local hit ends at 0x68. platform.h now defines it, with `Struct_80126684_Hit` deriving from it and adding the velocity.
 - elem/mud/unk_80109E6C.cpp (terrain, 12 of 13 functions at 100%):
-  - The outside-the-box path assigns `Vec(0, 0, 1)` and a surface temporary, `Struct_80109E6C_Surface(flags | 0x8000)` (platform's `Struct_8012883C`).
-  - The velocity is zeroed with `fn_80194800_inline4`.
+  - The outside-the-box path assigns `Vec(0, 0, 1)` and a surface temporary, `Struct_80109E6C_Surface(flags | 0x8000)` (platform's `SurfaceInfo`).
+  - The velocity is zeroed with `set`.
   - The draft's 3-argument `fn_8016E138` call was missing the mask, which is the caller's `c` (already in r6).
 - jackmain/unk_80065CA8.cpp (89.2% to 90.5%):
-  - **Collision virtual `fn_8014A8A4`** (66% to 94%): z-scaling and componentwise-product inlines, with `Vec(1, 1, k)` as a temporary. The surface is a `Struct_8012883C(0x8011)` temporary. A failed hit is an early return.
-  - **Transform getters:** `fn_8014A8DC` (100%) is `inline(this, p) + unk158`, with the scale inside the inline. `fn_8014A8BC` (99.9%) passes a named `d = p - unk158` to an inline that conjugates the rotation; the named local puts the argument before the return slot.
+  - **Collision virtual `testSweep`** (66% to 94%): z-scaling and componentwise-product inlines, with `Vec(1, 1, k)` as a temporary. The surface is a `SurfaceInfo(0x8011)` temporary. A failed hit is an early return.
+  - **Transform getters:** `localToWorld` (100%) is `inline(this, p) + unk158`, with the scale inside the inline. `worldToLocal` (99.9%) passes a named `d = p - unk158` to an inline that conjugates the rotation; the named local puts the argument before the return slot.
   - **Placement `fn_800683D4`/`fn_800684C4`** (67% to 97%): `p` with the height added is built before the call, then `unk148 = rot` and `unk158 = p - o`, with `o = fn_800683D4_inline()` returning `Vec(0, 0, 0)`. A `Vec(0, 0, 0)` temporary or local is built through a `this` register and its constants aren't forwarded; the by-value return is.
   - **`fn_80068728`:** the 2-byte cell id is declared before the cell list (its slot comes after optimization, so it still sits above the list).
   - **Open:** in `fn_80066E68`, `unk17C = 0` folds the null test, which the original keeps. The owner's list base may not be at offset 0.
 - jackmain/unk_80065CA8.cpp, continued (90.5% to 93.4%):
   - **Bone offsets** (`fn_8006B0C8`/`fn_8006B21C`, 78-79% to 99.2%): they go through `fn_8006B0C8_inline(model, bone, unk190, time)`. The time is the last argument, so `unk190` is read with the condition and stays in a saved register, while the time's calls (`fn_800F4F54()` first, then `t * unk138->fn_800F4EC4()` with `unk138` reloaded) come after it. The zero offset uses the setter, and the results are `unk148 = rot; unk158 = to - o`.
-  - **Weak reference:** `unk17C = 0` in `fn_80066E68`/`fn_v22` (both to 100%) needed `Class_801960B8_Ref::operator=(T*)` to convert into a local first (`Class_801960B8* list = p; fn_801960B8_inline3(list);`). The 0 is then set before the unlink loop and still tested after it.
+  - **Weak reference:** `unk17C = 0` in `fn_80066E68`/`fn_v22` (both to 100%) needed `WeakRef::operator=(T*)` to convert into a local first (`RefList* list = p; attach(list);`). The 0 is then set before the unlink loop and still tested after it.
   - **Mission tracker:** the file now includes jackmain/missiontracker.h. Its scale functions are members, and `fn_800685B8` (99.8%) returns `a * g_pMissionTracker->fn()` from each case, with case 0's block last in the first switch.
   - **Effect timer `fn_80068070`** (78.5% to 99.8%): the timer's local static is initialized through an inline call, `fn_80068070_inline(90.0f)` (1/x). That makes its initialization dynamic (guard `lbl_803BFB10`) while the value still folds to the pool constant. The dead-effect branch comes first (`if (v <= 0.0f || !alive)`).
   - **Visibility `fn_80068980`** (86% to 93.6%): `float l = (m - c).len2();` is a statement of its own, and the other side is a scalar squared distance (`fn_80068980_inline`), so the condition has no class temporaries.
-  - **Smaller fixes:** `fn_8014A904` uses the by-value transform inline. In `fn_800FDADC` the case order is default, 0x10001, 0x10002, 0, the setters are used, and case 0x10002 sets `out->unk40 = Quat(0, 0, 0, 1)` (its 0x10001 copies are word copies inside a placement-new null check: open). `fn_80068834` has an `int` count, and `fn_8006BC90` returns early.
+  - **Smaller fixes:** `getState` uses the by-value transform inline. In `getBone` the case order is default, 0x10001, 0x10002, 0, the setters are used, and case 0x10002 sets `out->unk40 = Quat(0, 0, 0, 1)` (its 0x10001 copies are word copies inside a placement-new null check: open). `fn_80068834` has an `int` count, and `fn_8006BC90` returns early.
 - game/unk_800F0768.cpp (82.2% to 82.7%):
   - **Bone getters:** `fn_800F0F28`/`fn_800F0FEC` call the deferred samplers `fn_800F4CA0`/`fn_800F4DA4` with `(&v.unk0, 8, 11)`; they are inlined there.
   - **Clamp forms:** `fn_800F4DA4`'s clamp has the lower bound in an else (`fn_800F0768_inline6`); `fn_800F4CA0` and the other two users keep `fn_800F0768_inline5`.
@@ -2340,10 +2340,10 @@ stay in CLAUDE.md.
   - **Channel accessors:** both return 0 early, and `fn_800F4FF4` reads through a `const Channel&`.
 - jackmain/unk_800A0344.cpp (the follow camera, 82.1% to 93.7%):
   - **Constant directions:** the sweeps' `Vec(0, 0, -1)` and the cross products' `Vec(0, 0, 1)` are inlines returning them by value (`fn_800A0344_inline5`/`inline6`). Their values are then forwarded (and the multiplications by 1 folded), which a `Vec(...)` temporary, filled through a `this` register, doesn't give.
-  - **Sweep loops** (`fn_800A3C1C`/`fn_800A3F04`, 73% to 95%): `for (;;) { Struct_80149624_Hit hit; if (!sweep) break; if (4 < i) return 0; ... }` with the success code after the loop, `if (!(0.0f < t && t <= 1.0f)) return 0;`, and the new end point through a lerp inline `fn_800A0344_inline7(at, to, t)`. That inline's product temporary is freed when it returns, so the next temporary reuses its slot and its stores die, which leaves the original's `fmadds`. A copy `Vec a = at;` before the call puts `at`'s copy below `unk7C`'s.
+  - **Sweep loops** (`fn_800A3C1C`/`fn_800A3F04`, 73% to 95%): `for (;;) { SweepHit hit; if (!sweep) break; if (4 < i) return 0; ... }` with the success code after the loop, `if (!(0.0f < t && t <= 1.0f)) return 0;`, and the new end point through a lerp inline `fn_800A0344_inline7(at, to, t)`. That inline's product temporary is freed when it returns, so the next temporary reuses its slot and its stores die, which leaves the original's `fmadds`. A copy `Vec a = at;` before the call puts `at`'s copy below `unk7C`'s.
   - **Assignments:** `fn_800A267C`'s `a` and `p` are word copies, so they are `Vec a; a = at.unk0;` (`Vec`'s copy constructor copies floats). Its rotation goes through the usual rotated-vector inline (`d = fn_800A0344_inline9(q, d)`).
-  - **Argument copies:** `fn_800A3254`'s callers pass `Vec(unk90)`/`Vec(unk100)` copies, and `fn_800A0D10` also passes `Vec(look)`. `fn_800A24EC` subtracts from `Vec(lbl_803BEB9C->unk88)`. In `fn_800A2148` the offset is one expression, `-fn_800FCD74(unkC8, unkC0) * unkC4`, and `dist` is declared after it.
-  - **Message handler** (`fn_8014A464`, 85% to 98%): the mode message is an if/else-if chain, the heading limit tests `!m[3]` first, and the shake clamp sets the lower bound in an else (`fn_800A0344_inline3`, also used in `fn_800A3254`).
+  - **Argument copies:** `fn_800A3254`'s callers pass `Vec(unk90)`/`Vec(unk100)` copies, and `fn_800A0D10` also passes `Vec(look)`. `fn_800A24EC` subtracts from `Vec(lbl_803BEB9C->unk88)`. In `fn_800A2148` the offset is one expression, `-directionFromAngles(unkC8, unkC0) * unkC4`, and `dist` is declared after it.
+  - **Message handler** (`handleMessage`, 85% to 98%): the mode message is an if/else-if chain, the heading limit tests `!m[3]` first, and the shake clamp sets the lower bound in an else (`fn_800A0344_inline3`, also used in `fn_800A3254`).
   - **Update** (`fn_8006F964`, 88% to 99%): globals are read directly (no `hud`/`s` locals), `k` starts at 0 with an else-if, and the new position is a named `n` assigned after `unk10C = unk90`.
   - **Smaller fixes:**
     - `fn_800A0344` tests `zz >= 36.0f` first and scales the 2D part through `fn_800A0344_inline10(p, 4.0f)`.
@@ -2367,22 +2367,22 @@ stay in CLAUDE.md.
     - `fn_800E85FC` copies `*at` over `from` as a `Struct_800C1388_At`, and converts the damage in each arm;
     - `fn_800E94A4` uses `if (p && p->unk58) {...} return 0;`;
     - the constructor initializes `unk3C` and `unk40` in its member list.
-- elem/unk_8015EC1C.cpp (lights, 79.7% to 96.8%) now has a header, `elem/unk_8015EC1C.h`, with the class `Class_8015EC1C` and every prototype. Its callers used other placeholder types and argument orders, so their calls named functions that don't exist:
+- elem/unk_8015EC1C.cpp (lights, 79.7% to 96.8%) now has a header, `elem/unk_8015EC1C.h`, with the class `Light` and every prototype. Its callers used other placeholder types and argument orders, so their calls named functions that don't exist:
   - elem/mud/unk_80116DBC.cpp's `Struct_8015EF9C`;
   - unk_80132524.h's `Struct_80132764_Light`, which is also used in cellportalgraph.cpp, gameshader.cpp, unk_800F9224.h, unk_801362A4.h and unk_801641F0.h.
   - **Fields:** `Vec4` colour at 4, `Vec` position at 0x14, `Vec` attenuation at 0x20 (constant, linear, quadratic), and `Vec4` position plus reach at 0x38. Whole-vector setters copy words.
-  - **Constructor:** an ordinary out-of-line function at the top of the file (over the inlining limit, so `fn_8015EF9C` calls it), with a member initializer list. Our build then keys the static initializer stubs to it, so symbols.txt now names them `_GLOBAL_.I/D.__14Class_8015EC1C`.
-  - **Signature fix:** `fn_8015F7D0` takes `(light, const Quat& q)` and stores `q.fn_8018EF6C()`; the caller passes the rotation in r4. Its symbol was renamed.
+  - **Constructor:** an ordinary out-of-line function at the top of the file (over the inlining limit, so `newLight` calls it), with a member initializer list. Our build then keys the static initializer stubs to it, so symbols.txt now names them `_GLOBAL_.I/D.__14Class_8015EC1C`.
+  - **Signature fix:** `setLightRotation` takes `(light, const Quat& q)` and stores `q.getZAxis()`; the caller passes the rotation in r4. Its symbol was renamed.
   - **Setters and copies:**
-    - `fn_8015F904` sets the sphere with `Vec4::fn_80194800_inline9(const Vec&, float)` (new);
+    - `setLightPosition` sets the sphere with `Vec4::set(const Vec&, float)` (new);
     - `fn_8015EE88` tests equality through an inline returning `int`;
-    - `fn_8015F9F8` is `return fn_8015F9A0(lbl_8037EAD8[i]);`;
+    - `getHardwareLight` is `return findLight(g_hardwareLightIds[i]);`;
     - the sphere test in unk_80132524.cpp copies the whole `Vec4` (`Vec4 s(l->unk38)`).
   - **Template copy:** the `find` copy here is `$local`; unk_80132524.cpp has the first copy.
   - **Open:** `fn_8015ECBC`'s 3.0f comes before 0.001f in the original's pool.
 - elem/mud/unk_80132524.cpp (85.6% to 90.0%):
-  - **Adding a light** (`fn_80132764`, 66% to 93%): the "on" flag is tested first, then `fn_80133928() ? f & 8 : f & 4`. The original returns when `std::find` doesn't find the light, so it only adds a light that is already in the list (reproduced as written). The push is the size-based push (`fn_80107BB0_inline6`), and the box centre is `(min + max) * 0.5f` through a file-local `operator+`.
-  - **Removing a light** (`fn_801339AC`, 72% to 94%): through a reference to the list, it is `std::copy(p + 1, end, p + 1)`. The original copies onto itself and never shrinks the list (a bug, kept).
+  - **Adding a light** (`fn_80132764`, 66% to 93%): the "on" flag is tested first, then `isReflection() ? f & 8 : f & 4`. The original returns when `std::find` doesn't find the light, so it only adds a light that is already in the list (reproduced as written). The push is the size-based push (`pushBackAtSize`), and the box centre is `(min + max) * 0.5f` through a file-local `operator+`.
+  - **Removing a light** (`removeLight`, 72% to 94%): through a reference to the list, it is `std::copy(p + 1, end, p + 1)`. The original copies onto itself and never shrinks the list (a bug, kept).
   - **`fn_80132914`:** `n` is an `int`, and a local `self = this` is what `push_back` takes by reference. The original reloads it from the stack for the call.
   - **Open:** `fn_80132764` compares the count with an unfolded 5 (`cmplwi 5` + `bge`).
 - elem/mud/unk_80107BB0.h: the in-place vector's copy constructor fills through a local pointer and stores the end once, like its assignment (no `unk8(begin())`). That raised unk_80107BB0.cpp (80.6% to 88.5%), effectGraph.cpp, unk_80132524.cpp, nodegraph.cpp and nodemenu.cpp.
@@ -2394,17 +2394,17 @@ stay in CLAUDE.md.
     - `fn_80033128` and `fn_80036BFC` (74%/71% to 95%/97%): `Mat m;` is declared first and set by `m = fn_8001C964_inline2(s, t)` (the concat inline returning a `Mat`), which gives the original's two 0x40 copies.
   - **Hit handlers** (`fn_8001E2D0`, `fn_8002ADE8`, `fn_8002D850`, 70-77% to 86-93%): the push is `if (atk->unk8 && !player->fn_8006B860()) {push} else {plain hit}`, not an early return.
   - **`fn_8002550C`** (79% to 91%): the camera distance comes from a temporary difference, and the clamp is `if (0 < d2) { t = 625; if (d2 < 625) t = d2; } else t = 0;`. The shake message is a temporary built after the camera call.
-  - **Top camera:** the call is `cameraStack->fn_800F681C()` (camerastack.h), not a free function (eight calls).
+  - **Top camera:** the call is `cameraStack->top()` (camerastack.h), not a free function (eight calls).
   - **Piranha charge** (`Class_80038B34`): `switch (unk10)` with case 1 returning 3 and `return 1;` after the switch.
   - **Open:** the unused bone copy at the start of the hit handlers (`Vec pos = ...fn_80087250(a).unk0`) reads the returned struct through a register and stores to the frame; none of the reference or inline forms tried gives that.
-- Cell lists built for one effect (aicombat, unk_80006514, unk_8000E52C, unk_8004EAC4, unk_8005AC14, unk_80065CA8, unk_800A4E94; 23 places): `Struct_800FB90C id = fn_8014A850(c);` comes before `Class_80107BB0_Vec4 cells;`. Constructing the list after the call lets the push fold its null test. JackArmor, pickup and unk_8008DA04 keep the old order (no gain there).
+- Cell lists built for one effect (aicombat, unk_80006514, unk_8000E52C, unk_8004EAC4, unk_8005AC14, unk_80065CA8, unk_800A4E94; 23 places): `CellId id = getThingCell(c);` comes before `CellList cells;`. Constructing the list after the call lets the push fold its null test. JackArmor, pickup and unk_8008DA04 keep the old order (no gain there).
 - jackmain/unk_8000E52C.cpp (87.8% to 88.9%):
   - **Hit message:** its local copy of `Struct_80006514_Msg` uses member initializers (the position is copied as floats), like the shared one in unk_8000E4D0.h.
   - **`Class_80017300`** (71% to 98%): every branch of case 4 computes the player's local position itself, and the first branch has its own `unk14 = 2; return 0;`.
-  - **`Class_800197E8`** (72% to 89%): `switch (state) { case 0x48: case 0x49: break; default: ... }` (separate compares), and the push direction is `(a - b).fn_80194800_inline3()`.
+  - **`Class_800197E8`** (72% to 89%): `switch (state) { case 0x48: case 0x49: break; default: ... }` (separate compares), and the push direction is `(a - b).normalized()`.
   - **`Class_800163D0`:** the direction is the local position modified in place, with z through `v[2]`.
   - **Open:** `fn_8001509C` (the `Class_80015168` factory) is inlined into its four callers in ours and called in the original; it is one of the "under the limit" functions.
-- jackmain/unk_80006514.cpp (88.6% to 91.2%): this file reuses vector locals: `d = mid + d`, `d = player - d`, `d = c->fn_8014A8DC(l)`, written back into the existing `Vec` (word copies) rather than into new locals.
+- jackmain/unk_80006514.cpp (88.6% to 91.2%): this file reuses vector locals: `d = mid + d`, `d = player - d`, `d = c->localToWorld(l)`, written back into the existing `Vec` (word copies) rather than into new locals.
   - **Midpoint:** `(a + b) / 2.0f` through vecops' `operator/`, which also explains the `fdivs` of two constants.
   - **Height clamp** (`Class_80009C40`): written in place through `d[2]`.
   - **Attack-and-remove:** the old shared inline `fn_80006514_inline3` was two written-out cases (7 and 15). Each ends with `unk14++; return 3;` after the hit message and falls into the next case's `fn_v22(1)`. The inline is gone.
@@ -2414,7 +2414,7 @@ stay in CLAUDE.md.
   - **Treads boss** (`Class_8005630C`, 83% to 92.5%): the "dead" path is inside case 0x16 (`if (3 < ++unkFC) { dead: ... }`), and the test at the top jumps to it. Case 4 writes both turn branches out, each rotating `d` with the rotate-and-return inline (`fn_8004EAC4_inline4`, the same as other files' file-local copies) and calling `fn_80049644`.
   - **`Class_8005117C`** (84% to 90%): `pos = c->unk7C; pos = pos + d;` in the loop, with a float `2.0f`.
   - **Open:** `Class_800558C8`'s step test is unsigned (`cmplwi`). The unsigned forms move its return-1 block to the end of the function (81.7% to 81.1%).
-- Callee declarations fixed (one or two calls each): the resource lookups `fn_8000E418`/`fn_8006CAE0` take a `Class_8013EA5C*` in effectnode.cpp, unk_800FDB24.cpp, unk_80116DBC.cpp and unk_80153C68.cpp.
+- Callee declarations fixed (one or two calls each): the resource lookups `fn_8000E418`/`fn_8006CAE0` take a `ResourceSet*` in effectnode.cpp, unk_800FDB24.cpp, unk_80116DBC.cpp and unk_80153C68.cpp.
 - jackmain/unk_800A4E94.cpp (88.1% to 88.3%):
   - **Slope slide** (`fn_800B2654`, 61% to 81%):
     - an unused `d = velocity - in->unkC4` at the frame base;
@@ -2430,7 +2430,7 @@ stay in CLAUDE.md.
   - **Turn back** (`Class_80021150`, 69% to 90%): the turn-on-the-spot path comes first in its inline; cases 0 and 1 each end with `unk10++; return 0;`, and `return 1` comes after the switch.
   - **Root-motion turn** (`Class_8001F074`, 73% to 82.5%): the test is an early return.
   - **Sideways step** (`Class_800206A8`, 73.5% to 84%): it starts with a dropped `player - c` vector, a statement temporary. Its slot at the frame base is then reused by `d`, so it isn't a named local. Perhaps it was a compiled-out debug print's argument.
-  - **If/else chains** instead of switches: `Class_8002D558` (83% to 88%) and `Class_800251C0` (76% to 93%). The latter returns from each step, and its random number is compared signed (`(int)fn_801941C0(100)`).
+  - **If/else chains** instead of switches: `Class_8002D558` (83% to 88%) and `Class_800251C0` (76% to 93%). The latter returns from each step, and its random number is compared signed (`(int)randomInt(100)`).
   - **Open:** the original keeps two inlined copies of a task start in an if/else (`Class_8002D558`'s case 0, `Class_80035730`'s case 0) where ours cross-jumps them into one.
 - jackmain/unk_80006514.cpp: `fn_8000DBAC` (the factory of `Class_80008FE4`) is defined right after that class's update, so it is inlined into `Class_800093D0`'s update (80% to 92%). The original's deferred block interleaves each class's destructor with its factory, which shows where every factory was defined; the other factories don't change any inlining.
 - jackmain/unk_8000E52C.cpp (88.6% to 89.0%):
@@ -2457,9 +2457,9 @@ stay in CLAUDE.md.
     - The block counts are unsigned (`+ 0x1FU`).
     - The post-loop arms are in `blend`-first order, and the next two-matrix group is `g + 1`.
     - Open: the original uses one more saved register.
-  - **Buffer table setup** (`fn_8016B9C0`, 86% to 98.5%): one pointer is stepped through the three buffers of each half.
+  - **Buffer table setup** (`initLockedCache`, 86% to 98.5%): one pointer is stepped through the three buffers of each half.
   - **GX state reset** (`fn_8016AD5C`, 88% to 93%):
-    - The 8-entry table is unk_801605F4.cpp's texture coordinate state (`lbl_803B96D0`, 0x14 bytes each). The reset writes its first field; the draft had the field at 8.
+    - The 8-entry table is unk_801605F4.cpp's texture coordinate state (`g_texGenStates`, 0x14 bytes each). The reset writes its first field; the draft had the field at 8.
     - The 9-entry loop goes through a pointer to the entry.
     - The 8x26 loop goes through a row pointer.
     - The globals' store order was hill-climbed.
@@ -2471,16 +2471,16 @@ stay in CLAUDE.md.
       - An edge-on portal is a `continue`, so the planes' destruction has its own path.
       - `bool flip = true; if (d < 0.0f) flip = false;`.
       - The plane count is reset through a method, `fn_800F8230_inline2` (its store goes through `this`, and the add re-reads it from the frame).
-      - The flipped plane is a `Struct_8018D264(-n, -d)` temporary (new constructor in `elem/mud/unk_800F9224.h`).
+      - The flipped plane is a `Plane(-n, -d)` temporary (new constructor in `elem/mud/unk_800F9224.h`).
       - The eye is `unk10->unk0` at each use.
     - **Entry loop:** walked with the list iterator.
     - **Per shadow:** the visible path comes first, and "take it off" is the `else`.
     - **What a shadow falls on** (`fn_800F99D4_inline`): the original converts its `Vec<Entry*>` to the tree's leaf vector type before the query and back after it, through a reference.
     - Open: the original merges the two edge-plane calls' identical tails, and ours doesn't.
   - **Caster test** (`fn_800FA500`, 80% to 90%):
-    - **Query wrapper:** `fn_8014928C` is declared with its real signature (`Class_8017D3F8*`, `Class_8017D3F8_Vec&`). The draft's declaration named a function that doesn't exist.
-    - **Hit:** it is the shared `Struct_80149624_Hit`, whose material is a sub-object.
-    - **Segment:** its first two ends are word-copied `Class_8018D264_Vec`s.
+    - **Query wrapper:** `findThingsInBox` is declared with its real signature (`BoxTree*`, `BoxTreeLeafVector&`). The draft's declaration named a function that doesn't exist.
+    - **Hit:** it is the shared `SweepHit`, whose material is a sub-object.
+    - **Segment:** its first two ends are word-copied `PlaneVec`s.
     - **Flags:** the struct has a copy constructor, so the call has no `crclr`. The flag test is an inline, which keeps the returned temporary out of the `&&` chain.
     - **Vector maths:** `to` and the hit point use a subtraction, an addition and a lerp inline.
 - jackmain/unk_800C9BB4.cpp (88.7% to 96.3%):
@@ -2496,7 +2496,7 @@ stay in CLAUDE.md.
     - The colour is a `Vec4` temporary.
     - The line position is a `Struct_80078F5C at(x, y)`.
     - The config table reuses the screen-size temporary's slot (see configtable.h below).
-- elem/mud/configtable.h: `Class_800FBE84` has a declared-only private copy constructor. That makes it BLKmode, so a table local reuses a freed temporary's slot as in the original. Eight units improved (unk_8005AC14.cpp's `Class_8005AC14` update to 99.2%); jackmain/unk_800D63C0.cpp lost 0.1.
+- elem/mud/configtable.h: `ConfigTable` has a declared-only private copy constructor. That makes it BLKmode, so a table local reuses a freed temporary's slot as in the original. Eight units improved (unk_8005AC14.cpp's `Class_8005AC14` update to 99.2%); jackmain/unk_800D63C0.cpp lost 0.1.
 - jackmain/savegame.cpp (89.0% to 92.7%):
   - **Card checks** (`fn_800C3FA0` 80% to 91.5%, `fn_800C4E6C` 92% to 95%):
     - The names switch has `case 11: default:`.
@@ -2505,20 +2505,20 @@ stay in CLAUDE.md.
     - The second switch has an explicit `case 11: break;`.
   - **Save** (`fn_800C5AC0`, 87% to 90%): the two names are set through memcard.cpp's null-testing setter, now in savegame.cpp's copy of the name struct too.
 - elem/mud/pcomponents.cpp (88.8% to 90.6%):
-  - **Box predicate** `Struct_80124A80` (its `find_if` 80% to 95%): returns `int`, the box test's result as is. Returning `bool` materialized each unrolled step.
-  - **Sphere predicate** `Struct_8012471C` (89% to 100%): the distance test is a nested `if` with the squared distance in its own statement. The `Vec` temporary in an `&&` condition materialized it.
-  - **Age predicate** `Struct_801245DC` (91% to 100%): `if (p.unk20 > unk0) return 1; return 0;`.
-  - **Emitter constructors** (63-72% to 68-77%): the ranges are initialized in the member list through a new two-float constructor of `Struct_80124E80_Range`.
-  - **Line emitter** `Class_8012518C::fn_v03` (79% to 98.6%): the first new particle `end - made` is computed before the matrix concat.
+  - **Box predicate** `InBox` (its `find_if` 80% to 95%): returns `int`, the box test's result as is. Returning `bool` materialized each unrolled step.
+  - **Sphere predicate** `InSphereOlderThan` (89% to 100%): the distance test is a nested `if` with the squared distance in its own statement. The `Vec` temporary in an `&&` condition materialized it.
+  - **Age predicate** `OlderThan` (91% to 100%): `if (p.unk20 > unk0) return 1; return 0;`.
+  - **Emitter constructors** (63-72% to 68-77%): the ranges are initialized in the member list through a new two-float constructor of `RandomRange`.
+  - **Line emitter** `BurstEmitter::fn_v03` (79% to 98.6%): the first new particle `end - made` is computed before the matrix concat.
   - **Line spread** `fn_80121F50` (82.5% to 87.9%): the axis rotation inline uses `fabsf` and calls `sinf` into a local before the reciprocal square root, and its result is assigned to a declared `Quat`.
 - elem/mud/resourcemanager.cpp (94.8% to 97.0%):
-  - **Unload predicate** `Struct_8013D6E8` (its `find_if` 85% to 100%): written as `if (e.unk108 != 0 || find != end) return false;`, then the release.
-  - **Name accessor** `fn_8013EE94`: an ordinary out-of-class function between `fn_8013ED70` and `fn_8013EECC`. The original emits it, and nothing in the file calls it.
-  - **File entry:** takes the name as a `const Class_8013E05C_Name&`, so `fn_8013C620` (83% to 97.7%) builds a name temporary first.
+  - **Unload predicate** `UnloadIfNotListed` (its `find_if` 85% to 100%): written as `if (e.unk108 != 0 || find != end) return false;`, then the release.
+  - **Name accessor** `getName`: an ordinary out-of-class function between `removeEntries` and `setSearchable`. The original emits it, and nothing in the file calls it.
+  - **File entry:** takes the name as a `const FileName&`, so `fn_8013C620` (83% to 97.7%) builds a name temporary first.
   - **`resourcemanager.h`:**
     - The name's copy constructor null-tests its source (resourcemanager, game, savegame, unk_800C9BB4, species and unk_800E0204 all improved).
     - The set's comparator derives from `std::binary_function` (unk_800E0204.cpp to 100%; savegame's `fn_800C5AC0` lost 0.4).
-  - **Open:** `fn_8013F118` calls the range accessors `fn_8013EF8C`/`fn_8013EF94` out of line although it comes after them in the deferred block, like every caller in the original. The name `find` keeps the name in a register across `strcmp` in the original, while ours reloads it.
+  - **Open:** `loadPermanent` calls the range accessors `begin`/`end` out of line although it comes after them in the deferred block, like every caller in the original. The name `find` keeps the name in a register across `strcmp` in the original, while ours reloads it.
 - jackmain/unk_800E0204.cpp: 100% but not linkable. The original emits its `'surf'` lookup copy (`fn_800625BC$local`) after the `_M_erase` template copy, which fits the lead that the lookups are templates.
 - game/unk_800F0768.cpp (84.6% to 85.7%), animation start `fn_800F13A0` (69% to 91%):
   - The channel search is one plain `for` loop whose first statement is the "same animation" test with `break`. GCC copies that test before the loop, which was the draft's separate first test.
@@ -2528,13 +2528,13 @@ stay in CLAUDE.md.
   - The bounds centre is `(lo + hi) * 0.5f` through file-local `operator+`/`operator-`.
   - The box top is a `const Vec&` held across the function.
   - The partition scans from the front while the test differs from `above` and from the back while it matches, then `std::swap(*lo++, *--hi)`. Each scan's test is inside its loop body, not in the loop condition.
-- elem/unk_8015AE30.cpp: `mk solve` small gains (`fn_8015CE80` 71% to 74%).
+- elem/unk_8015AE30.cpp: `mk solve` small gains (`queueCross` 71% to 74%).
 - jackmain/unk_80087C70.cpp (82% to 88%):
-  - **Bar layout read** `fn_80087C70` (64% to 100%): written with the GNU named return value (`Struct_80087C70 fn_80087C70(Class_800FBE84& t) return p { ... }`); each field is stored straight into the caller's result after its config read, and the reads are `fn_800FBE84_inline(key, 0)` (int default converted at run time).
-  - **Bar draw** `fn_80087E38` (43% to 67%): the first two UVs are constructed (`Struct_8015DA50_UV(u, 0)`, `(1, 1)`; the struct got the two-float and copy constructors of elem/unk_8015DA50.cpp), the other two corners and UVs are built in argument order right before the call.
+  - **Bar layout read** `fn_80087C70` (64% to 100%): written with the GNU named return value (`Struct_80087C70 fn_80087C70(ConfigTable& t) return p { ... }`); each field is stored straight into the caller's result after its config read, and the reads are `getInt(key, 0)` (int default converted at run time).
+  - **Bar draw** `fn_80087E38` (43% to 67%): the first two UVs are constructed (`TexCoordPair(u, 0)`, `(1, 1)`; the struct got the two-float and copy constructors of elem/unk_8015DA50.cpp), the other two corners and UVs are built in argument order right before the call.
 - jackmain/unk_80086B44.cpp: `fn_80087250` (72.5% to 82.5%) also uses the named return value. A sweep tried it on every function that fills a local and returns it: only these two and the text template `fn_80078F5C<T>` (frontend, pausemenu, ui, unk_8009247C, unk_800C9BB4, unk_800D63C0) improved; ten others got worse.
 - jackmain/ui.cpp (90.35% to 92.45%):
-  - **Counters** (`fn_800E168C`, 80.5% to 99.2%): each counter update is `fn_800E168C_inline(counter, value, now)` through a reference (old value reloaded after the store). The three messages are function-scope named locals, and the player is read from `lbl_803C020C` at each send.
+  - **Counters** (`fn_800E168C`, 80.5% to 99.2%): each counter update is `fn_800E168C_inline(counter, value, now)` through a reference (old value reloaded after the store). The three messages are function-scope named locals, and the player is read from `g_sim` at each send.
   - **Safe-area frame** `fn_800E4F10` (58% to 86%): the three tinted frames are written out, each with its screen size first and its colour `Vec4` built at the call (a float-parameter inline copies the constants before the first call).
   - **Icon** `fn_800E6B1C` (56% to 99.7%): `new Struct_800E7D00_Icon(0, 0, size, size, name, 0x12)`; the icon holds its picture as a member (no vtable store) and sets its fields in declaration order (`game/unk_800E7480.h`).
   - **Stick directions** `fn_800E5CA8` (80% to 93%): the dead zone is a local (`-dead` is an `fneg`), `pad->unk0[i]` is indexed at every use, and the final test is `!(fabsf(...) < 0.08f)`.
@@ -2542,12 +2542,12 @@ stay in CLAUDE.md.
   - **Movie** `fn_800E5238` (74% to 90%): the movie context's position and scale are `Struct_80078F5C`s assigned whole; the screen size, the movie size and the position are screen points too. The wait loop calls `streaming::queueLength()` (also unk_8009166C.cpp).
 - jackmain/game.cpp: the time-of-day task (45% to 58%) assigns the player's position into an unused `Vec(0, 0, 0)` and keeps `unk368` in a local; the rest is `fn_8007B4C0` (the reset check), which ours inlines into its three callers (47 RTL insns, limit 64). The level switch's movie test goes through `fn_8007D730_inline`.
 - jackmain/missiontracker.cpp: `fn_8009472C` (74% to 87%) keeps `"levels/"` in a local, so its three `strlen`s stay calls.
-- jackmain/unk_8006EC50.cpp: `Class_8006F59C::fn_801916B8` (70% to 84%): the bounds tests continue on `<` (the kill path is shared at the end), and the push direction is `(player - pos).fn_80194800_inline3()` then `dir = dir * 10 + Vec(0, 0, 25)`.
+- jackmain/unk_8006EC50.cpp: `Class_8006F59C::update` (70% to 84%): the bounds tests continue on `<` (the kill path is shared at the end), and the push direction is `(player - pos).normalized()` then `dir = dir * 10 + Vec(0, 0, 25)`.
 - elem/mud/unk_8013864C.h is `#pragma interface` now: the shadow constructor is an inline there (the character constructor of jackmain/unk_80065CA8.cpp and unk_80116DBC.cpp's allocation template inline it, with its `memset` of the texture pointer); unk_8013864C.cpp implements it. `fn_80138A6C` (53% to 89%) builds its plane in a `Vec4` local first, with the vector operators and the normalize-by-value inline.
 - elem/unk_8016C46C.cpp (90.5% to 95.8%): every self-relative array is a `{count, offset}` `Struct_8016C984` with start accessors (`fn_8016C984_inline2`, and `inline3` for 1 = none); a joint holds two of them at 0xC and 0x14 (the draft read the second one's offset from 0x14). `fn_8016CA48` (52% to 90%) has the rest path first.
-- elem/mud/unk_800FFE88.cpp (76% to 90%): the font's ranges and each range's glyphs are the same kind of array (`Struct_800FFE88_Array`; the draft added a stray 4 to both offsets); the glyph quad uses the vector operators and `Struct_8015DA50_UV` (the call's mangled name has it).
-- elem/mud/unk_80116DBC.cpp (90.6% to 92.1%): the LOD node's update `Class_8011C298::fn_v06` (71% to 92%) calls the double `floor`, transforms into the `Class_800FD1E0` matrix through a by-value inline, and writes its level weights with `fn_80110D9C(11 + n, w)`; `Class_8011C298::fn_80110F74` (49% to 99%) calls `Class_8011BA24::fn_80110F74`, which is now early returns (100%).
-- elem/mud/gameshader.cpp (85.9% to 87.1%): `fn_80103CE0` (67% to 96%) and five others go through `Class_801641F0& tev = unk158;`, placed after the early return (the reference moves the `a != 0` test into a saved CR field).
+- elem/mud/unk_800FFE88.cpp (76% to 90%): the font's ranges and each range's glyphs are the same kind of array (`FontArray`; the draft added a stray 4 to both offsets); the glyph quad uses the vector operators and `TexCoordPair` (the call's mangled name has it).
+- elem/mud/unk_80116DBC.cpp (90.6% to 92.1%): the LOD node's update `LodNode::fn_v06` (71% to 92%) calls the double `floor`, transforms into the `Transform` matrix through a by-value inline, and writes its level weights with `storeAttribute(11 + n, w)`; `LodNode::init` (49% to 99%) calls `TransformNode::init`, which is now early returns (100%).
+- elem/mud/gameshader.cpp (85.9% to 87.1%): `fn_80103CE0` (67% to 96%) and five others go through `RenderMaterial& tev = unk158;`, placed after the early return (the reference moves the `a != 0` test into a saved CR field).
 - elem/mud/unk_80132524.cpp (89% to 93.5%): the light gather `fn_80132DD8` (77% to 94%) copies the old lights with `std::copy`, tests each light's flags in the `if` (no int-returning inline) and computes the centre as `(min + max) * 0.5f`.
 - game/unk_800F0768.cpp: the blend buffer of `fn_800F2A58` (83% to 87%) holds `Struct_800F2A58_Sample`s whose constructor `memset`s them; the buffer constructor clamps into a local count with the start pointer read once.
 - Position-and-cell members: a cell id stored through the member's base right after its position
@@ -2557,7 +2557,7 @@ stay in CLAUDE.md.
   constructor 51% to 99.7%) and jackmain/pickup.cpp's flying pickup `Class_8009D984`
   (`Struct_8009D984_Where`, initializers in declaration order; 61% to 78%, the pickup
   constructor that inlines it 81.5% to 83%).
-- jackmain/aicombat.cpp: the Aku blob morph `Class_800388F8::fn_801849B8` (to 99.9%) and the
+- jackmain/aicombat.cpp: the Aku blob morph `Class_800388F8::step` (to 99.9%) and the
   piranha `Class_80035730` (92% to 96.5%) end every case with `unk10++; return 0;` (cross-jumped
   into the last copy; caseret.py, which writes CRLF); `Class_800376E4` (84% to 87.5%) too, with the
   tail after its default-less switch kept.
@@ -2577,20 +2577,20 @@ stay in CLAUDE.md.
   self-relative key array (the index is computed, then scaled), the start accessor at each use;
   the Hermite and search helpers take the array and an index. A `const Keys&` local is worse.
 - elem/mud/gamecube/soundchan.cpp (85.4% to 89.4%): the channel derives from
-  `Class_80182020_Node<Class_80151A6C>` (unchecked downcasts); the debug display `fn_80151240`
-  (73% to 83.5%) calls the font's member `fn_801003C8`, builds its text cursor with a
+  `CircularLink<SoundChannel>` (unchecked downcasts); the debug display `fn_80151240`
+  (73% to 83.5%) calls the font's member `getTextWidth`, builds its text cursor with a
   `(font, pos)` constructor whose up and right vectors are member initializers, and reads the AX
-  voice's current address as one word; the memory checks `fn_8018C664`/`fn_8018C66C` (56% to 96%)
+  voice's current address as one word; the memory checks `canBeReady`/`onReady` (56% to 96%)
   walk the list with the in-memory iterator and reach the channel through it at each use;
-  `Class_8015253C::fn_801916B8` (to 100%) reschedules with `fn_80191558_inline7` (no "linked" test).
+  `SoundUpdater::update` (to 100%) reschedules with `scheduleNextFrame` (no "linked" test).
 - elem/mud/unk_8010A5D0.cpp (92.9% to 94.0%): the debug menu frame `fn_8010AEF4` (79% to 85.6%)
-  keeps the box size, position and margins in `Struct_8014BD20` locals; the style's colors are
-  `Vec4`s (`fn_8015DA50` takes `const Vec4&`); `fn_8010E170` is an early return (100%).
-- elem/mud/unk_80107F98.cpp (88.9% to 97%): a bone's position `fn_801084EC` returns
-  `Struct_801084EC_At` (default `(0, 0, 0)`, cell -1; 39% to 99.8%); the parent link is the
-  link class's `fn_801089B0_inline2(Class_800FDA70*)`, whose `p ? &p->unk0 : 0` keeps the null
-  test that `fn_80107F98` shows for a 0 argument; the cell `unk20` is a `Struct_800FB90C`, set
-  from the place's `unsigned long` cell through `fn_800FB868_inline2` (a word load).
+  keeps the box size, position and margins in `Size2D` locals; the style's colors are
+  `Vec4`s (`setImmediateMaterial` takes `const Vec4&`); `prevLine` is an early return (100%).
+- elem/mud/unk_80107F98.cpp (88.9% to 97%): a bone's position `getNodePosition` returns
+  `NodePosition` (default `(0, 0, 0)`, cell -1; 39% to 99.8%); the parent link is the
+  link class's `setParent(EffectHost*)`, whose `p ? &p->unk0 : 0` keeps the null
+  test that `fn_80107F98` shows for a 0 argument; the cell `unk20` is a `CellId`, set
+  from the place's `unsigned long` cell through `set` (a word load).
 - The menu item draws `fn_800616B8` of jackmain/frontend.cpp's `Class_800796B8` and
   pausemenu.cpp's `Class_80098F88` (76% to 99%): the text offset is a `Struct_80078F5C` local,
   reassigned for the second line, and the position is `at = unk4 + off; at.unk0 += size.x`.
@@ -2600,53 +2600,53 @@ stay in CLAUDE.md.
 - jackmain/cardmenu.cpp (91.7% to 95.8%): the item constructor takes `const Struct_80078F5C&`
   (renamed to `__14Class_800621D0PCcRC15Struct_80078F5CPFi_vi`), and `fn_800617D4` passes
   `Struct_80078F5C(192, 96)` temporaries to `new`.
-- jackmain/unk_8009247C.cpp (91.8% to 95.2%): the page title is a `Class_8008D2AC<0x100>`
+- jackmain/unk_8009247C.cpp (91.8% to 95.2%): the page title is a `FixedString<0x100>`
   (its constructor and `operator=` give the title setters' code: three more functions at 100%);
   the title draw `fn_8009263C` (74% to 85%) uses `Struct_80078F5C` locals and `operator+`.
   `Class_8009301C::fn_8009247C` is still inlinable (64 RTL insns, limit 72).
-- elem/mud/ResourceFile.cpp: the data, resource and meta data places are `Struct_8013A414_Pos`
-  (a block and an offset, with a user copy constructor and an accessor); `fn_8013A978` 75% to 79%.
-  The file's queue node is its second base (`Class_8013A414 : Class_8013B6EC, Class_80182020`),
-  its name a `Class_8008D2AC<0x104>` built in the member list, and the positions are cleared
+- elem/mud/ResourceFile.cpp: the data, resource and meta data places are `BlockPos`
+  (a block and an offset, with a user copy constructor and an accessor); `onHeaderRead` 75% to 79%.
+  The file's queue node is its second base (`ResourceFile : ResourceFileBase, CircularNode`),
+  its name a `FixedString<0x104>` built in the member list, and the positions are cleared
   with `fn_8013A414_inline4()` (constructor 77% to 100%). The meta data is `{count, offset}`
-  (`Struct_8013A414_Meta`, start and end accessors), and each resource's fixups are another
-  (`Struct_8013A414_Fixups` at `+0xC`); `fn_8013AEF0` 85% to 96%, `fn_8013B500` 79% to 91%.
-  `fn_8013BD38` takes no argument (its callback is a `Class_8013B730`; the symbol is now
+  (`MetaData`, start and end accessors), and each resource's fixups are another
+  (`FileFixups` at `+0xC`); `getUsage` 85% to 96%, `fn_8013B500` 79% to 91%.
+  `deleteSelf` takes no argument (its callback is a `VoidCallback`; the symbol is now
   `fn_8013BD38__14Class_8013A414`), and the release switch has an empty `case 1`. Still open: the `li r0, 0`
   of `fn_8013A414_inline3` lands before the compare (sched1, as with the `bso` clamps) in ours;
-  the load loops of `fn_8013A50C`/`fn_8013AD54` share their block's null test with the loop
+  the load loops of `release`/`onLoaded` share their block's null test with the loop
   condition's (jump threading after reload), where the original tests again; `fn_8013B500`
-  keeps `data`/`audio` in saved registers across the fixup errors (`fn_801969F4` is
-  `noreturn` for the rest of the game); `fn_8013B86C`'s state test is a materialized
+  keeps `data`/`audio` in saved registers across the fixup errors (`fatalError` is
+  `noreturn` for the rest of the game); `getData`'s state test is a materialized
   `unk0 != 3` that neither the block's `bool` accessor nor an `int` one gives.
 - jackmain/savegamemenu.cpp: the save and format callbacks reach the menu through
   `Class_800C9990& menu = lbl_80357554;`; the save one keeps the state in a local
   (`int next = menu.unk172C;`, one store at the end) and its result starts at 0.
 - jackmain/species.cpp: `fn_800D2498` still inlines into the model loader (79 of 88 insns);
-  the loader inserts the `.res` name through a temporary `Class_8013E05C_Name(res.unk0)`. The
+  the loader inserts the `.res` name through a temporary `FileName(res.unk0)`. The
   constructor stores the two name members before the vector at 0x230, so they are fixed
   strings built in the member list (`: unk0(name), unk50(name)`): a change to
   `Struct_800683D4_Params` that every user of `unk0`/`unk50` would need.
 - jackmain/pickup.cpp and four other `fn_v02` cell overrides (unk_80089A78.cpp,
   unk_8008A768.cpp, aicombat.cpp's `Class_80030A2C`, unk_8012E958.cpp): the original allocates
   the cell list before the id, keeps its address in a saved register from before
-  `fn_8014A850`, and constructs it after the call. A local class whose constructor does the
+  `getThingCell`, and constructs it after the call. A local class whose constructor does the
   lookup gets the register and the slots (86% to 89%) but runs the base constructor first.
 - jackmain/game.cpp's saving screen `fn_8007D13C` tests `n % 4 == 0` as `n / 4 * 4 == n`
   (`srawi`/`addze`/`slwi`/`cmpw`), which no written form gives (ours folds to `andi.` or a
   branchy round-down); perhaps an inline with the divisor as a parameter.
 - jackmain/unk_8000E52C.cpp (89% to 90.1%): the piranha factory `fn_8001509C` is out of line
   (100%) with `Class_80015168* const t` and `ai->unk28->` written twice.
-- Still inlinable with no natural source form found: elem/unk_8015AE30.cpp's `fn_8015AED4`
+- Still inlinable with no natural source form found: elem/unk_8015AE30.cpp's `drawLine`
   (80 insns, limit 88), jackmain/unk_8003F26C.cpp's `fn_8003F3B0` (88 of 96),
-  elem/mud/gamecube/memcard.cpp's `fn_8014CCFC` (76 of 88), jackmain/species.cpp's `fn_800D2498`
+  elem/mud/gamecube/memcard.cpp's `makeFileName` (76 of 88), jackmain/species.cpp's `fn_800D2498`
   (80 of 88), frontend.cpp's `Class_800709CC` constructor (96 of 112).
 - elem/mud/gameshader.cpp (87.05% to 89.5%): the layer's scrolling speed is a
-  `Struct_801049C8_UV` (`fn_801050BC` 61% to 99.8%); the `0x10` flag tests go through
-  `fn_801049C8_inline()`; `fn_80104A9C`'s depth-update bit is set per arm through a
-  `Class_801641F0& s = unk158;` declared in each arm (one reference outside the `if` keeps the
+  `TexCoordPair` (`checkMoving` 61% to 99.8%); the `0x10` flag tests go through
+  `fn_801049C8_inline()`; `updateTranslucency`'s depth-update bit is set per arm through a
+  `RenderMaterial& s = unk158;` declared in each arm (one reference outside the `if` keeps the
   address in a saved register; an inline setter is worse), `fn_80101684` 78% to 87%.
-- jackmain/unk_80062640.cpp (89.8% to 94%): the cheat items' labels are `Class_8008D2AC<0x20>`
+- jackmain/unk_80062640.cpp (89.8% to 94%): the cheat items' labels are `FixedString<0x20>`
   strings (`buf += on ? "on" : "off"`), and the toggles send `Struct_80064D1C_Msg` temporaries
   built by a constructor.
 - Message constructors with temporaries: pickup.cpp's taken message (`Struct_8009C488_Msg`; its
@@ -2656,17 +2656,17 @@ stay in CLAUDE.md.
 - jackmain/game.cpp: `fn_80080304` (90.6% to 91.8%) clamps with `if (w <= 0.0f)` and stores the
   menu flag in an if/else.
 - The level request `Struct_802CF974` (jackmain/game.cpp, savegame.cpp) and the debug menu's
-  `Struct_80065054_Load` (unk_80062640.cpp) hold three `Class_8008D2AC<0x104>` strings set with
+  `Struct_80065054_Load` (unk_80062640.cpp) hold three `FixedString<0x104>` strings set with
   `=` (their constructors give the static's guarded initialization, stores in member order);
   unk_80062640.cpp's `fn_80065054`/`fn_80065154` 73-82% to 98%, `fn_80064474` is a two-label
-  `switch` (100%). savegame.cpp's name copies are `operator=` on its `Class_8008D2AC<0x50>`s.
+  `switch` (100%). savegame.cpp's name copies are `operator=` on its `FixedString<0x50>`s.
 - jackmain/unk_800D63C0.cpp's text parser `fn_800D879C` (92.4% to 96.2%): the tag arguments
   and the text before a tag are `std::string(cur.unk0, pos, n)` substrings (the base cleared
   before the range check), not `substr`; `fn_800D6A98`'s `text = std::string(text, p + 6)` too.
   `fn_800D838C` still converts an unsigned zero to float at run time (the colour's four fields,
   the same register as the font's null), source unknown.
 - jackmain/game.cpp's level loader `fn_8007D730`: the level's `.res` name and the player's file
-  name are `Class_8013E05C_Name`s (resourcemanager.h, now with a default constructor and a
+  name are `FileName`s (resourcemanager.h, now with a default constructor and a
   null-tested `operator+=`), inserted into the file set as they are (no temporary name).
 - The rez/derez settings (`Struct_8000CF3C` in jackmain/unk_80006514.cpp and unk_8000E52C.cpp,
   `Struct_8004663C` in unk_8003F26C.cpp, 61% to 74.5%): from `0x6c` the fields are a struct of
@@ -2675,8 +2675,8 @@ stay in CLAUDE.md.
   them in a register).
 - jackmain/unk_8003F26C.cpp's ground probe `fn_80046F14` (49% to 99.6%): `from`/`to` are copies
   of the point adjusted through `operator[]` (`from[2] += 3.0f`), the hit declared after them.
-- jackmain/aicombat.cpp's piranha charge `Class_80038B34::fn_801849B8` (78% to 82%): the frame
-  time through `fn_80191558_inline5()`, the collision set in a local before `to`, the first
+- jackmain/aicombat.cpp's piranha charge `Class_80038B34::step` (78% to 82%): the frame
+  time through `getManager()`, the collision set in a local before `to`, the first
   camera shake a temporary. The original's `to` slot is free inside the hit test's `if` (its
   messages reuse it), as if `to` and the test were in a block of their own.
 - The move setups `Class_80004D5C::fn_8000593C` and `Class_800A5794::fn_800AAE34` (51-55%):
@@ -2684,19 +2684,19 @@ stay in CLAUDE.md.
   `Vec(0, 0, t*g)` operand, two zero vectors), as one call with all the fields as arguments
   would; such an inline gets the frame right but the stores' order wrong (45%). Unsolved.
 - elem/mud/Renderer.cpp: the frustum planes `Struct_8016ACEC_Plane` derive from `Vec4` (their
-  copy is a float copy loop; `fn_80134678` 56% to 99.9%), and an unused inline over
-  `Class_80133938*` gives the original's unreferenced `find` copy at `80134CA0` (renamed in
+  copy is a float copy loop; `gatherVisible` 56% to 99.9%), and an unused inline over
+  `Renderable*` gives the original's unreferenced `find` copy at `80134CA0` (renamed in
   symbols.txt; the element type is a guess, every pointer `find` compiles the same).
-- elem/mud/gamecube/soundchan.cpp: the channel allocator `fn_80150DA0` tests the free list for
+- elem/mud/gamecube/soundchan.cpp: the channel allocator `acquireChannel` tests the free list for
   empty before taking one (`s = 0; if (!free.empty()) {...}`, so the later upcasts keep their
-  null tests; 71% to 97%); the init `fn_80150EC8` stores the mono flag in an if/else and starts
+  null tests; 71% to 97%); the init `initSound` stores the mono flag in an if/else and starts
   the manager task with the bucket code written out (this frame's bucket or the priority's,
-  no "linked" test; 63% to 98%); `fn_801504C8`'s offset is `unk4C - lbl_80378F10` and its
+  no "linked" test; 63% to 98%); `fn_801504C8`'s offset is `unk4C - g_listenerPosition` and its
   distance the inline square root (`operator-` moved above it).
-- jackmain/aicombat.cpp: `Class_80039EB4`'s character is a `Class_801960B8_Ref<Class_800683D4>`
+- jackmain/aicombat.cpp: `Class_80039EB4`'s character is a `WeakRef<Class_800683D4>`
   read through `operator->` at each use (the original repeats the null-checked downcast);
-  `Class_80037168::fn_801916B8`'s velocity update is `unk34 += unk50 * dt` (71% to 94%).
-- elem/unk_8015E9EC.cpp's `_GLOBAL_.I` stub is renamed to our key (`fn_8015E9EC`), and
+  `Class_80037168::update`'s velocity update is `unk34 += unk50 * dt` (71% to 94%).
+- elem/unk_8015E9EC.cpp's `_GLOBAL_.I` stub is renamed to our key (`setPaletteMatrix`), and
   elem/mud/unk_80153C68.cpp's `fn_80155100` is its `_M_throw_out_of_range` `$local` copy.
 - game/unk_800F0768.cpp (86.2% to 87.7%): the animation player's constructor builds its colours
   `unk5C`/`unk6C` as `Vec4(0, 0, 0, 0)` member initializers and reads the model through a local
@@ -2705,16 +2705,16 @@ stay in CLAUDE.md.
   index re-read from `lbl_803BEF50` and loads `unk40` once for the search (76% to 95%).
 - jackmain/ui.cpp's constructor: `unk20`/`unk12C` are member initializers and the counters are
   set with their setter `fn_800E690C_inline` (79% to 84%).
-- The bounding box tree's typed queries (`fn_8017D8E0_inline`/`fn_8017D9C0_inline<T>` in
-  elem/bent/unk_8017CF2C.h): clear the caller's `Class_80191A44_Vec<T*>`, copy it into the leaf
+- The bounding box tree's typed queries (`findLeavesInBox`/`findLeavesInOrientedBox<T>` in
+  elem/bent/unk_8017CF2C.h): clear the caller's `ScratchVector<T*>`, copy it into the leaf
   vector it is cast to, query, copy the leaves back with `static_cast<T*>`, return the size. With
   the leaf base at offset 0 the copies are loops of a vector onto itself, and the box argument is
-  built before the clear. elem/unk_8014928C.cpp's `fn_8014928C`/`fn_80149394` are just such a
+  built before the clear. elem/unk_8014928C.cpp's `findThingsInBox`/`findThingsInOrientedBox` are just such a
   call (100%), and jackmain/unk_800CC354.cpp's spawner update uses it with its records (63% to
   97.5%, which also needed the squared distance written per component through `const Vec& p`).
   cellportalgraph.cpp's `fn_800F99D4_inline` scores 0.45 lower for the unit with the helper than
   with the same code written out, so it keeps the written-out copy.
-- elem/mud/unk_80116DBC.cpp's maths node `Class_80117588::fn_v06` (59% to 96%): the expression
+- elem/mud/unk_80116DBC.cpp's maths node `MathNode::fn_v06` (59% to 96%): the expression
   evaluator `fn_8018A2F8` takes `(const int* ops, const Vec* in, int, Vec* out, int)` (its real
   mangling); the operation is a scalar `int op` passed as `&op` (its slot comes after the
   vectors'), the inputs a `Vec in[2]` (an empty counted loop: the array's construction) assigned
@@ -2722,24 +2722,24 @@ stay in CLAUDE.md.
 - elem/unk_801605F4.cpp: the TEV order cache `fn_801614FC_inline` stores coord, map, color in
   that order (the scheduler puts color's store first).
 - jackmain/unk_800CC354.cpp: the record's follow `fn_800CC354` compares with `p != unk78`
-  (`Vec::operator!=`) on `const Vec& p = unk70->fn_8014A8DC(unk84)`; the box updates use the
+  (`Vec::operator!=`) on `const Vec& p = unk70->localToWorld(unk84)`; the box updates use the
   box's grow inline (see CLAUDE.md on `Vec`'s member `+=`/`-=`). `Vec p = f()` as
   `const Vec& p = f()` for by-value returns was also kept by `mk greedy` in aicombat (6
   functions), unk_8017E22C, pcomponents, unk_80130518, unk_8013864C and unk_8005AC14.
 - jackmain/frontend.cpp's `Class_800709CC` constructor (inlined in ours, called in the original):
-  making its four 0x100-byte name buffers (two from `Class_80079584`) `Class_8008D2AC<0x100>`
+  making its four 0x100-byte name buffers (two from `Class_80079584`) `FixedString<0x100>`
   members, whose constructor clears them, takes it from 96 to 104 RTL insns of the 112 limit,
   but it stays inlined and the unit scores 0.05 lower, so it was left as `char` arrays.
-- jackmain/species.cpp: the model and sound paths are `Class_8013E05C_Name`s (the 0x104-byte
+- jackmain/species.cpp: the model and sound paths are `FileName`s (the 0x104-byte
   resource name, cleared by its constructor, formatted through `.unk0`), as in game.cpp: the
   loader `fn_800D2678` 49% to 53%. The sound lookup `fn_800D2498` is then 82 RTL insns (limit
   88), still inlined into the loader.
 - Out-of-line synthesized container constructors (see CLAUDE.md): elem/mud/nodegraph.cpp's
-  `Class_801119A4` (91.7% to 93.0%), elem/unk_80147104.cpp's `Class_80148264`/`Class_801482CC`
+  `GraphRemap` (91.7% to 93.0%), elem/unk_80147104.cpp's `ModelNameMap`/`PointNameMap`
   (93% to 96.5%), game/unk_800EB5EC.cpp's `Class_800ECAA4` (`new` of it in `fn_800EC88C`).
 - Small constructors and setters the original emits out of line: elem/unk_8014928C.cpp's tree
-  `Class_8014A46C` (constructor and `fn_8014A9A0`, out of class; game.cpp calls the
+  `ThingTree` (constructor and `setDistances`, out of class; game.cpp calls the
   constructor), elem/unk_8015FB00.cpp's `Class_80160590`, elem/unk_8015A5F0.cpp's
-  `Class_8015A680` (defined after `fn_8015AB80`, which keys the `_GLOBAL_.I.*`; it calls
-  through its parameters: 93% to 99.7% for the unit), elem/mud/sim.cpp's `Struct_801431E0`
-  and elem/mud/ResourceFile.cpp's `Struct_8013BE60` (both with functions moved, see CLAUDE.md).
+  `StereoSound` (defined after `applyVolumes`, which keys the `_GLOBAL_.I.*`; it calls
+  through its parameters: 93% to 99.7% for the unit), elem/mud/sim.cpp's `SimRequests`
+  and elem/mud/ResourceFile.cpp's `TypeUsage` (both with functions moved, see CLAUDE.md).

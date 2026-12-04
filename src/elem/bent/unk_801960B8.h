@@ -1,103 +1,126 @@
 #ifndef ELEM_BENT_UNK_801960B8_H
 #define ELEM_BENT_UNK_801960B8_H
 // Controller input (elem/bent/unk_801960B8.cpp; the per-pad helpers are in
-// elem/bent/gamecube/unk_80198E48.cpp), and a parent/child link. All names are placeholders (see
-// CLAUDE.md).
+// elem/bent/gamecube/unk_80198E48.cpp), and the links behind weak references
+// (elem/unk_801960B8_list.h).
+#include "elem/macros.h"
 
-class Class_801960B8;
+class RefList;
 
-// Child of a Class_801960B8
-class Class_801960B8_Child {
+// One link in a RefList: a weak reference to the list's owner
+class RefLink {
 public:
-    void fn_801960B8_inline()  // detaches it from its parent
+    void detach()
     {
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        if (mList) {
+            // the list's first link is at its start
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
-        unk0 = 0;
-        unk4 = 0;
+        mList = 0;
+        mNext = 0;
     }
 
-    Class_801960B8* unk0;  // parent
-    Class_801960B8_Child* unk4;  // next sibling
+    /* 0x00 */ RefList* mList;
+    /* 0x04 */ RefLink* mNext;
 };
 
-// Parent of a list of children
-class Class_801960B8 {
+// The links pointing at an object
+class RefList {
 public:
-    Class_801960B8() : unk0(0) {}
-    void fn_801960B8();  // detaches all children
+    RefList() : mFirst(0) {}
+    void detachAll();
 
-    Class_801960B8_Child* unk0;  // first child
+    /* 0x00 */ RefLink* mFirst;
 };
 
-// Two floats (a stick position)
-class Class_801991F8 {
+// A stick position
+class PadAxis {
 public:
-    Class_801991F8() {}
-    Class_801991F8(const Class_801991F8& o)
+    PadAxis() {}
+    PadAxis(const PadAxis& other)
     {
-        unk0 = o.unk0;
-        unk4 = o.unk4;
+        mX = other.mX;
+        mY = other.mY;
     }
-    Class_801991F8& operator*=(float s)
+    PadAxis& operator*=(float scale)
     {
-        unk0 *= s;
-        unk4 *= s;
+        mX *= scale;
+        mY *= scale;
         return *this;
     }
-    void fn_80199134_inline2(float x, float y)
+    void set(float x, float y)
     {
-        unk0 = x;
-        unk4 = y;
+        mX = x;
+        mY = y;
     }
 
-    float unk0;
-    float unk4;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
 };
 
-// Per-pad state (0x94 bytes, 4 of them)
-class Class_80199134 {
+enum PadAxisIndex {
+    PAD_STICK,
+    PAD_SUBSTICK,
+    PAD_DPAD,
+    PAD_AXIS_COUNT
+};
+
+// mButtons: 0.0 to 1.0 (the triggers are analog)
+enum PadButton {
+    PAD_A,
+    PAD_B,
+    PAD_X,
+    PAD_Y,
+    PAD_Z,
+    PAD_L,
+    PAD_R,
+    PAD_START,
+    PAD_UNUSED,  // always 0
+    PAD_BUTTON_COUNT
+};
+
+// One controller's state (4 of them)
+class PadState {
 public:
-    void fn_80199134_inline()
+    void reset()
     {
         int i;
-        for (i = 0; i < 3; i++) {
-            unk0[i].fn_80199134_inline2(0.0f, 0.0f);
+        for (i = 0; i < ARRAY_SIZE(mAxes); i++) {
+            mAxes[i].set(0.0f, 0.0f);
         }
-        for (i = 0; i < 9; i++) {
-            unk18[i] = 0.0f;
-            unk3C[i] = 0.0f;
-            unk64[i] = 0;
+        for (i = 0; i < ARRAY_SIZE(mButtons); i++) {
+            mButtons[i] = 0.0f;
+            mPrevButtons[i] = 0.0f;
+            mLocked[i] = 0;
         }
-        for (i = 0; i >= 0; i--) {
-            unk60[i] = 0.0f;
+        for (i = ARRAY_SIZE(mRumble) - 1; i >= 0; i--) {
+            mRumble[i] = 0.0f;
         }
-        unk88 = 0;
-        unk8C = 0;
+        mConnected = 0;
+        mWasConnected = 0;
     }
-    int fn_80199134_inline3(int i) const { return 0.0f < unk18[i]; }  // a button is down
+    int isDown(int button) const { return 0.0f < mButtons[button]; }
 
-    Class_801991F8 unk0[3];  // sticks, d-pad
-    float unk18[9];  // buttons: A, B, X, Y, Z, L, R, Start
-    float unk3C[9];  // the previous frame's
-    float unk60[1];  // rumble
-    int unk64[9];
-    int unk88;  // connected
-    int unk8C;
-    int unk90;  // index
+    /* 0x00 */ PadAxis mAxes[PAD_AXIS_COUNT];
+    /* 0x18 */ float mButtons[PAD_BUTTON_COUNT];
+    /* 0x3C */ float mPrevButtons[PAD_BUTTON_COUNT];
+    /* 0x60 */ float mRumble[1];  // motor strength; above 0.1 runs it
+    /* 0x64 */ int mLocked[PAD_BUTTON_COUNT];  // ignored until released (lockHeldButtons)
+    /* 0x88 */ int mConnected;
+    /* 0x8C */ int mWasConnected;
+    /* 0x90 */ int mIndex;
 };
 
-Class_80199134* fn_801967A8(int pad);
+PadState* getPad(int pad);
 
 // elem/bent/gamecube/unk_80198E48.cpp
-void fn_80198FCC();
-void fn_80199134(Class_80199134* state);
-void fn_801991F8(Class_801991F8* out, const Class_801991F8* in, float lo, float hi);
-void fn_80199280();
+void updatePadLocks();
+void resetPad(PadState* state);
+void fn_801991F8(PadAxis* out, const PadAxis* in, float lo, float hi);
+void savePrevButtons();
 
 #endif

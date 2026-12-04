@@ -1,177 +1,190 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018BE6C.cpp"
-// See unk_8018BE6C.h. All names are placeholders (see CLAUDE.md).
+// Staged objects (elem/bent/unk_8018BE6C.h).
 #include <new>
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80190F58.h"
 
 // Advances the objects that are still on their way up
-class Class_8018C564 : public Class_80191558 {
+class StageTask : public Task {
 public:
-    Class_8018C564();
-    virtual void fn_801916B8();
+    StageTask();
+    virtual void update();
 };
 
-static Class_8018BE6C_List lbl_803C03D0;  // global listeners
-static Class_8018BE6C_List lbl_803C03D8;  // objects still advancing
-static Class_8018C564 lbl_803895A0;
+static ListHead s_globalListeners;
+static ListHead s_advancing;  // objects not ready yet
+static StageTask s_stageTask;
 
 // Maps a requested level to a state
-static inline int fn_8018BF70_inline(int level, int state)
+static inline int levelToState(int level, int state)
 {
     switch (level) {
     case 0:
-        state = 1;
+        state = STAGE_REQUESTED;
         break;
     case 1:
-        state = 2;
+        state = STAGE_PREPARED;
         break;
     case 2:
-        state = 3;
+        state = STAGE_READY;
         break;
     }
     return state;
 }
 
-Class_8018C564::Class_8018C564() : Class_80191558(fn_80192DE8(), 12) {}
+// 0x8018C564
+StageTask::StageTask() : Task(getTaskManager(), 12) {}
 
-Class_8018C5B0::Class_8018C5B0(void* data, int size)
-    : unk0(3), unk4(-1), unk8(data), unkC(size), unk18(this)
+// 0x8018C5B0
+StagedObject::StagedObject(void* data, int size)
+    : mState(STAGE_READY), mPreparedFrame(-1), mData(data), mSize(size), mPendingLink(this)
 {
 }
 
-Class_8018C5B0::~Class_8018C5B0() {}
+// 0x8018C5EC
+StagedObject::~StagedObject() {}
 
-void Class_8018C5B0::fn_8018C64C(void* data, int size)
+// 0x8018C64C
+void StagedObject::setData(void* data, int size)
 {
-    unk8 = data;
-    unkC = size;
+    mData = data;
+    mSize = size;
 }
 
-void Class_8018C5B0::fn_8018BE6C()
+// 0x8018BE6C
+void StagedObject::release()
 {
-    if (unk0 == 0) {
+    if (mState == STAGE_RELEASED) {
         return;
     }
-    if (unk0 != 3) {
-        fn_80182258(&unk18);
+    if (mState != STAGE_READY) {
+        unlinkNode(&mPendingLink);
     }
-    unk0 = 0;
-    Class_8018BE6C_It it;
-    for (it = unk10.begin(); it != unk10.end(); ++it) {
-        ((Class_8018C4F8*)it.unk0)->fn_8018C658(this);
+    mState = STAGE_RELEASED;
+    ListIterator it;
+    for (it = mListeners.begin(); it != mListeners.end(); ++it) {
+        ((StageListener*)it.mNode)->onReleased(this);
     }
-    for (it = lbl_803C03D0.begin(); it != lbl_803C03D0.end(); ++it) {
-        ((Class_8018C4F8*)it.unk0)->fn_8018C658(this);
+    for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
+        ((StageListener*)it.mNode)->onReleased(this);
     }
 }
 
-int Class_8018C5B0::fn_8018BF70(int level)
+// 0x8018BF70
+int StagedObject::request(int level)
 {
-    int state = fn_8018BF70_inline(level, unk0);
-    if (state > unk0) {
-        unk0 = state;
-        unk4 = -1;
-        fn_8018C078();
-        if (!fn_8018BF70_inline2()) {
-            lbl_803C03D8.fn_8018BE6C_inline(&unk18);
-            fn_80191558_inline2(&lbl_803895A0);
+    int state = levelToState(level, mState);
+    if (state > mState) {
+        mState = state;
+        mPreparedFrame = -1;
+        advance();
+        if (!isReady()) {
+            s_advancing.pushBack(&mPendingLink);
+            scheduleNextFrameIfIdle(&s_stageTask);
         }
     }
-    return fn_8018BF70_inline2();
+    return isReady();
 }
 
-void Class_8018C5B0::fn_8018C078()
+// 0x8018C078
+void StagedObject::advance()
 {
     int ok = 1;
-    Class_8018BE6C_It it = 0;
-    switch (unk0) {
-    case 1:
-        for (it = unk10.begin(); it != unk10.end(); ++it) {
-            if (!((Class_8018C4F8*)it.unk0)->fn_8018C65C(this)) {
+    ListIterator it = 0;
+    switch (mState) {
+    case STAGE_REQUESTED:
+        for (it = mListeners.begin(); it != mListeners.end(); ++it) {
+            if (!((StageListener*)it.mNode)->canPrepare(this)) {
                 ok = 0;
             }
         }
-        for (it = lbl_803C03D0.begin(); it != lbl_803C03D0.end(); ++it) {
-            if (!((Class_8018C4F8*)it.unk0)->fn_8018C65C(this)) {
+        for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
+            if (!((StageListener*)it.mNode)->canPrepare(this)) {
                 ok = 0;
             }
         }
         if (!ok) {
             break;
         }
-        unk0 = 2;
-        unk4 = -1;
-    case 2:
-        for (it = unk10.begin(); it != unk10.end(); ++it) {
-            if (!((Class_8018C4F8*)it.unk0)->fn_8018C664(this)) {
+        mState = STAGE_PREPARED;
+        mPreparedFrame = -1;
+    case STAGE_PREPARED:
+        for (it = mListeners.begin(); it != mListeners.end(); ++it) {
+            if (!((StageListener*)it.mNode)->canBeReady(this)) {
                 ok = 0;
             }
         }
-        for (it = lbl_803C03D0.begin(); it != lbl_803C03D0.end(); ++it) {
-            if (!((Class_8018C4F8*)it.unk0)->fn_8018C664(this)) {
+        for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
+            if (!((StageListener*)it.mNode)->canBeReady(this)) {
                 ok = 0;
             }
         }
         if (!ok) {
-            unk4 = -1;
+            mPreparedFrame = -1;
             break;
         }
         {
-            int frame = fn_80192DE8()->unk0;
-            if (unk4 == -1) {
-                unk4 = frame;
+            int frame = getTaskManager()->mFrame;
+            if (mPreparedFrame == -1) {
+                mPreparedFrame = frame;
                 break;
             }
-            if (unk4 == frame) {
+            if (mPreparedFrame == frame) {
                 break;
             }
         }
-        unk0 = 3;
-    case 3:
-        for (it = unk10.begin(); it != unk10.end(); ++it) {
-            ((Class_8018C4F8*)it.unk0)->fn_8018C66C(this);
+        mState = STAGE_READY;
+    case STAGE_READY:
+        for (it = mListeners.begin(); it != mListeners.end(); ++it) {
+            ((StageListener*)it.mNode)->onReady(this);
         }
-        for (it = lbl_803C03D0.begin(); it != lbl_803C03D0.end(); ++it) {
-            ((Class_8018C4F8*)it.unk0)->fn_8018C66C(this);
+        for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
+            ((StageListener*)it.mNode)->onReady(this);
         }
-        fn_80182258(&unk18);
+        unlinkNode(&mPendingLink);
         break;
-    case 0:
+    case STAGE_RELEASED:
         break;
     }
 }
 
-void Class_8018C4F8::fn_8018C658(Class_8018C5B0*) {}
+// 0x8018C658
+void StageListener::onReleased(StagedObject*) {}
 
-int Class_8018C4F8::fn_8018C65C(Class_8018C5B0*)
+// 0x8018C65C
+int StageListener::canPrepare(StagedObject*)
 {
     return 1;
 }
 
-int Class_8018C4F8::fn_8018C664(Class_8018C5B0*)
+// 0x8018C664
+int StageListener::canBeReady(StagedObject*)
 {
     return 1;
 }
 
-void Class_8018C4F8::fn_8018C66C(Class_8018C5B0*) {}
+// 0x8018C66C
+void StageListener::onReady(StagedObject*) {}
 
-void Class_8018C564::fn_801916B8()
+// 0x8018C38C
+void StageTask::update()
 {
-    Class_8018BE6C_It it = lbl_803C03D8.begin();
-    while (it != lbl_803C03D8.end()) {
-        Class_8018C5B0* obj = ((Class_8018C5B0_Node&)*it).fn_8018C5B0_inline();
+    ListIterator it = s_advancing.begin();
+    while (it != s_advancing.end()) {
+        StagedObject* obj = ((OwnerNode&)*it).getOwner();
         ++it;
-        obj->fn_8018C078();
+        obj->advance();
     }
-    if (!lbl_803C03D8.empty()) {
-        unkC = fn_80191558_inline5()->unk0 + 1;
-        fn_80191558_inline4(&fn_80191558_inline5()->unk31C[unkC & 63]);
+    if (!s_advancing.empty()) {
+        mFrame = getManager()->mFrame + 1;
+        linkBefore(&getManager()->mFrameLists[mFrame & 63]);
     }
 }
 
-void fn_8018C670(Class_8018C4F8* listener)
+// 0x8018C670
+void addGlobalStageListener(StageListener* listener)
 {
-    fn_801821CC(&lbl_803C03D0, listener);
+    moveToBack(&s_globalListeners, listener);
 }
 
 // Last: the zero block comes after this file's own constants in .rodata (see unk_static48.h)

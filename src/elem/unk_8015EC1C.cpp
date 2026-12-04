@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/unk_8015EC1C.cpp"
 // Lights: ambient, point and directional ones with a color, an attenuation (constant, linear,
 // quadratic or a mix, from a radius) and the radius they reach. Lights that use a hardware light
-// get an id; ids are renumbered when one goes away. All names are placeholders (see CLAUDE.md).
+// get an id; ids are renumbered when one goes away. The names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <algorithm>
@@ -11,200 +12,214 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_8015EC1C.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 
-Class_8015EC1C::Class_8015EC1C()
-    : unk0(0), unk4(1.0f, 1.0f, 1.0f, 1.0f), unk14(0.0f, 0.0f, 0.0f), unk20(1.0f, 0.0f, 0.0f), unk2C(0), unk30(0),
-      unk34(0), unk38(0.0f, 0.0f, 0.0f, fn_80194800_inline6(3.4028235e38f))
+// 0x8015EC1C
+Light::Light()
+    : mType(0), mColor(1.0f, 1.0f, 1.0f, 1.0f), mPosition(0.0f, 0.0f, 0.0f), mAttenuation(1.0f, 0.0f, 0.0f), mFlags(0),
+      mAttenuationKind(0), mId(0), mBounds(0.0f, 0.0f, 0.0f, fastSqrt(3.4028235e38f))
 {
 }
 
-std::vector<Class_8015EC1C*> lbl_8037EAC8;
-std::vector<int> lbl_8037EAD8;  // the hardware lights' ids
-int lbl_803C0310;  // number of lights
+std::vector<Light*> g_lights;
+std::vector<int> g_hardwareLightIds;
+int g_lightCount;
 
-void fn_8015ECBC(float r, Class_8015EC1C* l)
+void fn_8015ECBC(float r, Light* l)
 {
     // NON-MATCHING: 29 of 115 instructions differ, starting before the call to powf.
     if (r < 0.0f) {
         r = -r;
-        l->unk2C |= 0x10;
+        l->mFlags |= 0x10;
     } else {
-        l->unk2C &= ~0x10;
+        l->mFlags &= ~0x10;
     }
     const float k = 3.0f;
-    l->unk20 = Vec(0.0f, 0.0f, 0.0f);
+    l->mAttenuation = Vec(0.0f, 0.0f, 0.0f);
     float d = 0.0f;
     if (!(r < 0.001f)) {
-        switch (l->unk30) {
+        switch (l->mAttenuationKind) {
         case 0:
-            l->unk20.unk0 = 1.0f;
-            d = fn_80194800_inline6(3.4028235e38f);
+            l->mAttenuation.mX = 1.0f;
+            d = fastSqrt(3.4028235e38f);
             break;
         case 1:
             r *= 0.01f;
-            l->unk20.unk4 = 1.0f / r;
+            l->mAttenuation.mY = 1.0f / r;
             d = r * k;
             break;
         case 2:
             r = powf(r, 0.6666667f);
         case 3:
             r *= 0.0001f;
-            l->unk20.unk8 = 1.0f / r;
-            d = fn_80194800_inline6(r) * k;
+            l->mAttenuation.mZ = 1.0f / r;
+            d = fastSqrt(r) * k;
             break;
         }
     }
-    l->unk38.unkC = d;
-    fn_8015F8DC(l, 0.0f < l->unk20.unk0 + l->unk20.unk4 + l->unk20.unk8);
-    l->unk2C |= 0x20;
+    l->mBounds.mW = d;
+    setLightOn(l, 0.0f < l->mAttenuation.mX + l->mAttenuation.mY + l->mAttenuation.mZ);
+    l->mFlags |= 0x20;
 }
 
-static inline int fn_8015EC1C_inline3(const Vec4& a, const Vec4& b)  // equal
+static inline int sameColor(const Vec4& first, const Vec4& second)
 {
-    return a.unk0 == b.unk0 && a.unk4 == b.unk4 && a.unk8 == b.unk8 && a.unkC == b.unkC;
+    return first.mX == second.mX && first.mY == second.mY && first.mZ == second.mZ && first.mW == second.mW;
 }
 
-void fn_8015EE88(Class_8015EC1C* l, const Vec4& c)
+void fn_8015EE88(Light* l, const Vec4& c)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 22 of 69 instructions differ
     // (ours has 5 fewer).
-    if (fn_8015EC1C_inline3(c, Vec4(0.0f, 0.0f, 0.0f, 0.0f))) {
-        l->unk2C &= ~1;
+    if (sameColor(c, Vec4(0.0f, 0.0f, 0.0f, 0.0f))) {
+        l->mFlags &= ~1;
     }
-    if (l->unk2C & 0x10) {
-        l->unk4 = Vec4(-c.unk0, -c.unk4, -c.unk8, -c.unkC);
+    if (l->mFlags & 0x10) {
+        l->mColor = Vec4(-c.mX, -c.mY, -c.mZ, -c.mW);
     } else {
-        l->unk4 = c;
+        l->mColor = c;
     }
 }
 
-Class_8015EC1C* fn_8015EF9C(int id, int hw)
+// 0x8015EF9C
+Light* newLight(int id, int hw)
 {
     if (hw) {
-        id = lbl_8037EAC8.size() + 1;
-        lbl_8037EAD8.push_back(id);
+        id = g_lights.size() + 1;
+        g_hardwareLightIds.push_back(id);
     }
-    Class_8015EC1C* l = new Class_8015EC1C;
-    if (l) {
-        l->unk34 = id;
+    Light* light = new Light;
+    if (light) {
+        light->mId = id;
         if (hw) {
-            l->unk2C |= 2;
+            light->mFlags |= 2;
         } else {
-            l->unk2C &= ~2;
+            light->mFlags &= ~2;
         }
-        lbl_803C0310++;
-        lbl_8037EAC8.push_back(l);
+        g_lightCount++;
+        g_lights.push_back(light);
     }
-    return l;
+    return light;
 }
 
-void fn_8015F2A8(Class_8015EC1C* l)
+// 0x8015F2A8
+void deleteLight(Light* light)
 {
-    Class_8015EC1C** it = std::find(lbl_8037EAC8.begin(), lbl_8037EAC8.end(), l);
-    if (it != lbl_8037EAC8.end()) {
-        lbl_8037EAC8.erase(it);
-        lbl_803C0310--;
-        if (l->unk2C & 2) {
-            int id = l->unk34;
-            for (int* p = lbl_8037EAD8.begin(); p != lbl_8037EAD8.end(); p++) {
-                if (*p == l->unk34) {
-                    lbl_8037EAD8.erase(p);
+    Light** it = std::find(g_lights.begin(), g_lights.end(), light);
+    if (it != g_lights.end()) {
+        g_lights.erase(it);
+        g_lightCount--;
+        if (light->mFlags & 2) {
+            int id = light->mId;
+            for (int* hwId = g_hardwareLightIds.begin(); hwId != g_hardwareLightIds.end(); hwId++) {
+                if (*hwId == light->mId) {
+                    g_hardwareLightIds.erase(hwId);
                     break;
                 }
             }
-            for (int* p = lbl_8037EAD8.begin(); p != lbl_8037EAD8.end(); p++) {
-                Class_8015EC1C* o = fn_8015F9A0(*p);
-                if (o->unk34 >= id) {
-                    o->unk34--;
-                    (*p)--;
+            for (int* hwId = g_hardwareLightIds.begin(); hwId != g_hardwareLightIds.end(); hwId++) {
+                Light* other = findLight(*hwId);
+                if (other->mId >= id) {
+                    other->mId--;
+                    (*hwId)--;
                 }
             }
         }
     }
-    delete l;
+    delete light;
 }
 
-void fn_8015F7D0(Class_8015EC1C* l, const Quat& q)
+// 0x8015F7D0
+void setLightRotation(Light* light, const Quat& rotation)
 {
-    if (l->unk0 == 2) {
-        l->unk14 = q.fn_8018EF6C();
-        l->unk2C |= 0x20;
+    if (light->mType == 2) {
+        light->mPosition = rotation.getZAxis();
+        light->mFlags |= 0x20;
     }
 }
 
-float fn_8015F838(Class_8015EC1C* l, const Vec& p)
+// 0x8015F838
+float getLightIntensity(Light* light, const Vec& point)
 {
-    const Vec4& c = l->unk38;
-    float dx = c.unk0 - p.unk0;
-    float dy = c.unk4 - p.unk4;
-    float dz = c.unk8 - p.unk8;
-    return fn_8015F8B4(fn_80194800_inline6(dx * dx + dy * dy + dz * dz), l);
+    const Vec4& center = light->mBounds;
+    float dx = center.mX - point.mX;
+    float dy = center.mY - point.mY;
+    float dz = center.mZ - point.mZ;
+    return getLightIntensityAt(fastSqrt(dx * dx + dy * dy + dz * dz), light);
 }
 
-float fn_8015F8B4(float d, Class_8015EC1C* l)
+// 0x8015F8B4
+float getLightIntensityAt(float distance, Light* light)
 {
-    return 1.0f / ((l->unk20.unk4 * d + l->unk20.unk0) + ((l->unk20.unk8 * d) * d));
+    return 1.0f / ((light->mAttenuation.mY * distance + light->mAttenuation.mX) + ((light->mAttenuation.mZ * distance) * distance));
 }
 
-void fn_8015F8DC(Class_8015EC1C* l, int on)
+// 0x8015F8DC
+void setLightOn(Light* light, int on)
 {
     if (on) {
-        l->unk2C |= 1;
+        light->mFlags |= 1;
         return;
     }
-    l->unk2C &= ~1;
+    light->mFlags &= ~1;
 }
 
-void fn_8015F904(Class_8015EC1C* l, const Vec& p)
+// 0x8015F904
+void setLightPosition(Light* light, const Vec& pos)
 {
-    if (l->unk0 != 1) {
+    if (light->mType != 1) {
         return;
     }
-    l->unk38.fn_80194800_inline9(p, l->unk38.unkC);
-    l->unk14 = p;
-    l->unk2C |= 0x20;
+    light->mBounds.set(pos, light->mBounds.mW);
+    light->mPosition = pos;
+    light->mFlags |= 0x20;
 }
 
-void fn_8015F960(Class_8015EC1C* l, const Vec& d)
+// 0x8015F960
+void setLightDirection(Light* light, const Vec& direction)
 {
-    if (l->unk0 != 2) {
+    if (light->mType != 2) {
         return;
     }
-    l->unk14 = d;
-    l->unk2C |= 0x20;
+    light->mPosition = direction;
+    light->mFlags |= 0x20;
 }
 
-void fn_8015F998(Class_8015EC1C* l, int kind)
+// 0x8015F998
+void setLightAttenuationKind(Light* light, int kind)
 {
-    l->unk30 = kind;
+    light->mAttenuationKind = kind;
 }
 
-Class_8015EC1C* fn_8015F9A0(int id)
+// 0x8015F9A0
+Light* findLight(int id)
 {
-    for (unsigned long i = 0; i < (unsigned long)(lbl_8037EAC8.size()); i++) {
-        if (lbl_8037EAC8[i]->unk34 == id) {
-            return lbl_8037EAC8[i];
+    for (unsigned long i = 0; i < (unsigned long)(g_lights.size()); i++) {
+        if (g_lights[i]->mId == id) {
+            return g_lights[i];
         }
     }
     return 0;
 }
 
-Class_8015EC1C* fn_8015F9F8(int i)  // the i-th hardware light
+// 0x8015F9F8
+Light* getHardwareLight(int index)
 {
-    return fn_8015F9A0(lbl_8037EAD8[i]);
+    return findLight(g_hardwareLightIds[index]);
 }
 
-int fn_8015FA5C()
+// 0x8015FA5C
+int countLights()
 {
-    return lbl_803C0310;
+    return g_lightCount;
 }
 
-int fn_8015FA64()
+// 0x8015FA64
+int countHardwareLights()
 {
-    return lbl_8037EAD8.size();
+    return g_hardwareLightIds.size();
 }
 
 #include "elem/unk_static88.h"

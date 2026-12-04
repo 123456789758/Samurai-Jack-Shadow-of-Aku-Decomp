@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_8011FDF4.cpp"
 // The base of the particle system's components: a matrix (with its inverse kept on demand) and a
-// position; and a point component that draws a small cross. All names are placeholders (see
-// CLAUDE.md).
+// position; and a point component that draws a small cross. The names are made up.
+#include "elem/macros.h"
 #include <new>
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
@@ -9,199 +9,220 @@
 #include "elem/mud/unk_8011FDF4.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-void fn_8016A9DC(const Mat& m, int a);
-void fn_8018F144(const Mat& in, Mat& out);  // inverse
-int fn_80196058(const Mat& a, const Mat& b);  // equal
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
-void fn_80195D10(const Mat& m, const Vec& in, Vec4& out);
-void fn_8015AED4(const Vec& a, const Vec& b, const Vec4& color);  // a debug line
-void fn_8015AFBC(const Class_80039DD0& box, const Vec4& color, const Mat& m);  // a debug box
+void setModelMatrix(const Mat& m, int a);
+void invertMatrix(const Mat& in, Mat& out);  // inverse
+int matricesEqual(const Mat& a, const Mat& b);  // equal
+void rotateVector(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
+void transformPoint4(const Mat& m, const Vec& in, Vec4& out);
+void drawLine(const Vec& a, const Vec& b, const Vec4& color);  // a debug line
+void fn_8015AFBC(const AABox& box, const Vec4& color, const Mat& m);  // a debug box
 
 // A point and a direction
-static inline Vec fn_801202C0_inline(const Mat& m, const Vec& v)  // transforms a point
+static inline Vec transformedPoint(const Mat& m, const Vec& v)  // transforms a point
 {
     Vec r;
-    fn_80195C18(m, v, r);
+    transformPoint(m, v, r);
     return r;
 }
 
-static inline Vec fn_801202C0_inline2(const Mat& m, const Vec& v)  // rotates a vector
+static inline Vec rotatedVector(const Mat& m, const Vec& v)  // rotates a vector
 {
     Vec r;
-    fn_80195E54(m, v, r);
+    rotateVector(m, v, r);
     return r;
 }
 
-struct Struct_801202C0 {
-    Vec unk0;
-    char unkC[0x4];
-    Vec unk10;
-    char unk1C[0x14];
+struct Particle {
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ char unkC[0x4];
+    /* 0x10 */ Vec mVelocity;
+    /* 0x1C */ char unk1C[0x14];
 };
 
-Class_8011FDF4::Class_8011FDF4()
+// 0x8011FDF4
+ParticleTransform::ParticleTransform()
 {
-    unk0 = lbl_8038AE7C;
-    unk40 = lbl_8038AE7C;
-    Vec& r = unk80;
-    r.unk0 = 0.0f;
-    r.unk4 = 0.0f;
-    r.unk8 = 0.0f;
-    unk8C = 0;
+    mMatrix = g_identity;
+    mInverse = g_identity;
+    Vec& position = mPosition;
+    position.mX = 0.0f;
+    position.mY = 0.0f;
+    position.mZ = 0.0f;
+    mInverseDirty = 0;
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
-void Class_801201F0::fn_v01(const void* color)
+void ParticleComponent::debugDraw(const void* color)
 {
-    fn_8016A9DC(unk0, 0);
+    setModelMatrix(mMatrix, 0);
     Vec d(0.05f, 0.05f, 0.05f);
-    fn_8015AFBC(Class_80039DD0(unk80 - d, unk80 + d), *(const Vec4*)color, lbl_8038AE7C);
-    fn_8015AED4(unk80, unk80 + Vec(0.5f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-    fn_8015AED4(unk80, unk80 + Vec(0.0f, 0.5f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-    fn_8015AED4(unk80, unk80 + Vec(0.0f, 0.0f, 0.5f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+    fn_8015AFBC(AABox(mPosition - d, mPosition + d), *(const Vec4*)color, g_identity);
+    drawLine(mPosition, mPosition + Vec(0.5f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    drawLine(mPosition, mPosition + Vec(0.0f, 0.5f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+    drawLine(mPosition, mPosition + Vec(0.0f, 0.0f, 0.5f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
 }
 
-void Class_801201F0::fn_v02(void* h, void* psys)
+// 0x80120234
+void ParticleComponent::affect(void* range, void* system)
 {
 }
 
-void Class_801201F0::fn_v03(void* h, void* psys)
+// 0x80120238
+void ParticleComponent::emit(void* range, void* system)
 {
 }
 
-void Class_801201F0::fn_v04(void* h, void* psys)
+// 0x8012023C
+void ParticleComponent::kill(void* range, void* system)
 {
 }
 
-int Class_801201F0::fn_v05()
-{
-    return 0;
-}
-
-int Class_801201F0::fn_v06()
-{
-    return 0;
-}
-
-int Class_801201F0::fn_v07()
+// 0x80120240
+int ParticleComponent::affects()
 {
     return 0;
 }
 
-int Class_801201F0::fn_v08()
+// 0x80120248
+int ParticleComponent::emits()
 {
     return 0;
 }
 
-void Class_801201F0::fn_80120260(int on)
+// 0x80120250
+int ParticleComponent::kills()
 {
-    unk94 = on;
+    return 0;
 }
 
-int Class_801201F0::fn_80120268()
+// 0x80120258
+int ParticleComponent::getPriority()
 {
-    return unk94;
+    return 0;
 }
 
-void fn_801202C0(Struct_801202C0& p, const Mat& m);
-
-void fn_80120270(Struct_801202C0* b, Struct_801202C0* e, const Mat& m)
+// 0x80120260
+void ParticleComponent::setEnabled(int on)
 {
-    for (Struct_801202C0* p = b; p != e; p++) {
-        fn_801202C0(*p, m);
+    mEnabled = on;
+}
+
+// 0x80120268
+int ParticleComponent::isEnabled()
+{
+    return mEnabled;
+}
+
+void transformParticle(Particle& particle, const Mat& matrix);
+
+// 0x80120270
+void transformParticles(Particle* begin, Particle* end, const Mat& matrix)
+{
+    for (Particle* particle = begin; particle != end; particle++) {
+        transformParticle(*particle, matrix);
     }
 }
 
-void fn_801202C0(Struct_801202C0& p, const Mat& m)
+// 0x801202C0
+void transformParticle(Particle& particle, const Mat& matrix)
 {
-    p.unk0 = fn_801202C0_inline(m, p.unk0);
-    p.unk10 = fn_801202C0_inline2(m, p.unk10);
+    particle.mPosition = transformedPoint(matrix, particle.mPosition);
+    particle.mVelocity = rotatedVector(matrix, particle.mVelocity);
 }
 
-void Class_8011FDF4::fn_80120374(const Vec& p)
+// 0x80120374
+void ParticleTransform::setPosition(const Vec& pos)
 {
-    unk80 = p;
+    mPosition = pos;
 }
 
-const Vec& Class_8011FDF4::fn_80120394()
+// 0x80120394
+const Vec& ParticleTransform::getPosition()
 {
-    return unk80;
+    return mPosition;
 }
 
-void Class_8011FDF4::fn_8012039C(const Mat& m)
+// 0x8012039C
+void ParticleTransform::setMatrix(const Mat& matrix)
 {
-    if (unk8C) {
-        unk0 = m;
+    if (mInverseDirty) {
+        mMatrix = matrix;
     } else {
-        if (fn_80196058(unk0, m) != 1) {
-            unk0 = m;
-            unk8C = 1;
+        if (matricesEqual(mMatrix, matrix) != 1) {
+            mMatrix = matrix;
+            mInverseDirty = 1;
         }
     }
 }
 
-const Mat& Class_8011FDF4::fn_801204C4()
+// 0x801204C4
+const Mat& ParticleTransform::getMatrix()
 {
-    return unk0;
+    return mMatrix;
 }
 
-const Mat& Class_8011FDF4::fn_801204C8()
+// 0x801204C8
+const Mat& ParticleTransform::getInverse()
 {
-    if (unk8C) {
-        unk40 = unk0;
-        fn_8018F144(unk40, unk40);
-        unk8C = 0;
+    if (mInverseDirty) {
+        mInverse = mMatrix;
+        invertMatrix(mInverse, mInverse);
+        mInverseDirty = 0;
     }
-    return unk40;
+    return mInverse;
 }
 
-void Class_8011FDF4::fn_8012057C(const Vec& d)
+// 0x8012057C
+void ParticleTransform::translate(const Vec& offset)
 {
-    if (d != Vec(0.0f, 0.0f, 0.0f)) {
-        unk0.unk0[3][0] += d.unk0;
-        unk0.unk0[3][1] += d.unk4;
-        unk0.unk0[3][2] += d.unk8;
-        unk8C = 1;
-    }
-}
-
-void Class_8011FDF4::fn_80120610(const Vec& d)
-{
-    if (d != Vec(0.0f, 0.0f, 0.0f)) {
-        fn_80195D10(unk0, d, *(Vec4*)unk0.unk0[3]);
-        unk8C = 1;
+    if (offset != Vec(0.0f, 0.0f, 0.0f)) {
+        mMatrix.mValues[3][0] += offset.mX;
+        mMatrix.mValues[3][1] += offset.mY;
+        mMatrix.mValues[3][2] += offset.mZ;
+        mInverseDirty = 1;
     }
 }
 
-void Class_8011FDF4::fn_8012069C(const Quat& q)
+// 0x80120610
+void ParticleTransform::translateLocal(const Vec& offset)
 {
-    if (q != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
-        Mat r;
-        q.fn_8018DC18(r);
-        PSMTX44Concat(unk0.unk0, r.unk0, unk0.unk0);
-        unk8C = 1;
+    if (offset != Vec(0.0f, 0.0f, 0.0f)) {
+        transformPoint4(mMatrix, offset, *(Vec4*)mMatrix.mValues[3]);
+        mInverseDirty = 1;
     }
 }
 
-void Class_8011FDF4::fn_80120754(const Quat& q)
+// 0x8012069C
+void ParticleTransform::rotateLocal(const Quat& rotation)
 {
-    if (q != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
-        Mat r;
-        q.fn_8018DC18(r);
-        PSMTX44Concat(r.unk0, unk0.unk0, unk0.unk0);
-        unk8C = 1;
+    if (rotation != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
+        Mat matrix;
+        rotation.toMatrix(matrix);
+        PSMTX44Concat(mMatrix.mValues, matrix.mValues, mMatrix.mValues);
+        mInverseDirty = 1;
+    }
+}
+
+// 0x80120754
+void ParticleTransform::rotate(const Quat& rotation)
+{
+    if (rotation != Quat(0.0f, 0.0f, 0.0f, 1.0f)) {
+        Mat matrix;
+        rotation.toMatrix(matrix);
+        PSMTX44Concat(matrix.mValues, mMatrix.mValues, mMatrix.mValues);
+        mInverseDirty = 1;
     }
 }

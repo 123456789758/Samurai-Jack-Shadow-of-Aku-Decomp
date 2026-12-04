@@ -1,42 +1,44 @@
 #line 2 "c:/ad/jack/src/elem/unk_8016EB18.cpp"
 // Animation curves: keys (time, value, tangents) interpolated as Hermite curves (an infinite
 // out-tangent makes a step), with what happens before the first key and after the last one
-// (constant, linear, cycle, cycle with offset, oscillate); and the index of a resource file. All
-// names are placeholders (see CLAUDE.md).
+// (constant, linear, cycle, cycle with offset, oscillate); and the index of a resource file. The
+// names are made up; the unmatched samplers and their helpers keep their address names.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <math.h>
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('indx', 4, 8);
+ELEM_RESTYPE(FOURCC('i', 'n', 'd', 'x'), 4, 8);
 
-struct Struct_8016EB18_Key {
-    float unk0;  // time
-    float unk4;  // value
-    float unk8;  // in-tangent
-    float unkC;  // out-tangent
+struct CurveKey {
+    /* 0x00 */ float mTime;
+    /* 0x04 */ float mValue;
+    /* 0x08 */ float mInTangent;
+    /* 0x0C */ float mOutTangent;  // infinite: a step
 };
 
 // The keys of a curve: their number and where they are (self-relative)
-struct Struct_8016EB18_Keys {
-    Struct_8016EB18_Key* fn_8016EB18_inline() const { return (Struct_8016EB18_Key*)((char*)&unk4 + unk4); }
-    const Struct_8016EB18_Key& operator[](int i) const { return fn_8016EB18_inline()[i]; }
+struct CurveKeys {
+    CurveKey* begin() const { return (CurveKey*)((char*)&mOffset + mOffset); }
+    const CurveKey& operator[](int i) const { return begin()[i]; }
 
     union {
-        int unk0;  // number of keys
-        float unk0_f;
+        /* 0x0 */ int mCount;
+        /* 0x0 */ float mValue;  // a static curve's value
     };
-    int unk4;
+    /* 0x4 */ int mOffset;
 };
 
-struct Struct_8016EB18 {
-    ~Struct_8016EB18();
+struct Curve {
+    ~Curve();
 
-    unsigned char unk0;  // before the first key: 0 constant, 1 linear, 2 cycle, 3 cycle with offset, 4 oscillate
-    unsigned char unk1;  // after the last key
-    unsigned char unk2;  // static (unk4 is the value)
-    unsigned char unk3;
-    Struct_8016EB18_Keys unk4;
+    // before the first key: 0 constant, 1 linear, 2 cycle, 3 cycle with offset, 4 oscillate
+    /* 0x0 */ unsigned char mPreInfinity;
+    /* 0x1 */ unsigned char mPostInfinity;  // after the last key
+    /* 0x2 */ unsigned char mStatic;  // mKeys.mValue is the value
+    /* 0x3 */ unsigned char unk3;
+    /* 0x4 */ CurveKeys mKeys;
 };
 
 static inline int fn_8016EB18_inline2(float f)  // finite
@@ -48,31 +50,31 @@ static inline int fn_8016EB18_inline2(float f)  // finite
 }
 
 // a Hermite curve between two keys
-static inline float fn_8016EB18_inline3(const Struct_8016EB18_Keys& k, int i, float t)
+static inline float fn_8016EB18_inline3(const CurveKeys& k, int i, float t)
 {
-    if (k[i].unkC > 3.4028235e38f) {
-        return k[i].unk4;
+    if (k[i].mOutTangent > 3.4028235e38f) {
+        return k[i].mValue;
     }
-    float dt = k[i + 1].unk0 - k[i].unk0;
-    const float m0 = dt * k[i].unkC;
-    float m1 = k[i + 1].unk8 * dt;
-    float s = (t - k[i].unk0) / dt;
-    float d = k[i].unk4 - k[i + 1].unk4;
+    float dt = k[i + 1].mTime - k[i].mTime;
+    const float m0 = dt * k[i].mOutTangent;
+    float m1 = k[i + 1].mInTangent * dt;
+    float s = (t - k[i].mTime) / dt;
+    float d = k[i].mValue - k[i + 1].mValue;
     float m = m0;
     if (fn_8016EB18_inline2(m1)) {
         m = m0 + m1;
     }
-    return (((d + d + m) * s + ((d * -3.0f - m) - m0)) * s + m0) * s + k[i].unk4;
+    return (((d + d + m) * s + ((d * -3.0f - m) - m0)) * s + m0) * s + k[i].mValue;
 }
 
 // the key before t
-static inline int fn_8016EB18_inline4(const Struct_8016EB18_Keys& k, int n, float t)
+static inline int fn_8016EB18_inline4(const CurveKeys& k, int n, float t)
 {
     int lo = 0;
     int hi = n - 2;
     for (; lo < hi; ) {
         int mid = (lo + hi + 1) >> 1;
-        if (t >= k[mid].unk0) {
+        if (t >= k[mid].mTime) {
             lo = mid;
         } else {
             hi = mid - 1;
@@ -81,23 +83,23 @@ static inline int fn_8016EB18_inline4(const Struct_8016EB18_Keys& k, int n, floa
     return lo;
 }
 
-float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
+float fn_8016EB18(float t, const Curve* c, int* hint)
 {
     // NON-MATCHING: 130 of 316 instructions differ (ours has 1 more), starting before the call to
     // fmodf.
-    if (c->unk2) {
-        return c->unk4.unk0_f;
+    if (c->mStatic) {
+        return c->mKeys.mValue;
     }
-    int n = c->unk4.unk0;
-    float t0 = c->unk4[0].unk0;
-    float t1 = c->unk4[n - 1].unk0;
+    int n = c->mKeys.mCount;
+    float t0 = c->mKeys[0].mTime;
+    float t1 = c->mKeys[n - 1].mTime;
     float offset = 0.0f;
     if (t <= t0) {
-        switch (c->unk0) {
+        switch (c->mPreInfinity) {
         case 0:
-            return c->unk4[0].unk4;
+            return c->mKeys[0].mValue;
         case 1:
-            return (t - t0) * c->unk4[0].unk8 + c->unk4[0].unk4;
+            return (t - t0) * c->mKeys[0].mInTangent + c->mKeys[0].mValue;
         case 2: {
             float r = t1 - t0;
             float f = fmodf(t - t0, r);
@@ -114,7 +116,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
                 f += r;
             }
             float u = f + t0;
-            offset = ((t - u) / r) * (c->unk4[n - 1].unk4 - c->unk4[0].unk4);
+            offset = ((t - u) / r) * (c->mKeys[n - 1].mValue - c->mKeys[0].mValue);
             t = u;
             break;
         }
@@ -126,7 +128,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
                 f += r2;
             }
             if (f == r) {
-                return c->unk4[n - 1].unk4;
+                return c->mKeys[n - 1].mValue;
             }
             if (f < r) {
                 t = t0 + f;
@@ -140,15 +142,15 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
         }
     }
     if (t >= t1) {
-        switch (c->unk1) {
+        switch (c->mPostInfinity) {
         case 0:
-            return c->unk4[n - 1].unk4;
+            return c->mKeys[n - 1].mValue;
         case 1: {
-            float m = c->unk4[n - 1].unkC;
+            float m = c->mKeys[n - 1].mOutTangent;
             if (!fn_8016EB18_inline2(m)) {
                 m = 0.0f;
             }
-            return (t - t1) * m + c->unk4[n - 1].unk4;
+            return (t - t1) * m + c->mKeys[n - 1].mValue;
         }
         case 2: {
             float r = t1 - t0;
@@ -166,7 +168,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
                 f += r;
             }
             float u = f + t0;
-            offset = (t - u) / r * (c->unk4[n - 1].unk4 - c->unk4[0].unk4);
+            offset = (t - u) / r * (c->mKeys[n - 1].mValue - c->mKeys[0].mValue);
             t = u;
             break;
         }
@@ -178,7 +180,7 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
                 f += r2;
             }
             if (r == f) {
-                return c->unk4[n - 1].unk4;
+                return c->mKeys[n - 1].mValue;
             }
             if (r > f) {
                 t = t0 + f;
@@ -192,104 +194,108 @@ float fn_8016EB18(float t, const Struct_8016EB18* c, int* hint)
         }
     }
     int i = *hint;
-    if (i < 0 || i + 1 >= n || t < c->unk4[i].unk0 || t >= c->unk4[i + 1].unk0) {
-        if (i + 2 >= n || t < c->unk4[i + 1].unk0 || t >= c->unk4[i + 2].unk0) {
-            i = fn_8016EB18_inline4(c->unk4, n, t);
+    if (i < 0 || i + 1 >= n || t < c->mKeys[i].mTime || t >= c->mKeys[i + 1].mTime) {
+        if (i + 2 >= n || t < c->mKeys[i + 1].mTime || t >= c->mKeys[i + 2].mTime) {
+            i = fn_8016EB18_inline4(c->mKeys, n, t);
         } else {
             i++;
         }
         *hint = i;
     }
-    return fn_8016EB18_inline3(c->unk4, i, t) + offset;
+    return fn_8016EB18_inline3(c->mKeys, i, t) + offset;
 }
 
-float fn_8016F004(float t, const Struct_8016EB18* c, int* hint)
+float fn_8016F004(float t, const Curve* c, int* hint)
 {
     // NON-MATCHING: 38 of 106 instructions differ (ours has 1 more).
-    int n = c->unk4.unk0;
-    if (t == c->unk4[n - 1].unk0) {
-        return c->unk4[n - 1].unk4;
+    int n = c->mKeys.mCount;
+    if (t == c->mKeys[n - 1].mTime) {
+        return c->mKeys[n - 1].mValue;
     }
     int i = *hint;
-    if (t >= c->unk4[i + 1].unk0 || t < c->unk4[i].unk0) {
-        if ((i + 2) == n || t < c->unk4[i + 1].unk0 || t >= c->unk4[i + 2].unk0) {
-            i = fn_8016EB18_inline4(c->unk4, n, t);
+    if (t >= c->mKeys[i + 1].mTime || t < c->mKeys[i].mTime) {
+        if ((i + 2) == n || t < c->mKeys[i + 1].mTime || t >= c->mKeys[i + 2].mTime) {
+            i = fn_8016EB18_inline4(c->mKeys, n, t);
         } else {
             i++;
         }
         *hint = i;
     }
-    return fn_8016EB18_inline3(c->unk4, i, t);
+    return fn_8016EB18_inline3(c->mKeys, i, t);
 }
 
-float fn_8016F1A8(float t, const Struct_8016EB18* c)
+float fn_8016F1A8(float t, const Curve* c)
 {
     // NON-MATCHING: 34 of 81 instructions differ.
-    if (c->unk2) {
-        return c->unk4.unk0_f;
+    if (c->mStatic) {
+        return c->mKeys.mValue;
     }
-    int n = c->unk4.unk0;
-    if (t == c->unk4[n - 1].unk0) {
-        return c->unk4[n - 1].unk4;
+    int n = c->mKeys.mCount;
+    if (t == c->mKeys[n - 1].mTime) {
+        return c->mKeys[n - 1].mValue;
     }
-    int i = fn_8016EB18_inline4(c->unk4, n, t);
-    return fn_8016EB18_inline3(c->unk4, i, t);
+    int i = fn_8016EB18_inline4(c->mKeys, n, t);
+    return fn_8016EB18_inline3(c->mKeys, i, t);
 }
 
-Struct_8016EB18* fn_8016F2EC(const Struct_8016EB18* src)
+// 0x8016F2EC
+Curve* copyCurve(const Curve* src)
 {
-    Struct_8016EB18* c = new Struct_8016EB18;
-    if (!c) {
+    Curve* copy = new Curve;
+    if (!copy) {
         return 0;
     }
-    const Struct_8016EB18_Keys* sk = &src->unk4;
-    Struct_8016EB18_Key* keys = new Struct_8016EB18_Key[sk->unk0];
+    const CurveKeys* srcKeys = &src->mKeys;
+    CurveKey* keys = new CurveKey[srcKeys->mCount];
     if (!keys) {
-        delete c;
+        delete copy;
         return 0;
     }
-    *c = *src;
-    memcpy(keys, sk->fn_8016EB18_inline(), sk->unk0 * sizeof(Struct_8016EB18_Key));
-    __typeof__(c->unk4)& r_unk4 = c->unk4;
-    r_unk4.unk4 = (char*)keys - (char*)&r_unk4.unk4;
-    return c;
+    *copy = *src;
+    memcpy(keys, srcKeys->begin(), srcKeys->mCount * sizeof(CurveKey));
+    __typeof__(copy->mKeys)& copyKeys = copy->mKeys;
+    copyKeys.mOffset = (char*)keys - (char*)&copyKeys.mOffset;
+    return copy;
 }
 
-Struct_8016EB18::~Struct_8016EB18()
+// 0x8016F3A0
+Curve::~Curve()
 {
-    if (unk4.fn_8016EB18_inline()) {
-        delete[] unk4.fn_8016EB18_inline();
+    if (mKeys.begin()) {
+        delete[] mKeys.begin();
     }
 }
 
 // The index of a resource file: entries sorted by name
 // An index entry: its name (self-relative) and what it names
-struct Struct_8016F43C_Entry {
-    const char* fn_8016F43C_inline() const { return (const char*)&unk0 + unk0; }  // the name
+struct IndexEntry {
+    const char* getName() const { return (const char*)&mName + mName; }
 
-    int unk0;
-    char unk4[0x8];
+    /* 0x0 */ int mName;  // self-relative
+    /* 0x4 */ char unk4[0x8];  // the type and the data (elem/unk_80145348.cpp)
 };
 
-struct Struct_8016F43C {
-    const Struct_8016F43C_Entry* fn_8016F43C_inline() const { return (const Struct_8016F43C_Entry*)((const char*)&unk4 + unk4); }
-    const Struct_8016F43C_Entry& operator[](int i) const { return fn_8016F43C_inline()[i]; }
+struct ResourceIndex {
+    const IndexEntry* begin() const { return (const IndexEntry*)((const char*)&mOffset + mOffset); }
+    const IndexEntry& operator[](int i) const { return begin()[i]; }
 
-    int unk0;  // number of entries
-    int unk4;  // the entries (self-relative)
+    /* 0x0 */ int mCount;
+    /* 0x4 */ int mOffset;  // self-relative
 };
 
-void* fn_8016F43C(const Struct_8016F43C* d, const char* name)
+// 0x8016F43C
+// A binary search
+void* findIndexEntry(const ResourceIndex* index, const char* name)
 {
     int lo = 0;
-    int hi = d->unk0;
+    int hi = index->mCount;
     while (lo < hi) {
         int mid = (lo + hi) >> 1;
-        int r = strcmp(name, (*d)[mid].fn_8016F43C_inline());
-        if (r == 0) {
-            return (void*)&(*d)[mid];
+        int order = strcmp(name, (*index)[mid].getName());
+        if (order == 0) {
+            return (void*)&(*index)[mid];
         }
-        if (r > 0) {
+        if (order > 0) {
             lo = mid + 1;
         } else {
             hi = mid;

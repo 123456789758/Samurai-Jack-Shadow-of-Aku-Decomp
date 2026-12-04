@@ -1,50 +1,49 @@
 #ifndef ELEM_UNK_8008D2AC_H
 #define ELEM_UNK_8008D2AC_H
 // A fixed-size string that is formatted with printf. Every file that uses it has its own copy of
-// the format function; calls go to the first one (jackmain). All names are placeholders (see
-// CLAUDE.md).
+// the format function; calls go to the first one (0x8008D2AC, jackmain). The names are made up.
 #include <stdarg.h>
 
-unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
-unsigned long fn_80191B14(char* dst, const char* src, unsigned long size);  // strlcat
+unsigned long strlcpy(char* dst, const char* src, unsigned long size);
+unsigned long strlcat(char* dst, const char* src, unsigned long size);
 
 template <int N>
-class Class_8008D2AC {
+class FixedString {
 public:
-    Class_8008D2AC() { unk0[0] = 0; }
-    Class_8008D2AC(const char* s)
+    FixedString() { mText[0] = 0; }
+    FixedString(const char* text)
     {
-        if (s) {
-            fn_80191BC0(unk0, s, N);
+        if (text) {
+            strlcpy(mText, text, N);
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
-    Class_8008D2AC& operator=(const char* s)
+    FixedString& operator=(const char* text)
     {
-        if (s) {
-            fn_80191BC0(unk0, s, N);
+        if (text) {
+            strlcpy(mText, text, N);
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
         return *this;
     }
-    Class_8008D2AC& operator+=(const char* s)
+    FixedString& operator+=(const char* text)
     {
-        if (s) {
-            fn_80191B14(unk0, s, N);
+        if (text) {
+            strlcat(mText, text, N);
         }
         return *this;
     }
-    void fn_8008D2AC(const char* fmt, ...)
+    void format(const char* fmt, ...)
     {
         va_list args;
         va_start(args, fmt);
-        vsnprintf(unk0, N, fmt, args);
-        unk0[N - 1] = 0;
+        vsnprintf(mText, N, fmt, args);
+        mText[N - 1] = 0;
     }
 
-    char unk0[N];
+    /* 0x0 */ char mText[N];
 };
 
 #endif

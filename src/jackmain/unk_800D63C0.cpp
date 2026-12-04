@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_800D63C0.cpp"
 // The help text overlays (jackmain/unk_800D63C0.h). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 9 of 42 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <vector>
@@ -29,67 +30,67 @@
 #include "elem/unk_8014B978.h"
 #include "elem/unk_atof.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-Class_800FFE88* fn_8014BDB0();  // the default font
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a rectangle
-void fn_8015E3B8();  // draws the batch
+Font* fn_8014BDB0();  // the default font
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a rectangle
+void flushImmediate();  // draws the batch
 int fn_801463C0(const char* name);  // starts a stream (elem/unk_80145348.cpp)
-void fn_801464E8(float t);
-void fn_801465C0(float t);  // stops the stream
-void fn_8006CA9C(const Struct_801500D4_Data* d);  // plays a sound (jackmain/unk_8006CA10.cpp)
+void playMusic(float t);
+void stopMusic(float t);  // stops the stream
+void fn_8006CA9C(const SoundData* d);  // plays a sound (jackmain/unk_8006CA10.cpp)
 extern int lbl_803BFF44;  // the player's pad
-extern const Vec4 lbl_80389154;  // white
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a);  // a sound
+extern const Vec4 g_whiteF;  // white
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture (defined at the end)
+inline void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+inline void* fn_8006CAE0(const char* name, ResourceSet* a);  // a sound
 
 const char* lbl_803BEE4C = "fx/sounds/interface/typing";
 const char* lbl_803BEE50 = "helptext.english";
 
 // Draws a string with a font, returning where it ends
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; *q; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 // The same for the characters from s to e
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s, T e) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s, T e) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; q != e; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 // A message to the player (13: an overlay stopped, 14: a blocking one started)
@@ -104,19 +105,19 @@ struct Struct_800D63C0_Msg {
 
 static inline void fn_800D63C0_inline(int type)  // tells the player
 {
-    if (lbl_803C020C != 0) {
-        Class_80149CAC* p = (Class_80149CAC*)lbl_803C020C->playerCritter;
+    if (g_sim != 0) {
+        Thing* p = (Thing*)g_sim->playerCritter;
         if (p) {
-            p->fn_8014A464(&Struct_800D63C0_Msg(type));
+            p->handleMessage(tempPtr(Struct_800D63C0_Msg(type)));
         }
     }
 }
 
 // Whether a button went down this frame
-static inline int fn_800D7FE8_inline(Class_80199134* pad, int i)
+static inline int fn_800D7FE8_inline(PadState* pad, int i)
 {
-    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    if (pad->isDown(i) && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -174,16 +175,16 @@ void Class_800D63C0::fn_800D6558()
     unk58.clear();
     unkA8.clear();
     if (unk54) {
-        fn_801465C0(0.25f);
+        stopMusic(0.25f);
     }
-    if (unk6C && unk6C->fn_80144B7C()) {
-        unk6C->fn_80144B5C();
-        unk6C->fn_80144BEC();
+    if (unk6C && unk6C->isPlaying()) {
+        unk6C->stop();
+        unk6C->releaseWhenDone();
     }
     fn_800D63C0_inline(13);
 }
 
-void Class_800D63C0::fn_800D6688(const char* image, Class_800FBE84& t)
+void Class_800D63C0::fn_800D6688(const char* image, ConfigTable& t)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 97 of 260 instructions differ,
     // starting before the call to fn_8004E8B8.
@@ -208,51 +209,51 @@ void Class_800D63C0::fn_800D6688(const char* image, Class_800FBE84& t)
         }
     }
     unk40 = unk30.begin();
-    Struct_8014BD20 screen = fn_8014BD20();
-    t.fn_800FBD6C("imagePos");
-    float l = t.fn_800FC214("left", 0.1f);
-    float r = t.fn_800FC214("right", 0.9f);
-    float top = t.fn_800FC214("top", 0.5f);
-    float b = t.fn_800FC214("bottom", 0.9f);
-    float x = screen.unk0 * (l - 0.5f);
-    float y = screen.unk4 * (0.5f - b);
+    Size2D screen = getScreenSize();
+    t.descend("imagePos");
+    float l = t.getFloat("left", 0.1f);
+    float r = t.getFloat("right", 0.9f);
+    float top = t.getFloat("top", 0.5f);
+    float b = t.getFloat("bottom", 0.9f);
+    float x = screen.mWidth * (l - 0.5f);
+    float y = screen.mHeight * (0.5f - b);
     unk44 = Struct_80078F5C(x, y);
-    unk4C = Struct_80078F5C((r - 0.5f) * screen.unk0 - x, screen.unk4 * (0.5f - top) - y);
+    unk4C = Struct_80078F5C((r - 0.5f) * screen.mWidth - x, screen.mHeight * (0.5f - top) - y);
 }
 
-void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const char* name)
+void Class_800D63C0::fn_800D6A98(std::string& text, ConfigTable& t, const char* name)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
     // other way round; 169 of 411 instructions differ (ours has 12 fewer), starting before the call
-    // to Class_800FBE84::fn_800FC2A4.
-    unk84 = (Class_800FFE88*)fn_800625E8(t.fn_800FC2A4("font", "interface/courier new14"), 0);
+    // to ConfigTable::getString.
+    unk84 = (Font*)fn_800625E8(t.getString("font", "interface/courier new14"), 0);
     if (!unk84) {
         unk84 = fn_8014BDB0();
     }
-    unk98 = t.fn_800FC214("teletypeRate", 25.0f);
-    unk9C = t.fn_800FBE84_inline("tabStop", 20);
-    Struct_8014BD20 screen = fn_8014BD20();
-    t.fn_800FBD6C("textPos");
-    float l = t.fn_800FC214("left", 0.1f);
-    float r = t.fn_800FC214("right", 0.9f);
-    float top = t.fn_800FC214("top", 0.5f);
-    float b = t.fn_800FC214("bottom", 0.9f);
-    unk74 = (l - 0.5f) * screen.unk0;
-    unk78 = screen.unk4 * (0.5f - top);
-    unk7C = (r - 0.5f) * screen.unk0;
-    unk80 = screen.unk4 * (0.5f - b);
-    t.fn_800FC0D4(lbl_803BEE50);
-    t.fn_800FBD6C(name);
-    t.fn_800FBD6C("textColor");
-    float a = t.fn_800FC214("alpha", 1.0f);
-    float cr = t.fn_800FC214("red", 0.0f);
-    float cg = t.fn_800FC214("green", 0.0f);
-    float cb = t.fn_800FC214("blue", 0.0f);
+    unk98 = t.getFloat("teletypeRate", 25.0f);
+    unk9C = t.getInt("tabStop", 20);
+    Size2D screen = getScreenSize();
+    t.descend("textPos");
+    float l = t.getFloat("left", 0.1f);
+    float r = t.getFloat("right", 0.9f);
+    float top = t.getFloat("top", 0.5f);
+    float b = t.getFloat("bottom", 0.9f);
+    unk74 = (l - 0.5f) * screen.mWidth;
+    unk78 = screen.mHeight * (0.5f - top);
+    unk7C = (r - 0.5f) * screen.mWidth;
+    unk80 = screen.mHeight * (0.5f - b);
+    t.setGlobalTable(lbl_803BEE50);
+    t.descend(name);
+    t.descend("textColor");
+    float a = t.getFloat("alpha", 1.0f);
+    float cr = t.getFloat("red", 0.0f);
+    float cg = t.getFloat("green", 0.0f);
+    float cb = t.getFloat("blue", 0.0f);
     Struct_800D63C0_Color& ref = unk88;
-    ref.unk0 = cr;
-    ref.unk4 = cg;
-    ref.unk8 = cb;
-    ref.unkC = a;
+    ref.mX = cr;
+    ref.mY = cg;
+    ref.mZ = cb;
+    ref.mW = a;
     unkA8.clear();
     for (;;) {
         int p = text.find("<page>", 0);
@@ -267,29 +268,29 @@ void Class_800D63C0::fn_800D6A98(std::string& text, Class_800FBE84& t, const cha
     }
 }
 
-void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const char* name)
+void Class_800D63C0::fn_800D7104(const char* audio, ConfigTable& t, const char* name)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 77 of 321 instructions differ
-    // (ours has 4 fewer), starting before the call to Class_800FBE84::fn_800FC0D4.
-    t.fn_800FC0D4(lbl_803BEE50);
-    t.fn_800FBD6C(name);
+    // (ours has 4 fewer), starting before the call to ConfigTable::setGlobalTable.
+    t.setGlobalTable(lbl_803BEE50);
+    t.descend(name);
     if (!audio) {
         audio = "";
     }
-    std::string a(t.fn_800FC2A4("audio", audio));
+    std::string a(t.getString("audio", audio));
     unk58.clear();
     unk6C = 0;
-    t.fn_800FBD6C("musicVolume");
+    t.descend("musicVolume");
     if (a.begin() == a.end()) {
         return;
     }
-    unk54 = t.fn_800FC140("streamingAudio", 0);
+    unk54 = t.getBool("streamingAudio", 0);
     if (unk54) {
         fn_801463C0(a.c_str());
-        fn_801464E8(0.0f);
+        playMusic(0.0f);
         return;
     }
-    const Struct_801500D4_Data* s = (const Struct_801500D4_Data*)fn_8006CAE0(a.c_str(), 0);
+    const SoundData* s = (const SoundData*)fn_8006CAE0(a.c_str(), 0);
     if (s) {
         fn_8006CA9C(s);
         return;
@@ -300,7 +301,7 @@ void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const cha
     if (unk20 == -1) {
         for (i = unk1C;; i++) {
             fn_8004E8B8(buf, "%s%03d", a.c_str(), i);
-            const Struct_801500D4_Data* c = (const Struct_801500D4_Data*)fn_8006CAE0(buf, 0);
+            const SoundData* c = (const SoundData*)fn_8006CAE0(buf, 0);
             if (!c) {
                 break;
             }
@@ -309,7 +310,7 @@ void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const cha
     } else {
         for (i = unk1C; i < unk1C + unk20; i++) {
             fn_8004E8B8(buf, "%s%03d", a.c_str(), i);
-            const Struct_801500D4_Data* c = (const Struct_801500D4_Data*)fn_8006CAE0(buf, 0);
+            const SoundData* c = (const SoundData*)fn_8006CAE0(buf, 0);
             if (!c && i == unk1C) {
                 return;
             }
@@ -318,10 +319,10 @@ void Class_800D63C0::fn_800D7104(const char* audio, Class_800FBE84& t, const cha
     }
     if (unk58.size()) {
         unk68 = unk58.begin();
-        unk6C = fn_8014458C(*unk58.begin(), 1, 0);
+        unk6C = createSound(*unk58.begin(), 1, 0);
         if (unk6C) {
-            unk6C->fn_80144B28();
-            unk6C->fn_80144BEC();
+            unk6C->play();
+            unk6C->releaseWhenDone();
         }
     }
 }
@@ -330,29 +331,29 @@ int Class_800D63C0::fn_800D7608(const char* name)
 {
     unk10 = 0;
     unkA0 = 0;
-    Class_800FBE84 t(lbl_803BEE50);
-    if (!t.fn_800FBD6C(name)) {
+    ConfigTable t(lbl_803BEE50);
+    if (!t.descend(name)) {
         return 0;
     }
     unk18 = name;
-    unk4 = t.fn_800FC140("canDisable", 0);
-    unk8 = t.fn_800FC140("blocking", 1);
-    unkC = t.fn_800FC140("hideGui", 1);
-    unk14 = t.fn_800FC140("allowClickThrough", 1);
-    unkA4 = t.fn_800FC214("endOfPagePause", 0.0f);
-    unk1C = t.fn_800FBE84_inline("sequenceStart", 0);
-    unk20 = t.fn_800FBE84_inline("sequenceLength", -1);
+    unk4 = t.getBool("canDisable", 0);
+    unk8 = t.getBool("blocking", 1);
+    unkC = t.getBool("hideGui", 1);
+    unk14 = t.getBool("allowClickThrough", 1);
+    unkA4 = t.getFloat("endOfPagePause", 0.0f);
+    unk1C = t.getInt("sequenceStart", 0);
+    unk20 = t.getInt("sequenceLength", -1);
     unk24 = 0;
-    const char* image = t.fn_800FC2A4("image", 0);
+    const char* image = t.getString("image", 0);
     if (image) {
         fn_800D6688(image, t);
     }
-    t.fn_800FC0D4(lbl_803BEE50);
-    t.fn_800FBD6C(name);
+    t.setGlobalTable(lbl_803BEE50);
+    t.descend(name);
     std::string text;
-    text = t.fn_800FC2A4("gamecube_text", "");
+    text = t.getString("gamecube_text", "");
     if (!text.size()) {
-        text = t.fn_800FC2A4("text", "");
+        text = t.getString("text", "");
     }
     if (text.size()) {
         fn_800D6A98(text, t, name);
@@ -369,18 +370,18 @@ int Class_800D63C0::fn_800D7CF0()
     if (!unk58.size() || unk68 == unk58.end()) {
         return 1;
     }
-    if (unk6C && unk6C->fn_80144B7C()) {
-        unk6C->fn_80144B5C();
+    if (unk6C && unk6C->isPlaying()) {
+        unk6C->stop();
     }
     unk68++;
     if (unk68 == unk58.end()) {
         return 1;
     }
     if (!(!*unk68)) {
-        unk6C = fn_8014458C(*unk68, 1, 0);
+        unk6C = createSound(*unk68, 1, 0);
         if (unk6C) {
-            unk6C->fn_80144B28();
-            unk6C->fn_80144BEC();
+            unk6C->play();
+            unk6C->releaseWhenDone();
         }
     } else {
         unk6C = 0;
@@ -412,13 +413,13 @@ void Class_800D63C0::fn_800D7E08()
                 t = 0.0f;
             }
             if (l->unk34 > shown) {
-                const Struct_801500D4_Data* d = (const Struct_801500D4_Data*)fn_8006CAE0(lbl_803BEE4C, 0);
+                const SoundData* d = (const SoundData*)fn_8006CAE0(lbl_803BEE4C, 0);
                 if (d) {
-                    Class_801452A8* s = fn_8014458C(d, 1, 0);
+                    Sound* s = createSound(d, 1, 0);
                     if (s) {
-                        s->fn_801449D4(-25.0f);
-                        s->fn_80144B28();
-                        s->fn_80144BEC();
+                        s->setVolume(-25.0f);
+                        s->play();
+                        s->releaseWhenDone();
                     }
                 }
             }
@@ -429,24 +430,24 @@ void Class_800D63C0::fn_800D7E08()
 int Class_800D63C0::fn_800D7FE8()
 {
     // NON-MATCHING: 14 of 235 instructions differ (ours has 2 more), starting before the call to
-    // fn_801967A8.
+    // getPad.
     if (unkA0) {
         unkA0--;
     } else {
         unk10++;
     }
-    unk70 = unk6C && !unk6C->fn_80144B7C() ? 0 : 1;
+    unk70 = unk6C && !unk6C->isPlaying() ? 0 : 1;
     int pressed = 0;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+    PadState* pad = getPad(lbl_803BFF44);
     if (fn_800D7FE8_inline(pad, 0)) {
         pressed = 1;
         unk2C = 1;
-        pad->unk64[0] = pad->unk18[0] > 0.0f;
+        pad->mLocked[0] = pad->mButtons[0] > 0.0f;
     } else if (unkBC) {
         if (fn_800D7FE8_inline(pad, 1)) {
             unk2C = 0;
             pressed = 1;
-            pad->unk64[1] = pad->fn_80199134_inline3(1);
+            pad->mLocked[1] = pad->isDown(1);
         }
     }
     if (unk10 >= unkB8->unk24 && !unk70 && !unkBC && pressed) {
@@ -495,28 +496,28 @@ void Class_800D63C0::fn_800D838C()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
     // other way round; 104 of 260 instructions differ (ours has 7 fewer), starting before the call
-    // to fn_8015DA50.
+    // to setImmediateMaterial.
     if (unk30.size()) {
-        fn_8015DA50(lbl_80389154, *unk40, unk10 * 5.0f * (1.0f / 60.0f), 0, 0);
-        fn_8015E284(unk44.unk0, unk44.unk4, unk4C.unk0, unk4C.unk4);
-        fn_8015E3B8();
+        setImmediateMaterial(g_whiteF, *unk40, unk10 * 5.0f * (1.0f / 60.0f), 0, 0);
+        addRect(unk44.unk0, unk44.unk4, unk4C.unk0, unk4C.unk4);
+        flushImmediate();
     }
-    Class_800FFE88* font = 0;
+    Font* font = 0;
     Struct_80078F5C at;
     at.unk0 = unk74;
     at.unk4 = unk78;
     Struct_800D63C0_Color c;
-    c.unk0 = 0.0f;
-    c.unk4 = 0.0f;
-    c.unk8 = 0.0f;
-    c.unkC = 0.0f;
+    c.mX = 0.0f;
+    c.mY = 0.0f;
+    c.mZ = 0.0f;
+    c.mW = 0.0f;
     if (unkB8->unk0.size()) {
         for (Struct_800D63C0_Line* it = unkB8->unk0.begin(); it != unkB8->unk0.end(); it++) {
             Struct_800D63C0_Line l(*it);
-            if (l.unk10 != font || l.unk14.unk0 != c.unk0 || l.unk14.unk4 != c.unk4 ||
-                l.unk14.unk8 != c.unk8 || l.unk14.unkC != c.unkC) {
+            if (l.unk10 != font || l.unk14.mX != c.mX || l.unk14.mY != c.mY ||
+                l.unk14.mZ != c.mZ || l.unk14.mW != c.mW) {
                 c = l.unk14;
-                fn_801002D4(l.unk10, &c);
+                selectFont(l.unk10, &c);
                 font = l.unk10;
             }
             if (l.unk28) {
@@ -529,7 +530,7 @@ void Class_800D63C0::fn_800D838C()
             at = fn_80078F5C(1.0f, font, at, l.unk0.c_str());
             if (l.unk2C) {
                 at.unk0 = unk74;
-                at.unk4 -= l.unk2C * font->unk4;
+                at.unk4 -= l.unk2C * font->mHeight;
             }
         }
     }
@@ -539,14 +540,14 @@ void Class_800D63C0::fn_800D838C()
             if (i->unk14 <= unk10) {
                 if (i->unk0 != tex) {
                     Vec4 w(1.0f, 1.0f, 1.0f, 1.0f);
-                    fn_8015DA50(w, i->unk0, 0.0f, 0xC0000, 0);
+                    setImmediateMaterial(w, i->unk0, 0.0f, 0xC0000, 0);
                     tex = i->unk0;
                 }
-                fn_8015E284(i->unk4, i->unk8, i->unkC, i->unk10);
+                addRect(i->unk4, i->unk8, i->unkC, i->unk10);
             }
         }
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 // Ends the current line at a tag: the text before it becomes a line
@@ -563,7 +564,7 @@ static inline void fn_800D879C_inline(Struct_800D63C0_Page& page, Struct_800D63C
         cur.unk2C = 0;
         cur.unk28 = 0;
         cur.unk38 = 0;
-        x += cur.unk10->fn_801003C8(cur.unk0.c_str());
+        x += cur.unk10->getTextWidth(cur.unk0.c_str());
         cur.unk0 = save;
         cur.unk0.erase(0, gt + 1);
     } else {
@@ -611,7 +612,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
     while (!done) {
         int lt = cur.unk0.find('<', 0);
         if (lt >= 0) {
-            if (x + cur.unk10->fn_801003C8(std::string(cur.unk0, 0, lt).c_str()) < (float)width) {
+            if (x + cur.unk10->getTextWidth(std::string(cur.unk0, 0, lt).c_str()) < (float)width) {
                 int gt = cur.unk0.find(">", lt);
                 if (gt == -1) {
                     gt = cur.unk0.size();
@@ -626,7 +627,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                     cur.unk0.erase(lt);
                     x = 0.0f;
                     cur.unk2C++;
-                    y -= cur.unk10->unk4;
+                    y -= cur.unk10->mHeight;
                     page.unk0.push_back(cur);
                     if (cur.unk24 > 0.01f) {
                         page.unk20 += (int)(cur.unk0.size() / (cur.unk24 * (1.0f / 60.0f)));
@@ -652,7 +653,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                 } else if (cur.unk0.compare(lt, 5, "<font") == 0) {
                     std::string name = std::string(cur.unk0, lt + 5, gt - (lt + 5));
                     fn_800D879C_inline2(name);
-                    Class_800FFE88* f = (Class_800FFE88*)fn_800625E8(name.c_str(), 0);
+                    Font* f = (Font*)fn_800625E8(name.c_str(), 0);
                     if (f) {
                         unk84 = f;
                         fn_800D879C_inline(page, cur, x, lt, gt);
@@ -663,16 +664,16 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                 } else if (cur.unk0.compare(lt, 6, "<color") == 0) {
                     std::string name = std::string(cur.unk0, lt + 6, gt - (lt + 6));
                     fn_800D879C_inline2(name);
-                    Class_800FBE84 c("TextColors");
-                    c.fn_800FBD6C(name.c_str());
-                    float a = c.fn_800FC214("alpha", 1.0f);
-                    float r = c.fn_800FC214("red", 0.0f);
-                    float g = c.fn_800FC214("green", 0.0f);
-                    float b = c.fn_800FC214("blue", 0.0f);
-                    unk88.unk0 = r;
-                    unk88.unk4 = g;
-                    unk88.unk8 = b;
-                    unk88.unkC = a;
+                    ConfigTable c("TextColors");
+                    c.descend(name.c_str());
+                    float a = c.getFloat("alpha", 1.0f);
+                    float r = c.getFloat("red", 0.0f);
+                    float g = c.getFloat("green", 0.0f);
+                    float b = c.getFloat("blue", 0.0f);
+                    unk88.mX = r;
+                    unk88.mY = g;
+                    unk88.mZ = b;
+                    unk88.mW = a;
                     fn_800D879C_inline(page, cur, x, lt, gt);
                     cur.unk14 = unk88;
                 } else if (cur.unk0.compare(lt, 5, "<rate") == 0) {
@@ -682,11 +683,11 @@ void Class_800D63C0::fn_800D879C(std::string& text)
                 } else if (cur.unk0.compare(lt, 5, "<icon") == 0) {
                     std::string name = std::string(cur.unk0, lt + 5, gt - (lt + 5));
                     fn_800D879C_inline2(name);
-                    Class_800FBE84 c("Icons");
-                    c.fn_800FBD6C(name.c_str());
-                    int w = (int)c.fn_800FC214("w", 0.0f);
-                    int h = (int)c.fn_800FC214("h", 0.0f);
-                    const char* tn = c.fn_800FC2A4("texturename", 0);
+                    ConfigTable c("Icons");
+                    c.descend(name.c_str());
+                    int w = (int)c.getFloat("w", 0.0f);
+                    int h = (int)c.getFloat("h", 0.0f);
+                    const char* tn = c.getString("texturename", 0);
                     void* tex;
                     if (!(!tn || !(tex = fn_800625BC(tn, 0)))) {
                         Struct_800D63C0_Icon icon;
@@ -718,7 +719,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
             int sp = 0;
             int wrapped = 0;
             while (cur.unk0.end() != cur.unk0.begin()) {
-                if (x + cur.unk10->fn_801003C8(cur.unk0.c_str()) <= (float)width) {
+                if (x + cur.unk10->getTextWidth(cur.unk0.c_str()) <= (float)width) {
                     break;
                 }
                 wrapped = 1;
@@ -731,7 +732,7 @@ void Class_800D63C0::fn_800D879C(std::string& text)
             }
             x = 0.0f;
             cur.unk2C++;
-            y -= cur.unk10->unk4;
+            y -= cur.unk10->mHeight;
             page.unk0.push_back(cur);
             if (cur.unk24 > 0.01f) {
                 page.unk20 += (int)(cur.unk0.size() / (cur.unk24 * (1.0f / 60.0f)));
@@ -754,19 +755,19 @@ void Class_800D63C0::fn_800D879C(std::string& text)
     unkA8.push_back(page);
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+inline void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
-inline void* fn_8006CAE0(const char* name, Class_8013EA5C* a)
+inline void* fn_8006CAE0(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'wave', a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

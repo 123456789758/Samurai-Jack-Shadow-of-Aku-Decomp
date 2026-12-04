@@ -8,6 +8,6 @@ extern "C" {
 #include "lua/lauxlib.h"
 }
 
-extern lua_State* lbl_803C00A4;
+extern lua_State* g_luaState;
 
 #endif

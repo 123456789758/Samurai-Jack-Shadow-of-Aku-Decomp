@@ -4,15 +4,15 @@
 #include "elem/bent/unk_80190F58.h"
 #include "jackmain/unk_800DFF98.h"
 
-void Class_800DFF98::fn_801916B8()
+void Class_800DFF98::update()
 {
     if (unk20 == 1) {
-        unk1C += unk8->unk18;
+        unk1C += mManager->mScaledFrameTime;
         if (unk1C >= unk18) {
             unk20 = 3;
         } else {
-            unkC = unk8->unk0 + 1;
-            fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+            mFrame = mManager->mFrame + 1;
+            linkBefore(&mManager->mFrameLists[mFrame & 63]);
         }
     }
 }
@@ -47,16 +47,16 @@ float Class_800DFF98::fn_800DFF88()
     return unk1C / unk18;
 }
 
-Class_800DFF98::Class_800DFF98(Class_80192DE8* s, int prio)
-    : Class_80191558(s, prio), unk18(0.0f), unk1C(0.0f), unk20(0)
+Class_800DFF98::Class_800DFF98(TaskManager* s, int prio)
+    : Task(s, prio), unk18(0.0f), unk1C(0.0f), unk20(0)
 {
 }
 
 Class_800DFF98::~Class_800DFF98()
 {
-    if (fn_80191558_inline()) {
-        if (fn_80191558_inline()) {
-            fn_801913F8();
+    if (isScheduled()) {
+        if (isScheduled()) {
+            unlink();
         }
     }
 }
@@ -66,8 +66,8 @@ void Class_800DFF98::fn_800E0068(float t)
     if (unk20 == 0) {
         unk18 = t;
         unk1C = 0.0f;
-        if (!fn_80191558_inline()) {
-            fn_80191558_inline6();
+        if (!isScheduled()) {
+            start();
         }
         unk20 = 1;
     }
@@ -76,8 +76,8 @@ void Class_800DFF98::fn_800E0068(float t)
 void Class_800DFF98::fn_800E0104()
 {
     if (unk20 == 2) {
-        if (!fn_80191558_inline()) {
-            fn_80191558_inline6();
+        if (!isScheduled()) {
+            start();
         }
         unk20 = 1;
     }
@@ -87,9 +87,9 @@ void Class_800DFF98::fn_800E0190()
 {
     if (unk20 == 1) {
         unk20 = 2;
-        if (fn_80191558_inline()) {
-            if (fn_80191558_inline()) {
-                fn_801913F8();
+        if (isScheduled()) {
+            if (isScheduled()) {
+                unlink();
             }
         }
     }

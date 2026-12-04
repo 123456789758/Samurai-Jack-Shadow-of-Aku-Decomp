@@ -1,8 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/unk_8014928C.cpp"
-// Simulated objects: a leaf of the sim's bounding box tree with a timer task, a position and the
-// cell it is in, and default virtual functions for the collision queries. Also the queries over
-// the tree (box, sphere, sweep, contacts), the sim's tree and a renderable object. All names are
-// placeholders (see CLAUDE.md).
+// Things (simulated objects, elem/unk_80149CAC.h): a leaf of the sim's bounding box tree with a
+// timer task, a position and the cell it is in, and default virtual functions for the collision
+// queries. Also the queries over the tree (box, sphere, sweep, contacts), the sim's tree and a
+// thing that is drawn.
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <algorithm>
@@ -21,189 +22,192 @@
 #include "elem/mud/cellportalgraph.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-extern "C" void PSMTX44Identity(float m[4][4]);
-Struct_800FB90C fn_801433D4(Class_80142760* sim, Struct_80132914_Zone* zone);  // a cell's id
+extern "C" void PSMTX44Identity(float matrix[4][4]);
+CellId getZoneCell(Sim* sim, LevelCell* zone);  // a cell's id
 
-// What fn_8014A904 gives
-struct Struct_8014A904 {
-    Vec unk0;   // position
-    Quat unkC;  // rotation
-    int unk1C;
-    int unk20;
+// What getState gives
+struct ThingState {
+    /* 0x00 */ Vec unk0;  // position
+    /* 0x0C */ Quat unkC;  // rotation
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ int unk20;
 };
 
-// A sweep (for fn_8014A8A4)
-struct Struct_80149624 {
-    Class_80149CAC* unk0;  // what moves
-    float unk4;
-    float unk8;  // radius
-    float unkC;  // height
-    float unk10;
-    float unk14;
-    unsigned long unk18;  // mask
-    Vec unk1C;  // from
-    Vec unk28;  // to
-    Vec unk34;  // from, scaled
-    Vec unk40;  // to, scaled
+// A sweep (for testSweep; elem/mud/platform.h has a copy)
+struct Sweep {
+    /* 0x00 */ Thing* mMover;
+    /* 0x04 */ float unk4;
+    /* 0x08 */ float mRadius;
+    /* 0x0C */ float mHeight;
+    /* 0x10 */ float mHeightRatio;  // height / radius
+    /* 0x14 */ float mRadiusRatio;  // radius / height
+    /* 0x18 */ unsigned long mMask;  // what it collides with
+    /* 0x1C */ Vec mFrom;
+    /* 0x28 */ Vec mTo;
+    /* 0x34 */ Vec mScaledFrom;  // from, scaled to a sphere
+    /* 0x40 */ Vec mScaledTo;  // to, scaled
 };
 
 
 // A contact
-struct Struct_80149A1C {
-    Struct_80149A1C() : unk0(0x8000), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
+struct ContactSurface {
+    ContactSurface() : mFlags(0x8000), mPush(0.0f, 0.0f, 0.0f), mName(0) {}
 
-    unsigned long unk0;  // flags
-    Vec unk4;  // push
-    int unk10;
+    /* 0x00 */ unsigned long mFlags;
+    /* 0x04 */ Vec mPush;
+    /* 0x10 */ int mName;
 };
 
-struct Struct_80149A1C_Hit {
-    char unk0[0x18];
-    float unk18;  // depth
-    char unk1C[0x4];
-    Struct_80149A1C unk20;
+struct ContactHit {
+    /* 0x00 */ char unk0[0x18];
+    /* 0x18 */ float mDepth;
+    /* 0x1C */ char unk1C[0x4];
+    /* 0x20 */ ContactSurface mSurface;
 };
 
-struct Struct_80149A1C_Event {
-    Struct_80149A1C_Event(int type, Class_80149CAC* by, const Vec& at, Struct_80149A1C* hit)
-        : unk0(type), unk4(by), unk8(at), unk14(hit)
+struct ContactMessage {
+    ContactMessage(int type, Thing* from, const Vec& point, ContactSurface* surface)
+        : mType(type), mFrom(from), mPoint(point), mSurface(surface)
     {
     }
 
-    int unk0;
-    Class_80149CAC* unk4;
-    Vec unk8;
-    Struct_80149A1C* unk14;
+    /* 0x00 */ int mType;  // the message type (2)
+    /* 0x04 */ Thing* mFrom;
+    /* 0x08 */ Vec mPoint;
+    /* 0x14 */ ContactSurface* mSurface;
 };
 
 // The sim's tree
-class Class_8014A46C : public Class_8017D3F8 {
+class ThingTree : public BoxTree {
 public:
-    Class_8014A46C();
-    void fn_8014A9A0(float a, float b);  // sets the distances
+    ThingTree();
+    void setDistances(float first, float second);
 
-    float unk60;
-    float unk64;
+    /* 0x60 */ float unk60;  // squared
+    /* 0x64 */ float unk64;
 };
 
-unsigned long fn_8014928C(Class_8017D3F8* tree, const Class_80039DD0& box, Class_8017D3F8_Vec& out)
+// 0x8014928C
+// The things whose bounds meet a box
+unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out)
 {
-    return fn_8017D8E0_inline(*tree, box, out);
+    return findLeavesInBox(*tree, box, out);
 }
 
-unsigned long fn_80149394(Class_8017D3F8* tree, const Class_8017FBE4& q, Class_8017D3F8_Vec& out)
+// 0x80149394
+unsigned long findThingsInOrientedBox(BoxTree* tree, const OrientedBox& box, BoxTreeLeafVector& out)
 {
-    return fn_8017D9C0_inline(*tree, q, out);
+    return findLeavesInOrientedBox(*tree, box, out);
 }
 
-unsigned long fn_8014949C(Class_8017D3F8* tree, const Vec& p, float r, Class_8017D3F8_Vec& out)
+unsigned long fn_8014949C(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out)
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 32 of 98 instructions differ
-    // (ours has 6 fewer), starting before the call to Class_80191A44::fn_80191AE0.
-    Class_80039DD0 box(Vec(p.unk0 - r, p.unk4 - r, p.unk8 - r), Vec(p.unk0 + r, p.unk4 + r, p.unk8 + r));
-    return fn_8017D8E0_inline(*tree, box, out);
+    // (ours has 6 fewer), starting before the call to ScratchBlock::resizeBytes.
+    AABox box(Vec(p.mX - r, p.mY - r, p.mZ - r), Vec(p.mX + r, p.mY + r, p.mZ + r));
+    return findLeavesInBox(*tree, box, out);
 }
 
-int fn_80149EE0(float r, float h, Class_8017D3F8* tree, const Vec& from, const Vec& to);  // a capsule query (always 0)
+int fn_80149EE0(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to);  // a capsule query (always 0)
 
-int fn_80149624(Class_8017D3F8* tree, Class_80149CAC* self, const Vec& from, const Vec& to, float t,
-                float r, float h, unsigned long mask, Struct_80149624_Hit* hit)
+int fn_80149624(BoxTree* tree, Thing* self, const Vec& from, const Vec& to, float t,
+                float r, float h, unsigned long mask, SweepHit* hit)
 {
-    Class_8017D3F8_Vec found(0);
-    Class_80039DD0 box;
-    Class_8017FBE4 cap;
-    PSMTX44Identity(cap.unk0.unk0);
-    Struct_80149624 s;
-    Struct_80149624_Hit h2;
+    BoxTreeLeafVector found(0);
+    AABox box;
+    OrientedBox cap;
+    PSMTX44Identity(cap.mTransform.mValues);
+    Sweep s;
+    SweepHit h2;
     int kind = fn_80149EE0(r, h, tree, from, to);
     if (!kind) {
         box.fn_8017EA60(from);
         box.fn_8017EA60(to);
-        box.fn_80039DD0_inline4(Vec(r, r, h));
-        fn_8014928C(tree, box, found);
+        box.grow(Vec(r, r, h));
+        findThingsInBox(tree, box, found);
         h2.unk34 = kind;  // what the query used: the box
         h2.unk38 = (int)&box;
     } else {
-        Class_8017FBE4 q;
+        OrientedBox q;
         q.fn_8017F14C(from, to, r, h);
         cap = q;
-        fn_80149394(tree, cap, found);
+        findThingsInOrientedBox(tree, cap, found);
         h2.unk34 = 1;  // or the capsule
         h2.unk38 = (int)&cap;
     }
-    if (!found.fn_80191A44_inline()) {
+    if (!found.size()) {
         return 0;
     }
-    s.unk0 = self;
+    s.mMover = self;
     s.unk4 = t;
-    s.unk1C = from;
-    s.unk28 = to;
-    s.unk8 = r;
-    s.unkC = h;
+    s.mFrom = from;
+    s.mTo = to;
+    s.mRadius = r;
+    s.mHeight = h;
     if (r == 0.0f || h == 0.0f) {
-        s.unk10 = 1.0f;
-        s.unk14 = 1.0f;
+        s.mHeightRatio = 1.0f;
+        s.mRadiusRatio = 1.0f;
     } else {
-        s.unk10 = h / r;
-        s.unk14 = r / h;
+        s.mHeightRatio = h / r;
+        s.mRadiusRatio = r / h;
     }
     float best = 1.0f;
-    s.unk18 = mask;
-    s.unk34.unk0 = from.unk0;
-    s.unk34.unk4 = from.unk4;
-    s.unk34.unk8 = from.unk8 * s.unk14;
-    s.unk40.unk0 = to.unk0;
-    s.unk40.unk4 = to.unk4;
-    s.unk40.unk8 = to.unk8 * s.unk14;
+    s.mMask = mask;
+    s.mScaledFrom.mX = from.mX;
+    s.mScaledFrom.mY = from.mY;
+    s.mScaledFrom.mZ = from.mZ * s.mRadiusRatio;
+    s.mScaledTo.mX = to.mX;
+    s.mScaledTo.mY = to.mY;
+    s.mScaledTo.mZ = to.mZ * s.mRadiusRatio;
     int ret = 0;
-    for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
-        Class_80149CAC* o = (Class_80149CAC*)found[i];
-        if (o != self && o->fn_8014A8A4(&s, &h2) && h2.unk18 <= best) {
+    for (unsigned long i = 0; i < found.size(); i++) {
+        Thing* o = (Thing*)found[i];
+        if (o != self && o->testSweep(&s, &h2) && h2.mTime <= best) {
             *hit = h2;
             ret = 1;
-            best = h2.unk18;
-            hit->unk3C = o;
+            best = h2.mTime;
+            hit->mThing = o;
         }
     }
     return ret;
 }
 
-void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struct_80149A1C* out, float* depth,
+void fn_80149A1C(BoxTree* tree, const Vec& p, Thing* self, ContactSurface* out, float* depth,
                  int notify)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x8 bytes larger; 24 of 164 instructions differ
     // (ours has 3 fewer), starting before the call to __14Class_80191A44Ul.
-    *out = Struct_80149A1C();
+    *out = ContactSurface();
     float d = -50.0f;
-    Class_8017D3F8_Vec found(0);
-    Class_80039DD0 box(p, p);
-    fn_8014928C(tree, box, found);
-    for (unsigned long i = 0; i < found.fn_80191A44_inline(); i++) {
-        Class_80149CAC* o = (Class_80149CAC*)found[i];
+    BoxTreeLeafVector found(0);
+    AABox box(p, p);
+    findThingsInBox(tree, box, found);
+    for (unsigned long i = 0; i < found.size(); i++) {
+        Thing* o = (Thing*)found[i];
         if (o != self) {
-            Struct_80149A1C_Hit h;
-            if (o->fn_8014A8B4((int)self, (void*)&p, 0x20, &h)) {
+            ContactHit h;
+            if (o->testContact((int)self, (void*)&p, 0x20, &h)) {
                 if (notify) {
-                    o->fn_8014A464(&Struct_80149A1C_Event(2, self, p, &h.unk20));
+                    o->handleMessage(tempPtr(ContactMessage(2, self, p, &h.mSurface)));
                 }
-                out->unk0 |= h.unk20.unk0;
-                out->unk4 += h.unk20.unk4;
-                if (h.unk20.unk10) {
-                    out->unk10 = h.unk20.unk10;
+                out->mFlags |= h.mSurface.mFlags;
+                out->mPush += h.mSurface.mPush;
+                if (h.mSurface.mName) {
+                    out->mName = h.mSurface.mName;
                 }
-                if ((h.unk20.unk0 & 0x100) && h.unk18 > d) {
-                    d = h.unk18;
+                if ((h.mSurface.mFlags & 0x100) && h.mDepth > d) {
+                    d = h.mDepth;
                 }
             }
         }
@@ -213,265 +217,312 @@ void fn_80149A1C(Class_8017D3F8* tree, const Vec& p, Class_80149CAC* self, Struc
     }
 }
 
-Class_80149CAC::Class_80149CAC() : Class_80191558(lbl_803C020C->scheduler, 0)
+// 0x80149CAC
+Thing::Thing() : Task(g_sim->scheduler, 0)
 {
-    unk78 = 0;
-    unk7C.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
-    unk88 = 0x4000000;
-    unk8C = 0;
-    ((Class_8017D3F8*)lbl_803C020C->things)->fn_8017D268((Class_8017DEF8*)this);
+    mZone = 0;
+    mPosition.set(0.0f, 0.0f, 0.0f);
+    mFlags = 0x4000000;
+    mFlags2 = 0;
+    ((BoxTree*)g_sim->things)->insertLeaf((BoxTreeLeaf*)this);
 }
 
-void Class_80149CAC::fn_80149D58()
+void Thing::fn_80149D58()
 {
     // NON-MATCHING: 33 of 98 instructions differ (ours has 2 fewer), starting before the call to
     // find.
-    std::vector<void*>& v = lbl_803C020C->unkE8;
+    std::vector<void*>& v = g_sim->objectsToDelete;
     void* p = this;
     if (std::find(v.begin(), v.end(), p) == v.end()) {
         v.push_back(this);
     }
 }
 
+// 0x80149EE0
 // Whether the sweep should query the tree with a capsule instead of a box: never. The original
 // stays in place among the large functions (its body must have been larger before optimization)
-int fn_80149EE0(float r, float h, Class_8017D3F8* tree, const Vec& from, const Vec& to)
+int fn_80149EE0(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to)
 {
     // NON-MATCHING: ours is deferred to the end of the file
     Vec unused;  // the original's frame has room for one (0x10 bytes, never touched)
     return 0;
 }
 
-void Class_80149CAC::fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell)
+// 0x8014A2CC
+void Thing::zoneChanged(LevelCell* old, LevelCell* cell)
 {
 }
 
-unsigned long fn_8014A2D0(Class_80149CAC* o)
+// 0x8014A2D0
+unsigned long getThingFlags(Thing* thing)
 {
-    return o->unk88;
+    return thing->mFlags;
 }
 
-int Class_80149CAC::fn_8014A2D8()
+// 0x8014A2D8
+// Not a character
+int Thing::asCritter()
 {
     return 0;
 }
 
-const Vec& fn_8014A2E0(Class_80149CAC* o)
+// 0x8014A2E0
+const Vec& getThingPosition(Thing* thing)
 {
-    return o->unk7C;
+    return thing->mPosition;
 }
 
-Struct_80132914_Zone* fn_8014A2E8(Class_80149CAC* o)
+// 0x8014A2E8
+LevelCell* getThingZone(Thing* thing)
 {
-    return o->unk78;
+    return thing->mZone;
 }
 
-Vec Class_80149CAC::fn_8014A2F0() const
+// 0x8014A2F0
+Vec Thing::getCenter() const
 {
-    const Class_80039DD0& b = *(const Class_80039DD0*)this;
-    Vec s = b.unk0 + b.unkC;
-    return Vec(s.unk0 * 0.5f, s.unk4 * 0.5f, s.unk8 * 0.5f);
+    const AABox& box = *(const AABox*)this;
+    Vec sum = box.mMin + box.mMax;
+    return Vec(sum.mX * 0.5f, sum.mY * 0.5f, sum.mZ * 0.5f);
 }
 
-Quat Class_80149CAC::fn_8014A354() const
+// 0x8014A354
+Quat Thing::getRotation() const
 {
     return Quat(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-Vec Class_80149CAC::fn_8014A37C() const
+// 0x8014A37C
+Vec Thing::getVelocity() const
 {
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-Vec Class_80149CAC::fn_8014A398(const Vec& p) const
+// 0x8014A398
+Vec Thing::getPointVelocity(const Vec& point) const
 {
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-int Class_80149CAC::fn_8014A3B4()
+// 0x8014A3B4
+int Thing::getTarget()
 {
     return 0;
 }
 
-float Class_80149CAC::fn_8014A3BC()
+// 0x8014A3BC
+float Thing::getRadius()
 {
     return 0.0f;
 }
 
-int Class_80149CAC::fn_8014A3C8()
+// 0x8014A3C8
+int Thing::isPlatform()
 {
     return 0;
 }
 
-void Class_80149CAC::fn_801916B8()
+// 0x8014A3D0
+void Thing::update()
 {
 }
 
-int Class_80149CAC::fn_8014A3D4(void* out)
+// 0x8014A3D4
+int Thing::fn_8014A3D4(void* out)
 {
     return 0;
 }
 
-unsigned long fn_8014A3DC(Class_80149CAC* o, unsigned long flags)
+// 0x8014A3DC
+// Returns the flags it didn't have
+unsigned long addThingFlags(Thing* thing, unsigned long flags)
 {
-    flags &= ~o->unk88;
-    o->fn_8014A8FC(o->unk88 | flags);
+    flags &= ~thing->mFlags;
+    thing->setFlags(thing->mFlags | flags);
     return flags;
 }
 
-void fn_8014A414(Class_80149CAC* o, unsigned long flags)
+// 0x8014A414
+void removeThingFlags(Thing* thing, unsigned long flags)
 {
-    o->fn_8014A8FC(o->unk88 & ~flags);
+    thing->setFlags(thing->mFlags & ~flags);
 }
 
-void fn_8014A43C(Class_80149CAC* o, unsigned short flags)
+// 0x8014A43C
+void addThingFlags2(Thing* thing, unsigned short flags)
 {
-    o->unk8C |= flags;
+    thing->mFlags2 |= flags;
 }
 
-void fn_8014A44C(Class_80149CAC* o, unsigned short flags)
+// 0x8014A44C
+void removeThingFlags2(Thing* thing, unsigned short flags)
 {
-    o->unk8C &= ~flags;
+    thing->mFlags2 &= ~flags;
 }
 
-unsigned short fn_8014A45C(Class_80149CAC* o)
+// 0x8014A45C
+unsigned short getThingFlags2(Thing* thing)
 {
-    return o->unk8C;
+    return thing->mFlags2;
 }
 
-void Class_80149CAC::fn_8014A464(const void* e)
+// 0x8014A464
+void Thing::handleMessage(const void* message)
 {
 }
 
-Class_8014A46C::Class_8014A46C()
+// 0x8014A46C
+ThingTree::ThingTree()
 {
     unk60 = 10000.0f;
     unk64 = 1000.0f;
 }
 
-Class_80149CAC::~Class_80149CAC()
+// 0x8014A4B4
+Thing::~Thing()
 {
-    fn_80191644(0);
-    if (((Class_8017DEF8*)this)->unk24) {
-        ((Class_8017D3F8*)lbl_803C020C->things)->fn_8017E354((Class_8017DEF8*)this);
+    setManager(0);
+    if (((BoxTreeLeaf*)this)->mTree) {
+        ((BoxTree*)g_sim->things)->removeLeaf((BoxTreeLeaf*)this);
     }
-    fn_8014A67C(0);
+    setZone(0);
 }
 
-void fn_8014A548(Class_80149CAC* o, Struct_80132914_Zone* cell, const Vec& from, const Vec& to)
+// 0x8014A548
+// Moves it, following the portals from a cell
+void moveThing(Thing* thing, LevelCell* zone, const Vec& from, const Vec& to)
 {
-    Struct_80132914_Zone* z;
-    if (cell) {
-        z = cell->fn_800FBC50(from, to);
+    LevelCell* next;
+    if (zone) {
+        next = zone->traceCell(from, to);
     } else {
-        z = 0;
+        next = 0;
     }
-    o->fn_8014A67C(z);
-    o->unk7C = to;
+    thing->setZone(next);
+    thing->mPosition = to;
 }
 
-void fn_8014A5B8(Class_80149CAC* o, const Vec& to)
+// 0x8014A5B8
+// Moves it, following the portals from its cell
+void moveThing(Thing* thing, const Vec& to)
 {
-    const Vec& p = o->unk7C;
-    Struct_80132914_Zone* z;
-    if (o->unk78) {
-        z = o->unk78->fn_800FBC50(p, to);
+    const Vec& from = thing->mPosition;
+    LevelCell* next;
+    if (thing->mZone) {
+        next = thing->mZone->traceCell(from, to);
     } else {
-        z = 0;
+        next = 0;
     }
-    o->fn_8014A67C(z);
-    o->unk7C = to;
+    thing->setZone(next);
+    thing->mPosition = to;
 }
 
-void fn_8014A62C(Class_80149CAC* o, const Vec& p, Struct_80132914_Zone* cell)
+// 0x8014A62C
+// Puts it in a cell, without following portals
+void placeThing(Thing* thing, const Vec& pos, LevelCell* zone)
 {
-    o->fn_8014A67C(cell);
-    o->unk7C = p;
+    thing->setZone(zone);
+    thing->mPosition = pos;
 }
 
-void Class_80149CAC::fn_8014A67C(Struct_80132914_Zone* cell)
+// 0x8014A67C
+// Tells it when the cell changes
+void Thing::setZone(LevelCell* zone)
 {
-    Struct_80132914_Zone* old = unk78;
-    if (old != cell) {
-        unk78 = cell;
-        fn_8014A2CC(old, cell);
+    LevelCell* old = mZone;
+    if (old != zone) {
+        mZone = zone;
+        zoneChanged(old, zone);
     }
 }
 
-void Class_8014A6C8::fn_8014A2CC(Struct_80132914_Zone* old, Struct_80132914_Zone* cell)
+void RenderableThing::zoneChanged(LevelCell* old, LevelCell* cell)
 {
     // NON-MATCHING: the original's id is at the frame base with the call results above it (an
     // 8-byte BLKmode slot); ours gets a 2-byte slot after the first result
-    Struct_800FB90C id;
+    CellId id;
     if (old) {
-        id = fn_801433D4(lbl_803C020C, old);
-        ((Class_800FB764*)lbl_803C020C->renderer->unk60)->fn_800FB868(this, &id);
+        id = getZoneCell(g_sim, old);
+        ((CellPortalGraph*)g_sim->renderer->cellGraph)->removeRenderable(this, &id);
     }
     if (cell) {
-        id = fn_801433D4(lbl_803C020C, cell);
-        ((Class_800FB764*)lbl_803C020C->renderer->unk60)->fn_800FB7C0(this, &id);
+        id = getZoneCell(g_sim, cell);
+        ((CellPortalGraph*)g_sim->renderer->cellGraph)->addRenderable(this, &id);
     }
 }
 
-Class_8014A6C8::~Class_8014A6C8()
+// 0x8014A768
+RenderableThing::~RenderableThing()
 {
-    fn_8014A67C(0);
+    setZone(0);
 }
 
-Struct_800FB90C fn_8014A850(Class_80149CAC* o)
+// 0x8014A850
+// Its cell's id (g_noCell without one)
+CellId getThingCell(Thing* thing)
 {
-    if (o->unk78) {
-        return fn_801433D4(lbl_803C020C, o->unk78);
+    if (thing->mZone) {
+        return getZoneCell(g_sim, thing->mZone);
     }
-    return lbl_803C0364;
+    return g_noCell;
 }
 
-int Class_80149CAC::fn_8014A8A4(const void* seg, void* hit)
+// 0x8014A8A4
+int Thing::testSweep(const void* sweep, void* hit)
 {
     return 0;
 }
 
-int Class_80149CAC::fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out)
+// 0x8014A8AC
+int Thing::testBox(void* box, const Mat* matrices, unsigned long mask, void* hit)
 {
     return 0;
 }
 
-int Class_80149CAC::fn_8014A8B4(int a, void* b, int c, void* d)
+// 0x8014A8B4
+int Thing::testContact(int self, void* point, int mask, void* hit)
 {
     return 0;
 }
 
-Vec Class_80149CAC::fn_8014A8BC(const Vec& p) const
+// 0x8014A8BC
+Vec Thing::worldToLocal(const Vec& point) const
 {
-    return p;
+    return point;
 }
 
-Vec Class_80149CAC::fn_8014A8DC(const Vec& p) const
+// 0x8014A8DC
+Vec Thing::localToWorld(const Vec& point) const
 {
-    return p;
+    return point;
 }
 
-void Class_80149CAC::fn_8014A8FC(unsigned long flags)
+// 0x8014A8FC
+void Thing::setFlags(unsigned long flags)
 {
-    unk88 = flags;
+    mFlags = flags;
 }
 
-void Class_80149CAC::fn_8014A904(Struct_8014A904* out)
+// 0x8014A904
+void Thing::getState(ThingState* out)
 {
-    out->unk0 = unk7C;
-    out->unkC = fn_8014A354();
+    out->unk0 = mPosition;
+    out->unkC = getRotation();
     out->unk20 = 0;
     out->unk1C = 0;
 }
 
-void fn_8014A99C(Class_8014A46C* l)  // updates it (jackmain/game.cpp passes the things; empty here)
+// 0x8014A99C
+// Empty (jackmain/game.cpp calls it with the things)
+void updateThingTree(ThingTree* tree)
 {
 }
 
-void Class_8014A46C::fn_8014A9A0(float a, float b)
+// 0x8014A9A0
+void ThingTree::setDistances(float first, float second)
 {
-    unk64 = b;
-    unk60 = a * a;
+    unk64 = second;
+    unk60 = first * first;
 }
 
 #include "elem/unk_static48.h"

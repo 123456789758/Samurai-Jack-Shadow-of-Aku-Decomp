@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_8009247C.cpp"
 // The menus: a menu of up to 20 pages, each a titled list of items, and an animated picture item.
 // All names are placeholders (see CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <string.h>
@@ -13,17 +14,17 @@
 #include "elem/twig/restype.h"
 #include "jackmain/unk_8009247C.h"
 
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-void fn_8015E3B8();  // draws the batch
+class ResourceSet;
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+void flushImmediate();  // draws the batch
 
 inline void fn_8006211C(char* buf, const char* fmt, ...);
 inline void fn_8006523C(char* buf, const char* fmt, ...);
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
 
-extern Class_800FFE88* g_font;  // jackmain/frontend.cpp
+extern Font* g_font;  // jackmain/frontend.cpp
 extern void* lbl_803BFC18;  // the selection's texture (jackmain/frontend.cpp)
 extern void* lbl_803BFC1C;  // the back button's
 extern int lbl_803BE6C0;  // where the select button goes alone
@@ -43,8 +44,8 @@ public:
     int unk10;  // pictures
     int unk14;  // frames shown
     int unk18;  // frames per picture
-    Class_8008D2AC<0x50> unk1C;  // the name
-    Class_8008D2AC<0x50> unk6C;  // the current file
+    FixedString<0x50> unk1C;  // the name
+    FixedString<0x50> unk6C;  // the current file
     void* unkBC;  // its texture
 };
 
@@ -52,18 +53,18 @@ public:
 // NON-MATCHING: this copy is emitted after the deferred functions here; the original emits it with
 // the __node_alloc pair, before the static initializer (too big to be an inline candidate there)
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; *q; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 void Class_8009301C::fn_8009247C()
@@ -87,62 +88,62 @@ void Class_8009301C::fn_8009263C()
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 62 of 150 instructions differ
     // (ours has 4 fewer), starting before the call to strncpy.
     int lines = 0;
-    for (const char* p = unkC.unk0; *p; p++) {
+    for (const char* p = unkC.mText; *p; p++) {
         if (*p == '\n') {
             lines++;
         }
     }
     char line[80];
     float y = (float)lines * 48.0f * 0.5f;
-    for (const char* s = unkC.unk0; s; s = s + 1) {
+    for (const char* s = unkC.mText; s; s = s + 1) {
         const char* e = s + 1;
         while (*e && *e != '\n') {
             e++;
         }
         strncpy(line, s, e - s);
         line[e - s] = 0;
-        Struct_80078F5C at(-g_font->fn_801003C8(line) * 0.5f, y);
+        Struct_80078F5C at(-g_font->getTextWidth(line) * 0.5f, y);
         y -= 48.0f;
         Struct_80078F5C shadow(2.0f, -2.0f);
-        fn_801002D4(g_font, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
         fn_80078F5C(1.0f, g_font, at + unk120 + shadow, line);
-        fn_801002D4(g_font, &Vec4(1.0f, 1.0f, 0.0f, 1.0f));
+        selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
         fn_80078F5C(1.0f, g_font, at + unk120, line);
         if (!*e) {
             break;
         }
         s = e;
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_8009301C::fn_80092894()
 {
     // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     for (Class_80098D7C** p = unk10C.begin(); p != unk10C.end(); p++) {
         (*p)->fn_800616B8();
     }
-    if (strlen(unkC.unk0)) {
+    if (strlen(unkC.mText)) {
         fn_8009263C();
     }
     if (!unk0 && unk4 >= 0 && unk8) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0.0f, 0xC0000, 0);
-        fn_8015E284((float)lbl_803BE6D0, (float)lbl_803BE6D4, 128.0f, 64.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC1C, 0.0f, 0xC0000, 0);
+        addRect((float)lbl_803BE6D0, (float)lbl_803BE6D4, 128.0f, 64.0f);
         if (unk10C[unk11C]->fn_8006210C()) {
-            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
-            fn_8015E284((float)lbl_803BE6C8, (float)lbl_803BE6CC, 128.0f, 64.0f);
+            setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
+            addRect((float)lbl_803BE6C8, (float)lbl_803BE6CC, 128.0f, 64.0f);
         }
     } else if (unk10C[unk11C]->fn_8006210C()) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
-        fn_8015E284((float)lbl_803BE6C0, (float)lbl_803BE6C4, 128.0f, 64.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFC18, 0.0f, 0xC0000, 0);
+        addRect((float)lbl_803BE6C0, (float)lbl_803BE6C4, 128.0f, 64.0f);
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 Class_80092EF0::Class_80092EF0() : unk0(0)
 {
@@ -236,22 +237,22 @@ void Class_8009301C::fn_80093328()
 
 void Class_8009301C::fn_80093390(const char* title)
 {
-    Class_800FBE84 t("frontend");
+    ConfigTable t("frontend");
     char gc[80];
     gc[0] = 0;
-    unkC = t.fn_800FC2A4(title, title);
+    unkC = t.getString(title, title);
     fn_8006523C(gc, "gc_%s", title);
-    unkC = t.fn_800FC2A4(gc, unkC.unk0);
+    unkC = t.getString(gc, unkC.mText);
 }
 
 void Class_8009301C::fn_8009345C(const char* title, int arg)
 {
-    Class_800FBE84 t("frontend");
+    ConfigTable t("frontend");
     char gc[80];
     gc[0] = 0;
-    unkC = t.fn_800FC2A4(title, title);
+    unkC = t.getString(title, title);
     fn_8006523C(gc, "gc_%s", title);
-    fn_8006211C(unkC.unk0, t.fn_800FC2A4(gc, unkC.unk0), arg);
+    fn_8006211C(unkC.mText, t.getString(gc, unkC.mText), arg);
 }
 
 void Class_8009301C::fn_80093524(Struct_80078F5C pos)
@@ -268,15 +269,15 @@ Class_80093538::Class_80093538(const char* name, int frames, int rate)
 void Class_80093538::fn_800616B8()
 {
     if (unkBC) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, 64.0f, 64.0f);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, 64.0f, 64.0f);
     }
 }
 
 void Class_80093538::fn_80062104()
 {
-    fn_8006523C(unk6C.unk0, "%s%02d.tif", unk1C.unk0, unk14 / unk18);
-    unkBC = fn_800625BC(unk6C.unk0, 0);
+    fn_8006523C(unk6C.mText, "%s%02d.tif", unk1C.mText, unk14 / unk18);
+    unkBC = fn_800625BC(unk6C.mText, 0);
     if (++unk14 / unk18 == unk10) {
         unk14 = 0;
     }
@@ -300,9 +301,9 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

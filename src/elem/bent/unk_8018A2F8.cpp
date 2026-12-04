@@ -1,67 +1,66 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018A2F8.cpp"
-// Vector operator nodes (two input vectors, one output) and MD5 (Colin Plumb's public-domain
-// implementation, changed to count bytes). First drafts. All names are placeholders (see
-// CLAUDE.md).
+// Vector operator nodes (two input vectors, one output) and MD5 (elem/bent/unk_8018A2F8.h).
 #include <new>
 #include <math.h>
 #include <string.h>
 
 #include "elem/bent/unk_80194800.h"
+#include "elem/bent/unk_8018A2F8.h"
 
-static inline float fn_8018A2F8_inline(float x)  // square root
+static inline float squareRoot(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float t = e * e;
-    float h = e * lbl_803BF2F4;
-    e = -(t * x - lbl_803BF300) * h;
-    float r = x * e;
-    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
-    return r;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float estimateSq = estimate * estimate;
+    float half = estimate * g_floatHalf;
+    estimate = -(estimateSq * value - g_floatThree) * half;
+    float result = value * estimate;
+    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(value));
+    return result;
 }
 
-static inline float fn_8018A2F8_inline3(const Vec& a, const Vec& b)  // dot product
+static inline float dotProduct(const Vec& first, const Vec& second)
 {
-    return (a.unk8 * b.unk8) + (a.unk0 * b.unk0 + a.unk4 * b.unk4);
+    return (first.mZ * second.mZ) + (first.mX * second.mX + first.mY * second.mY);
 }
 
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(first.mX - second.mX, first.mY - second.mY, first.mZ - second.mZ);
 }
 
-static inline Vec operator*(const Vec& a, const Vec& b)  // per component
+static inline Vec operator*(const Vec& first, const Vec& second)  // per component
 {
-    return Vec(a.unk0 * b.unk0, a.unk4 * b.unk4, a.unk8 * b.unk8);
+    return Vec(first.mX * second.mX, first.mY * second.mY, first.mZ * second.mZ);
 }
 
-static inline Vec fn_8018A2F8_inline2(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, b.unk4 * a.unk0 - a.unk4 * b.unk0);
+    return Vec(first.mY * second.mZ - first.mZ * second.mY, first.mZ * second.mX - first.mX * second.mZ, second.mY * first.mX - first.mY * second.mX);
 }
 
-static inline float fn_8018A2F8_inline4(const Vec& a, const Vec& b)  // squared distance
+static inline float distanceSquared(const Vec& first, const Vec& second)
 {
-    float dx = a.unk0 - b.unk0;
-    float dy = a.unk4 - b.unk4;
-    float dz = a.unk8 - b.unk8;
-    return dx * dx + dy * dy + dz * dz;
+    float deltaX = first.mX - second.mX;
+    float deltaY = first.mY - second.mY;
+    float deltaZ = first.mZ - second.mZ;
+    return deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
 }
 
-static inline int fn_8018A2F8_inline5(float f)  // infinite or NaN
+static inline int isNotFinite(float value)  // infinite or NaN (its exponent is all ones)
 {
-    if ((int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) < 0) {
+    if ((int)((*(unsigned long*)&value & 0x7F800000) + 0x80800000) < 0) {
         return 0;
     }
     return 1;
 }
 
-// Applies operator *op (see fn_8018AC2C) to in[0] and in[1]; then zeroes the infinite and NaN
+// Applies operator *op (see getVectorOpName) to in[0] and in[1]; then zeroes the infinite and NaN
 // components of out[0..n). NON-MATCHING: 219 of 590 instructions differ (ours has 1 more), starting
 // before the call to powf.
 void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
@@ -94,12 +93,12 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
         break;
     case 6:
         for (i = 0; i < 3; i++) {
-            (*out)[i] = fn_80194800_inline(in[0][i]);
+            (*out)[i] = fastRsqrt(in[0][i]);
         }
         break;
     case 7:
         for (i = 0; i < 3; i++) {
-            (*out)[i] = fn_8018A2F8_inline(in[0][i]);
+            (*out)[i] = squareRoot(in[0][i]);
         }
         break;
     case 8:
@@ -138,68 +137,68 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
         }
         break;
     case 15:
-        (*out)[0] = fn_8018A2F8_inline3(in[0], in[1]);
+        (*out)[0] = dotProduct(in[0], in[1]);
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     case 16:
-        *out = fn_8018A2F8_inline2(in[0], in[1]);
+        *out = crossProduct(in[0], in[1]);
         break;
     case 17:
-        (*out)[0] = fn_8018A2F8_inline(in[0].fn_80194800_inline2());
+        (*out)[0] = squareRoot(in[0].lengthSquared());
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     case 18:
-        (*out)[0] = in[0].fn_80194800_inline2();
+        (*out)[0] = in[0].lengthSquared();
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     case 19:
-        *out = in[0].fn_80194800_inline3();
+        *out = in[0].normalized();
         break;
     case 20:
-        (*out)[0] = fn_8018A2F8_inline(fn_8018A2F8_inline4(in[0], in[1]));
+        (*out)[0] = squareRoot(distanceSquared(in[0], in[1]));
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     case 21:
-        (*out)[0] = fn_8018A2F8_inline4(in[0], in[1]);
+        (*out)[0] = distanceSquared(in[0], in[1]);
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     case 22: {
-        float l = fn_8018A2F8_inline(in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2());
-        (*out)[0] = acosf(fn_8018A2F8_inline3(in[0], in[1]) / l);
+        float l = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
+        (*out)[0] = acosf(dotProduct(in[0], in[1]) / l);
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     }
     case 23: {
-        float l = in[0].fn_80194800_inline2();
-        (*out)[0] = asinf(fn_80194800_inline(l) * in[0][2]);
+        float l = in[0].lengthSquared();
+        (*out)[0] = asinf(fastRsqrt(l) * in[0][2]);
         (*out)[1] = 0.0f;
         (*out)[2] = atan2f(-in[0][0], in[0][1]);
         break;
     }
     case 24: {
         Vec d = in[1] - in[0];
-        float l = d.fn_80194800_inline2();
-        (*out)[0] = asinf(fn_80194800_inline(l) * d.unk8);
+        float l = d.lengthSquared();
+        (*out)[0] = asinf(fastRsqrt(l) * d.mZ);
         (*out)[1] = 0.0f;
-        (*out)[2] = atan2f(-d.unk0, d.unk4);
+        (*out)[2] = atan2f(-d.mX, d.mY);
         break;
     }
     case 25: {
-        float d = fn_8018A2F8_inline3(in[0], in[1]);
-        (*out)[0] = fn_8018A2F8_inline(1.0f - (d * d) / (in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2()));
+        float d = dotProduct(in[0], in[1]);
+        (*out)[0] = squareRoot(1.0f - (d * d) / (in[0].lengthSquared() * in[1].lengthSquared()));
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     }
     case 26: {
-        float l = fn_8018A2F8_inline(in[0].fn_80194800_inline2() * in[1].fn_80194800_inline2());
-        (*out)[0] = fn_8018A2F8_inline3(in[0], in[1]) / l;
+        float l = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
+        (*out)[0] = dotProduct(in[0], in[1]) / l;
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
@@ -207,14 +206,14 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
     }
     for (i = 0; i < n; i++) {
         for (int j = 0; j < 3; j++) {
-            if (fn_8018A2F8_inline5(out[i][j])) {
+            if (isNotFinite(out[i][j])) {
                 out[i][j] = 0.0f;
             }
         }
     }
 }
 
-static const char* const lbl_80243E20[27] = {
+static const char* const s_vectorOpNames[27] = {
     "in0 + in1 -> out0",
     "in0 - in1 -> out0",
     "in0 * in1 -> out0",
@@ -244,84 +243,77 @@ static const char* const lbl_80243E20[27] = {
     "cos(in0, in1) -> out0.x",
 };
 
-// The description of an operator
-const char* fn_8018AC2C(int op)
+// 0x8018AC2C
+// What operator op of fn_8018A2F8 computes
+const char* getVectorOpName(int op)
 {
-    return lbl_80243E20[op];
+    return s_vectorOpNames[op];
 }
 
-// MD5 context
-struct Struct_8018AC40 {
-    unsigned long unk0[4];  // state
-    unsigned long unk10[2];  // byte count
-    unsigned char unk18[64];  // input block
-};
-
-void fn_8018AFC4(unsigned long* buf, const unsigned long* in);
-
-static inline void fn_8018AC40_inline(unsigned char* buf, unsigned long longs)  // byteReverse
+// Little-endian words to native ones (Plumb's byteReverse)
+static inline void reverseBytes(unsigned char* buf, unsigned long longs)
 {
-    unsigned char* p = buf;
+    unsigned char* source = buf;
     do {
-        *(unsigned long*)buf = (unsigned long)((unsigned)p[3] << 8 | p[2]) << 16 | ((unsigned)p[1] << 8 | p[0]);
-        p += 4;
+        *(unsigned long*)buf = (unsigned long)((unsigned)source[3] << 8 | source[2]) << 16 | ((unsigned)source[1] << 8 | source[0]);
+        source += 4;
         buf += 4;
     } while (--longs);
 }
 
 // MD5Update. NON-MATCHING: 27 of 119 instructions differ (ours has 3 more), starting before the
 // call to memcpy.
-void fn_8018AC40(Struct_8018AC40* ctx, const void* data, unsigned long len)
+void fn_8018AC40(MD5Context* ctx, const void* data, unsigned long len)
 {
     const unsigned char* buf = (const unsigned char*)data;
-    unsigned long t = ctx->unk10[0];
-    if ((ctx->unk10[0] = t + len) < t) {
-        ctx->unk10[1]++;
+    unsigned long t = ctx->mBytes[0];
+    if ((ctx->mBytes[0] = t + len) < t) {
+        ctx->mBytes[1]++;
     }
     t = 64 - (t & 0x3F);
     if (t > len) {
-        memcpy(ctx->unk18 + 64 - t, buf, len);
+        memcpy(ctx->mBlock + 64 - t, buf, len);
         return;
     }
-    memcpy(ctx->unk18 + 64 - t, buf, t);
-    fn_8018AC40_inline(ctx->unk18, 16);
+    memcpy(ctx->mBlock + 64 - t, buf, t);
+    reverseBytes(ctx->mBlock, 16);
     buf += t;
     len -= t;
     for (;;) {
-        fn_8018AFC4(ctx->unk0, (const unsigned long*)ctx->unk18);
+        fn_8018AFC4(ctx->mState, (const unsigned long*)ctx->mBlock);
         if ((int)len < 64) {
             break;
         }
         len -= 64;
-        memcpy(ctx->unk18, buf, 64);
-        fn_8018AC40_inline(ctx->unk18, 16);
+        memcpy(ctx->mBlock, buf, 64);
+        reverseBytes(ctx->mBlock, 16);
         buf += 64;
     }
-    memcpy(ctx->unk18, buf, len);
+    memcpy(ctx->mBlock, buf, len);
 }
 
 // MD5Final. NON-MATCHING: 30 of 110 instructions differ (ours has 1 more), starting before the call
 // to memset.
-void fn_8018AE10(Struct_8018AC40* ctx, unsigned char* digest)
+void fn_8018AE10(MD5Context* ctx, unsigned char* digest)
 {
-    unsigned long t = ctx->unk10[0] & 0x3F;
-    unsigned char* p = ctx->unk18 + t;
+    unsigned long t = ctx->mBytes[0] & 0x3F;
+    unsigned char* p = ctx->mBlock + t;
     *p++ = 0x80;
     int count = 55 - t;
     if (count < 0) {
         memset(p, 0, count + 8);
-        fn_8018AC40_inline(ctx->unk18, 16);
-        p = ctx->unk18;
-        fn_8018AFC4(ctx->unk0, (const unsigned long*)p);
+        reverseBytes(ctx->mBlock, 16);
+        p = ctx->mBlock;
+        fn_8018AFC4(ctx->mState, (const unsigned long*)p);
         count = 56;
     }
     memset(p, 0, count);
-    fn_8018AC40_inline(ctx->unk18, 14);
-    ((unsigned long*)ctx->unk18)[14] = ctx->unk10[0] << 3;
-    ((unsigned long*)ctx->unk18)[15] = ctx->unk10[1] << 3 | ctx->unk10[0] >> 29;
-    fn_8018AFC4(ctx->unk0, (const unsigned long*)ctx->unk18);
-    fn_8018AC40_inline((unsigned char*)ctx->unk0, 4);
-    memcpy(digest, ctx->unk0, 16);
+    reverseBytes(ctx->mBlock, 14);
+    ((unsigned long*)ctx->mBlock)[14] = ctx->mBytes[0] << 3;
+    ((unsigned long*)ctx->mBlock)[15] = ctx->mBytes[1] << 3 | ctx->mBytes[0] >> 29;
+    fn_8018AFC4(ctx->mState, (const unsigned long*)ctx->mBlock);
+    reverseBytes((unsigned char*)ctx->mState, 4);
+    memcpy(digest, ctx->mState, 16);
     memset(ctx, 0, sizeof(*ctx));
 }
 
@@ -413,43 +405,45 @@ void fn_8018AFC4(unsigned long* buf, const unsigned long* in)
     buf[3] += d;
 }
 
-// Digests equal
-int fn_8018B90C(const void* a, const void* b)
+// 0x8018B90C
+int digestsEqual(const void* first, const void* second)
 {
-    return memcmp(a, b, 16) == 0;
+    return memcmp(first, second, 16) == 0;
 }
 
-// Digest order
-int fn_8018B938(const void* a, const void* b)
+// 0x8018B938
+// An order of digests
+int digestLess(const void* first, const void* second)
 {
-    return memcmp(a, b, 16) < 0;
+    return memcmp(first, second, 16) < 0;
 }
 
-// byteReverse, out of line
-void fn_8018B960(unsigned char* buf, unsigned long longs)
+// 0x8018B960
+void byteReverse(unsigned char* buf, unsigned long longs)
 {
-    fn_8018AC40_inline(buf, longs);
+    reverseBytes(buf, longs);
 }
 
-// MD5Init
-void fn_8018B9A4(Struct_8018AC40* ctx)
+// 0x8018B9A4
+void md5Init(MD5Context* context)
 {
-    ctx->unk0[0] = 0x67452301;
-    ctx->unk0[1] = 0xefcdab89;
-    ctx->unk0[2] = 0x98badcfe;
-    ctx->unk0[3] = 0x10325476;
-    ctx->unk10[0] = 0;
-    ctx->unk10[1] = 0;
+    context->mState[0] = 0x67452301;
+    context->mState[1] = 0xefcdab89;
+    context->mState[2] = 0x98badcfe;
+    context->mState[3] = 0x10325476;
+    context->mBytes[0] = 0;
+    context->mBytes[1] = 0;
 }
 
-// The MD5 digest of a block
-void fn_8018B9E4(const void* data, unsigned long len, unsigned char* digest)
+// 0x8018B9E4
+// The digest of a block of data
+void md5Digest(const void* data, unsigned long size, unsigned char* digest)
 {
-    Struct_8018AC40 ctx;
-    Struct_8018AC40* c = &ctx;
-    fn_8018B9A4(c);
-    fn_8018AC40(c, data, len);
-    fn_8018AE10(c, digest);
+    MD5Context context;
+    MD5Context* contextPtr = &context;
+    md5Init(contextPtr);
+    fn_8018AC40(contextPtr, data, size);
+    fn_8018AE10(contextPtr, digest);
 }
 
 #include "elem/unk_static88.h"

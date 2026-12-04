@@ -1,10 +1,10 @@
 #line 2 "c:/ad/jack/src/elem/bent/gamecube/disk.cpp"
 // DVD file access: four file slots, each with a 16 KB read buffer and a queue of pending reads.
-// A task of the timer/event manager services the queues every frame and calls back when a read
-// is done. Class and function names are placeholders (see CLAUDE.md); s_fileInfos, open,
+// A task services the queues every frame and calls back when a read is done. s_fileInfos, open,
 // pendingReads and f come from assert strings.
 #include <new>
 #include <string.h>
+#include "elem/macros.h"
 #include "elem/bent/debug.h"
 #include "elem/bent/memdebug.h"
 #include "elem/bent/circular.h"
@@ -15,9 +15,10 @@ struct DVDFileInfo;
 typedef void (*DVDCallback)(long result, DVDFileInfo* fileInfo);
 
 struct DVDFileInfo {
-    char unk0[0x34];  // DVDCommandBlock, startAddr
-    unsigned long length;
-    DVDCallback callback;
+    /* 0x00 */ char cb[0x30];  // DVDCommandBlock
+    /* 0x30 */ unsigned long startAddr;
+    /* 0x34 */ unsigned long length;
+    /* 0x38 */ DVDCallback callback;
 };
 
 extern "C" long DVDConvertPathToEntrynum(const char* path);
@@ -29,234 +30,244 @@ extern "C" long DVDGetDriveStatus(void);
 
 // Calls go to the first copy of these helpers in the link (elem/mud/ResourceFile.cpp and
 // elem/mud/gamecube/streaming-lowlevel.cpp); this file's own copies are at its end.
-extern "C" int fn_8013C274(int x, int align);
-extern "C" int fn_80153668(int x, int align);
+extern "C" int roundUp(int value, int align);
+extern "C" int roundDown(int value, int align);
 
-class Class_80196DB4_Request : public Class_80182020 {
+class DiskRequest : public CircularNode {
 public:
-    Class_80196DB4_Request() {}
-    int unk8;   // file offset
-    char* unkC; // destination
-    int unk10;  // bytes left to read
-    int unk14;  // bytes left in the destination
-    int unk18;  // bytes the caller gets
-    Class_80196DB4_Callback* unk1C;
+    DiskRequest() {}
+
+    /* 0x08 */ int mOffset;  // in the file
+    /* 0x0C */ char* mDest;
+    /* 0x10 */ int mLeft;  // bytes left to read
+    /* 0x14 */ int mDestLeft;  // room left at mDest
+    /* 0x18 */ int mResult;  // bytes the caller gets
+    /* 0x1C */ DiskCallback* mCallback;
 };
 
-struct Struct_8038B25C {
-    Struct_8038B25C()
-        : open(0), unk40((char*)fn_8018BA84(32, 0x4000)), unk44(-1), unk48(0)
+struct DiskFile {
+    DiskFile()
+        : open(0), mBuffer((char*)memAllocAligned(32, 0x4000)), mBufferPos(-1), mBufferSize(0)
     {
-        unk54 = 0;
+        mReading = 0;
     }
 
-    DVDFileInfo unk0;
-    int open;
-    char* unk40;  // read buffer
-    int unk44;    // file offset of the buffer
-    int unk48;    // bytes in the buffer
-    Class_80182020 pendingReads;
-    volatile int unk54;    // a DVD read is in progress
+    /* 0x00 */ DVDFileInfo mInfo;
+    /* 0x3C */ int open;  // real (assert)
+    /* 0x40 */ char* mBuffer;  // 16 KB
+    /* 0x44 */ int mBufferPos;  // the file offset of the buffer's data
+    /* 0x48 */ int mBufferSize;
+    /* 0x4C */ CircularNode pendingReads;  // real (assert); DiskRequests
+    /* 0x54 */ volatile int mReading;  // a DVD read is in progress
 };
 
-class Class_801974A4 : public Class_80191558 {
+class DiskTask : public Task {
 public:
-    Class_801974A4();
-    virtual void fn_801916B8();
+    DiskTask();
+    virtual void update();
 };
 
-static Struct_8038B25C s_fileInfos[4];
-static Class_801974A4 lbl_8038B3BC;
-static Class_80182020 lbl_803C0408;  // free requests
-int lbl_803BF3B4 = 0;  // the drive reported a fatal error
+static DiskFile s_fileInfos[4];  // real (assert)
+static DiskTask s_diskTask;
+static CircularNode s_freeRequests;
+int g_diskFatalError = 0;  // the drive reported a fatal error
 
-static void fn_80197750(long result, DVDFileInfo* fileInfo);
-static void fn_80197768(long result, DVDFileInfo* fileInfo);
+static void onBufferRead(long result, DVDFileInfo* fileInfo);
+static void onDirectRead(long result, DVDFileInfo* fileInfo);
 
-Class_801974A4::Class_801974A4() : Class_80191558(fn_80192DE8(), 8)
+// 0x801974A4
+DiskTask::DiskTask() : Task(getTaskManager(), 8)
 {
 }
 
-void fn_801974F0(const char* path, Class_80196DB4_Callback* cb)
+// 0x801974F0
+void diskOpen(const char* path, DiskCallback* cb)
 {
     long entry = DVDConvertPathToEntrynum(path);
     if (entry == -1) {
-        cb->fn_8013B0B0(-1);
+        cb->onDone(-1);
         return;
     }
-    for (int fd = 0; fd <= 3; fd++) {
-        Struct_8038B25C* f = &s_fileInfos[fd];
+    for (int fd = 0; fd < ARRAY_SIZE(s_fileInfos); fd++) {
+        DiskFile* f = &s_fileInfos[fd];
         if (!f->open) {
-            if (!DVDFastOpen(entry, &f->unk0)) {
-                fn_801969F4("DVDFastOpen failed.");
+            if (!DVDFastOpen(entry, &f->mInfo)) {
+                fatalError("DVDFastOpen failed.");
             }
             f->open = 1;
-            f->unk44 = -1;
-            f->unk48 = 0;
-            f->unk54 = 0;
-            cb->fn_8013B0B0(fd);
+            f->mBufferPos = -1;
+            f->mBufferSize = 0;
+            f->mReading = 0;
+            cb->onDone(fd);
             return;
         }
     }
-    fn_801969F4("Too many open files.");
+    fatalError("Too many open files.");
 }
 
-void fn_801975C0(int fd, Class_80196DB4_Callback* cb)
+// 0x801975C0
+// The callback gets the file's length
+void diskGetLength(int fd, DiskCallback* cb)
 {
-#line 123
-    ELEM_ASSERT(s_fileInfos[fd].open);
-    Struct_8038B25C* f = &s_fileInfos[fd];
-    cb->fn_8013B0B0(f->unk0.length);
+    ELEM_ASSERT(123, s_fileInfos[fd].open);
+    DiskFile* f = &s_fileInfos[fd];
+    cb->onDone(f->mInfo.length);
 }
 
-static inline Struct_8038B25C* fn_80196DB4_inline(int fd)
+static inline DiskFile* getFile(int fd)
 {
     return &s_fileInfos[fd];
 }
 
-static inline void fn_80196DB4_inline2(Class_80182020* list, Class_80182020* node)
+static inline void queueRequest(CircularNode* list, CircularNode* node)
 {
-    fn_801821CC(list, node);
+    moveToBack(list, node);
 }
 
-void fn_80196DB4(int fd, int offset, void* buf, int size, Class_80196DB4_Callback* cb)
+// 0x80196DB4
+void diskQueueRead(int fd, int offset, void* buf, int size, DiskCallback* cb)
 {
-    Struct_8038B25C* f = fn_80196DB4_inline(fd);
-#line 138
-    ELEM_ASSERT(f->open);
-    int length = f->unk0.length;
-    Class_80182020* n = lbl_803C0408.next;
-    Class_80196DB4_Request* r;
-    if (n->next == n) {
-        r = 0;
+    DiskFile* f = getFile(fd);
+    ELEM_ASSERT(138, f->open);
+    int length = f->mInfo.length;
+    CircularNode* node = s_freeRequests.next;
+    DiskRequest* request;
+    if (node->next == node) {
+        request = 0;
     } else {
-        fn_80182258(n);
-        r = (Class_80196DB4_Request*)n;
+        unlinkNode(node);
+        request = (DiskRequest*)node;
     }
-    if (r == 0) {
-        r = new Class_80196DB4_Request;
+    if (request == 0) {
+        request = new DiskRequest;
     }
-    r->unkC = (char*)buf;
-    r->unk8 = offset;
+    request->mDest = (char*)buf;
+    request->mOffset = offset;
     if (offset >= length) {
-        r->unk10 = 0;
+        request->mLeft = 0;
     } else if (offset + size >= length) {
-        r->unk10 = length - offset;
+        request->mLeft = length - offset;
     } else {
-        r->unk10 = size;
+        request->mLeft = size;
     }
-    r->unk14 = size;
-    r->unk18 = r->unk10;
-    r->unk1C = cb;
-    fn_80196DB4_inline2(&f->pendingReads, r);
-    fn_80191558_inline2(&lbl_8038B3BC);
+    request->mDestLeft = size;
+    request->mResult = request->mLeft;
+    request->mCallback = cb;
+    queueRequest(&f->pendingReads, request);
+    scheduleNextFrameIfIdle(&s_diskTask);
 }
 
-void fn_80196F34(int fd, Class_80196DB4_Callback* cb)
+// 0x80196F34
+void diskClose(int fd, DiskCallback* cb)
 {
-#line 183
-    ELEM_ASSERT(s_fileInfos[fd].open);
-    ELEM_ASSERT(s_fileInfos[fd].pendingReads.empty());
-    if (!DVDClose(&s_fileInfos[fd].unk0)) {
-        fn_801969F4("DVDClose failed");
+    ELEM_ASSERT(183, s_fileInfos[fd].open);
+    ELEM_ASSERT(184, s_fileInfos[fd].pendingReads.empty());
+    if (!DVDClose(&s_fileInfos[fd].mInfo)) {
+        fatalError("DVDClose failed");
     }
     s_fileInfos[fd].open = 0;
-    cb->fn_8013B0B0(0);
+    cb->onDone(0);
 }
 
 // The memcpy goes through void pointers: called with two char pointers, ProDG would emit it like
 // a varargs call (crclr)
-static inline void fn_80197060_inline(void* dst, const void* src, int n)
+static inline void copyBytes(void* dst, const void* src, int size)
 {
-    memcpy(dst, src, n);
+    memcpy(dst, src, size);
 }
 
+// 0x80197060
 // Serves the first pending read from the buffer, or starts a DVD read for it
-static void fn_80197060(Struct_8038B25C* f)
+static void serviceRead(DiskFile* f)
 {
-    Class_80196DB4_Request* r = (Class_80196DB4_Request*)f->pendingReads.next;
-    if (r->unk8 >= f->unk44 && r->unk8 < f->unk44 + f->unk48) {
-        int avail = f->unk44 + f->unk48 - r->unk8;
-        int n;
-        if (avail >= r->unk10) {
-            n = r->unk10;
-        } else if (((unsigned long)r->unkC & 3) == (r->unk8 & 3)) {
-            n = (((unsigned long)r->unkC + avail) & ~31) - (unsigned long)r->unkC;
+    DiskRequest* request = (DiskRequest*)f->pendingReads.next;
+    if (request->mOffset >= f->mBufferPos && request->mOffset < f->mBufferPos + f->mBufferSize) {
+        int avail = f->mBufferPos + f->mBufferSize - request->mOffset;
+        int count;
+        if (avail >= request->mLeft) {
+            count = request->mLeft;
+        } else if (((unsigned long)request->mDest & 3) == (request->mOffset & 3)) {
+            count = (((unsigned long)request->mDest + avail) & ~31) - (unsigned long)request->mDest;
         } else {
-            n = avail;
+            count = avail;
         }
-        if (n != 0) {
-            fn_80197060_inline(r->unkC, f->unk40 + (r->unk8 - f->unk44), n);
-            r->unk8 += n;
-            r->unkC += n;
-            r->unk10 -= n;
-            r->unk14 -= n;
+        if (count != 0) {
+            copyBytes(request->mDest, f->mBuffer + (request->mOffset - f->mBufferPos), count);
+            request->mOffset += count;
+            request->mDest += count;
+            request->mLeft -= count;
+            request->mDestLeft -= count;
             return;
         }
     }
-    int n = fn_8013C274(r->unk10, 32);
-    if ((r->unk8 & 3) == 0 && (n > 0x4000 || n <= r->unk14) && ((unsigned long)r->unkC & 31) == 0) {
-        int max = fn_80153668(r->unk14, 32);
-        int len = n;
+    int count = roundUp(request->mLeft, 32);
+    if ((request->mOffset & 3) == 0 && (count > 0x4000 || count <= request->mDestLeft) && ((unsigned long)request->mDest & 31) == 0) {
+        int max = roundDown(request->mDestLeft, 32);
+        int len = count;
         if (len > max) {
             len = max;
         }
-        f->unk54 = 1;
-        DVDReadAsyncPrio(&f->unk0, r->unkC, len, r->unk8, fn_80197768, 2);
+        f->mReading = 1;
+        DVDReadAsyncPrio(&f->mInfo, request->mDest, len, request->mOffset, onDirectRead, 2);
     } else {
-        int pos = r->unk8 & ~3;
-        f->unk54 = 1;
-        f->unk48 = 0;
-        f->unk44 = pos;
-        int len = fn_8013C274(f->unk0.length - pos, 32);
+        int pos = request->mOffset & ~3;
+        f->mReading = 1;
+        f->mBufferSize = 0;
+        f->mBufferPos = pos;
+        int len = roundUp(f->mInfo.length - pos, 32);
         if (len > 0x4000) {
             len = 0x4000;
         }
-        DVDReadAsyncPrio(&f->unk0, f->unk40, len, f->unk44, fn_80197750, 2);
+        DVDReadAsyncPrio(&f->mInfo, f->mBuffer, len, f->mBufferPos, onBufferRead, 2);
     }
 }
 
-void Class_801974A4::fn_801916B8()
+// 0x80197220
+void DiskTask::update()
 {
     bool busy = false;
-    for (int fd = 0; fd <= 3; fd++) {
-        Struct_8038B25C* f = &s_fileInfos[fd];
+    for (int fd = 0; fd < ARRAY_SIZE(s_fileInfos); fd++) {
+        DiskFile* f = &s_fileInfos[fd];
         while (!f->pendingReads.empty()) {
-            Class_80196DB4_Request* r = (Class_80196DB4_Request*)f->pendingReads.next;
-            if (f->unk54 != 0) {
+            DiskRequest* request = (DiskRequest*)f->pendingReads.next;
+            if (f->mReading != 0) {
                 busy = true;
                 break;
             }
-            if (r->unk10 > 0) {
-                fn_80197060(f);
+            if (request->mLeft > 0) {
+                serviceRead(f);
             } else {
-                Class_80196DB4_Callback* cb = r->unk1C;
-                int result = r->unk18;
-                fn_801821CC(&lbl_803C0408, r);
-                cb->fn_8013B0B0(result);
+                DiskCallback* cb = request->mCallback;
+                int result = request->mResult;
+                moveToBack(&s_freeRequests, request);
+                cb->onDone(result);
             }
         }
     }
     if (busy) {
-        fn_80191558_inline2(this);
+        scheduleNextFrameIfIdle(this);
     }
 }
 
-void fn_80197670(int fd, int offset, void* buf, int size, Class_80196DB4_Callback* cb)
+// 0x80197670
+void diskRead(int fd, int offset, void* buf, int size, DiskCallback* cb)
 {
-    fn_80196DB4(fd, offset, buf, size, cb);
+    diskQueueRead(fd, offset, buf, size, cb);
 }
 
-void fn_80197690(int fd, int offset, void* buf, int size, Class_80196DB4_Callback* cb)
+// 0x80197690
+void diskReadAlt(int fd, int offset, void* buf, int size, DiskCallback* cb)
 {
-    fn_80196DB4(fd, offset, buf, size, cb);
+    diskQueueRead(fd, offset, buf, size, cb);
 }
 
-int fn_801976B0()
+// 0x801976B0
+// 0 fine, 1 cover open, 2 no disc, 3 wrong disc, 4 another error, 5 fatal
+int diskGetStatus()
 {
     switch (DVDGetDriveStatus()) {
     case -1:
-        lbl_803BF3B4 = 1;
+        g_diskFatalError = 1;
         return 5;
     case 0:
     case 1:
@@ -277,36 +288,41 @@ int fn_801976B0()
     }
 }
 
-static void fn_80197750(long result, DVDFileInfo* fileInfo)
+// 0x80197750
+static void onBufferRead(long result, DVDFileInfo* fileInfo)
 {
     if (result >= 0) {
-        Struct_8038B25C* f = (Struct_8038B25C*)fileInfo;
-        f->unk48 = result;
-        f->unk54 = 0;
+        DiskFile* f = (DiskFile*)fileInfo;
+        f->mBufferSize = result;
+        f->mReading = 0;
     }
 }
 
-static void fn_80197768(long result, DVDFileInfo* fileInfo)
+// 0x80197768
+static void onDirectRead(long result, DVDFileInfo* fileInfo)
 {
     if (result >= 0) {
-        Struct_8038B25C* f = (Struct_8038B25C*)fileInfo;
-        Class_80196DB4_Request* r = (Class_80196DB4_Request*)f->pendingReads.next;
-        r->unk8 += result;
-        r->unkC += result;
-        r->unk10 -= result;
-        r->unk14 -= result;
-        f->unk54 = 0;
+        DiskFile* f = (DiskFile*)fileInfo;
+        DiskRequest* r = (DiskRequest*)f->pendingReads.next;
+        r->mOffset += result;
+        r->mDest += result;
+        r->mLeft -= result;
+        r->mDestLeft -= result;
+        f->mReading = 0;
     }
 }
 
-int fn_801977B0(int x, int align)
+// 0x801977B0
+// This file's own copies of the rounding helpers (nothing calls them)
+int diskRoundUp(int value, int align)
 {
-    return (x + align - 1) & -align;
+    return (value + align - 1) & -align;
 }
 
-int fn_801977C4(int x, int align)
+// 0x801977C4
+int diskRoundDown(int value, int align)
 {
-    return x & -align;
+    return value & -align;
 }
 
 // Last: the zero block comes after this file's own constants in .rodata (see unk_static48.h)

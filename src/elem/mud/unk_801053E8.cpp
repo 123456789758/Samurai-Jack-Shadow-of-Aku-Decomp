@@ -1,43 +1,49 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_801053E8.cpp"
-// A handle to a named shared float variable. All names are placeholders (see CLAUDE.md).
+// A handle to a named shared variable (elem/mud/unk_801053E8.h).
 #include <new>
 #include "elem/mud/unk_801053E8.h"
 #include "elem/unk_nodealloc.h"
 
-Class_801053E8::Class_801053E8()
+// 0x801053E8
+SharedVarHandle::SharedVarHandle()
 {
-    unk0 = 0;
+    mVar = 0;
 }
 
-Class_801053E8::Class_801053E8(const char* name)
+// 0x801053F4
+SharedVarHandle::SharedVarHandle(const char* name)
 {
-    unk0 = fn_80141108(name);
+    mVar = findSharedVar(name);
 }
 
-Class_801053E8::Class_801053E8(const char* name, float v)
+// 0x8010542C
+SharedVarHandle::SharedVarHandle(const char* name, float value)
 {
-    unk0 = fn_80141108(name);
-    unk0->fn_80140FD8_inline(v);
+    mVar = findSharedVar(name);
+    mVar->set(value);
 }
 
-void Class_801053E8::fn_80105488(const char* name, float v)
+// 0x80105488
+void SharedVarHandle::bind(const char* name, float value)
 {
-    if (!unk0) {
-        unk0 = fn_80141108(name);
-        unk0->fn_80140FD8_inline(v);
+    if (!mVar) {
+        mVar = findSharedVar(name);
+        mVar->set(value);
     }
 }
 
-void Class_801053E8::fn_801054EC(const char* name, float v)
+// 0x801054EC
+void SharedVarHandle::setNamed(const char* name, float value)
 {
-    fn_80141108(name)->fn_80140FD8_inline(v);
+    findSharedVar(name)->set(value);
 }
 
-float Class_801053E8::fn_80105530()
+// 0x80105530
+float SharedVarHandle::get()
 {
-    Class_80140FD8* v = unk0;
-    if (v) {
-        return v->unk0;
+    SharedVar* var = mVar;
+    if (var) {
+        return var->mValue;
     }
     return 0.0f;
 }

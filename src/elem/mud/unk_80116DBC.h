@@ -4,319 +4,344 @@
 // The engine's node types (elem/mud/unk_80116DBC.cpp implements this header, so it emits all
 // the inline functions, in this order): transforms, lod, maths, lights, sequencers, cameras, the
 // particle system and its component nodes, game state and the rest. elem/mud/unk_801055C0.cpp
-// registers them by type name. The node names in comments are the registered ones; all other
-// names are placeholders (see CLAUDE.md).
+// registers them by type name. The type names in quotes are real, and each class is named after
+// its type ("transform" -> TransformNode); the other names are made up.
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/unk_8009FC00.h"
 #include "elem/bent/unk_8018D6C8.h"
+#include "elem/bent/unk_8018F7D0.h"
 #include "elem/bent/circular.h"
+#include "elem/mud/relativearray.h"
+#include "elem/mud/shared.h"
 
-class Class_801201F0;  // a particle component (elem/mud/unk_8011FDF4.h)
-struct Struct_800FDADC;
+class ParticleComponent;  // a particle component (elem/mud/unk_8011FDF4.h)
+struct BoneInfo;
+
+// The pSystem node's part of its NodeDef
+struct PSystemNodeDef {
+    /* 0x00 */ char unk0[0x28];  // the NodeDef
+    /* 0x28 */ int unk28;
+    /* 0x2C */ int mRenderer;  // the particle renderer node, or -1
+    /* 0x30 */ int unk30;
+    /* 0x34 */ RelativeArray mComponents;  // the particle component nodes
+};
 
 // The context a transform's expressions read (the node's own matrix, its parent's, the camera's
 // and the player's)
-class Class_8011BA24_Base {
+class TransformContext {
 public:
-    virtual void fn_8011BEBC(Mat& out) = 0;  // the world matrix
-    virtual void fn_8011BF4C(Vec& out) = 0;  // the parent's position
-    virtual void fn_8011BFD0(Vec& out) = 0;  // the camera's position
-    virtual void fn_8011C05C(Quat& out) = 0;  // the camera's rotation
-    virtual void fn_8011C0FC(Vec& out) = 0;  // the player's position
-    virtual void fn_8011C184(Quat& out) = 0;  // the player's rotation
-    virtual ~Class_8011BA24_Base() {}
+    virtual void getWorldMatrix(Mat& out) = 0;  // the world matrix
+    virtual void getParentScale(Vec& out) = 0;
+    virtual void getCameraPosition(Vec& out) = 0;  // the camera's position
+    virtual void getCameraRotation(Quat& out) = 0;  // the camera's rotation
+    virtual void getPlayerPosition(Vec& out) = 0;  // the player's position
+    virtual void getPlayerRotation(Quat& out) = 0;  // the player's rotation
+    // 0x8011E688
+    virtual ~TransformContext() {}
 };
 
 // A transform node ("transform"): a node that follows a transform and is one
-class Class_8011BA24 : public Class_800FD498, public Class_800FD1E0, public Class_8011BA24_Base {
+class TransformNode : public FollowerNode, public Transform, public TransformContext {
 public:
-    void fn_8011B494() {}
-    Class_8011BA24();
-    virtual ~Class_8011BA24() {}
-    Mat* fn_8011B4E0() { return &unk80; }
-    const Mat& fn_8011B4E8() { return fn_800FD588(); }
-    virtual Class_8011BA24* fn_801109DC() { return this; }
-    const char* fn_8011B50C() { return fn_80110E50(); }
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual int fn_80110F7C(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual int fn_801109C4();
-    virtual void fn_v23(void* out);
-    virtual Vec fn_800FD474() const;
+    // 0x8011B494
+    void emptyHook() {}
+    TransformNode();
+    // 0x8011B498
+    virtual ~TransformNode() {}
+    // 0x8011B4E0
+    Mat* getLocalMatrix() { return &mLocalMatrix; }
+    // 0x8011B4E8
+    const Mat& getParentMatrix() { return getFollowedMatrix(); }
+    // 0x8011B508
+    virtual TransformNode* asTransformNode() { return this; }
+    // 0x8011B50C
+    const char* getTransformName() { return getName(); }
+    virtual int init(NodeInitContext* ctx);
+    virtual int postInit(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual int findFollower();
+    virtual void buildMatrix(void* out);
+    virtual Vec getScaleVector() const;
     virtual int fn_800FD490();
-    virtual void fn_8011BEBC(Mat& out);
-    virtual void fn_8011BF4C(Vec& out);
-    virtual void fn_8011BFD0(Vec& out);
-    virtual void fn_8011C05C(Quat& out);
-    virtual void fn_8011C0FC(Vec& out);
-    virtual void fn_8011C184(Quat& out);
+    virtual void getWorldMatrix(Mat& out);
+    virtual void getParentScale(Vec& out);
+    virtual void getCameraPosition(Vec& out);
+    virtual void getCameraRotation(Quat& out);
+    virtual void getPlayerPosition(Vec& out);
+    virtual void getPlayerRotation(Quat& out);
 
-    int fn_8011BB8C();  // whether its type has flag 0x52
-    void fn_80116EF4(Struct_800FDADC* out);  // saves its state
-    void fn_80117044(const Struct_800FDADC* in);  // restores it
-    void fn_8011BBA8(const Mat& m);  // sets its local matrix
-    void fn_8011BC98(const Mat& m);  // sets it, absolute
+    int isFindable();  // whether its type has flag 0x52
+    void saveBone(BoneInfo* out);  // saves its state
+    void restoreBone(const BoneInfo* in);  // restores it
+    void setLocalMatrix(const Mat& matrix);
+    void setAbsoluteMatrix(const Mat& matrix);  // and marks it absolute
     void fn_8011BD8C();  // updates its transform
 
-    int unk74;  // its local matrix is set
-    int unk78;  // its position, rotation or scale has inputs
-    int unk7C;  // absolute
-    Mat unk80;  // its local matrix
+    /* 0x74 */ int mHasLocalMatrix;  // its local matrix is set
+    /* 0x78 */ int mHasInputs;  // its position, rotation or scale has inputs
+    /* 0x7C */ int mAbsolute;  // absolute
+    /* 0x80 */ Mat mLocalMatrix;  // its local matrix
 };
 
 // A joint ("joint")
-class Class_8011B508 : public Class_8011BA24 {
+class JointNode : public TransformNode {
 public:
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_v23(void* out);
+    // 0x8011B52C: the implicit destructor
+    virtual void updateNode(unsigned long flags);
+    virtual void buildMatrix(void* out);
 };
 
 // A level of detail switch ("lod")
-class Class_8011C298 : public Class_8011BA24 {
+class LodNode : public TransformNode {
 public:
-    Class_8011C298();
-    virtual int fn_801109E4() { return (int)this; }
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B574: the implicit destructor
+    LodNode();
+    // 0x8011B5BC
+    virtual int asLod() { return (int)this; }
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    Vec unkC0;
-    float unkCC;  // the current level
-    float unkD0;  // the last distance
+    /* 0xC0 */ Vec mCenter;
+    /* 0xCC */ float mLevel;  // the current level
+    /* 0xD0 */ float mLastDistance;  // the last distance
 };
 
 // A combiner ("combiner")
-class Class_8011B5C0 : public Class_80110DEC {
+class CombinerNode : public Node {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B5C0: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 };
 
 // A maths node ("mathNode")
-class Class_80117588 : public Class_80110DEC {
+class MathNode : public Node {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B5E0: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 };
 
-// An audio bus manipulator ("audioBusManipulator")
-class Class_80117658 : public Class_80110DEC {
+// A toggle ("toggle")
+class ToggleNode : public Node {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B600: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 };
-
-// Class_8011B670's handle on a shared variable (elem/mud/unk_80140190.cpp's)
-class Class_8011B670_Base {
-public:
-    virtual void fn_8011C580() = 0;  // the variable changed
-    virtual void fn_8011C5AC() = 0;  // the variable is gone
-};
-
-struct Struct_80141108;  // a shared variable
 
 // A latch ("latch"): follows a shared variable
-class Class_8011B670 : public Class_80110DEC, public Class_8011B670_Base {
+class LatchNode : public Node, public SharedVarListener {
 public:
-    Class_8011B670() : unk20(0) {}
-    virtual int fn_80110A14() { return (int)this; }
-    Struct_80141108* fn_8011B674() { return unk20; }
-    virtual ~Class_8011B670();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_8011C580();
-    virtual void fn_8011C5AC();
+    // 0x8011B620
+    LatchNode() : mVariable(0) {}
+    // 0x8011B670
+    virtual int asLatch() { return (int)this; }
+    // 0x8011B674
+    SharedVar* getVariable() { return mVariable; }
+    virtual ~LatchNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void onChanged();
+    virtual void onReleased();
 
-    Struct_80141108* unk20;
+    /* 0x20 */ SharedVar* mVariable;
 };
 
-class Class_8015EC1C;  // a light (elem/unk_8015EC1C.cpp)
+class Light;  // a light (elem/unk_8015EC1C.cpp)
 
 // A light ("light")
-class Class_8011C5E8 : public Class_8009FC00 {
+class LightNode : public LocatorNode {
 public:
-    Class_8015EC1C* fn_8011B67C() { return unk24; }
-    virtual int fn_801109F4() { return (int)this; }
-    Class_8011C5E8();
-    virtual ~Class_8011C5E8();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B67C
+    Light* getLight() { return mLight; }
+    // 0x8011B684
+    virtual int asLight() { return (int)this; }
+    LightNode();
+    virtual ~LightNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    Class_8015EC1C* unk24;
+    /* 0x24 */ Light* mLight;
 };
 
 #include "game/unk_800F0344.h"  // the audio shader's volume controls
 
-// The audio shader ("shader")
-class Class_8011B688 : public Class_80110DEC {
+// The audio bus manipulator ("audioBusManipulator")
+class AudioBusManipulatorNode : public Node {
 public:
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B688: the implicit destructor
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    Class_800F05D8 unk1C[5];
+    /* 0x1C */ Class_800F05D8 mBuses[5];
 };
 
 class Class_800F5DFC;  // a camera (game/unk_800F5AE0.h)
 
 // A camera ("camera")
-class Class_8011C8F8 : public Class_8009FC00 {
+class CameraNode : public LocatorNode {
 public:
-    virtual int fn_80110A34() { return (int)this; }
-    Class_8011C8F8();
-    virtual ~Class_8011C8F8();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_801109C0(const void* arg);
+    // 0x8011B6F0
+    virtual int asCamera() { return (int)this; }
+    CameraNode();
+    virtual ~CameraNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void setCells(const void* arg);
 
-    Class_800F5DFC* unk24;
+    /* 0x24 */ Class_800F5DFC* mCamera;
 };
 
-// A sound effect ("sndfx")
-class Class_801183AC : public Class_80110DEC {
+// A timer ("timer")
+class TimerNode : public Node {
 public:
-    virtual int fn_80110A1C() { return (int)this; }
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B6F4: the implicit destructor
+    // 0x8011B714
+    virtual int asTimer() { return (int)this; }
+    virtual void updateNode(unsigned long flags);
 };
 
 // A damper ("damper")
-class Class_80118558 : public Class_80110DEC {
+class DamperNode : public Node {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B718: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 };
 
 // A node with a particle component
-class Class_8011B738 : public Class_8009FC00 {
+class ParticleComponentNode : public LocatorNode {
 public:
-    Class_801201F0* fn_8011B758() { return fn_v23(); }
-    virtual Class_801201F0* fn_v23() = 0;
+    // 0x8011B738: the implicit destructor
+    // 0x8011B758
+    ParticleComponent* getComponent() { return getParticlePart(); }
+    virtual ParticleComponent* getParticlePart() = 0;
 };
 
 // The player's start ("playerLocation")
-class Class_80119924 : public Class_8009FC00 {
+class PlayerLocationNode : public LocatorNode {
 public:
-    Class_80119924() : unk24(0) {}
-    virtual int fn_80110A24() { return (int)this; }
-    const char* fn_8011B7F4() { return fn_80110E50(); }
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B78C: the implicit destructor
+    // 0x8011B7AC
+    PlayerLocationNode() : mDelay(0) {}
+    // 0x8011B7F0
+    virtual int asPlayerLocation() { return (int)this; }
+    // 0x8011B7F4
+    const char* getLocationName() { return getName(); }
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
     virtual void fn_v23();  // puts the player there
 
-    int unk24;  // frames until it does
+    /* 0x24 */ int mDelay;  // frames until it does
 };
 
 // A level switch ("levelSwitch")
-class Class_80119CA0 : public Class_80110DEC {
+class LevelSwitchNode : public Node {
 public:
-    Class_80119CA0() : unk1C(0) {}
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B814: the implicit destructor
+    // 0x8011B834
+    LevelSwitchNode() : mDelay(0) {}
+    virtual void updateNode(unsigned long flags);
 
-    void fn_80119DF0();  // switches
-    const char* fn_8011DB90();
-    const char* fn_8011DBB4();
-    const char* fn_8011DBD8();
+    void switchLevel();  // switches
+    const char* getCutScene();
+    const char* getTargetLevel();
+    const char* getTargetLocation();
 
-    int unk1C;  // frames until it does
+    /* 0x1C */ int mDelay;  // frames until it does
 };
 
 // A random number ("randomNumber")
-class Class_80119F28 : public Class_80110DEC {
+class RandomNumberNode : public Node {
 public:
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B878: the implicit destructor
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    float unk1C;  // the next value
-    float unk20;  // the last one
-    float unk24;  // the time since it changed
+    /* 0x1C */ float mNext;  // the next value
+    /* 0x20 */ float mLast;  // the last one
+    /* 0x24 */ float mElapsed;  // the time since it changed
 };
 
 // A weighted blend ("blendWeighted")
-class Class_8011DBFC : public Class_80110DEC {
+class BlendWeightedNode : public Node {
 public:
-    Class_8011DBFC();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B898: the implicit destructor
+    BlendWeightedNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    int unk1C;  // number of inputs
+    /* 0x1C */ int mInputCount;  // number of inputs
 };
 
 // A save control ("gameSaveControl")
-struct Struct_8011B8E0 {
-    unsigned short unk0;
+struct SaveId {
+    /* 0x00 */ unsigned short mId;
 };
 
-class Class_8011DCC8 : public Class_8009FC00 {
+class GameSaveControlNode : public LocatorNode {
 public:
-    char* fn_8011B8D8() { return unk26; }
-    Struct_8011B8E0 fn_8011B8E0() const
+    // 0x8011B8B8: the implicit destructor
+    // 0x8011B8D8
+    char* getLevelName() { return mLevelName; }
+    // 0x8011B8E0
+    SaveId getSaveId() const
     {
-        Struct_8011B8E0 id;
-        id.unk0 = unk24;
+        SaveId id;
+        id.mId = mSaveId;
         return id;
     }
-    virtual int fn_80110A2C() { return (int)this; }
-    Class_8011DCC8();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B8F0
+    virtual int asGameSaveControl() { return (int)this; }
+    GameSaveControlNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
 
-    unsigned short unk24;
-    char unk26[0x52];  // the level name
-    int unk78;
-};
-
-// Class_8011DDA0's handle on its shared variables
-class Class_8011DDA0_Base {
-public:
-    virtual void fn_8011DF9C() = 0;
-    virtual void fn_8011DFE0() = 0;
+    /* 0x24 */ unsigned short mSaveId;
+    /* 0x26 */ char mLevelName[0x52];  // the level name
+    /* 0x78 */ int unk78;
 };
 
 // The game state ("gameState"): ten shared variables
-class Class_8011DDA0 : public Class_80110DEC, public Class_8011DDA0_Base {
+class GameStateNode : public Node, public SharedVarListener {
 public:
-    virtual int fn_80110A0C() { return (int)this; }
-    Class_8011DDA0();
-    virtual ~Class_8011DDA0();
-    virtual int fn_80110F74(Struct_80110F74* ctx);
-    virtual void fn_v06(unsigned long flags);
-    virtual void fn_8011DF9C();
-    virtual void fn_8011DFE0();
+    // 0x8011B8F4
+    virtual int asGameState() { return (int)this; }
+    GameStateNode();
+    virtual ~GameStateNode();
+    virtual int init(NodeInitContext* ctx);
+    virtual void updateNode(unsigned long flags);
+    virtual void onChanged();
+    virtual void onReleased();
 
-    Struct_80141108* fn_8011E03C(unsigned long i);
+    SharedVar* getVariable(unsigned long i);
 
-    Struct_80141108* unk20[10];
+    /* 0x20 */ SharedVar* mVariables[10];
 };
 
-// A point transformed by its node ("transformPoint")
-class Class_8011A384 : public Class_8009FC00 {
+// A world locator ("worldLocator")
+class WorldLocatorNode : public LocatorNode {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B8F8: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 };
 
 // Rumble ("rumble")
-class Class_80190C40 {  // elem/bent/unk_8018F7D0.cpp
+class RumbleNode : public LocatorNode {
 public:
-    Class_80190C40();
-    ~Class_80190C40();
-    void fn_80190C88(float a, float b);
-    void fn_80190CB4(float a, float b);
-    void fn_80190CE0(const Vec& pos, float inner, float outer);
-    void fn_80190D34();
+    // 0x8011B918: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 
-    char unk0[0x28];
-};
-
-class Class_8011A410 : public Class_8009FC00 {
-public:
-    virtual void fn_v06(unsigned long flags);
-
-    Class_80190C40 unk24;
+    /* 0x24 */ RumbleSource mRumble;
 };
 
 // A puppet master ("puppetMaster"): on the sim's list while it is on
-class Class_8011B95C : public Class_8009FC00 {
+class PuppetMasterNode : public LocatorNode {
 public:
-    virtual void fn_v06(unsigned long flags);
+    // 0x8011B95C: the implicit destructor
+    virtual void updateNode(unsigned long flags);
 
-    Class_80182020 unk24;
-    Vec unk2C;  // its position
+    /* 0x24 */ CircularNode mSimLink;
+    /* 0x2C */ Vec mPosition;  // its position
 };
 
-Vec fn_8011B99C(const Mat& m, const Vec& p);  // a point through a matrix
+Vec pointThroughMatrix(const Mat& matrix, const Vec& point);  // a point through a matrix
 
 #endif

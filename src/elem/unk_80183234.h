@@ -1,24 +1,43 @@
 #ifndef ELEM_UNK_80183234_H
 #define ELEM_UNK_80183234_H
-// A handle to a named setting (elem/bent/unk_801831B8.cpp, where the classes are defined; this is
-// a declaration for other files). All names are placeholders (see CLAUDE.md).
+// Named integer settings: value, range, change callback and value labels, kept sorted by name in
+// one registry (elem/bent/unk_801831B8.cpp) and reached through handles. The debug menu lists them
+// and the Lua global "options" reads and writes them.
 
-struct Struct_80184180 {
-    const char* unk0;  // name
-    int unk4;          // value
-};
-
-class Class_80183234 {
+class Setting {
 public:
-    Class_80183234(const char* name);
-    Class_80183234(const char* name, int value, int min, int max, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, int flag, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, const char** labels, void (*callback)(int));
-    Class_80183234(const char* name, int value, int min, int max, const char** labels, int flag,
-                   void (*callback)(int));
-    int fn_80183234_inline() const { return unk0->unk4; }
+    Setting(const char* name);
+    void setValue(int value);
+    void setRange(int min, int max);
+    void setLabels(const char** labels);
+    Setting& increment();  // wraps around
+    Setting& decrement();  // wraps around
 
-    Struct_80184180* unk0;
+    /* 0x00 */ const char* mName;
+    /* 0x04 */ int mValue;
+    /* 0x08 */ int mMin;
+    /* 0x0C */ int mMax;  // exclusive
+    /* 0x10 */ void (*mCallback)(int value);  // called on changes
+    /* 0x14 */ const char** mLabels;
+    /* 0x18 */ int mFlag;  // 1 unless a constructor's flag argument is positive
 };
+
+class SettingHandle {
+public:
+    SettingHandle(const char* name);
+    SettingHandle(const char* name, int value, int min, int max, void (*callback)(int));
+    SettingHandle(const char* name, int value, int min, int max, int flag, void (*callback)(int));
+    SettingHandle(const char* name, int value, int min, int max, const char** labels, void (*callback)(int));
+    SettingHandle(const char* name, int value, int min, int max, const char** labels, int flag,
+                  void (*callback)(int));
+    int getValue() const { return mSetting->mValue; }
+    int getFlag() const;
+
+    /* 0x00 */ Setting* mSetting;
+};
+
+Setting* findSetting(const char* name);  // 0 if there is none
+int getSettingCount();
+Setting* getSettingAt(int index);
 
 #endif

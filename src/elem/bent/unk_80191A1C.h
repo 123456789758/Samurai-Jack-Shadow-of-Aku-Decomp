@@ -1,31 +1,32 @@
 #ifndef ELEM_BENT_UNK_80191A1C_H
 #define ELEM_BENT_UNK_80191A1C_H
 // A stack of scratch memory blocks (elem/bent/unk_80191A1C.cpp): a block starts where the previous
-// one ends and is given back by its destructor. All names are placeholders (see CLAUDE.md).
+// one ends and is given back by its destructor, so blocks must be freed in reverse order. Also
+// bounded string copies (OpenBSD's strlcpy and strlcat).
 
-class Class_80191A44 {
+class ScratchBlock {
 public:
-    Class_80191A44(unsigned long size);
-    ~Class_80191A44();
-    unsigned long fn_80191AE0(unsigned long size);  // resizes it (rounded, clamped to the memory)
+    ScratchBlock(unsigned long size);
+    ~ScratchBlock();
+    unsigned long resizeBytes(unsigned long size);  // rounded up to 32, clamped to the heap
 
-    Class_80191A44* unk0;  // previous block
-    char* unk4;            // start
-    char* unk8;            // end
+    /* 0x00 */ ScratchBlock* mPrev;
+    /* 0x04 */ char* mStart;
+    /* 0x08 */ char* mEnd;
 };
 
-struct Class_80191A44_Heap {
-    char* unk0;            // start (32-aligned)
-    char* unk4;            // end
-    Class_80191A44* unk8;  // top block
+struct ScratchHeap {
+    /* 0x00 */ char* mStart;  // 32-aligned
+    /* 0x04 */ char* mEnd;
+    /* 0x08 */ ScratchBlock* mTop;
 };
 
-extern Class_80191A44_Heap lbl_803895E0;
+extern ScratchHeap g_scratchHeap;
 
-void fn_80191A1C(char* p, unsigned long size);
+void initScratchHeap(char* base, unsigned long size);
 
-unsigned long fn_80191B14(char* dst, const char* src, unsigned long size);  // strlcat
-unsigned long fn_80191BC0(char* dst, const char* src, unsigned long size);  // strlcpy
-unsigned long fn_80191C34(int* dst, const int* src, unsigned long size);    // strlcpy, 32-bit
+unsigned long strlcat(char* dst, const char* src, unsigned long size);
+unsigned long strlcpy(char* dst, const char* src, unsigned long size);
+unsigned long wstrlcpy(int* dst, const int* src, unsigned long size);  // 32-bit characters
 
 #endif

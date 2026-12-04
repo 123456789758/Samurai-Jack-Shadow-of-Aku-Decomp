@@ -7,12 +7,12 @@
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
 
-class Class_80192DE8;
-class Class_80133938;
-class Class_80039DD0;
-class Class_801049C8;
-struct Struct_800FDADC;
-struct Struct_801049C8_Def;
+class TaskManager;
+class Renderable;
+class AABox;
+class GameShader;
+struct BoneInfo;
+struct MaterialDef;
 
 // A pose: rotation (0-3), scale (4-6), position (8-10) and radius (11)
 struct Struct_8016CC7C {
@@ -39,10 +39,10 @@ struct Struct_8016CC7C_Joint {
 };
 
 // An animation track (elem/unk_80171F9C.cpp)
-struct Struct_80171F9C {
-    int unk0;  // name (self-relative)
-    short unk4;
-    unsigned short unk6;  // flags: the component in bits 12-15
+struct ChannelCurve {
+    int mName;  // name (self-relative)
+    short mKeyCount;
+    unsigned short mChannels;  // flags: the component in bits 12-15
 };
 
 // An animation ('banm'): self-relative offsets
@@ -112,7 +112,7 @@ struct Struct_800F5360 {
 // An attachment point's state
 struct Struct_800F4A60 {
     Struct_800F4A60();  // game/unk_800F0768.cpp
-    void fn_800F08D4(Class_80039DD0& box, Mat& m) const;  // its box and matrix
+    void fn_800F08D4(AABox& box, Mat& m) const;  // its box and matrix
 
     const Struct_8016CA48* unk0;
     Struct_8016CC7C unk4;  // its pose (the alpha bone's value at 0x2C)
@@ -144,7 +144,7 @@ struct Struct_800F0768_Channel {
 // A character's animation player
 class Class_800F0F28 {
 public:
-    Class_800F0F28(void* model, Class_80192DE8* mgr);  // fn_800F0A04
+    Class_800F0F28(void* model, TaskManager* mgr);  // fn_800F0A04
     ~Class_800F0F28();  // fn_800F3FA4
     int fn_800F0768(const char* name);  // a joint (0x4000) or attachment point (0x8000) by name
     Vec fn_800F0F28(float t, const char* bone, int anim);  // a point's position at a time
@@ -159,12 +159,12 @@ public:
     void fn_800F1F80(float t, const Mat& m);  // poses it
     void fn_800F28D4();  // the joints' matrices
     void fn_800F2A58();  // poses the attachment points
-    void fn_800F2F94(Class_80133938* r, int a, int b, float alpha, float lod);  // draws it
-    void fn_800F32A0(float alpha, Class_80133938* r, const Struct_800F32A0_Lod* lod, int a, int b);
-    void fn_800F36FC(Class_80133938* r, float alpha, const Struct_800F32A0_Lod* lod, int a, int b);
+    void fn_800F2F94(Renderable* r, int a, int b, float alpha, float lod);  // draws it
+    void fn_800F32A0(float alpha, Renderable* r, const Struct_800F32A0_Lod* lod, int a, int b);
+    void fn_800F36FC(Renderable* r, float alpha, const Struct_800F32A0_Lod* lod, int a, int b);
     int fn_800F3BB4(const Mat& m, float scale, const void* box, const Mat* mats, void* out);  // swept test
-    void fn_800F3E54(float scale, Class_80039DD0& out);  // its bounds
-    void fn_800F40F0(int bone, Struct_800FDADC* out);  // a bone
+    void fn_800F3E54(float scale, AABox& out);  // its bounds
+    void fn_800F40F0(int bone, BoneInfo* out);  // a bone
     Struct_800F4A60* fn_800F4A60(const char* bone);
     Struct_800F5360* fn_800F4AFC(const char* bone);
     void fn_800F4CA0(float t, const char* name, int anim, float* out, unsigned long lo, unsigned long hi);  // a point's channels
@@ -194,7 +194,7 @@ public:
 
     Mat unk0;  // where it is
     Struct_8016C984* unk40;  // its skeleton
-    Class_80192DE8* unk44;   // its scheduler
+    TaskManager* unk44;   // its scheduler
     Struct_800F5360* unk48;  // the joints
     Struct_800F4A60* unk4C;  // the attachment points
     int unk50;    // the current channel
@@ -205,8 +205,8 @@ public:
     unsigned long unk7C;  // the frame it was posed
     unsigned long unk80;  // the frame its attachment points were posed
     Struct_800F0768_Channel unk84[4];
-    Class_801049C8* unk194;  // a material per mesh
-    std::vector<Struct_801049C8_Def*> unk198;  // their descriptions, if set
+    GameShader* unk194;  // a material per mesh
+    std::vector<MaterialDef*> unk198;  // their descriptions, if set
     int* unk1A8;  // the mirrored joints
     int unk1AC;
     union {

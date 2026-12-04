@@ -10,7 +10,7 @@
 #include "jackmain/unk_800BF880.h"
 
 
-class Class_800BF760 : public Class_80191558 {
+class Class_800BF760 : public Task {
 public:
     void* fn_800BF704() const { return unk18; }
     static int fn_800BF70C(const char* name, void* arg)  // runs a powerup type's behaviour
@@ -21,12 +21,12 @@ public:
         }
         return 0;
     }
-    Class_800BF760(void* a, Class_800683D4* c) : Class_80191558(lbl_803C020C->scheduler, 5), unk18(a), unk1C(c) {}
+    Class_800BF760(void* a, Class_800683D4* c) : Task(g_sim->scheduler, 5), unk18(a), unk1C(c) {}
     virtual ~Class_800BF760() {}
-    virtual void fn_801916B8() {}
+    virtual void update() {}
 
     void* unk18;
-    Class_801960B8_Ref<Class_800683D4> unk1C;
+    WeakRef<Class_800683D4> unk1C;
 };
 
 #endif

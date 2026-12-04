@@ -1,27 +1,34 @@
 #ifndef ELEM_MUD_SHARED_H
 #define ELEM_MUD_SHARED_H
-// Named shared float variables with listeners (elem/mud/shared.cpp). All names are placeholders
-// (see CLAUDE.md).
+// Named shared float variables with listeners (elem/mud/shared.cpp): the levels' variables, saved
+// with the game
 #include <list>
 
-class Class_80140F24;  // a listener
-
-class Class_80140FD8 {
+// Told when the variable changes, and when it's let go
+class SharedVarListener {
 public:
-    Class_80140FD8();
-    void fn_80140FD8();  // notifies the listeners
-    void fn_80140FD8_inline(float v)
+    virtual void onChanged() = 0;
+    virtual void onReleased() = 0;
+};
+
+class SharedVar {
+public:
+    SharedVar();
+    void notify();  // tells the listeners it changed
+    void set(float value)
     {
-        unk0 = v;
-        if (!unk4.empty()) {
-            fn_80140FD8();
+        mValue = value;
+        if (!mListeners.empty()) {
+            notify();
         }
     }
 
-    float unk0;
-    std::list<Class_80140F24*> unk4;  // listeners
+    /* 0x00 */ float mValue;
+    /* 0x04 */ std::list<SharedVarListener*> mListeners;
 };
 
-Class_80140FD8* fn_80141108(const char* name);  // finds or creates a variable
+SharedVar* findSharedVar(const char* name);  // made if it doesn't exist yet
+void addListener(SharedVar* var, SharedVarListener* listener);
+void fn_80140F24(SharedVar* var, SharedVarListener* listener);  // removes a listener
 
 #endif

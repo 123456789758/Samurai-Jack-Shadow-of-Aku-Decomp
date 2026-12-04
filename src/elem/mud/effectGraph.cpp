@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/mud/effectGraph.cpp"
 // An effect graph: a node graph instance that follows its parent object (or one of the parent's
-// bones), with nodes that follow other bones, and an optional effect control node that stops it.
-// All names are placeholders (see CLAUDE.md).
+// bones), with nodes that follow other bones, and an optional effect control node that stops it
+// (elem/mud/effectGraph.h).
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/effectGraph.h"
 #include "elem/mud/unk_80116DBC.h"
@@ -14,228 +15,247 @@
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 
 // A profiling scope (elem/bent)
-class Class_80181E2C {
+class CallScope {
 public:
-    Class_80181E2C(const char* file, int line, const char* func);
-    ~Class_80181E2C();
+    CallScope(const char* file, int line, const char* func);
+    ~CallScope();
 
     char unk0[0x18];
 };
 
-Class_80156C58::Class_80156C58(Class_80192DE8* mgr, int priority) : Class_8011127C(mgr, priority), unk70(0), unkC0(0)
+// 0x80156C58
+// On the sim's list of effect graphs
+EffectGraph::EffectGraph(TaskManager* manager, int priority) : NodeGraph(manager, priority), controlNode(0), parentBone(0)
 {
-    lbl_803C020C->fxGraphs.push_back(this);
+    g_sim->fxGraphs.push_back(this);
 }
 
-Class_80156C58::~Class_80156C58()
+// 0x80156E14
+EffectGraph::~EffectGraph()
 {
 }
 
-int Class_80156C58::fn_80156F3C(void* res, const Class_80107BB0_Vec4* cells, Class_800FDA70* parent,
+int EffectGraph::initEffect(void* res, const CellList* cells, EffectHost* parent,
                                 void* scene, const Mat* m)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 26 of 116 instructions differ (ours
-    // has 4 fewer), starting before the call to Class_800FD1E0::fn_800FD270.
-    Class_80181E2C scope("c:/ad/jack/src/elem/mud/effectGraph.cpp", 63, "initEffect");
+    // has 4 fewer), starting before the call to Transform::reset.
+    CallScope scope("c:/ad/jack/src/elem/mud/effectGraph.cpp", 63, "initEffect");
     if (res) {
-        unk68.fn_801960B8_inline3(&parent->unk0);
-        unk58 = *cells;
-        unk74.fn_800FD270();
-        if (init((const Struct_8011127C_Def*)res, 0, *cells, (int)parent, (Class_80111804*)scene)) {
-            fn_801571D4();
-            fn_80157CE4();
+        parentRef.attach(&parent->mChildren);
+        currentCells = *cells;
+        transform.reset();
+        if (init((const NodeGraphDef*)res, 0, *cells, (int)parent, (NodeAllocator*)scene)) {
+            collectNodes();
+            findBones();
             if (m) {
-                fn_80157C70(*m);
+                setMatrix(*m);
             }
-            if (Class_80191558::unk0) {
-                fn_801913F8();
+            if (Task::mNext) {
+                unlink();
             }
-            fn_801916B8();
+            update();
             return 1;
         }
     }
-    fn_80157B88(0);
+    stop(0);
     return 0;
 }
 
-void Class_80156C58::fn_8015710C(const Class_80107BB0_Vec4& cells)
+void EffectGraph::fn_8015710C(const CellList& cells)
 {
     // NON-MATCHING: small enough to be inlined into fn_801574F0 here; the original calls it.
     bool same = false;
-    if (unk58.unk8 - unk58.unk0 == cells.unk8 - cells.unk0) {
-        const Struct_800FB90C* a = cells.unk0;
-        const Struct_800FB90C* b = unk58.unk0;
-        for (; a != cells.unk8; a++, b++) {
-            if (a->unk0 != b->unk0) {
+    if (currentCells.mEnd - currentCells.mData == cells.mEnd - cells.mData) {
+        const CellId* a = cells.mData;
+        const CellId* b = currentCells.mData;
+        for (; a != cells.mEnd; a++, b++) {
+            if (a->mIndex != b->mIndex) {
                 break;
             }
         }
-        same = a == cells.unk8;
+        same = a == cells.mEnd;
     }
     if (!same) {
-        unk58 = cells;
-        fn_80111394(&unk58);
+        currentCells = cells;
+        setCells(&currentCells);
     }
 }
 
-void Class_80156C58::fn_801571D4()
+// 0x801571D4
+// Transform nodes flagged to follow a bone start at the identity; the others follow the graph's
+// transform
+void EffectGraph::collectNodes()
 {
-    unkC4.erase(unkC4.begin(), unkC4.end());
-    int n = fn_80111360();
-    for (int i = 0; i < n; i++) {
-        Class_80110DEC* node = fn_80111374(i);
-        Class_8011BA24* x = node->fn_801109DC();
-        if (x) {
-            if (x->fn_8011BB8C()) {
-                Struct_80156C58 e;
-                e.unk0 = x;
-                e.unk4 = 0;
-                unkC4.push_back(e);
-                x->fn_8011BBA8(lbl_8038AE7C);
+    boneFollowers.erase(boneFollowers.begin(), boneFollowers.end());
+    int count = getNodeCount();
+    for (int i = 0; i < count; i++) {
+        Node* node = getNode(i);
+        TransformNode* transformNode = node->asTransformNode();
+        if (transformNode) {
+            if (transformNode->isFindable()) {
+                BoneFollower follower;
+                follower.mNode = transformNode;
+                follower.mBone = 0;
+                boneFollowers.push_back(follower);
+                transformNode->setLocalMatrix(g_identity);
             }
-            if (!x->unk1C) {
-                x->fn_800FD5A0(&unk74);
+            if (!transformNode->mTransform) {
+                transformNode->follow(&transform);
             }
         } else {
-            Class_80110DEC* c = (Class_80110DEC*)node->fn_801109FC();
-            if (c) {
+            Node* control = (Node*)node->asEffectControl();
+            if (control) {
                 // the assert's condition text names the field (an ELEM_ASSERT_MSG on one line)
-#line 180
-                if (unk70 && fn_801967E8("!controlNode", "Multiple effectControls found", __FILE__, __LINE__) == 1) OSPanic(__FILE__, __LINE__, "");
-                unk70 = c;
+                if (controlNode && fn_801967E8("!controlNode", "Multiple effectControls found", __FILE__, 180) == 1) OSPanic(__FILE__, 180, "");
+                controlNode = control;
             }
         }
     }
 }
 
-void Class_80156C58::fn_801574F0()
+void EffectGraph::fn_801574F0()
 {
-    // NON-MATCHING: the original calls Class_80156C58::fn_8015710C where ours inlines it; ours
-    // calls Class_8011127C::fn_80111394 where the original inlines it; the original's stack frame
+    // NON-MATCHING: the original calls EffectGraph::fn_8015710C where ours inlines it; ours
+    // calls NodeGraph::setCells where the original inlines it; the original's stack frame
     // is 0x8 bytes smaller; 125 of 224 instructions differ (ours has 44 more), starting before the
-    // call to Class_80156C58::fn_8015710C.
-    Class_800FDA70* p = (Class_800FDA70*)unk68.unk0;
+    // call to EffectGraph::fn_8015710C.
+    EffectHost* p = (EffectHost*)parentRef.mList;
     if (!p) {
         return;
     }
-    Class_80107BB0_Vec4 cells(unk58);
+    CellList cells(currentCells);
     p->fn_v02(cells);
     fn_8015710C(cells);
-    Mat m = unk74.unk0;
-    p->fn_800FDAEC(m);
-    if (unkC0) {
-        Struct_800FDADC b;
-        p->fn_800FDADC(unkC0, &b);
-        if (b.unk70) {
-            PSMTX44Concat(b.unk0.unk0, m.unk0, m.unk0);
+    Mat m = transform.mMatrix;
+    p->getMatrix(m);
+    if (parentBone) {
+        BoneInfo b;
+        p->getBone(parentBone, &b);
+        if (b.mHasMatrix) {
+            PSMTX44Concat(b.mMatrix.mValues, m.mValues, m.mValues);
         }
     }
-    unk74.fn_800FD30C(m);
-    for (Struct_80156C58* e = unkC4.begin(); e != unkC4.end(); e++) {
-        Struct_800FDADC b;
-        b.unk6C = 0;
-        b.unk70 = 0;
-        p->fn_800FDADC(e->unk4, &b);
-        e->unk0->fn_80117044(&b);
+    transform.setMatrix(m);
+    for (BoneFollower* e = boneFollowers.begin(); e != boneFollowers.end(); e++) {
+        BoneInfo b;
+        b.mValid = 0;
+        b.mHasMatrix = 0;
+        p->getBone(e->mBone, &b);
+        e->mNode->restoreBone(&b);
     }
-    if (unk70) {
+    if (controlNode) {
         float v[10];
-        float* a = unk70->unk8 + 4;
+        float* a = controlNode->mAttributes + 4;
         for (int i = 0; i < 10; i++) {
             v[i] = a[i];
         }
-        p->fn_800FDAF0(v);
+        p->getControls(v);
         for (int j = 0; j < 10; j++) {
-            unk70->fn_80111008(j + 4, v[j]);
+            controlNode->setAttribute(j + 4, v[j]);
         }
     }
 }
 
-Class_801960B8* Class_80156C58::fn_80157AA8()
+// 0x80157AA8
+RefList* EffectGraph::getParent()
 {
-    return unk68.unk0;
+    return parentRef.mList;
 }
 
-Class_80107BB0_Vec4 Class_80156C58::fn_80157AB0()
+// 0x80157AB0
+CellList EffectGraph::getCells()
 {
-    return unk58;
+    return currentCells;
 }
 
-float Class_80156C58::fn_80157AEC()
+// 0x80157AEC
+float EffectGraph::getScale()
 {
-    return unk74.unk44;
+    return transform.mScale;
 }
 
-void Class_80156C58::fn_80157AF4(float s)
+// 0x80157AF4
+void EffectGraph::setScale(float scale)
 {
-    unk74.fn_800FD408(s);
+    transform.setScale(scale);
 }
 
-void* Class_80156C58::fn_80110CDC()
+// 0x80157B18
+void* EffectGraph::asEffectGraph()
 {
     return this;
 }
 
-void Class_80156C58::fn_801916B8()
+// 0x80157B1C
+// Flag 1: stopped; flag 4: stops once the parent is gone
+void EffectGraph::update()
 {
-    if ((unk24 & 1) == 0) {
-        if ((unk24 & 4) && !unk68.unk0) {
-            fn_8010FBC0(4);
-            fn_80157B88(0);
+    if ((mFlags & 1) == 0) {
+        if ((mFlags & 4) && !parentRef.mList) {
+            clearFlags(4);
+            stop(0);
         }
         fn_801574F0();
-        Class_8011127C::fn_801916B8();
+        NodeGraph::update();
     }
 }
 
-void Class_80156C58::fn_80157B88(int now)
+// 0x80157B88
+// The control node's attribute 1 lets it finish; otherwise it stops at once
+void EffectGraph::stop(int now)
 {
-    if (unk70 && !now) {
-        unk70->fn_80111008(1, 1.0f);
+    if (controlNode && !now) {
+        controlNode->setAttribute(1, 1.0f);
     } else {
-        fn_801115E0(1);
+        setFlags(1);
     }
 }
 
-void Class_80156C58::fn_80157BDC(Class_800FDA70* parent)
+// 0x80157BDC
+void EffectGraph::setParent(EffectHost* parent)
 {
-    unk68.fn_801960B8_inline3(&parent->unk0);
-    fn_80157CE4();
-    unkC0 = 0;
+    parentRef.attach(&parent->mChildren);
+    findBones();
+    parentBone = 0;
 }
 
-void Class_80156C58::fn_80157C70(const Mat& m)
+// 0x80157C70
+void EffectGraph::setMatrix(const Mat& matrix)
 {
-    unk74.fn_800FD30C(m);
+    transform.setMatrix(matrix);
 }
 
-Class_800FD1E0* Class_80156C58::fn_80157C94()
+// 0x80157C94
+Transform* EffectGraph::getTransform()
 {
-    return &unk74;
+    return &transform;
 }
 
-void Class_80156C58::fn_80157C9C(const char* bone)
+// 0x80157C9C
+void EffectGraph::setParentBone(const char* bone)
 {
-    unkC0 = ((Class_800FDA70*)unk68.unk0)->fn_800FDAD4(bone);
+    parentBone = ((EffectHost*)parentRef.mList)->findBone(bone);
 }
 
-void Class_80156C58::fn_80157CE4()
+// 0x80157CE4
+void EffectGraph::findBones()
 {
-    if (unk68.unk0) {
-        for (Struct_80156C58* e = unkC4.begin(); e != unkC4.end(); e++) {
-            e->unk4 = ((Class_800FDA70*)unk68.unk0)->fn_800FDAD4(e->unk0->fn_80110E50());
+    if (parentRef.mList) {
+        for (BoneFollower* follower = boneFollowers.begin(); follower != boneFollowers.end(); follower++) {
+            follower->mBone = ((EffectHost*)parentRef.mList)->findBone(follower->mNode->getName());
         }
     }
 }

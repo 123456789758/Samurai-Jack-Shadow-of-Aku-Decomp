@@ -1,18 +1,18 @@
 /*
  * Doug Lea's malloc, version 2.7.2 (ftp://gee.cs.oswego.edu/pub/misc/malloc-2.7.2.c, public domain),
  * as built into Samurai Jack. The game's configuration is below; its changes to the source are
- * marked "Samurai Jack". MORECORE and the statistics printer are game functions (fn_80198E94 /
- * fn_80198E48, in the following unit), so they are named by address.
+ * marked "Samurai Jack". MORECORE and the statistics printer are game functions (platformMoreCore /
+ * platformPrintf, in the following unit), so they are named by address.
  */
 #define HAVE_MMAP 0
 #define LACKS_UNISTD_H
 #define LACKS_SYS_PARAM_H
-#define MORECORE fn_80198E94
+#define MORECORE platformMoreCore
 #define MORECORE_CANNOT_TRIM
 #define malloc_getpagesize 4096
 #define MALLOC_FAILURE_ACTION
-extern void* fn_80198E94(long size);
-extern void fn_80198E48(const char* fmt, ...);
+extern void* platformMoreCore(long size);
+extern void platformPrintf(const char* fmt, ...);
 
 /*
   This is a version (aka dlmalloc) of malloc/free/realloc written by
@@ -4716,7 +4716,7 @@ struct mallinfo mALLINFo()
 
 /* Samurai Jack: the statistics go to the game's (empty) print function instead of stderr */
 #undef fprintf
-#define fprintf(stream, fmt, args...) fn_80198E48(fmt, ## args)
+#define fprintf(stream, fmt, args...) platformPrintf(fmt, ## args)
 void mSTATs()
 {
   struct mallinfo mi = mALLINFo();

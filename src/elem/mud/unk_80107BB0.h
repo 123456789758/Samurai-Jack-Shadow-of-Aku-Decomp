@@ -1,99 +1,99 @@
 #ifndef ELEM_MUD_UNK_80107BB0_H
 #define ELEM_MUD_UNK_80107BB0_H
-// A vector with room for N elements in place (the cells an object is in, its shadows, lights...). All
-// names are placeholders (see CLAUDE.md).
+// A vector with room for N elements in place (the cells an object is in, its shadows, lights...).
+// It never checks the capacity. Every member is inline: it has no addresses of its own.
 #include <new>
 #include <string.h>
 #include <algorithm>
 #include "elem/mud/unk_800FB90C.h"
 
 template <class T, int N>
-class Class_80107BB0_Vec {
+class InPlaceVector {
 public:
-    T* begin() { return unk0; }
+    T* begin() { return mData; }
     T& operator[](int i) { return begin()[i]; }  // the index stays a parameter (subi before the scale)
     // through begin(): the end pointer's store then addresses the frame directly, which lets a
     // push right after it fold its null test and reload
-    Class_80107BB0_Vec() : unk8(begin()) {}
+    InPlaceVector() : mEnd(begin()) {}
     // The cells of one id: empty for the no-cell id (the cell overrides' `fn_v02`)
-    explicit Class_80107BB0_Vec(T x) : unk8(begin())
+    explicit InPlaceVector(T value) : mEnd(begin())
     {
-        if (x.fn_800FB868_inline()) {
-            fn_80107BB0_inline2(x);
+        if (value.isValid()) {
+            pushBack(value);
         }
     }
-    Class_80107BB0_Vec(const Class_80107BB0_Vec& o)
+    InPlaceVector(const InPlaceVector& other)
     {
-        T* p = unk0;
-        const T* q = o.unk0;
-        const T* e = o.unk8;
-        while (q != e) {
-            new (p++) T(*q++);
+        T* dest = mData;
+        const T* src = other.mData;
+        const T* srcEnd = other.mEnd;
+        while (src != srcEnd) {
+            new (dest++) T(*src++);
         }
-        unk8 = p;
+        mEnd = dest;
     }
-    ~Class_80107BB0_Vec() { fn_80107BB0_inline3(unk0, unk8); }
-    Class_80107BB0_Vec& operator=(const Class_80107BB0_Vec& o)
+    ~InPlaceVector() { erase(mData, mEnd); }
+    InPlaceVector& operator=(const InPlaceVector& other)
     {
-        const T* e = o.unk8;
-        const T* q = o.unk0;
-        T* p = unk0;
-        while (q != e) {
-            new (p++) T(*q++);
+        const T* srcEnd = other.mEnd;
+        const T* src = other.mData;
+        T* dest = mData;
+        while (src != srcEnd) {
+            new (dest++) T(*src++);
         }
-        unk8 = p;
+        mEnd = dest;
         return *this;
     }
-    void fn_80107BB0_inline7(const T* q, const T* e)  // copies a range into an empty one
+    void initFrom(const T* src, const T* srcEnd)  // copies a range into an empty one
     {
-        T* p = unk0;
-        while (q != e) {
-            new (p++) T(*q++);
+        T* dest = mData;
+        while (src != srcEnd) {
+            new (dest++) T(*src++);
         }
-        unk8 = p;
+        mEnd = dest;
     }
-    void fn_80107BB0_inline(const T* b, const T* e)
+    void assign(const T* src, const T* srcEnd)
     {
-        T* p = unk0;
-        for (; p != unk8; p++, b++) {
-            if (b == e) {
-                T* q = p;
-                for (; q != unk8; q++) {
+        T* dest = mData;
+        for (; dest != mEnd; dest++, src++) {
+            if (src == srcEnd) {
+                T* rest = dest;
+                for (; rest != mEnd; rest++) {  // destroys the rest (nothing to do for these types)
                 }
-                unk8 = p;
+                mEnd = dest;
                 return;
             }
-            *p = *b;
+            *dest = *src;
         }
-        for (; b != e; b++) {
-            new (unk8++) T(*b);
+        for (; src != srcEnd; src++) {
+            new (mEnd++) T(*src);
         }
     }
-    void fn_80107BB0_inline2(const T& x)  // push_back
+    void pushBack(const T& value)
     {
-        new (unk8) T(x);
-        unk8++;
+        new (mEnd) T(value);
+        mEnd++;
     }
-    T* fn_80107BB0_inline3(T* first, T* last)  // erase
+    T* erase(T* first, T* last)
     {
-        for (T* p = first; p != last; p++) {
+        for (T* elem = first; elem != last; elem++) {  // destroys them (nothing to do for these types)
         }
-        std::copy(last, unk8, first);
-        unk8 -= last - first;
+        std::copy(last, mEnd, first);
+        mEnd -= last - first;
         return first;
     }
-    unsigned long fn_80107BB0_inline4() const { return unk8 - unk0; }  // size
-    void fn_80107BB0_inline6(const T& x)  // push_back through the size (elem/mud/unk_801362A4.cpp)
+    unsigned long size() const { return mEnd - mData; }
+    void pushBackAtSize(const T& value)  // through the size (elem/mud/unk_801362A4.cpp)
     {
-        new (begin() + fn_80107BB0_inline4()) T(x);
-        unk8++;
+        new (begin() + size()) T(value);
+        mEnd++;
     }
-    const T* fn_80107BB0_inline5() const { return unk8; }  // end
+    const T* end() const { return mEnd; }
 
-    T unk0[N];
-    T* unk8;  // end
+    /* 0x00 */ T mData[N];
+    /* N * sizeof(T) */ T* mEnd;
 };
 
-typedef Class_80107BB0_Vec<Struct_800FB90C, 4> Class_80107BB0_Vec4;  // the cells an object is in
+typedef InPlaceVector<CellId, 4> CellList;  // the cells an object is in
 
 #endif

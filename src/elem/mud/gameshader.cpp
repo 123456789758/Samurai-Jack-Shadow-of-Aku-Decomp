@@ -1,9 +1,9 @@
 #pragma implementation "gameshader.h"
 #line 2 "c:/ad/jack/src/elem/mud/gameshader.cpp"
-// The game's materials: each material type (Struct_801049C8_Def::unk4) has its own TEV setup for
-// its layers; the shadows that fall on what it draws are added as extra stages, or queued to be
-// drawn in a pass of their own at the end of the frame. All names are placeholders (see
-// CLAUDE.md).
+// The game's materials (elem/mud/gameshader.h): each material type (MaterialDef::mType) has its
+// own TEV setup for its layers; the shadows that fall on what it draws are added as extra stages,
+// or queued to be drawn in a pass of their own at the end of the frame.
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include <algorithm>
@@ -14,144 +14,153 @@
 
 // Some header has an unused inline that calls std::find on a list of shadows: the file has a copy
 // of it nothing calls
-static inline Class_80139D7C** fn_801047C8_inline(Class_80139D7C** b, Class_80139D7C** e,
-                                                   Class_80139D7C* s)
+static inline Shadow** fn_801047C8_inline(Shadow** b, Shadow** e,
+                                                   Shadow* s)
 {
     return std::find(b, e, s);
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-extern int lbl_803C0038;              // the frame (elem/mud/Renderer.cpp)
-extern const Vec4 lbl_80389164;       // black (elem/bent/unk_8018246C.cpp)
+extern int g_renderFrame;              // the frame (elem/mud/Renderer.cpp)
+extern const Vec4 g_blackF;       // black (elem/bent/unk_8018246C.cpp)
 
-float lbl_803BEFB0 = 0.0f;
-float lbl_803BEFB4 = 0.0f;
-int lbl_803BEFB8 = 0;
-int lbl_803BEFC4 = 0x800;
-Class_80139D7C* lbl_803BEFC8 = 0;
-Struct_80104F50 lbl_803B4DD0[0x800];
+float g_shaderTime = 0.0f;
+float g_frameTime = 0.0f;
+int g_fallbackPass = 0;
+int g_freeShadowEntries = 0x800;
+Shadow* g_drawnShadows = 0;
+ShadowMeshEntry g_shadowEntries[0x800];
 
 // Colors for type 11, picked by a hash of the description's unk50 (the rest of the .data object,
 // 0x6CC bytes of byte tables, is unreferenced)
-static float lbl_802B0120[6][3] = {
+static float s_debugColors[6][3] = {
     {1.0f, 0.6f, 0.6f}, {1.0f, 1.0f, 0.6f}, {0.6f, 1.0f, 0.6f},
     {0.6f, 1.0f, 1.0f}, {0.6f, 0.6f, 1.0f}, {1.0f, 0.6f, 1.0f},
 };
 
-Class_80183234 lbl_803C006C("render/shadows/render shadows", 1, 0, 2, 0);
-static Class_801641F0 lbl_8035A438;  // the shadow pass's
-Class_80183234 lbl_803C0070("render/shadows/force fallback mode", 0, 0, 2, 0);
+SettingHandle g_renderShadows("render/shadows/render shadows", 1, 0, 2, 0);
+static RenderMaterial s_shadowTev;  // the shadow pass's
+SettingHandle g_forceFallback("render/shadows/force fallback mode", 0, 0, 2, 0);
 
-unsigned long fn_801943AC(unsigned long key);  // a hash (elem/bent/unk_80194040.cpp)
+unsigned long hashWord(unsigned long key);  // a hash (elem/bent/unk_80194040.cpp)
 
-inline int Struct_801049C8_Def::fn_801049C8_inline() const
+inline int MaterialDef::fn_801049C8_inline() const
 {
-    if (unk3C & 0x10) {
+    if (mFlags & 0x10) {
         return 1;
     }
     return 0;
 }
 
-void Class_801049C8::fn_801049AC(float dt)
+// 0x801049AC
+// The animation time of the materials
+void GameShader::advanceTime(float dt)
 {
-    lbl_803BEFB4 = dt;
-    lbl_803BEFB0 += dt;
+    g_frameTime = dt;
+    g_shaderTime += dt;
 }
 
-float Class_801049C8::fn_801049C0()
+// 0x801049C0
+float GameShader::getTime()
 {
-    return lbl_803BEFB0;
+    return g_shaderTime;
 }
 
-Class_801049C8::Class_801049C8()
+// 0x801049C8
+GameShader::GameShader()
 {
-    unk10C = 0;
-    unk148 = 0;
-    unk108 = 1.0f;
-    unk100 = 0;
-    unk104 = 1.0f;
+    mSetUp = 0;
+    mShadowPassMask = 0;
+    mFade = 1.0f;
+    mDef = 0;
+    mAlpha = 1.0f;
     unk464 = Vec(0.0f, 0.0f, 0.0f);
 }
 
-void Class_801049C8::fn_80104A64(float a)
+// 0x80104A64
+void GameShader::setAlpha(float alpha)
 {
-    if (unk104 == a) {
+    if (mAlpha == alpha) {
         return;
     }
-    unk104 = a;
-    unk10C = 0;
+    mAlpha = alpha;
+    mSetUp = 0;
 }
 
-void Class_801049C8::fn_80104A80(float a)
+// 0x80104A80
+void GameShader::setFade(float fade)
 {
-    if (unk108 == a) {
+    if (mFade == fade) {
         return;
     }
-    unk108 = a;
-    unk10C = 0;
+    mFade = fade;
+    mSetUp = 0;
 }
 
+// 0x80104A9C
 // Whether it is translucent, given its first n layers
-void Class_801049C8::fn_80104A9C(int n)
+void GameShader::updateTranslucency(int count)
 {
-    Struct_801049C8_Def* d = unk100;
-    unk458 = 0;
+    MaterialDef* def = mDef;
+    mTranslucent = 0;
     unk45C = 0;
-    if (unk104 * d->unk40 < 1.0f) {
-        unk458 = 1;
+    if (mAlpha * def->mAlpha < 1.0f) {
+        mTranslucent = 1;
     }
-    for (int i = 0; i < n; i++) {
-        if (d->unk58[i].unk14 & 0x20000000) {
-            unk458 = 1;
+    for (int i = 0; i < count; i++) {
+        if (def->mLayers[i].mFlags & 0x20000000) {
+            mTranslucent = 1;
         }
     }
-    if (unk108 < 1.0f) {
+    if (mFade < 1.0f) {
         unk45C = 1;
     }
-    if (unk100->unk4C != 0) {
-        if (unk100->unk4C == 1) {
-            Class_801641F0& s = unk158;
-            s.unkC_f.b0 = 1;
+    if (mDef->mOpaqueMode != 0) {
+        if (mDef->mOpaqueMode == 1) {
+            RenderMaterial& tev = mTev;
+            tev.mFlagBits.mDepthUpdate = 1;
         } else {
-            Class_801641F0& s = unk158;
-            s.unkC_f.b0 = 0;
+            RenderMaterial& tev = mTev;
+            tev.mFlagBits.mDepthUpdate = 0;
         }
     } else {
-        if (unk458 != 0) {
-            Class_801641F0& s = unk158;
-            s.unkC_f.b0 = 0;
+        if (mTranslucent != 0) {
+            RenderMaterial& tev = mTev;
+            tev.mFlagBits.mDepthUpdate = 0;
         } else {
-            Class_801641F0& s = unk158;
-            s.unkC_f.b0 = 1;
+            RenderMaterial& tev = mTev;
+            tev.mFlagBits.mDepthUpdate = 1;
         }
     }
 }
 
-int Class_801049C8::fn_80104B60()
+// 0x80104B60
+int GameShader::fn_80104B60()
 {
     return 0;
 }
 
+// 0x80104B68
 // The TEV blend mode for a description's
-int Class_801049C8::fn_80104B68(int mode)
+int GameShader::blendModeFor(int mode)
 {
     if (mode == 500) {
-        if (unk458 || unk45C) {
+        if (mTranslucent || unk45C) {
             return 4;
         }
         return 0;
     }
     if (mode != 0) {
-        unk458 = 1;
+        mTranslucent = 1;
     }
     if (mode == 3) {
         mode = 5;
@@ -159,675 +168,692 @@ int Class_801049C8::fn_80104B68(int mode)
     return mode;
 }
 
-void Class_801049C8::fn_80104BBC(int stage, int layer)
+// 0x80104BBC
+void GameShader::setupLayerStage(int stage, int layer)
 {
-    fn_80100640(stage, &unk100->unk58[layer]);
+    fn_80100640(stage, &mDef->mLayers[layer]);
 }
 
-void Class_801049C8::fn_80104BEC(int stage)
+// 0x80104BEC
+void GameShader::clearStage(int stage)
 {
-    unk158.fn_80164744(stage, 0, 0, 0);
+    mTev.setStage(stage, 0, 0, 0);
 }
 
-void Class_801049C8::fn_80104C1C()
+// 0x80104C1C
+void GameShader::fn_80104C1C()
 {
 }
 
-void Class_801049C8::fn_80104C20()
+// 0x80104C20
+// Type 16: the screen texture through a scaled texture matrix (distortion)
+void GameShader::setupType16()
 {
-    void* t = fn_801696B4();
-    if (t) {
-        Struct_801049C8_Layer* l = &unk100->unk58[0];
-        l->unk0 = 0;
-        int* o = &l->unk4;
-        *o = (char*)t - (char*)o;
+    void* screen = getScreenTexture();
+    if (screen) {
+        MaterialLayer* layer = &mDef->mLayers[0];
+        layer->mByName = 0;
+        int* offset = &layer->mTexture.mOffset;
+        *offset = (char*)screen - (char*)offset;
     }
-    if (unk100->unk54 < 2) {
+    if (mDef->mLayerCount < 2) {
         fn_80101124(0);
     } else {
         fn_80102C7C();
     }
-    PSMTX44Identity(unk0[0].unk0);
+    PSMTX44Identity(mTexMatrices[0].mValues);
     Vec v0(0.0f, -0.1f, 0.0f);
     Vec v1(1.0f, -0.9f, 1.0f);
-    fn_801952B0(unk0[0], v0);
-    fn_80195368(unk0[0], v1);
-    unk158.unk64[0].unk10 = &unk0[0];
+    makeTranslation(mTexMatrices[0], v0);
+    scaleRows(mTexMatrices[0], v1);
+    mTev.mStages[0].mMatrix = &mTexMatrices[0];
 }
 
-Vec4 Class_801049C8::fn_80104CF8(const Vec& c)
+// 0x80104CF8
+Vec4 GameShader::setFirstColor(const Vec& color)
 {
-    Vec4 old(unk100->unk14, 1.0f);
-    unk100->unk14 = Vec(c);
-    fn_80100558();
+    Vec4 old(mDef->mColors.mFirst, 1.0f);
+    mDef->mColors.mFirst = Vec(color);
+    updateColors();
     return old;
 }
 
-Vec4 Class_801049C8::fn_80104DB0(const Vec& c)
+// 0x80104DB0
+Vec4 GameShader::setThirdColor(const Vec& color)
 {
-    Vec4 old(unk100->unk2C, 1.0f);
-    unk100->unk2C = Vec(c);
-    fn_80100558();
+    Vec4 old(mDef->mColors.mThird, 1.0f);
+    mDef->mColors.mThird = Vec(color);
+    updateColors();
     return old;
 }
 
-Vec4 Class_801049C8::fn_80104E68(const Vec& c)
+// 0x80104E68
+Vec4 GameShader::setSecondColor(const Vec& color)
 {
-    Vec4 old(unk100->unk8, 1.0f);
-    unk100->unk8 = Vec(c);
-    fn_80100558();
+    Vec4 old(mDef->mColors.mSecond, 1.0f);
+    mDef->mColors.mSecond = Vec(color);
+    updateColors();
     return old;
 }
 
-int Class_801049C8::fn_80104F20()
+// 0x80104F20
+int GameShader::isTranslucent()
 {
-    fn_80103724();
-    return unk458;
+    setUp();
+    return mTranslucent;
 }
 
-void Class_801049C8::fn_80104F50(Class_80139D7C* s, Struct_80166508* m)
+// 0x80104F50
+// Up to 0x800 entries a frame
+void GameShader::queueShadow(Shadow* shadow, Struct_80166508* mesh)
 {
-    if (lbl_803BEFC4 == 0) {
+    if (g_freeShadowEntries == 0) {
         return;
     }
-    if (!s->unk1BC) {
-        s->unk1B8 = lbl_803BEFC8;
-        lbl_803BEFC8 = s;
+    if (!shadow->mDrawReceivers) {
+        shadow->mNextDrawn = g_drawnShadows;
+        g_drawnShadows = shadow;
     }
-    lbl_803BEFC4--;
-    Struct_80104F50* e = &lbl_803B4DD0[lbl_803BEFC4];
-    e->unk4 = m;
-    e->unk0 = s->unk1BC;
-    s->unk1BC = e;
+    g_freeShadowEntries--;
+    ShadowMeshEntry* entry = &g_shadowEntries[g_freeShadowEntries];
+    entry->mMesh = mesh;
+    entry->mNext = shadow->mDrawReceivers;
+    shadow->mDrawReceivers = entry;
 }
 
-void Class_801049C8::fn_80104FA4()
+// 0x80104FA4
+void GameShader::fn_80104FA4()
 {
 }
 
-void Class_801049C8::fn_80104FA8(Struct_80166508* m)
+void GameShader::fn_80104FA8(Struct_80166508* m)
 {
     // NON-MATCHING: ours has an extra `mr r12, r7`; the original has an extra `mr r12, r7`.
-    if (!lbl_803C006C.fn_80183234_inline() || unk458 || (unk158.unkC & 1) == 0 || !unk148) {
+    if (!g_renderShadows.getValue() || mTranslucent || (mTev.mFlags & 1) == 0 || !mShadowPassMask) {
         return;
     }
-    Class_80107BB0_Vec<Class_80139D7C*, 10>& v = unk118;
-    for (Class_80139D7C** p = v.unk0; p != v.unk8; p++) {
-        if ((int)unk148 >> (p - v.unk0) & 1) {
-            fn_80104F50(*p, m);
+    InPlaceVector<Shadow*, 10>& v = mShadows;
+    for (Shadow** p = v.mData; p != v.mEnd; p++) {
+        if ((int)mShadowPassMask >> (p - v.mData) & 1) {
+            queueShadow(*p, m);
         }
     }
 }
 
-void Class_801049C8::fn_80105074()
+// 0x80105074
+void GameShader::resetSetup()
 {
-    unk10C = 0;
+    mSetUp = 0;
 }
 
-bool Class_801049C8::fn_80105080(const Struct_801049C8_Def* d)
+// 0x80105080
+bool GameShader::sameDef(const MaterialDef* def)
 {
-    return memcmp(unk100, d, sizeof(Struct_801049C8_Def) -
-                                 (4 - d->unk54) * sizeof(Struct_801049C8_Layer)) == 0;
+    return memcmp(mDef, def, sizeof(MaterialDef) -
+                                 (4 - def->mLayerCount) * sizeof(MaterialLayer)) == 0;
 }
 
-void Class_801049C8::fn_80100558()
+// 0x80100558
+void GameShader::updateColors()
 {
-    Struct_801049C8_Def* d = unk100;
-    Vec4 a(d->unk14, 1.0f);
-    Vec4 b(d->unk8, 1.0f);
-    Vec4 c(d->unk2C, 1.0f);
-    unk158.unk10 = a;
-    unk158.unk20 = b;
-    unk158.unk30 = c;
+    MaterialDef* def = mDef;
+    Vec4 first(def->mColors.mFirst, 1.0f);
+    Vec4 second(def->mColors.mSecond, 1.0f);
+    Vec4 third(def->mColors.mThird, 1.0f);
+    mTev.mFirstColor = first;
+    mTev.mSecondColor = second;
+    mTev.mThirdColor = third;
 }
 
-void Class_801049C8::fn_80100640(int stage, const Struct_801049C8_Layer* l)
+void GameShader::fn_80100640(int stage, const MaterialLayer* l)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 81 of 201 instructions differ
     // (ours has 11 fewer), starting before the call to fn_800625BC.
     void* tex;
-    if (l->unk0 != 0) {
-        tex = fn_800625BC((const char*)&l->unk4 + l->unk4, 0);
+    if (l->mByName != 0) {
+        tex = fn_800625BC((const char*)&l->mTexture + l->mTexture.mOffset, 0);
     } else {
         tex = 0;
-        if (l->unk4 != 1) {
-            tex = (char*)&l->unk4 + l->unk4;
+        if (l->mTexture.mOffset != 1) {
+            tex = (char*)&l->mTexture + l->mTexture.mOffset;
         }
     }
-    unk158.fn_80164744(stage, tex, l->unk10, l->unk14);
-    Struct_801641F0_Stage& s = unk158.unk64[stage];
-    float t = lbl_803BEFB0;
-    s.unk10 = 0;
-    if (l->unk8 != 0.0f) {
-        s.unkC = l->unk8 * t;
+    mTev.setStage(stage, tex, l->mCoordMode, l->mFlags);
+    MaterialStage& s = mTev.mStages[stage];
+    float t = g_shaderTime;
+    s.mMatrix = 0;
+    if (l->mFrameSpeed != 0.0f) {
+        s.mFrame = l->mFrameSpeed * t;
     } else {
-        s.unkC = l->unkC;
+        s.mFrame = l->mFrame;
     }
-    if (l->unk34 == 2) {
+    if (l->mMatrixMode == 2) {
         for (int i = 0; i < 4; i++) {
             for (int j = 0; j < 4; j++) {
-                (*(unk0[stage].unk0 + i))[j] = l->unk38[i][j];
+                (*(mTexMatrices[stage].mValues + i))[j] = l->mMatrix[i][j];
             }
         }
-        s.unk10 = &unk0[stage];
+        s.mMatrix = &mTexMatrices[stage];
         return;
     }
     float u;
-    if (l->unk28.unk0 != 0.0f) {
-        float x = l->unk28.unk0 * t;
+    if (l->mScroll.mU != 0.0f) {
+        float x = l->mScroll.mU * t;
         u = x - (int)floor(x);
     } else {
-        u = l->unk20;
+        u = l->mOffset.mU;
     }
     float v;
-    if (l->unk28.unk4 != 0.0f) {
-        float x = l->unk28.unk4 * t;
+    if (l->mScroll.mV != 0.0f) {
+        float x = l->mScroll.mV * t;
         v = x - (int)floor(x);
     } else {
-        v = l->unk24;
+        v = l->mOffset.mV;
     }
     bool moved = false;
     bool any = false;
     if (u != 0.0f || v != 0.0f) {
         moved = true;
     }
-    if (moved || l->unk1C != 0.0f || l->unk18 != 1.0f) {
+    if (moved || l->mRotation != 0.0f || l->mScale != 1.0f) {
         any = true;
     }
     if (any) {
-        Mat& m = unk0[stage];
-        PSMTX44Identity(m.unk0);
-        fn_801952B0(m, Vec(u, v, 0.0f));
-        fn_801952E8(m, Vec(0.0f, 0.0f, 1.0f), l->unk1C * 0.017453292f);
-        fn_80195368(m, Vec(l->unk18, l->unk18, 1.0f));
-        if (fn_80196058(m, lbl_8038AE7C) != 1) {
-            s.unk10 = &m;
+        Mat& m = mTexMatrices[stage];
+        PSMTX44Identity(m.mValues);
+        makeTranslation(m, Vec(u, v, 0.0f));
+        preRotate(m, Vec(0.0f, 0.0f, 1.0f), l->mRotation * 0.017453292f);
+        scaleRows(m, Vec(l->mScale, l->mScale, 1.0f));
+        if (matricesEqual(m, g_identity) != 1) {
+            s.mMatrix = &m;
         }
     }
 }
 
-void Class_801049C8::fn_80100964()
+void GameShader::fn_80100964()
 {
     // NON-MATCHING: 64 of 179 instructions differ (ours has 9 fewer), starting before the call to
-    // Class_801641F0::fn_801643E0.
-    fn_80104A9C(0);
-    Class_801641F0& s = unk158;
-    s.unk104 = 1;
-    unk158.fn_80164454(1);
-    unk158.unk0 = 1;
-    float a = unk108 * unk104 * unk100->unk40 + 0.1f;
-    unk158.fn_801643E0(Vec4(a, a, a, a));
-    if (unk100->unk4 == 0xB) {
-        const float* c = (*(lbl_802B0120 + fn_801943AC(unk100->unk50) % 6));
-        unk158.fn_801643E0(Vec4(c[0], c[1], c[2], 1.0f));
+    // RenderMaterial::setMaterialColor.
+    updateTranslucency(0);
+    RenderMaterial& s = mTev;
+    s.mStageCount = 1;
+    mTev.setOpCount(1);
+    mTev.mBlendMode = 1;
+    float a = mFade * mAlpha * mDef->mAlpha + 0.1f;
+    mTev.setMaterialColor(Vec4(a, a, a, a));
+    if (mDef->mType == 0xB) {
+        const float* c = (*(s_debugColors + hashWord(mDef->mBlendMode) % 6));
+        mTev.setMaterialColor(Vec4(c[0], c[1], c[2], 1.0f));
     }
     int i = 0;
-    fn_80104BBC(i, 0);
-    if (unk100->unk4 == 0xB) {
-        (*(unk158.unk10C + i)).unk8 = 4;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x17;
+    setupLayerStage(i, 0);
+    if (mDef->mType == 0xB) {
+        (*(mTev.mColorOps + i)).mInputB = 4;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x17;
     } else {
         i = 0;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 3;
-        unk158.unk10C[i].unk8 = 4;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 3;
+        mTev.mColorOps[i].mInputB = 4;
     }
     i = 0;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 0x17;
-    unk158.unk18C[i].unk8 = 4;
-    if (unk100->unk54 > 1) {
-        unk158.unk104 = 2;
-        unk158.fn_80164454(2);
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 0x17;
+    mTev.mAlphaOps[i].mInputB = 4;
+    if (mDef->mLayerCount > 1) {
+        mTev.mStageCount = 2;
+        mTev.setOpCount(2);
         i++;
-        fn_80104BBC(i, 1);
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 4;
-        unk158.unk10C[i].unk8 = 3;
-        unk158.unk18C[i].unk0 = 2;
-        unk158.unk18C[i].unk4 = 1;
-        unk158.unk18C[i].unk8 = 3;
+        setupLayerStage(i, 1);
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 4;
+        mTev.mColorOps[i].mInputB = 3;
+        mTev.mAlphaOps[i].mInputA = 2;
+        mTev.mAlphaOps[i].mKind = 1;
+        mTev.mAlphaOps[i].mInputB = 3;
     }
-    unk158.unkC_f.b0 = 0;
-    unk158.unkC_f.b12 = 0;
-    unk158.unkC_f.b31 = 0;
-    unk158.unkC_f.b30 = 0;
-    unk158.unkC_f.b29 = 0;
-    unk158.unkC_f.b28 = 0;
-    unk158.unkC_f.b27 = 0;
-    unk158.unkC_f.b26 = 0;
-    unk158.unkC_f.b25 = 0;
-    unk158.unkC_f.b24 = 0;
-    unk158.unkC_f.b28 = 1;
-    unk158.unkC_f.b7 = 0;
-    unk158.unkC_f.b6 = 0;
-    unk158.unkC_f.b5 = 0;
-    unk158.unkC_f.b4 = 0;
-    unk158.unkC_f.b5 = 1;
+    mTev.mFlagBits.mDepthUpdate = 0;
+    mTev.mFlagBits.mLit = 0;
+    mTev.mFlagBits.b31 = 0;
+    mTev.mFlagBits.b30 = 0;
+    mTev.mFlagBits.b29 = 0;
+    mTev.mFlagBits.b28 = 0;
+    mTev.mFlagBits.b27 = 0;
+    mTev.mFlagBits.b26 = 0;
+    mTev.mFlagBits.b25 = 0;
+    mTev.mFlagBits.b24 = 0;
+    mTev.mFlagBits.b28 = 1;
+    mTev.mFlagBits.mDepthEqual = 0;
+    mTev.mFlagBits.mDepthGreaterEqual = 0;
+    mTev.mFlagBits.mDepthLessEqual = 0;
+    mTev.mFlagBits.mDepthAlways = 0;
+    mTev.mFlagBits.mDepthLessEqual = 1;
 }
 
-void Class_801049C8::fn_80100C30()
+// 0x80100C30
+void GameShader::setupType18()
 {
-    fn_80104A9C(0);
-    Class_801641F0& s = unk158;
-    s.unk104 = 1;
-    unk158.fn_80164454(1);
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+    updateTranslucency(0);
+    RenderMaterial& tev = mTev;
+    tev.mStageCount = 1;
+    mTev.setOpCount(1);
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
     int i = 0;
-    fn_80104BBC(i, 0);
-    unsigned int m = unk100->unk50;
-    if (m == 10) {
-        unk158.unk0 = 2;
-        unk158.unk10C[i].unk0 = 4;
-        unk158.unk10C[i].unk4 = 0x19;
-        unk158.unk10C[i].unk8 = 4;
-        unk158.unk18C[i].unk0 = 3;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    unsigned int mode = mDef->mBlendMode;
+    if (mode == 10) {
+        mTev.mBlendMode = 2;
+        mTev.mColorOps[i].mInputA = 4;
+        mTev.mColorOps[i].mKind = 0x19;
+        mTev.mColorOps[i].mInputB = 4;
+        mTev.mAlphaOps[i].mInputA = 3;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 4;
     } else {
-        unk158.unk0 = m;
+        mTev.mBlendMode = mode;
         i = 0;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = 4;
-        unk158.unk18C[i].unk0 = 3;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 4;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = 4;
+        mTev.mAlphaOps[i].mInputA = 3;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 4;
     }
-    s.unkC_f.b0 = 0;
-    s.unkC_f.b12 = 0;
-    s.unkC_f.b31 = 0;
-    s.unkC_f.b30 = 0;
-    s.unkC_f.b29 = 0;
-    s.unkC_f.b28 = 0;
-    s.unkC_f.b27 = 0;
-    s.unkC_f.b26 = 0;
-    s.unkC_f.b25 = 0;
-    s.unkC_f.b24 = 0;
-    s.unkC_f.b28 = 1;
-    s.unkC_f.b7 = 0;
-    s.unkC_f.b6 = 0;
-    s.unkC_f.b5 = 0;
-    s.unkC_f.b4 = 0;
-    s.unkC_f.b7 = 1;
+    tev.mFlagBits.mDepthUpdate = 0;
+    tev.mFlagBits.mLit = 0;
+    tev.mFlagBits.b31 = 0;
+    tev.mFlagBits.b30 = 0;
+    tev.mFlagBits.b29 = 0;
+    tev.mFlagBits.b28 = 0;
+    tev.mFlagBits.b27 = 0;
+    tev.mFlagBits.b26 = 0;
+    tev.mFlagBits.b25 = 0;
+    tev.mFlagBits.b24 = 0;
+    tev.mFlagBits.b28 = 1;
+    tev.mFlagBits.mDepthEqual = 0;
+    tev.mFlagBits.mDepthGreaterEqual = 0;
+    tev.mFlagBits.mDepthLessEqual = 0;
+    tev.mFlagBits.mDepthAlways = 0;
+    tev.mFlagBits.mDepthEqual = 1;
 }
 
-void Class_801049C8::fn_80100DDC()
+// 0x80100DDC
+void GameShader::setupType12()
 {
-    unk100->unk3C |= 0x20;
-    fn_80104A9C(0);
-    Class_801641F0& s = unk158;
-    s.unk104 = 1;
-    unk158.fn_80164454(1);
-    unk158.unk0 = 4;
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(a, a, a, a));
+    mDef->mFlags |= 0x20;
+    updateTranslucency(0);
+    RenderMaterial& tev = mTev;
+    tev.mStageCount = 1;
+    mTev.setOpCount(1);
+    mTev.mBlendMode = 4;
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(alpha, alpha, alpha, alpha));
     int i = 0;
-    fn_80104BBC(i, 0);
-    (*(unk158.unk10C + 0)).unk0 = 3;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 1;
-    unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    (*(mTev.mColorOps + 0)).mInputA = 3;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 1;
+    mTev.mAlphaOps[i].mInputB = 4;
 }
 
-void Class_801049C8::fn_80100F44()
+void GameShader::fn_80100F44()
 {
     // NON-MATCHING: 63 of 120 instructions differ (ours has 6 fewer), starting before the call to
-    // Class_801049C8::fn_80101124.
-    Class_801641F0& s = unk158;
-    if (lbl_803BEFB8 || unk100->unk54 < 2) {
+    // GameShader::fn_80101124.
+    RenderMaterial& s = mTev;
+    if (g_fallbackPass || mDef->mLayerCount < 2) {
         fn_80101124(0);
         return;
     }
-    fn_80104A9C(0);
-    float a = unk108 * unk104 * unk100->unk40;
-    s.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
-    s.fn_80164454(2);
-    s.unk104 = 2;
+    updateTranslucency(0);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    s.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    s.setOpCount(2);
+    s.mStageCount = 2;
     int i = 0;
-    fn_80104BBC(i, 0);
-    (*(s.unk10C + 0)).unk0 = 3;
-    (s.unk10C[i]).unk4 = 0x16;
-    s.unk10C[i].unk8 = 1;
-    (s.unk18C[i]).unk0 = 4;
-    s.unk18C[i].unk4 = 0x16;
-    s.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    (*(s.mColorOps + 0)).mInputA = 3;
+    (s.mColorOps[i]).mKind = 0x16;
+    s.mColorOps[i].mInputB = 1;
+    (s.mAlphaOps[i]).mInputA = 4;
+    s.mAlphaOps[i].mKind = 0x16;
+    s.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    s.unk64[1].unk4 = 0xC0000;
-    s.unk64[1].unk0 = 0xB;
-    s.unk10C[i].unk0 = 3;
-    s.unk10C[i].unk4 = 1;
-    s.unk10C[i].unk8 = 2;
-    s.unk18C[i].unk0 = 4;
-    s.unk18C[i].unk4 = 0x16;
-    s.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 1);
+    s.mStages[1].mFlags = 0xC0000;
+    s.mStages[1].mCoordMode = 0xB;
+    s.mColorOps[i].mInputA = 3;
+    s.mColorOps[i].mKind = 1;
+    s.mColorOps[i].mInputB = 2;
+    s.mAlphaOps[i].mInputA = 4;
+    s.mAlphaOps[i].mKind = 0x16;
+    s.mAlphaOps[i].mInputB = 2;
 }
 
-void Class_801049C8::fn_80101124(int a)
+void GameShader::fn_80101124(int a)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 77 of 166 instructions differ
-    // (ours has 6 fewer), starting before the call to Class_801641F0::fn_801643E0.
-    Class_801641F0& tev = unk158;
-    Struct_801049C8_Def* d = unk100;
-    int n = d->unk54;
+    // (ours has 6 fewer), starting before the call to RenderMaterial::setMaterialColor.
+    RenderMaterial& tev = mTev;
+    MaterialDef* d = mDef;
+    int n = d->mLayerCount;
     if (n > 1) {
         n = 1;
     }
-    fn_80104A9C(n);
-    Struct_801641F0_Op* c = tev.unk10C;
-    float f = unk108 * unk104 * unk100->unk40;
-    tev.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, f));
-    tev.fn_80164454(1);
-    tev.unk0 = fn_80104B68(d->unk50);
-    if (d->unk54 >= 1) {
-        tev.unk104 = 1;
-        fn_80104BBC(0, 0);
-        if (!unk100->fn_801049C8_inline()) {
-            c[0].unk0 = 3;
-            c[0].unk4 = 0x16;
-            c[0].unk8 = 1;
+    updateTranslucency(n);
+    MaterialOp* c = tev.mColorOps;
+    float f = mFade * mAlpha * mDef->mAlpha;
+    tev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, f));
+    tev.setOpCount(1);
+    tev.mBlendMode = blendModeFor(d->mBlendMode);
+    if (d->mLayerCount >= 1) {
+        tev.mStageCount = 1;
+        setupLayerStage(0, 0);
+        if (!mDef->fn_801049C8_inline()) {
+            c[0].mInputA = 3;
+            c[0].mKind = 0x16;
+            c[0].mInputB = 1;
         } else {
-            c[0].unk4 = 2;
-            c[0].unk8 = 1;
-            c[0].unk0 = 3;
+            c[0].mKind = 2;
+            c[0].mInputB = 1;
+            c[0].mInputA = 3;
         }
-        tev.unk18C[0].unk4 = 1;
-        tev.unk18C[0].unk8 = 4;
-        tev.unk18C[0].unk0 = 3;
+        tev.mAlphaOps[0].mKind = 1;
+        tev.mAlphaOps[0].mInputB = 4;
+        tev.mAlphaOps[0].mInputA = 3;
     } else {
-        tev.unk104 = 0;
-        fn_80104BEC(0);
-        c[0].unk0 = 1;
-        c[0].unk4 = 0x16;
-        c[0].unk8 = 1;
-        tev.unk18C[0].unk0 = 4;
-        tev.unk18C[0].unk4 = 0x16;
-        tev.unk18C[0].unk8 = 4;
+        tev.mStageCount = 0;
+        clearStage(0);
+        c[0].mInputA = 1;
+        c[0].mKind = 0x16;
+        c[0].mInputB = 1;
+        tev.mAlphaOps[0].mInputA = 4;
+        tev.mAlphaOps[0].mKind = 0x16;
+        tev.mAlphaOps[0].mInputB = 4;
     }
 }
 
-void Class_801049C8::fn_801013BC()
+void GameShader::fn_801013BC()
 {
     // NON-MATCHING: 75 of 178 instructions differ (ours has 1 fewer), starting before the call to
-    // Class_801641F0::fn_801643E0.
-    if (unk100->unk54 < 3) {
-        unk10C = 0;
+    // RenderMaterial::setMaterialColor.
+    if (mDef->mLayerCount < 3) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk0 = fn_80104B68(500);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    (*(unk158.unk18C + i)).unk8 = 4;
-    unk158.unk10C[i].unk0 = 3;
-    (*(unk158.unk10C + i)).unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
+    setupLayerStage(i, 0);
+    (*(mTev.mAlphaOps + i)).mInputB = 4;
+    mTev.mColorOps[i].mInputA = 3;
+    (*(mTev.mColorOps + i)).mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
     i++;
-    fn_80104BBC(i, 2);
-    unk158.unk18C[i].unk0 = 3;
-    (*(unk158.unk18C + i)).unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
-    unk158.unk10C[i].unk0 = 2;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
+    setupLayerStage(i, 2);
+    mTev.mAlphaOps[i].mInputA = 3;
+    (*(mTev.mAlphaOps + i)).mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
+    mTev.mColorOps[i].mInputA = 2;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 0xD;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 0xD;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
     unsigned int n = 3;
-    if (unk100->unk54 == 4) {
+    if (mDef->mLayerCount == 4) {
         n = 4;
         i++;
-        fn_80104BBC(i, 3);
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 2;
-        unk158.unk18C[i].unk0 = 4;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
+        setupLayerStage(i, 3);
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 2;
+        mTev.mAlphaOps[i].mInputA = 4;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
     }
     int ops = n;
-    if (unk100->fn_801049C8_inline()) {
+    if (mDef->fn_801049C8_inline()) {
         ops = n + 1;
-        fn_80104BEC(n);
-        (unk158.unk10C[n]).unk0 = 2;
-        (*(unk158.unk10C + n)).unk4 = 2;
-        unk158.unk10C[n].unk8 = 1;
-        unk158.unk18C[n].unk0 = 2;
-        unk158.unk18C[n].unk4 = 0x16;
-        unk158.unk18C[n].unk8 = 2;
+        clearStage(n);
+        (mTev.mColorOps[n]).mInputA = 2;
+        (*(mTev.mColorOps + n)).mKind = 2;
+        mTev.mColorOps[n].mInputB = 1;
+        mTev.mAlphaOps[n].mInputA = 2;
+        mTev.mAlphaOps[n].mKind = 0x16;
+        mTev.mAlphaOps[n].mInputB = 2;
     }
-    unk158.unk104 = n;
-    unk158.fn_80164454(ops);
+    mTev.mStageCount = n;
+    mTev.setOpCount(ops);
 }
 
-void Class_801049C8::fn_80101684()
+void GameShader::fn_80101684()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 51 of 164 instructions differ (ours
-    // has 8 fewer), starting before the call to Class_801641F0::fn_80164454.
-    Struct_801049C8_Def* d = unk100;
-    if (2 > d->unk54) {
-        unk10C = 0;
+    // has 8 fewer), starting before the call to RenderMaterial::setOpCount.
+    MaterialDef* d = mDef;
+    if (2 > d->mLayerCount) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(2);
-    unk158.unk0 = fn_80104B68(d->unk50);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(2);
+    mTev.mBlendMode = blendModeFor(d->mBlendMode);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    if (unk100->fn_801049C8_inline()) {
-        (*(unk158.unk10C + i)).unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 2;
+    setupLayerStage(i, 0);
+    if (mDef->fn_801049C8_inline()) {
+        (*(mTev.mColorOps + i)).mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 2;
     } else {
         i = 0;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = 4;
-        unk158.unk10C[i].unk0 = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = 4;
+        mTev.mColorOps[i].mInputA = 3;
     }
     i = 0;
-    unk158.unk18C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 0x16;
+    mTev.mAlphaOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 0x16;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk0 = 2;
-    unk158.unk10C[i].unk4 = 0xF;
-    unk158.unk10C[i].unk8 = 3;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mInputA = 2;
+    mTev.mColorOps[i].mKind = 0xF;
+    mTev.mColorOps[i].mInputB = 3;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
 }
 
-void Class_801049C8::fn_80101914()
+void GameShader::fn_80101914()
 {
     // NON-MATCHING: 48 of 140 instructions differ (ours has 1 more), starting before the call to
-    // Class_801641F0::fn_80164454.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(4);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(2);
-    unk158.unk0 = 5;
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(4);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(2);
+    mTev.mBlendMode = 5;
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    unk158.unk10C[i].unk0 = 4;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 1;
-    unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    mTev.mColorOps[i].mInputA = 4;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 1;
+    mTev.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    if (!unk100->fn_801049C8_inline()) {
+    setupLayerStage(i, 1);
+    if (!mDef->fn_801049C8_inline()) {
         i = 1;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = 2;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = 2;
     } else {
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
     }
     i = 1;
-    unk158.unk18C[i].unk4 = 0x17;
-    unk158.unk18C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 3;
+    mTev.mAlphaOps[i].mKind = 0x17;
+    mTev.mAlphaOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 3;
 }
 
-void Class_801049C8::fn_80101B40()
+void GameShader::fn_80101B40()
 {
     // NON-MATCHING: 41 of 150 instructions differ (ours has 1 more), starting before the call to
-    // Class_801641F0::fn_80164454.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(4);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(2);
-    unk158.unk0 = fn_80104B68(500);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(4);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(2);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    unk158.unk10C[i].unk0 = 4;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 1;
-    unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    mTev.mColorOps[i].mInputA = 4;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 1;
+    mTev.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    if (!unk100->fn_801049C8_inline()) {
+    setupLayerStage(i, 1);
+    if (!mDef->fn_801049C8_inline()) {
         i = 1;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = 2;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = 2;
     } else {
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
     }
     i = 1;
-    unk158.unk18C[i].unk4 = 0x17;
-    unk158.unk18C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 3;
+    mTev.mAlphaOps[i].mKind = 0x17;
+    mTev.mAlphaOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 3;
 }
 
-void Class_801049C8::fn_80101D94()
+void GameShader::fn_80101D94()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 114 of 183 instructions differ
-    // (ours has 13 fewer), starting before the call to Class_801641F0::fn_801643E0.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // (ours has 13 fewer), starting before the call to RenderMaterial::setMaterialColor.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    Class_801641F0& s = unk158;
-    fn_80104A9C(0);
-    s.unk104 = unk100->unk54;
-    s.unk0 = fn_80104B68(500);
-    Struct_801641F0_Op* c = s.unk10C;
-    Struct_801641F0_Op* al = s.unk18C;
-    float a = unk104 * unk108 * unk100->unk40;
-    s.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
-    fn_80104BBC(0, 0);
-    c[0].unk4 = 0x16;
-    al[0].unk0 = 4;
-    c[0].unk8 = 4;
-    al[0].unk4 = 0x16;
-    al[0].unk8 = 4;
-    c[0].unk0 = 3;
-    fn_80104BBC(1, 1);
-    c[1].unk0 = 3;
-    c[1].unk4 = 10;
-    c[1].unk8 = 2;
-    al[1].unk0 = 4;
-    al[1].unk4 = 0x16;
-    al[1].unk8 = 2;
+    RenderMaterial& s = mTev;
+    updateTranslucency(0);
+    s.mStageCount = mDef->mLayerCount;
+    s.mBlendMode = blendModeFor(500);
+    MaterialOp* c = s.mColorOps;
+    MaterialOp* al = s.mAlphaOps;
+    float a = mAlpha * mFade * mDef->mAlpha;
+    s.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    setupLayerStage(0, 0);
+    c[0].mKind = 0x16;
+    al[0].mInputA = 4;
+    c[0].mInputB = 4;
+    al[0].mKind = 0x16;
+    al[0].mInputB = 4;
+    c[0].mInputA = 3;
+    setupLayerStage(1, 1);
+    c[1].mInputA = 3;
+    c[1].mKind = 10;
+    c[1].mInputB = 2;
+    al[1].mInputA = 4;
+    al[1].mKind = 0x16;
+    al[1].mInputB = 2;
     int i;
-    for (i = 2; unk100->unk54 > i; i++) {
-        fn_80104BBC(i, i);
-        al[i].unk8 = 2;
-        c[i].unk0 = 3;
-        c[i].unk4 = 10;
-        c[i].unk8 = 2;
-        al[i].unk0 = 4;
-        al[i].unk4 = 0x16;
+    for (i = 2; mDef->mLayerCount > i; i++) {
+        setupLayerStage(i, i);
+        al[i].mInputB = 2;
+        c[i].mInputA = 3;
+        c[i].mKind = 10;
+        c[i].mInputB = 2;
+        al[i].mInputA = 4;
+        al[i].mKind = 0x16;
     }
-    if (!unk100->fn_801049C8_inline()) {
-        s.fn_80164454(unk100->unk54);
+    if (!mDef->fn_801049C8_inline()) {
+        s.setOpCount(mDef->mLayerCount);
     } else {
-        s.fn_80164454(unk100->unk54 + 1);
-        c[i].unk8 = 1;
-        al[i].unk0 = 2;
-        al[i].unk4 = 0x16;
-        al[i].unk8 = 2;
-        c[i].unk0 = 2;
-        c[i].unk4 = 2;
+        s.setOpCount(mDef->mLayerCount + 1);
+        c[i].mInputB = 1;
+        al[i].mInputA = 2;
+        al[i].mKind = 0x16;
+        al[i].mInputB = 2;
+        c[i].mInputA = 2;
+        c[i].mKind = 2;
     }
 }
 
 // Heat haze: the screen texture through two scrolling distortion matrices
-void Class_801049C8::fn_80102070()
+void GameShader::fn_80102070()
 {
     // NON-MATCHING: the original's stack frame is 0x38 bytes larger; 223 of 285 instructions differ
-    // (ours has 7 fewer), starting before the call to fn_801696C4.
-    void* t = fn_801696C4();
+    // (ours has 7 fewer), starting before the call to getDistortionTexture.
+    void* t = getDistortionTexture();
     if (!t) {
-        unk10C = 0;
+        mSetUp = 0;
         return;
     }
-    Class_801641F0& s = unk158;
-    Struct_801049C8_Def* d = unk100;
-    int n = d->unk54;
+    RenderMaterial& s = mTev;
+    MaterialDef* d = mDef;
+    int n = d->mLayerCount;
     if (n > 1) {
         n = 1;
     }
-    fn_80104A9C(n);
-    unk458 = 1;
+    updateTranslucency(n);
+    mTranslucent = 1;
     unk45C = 0;
-    s.unkC_f.b12 = 0;
-    s.fn_80164410(0, Vec4(unk100->unk8, 0.0f));
-    s.fn_80164410(1, Vec4(unk100->unk20.unk0, unk100->unk20.unk4, unk100->unk20.unk8,
-                               unk108 * unk104 * unk100->unk40));
-    s.unk104 = 2;
-    s.fn_80164744(0, t, 10, 0xC0000);
-    s.unk64[0].unkC = 1.0f;
-    s.fn_80164744(1, t, 9, 0xC0000);
-    s.unk64[1].unkC = 1.0f;
-    const Struct_801049C8_Layer& l = unk100->unk58[0];
-    float h = l.unk24;
-    float k = 6.2831855f / l.unk18;
-    float cs = cosf(l.unk1C * 0.017453292f);
+    s.mFlagBits.mLit = 0;
+    s.setOpColor(0, Vec4(mDef->mColors.mSecond, 0.0f));
+    s.setOpColor(1, Vec4(mDef->mColors.unk18.mX, mDef->mColors.unk18.mY, mDef->mColors.unk18.mZ,
+                               mFade * mAlpha * mDef->mAlpha));
+    s.mStageCount = 2;
+    s.setStage(0, t, 10, 0xC0000);
+    s.mStages[0].mFrame = 1.0f;
+    s.setStage(1, t, 9, 0xC0000);
+    s.mStages[1].mFrame = 1.0f;
+    const MaterialLayer& l = mDef->mLayers[0];
+    float h = l.mOffset.mV;
+    float k = 6.2831855f / l.mScale;
+    float cs = cosf(l.mRotation * 0.017453292f);
     float hh = h * 0.5f;
-    float sn = sinf(unk100->unk58[0].unk1C * 0.017453292f);
-    float e = unk100->unk58[0].unk20;
-    float base = unk100->unk14.unk0;
-    float* sz = fn_801692BC();
+    float sn = sinf(mDef->mLayers[0].mRotation * 0.017453292f);
+    float e = mDef->mLayers[0].mOffset.mU;
+    float base = mDef->mColors.mFirst.mX;
+    float* sz = getScreenSizeFloats();
     float sx = sz[0];
     float sy = sz[1] * 0.001953125f;
-    float (*m)[4] = unk0[0].unk0;
-    float (*m1)[4] = unk0[1].unk0;
+    float (*m)[4] = mTexMatrices[0].mValues;
+    float (*m1)[4] = mTexMatrices[1].mValues;
     m1[0][0] = sx * 0.001953125f * 0.75f;
     m[0][0] = 0.625f;
     m[0][1] = -0.46875f;
@@ -860,436 +886,438 @@ void Class_801049C8::fn_80102070()
     m1[3][3] = 0.0f;
     m1[1][3] = 1.0f;
     m1[2][3] = 1.0f;
-    s.unk64[0].unk10 = &unk0[0];
-    s.unk64[1].unk10 = &unk0[1];
-    s.fn_80164454(3);
-    s.unk8 = 1.0f;
+    s.mStages[0].mMatrix = &mTexMatrices[0];
+    s.mStages[1].mMatrix = &mTexMatrices[1];
+    s.setOpCount(3);
+    s.mAlphaRef = 1.0f;
     int i = 0;
-    s.unk10C[i].unkC = 1;
-    s.unk10C[i].unk0 = 3;
-    s.unk10C[i].unk4 = 1;
-    s.unk10C[i].unk8 = 1;
-    s.unk18C[i].unk0 = 4;
-    (s.unk18C[i]).unk4 = 0x16;
-    (*(s.unk18C + i)).unk8 = 4;
-    s.unk4 = 0;
+    s.mColorOps[i].mOutput = 1;
+    s.mColorOps[i].mInputA = 3;
+    s.mColorOps[i].mKind = 1;
+    s.mColorOps[i].mInputB = 1;
+    s.mAlphaOps[i].mInputA = 4;
+    (s.mAlphaOps[i]).mKind = 0x16;
+    (*(s.mAlphaOps + i)).mInputB = 4;
+    s.mAlphaCompare = 0;
     i++;
-    s.unk10C[i].unk0 = 3;
-    (*(s.unk10C + i)).unk4 = 1;
-    s.unk10C[i].unk8 = 4;
-    s.unk18C[i].unk0 = 1;
-    s.unk18C[i].unk4 = 1;
-    s.unk18C[i].unk8 = 4;
+    s.mColorOps[i].mInputA = 3;
+    (*(s.mColorOps + i)).mKind = 1;
+    s.mColorOps[i].mInputB = 4;
+    s.mAlphaOps[i].mInputA = 1;
+    s.mAlphaOps[i].mKind = 1;
+    s.mAlphaOps[i].mInputB = 4;
     i++;
-    s.unk10C[i].unk0 = 2;
-    s.unk10C[i].unk4 = 0xD;
-    s.unk10C[i].unk8 = 1;
-    s.unk18C[i].unk0 = 4;
-    s.unk18C[i].unk4 = 0x16;
-    (*(s.unk18C + i)).unk8 = 4;
-    s.unk0 = 0;
-    s.unkC_f.b0 = 0;
+    s.mColorOps[i].mInputA = 2;
+    s.mColorOps[i].mKind = 0xD;
+    s.mColorOps[i].mInputB = 1;
+    s.mAlphaOps[i].mInputA = 4;
+    s.mAlphaOps[i].mKind = 0x16;
+    (*(s.mAlphaOps + i)).mInputB = 4;
+    s.mBlendMode = 0;
+    s.mFlagBits.mDepthUpdate = 0;
 }
 
-void Class_801049C8::fn_801024E4()
+void GameShader::fn_801024E4()
 {
     // NON-MATCHING: 53 of 186 instructions differ (ours has 9 fewer), starting before the call to
-    // Class_801641F0::fn_801643E0.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setMaterialColor.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk0 = fn_80104B68(500);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    if (!unk100->fn_801049C8_inline()) {
+    setupLayerStage(i, 0);
+    if (!mDef->fn_801049C8_inline()) {
         i = 0;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = 1;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = 1;
     } else {
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
     }
     i = 0;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 4;
-    float r = unk100->unk58[1].unk1C;
-    if (unk100->unk4 == 0x19 && r > -0.01 && 0.01f > r) {
-        unk158.unk104 = 1;
-        unk158.fn_80164454(1);
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 4;
+    float r = mDef->mLayers[1].mRotation;
+    if (mDef->mType == 0x19 && r > -0.01 && 0.01f > r) {
+        mTev.mStageCount = 1;
+        mTev.setOpCount(1);
     } else {
-        unk158.unk104 = 2;
-        unk158.fn_80164454(2);
-        if (unk100->unk4 == 0x19) {
-            unk100->unk58[1].unk1C = 0.0f;
+        mTev.mStageCount = 2;
+        mTev.setOpCount(2);
+        if (mDef->mType == 0x19) {
+            mDef->mLayers[1].mRotation = 0.0f;
         }
         i = 1;
-        fn_80104BBC(i, 1);
-        unk100->unk58[1].unk1C = r;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 3;
-        unk158.unk10C[i].unk8 = 2;
-        unk158.unk18C[i].unk0 = 4;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
+        setupLayerStage(i, 1);
+        mDef->mLayers[1].mRotation = r;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 3;
+        mTev.mColorOps[i].mInputB = 2;
+        mTev.mAlphaOps[i].mInputA = 4;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
     }
 }
 
-void Class_801049C8::fn_801027CC()
+void GameShader::fn_801027CC()
 {
     // NON-MATCHING: 114 of 300 instructions differ (ours has 5 fewer), starting before the call to
-    // Class_801641F0::fn_80164454.
-    Struct_801049C8_Def* d = unk100;
-    if (d->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    MaterialDef* d = mDef;
+    if (d->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    if (d->unk54 > 2) {
-        fn_80104A9C(0);
-        unk158.unk104 = 3;
-        unk158.fn_80164454(4);
-        unk158.unk0 = fn_80104B68(500);
-        float a = unk108 * unk104 * unk100->unk40;
-        unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    if (d->mLayerCount > 2) {
+        updateTranslucency(0);
+        mTev.mStageCount = 3;
+        mTev.setOpCount(4);
+        mTev.mBlendMode = blendModeFor(500);
+        float a = mFade * mAlpha * mDef->mAlpha;
+        mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
         int i = 0;
-        fn_80104BBC(i, 0);
-        (*(unk158.unk10C + i)).unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk8 = unk158.unk18C[i].unk0 = 4;
-        unk158.unk18C[i].unk4 = 0x17;
-        unk158.unk18C[i].unk8 = 3;
+        setupLayerStage(i, 0);
+        (*(mTev.mColorOps + i)).mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputB = mTev.mAlphaOps[i].mInputA = 4;
+        mTev.mAlphaOps[i].mKind = 0x17;
+        mTev.mAlphaOps[i].mInputB = 3;
         i++;
-        fn_80104BBC(i, 1);
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 10;
-        unk158.unk10C[i].unk8 = 2;
-        unk158.unk18C[i].unk0 = 4;
-        unk158.unk18C[i].unk4 = 1;
-        unk158.unk18C[i].unk8 = 2;
+        setupLayerStage(i, 1);
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 10;
+        mTev.mColorOps[i].mInputB = 2;
+        mTev.mAlphaOps[i].mInputA = 4;
+        mTev.mAlphaOps[i].mKind = 1;
+        mTev.mAlphaOps[i].mInputB = 2;
         i++;
-        fn_80104BBC(i, 2);
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 2;
-        unk158.unk18C[i].unk0 = 4;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
-        if (!unk100->fn_801049C8_inline()) {
-            unk158.fn_80164454(3);
+        setupLayerStage(i, 2);
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 2;
+        mTev.mAlphaOps[i].mInputA = 4;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
+        if (!mDef->fn_801049C8_inline()) {
+            mTev.setOpCount(3);
             return;
         }
         i++;
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk18C[i].unk0 = 2;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mAlphaOps[i].mInputA = 2;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(2);
-    unk158.unk0 = fn_80104B68(500);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(2);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    if (!unk100->fn_801049C8_inline()) {
-        unk158.unkC_f.b12 = 0;
-        (*(unk158.unk10C + i)).unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
-        unk158.unk10C[i].unk4 = 0x16;
+    setupLayerStage(i, 0);
+    if (!mDef->fn_801049C8_inline()) {
+        mTev.mFlagBits.mLit = 0;
+        (*(mTev.mColorOps + i)).mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
+        mTev.mColorOps[i].mKind = 0x16;
     } else {
-        unk158.unkC_f.b12 = 1;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk10C[i].unk0 = 3;
+        mTev.mFlagBits.mLit = 1;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mColorOps[i].mInputA = 3;
     }
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk8 = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 2;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 2;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
 }
 
-void Class_801049C8::fn_80102C7C()
+void GameShader::fn_80102C7C()
 {
     // NON-MATCHING: 44 of 150 instructions differ, starting before the call to
-    // Class_801641F0::fn_80164454.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(3);
-    unk158.unk0 = fn_80104B68(500);
-    float a = (unk108 * unk104) * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(3);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = (mFade * mAlpha) * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk0 = unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 3;
+    setupLayerStage(i, 0);
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputA = mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 3;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 10;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 1;
-    unk158.unk18C[i].unk8 = 2;
-    if (!unk100->fn_801049C8_inline()) {
-        unk158.fn_80164454(2);
-        unk158.unkC_f.b12 = 0;
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 10;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 1;
+    mTev.mAlphaOps[i].mInputB = 2;
+    if (!mDef->fn_801049C8_inline()) {
+        mTev.setOpCount(2);
+        mTev.mFlagBits.mLit = 0;
     } else {
-        unk158.unkC_f.b12 = 1;
+        mTev.mFlagBits.mLit = 1;
         i = 2;
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk18C[i].unk0 = 2;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mAlphaOps[i].mInputA = 2;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
     }
 }
 
-void Class_801049C8::fn_80102ED4()
+void GameShader::fn_80102ED4()
 {
     // NON-MATCHING: 40 of 129 instructions differ (ours has 1 more), starting before the call to
-    // Class_801641F0::fn_80164454.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(3);
-    unk158.unk0 = 0;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+    updateTranslucency(0);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(3);
+    mTev.mBlendMode = 0;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
     int i = 0;
-    fn_80104BBC(i, 0);
-    unk158.unk18C[i].unk8 = 3;
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
+    setupLayerStage(i, 0);
+    mTev.mAlphaOps[i].mInputB = 3;
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk18C[i].unk8 = 2;
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 10;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    if (!unk100->fn_801049C8_inline()) {
-        unk158.fn_80164454(2);
+    setupLayerStage(i, 1);
+    mTev.mAlphaOps[i].mInputB = 2;
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 10;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    if (!mDef->fn_801049C8_inline()) {
+        mTev.setOpCount(2);
     } else {
         i++;
-        unk158.unk18C[i].unk8 = 2;
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk18C[i].unk0 = 2;
-        unk158.unk18C[i].unk4 = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mAlphaOps[i].mInputA = 2;
+        mTev.mAlphaOps[i].mKind = 0x16;
     }
 }
 
-void Class_801049C8::fn_801030D4()
+void GameShader::fn_801030D4()
 {
     // NON-MATCHING: 49 of 156 instructions differ (ours has 4 more), starting before the call to
-    // Class_801641F0::fn_80164454.
-    if (unk100->unk54 < 2) {
-        unk10C = 0;
+    // RenderMaterial::setOpCount.
+    if (mDef->mLayerCount < 2) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(2);
-    unk158.unk104 = 2;
-    unk158.fn_80164454(3);
-    unk158.unk0 = fn_80104B68(500);
-    float a = unk108 * unk104 * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(2);
+    mTev.mStageCount = 2;
+    mTev.setOpCount(3);
+    mTev.mBlendMode = blendModeFor(500);
+    float a = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    (*(unk158.unk10C + i)).unk0 = 3;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    (*(mTev.mColorOps + i)).mInputA = 3;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk4 = 10;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk4 = 3;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk8 = 2;
-    unk158.unk10C[i].unk0 = 3;
-    if (!unk100->fn_801049C8_inline()) {
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mKind = 10;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mKind = 3;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mInputB = 2;
+    mTev.mColorOps[i].mInputA = 3;
+    if (!mDef->fn_801049C8_inline()) {
         i = 2;
-        unk158.unk10C[i].unk4 = 0x16;
-        unk158.unk10C[i].unk0 = 2;
+        mTev.mColorOps[i].mKind = 0x16;
+        mTev.mColorOps[i].mInputA = 2;
     } else {
         i++;
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 2;
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 2;
     }
     i = 2;
-    unk158.unk10C[i].unk8 = 1;
-    unk158.unk18C[i].unk0 = 2;
-    unk158.unk18C[i].unk4 = 1;
-    unk158.unk18C[i].unk8 = 4;
+    mTev.mColorOps[i].mInputB = 1;
+    mTev.mAlphaOps[i].mInputA = 2;
+    mTev.mAlphaOps[i].mKind = 1;
+    mTev.mAlphaOps[i].mInputB = 4;
 }
 
-void Class_801049C8::fn_80103334()
+void GameShader::fn_80103334()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 49 of 182 instructions differ
-    // (ours has 1 more), starting before the call to Class_801641F0::fn_80164454.
-    Struct_801049C8_Def* d = unk100;
-    if (d->unk54 < 4) {
-        unk10C = 0;
+    // (ours has 1 more), starting before the call to RenderMaterial::setOpCount.
+    MaterialDef* d = mDef;
+    if (d->mLayerCount < 4) {
+        mSetUp = 0;
         return;
     }
-    fn_80104A9C(0);
-    unk158.unk104 = 4;
-    unk158.fn_80164454(5);
-    unk158.unk0 = fn_80104B68(d->unk50);
-    float a = (unk108 * unk104) * unk100->unk40;
-    unk158.fn_801643E0(Vec4(1.0f, 1.0f, 1.0f, a));
+    updateTranslucency(0);
+    mTev.mStageCount = 4;
+    mTev.setOpCount(5);
+    mTev.mBlendMode = blendModeFor(d->mBlendMode);
+    float a = (mFade * mAlpha) * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
     int i = 0;
-    fn_80104BBC(i, 0);
-    (*(unk158.unk10C + i)).unk0 = 3;
-    unk158.unk10C[i].unk4 = 0x16;
-    (*(unk158.unk10C + i)).unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 4;
+    setupLayerStage(i, 0);
+    (*(mTev.mColorOps + i)).mInputA = 3;
+    mTev.mColorOps[i].mKind = 0x16;
+    (*(mTev.mColorOps + i)).mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 4;
     i++;
-    fn_80104BBC(i, 1);
-    unk158.unk10C[i].unk0 = 2;
-    unk158.unk10C[i].unk4 = 0xF;
-    unk158.unk10C[i].unk8 = 3;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 1);
+    mTev.mColorOps[i].mInputA = 2;
+    mTev.mColorOps[i].mKind = 0xF;
+    mTev.mColorOps[i].mInputB = 3;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
     i++;
-    fn_80104BBC(i, 3);
-    unk158.unk10C[i].unk0 = 2;
-    unk158.unk10C[i].unk4 = 0x16;
-    unk158.unk10C[i].unk8 = 4;
-    unk158.unk18C[i].unk0 = 3;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
+    setupLayerStage(i, 3);
+    mTev.mColorOps[i].mInputA = 2;
+    mTev.mColorOps[i].mKind = 0x16;
+    mTev.mColorOps[i].mInputB = 4;
+    mTev.mAlphaOps[i].mInputA = 3;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
     i++;
-    fn_80104BBC(i, 2);
-    unk158.unk10C[i].unk0 = 3;
-    unk158.unk10C[i].unk4 = 0xD;
-    unk158.unk10C[i].unk8 = 2;
-    unk158.unk18C[i].unk0 = 4;
-    unk158.unk18C[i].unk4 = 0x16;
-    unk158.unk18C[i].unk8 = 2;
-    if (!unk100->fn_801049C8_inline()) {
-        unk158.fn_80164454(4);
+    setupLayerStage(i, 2);
+    mTev.mColorOps[i].mInputA = 3;
+    mTev.mColorOps[i].mKind = 0xD;
+    mTev.mColorOps[i].mInputB = 2;
+    mTev.mAlphaOps[i].mInputA = 4;
+    mTev.mAlphaOps[i].mKind = 0x16;
+    mTev.mAlphaOps[i].mInputB = 2;
+    if (!mDef->fn_801049C8_inline()) {
+        mTev.setOpCount(4);
     } else {
         i = 4;
-        unk158.unk10C[i].unk0 = 2;
-        unk158.unk10C[i].unk4 = 2;
-        unk158.unk10C[i].unk8 = 1;
-        unk158.unk18C[i].unk0 = 2;
-        unk158.unk18C[i].unk4 = 0x16;
-        unk158.unk18C[i].unk8 = 2;
+        mTev.mColorOps[i].mInputA = 2;
+        mTev.mColorOps[i].mKind = 2;
+        mTev.mColorOps[i].mInputB = 1;
+        mTev.mAlphaOps[i].mInputA = 2;
+        mTev.mAlphaOps[i].mKind = 0x16;
+        mTev.mAlphaOps[i].mInputB = 2;
     }
 }
 
 // The fallback: a plain color, no textures
-void Class_801049C8::fn_80103608(const Vec4& c)
+void GameShader::fn_80103608(const Vec4& c)
 {
     // NON-MATCHING: 42 of 71 instructions differ (ours has 3 fewer), starting before the call to
-    // Class_801641F0::fn_801643E0.
-    fn_80103724();
-    unk158.fn_80164454(1);
-    unk158.unk104 = 0;
-    unk158.fn_801643E0(c);
-    Class_801641F0& r = unk158;
-    r.unk0 = 0;
-    r.unk4 = 0;
-    r.unk8 = 0.0f;
-    unk158.unk10C[0].unk0 = 4;
-    unk158.unk10C[0].unk4 = 0x16;
-    unk158.unk10C[0].unk8 = 1;
-    unk158.unk10 = lbl_80389164;
-    unk158.unk20 = lbl_80389164;
-    unk158.unk30 = lbl_80389164;
-    unk458 = 1;
-    unk158.unkC_f.b0 = 0;
-    unk158.unkC_f.b7 = 0;
-    unk158.unkC_f.b6 = 0;
-    unk158.unkC_f.b5 = 0;
-    unk158.unkC_f.b4 = 0;
-    unk158.unkC_f.b4 = 1;
+    // RenderMaterial::setMaterialColor.
+    setUp();
+    mTev.setOpCount(1);
+    mTev.mStageCount = 0;
+    mTev.setMaterialColor(c);
+    RenderMaterial& r = mTev;
+    r.mBlendMode = 0;
+    r.mAlphaCompare = 0;
+    r.mAlphaRef = 0.0f;
+    mTev.mColorOps[0].mInputA = 4;
+    mTev.mColorOps[0].mKind = 0x16;
+    mTev.mColorOps[0].mInputB = 1;
+    mTev.mFirstColor = g_blackF;
+    mTev.mSecondColor = g_blackF;
+    mTev.mThirdColor = g_blackF;
+    mTranslucent = 1;
+    mTev.mFlagBits.mDepthUpdate = 0;
+    mTev.mFlagBits.mDepthEqual = 0;
+    mTev.mFlagBits.mDepthGreaterEqual = 0;
+    mTev.mFlagBits.mDepthLessEqual = 0;
+    mTev.mFlagBits.mDepthAlways = 0;
+    mTev.mFlagBits.mDepthAlways = 1;
     unk110 = 1;
 }
 
-void Class_801049C8::fn_80103724()
+// 0x80103724
+// The TEV setup for its description, once until something changes
+void GameShader::setUp()
 {
-    if (unk10C) {
+    if (mSetUp) {
         return;
     }
-    if (!unk100) {
+    if (!mDef) {
         return;
     }
-    unk10C = 1;
-    fn_80100558();
-    int z = unk100->unk44;
-    float m = unk100->unk48 * unk104;
-    if (z == 500) {
-        unk158.fn_801641F0_inline(5, m);
+    mSetUp = 1;
+    updateColors();
+    int mode = mDef->unk44;
+    float amount = mDef->unk48 * mAlpha;
+    if (mode == 500) {
+        mTev.setAlphaCompare(5, amount);
     } else {
-        unk158.fn_801641F0_inline(z, m);
+        mTev.setAlphaCompare(mode, amount);
     }
-    Class_801641F0& s = unk158;
-    s.unkC_f.b12 = 1;
-    if (unk100->unk3C & 0x20) {
-        s.unkC_f.b19 = 0;
-        s.unkC_f.b18 = 0;
-        s.unkC_f.b17 = 0;
-        s.unkC_f.b16 = 0;
-        s.unkC_f.b16 = 1;
-    } else if (unk100->unk3C & 0x80) {
-        s.unkC_f.b19 = 0;
-        s.unkC_f.b18 = 0;
-        s.unkC_f.b17 = 0;
-        s.unkC_f.b16 = 0;
-        s.unkC_f.b17 = 1;
+    RenderMaterial& tev = mTev;
+    tev.mFlagBits.mLit = 1;
+    if (mDef->mFlags & 0x20) {
+        tev.mFlagBits.b19 = 0;
+        tev.mFlagBits.mCullBack = 0;
+        tev.mFlagBits.mCullFront = 0;
+        tev.mFlagBits.mCullNone = 0;
+        tev.mFlagBits.mCullNone = 1;
+    } else if (mDef->mFlags & 0x80) {
+        tev.mFlagBits.b19 = 0;
+        tev.mFlagBits.mCullBack = 0;
+        tev.mFlagBits.mCullFront = 0;
+        tev.mFlagBits.mCullNone = 0;
+        tev.mFlagBits.mCullFront = 1;
     } else {
-        s.unkC_f.b19 = 0;
-        s.unkC_f.b18 = 0;
-        s.unkC_f.b17 = 0;
-        s.unkC_f.b16 = 0;
-        s.unkC_f.b17 = 1;
+        tev.mFlagBits.b19 = 0;
+        tev.mFlagBits.mCullBack = 0;
+        tev.mFlagBits.mCullFront = 0;
+        tev.mFlagBits.mCullNone = 0;
+        tev.mFlagBits.mCullFront = 1;
     }
-    s.unkC_f.b7 = 0;
-    s.unkC_f.b6 = 0;
-    s.unkC_f.b5 = 0;
-    s.unkC_f.b4 = 0;
-    s.unkC_f.b5 = 1;
-    switch (unk100->unk4) {
+    tev.mFlagBits.mDepthEqual = 0;
+    tev.mFlagBits.mDepthGreaterEqual = 0;
+    tev.mFlagBits.mDepthLessEqual = 0;
+    tev.mFlagBits.mDepthAlways = 0;
+    tev.mFlagBits.mDepthLessEqual = 1;
+    switch (mDef->mType) {
     case 1:
         fn_80101124(1);
         break;
@@ -1317,10 +1345,10 @@ void Class_801049C8::fn_80103724()
         fn_80100964();
         break;
     case 18:
-        fn_80100C30();
+        setupType18();
         break;
     case 12:
-        fn_80100DDC();
+        setupType12();
         break;
     case 13:
         fn_801030D4();
@@ -1332,7 +1360,7 @@ void Class_801049C8::fn_80103724()
         fn_80101D94();
         break;
     case 16:
-        fn_80104C20();
+        setupType16();
         break;
     case 17:
         fn_801027CC();
@@ -1354,265 +1382,268 @@ void Class_801049C8::fn_80103724()
         fn_80100F44();
         break;
     }
-    unk14C = s.unk104;
-    unk150 = s.fn_8016444C();
+    mStageCount = tev.mStageCount;
+    mOpCount = tev.getOpCount();
     unk110 = 0;
 }
 
-void Class_801049C8::fn_80103A90()
+void GameShader::fn_80103A90()
 {
-    for (Class_80139D7C* s = lbl_803BEFC8; s;) {
-        Class_80139D7C* n = s->unk1B8;
-        s->unk1BC = 0;
-        s->unk1B8 = 0;
+    for (Shadow* s = g_drawnShadows; s;) {
+        Shadow* n = s->mNextDrawn;
+        s->mDrawReceivers = 0;
+        s->mNextDrawn = 0;
         s = n;
     }
-    lbl_803BEFC4 = 0x800;
+    g_freeShadowEntries = 0x800;
     int i = 0;
-    lbl_8035A438.unk64[i].unkC = 0.0f;
-    lbl_8035A438.unkC_f.b7 = 0;
-    lbl_8035A438.unkC_f.b6 = 0;
-    lbl_8035A438.unkC_f.b5 = 0;
-    lbl_8035A438.unkC_f.b4 = 0;
-    lbl_8035A438.unkC_f.b7 = 1;
-    lbl_8035A438.unkC_f.b8 = 1;
-    lbl_8035A438.unkC_f.b12 = 0;
-    lbl_803BEFC8 = 0;
-    lbl_8035A438.fn_80164454(1);
-    lbl_8035A438.unk104 = 1;
-    lbl_8035A438.unk4 = 0;
-    lbl_8035A438.unk8 = 0.0f;
+    s_shadowTev.mStages[i].mFrame = 0.0f;
+    s_shadowTev.mFlagBits.mDepthEqual = 0;
+    s_shadowTev.mFlagBits.mDepthGreaterEqual = 0;
+    s_shadowTev.mFlagBits.mDepthLessEqual = 0;
+    s_shadowTev.mFlagBits.mDepthAlways = 0;
+    s_shadowTev.mFlagBits.mDepthEqual = 1;
+    s_shadowTev.mFlagBits.b8 = 1;
+    s_shadowTev.mFlagBits.mLit = 0;
+    g_drawnShadows = 0;
+    s_shadowTev.setOpCount(1);
+    s_shadowTev.mStageCount = 1;
+    s_shadowTev.mAlphaCompare = 0;
+    s_shadowTev.mAlphaRef = 0.0f;
 }
 
-void Class_801049C8::fn_80103B38()
+void GameShader::fn_80103B38()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 62 of 113 instructions differ
-    // (ours has 7 more), starting before the call to Class_80139D7C::fn_8013A318.
-    for (Class_80139D7C* s = lbl_803BEFC8; s; s = s->unk1B8) {
-        Vec4 c(1.0f, 1.0f, 1.0f, s->unkD0 + s->unkD0);
-        lbl_8035A438.unk0 = s->fn_8013A318();
+    // (ours has 7 more), starting before the call to Shadow::fn_8013A318.
+    for (Shadow* s = g_drawnShadows; s; s = s->mNextDrawn) {
+        Vec4 c(1.0f, 1.0f, 1.0f, s->mOpacity + s->mOpacity);
+        s_shadowTev.mBlendMode = s->fn_8013A318();
         int i = 0;
-        if (lbl_8035A438.unk0 == 1) {
-            lbl_8035A438.unk10C[i].unk4 = 3;
-            float g = (1.0f - s->unkD0) * 0.5f;
+        if (s_shadowTev.mBlendMode == 1) {
+            s_shadowTev.mColorOps[i].mKind = 3;
+            float g = (1.0f - s->mOpacity) * 0.5f;
             c = Vec4(g, g, g, 1.0f);
         } else {
-            lbl_8035A438.unk10C[i].unk4 = 0x16;
+            s_shadowTev.mColorOps[i].mKind = 0x16;
         }
-        lbl_8035A438.unk10C[i].unk0 = 3;
-        lbl_8035A438.unk10C[i].unk8 = 4;
-        lbl_8035A438.unk18C[i].unk0 = 3;
-        lbl_8035A438.unk18C[i].unk4 = 1;
-        lbl_8035A438.unk18C[i].unk8 = 4;
-        lbl_8035A438.fn_801643E0(c);
-        s->fn_80138CCC(s->unk164);
+        s_shadowTev.mColorOps[i].mInputA = 3;
+        s_shadowTev.mColorOps[i].mInputB = 4;
+        s_shadowTev.mAlphaOps[i].mInputA = 3;
+        s_shadowTev.mAlphaOps[i].mKind = 1;
+        s_shadowTev.mAlphaOps[i].mInputB = 4;
+        s_shadowTev.setMaterialColor(c);
+        s->computeTextureMatrix(s->mTextureMatrix);
         void* tex;
-        if (s->unk9C && !s->unkE0) {
-            tex = s->unkDC;
+        if (s->mOn && !s->mFixedTexture) {
+            tex = s->mTexture;
         } else {
-            tex = s->unkE0;
+            tex = s->mFixedTexture;
         }
-        (*(lbl_8035A438.unk64 + i)).unk10 = &s->unk164;
-        lbl_8035A438.fn_80164744(0, tex, 7, 0x10C0000);
-        for (Struct_80104F50* e = s->unk1BC; e; e = e->unk0) {
-            Struct_80166508* m = e->unk4;
-            fn_8016A9DC(m->unk18, 0);
-            lbl_8035A438.fn_801614FC(m->unkC == 1);
+        (*(s_shadowTev.mStages + i)).mMatrix = &s->mTextureMatrix;
+        s_shadowTev.setStage(0, tex, 7, 0x10C0000);
+        for (ShadowMeshEntry* e = s->mDrawReceivers; e; e = e->mNext) {
+            Struct_80166508* m = e->mMesh;
+            setModelMatrix(m->unk18, 0);
+            s_shadowTev.fn_801614FC(m->unkC == 1);
             fn_80166508(m);
         }
     }
 }
 
 // The pass that draws it with its shadows, after one without them (type 21)
-void Class_801049C8::fn_80103CE0(Struct_80166508* m, int a)
+void GameShader::fn_80103CE0(Struct_80166508* m, int a)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
-    lbl_803BEFB8 = 1;
-    unk10C = 0;
-    fn_80103724();
-    if (!unk10C) {
+    g_fallbackPass = 1;
+    mSetUp = 0;
+    setUp();
+    if (!mSetUp) {
         return;
     }
-    Class_801641F0& s = unk158;
+    RenderMaterial& s = mTev;
     if (a != 0) {
-        s.unkC_f.b8 = 1;
+        s.mFlagBits.b8 = 1;
     } else {
-        s.unkC_f.b8 = 0;
+        s.mFlagBits.b8 = 0;
     }
-    s.unkC_f.b9 = 1;
-    s.unkC_f.b19 = 0;
-    s.unkC_f.b18 = 0;
-    s.unkC_f.b17 = 0;
-    s.unkC_f.b16 = 0;
-    s.unkC_f.b18 = 1;
+    s.mFlagBits.mUnlit = 1;
+    s.mFlagBits.b19 = 0;
+    s.mFlagBits.mCullBack = 0;
+    s.mFlagBits.mCullFront = 0;
+    s.mFlagBits.mCullNone = 0;
+    s.mFlagBits.mCullBack = 1;
     s.fn_801614FC(m->unkC == 1);
     fn_80166508(m);
-    lbl_803BEFB8 = 0;
-    unk10C = 0;
-    fn_80103724();
-    s.unkC_f.b19 = 0;
-    s.unkC_f.b18 = 0;
-    s.unkC_f.b17 = 0;
-    s.unkC_f.b16 = 0;
-    s.unkC_f.b17 = 1;
+    g_fallbackPass = 0;
+    mSetUp = 0;
+    setUp();
+    s.mFlagBits.b19 = 0;
+    s.mFlagBits.mCullBack = 0;
+    s.mFlagBits.mCullFront = 0;
+    s.mFlagBits.mCullNone = 0;
+    s.mFlagBits.mCullFront = 1;
     if (a != 0) {
-        s.unkC_f.b8 = 1;
+        s.mFlagBits.b8 = 1;
     } else {
-        s.unkC_f.b8 = 0;
+        s.mFlagBits.b8 = 0;
     }
-    s.unkC_f.b9 = 0;
+    s.mFlagBits.mUnlit = 0;
     fn_8010432C();
     s.fn_801614FC(m->unkC == 1);
     fn_80166508(m);
     fn_80104FA8(m);
 }
 
-void Class_801049C8::fn_80103ECC(Struct_80166508* m, int a)
+void GameShader::fn_80103ECC(Struct_80166508* m, int a)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
     bool b = false;
-    if (unk100->unk4 == 0x15) {
+    if (mDef->mType == 0x15) {
         b = unk110 == 0;
     }
     if (b) {
         fn_80103CE0(m, a);
         return;
     }
-    fn_80103724();
-    if (!unk10C) {
+    setUp();
+    if (!mSetUp) {
         return;
     }
-    Class_801641F0& s = unk158;
+    RenderMaterial& s = mTev;
     if (a != 0) {
-        s.unkC_f.b8 = 1;
+        s.mFlagBits.b8 = 1;
     } else {
-        s.unkC_f.b8 = 0;
+        s.mFlagBits.b8 = 0;
     }
-    s.unkC_f.b9 = 0;
+    s.mFlagBits.mUnlit = 0;
     fn_8010432C();
     s.fn_801614FC(m->unkC == 1);
     fn_80166508(m);
     fn_80104FA8(m);
 }
 
-void Class_801049C8::fn_8010406C(Struct_80166508* m, int a)
+void GameShader::fn_8010406C(Struct_80166508* m, int a)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 17 of 83 instructions differ
-    // (ours has 1 fewer), starting before the call to Class_801049C8::fn_80103CE0.
+    // (ours has 1 fewer), starting before the call to GameShader::fn_80103CE0.
     bool b = false;
-    if (unk100->unk4 == 0x15) {
+    if (mDef->mType == 0x15) {
         b = unk110 == 0;
     }
     if (b) {
         fn_80103CE0(m, a);
-    } else if (unk10C) {
-        unk158.fn_801646C8();
+    } else if (mSetUp) {
+        mTev.fn_801646C8();
         fn_80166508(m);
         fn_80104FA8(m);
     }
 }
 
-void Class_801049C8::fn_801041B8(Struct_801049C8_Def* d, Class_80133938* r)
+// 0x801041B8
+// Set up again when the description changes or moves
+void GameShader::setDef(MaterialDef* def, Renderable* renderable)
 {
-    if (r) {
-        unk118 = r->unk8;
-        int n = r->fn_801338A8();
-        Class_8015EC1C** l = r->fn_801338A0();
-        Class_801641F0& s = unk158;
-        for (int i = 0; i < n; i++) {
-            s.unk44[i] = l[i];
+    if (renderable) {
+        mShadows = renderable->mShadows;
+        int count = renderable->getLightCount();
+        Light** lights = renderable->getLights();
+        RenderMaterial& tev = mTev;
+        for (int i = 0; i < count; i++) {
+            tev.mLights[i] = lights[i];
         }
-        s.unk40 = n;
+        tev.mLightCount = count;
     } else {
-        Class_80107BB0_Vec<Class_80139D7C*, 10>& v = unk118;
-        v.fn_80107BB0_inline3(v.unk0, v.unk8);
+        InPlaceVector<Shadow*, 10>& shadows = mShadows;
+        shadows.erase(shadows.mData, shadows.mEnd);
     }
-    if (d->unk0) {
-        unk10C = 0;
+    if (def->mMoves) {
+        mSetUp = 0;
     }
-    if (!unk10C || !unk100 || unk100 != d) {
-        if (unk100 != d) {
-            unk100 = d;
-            fn_801050BC();
+    if (!mSetUp || !mDef || mDef != def) {
+        if (mDef != def) {
+            mDef = def;
+            checkMoving();
         }
-        unk10C = 0;
+        mSetUp = 0;
     }
 }
 
-void Class_801049C8::fn_8010432C()
+void GameShader::fn_8010432C()
 {
     // NON-MATCHING: 84 of 162 instructions differ, starting before the call to
-    // Class_801641F0::fn_80164454.
-    unk148 = 0;
-    Class_80139D7C** p = unk118.unk0;
-    if (p == unk118.unk8 || !lbl_803C006C.fn_80183234_inline() || unk458) {
+    // RenderMaterial::setOpCount.
+    mShadowPassMask = 0;
+    Shadow** p = mShadows.mData;
+    if (p == mShadows.mEnd || !g_renderShadows.getValue() || mTranslucent) {
         return;
     }
-    unsigned int ops = unk150;
-    int tex = unk14C;
-    unk158.fn_80164454(ops);
-    unk158.unk104 = tex;
+    unsigned int ops = mOpCount;
+    int tex = mStageCount;
+    mTev.setOpCount(ops);
+    mTev.mStageCount = tex;
     for (int i = tex; i < ops; i++) {
-        unk158.fn_80164744(i, 0, 1, 0);
-        unk158.unk64[i].unkC = 0.0f;
-        unk158.unk64[i].unk10 = 0;
+        mTev.setStage(i, 0, 1, 0);
+        mTev.mStages[i].mFrame = 0.0f;
+        mTev.mStages[i].mMatrix = 0;
     }
-    for (; p != unk118.unk8; p++) {
-        Class_80139D7C* s = *p;
-#line 2323
-        ELEM_ASSERT(!s->renderQuad());
-        if (s->unk98 != lbl_803C0038) {
+    for (; p != mShadows.mEnd; p++) {
+        Shadow* s = *p;
+        ELEM_ASSERT(2323, !s->renderQuad());
+        if (s->mRenderFrame != g_renderFrame) {
             continue;
         }
-        if (lbl_803C0070.fn_80183234_inline() || tex > 6 || s->unkD0 < 1.0f) {
-            unk148 |= 1 << (p - unk118.unk0);
+        if (g_forceFallback.getValue() || tex > 6 || s->mOpacity < 1.0f) {
+            mShadowPassMask |= 1 << (p - mShadows.mData);
             continue;
         }
-        unk158.unk64[tex].unkC = 0.0f;
-        s->fn_80138CCC(s->unk164);
-        unk158.unk64[tex].unk10 = &s->unk164;
+        mTev.mStages[tex].mFrame = 0.0f;
+        s->computeTextureMatrix(s->mTextureMatrix);
+        mTev.mStages[tex].mMatrix = &s->mTextureMatrix;
         void* t;
-        if (s->unk9C && !s->unkE0) {
-            t = s->unkDC;
+        if (s->mOn && !s->mFixedTexture) {
+            t = s->mTexture;
         } else {
-            t = s->unkE0;
+            t = s->mFixedTexture;
         }
-        unk158.fn_80164744(tex, t, 7, 0x10C0000);
+        mTev.setStage(tex, t, 7, 0x10C0000);
         int c = s->fn_8013A354();
-        unk158.unk10C[ops].unk0 = 3;
-        unk158.unk10C[ops].unk4 = c;
-        unk158.unk10C[ops].unk8 = 2;
-        unk158.unk18C[ops].unk0 = 4;
-        unk158.unk18C[ops].unk4 = 0x17;
-        unk158.unk18C[ops].unk8 = 2;
+        mTev.mColorOps[ops].mInputA = 3;
+        mTev.mColorOps[ops].mKind = c;
+        mTev.mColorOps[ops].mInputB = 2;
+        mTev.mAlphaOps[ops].mInputA = 4;
+        mTev.mAlphaOps[ops].mKind = 0x17;
+        mTev.mAlphaOps[ops].mInputB = 2;
         ops++;
         tex++;
-        unk158.fn_80164454(ops);
-        unk158.unk104 = tex;
+        mTev.setOpCount(ops);
+        mTev.mStageCount = tex;
     }
 }
 
-void Class_801049C8::fn_801050BC()
+// 0x801050BC
+void GameShader::checkMoving()
 {
-    if (unk100->unk0 == 0) {
-        for (int i = 0; i < unk100->unk54; i++) {
-            if (unk100->unk58[i].unk28 != Struct_801049C8_UV(0.0f, 0.0f)) {
-                unk100->unk0 = 1;
+    if (mDef->mMoves == 0) {
+        for (int i = 0; i < mDef->mLayerCount; i++) {
+            if (mDef->mLayers[i].mScroll != TexCoordPair(0.0f, 0.0f)) {
+                mDef->mMoves = 1;
                 return;
             }
-            if (unk100->unk58[i].unk8 != 0.0f) {
-                unk100->unk0 = 1;
+            if (mDef->mLayers[i].mFrameSpeed != 0.0f) {
+                mDef->mMoves = 1;
                 return;
             }
         }
     }
 }
 
-void* Class_801049C8::fn_8010517C(void* m, const char* name)
+// 0x8010517C
+void* GameShader::findSurface(void* fileSet, const char* name)
 {
-    return fn_8013C9B0(m, 'surf', name);
+    return findResource(fileSet, FOURCC('s', 'u', 'r', 'f'), name);
 }
 
 

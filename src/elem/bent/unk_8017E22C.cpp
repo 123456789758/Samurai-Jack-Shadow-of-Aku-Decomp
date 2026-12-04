@@ -2,239 +2,256 @@
 #pragma implementation "unk_8017CF2C_inl.h"
 #line 2 "c:/ad/jack/src/elem/bent/unk_8017E22C.cpp"
 // The bounding box tree's helpers (the inline functions of unk_8017CF2C.h), axis-aligned and
-// oriented boxes. Built at -O2: the calls between its functions aren't inlined. All names are
-// placeholders (see CLAUDE.md).
+// oriented boxes. Built at -O2: the calls between its functions aren't inlined.
 #include <new>
 
 #include "elem/bent/unk_8017CF2C.h"
 #include "elem/bent/unk_8017CF2C_inl.h"
 
-float fn_8019412C(float lo, float hi);  // random in [lo, hi) (elem/bent/unk_80194040.cpp)
-void fn_801952B0(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
+float randomFloat(float lo, float hi);  // elem/bent/unk_80194040.cpp
+void makeTranslation(Mat& m, const Vec& t);  // elem/bent/unk_80194800.cpp
 
-static inline float fn_8017E22C_inline(float x)  // square root
+static inline float squareRoot(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float t = e * e;
-    float h = e * lbl_803BF2F4;
-    e = -(t * x - lbl_803BF300) * h;
-    float r = x * e;
-    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
-    return r;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float estimateSq = estimate * estimate;
+    float half = estimate * g_floatHalf;
+    estimate = -(estimateSq * value - g_floatThree) * half;
+    float result = value * estimate;
+    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(value));
+    return result;
 }
 
-static inline float fn_8017E22C_inline2(float x, float lo, float hi)  // clamp
+static inline float clampBetween(float value, float low, float high)
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
-static inline void fn_8017E22C_inline5(float& out, float x, float lo, float hi)  // clamp
+static inline void clampInto(float& out, float value, float low, float high)
 {
-    out = x > lo ? (x < hi ? x : hi) : lo;
+    out = value > low ? (value < high ? value : high) : low;
 }
 
-// The min and max keep their branches (fcmpu, cror, then a branch): the jump skips "b = a" when the
-// test fails, and a float test can't be reversed, so jump.c doesn't make an fsel of it.
-static inline float fn_8017E22C_inline3(float a, float b)  // min
+// The min and max keep their branches (fcmpu, cror, then a branch): the jump skips "second = first" when
+// the test fails, and a float test can't be reversed, so jump.c doesn't make an fsel of it.
+static inline float minOf(float first, float second)
 {
-    if (b >= a) {
-        b = a;
+    if (second >= first) {
+        second = first;
     }
-    return b;
+    return second;
 }
 
-static inline float fn_8017E22C_inline4(float a, float b)  // max
+static inline float maxOf(float first, float second)
 {
-    if (b <= a) {
-        b = a;
+    if (second <= first) {
+        second = first;
     }
-    return b;
+    return second;
 }
 
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(first.mX - second.mX, first.mY - second.mY, first.mZ - second.mZ);
 }
 
-static inline Vec fn_8017E22C_inline6(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk4 * b.unk8 - b.unk4 * a.unk8, b.unk0 * a.unk8 - b.unk8 * a.unk0, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(first.mY * second.mZ - second.mY * first.mZ, second.mX * first.mZ - second.mZ * first.mX, first.mX * second.mY - first.mY * second.mX);
 }
 
-static inline Vec& fn_8017E22C_inline7(Mat& m, int i)  // row
+static inline Vec& rowRef(Mat& matrix, int row)
 {
-    return *(Vec*)m.unk0[i];
+    return *(Vec*)matrix.mValues[row];
 }
 
-static inline const Vec& fn_8017E22C_inline8(const Mat& m, int i)  // row
+static inline const Vec& rowOf(const Mat& matrix, int row)
 {
-    return *(const Vec*)m.unk0[i];
+    return *(const Vec*)matrix.mValues[row];
 }
 
-static inline const Vec& fn_8017E22C_inline10(const Vec4& v)  // its xyz
+static inline const Vec& xyzOf(const Vec4& vec)
 {
-    return *(const Vec*)&v;
+    return *(const Vec*)&vec;
 }
 
-static inline float fn_8017E22C_inline9(const Vec& a, const Vec& b)  // dot product
+static inline float dotProduct(const Vec& first, const Vec& second)
 {
-    return (a.unk0 * b.unk0) + (a.unk4 * b.unk4) + b.unk8 * a.unk8;
+    return (first.mX * second.mX) + (first.mY * second.mY) + second.mZ * first.mZ;
 }
 
-int Class_8017D3F8::fn_8017E4E8(const Class_8017D084* n) const
+// 0x8017E4E8
+int BoxTree::getDepth(const BoxTreeNode* node) const
 {
-    int d = 0;
-    for (Class_8017D084_Node* p = n->unk20; p != 0; p = p->unk20) {
-        d++;
+    int depth = 0;
+    for (BoxTreeBranch* branch = node->mParent; branch != 0; branch = branch->mParent) {
+        depth++;
     }
-    return d;
+    return depth;
 }
 
-void Class_8017D3F8::fn_8017E50C(const Class_8017D084* n) const
+// 0x8017E50C
+// The loop's body was compiled out (a debug print?)
+void BoxTree::walkToRoot(const BoxTreeNode* node) const
 {
-    for (Class_8017D084_Node* p = n->unk20; p != 0; p = p->unk20) {
-    }
-}
-
-void Class_8017D3F8::fn_8017E528(Class_8017D3F8_Vec& out, Class_8017D084* n)
-{
-    if (!n->fn_8017D084_inline()) {
-        Class_8017D084_Node* in = (Class_8017D084_Node*)n;
-        fn_8017E528(out, in->unk28[0]);
-        fn_8017E528(out, in->unk28[1]);
-        fn_8017DB80(out, in->unk28[0], in->unk28[1]);
+    for (BoxTreeBranch* branch = node->mParent; branch != 0; branch = branch->mParent) {
     }
 }
 
-Class_8017E590 Class_8017D3F8::fn_8017E590()
+// 0x8017E528
+// The overlapping leaf pairs under node
+void BoxTree::collectPairsWithin(BoxTreeLeafVector& out, BoxTreeNode* node)
 {
-    Class_8017E590 it;
-    it.unk0 = &unk8;
+    if (!node->isLeaf()) {
+        BoxTreeBranch* branch = (BoxTreeBranch*)node;
+        collectPairsWithin(out, branch->mChildren[0]);
+        collectPairsWithin(out, branch->mChildren[1]);
+        collectPairs(out, branch->mChildren[0], branch->mChildren[1]);
+    }
+}
+
+// 0x8017E590
+BoxTreeIterator BoxTree::end()
+{
+    BoxTreeIterator it;
+    it.mNode = &mSentinel;
     return it;
 }
 
-Class_8017E590 Class_8017D3F8::fn_8017E59C()
+// 0x8017E59C
+// The first leaf after the sentinel
+BoxTreeIterator BoxTree::begin()
 {
-    Class_8017E590 it;
-    it.unk0 = &unk8;
-    it.fn_8017E5E0();
+    BoxTreeIterator it;
+    it.mNode = &mSentinel;
+    it.next();
     return it;
 }
 
-void Class_8017E590::fn_8017E5E0()
+// 0x8017E5E0
+void BoxTreeIterator::next()
 {
-    Class_8017D084* n = unk0;
+    BoxTreeNode* node = mNode;
     for (;;) {
-        Class_8017D084_Node* p = n->unk20;
-        if (p == 0) {
+        BoxTreeBranch* parent = node->mParent;
+        if (parent == 0) {
             break;
         }
-        if (n != p->unk28[1]) {
-            n = p->unk28[1];
+        if (node != parent->mChildren[1]) {
+            node = parent->mChildren[1];
             break;
         }
-        n = n->unk20;
+        node = node->mParent;
     }
-    while (!n->fn_8017D084_inline()) {
-        n = ((Class_8017D084_Node*)n)->unk28[0];
+    while (!node->isLeaf()) {
+        node = ((BoxTreeBranch*)node)->mChildren[0];
     }
-    unk0 = n;
+    mNode = node;
 }
 
-void Class_8017E590::fn_8017E624()
+// 0x8017E624
+void BoxTreeIterator::previous()
 {
-    Class_8017D084* n = unk0;
+    BoxTreeNode* node = mNode;
     for (;;) {
-        Class_8017D084_Node* p = n->unk20;
-        if (p == 0) {
+        BoxTreeBranch* parent = node->mParent;
+        if (parent == 0) {
             break;
         }
-        if (n != p->unk28[0]) {
-            n = p->unk28[0];
+        if (node != parent->mChildren[0]) {
+            node = parent->mChildren[0];
             break;
         }
-        n = n->unk20;
+        node = node->mParent;
     }
-    while (!n->fn_8017D084_inline()) {
-        n = ((Class_8017D084_Node*)n)->unk28[1];
+    while (!node->isLeaf()) {
+        node = ((BoxTreeBranch*)node)->mChildren[1];
     }
-    unk0 = n;
+    mNode = node;
 }
 
-int Class_8017E668::fn_8017E668(const short* p) const
+// 0x8017E668
+// A bit for each side the point is outside of: bits 0-3 below the minimum, 4-7 above the maximum
+// (a z below also sets bit 0)
+int ShortBox::outcode(const short* point) const
 {
-    int r = (unsigned int)(p[0] - unk0[0]) >> 31;
-    r |= ((unsigned int)(p[1] - unk0[1]) >> 30) & 2;
-    r |= ((p[2] - unk0[2]) >> 31) & 5;
-    r |= ((unsigned int)(p[3] - unk0[3]) >> 28) & 8;
-    r |= ((unsigned int)(unk8[0] - p[0]) >> 27) & 16;
-    r |= ((unsigned int)(unk8[1] - p[1]) >> 26) & 32;
-    r |= ((unsigned int)(unk8[2] - p[2]) >> 25) & 64;
-    r |= ((unsigned int)(unk8[3] - p[3]) >> 24) & 128;
-    return r;
+    int code = (unsigned int)(point[0] - mMin[0]) >> 31;
+    code |= ((unsigned int)(point[1] - mMin[1]) >> 30) & 2;
+    code |= ((point[2] - mMin[2]) >> 31) & 5;
+    code |= ((unsigned int)(point[3] - mMin[3]) >> 28) & 8;
+    code |= ((unsigned int)(mMax[0] - point[0]) >> 27) & 16;
+    code |= ((unsigned int)(mMax[1] - point[1]) >> 26) & 32;
+    code |= ((unsigned int)(mMax[2] - point[2]) >> 25) & 64;
+    code |= ((unsigned int)(mMax[3] - point[3]) >> 24) & 128;
+    return code;
 }
 
-int Class_8017E668::fn_8017E70C(const Class_8017E668& b) const
+// 0x8017E70C
+// The same for a box
+int ShortBox::outcode(const ShortBox& other) const
 {
-    int r = (unsigned int)(b.unk8[0] - unk0[0]) >> 31;
-    r |= ((unsigned int)(b.unk8[1] - unk0[1]) >> 30) & 2;
-    r |= ((b.unk8[2] - unk0[2]) >> 31) & 5;
-    r |= ((unsigned int)(b.unk8[3] - unk0[3]) >> 28) & 8;
-    r |= ((unsigned int)(unk8[0] - b.unk0[0]) >> 27) & 16;
-    r |= ((unsigned int)(unk8[1] - b.unk0[1]) >> 26) & 32;
-    r |= ((unsigned int)(unk8[2] - b.unk0[2]) >> 25) & 64;
-    r |= ((unsigned int)(unk8[3] - b.unk0[3]) >> 24) & 128;
-    return r;
+    int code = (unsigned int)(other.mMax[0] - mMin[0]) >> 31;
+    code |= ((unsigned int)(other.mMax[1] - mMin[1]) >> 30) & 2;
+    code |= ((other.mMax[2] - mMin[2]) >> 31) & 5;
+    code |= ((unsigned int)(other.mMax[3] - mMin[3]) >> 28) & 8;
+    code |= ((unsigned int)(mMax[0] - other.mMin[0]) >> 27) & 16;
+    code |= ((unsigned int)(mMax[1] - other.mMin[1]) >> 26) & 32;
+    code |= ((unsigned int)(mMax[2] - other.mMin[2]) >> 25) & 64;
+    code |= ((unsigned int)(mMax[3] - other.mMin[3]) >> 24) & 128;
+    return code;
 }
 
-int Class_80039DD0::fn_8017E7B0(const Vec& p) const
+// 0x8017E7B0
+int AABox::contains(const Vec& point) const
 {
-    return p.unk0 >= fn_80039DD0_inline2().unk0 && p.unk0 <= fn_80039DD0_inline3().unk0 &&
-           p.unk4 >= fn_80039DD0_inline2().unk4 && p.unk4 <= fn_80039DD0_inline3().unk4 &&
-           p.unk8 >= fn_80039DD0_inline2().unk8 && p.unk8 <= fn_80039DD0_inline3().unk8;
+    return point.mX >= getMin().mX && point.mX <= getMax().mX &&
+           point.mY >= getMin().mY && point.mY <= getMax().mY &&
+           point.mZ >= getMin().mZ && point.mZ <= getMax().mZ;
 }
 
-int Class_80039DD0::fn_8017E830(const Class_80039DD0& b) const
+// 0x8017E830
+int AABox::containsBox(const AABox& other) const
 {
-    return b.fn_80039DD0_inline2().unk0 >= fn_80039DD0_inline2().unk0 && b.fn_80039DD0_inline3().unk0 <= fn_80039DD0_inline3().unk0 &&
-           b.fn_80039DD0_inline2().unk4 >= fn_80039DD0_inline2().unk4 && b.fn_80039DD0_inline3().unk4 <= fn_80039DD0_inline3().unk4 &&
-           b.fn_80039DD0_inline2().unk8 >= fn_80039DD0_inline2().unk8 && b.fn_80039DD0_inline3().unk8 <= fn_80039DD0_inline3().unk8;
+    return other.getMin().mX >= getMin().mX && other.getMax().mX <= getMax().mX &&
+           other.getMin().mY >= getMin().mY && other.getMax().mY <= getMax().mY &&
+           other.getMin().mZ >= getMin().mZ && other.getMax().mZ <= getMax().mZ;
 }
 
-int Class_80039DD0::fn_8017E8C0(const Class_80039DD0& b) const
+// 0x8017E8C0
+int AABox::overlaps(const AABox& other) const
 {
-    return fn_80039DD0_inline2().unk0 <= b.fn_80039DD0_inline3().unk0 && b.fn_80039DD0_inline2().unk0 <= fn_80039DD0_inline3().unk0 &&
-           fn_80039DD0_inline2().unk4 <= b.fn_80039DD0_inline3().unk4 && b.fn_80039DD0_inline2().unk4 <= fn_80039DD0_inline3().unk4 &&
-           fn_80039DD0_inline2().unk8 <= b.fn_80039DD0_inline3().unk8 && b.fn_80039DD0_inline2().unk8 <= fn_80039DD0_inline3().unk8;
+    return getMin().mX <= other.getMax().mX && other.getMin().mX <= getMax().mX &&
+           getMin().mY <= other.getMax().mY && other.getMin().mY <= getMax().mY &&
+           getMin().mZ <= other.getMax().mZ && other.getMin().mZ <= getMax().mZ;
 }
 
-static inline void fn_8017E950_inline(const Class_80039DD0& b, Vec& out, const Vec& p)  // closest point
+static inline void clampPoint(const AABox& box, Vec& out, const Vec& point)  // the closest point
 {
-    out.unk0 = fn_8017E22C_inline2(p.unk0, b.unk0.unk0, b.fn_80039DD0_inline3().unk0);
-    out.unk4 = fn_8017E22C_inline2(p.unk4, b.unk0.unk4, b.fn_80039DD0_inline3().unk4);
-    out.unk8 = fn_8017E22C_inline2(p.unk8, b.unk0.unk8, b.fn_80039DD0_inline3().unk8);
+    out.mX = clampBetween(point.mX, box.mMin.mX, box.getMax().mX);
+    out.mY = clampBetween(point.mY, box.mMin.mY, box.getMax().mY);
+    out.mZ = clampBetween(point.mZ, box.mMin.mZ, box.getMax().mZ);
 }
 
-static inline float fn_8017E950_inline2(const Vec& a, const Vec& b)  // distance squared
+static inline float distanceSquared(const Vec& first, const Vec& second)  // distance squared
 {
-    float dx = a.unk0 - b.unk0;
-    float dy = a.unk4 - b.unk4;
-    float dz = a.unk8 - b.unk8;
-    return dx * dx + dy * dy + dz * dz;
+    float deltaX = first.mX - second.mX;
+    float deltaY = first.mY - second.mY;
+    float deltaZ = first.mZ - second.mZ;
+    return deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
 }
 
 // NON-MATCHING: 16 of 68 instructions differ.
-int Class_80039DD0::fn_8017E950(const Vec& c, float r, Vec* out) const
+int AABox::fn_8017E950(const Vec& c, float r, Vec* out) const
 {
     Vec q;
-    fn_8017E950_inline(*this, q, c);
-    if (fn_8017E950_inline2(c, q) <= r * r) {
+    clampPoint(*this, q, c);
+    if (distanceSquared(c, q) <= r * r) {
         if (out != 0) {
             *out = q;
         }
@@ -244,88 +261,91 @@ int Class_80039DD0::fn_8017E950(const Vec& c, float r, Vec* out) const
 }
 
 // NON-MATCHING: an if/else is laid out the other way round; 24 of 43 instructions differ.
-void Class_80039DD0::fn_8017EA60(const Vec& p)
+void AABox::fn_8017EA60(const Vec& p)
 {
-    unk0.unk0 = fn_8017E22C_inline3(p.unk0, unk0.unk0);
-    unk0.unk4 = fn_8017E22C_inline3(p.unk4, unk0.unk4);
-    unk0.unk8 = fn_8017E22C_inline3(p.unk8, unk0.unk8);
-    unkC.unk0 = fn_8017E22C_inline4(p.unk0, unkC.unk0);
-    unkC.unk4 = fn_8017E22C_inline4(p.unk4, unkC.unk4);
-    unkC.unk8 = fn_8017E22C_inline4(p.unk8, unkC.unk8);
+    mMin.mX = minOf(p.mX, mMin.mX);
+    mMin.mY = minOf(p.mY, mMin.mY);
+    mMin.mZ = minOf(p.mZ, mMin.mZ);
+    mMax.mX = maxOf(p.mX, mMax.mX);
+    mMax.mY = maxOf(p.mY, mMax.mY);
+    mMax.mZ = maxOf(p.mZ, mMax.mZ);
 }
 
 // NON-MATCHING: an if/else is laid out the other way round; 22 of 45 instructions differ.
-void Class_80039DD0::fn_8017EB0C(const Class_80039DD0& a, const Class_80039DD0& b)
+void AABox::fn_8017EB0C(const AABox& a, const AABox& b)
 {
-    unk0.unk0 = fn_8017E22C_inline3(a.unk0.unk0, b.unk0.unk0);
-    unk0.unk4 = fn_8017E22C_inline3(a.unk0.unk4, b.unk0.unk4);
-    unk0.unk8 = fn_8017E22C_inline3(a.unk0.unk8, b.unk0.unk8);
-    unkC.unk0 = fn_8017E22C_inline4(a.fn_80039DD0_inline3().unk0, b.fn_80039DD0_inline3().unk0);
-    unkC.unk4 = fn_8017E22C_inline4(a.fn_80039DD0_inline3().unk4, b.fn_80039DD0_inline3().unk4);
-    unkC.unk8 = fn_8017E22C_inline4(a.fn_80039DD0_inline3().unk8, b.fn_80039DD0_inline3().unk8);
+    mMin.mX = minOf(a.mMin.mX, b.mMin.mX);
+    mMin.mY = minOf(a.mMin.mY, b.mMin.mY);
+    mMin.mZ = minOf(a.mMin.mZ, b.mMin.mZ);
+    mMax.mX = maxOf(a.getMax().mX, b.getMax().mX);
+    mMax.mY = maxOf(a.getMax().mY, b.getMax().mY);
+    mMax.mZ = maxOf(a.getMax().mZ, b.getMax().mZ);
 }
 
-static inline Vec fn_8017EBC0_inline(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& matrix, const Vec& point)
 {
-    Vec r;
-    fn_80195C18(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, point, result);
+    return result;
 }
 
-void Class_80039DD0::fn_8017EBC0(const Mat& m, Class_80039DD0& out) const
+void AABox::fn_8017EBC0(const Mat& m, AABox& out) const
 {
-    if (fn_80039DD0_inline()) {
-        out.fn_80039DD0();
+    if (isEmpty()) {
+        out.makeEmpty();
         return;
     }
-    Vec c = fn_8017EBC0_inline(m, unk0);
-    Vec ex = fn_8017E22C_inline8(m, 0) * (unkC.unk0 - unk0.unk0);
-    Vec ey = fn_8017E22C_inline8(m, 1) * (unkC.unk4 - unk0.unk4);
-    Vec ez = fn_8017E22C_inline8(m, 2) * (unkC.unk8 - unk0.unk8);
-    out.unkC = out.unk0 = c;
+    Vec c = transformedPoint(m, mMin);
+    Vec ex = rowOf(m, 0) * (mMax.mX - mMin.mX);
+    Vec ey = rowOf(m, 1) * (mMax.mY - mMin.mY);
+    Vec ez = rowOf(m, 2) * (mMax.mZ - mMin.mZ);
+    out.mMax = out.mMin = c;
     out.fn_8017EA60(c + ex);
-    out.fn_8017EB0C(out, Class_80039DD0(out.unk0 + ey, out.unkC + ey));
-    out.fn_8017EB0C(out, Class_80039DD0(out.unk0 + ez, out.unkC + ez));
+    out.fn_8017EB0C(out, AABox(out.mMin + ey, out.mMax + ey));
+    out.fn_8017EB0C(out, AABox(out.mMin + ez, out.mMax + ez));
 }
 
-Vec Class_80039DD0::fn_8017EE70(const Vec& p) const
+// 0x8017EE70
+Vec AABox::closestPoint(const Vec& point) const
 {
-    return Vec(fn_8017E22C_inline2(p.unk0, unk0.unk0, fn_80039DD0_inline3().unk0), fn_8017E22C_inline2(p.unk4, unk0.unk4, fn_80039DD0_inline3().unk4),
-               fn_8017E22C_inline2(p.unk8, unk0.unk8, fn_80039DD0_inline3().unk8));
+    return Vec(clampBetween(point.mX, mMin.mX, getMax().mX), clampBetween(point.mY, mMin.mY, getMax().mY),
+               clampBetween(point.mZ, mMin.mZ, getMax().mZ));
 }
 
 // NON-MATCHING: 48 of 84 instructions differ (ours has 1 fewer).
-Vec Class_80039DD0::fn_8017EF0C(int i) const
+Vec AABox::fn_8017EF0C(int i) const
 {
     switch (i) {
     case 0:
-        return unk0;
+        return mMin;
     case 2:
-        return Vec(unkC.unk0, unkC.unk4, unk0.unk8);
+        return Vec(mMax.mX, mMax.mY, mMin.mZ);
     case 1:
-        return Vec(unkC.unk0, unk0.unk4, unk0.unk8);
+        return Vec(mMax.mX, mMin.mY, mMin.mZ);
     case 3:
-        return Vec(unk0.unk0, unkC.unk4, unk0.unk8);
+        return Vec(mMin.mX, mMax.mY, mMin.mZ);
     case 5:
-        return Vec(unkC.unk0, unk0.unk4, unkC.unk8);
+        return Vec(mMax.mX, mMin.mY, mMax.mZ);
     case 4:
-        return Vec(unk0.unk0, unk0.unk4, unkC.unk8);
+        return Vec(mMin.mX, mMin.mY, mMax.mZ);
     case 7:
-        return Vec(unk0.unk0, unkC.unk4, unkC.unk8);
+        return Vec(mMin.mX, mMax.mY, mMax.mZ);
     case 6:
-        return unkC;
+        return mMax;
     }
-    return (unk0 + unkC) * 0.5f;
+    return (mMin + mMax) * 0.5f;
 }
 
-Class_8017FBE4& Class_8017FBE4::fn_8017F05C(const Vec& min, const Vec& max)
+// 0x8017F05C
+// An axis-aligned box
+OrientedBox& OrientedBox::setBounds(const Vec& min, const Vec& max)
 {
-    unk40 = (max - min) * 0.5f;
-    fn_801952B0(unk0, (max + min) * 0.5f);
+    mHalfSize = (max - min) * 0.5f;
+    makeTranslation(mTransform, (max + min) * 0.5f);
     return *this;
 }
 
-Class_8017FBE4& Class_8017FBE4::fn_8017F14C(const Vec& a, const Vec& b, float r, float r2)
+OrientedBox& OrientedBox::fn_8017F14C(const Vec& a, const Vec& b, float r, float r2)
 {
     // NON-MATCHING: the original keeps a branch for the default radius (ours is a pair of
     // fsel). It also reuses d for cross(up, d) (normalized in place, then row 0), with up built
@@ -335,42 +355,42 @@ Class_8017FBE4& Class_8017FBE4::fn_8017F14C(const Vec& a, const Vec& b, float r,
     }
     Vec d;
     d = (b - a) * 0.5f + a;
-    fn_8017E22C_inline7(unk0, 3) = d;
+    rowRef(mTransform, 3) = d;
     d = b - a;
-    float h = fn_8017E22C_inline(d.fn_80194800_inline2()) * 0.5f;
-    float l = d.fn_80194800_inline2();
+    float h = squareRoot(d.lengthSquared()) * 0.5f;
+    float l = d.lengthSquared();
     if (l != 0.0f) {
-        d *= fn_80194800_inline(l);
+        d *= fastRsqrt(l);
     }
-    fn_8017E22C_inline7(unk0, 1) = d;
+    rowRef(mTransform, 1) = d;
     Vec up;
-    if (fn_80194800_inline5(d.unk8) > 0.9f) {
-        up.fn_80194800_inline4(0.0f, 1.0f, 0.0f);
+    if (absValue(d.mZ) > 0.9f) {
+        up.set(0.0f, 1.0f, 0.0f);
     } else {
         up = Vec(0.0f, 0.0f, 1.0f);
     }
-    fn_8017E22C_inline7(unk0, 0) = fn_8017E22C_inline6(up, d).fn_80194800_inline3();
-    fn_8017E22C_inline7(unk0, 2) = fn_8017E22C_inline6(fn_8017E22C_inline8(unk0, 0), fn_8017E22C_inline8(unk0, 1));
-    unk0.unk0[0][3] = 0.0f;
-    unk0.unk0[3][3] = 1.0f;
-    unk0.unk0[2][3] = 0.0f;
-    unk0.unk0[1][3] = 0.0f;
-    unk40.unk0 = h + r;
-    unk40.unk4 = r + h;
-    unk40.unk8 = h + r2;
+    rowRef(mTransform, 0) = crossProduct(up, d).normalized();
+    rowRef(mTransform, 2) = crossProduct(rowOf(mTransform, 0), rowOf(mTransform, 1));
+    mTransform.mValues[0][3] = 0.0f;
+    mTransform.mValues[3][3] = 1.0f;
+    mTransform.mValues[2][3] = 0.0f;
+    mTransform.mValues[1][3] = 0.0f;
+    mHalfSize.mX = h + r;
+    mHalfSize.mY = r + h;
+    mHalfSize.mZ = h + r2;
     return *this;
 }
 
-int Class_8017FBE4::fn_8017F4C8(const Vec& p) const
+int OrientedBox::fn_8017F4C8(const Vec& p) const
 {
     // NON-MATCHING: the original has d at the frame base (0x8) and the row at 0x18, and reads d
     // through a pointer register in the dot product; declaring d first adds a temporary
-    Vec4 r = unk0.fn_80194CF0_inline2(3);
+    Vec4 r = mTransform.getRow(3);
     const Vec& v = *(const Vec*)&r;
     Vec d = p - v;
     for (int i = 0; i < 3; i++) {
-        r = *(const Vec4*)unk0.unk0[i];
-        if (fn_80194800_inline5(fn_8017E22C_inline9(d, v)) > (&unk40.unk0)[i]) {
+        r = *(const Vec4*)mTransform.mValues[i];
+        if (absValue(dotProduct(d, v)) > (&mHalfSize.mX)[i]) {
             return 0;
         }
     }
@@ -379,87 +399,87 @@ int Class_8017FBE4::fn_8017F4C8(const Vec& p) const
 
 // Separating axes. NON-MATCHING: the original's stack frame is 0x10 bytes larger; 376 of 399
 // instructions differ (ours has 11 fewer).
-int Class_8017FBE4::fn_8017F5A8(const Class_8017FBE4& b) const
+int OrientedBox::fn_8017F5A8(const OrientedBox& b) const
 {
     Vec t;
-    t = fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(3)) - fn_8017E22C_inline10(b.unk0.fn_80194CF0_inline2(3));
+    t = xyzOf(mTransform.getRow(3)) - xyzOf(b.mTransform.getRow(3));
     float R[3][3];
     float AR[3][3];
     float T[3];
     bool parallel = false;
-    const float* ea = &unk40.unk0;
-    const float* eb = &b.unk40.unk0;
+    const float* ea = &mHalfSize.mX;
+    const float* eb = &b.mHalfSize.mX;
 
     for (int j = 0; j < 3; j++) {
-        R[0][j] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 0), fn_8017E22C_inline8(b.unk0, j));
-        AR[0][j] = fn_80194800_inline5(R[0][j]);
+        R[0][j] = dotProduct(rowOf(mTransform, 0), rowOf(b.mTransform, j));
+        AR[0][j] = absValue(R[0][j]);
         if (AR[0][j] > 0.999999f) {
             parallel = true;
         }
     }
-    T[0] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 0), t);
-    if (fn_80194800_inline5(T[0]) > ea[0] + AR[0][0] * eb[0] + eb[1] * AR[0][1] + AR[0][2] * eb[2]) {
+    T[0] = dotProduct(rowOf(mTransform, 0), t);
+    if (absValue(T[0]) > ea[0] + AR[0][0] * eb[0] + eb[1] * AR[0][1] + AR[0][2] * eb[2]) {
         return 0;
     }
     for (int j = 0; j < 3; j++) {
-        R[1][j] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 1), fn_8017E22C_inline8(b.unk0, j));
-        AR[1][j] = fn_80194800_inline5(R[1][j]);
+        R[1][j] = dotProduct(rowOf(mTransform, 1), rowOf(b.mTransform, j));
+        AR[1][j] = absValue(R[1][j]);
         if (AR[1][j] > 0.999999f) {
             parallel = true;
         }
     }
-    T[1] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 1), t);
-    if (fn_80194800_inline5(T[1]) > ea[1] + eb[0] * AR[1][0] + eb[1] * AR[1][1] + eb[2] * AR[1][2]) {
+    T[1] = dotProduct(rowOf(mTransform, 1), t);
+    if (absValue(T[1]) > ea[1] + eb[0] * AR[1][0] + eb[1] * AR[1][1] + eb[2] * AR[1][2]) {
         return 0;
     }
     for (int j = 0; j < 3; j++) {
-        R[2][j] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 2), fn_8017E22C_inline8(b.unk0, j));
-        AR[2][j] = fn_80194800_inline5(R[2][j]);
+        R[2][j] = dotProduct(rowOf(mTransform, 2), rowOf(b.mTransform, j));
+        AR[2][j] = absValue(R[2][j]);
         if (AR[2][j] > 0.999999f) {
             parallel = true;
         }
     }
-    T[2] = fn_8017E22C_inline9(fn_8017E22C_inline8(unk0, 2), t);
-    if (fn_80194800_inline5(T[2]) > ea[2] + eb[0] * AR[2][0] + eb[1] * AR[2][1] + AR[2][2] * eb[2]) {
+    T[2] = dotProduct(rowOf(mTransform, 2), t);
+    if (absValue(T[2]) > ea[2] + eb[0] * AR[2][0] + eb[1] * AR[2][1] + AR[2][2] * eb[2]) {
         return 0;
     }
-    if (ea[0] * AR[0][0] + AR[1][0] * ea[1] + ea[2] * AR[2][0] + eb[0] < fn_80194800_inline5(fn_8017E22C_inline9(fn_8017E22C_inline8(b.unk0, 0), t))) {
+    if (ea[0] * AR[0][0] + AR[1][0] * ea[1] + ea[2] * AR[2][0] + eb[0] < absValue(dotProduct(rowOf(b.mTransform, 0), t))) {
         return 0;
     }
-    if (fn_80194800_inline5(fn_8017E22C_inline9(fn_8017E22C_inline8(b.unk0, 1), t)) > ea[0] * AR[0][1] + AR[1][1] * ea[1] + ea[2] * AR[2][1] + eb[1]) {
+    if (absValue(dotProduct(rowOf(b.mTransform, 1), t)) > ea[0] * AR[0][1] + AR[1][1] * ea[1] + ea[2] * AR[2][1] + eb[1]) {
         return 0;
     }
-    if (fn_80194800_inline5(fn_8017E22C_inline9(fn_8017E22C_inline8(b.unk0, 2), t)) > ea[0] * AR[0][2] + AR[1][2] * ea[1] + ea[2] * AR[2][2] + eb[2]) {
+    if (absValue(dotProduct(rowOf(b.mTransform, 2), t)) > ea[0] * AR[0][2] + AR[1][2] * ea[1] + ea[2] * AR[2][2] + eb[2]) {
         return 0;
     }
     if (parallel) {
         return 1;
     }
-    if (ea[1] * AR[2][0] + ea[2] * AR[1][0] + eb[1] * AR[0][2] + eb[2] * AR[0][1] < fn_80194800_inline5(T[2] * R[1][0] - R[2][0] * T[1])) {
+    if (ea[1] * AR[2][0] + ea[2] * AR[1][0] + eb[1] * AR[0][2] + eb[2] * AR[0][1] < absValue(T[2] * R[1][0] - R[2][0] * T[1])) {
         return 0;
     }
-    if (fn_80194800_inline5(T[2] * R[1][1] - T[1] * R[2][1]) > ea[1] * AR[2][1] + ea[2] * AR[1][1] + eb[0] * AR[0][2] + eb[2] * AR[0][0]) {
+    if (absValue(T[2] * R[1][1] - T[1] * R[2][1]) > ea[1] * AR[2][1] + ea[2] * AR[1][1] + eb[0] * AR[0][2] + eb[2] * AR[0][0]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[2] * R[1][2] - T[1] * R[2][2]) > ea[1] * AR[2][2] + ea[2] * AR[1][2] + eb[0] * AR[0][1] + eb[1] * AR[0][0]) {
+    if (absValue(T[2] * R[1][2] - T[1] * R[2][2]) > ea[1] * AR[2][2] + ea[2] * AR[1][2] + eb[0] * AR[0][1] + eb[1] * AR[0][0]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[0] * R[2][0] - T[2] * R[0][0]) > ea[0] * AR[2][0] + ea[2] * AR[0][0] + eb[1] * AR[1][2] + eb[2] * AR[1][1]) {
+    if (absValue(T[0] * R[2][0] - T[2] * R[0][0]) > ea[0] * AR[2][0] + ea[2] * AR[0][0] + eb[1] * AR[1][2] + eb[2] * AR[1][1]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[0] * R[2][1] - T[2] * R[0][1]) > ea[0] * AR[2][1] + ea[2] * AR[0][1] + eb[0] * AR[1][2] + eb[2] * AR[1][0]) {
+    if (absValue(T[0] * R[2][1] - T[2] * R[0][1]) > ea[0] * AR[2][1] + ea[2] * AR[0][1] + eb[0] * AR[1][2] + eb[2] * AR[1][0]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[0] * R[2][2] - T[2] * R[0][2]) > ea[0] * AR[2][2] + ea[2] * AR[0][2] + eb[0] * AR[1][1] + eb[1] * AR[1][0]) {
+    if (absValue(T[0] * R[2][2] - T[2] * R[0][2]) > ea[0] * AR[2][2] + ea[2] * AR[0][2] + eb[0] * AR[1][1] + eb[1] * AR[1][0]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[1] * R[0][0] - T[0] * R[1][0]) > ea[0] * AR[1][0] + ea[1] * AR[0][0] + eb[1] * AR[2][2] + eb[2] * AR[2][1]) {
+    if (absValue(T[1] * R[0][0] - T[0] * R[1][0]) > ea[0] * AR[1][0] + ea[1] * AR[0][0] + eb[1] * AR[2][2] + eb[2] * AR[2][1]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[1] * R[0][1] - T[0] * R[1][1]) > ea[0] * AR[1][1] + ea[1] * AR[0][1] + eb[0] * AR[2][2] + eb[2] * AR[2][0]) {
+    if (absValue(T[1] * R[0][1] - T[0] * R[1][1]) > ea[0] * AR[1][1] + ea[1] * AR[0][1] + eb[0] * AR[2][2] + eb[2] * AR[2][0]) {
         return 0;
     }
-    if (fn_80194800_inline5(T[1] * R[0][2] - T[0] * R[1][2]) > ea[0] * AR[1][2] + ea[1] * AR[0][2] + eb[0] * AR[2][1] + eb[1] * AR[2][0]) {
+    if (absValue(T[1] * R[0][2] - T[0] * R[1][2]) > ea[0] * AR[1][2] + ea[1] * AR[0][2] + eb[0] * AR[2][1] + eb[1] * AR[2][0]) {
         return 0;
     }
     return 1;
@@ -468,69 +488,69 @@ int Class_8017FBE4::fn_8017F5A8(const Class_8017FBE4& b) const
 // Separating axes against an axis-aligned box. NON-MATCHING: the original's stack frame is 0x8
 // bytes larger and it copies a struct field by field where ours copies words; 340 of 396
 // instructions differ (ours has 2 fewer).
-int Class_8017FBE4::fn_8017FBE4(const Class_80039DD0& b) const
+int OrientedBox::fn_8017FBE4(const AABox& b) const
 {
-    Vec e = (b.unkC - b.unk0) * 0.5f;
-    Vec d = fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(3)) - (e + b.unk0);
-    const float* x = &unk40.unk0;
+    Vec e = (b.mMax - b.mMin) * 0.5f;
+    Vec d = xyzOf(mTransform.getRow(3)) - (e + b.mMin);
+    const float* x = &mHalfSize.mX;
     int i;
     for (i = 0; i < 3; i++) {
-        Vec4 a0 = unk0.fn_80194CF0_inline2(0);
-        Vec4 a1 = unk0.fn_80194CF0_inline2(1);
-        Vec4 a2 = unk0.fn_80194CF0_inline2(2);
+        Vec4 a0 = mTransform.getRow(0);
+        Vec4 a1 = mTransform.getRow(1);
+        Vec4 a2 = mTransform.getRow(2);
         // the original scales all three by the same extent
-        if (fn_80194800_inline5((&d.unk0)[i]) > (&e.unk0)[i] + fn_80194800_inline5(a0[i]) * x[i] + fn_80194800_inline5(a1[i]) * x[i] + fn_80194800_inline5(a2[i]) * x[i]) {
+        if (absValue((&d.mX)[i]) > (&e.mX)[i] + absValue(a0[i]) * x[i] + absValue(a1[i]) * x[i] + absValue(a2[i]) * x[i]) {
             return 0;
         }
     }
     for (i = 0; i < 3; i++) {
-        if (fn_80194800_inline5(fn_8017E22C_inline9(d, fn_8017E22C_inline8(unk0, i))) > x[i] + e.unk0 * fn_80194800_inline5(unk0.fn_80194CF0_inline2(i)[0]) + e.unk4 * fn_80194800_inline5(unk0.fn_80194CF0_inline2(i)[1]) + e.unk8 * fn_80194800_inline5(unk0.fn_80194CF0_inline2(i)[2])) {
+        if (absValue(dotProduct(d, rowOf(mTransform, i))) > x[i] + e.mX * absValue(mTransform.getRow(i)[0]) + e.mY * absValue(mTransform.getRow(i)[1]) + e.mZ * absValue(mTransform.getRow(i)[2])) {
             return 0;
         }
     }
     Mat a;
     float t;
-    a.unk0[0][0] = fn_80194800_inline5(unk0.unk0[0][0]);
-    a.unk0[0][1] = fn_80194800_inline5(unk0.unk0[0][1]);
-    a.unk0[0][2] = fn_80194800_inline5(unk0.unk0[0][2]);
-    a.unk0[1][0] = fn_80194800_inline5(unk0.unk0[1][0]);
-    a.unk0[1][1] = fn_80194800_inline5(unk0.unk0[1][1]);
-    a.unk0[1][2] = fn_80194800_inline5(unk0.unk0[1][2]);
-    a.unk0[2][0] = fn_80194800_inline5(unk0.unk0[2][0]);
-    a.unk0[2][1] = fn_80194800_inline5(unk0.unk0[2][1]);
-    a.unk0[2][2] = fn_80194800_inline5(unk0.unk0[2][2]);
-    t = fn_80194800_inline5(d.unk8 * unk0.fn_80194CF0_inline2(0)[1] - d.unk4 * unk0.fn_80194CF0_inline2(0)[2]);
-    if (t > (x[1] * a.unk0[2][0] + x[2] * a.unk0[1][0]) + (e.unk4 * a.unk0[0][2] + e.unk8 * a.unk0[0][1])) {
+    a.mValues[0][0] = absValue(mTransform.mValues[0][0]);
+    a.mValues[0][1] = absValue(mTransform.mValues[0][1]);
+    a.mValues[0][2] = absValue(mTransform.mValues[0][2]);
+    a.mValues[1][0] = absValue(mTransform.mValues[1][0]);
+    a.mValues[1][1] = absValue(mTransform.mValues[1][1]);
+    a.mValues[1][2] = absValue(mTransform.mValues[1][2]);
+    a.mValues[2][0] = absValue(mTransform.mValues[2][0]);
+    a.mValues[2][1] = absValue(mTransform.mValues[2][1]);
+    a.mValues[2][2] = absValue(mTransform.mValues[2][2]);
+    t = absValue(d.mZ * mTransform.getRow(0)[1] - d.mY * mTransform.getRow(0)[2]);
+    if (t > (x[1] * a.mValues[2][0] + x[2] * a.mValues[1][0]) + (e.mY * a.mValues[0][2] + e.mZ * a.mValues[0][1])) {
         return 0;
     }
-    t = fn_80194800_inline5(d.unk8 * unk0.fn_80194CF0_inline2(1)[1] - d.unk4 * unk0.fn_80194CF0_inline2(1)[2]);
-    if (t > (x[0] * a.unk0[2][0] + x[2] * a.unk0[0][0]) + (e.unk4 * a.unk0[1][2] + e.unk8 * a.unk0[1][1])) {
+    t = absValue(d.mZ * mTransform.getRow(1)[1] - d.mY * mTransform.getRow(1)[2]);
+    if (t > (x[0] * a.mValues[2][0] + x[2] * a.mValues[0][0]) + (e.mY * a.mValues[1][2] + e.mZ * a.mValues[1][1])) {
         return 0;
     }
-    t = fn_80194800_inline5(d.unk8 * unk0.fn_80194CF0_inline2(2)[1] - d.unk4 * unk0.fn_80194CF0_inline2(2)[2]);
-    if (t > (x[0] * a.unk0[1][0] + x[1] * a.unk0[0][0]) + (e.unk4 * a.unk0[2][2] + e.unk8 * a.unk0[2][1])) {
+    t = absValue(d.mZ * mTransform.getRow(2)[1] - d.mY * mTransform.getRow(2)[2]);
+    if (t > (x[0] * a.mValues[1][0] + x[1] * a.mValues[0][0]) + (e.mY * a.mValues[2][2] + e.mZ * a.mValues[2][1])) {
         return 0;
     }
-    t = fn_80194800_inline5(d.unk0 * unk0.fn_80194CF0_inline2(0)[2] - d.unk8 * unk0.fn_80194CF0_inline2(0)[0]);
-    if (t <= (x[1] * a.unk0[2][1] + x[2] * a.unk0[1][1]) + ((e.unk8 * a.unk0[0][0]) + (e.unk0 * a.unk0[0][2]))) {
-        t = fn_80194800_inline5(d.unk0 * unk0.fn_80194CF0_inline2(1)[2] + d.unk8 * unk0.fn_80194CF0_inline2(1)[0]);
-        if (t > (x[0] * a.unk0[2][1] + x[2] * a.unk0[0][1]) + (e.unk0 * a.unk0[1][2] + e.unk8 * a.unk0[1][0])) {
+    t = absValue(d.mX * mTransform.getRow(0)[2] - d.mZ * mTransform.getRow(0)[0]);
+    if (t <= (x[1] * a.mValues[2][1] + x[2] * a.mValues[1][1]) + ((e.mZ * a.mValues[0][0]) + (e.mX * a.mValues[0][2]))) {
+        t = absValue(d.mX * mTransform.getRow(1)[2] + d.mZ * mTransform.getRow(1)[0]);
+        if (t > (x[0] * a.mValues[2][1] + x[2] * a.mValues[0][1]) + (e.mX * a.mValues[1][2] + e.mZ * a.mValues[1][0])) {
             return 0;
         }
-        t = fn_80194800_inline5(d.unk0 * unk0.fn_80194CF0_inline2(2)[2] - d.unk8 * unk0.fn_80194CF0_inline2(2)[0]);
-        if (t > (e.unk0 * a.unk0[2][2] + e.unk8 * a.unk0[2][0]) + (x[0] * a.unk0[1][1] + x[1] * a.unk0[0][1])) {
+        t = absValue(d.mX * mTransform.getRow(2)[2] - d.mZ * mTransform.getRow(2)[0]);
+        if (t > (e.mX * a.mValues[2][2] + e.mZ * a.mValues[2][0]) + (x[0] * a.mValues[1][1] + x[1] * a.mValues[0][1])) {
             return 0;
         }
-        t = fn_80194800_inline5(d.unk4 * unk0.fn_80194CF0_inline2(0)[0] - d.unk0 * unk0.fn_80194CF0_inline2(0)[1]);
-        if (t > (e.unk0 * a.unk0[0][1] + e.unk4 * a.unk0[0][0]) + (x[1] * a.unk0[2][2] + x[2] * a.unk0[1][2])) {
+        t = absValue(d.mY * mTransform.getRow(0)[0] - d.mX * mTransform.getRow(0)[1]);
+        if (t > (e.mX * a.mValues[0][1] + e.mY * a.mValues[0][0]) + (x[1] * a.mValues[2][2] + x[2] * a.mValues[1][2])) {
             return 0;
         }
-        t = fn_80194800_inline5(d.unk4 * unk0.fn_80194CF0_inline2(1)[0] - d.unk0 * unk0.fn_80194CF0_inline2(1)[1]);
-        if (t > (e.unk0 * a.unk0[1][1] + e.unk4 * a.unk0[1][0]) + (x[0] * a.unk0[2][2] + x[2] * a.unk0[0][2])) {
+        t = absValue(d.mY * mTransform.getRow(1)[0] - d.mX * mTransform.getRow(1)[1]);
+        if (t > (e.mX * a.mValues[1][1] + e.mY * a.mValues[1][0]) + (x[0] * a.mValues[2][2] + x[2] * a.mValues[0][2])) {
             return 0;
         }
-        t = fn_80194800_inline5(d.unk4 * unk0.fn_80194CF0_inline2(2)[0] - d.unk0 * unk0.fn_80194CF0_inline2(2)[1]);
-        if (t > (e.unk0 * a.unk0[2][1] + e.unk4 * a.unk0[2][0]) + (x[0] * a.unk0[1][2] + x[1] * a.unk0[0][2])) {
+        t = absValue(d.mY * mTransform.getRow(2)[0] - d.mX * mTransform.getRow(2)[1]);
+        if (t > (e.mX * a.mValues[2][1] + e.mY * a.mValues[2][0]) + (x[0] * a.mValues[1][2] + x[1] * a.mValues[0][2])) {
             return 0;
         }
         return 1;
@@ -539,18 +559,18 @@ int Class_8017FBE4::fn_8017FBE4(const Class_80039DD0& b) const
 }
 
 // NON-MATCHING: an if/else is laid out the other way round; 17 of 149 instructions differ, starting
-// before the call to Class_8017FBE4::fn_8017F05C.
-int Class_8017FBE4::fn_80180214(const Class_8018079C& b) const
+// before the call to OrientedBox::setBounds.
+int OrientedBox::fn_80180214(const ShortBoxPair& b) const
 {
-    Vec lo((float)b.unk0[0], (float)b.unk0[1], (float)b.unk0[2]);
-    Vec hi((float)b.unkC[0], (float)b.unkC[1], (float)b.unkC[2]);
-    Class_8017FBE4 o0;
-    o0.fn_8017F05C(lo, hi);
+    Vec lo((float)b.mMin0[0], (float)b.mMin0[1], (float)b.mMin0[2]);
+    Vec hi((float)b.mMax0[0], (float)b.mMax0[1], (float)b.mMax0[2]);
+    OrientedBox o0;
+    o0.setBounds(lo, hi);
     int r0 = fn_8017F5A8(o0);
-    lo.fn_80194800_inline4((float)b.unk6[0], (float)b.unk6[1], (float)b.unk6[2]);
-    hi.fn_80194800_inline4((float)b.unk12[0], (float)b.unk12[1], (float)b.unk12[2]);
-    Class_8017FBE4 o1;
-    o1.fn_8017F05C(lo, hi);
+    lo.set((float)b.mMin1[0], (float)b.mMin1[1], (float)b.mMin1[2]);
+    hi.set((float)b.mMax1[0], (float)b.mMax1[1], (float)b.mMax1[2]);
+    OrientedBox o1;
+    o1.setBounds(lo, hi);
     int r1 = fn_8017F5A8(o1);
     int r = r0 != 0;
     if (r1 != 0) {
@@ -559,83 +579,90 @@ int Class_8017FBE4::fn_80180214(const Class_8018079C& b) const
     return r;
 }
 
-// Corners of the unit cube, in the order of fn_8017EF0C
-static Vec lbl_803890F4[8] = {
+// The corners of a cube, in the order of fn_8017EF0C
+static Vec s_cubeCorners[8] = {
     Vec(-1.0f, -1.0f, -1.0f), Vec(1.0f, -1.0f, -1.0f), Vec(1.0f, 1.0f, -1.0f), Vec(-1.0f, 1.0f, -1.0f),
     Vec(-1.0f, -1.0f, 1.0f),  Vec(1.0f, -1.0f, 1.0f),  Vec(1.0f, 1.0f, 1.0f),  Vec(-1.0f, 1.0f, 1.0f),
 };
 
 // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 71 of 124 instructions differ (ours
 // has 1 fewer).
-Vec Class_8017FBE4::fn_80180468(int i) const
+Vec OrientedBox::fn_80180468(int i) const
 {
-    return fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(3)) + fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(0)) * lbl_803890F4[i][0] * unk40[0] + fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(1)) * lbl_803890F4[i][1] * unk40[1] + fn_8017E22C_inline10(unk0.fn_80194CF0_inline2(2)) * lbl_803890F4[i][2] * unk40[2];
+    return xyzOf(mTransform.getRow(3)) + xyzOf(mTransform.getRow(0)) * s_cubeCorners[i][0] * mHalfSize[0] + xyzOf(mTransform.getRow(1)) * s_cubeCorners[i][1] * mHalfSize[1] + xyzOf(mTransform.getRow(2)) * s_cubeCorners[i][2] * mHalfSize[2];
 }
 
-Vec Class_8017FBE4::fn_80180658() const
+// 0x80180658
+Vec OrientedBox::randomPoint() const
 {
-    const Vec& e = unk40;
-    Vec r(fn_8019412C(-e.unk0, e.unk0), fn_8019412C(-e.unk4, e.unk4), fn_8019412C(-e.unk8, e.unk8));
+    const Vec& half = mHalfSize;
+    Vec local(randomFloat(-half.mX, half.mX), randomFloat(-half.mY, half.mY), randomFloat(-half.mZ, half.mZ));
     Vec out;
-    fn_80195C18(unk0, r, out);
+    transformPoint(mTransform, local, out);
     return out;
 }
 
-int Class_80039DD0::fn_80180914(const Vec& c, float r) const
+// 0x80180914
+int AABox::overlapsSphere(const Vec& center, float radius) const
 {
-    float d = 0.0f;
+    float distSq = 0.0f;
     for (int i = 0; i < 3; i++) {
-        float v = (&c.unk0)[i];
-        if (v < (&unk0.unk0)[i]) {
-            float t = v - (&unk0.unk0)[i];
-            d += t * t;
-        } else if (v > (&unkC.unk0)[i]) {
-            float t = v - (&unkC.unk0)[i];
-            d += t * t;
+        float value = (&center.mX)[i];
+        if (value < (&mMin.mX)[i]) {
+            float delta = value - (&mMin.mX)[i];
+            distSq += delta * delta;
+        } else if (value > (&mMax.mX)[i]) {
+            float delta = value - (&mMax.mX)[i];
+            distSq += delta * delta;
         }
     }
-    return d <= r * r;
+    return distSq <= radius * radius;
 }
 
-float Class_80039DD0::fn_80180974(const Vec& p) const
+// 0x80180974
+float AABox::distance(const Vec& point) const
 {
-    const Vec& q = fn_8017EE70(p);
-    float dx = p.unk0 - q.unk0;
-    float dy = p.unk4 - q.unk4;
-    float dz = p.unk8 - q.unk8;
-    return fn_8017E22C_inline(dx * dx + dy * dy + dz * dz);
+    const Vec& closest = closestPoint(point);
+    float deltaX = point.mX - closest.mX;
+    float deltaY = point.mY - closest.mY;
+    float deltaZ = point.mZ - closest.mZ;
+    return squareRoot(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
 }
 
-Vec Class_80039DD0::fn_80180A04() const
+// 0x80180A04
+Vec AABox::randomPoint() const
 {
-    const Vec& hi = unkC;
-    return Vec(fn_8019412C(unk0.unk0, hi.unk0), fn_8019412C(unk0.unk4, hi.unk4), fn_8019412C(unk0.unk8, hi.unk8));
+    const Vec& max = mMax;
+    return Vec(randomFloat(mMin.mX, max.mX), randomFloat(mMin.mY, max.mY), randomFloat(mMin.mZ, max.mZ));
 }
 
-Class_80039DD0& Class_80039DD0::fn_80180A80(float s)
+// 0x80180A80
+AABox& AABox::scale(float factor)
 {
-    unk0 *= s;
-    unkC *= s;
+    mMin *= factor;
+    mMax *= factor;
     return *this;
 }
 
-int Class_8018079C::fn_8018079C(const short* p) const
+// 0x8018079C
+int ShortBoxPair::contains(const short* point) const
 {
-    int x = p[0];
-    int y = p[1];
-    int z = p[2];
-    return ((((unsigned int)((x - unk0[0]) | (y - unk0[1]) | (z - unk0[2]) | (unkC[0] - x) | (unkC[1] - y) | (unkC[2] - z)) >> 31) |
-             (((unsigned int)((x - unk6[0]) | (y - unk6[1]) | (z - unk6[2]) | (unk12[0] - x) | (unk12[1] - y) | (unk12[2] - z)) >> 30) & 2)) ^
+    int pointX = point[0];
+    int pointY = point[1];
+    int pointZ = point[2];
+    return ((((unsigned int)((pointX - mMin0[0]) | (pointY - mMin0[1]) | (pointZ - mMin0[2]) | (mMax0[0] - pointX) | (mMax0[1] - pointY) | (mMax0[2] - pointZ)) >> 31) |
+             (((unsigned int)((pointX - mMin1[0]) | (pointY - mMin1[1]) | (pointZ - mMin1[2]) | (mMax1[0] - pointX) | (mMax1[1] - pointY) | (mMax1[2] - pointZ)) >> 30) & 2)) ^
             3);
 }
 
-int Class_8018079C::fn_80180854(const Class_8017E668& b) const
+// 0x80180854
+int ShortBoxPair::overlaps(const ShortBox& other) const
 {
-    return ((unsigned int)((unk0[0] - b.unk8[0]) & (unk0[1] - b.unk8[1]) & (unk0[2] - b.unk8[2]) & (b.unk0[0] - unkC[0]) &
-                           (b.unk0[1] - unkC[1]) & (b.unk0[2] - unkC[2])) >>
+    return ((unsigned int)((mMin0[0] - other.mMax[0]) & (mMin0[1] - other.mMax[1]) & (mMin0[2] - other.mMax[2]) & (other.mMin[0] - mMax0[0]) &
+                           (other.mMin[1] - mMax0[1]) & (other.mMin[2] - mMax0[2])) >>
             31) |
-           (((unsigned int)((unk6[0] - b.unk8[0]) & (unk6[1] - b.unk8[1]) & (unk6[2] - b.unk8[2]) & (b.unk0[0] - unk12[0]) &
-                            (b.unk0[1] - unk12[1]) & (b.unk0[2] - unk12[2])) >>
+           (((unsigned int)((mMin1[0] - other.mMax[0]) & (mMin1[1] - other.mMax[1]) & (mMin1[2] - other.mMax[2]) & (other.mMin[0] - mMax1[0]) &
+                            (other.mMin[1] - mMax1[1]) & (other.mMin[2] - mMax1[2])) >>
              30) &
             2);
 }

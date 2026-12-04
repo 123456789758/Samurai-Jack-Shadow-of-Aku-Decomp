@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018D6C8.cpp"
 // Quaternions (products, conversion from and to matrices, powers, interpolation, packing into 32
 // bits) and matrix inverses. Built without automatic inlining (cflags_game_O2): the functions are
-// in source order. All names are placeholders (see CLAUDE.md).
+// in source order.
 #include <new>
 #include <math.h>
 
@@ -9,275 +9,281 @@
 #include "elem/bent/unk_8018D6C8.h"
 
 // Shared constants (the reciprocal square root uses 0.5 and 3)
-float lbl_803BF2F4 = 0.5f;
-float lbl_803BF2F8 = 1.0f;
-float lbl_803BF2FC = 2.0f;
-float lbl_803BF300 = 3.0f;
-float lbl_803BF304 = 4.0f;
-float lbl_803BF308 = 8.0f;
-float lbl_803BF30C = 16.0f;
-float lbl_803BF310 = 32.0f;
-float lbl_803BF314 = 64.0f;
-float lbl_803BF318 = 128.0f;
-float lbl_803BF31C = 256.0f;
-float lbl_803BF320 = 512.0f;
-float lbl_803BF324 = 1024.0f;
-float lbl_803BF328 = 2048.0f;
-float lbl_803BF32C = 4096.0f;
-float lbl_803BF330 = 8192.0f;
-float lbl_803BF334 = 16384.0f;
-float lbl_803BF338 = 32768.0f;
-float lbl_803BF33C = 65536.0f;
-int lbl_803BF340 = 0;  // use 8.3 names (elem/bent/unk_8018C784.cpp)
+float g_floatHalf = 0.5f;
+float g_floatOne = 1.0f;
+float g_floatTwo = 2.0f;
+float g_floatThree = 3.0f;
+float g_floatFour = 4.0f;
+float g_floatEight = 8.0f;
+float g_float16 = 16.0f;
+float g_float32 = 32.0f;
+float g_float64 = 64.0f;
+float g_float128 = 128.0f;
+float g_float256 = 256.0f;
+float g_float512 = 512.0f;
+float g_float1024 = 1024.0f;
+float g_float2048 = 2048.0f;
+float g_float4096 = 4096.0f;
+float g_float8192 = 8192.0f;
+float g_float16384 = 16384.0f;
+float g_float32768 = 32768.0f;
+float g_float65536 = 65536.0f;
+int g_useDosPaths = 0;  // 8.3 file names (elem/bent/unk_8018C784.cpp)
 int lbl_803BF344 = 0;
 int lbl_803BF348 = 0;
 int lbl_803BF34C = 0;
 
-static int lbl_802B1620[3] = {1, 2, 0};  // next axis
-static int lbl_802B162C[3] = {2, 0, 1};  // previous axis
+static int s_nextAxis[3] = {1, 2, 0};
+static int s_prevAxis[3] = {2, 0, 1};
 static int lbl_802B1638[34] = {0};
 
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
+void rotateVector(const Mat& m, const Vec& in, Vec& out);  // elem/bent/unk_80194800.cpp
 
-static inline float fn_8018D6C8_inline2(float x)  // reciprocal square root
+static inline float reciprocalSqrt(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = -(e * e * x - lbl_803BF300) * (e * lbl_803BF2F4);
-    return e;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    estimate = -(estimate * estimate * value - g_floatThree) * (estimate * g_floatHalf);
+    return estimate;
 }
 
-static inline float fn_8018D6C8_inline(float x)  // square root
+static inline float squareRoot(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float t = e * e;
-    float h = e * lbl_803BF2F4;
-    e = -(t * x - lbl_803BF300) * h;
-    float r = x * e;
-    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
-    return r;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float estimateSq = estimate * estimate;
+    float half = estimate * g_floatHalf;
+    estimate = -(estimateSq * value - g_floatThree) * half;
+    float result = value * estimate;
+    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(value));
+    return result;
 }
 
 
-// The parameter where the line from a to b crosses the plane
-float fn_8018D6C8(const Vec4& p, const Vec& a, const Vec& b)
+// 0x8018D6C8
+// How far along the line from start to end it crosses the plane
+float intersectFraction(const Vec4& plane, const Vec& start, const Vec& end)
 {
-    float da = p.unk0 * a.unk0 + p.unk4 * a.unk4 + p.unk8 * a.unk8;
-    float db = p.unk0 * b.unk0 + p.unk4 * b.unk4 + p.unk8 * b.unk8;
-    return (-p.unkC - da) / (db - da);
+    float startDist = plane.mX * start.mX + plane.mY * start.mY + plane.mZ * start.mZ;
+    float endDist = plane.mX * end.mX + plane.mY * end.mY + plane.mZ * end.mZ;
+    return (-plane.mW - startDist) / (endDist - startDist);
 }
 
-Quat& Quat::operator*=(const Quat& b)
+// 0x8018D71C
+Quat& Quat::operator*=(const Quat& other)
 {
-    float x = unk0 * b.unkC + unk4 * b.unk8 - unk8 * b.unk4 + unkC * b.unk0;
-    float y = -unk0 * b.unk8 + unk4 * b.unkC + unk8 * b.unk0 + unkC * b.unk4;
-    float z = unk0 * b.unk4 - unk4 * b.unk0 + unk8 * b.unkC + unkC * b.unk8;
-    float w = -unk0 * b.unk0 - unk4 * b.unk4 - unk8 * b.unk8 + unkC * b.unkC;
-    unk0 = x;
-    unk4 = y;
-    unk8 = z;
-    unkC = w;
+    float newX = mX * other.mW + mY * other.mZ - mZ * other.mY + mW * other.mX;
+    float newY = -mX * other.mZ + mY * other.mW + mZ * other.mX + mW * other.mY;
+    float newZ = mX * other.mY - mY * other.mX + mZ * other.mW + mW * other.mZ;
+    float newW = -mX * other.mX - mY * other.mY - mZ * other.mZ + mW * other.mW;
+    mX = newX;
+    mY = newY;
+    mZ = newZ;
+    mW = newW;
     return *this;
 }
 
-Quat operator*(const Quat& a, const Quat& b)
+// 0x8018D7A0
+Quat operator*(const Quat& first, const Quat& second)
 {
-    return Quat(a.unk0 * b.unkC + a.unk4 * b.unk8 - a.unk8 * b.unk4 + a.unkC * b.unk0,
-                -a.unk0 * b.unk8 + a.unk4 * b.unkC + a.unk8 * b.unk0 + a.unkC * b.unk4,
-                a.unk0 * b.unk4 - a.unk4 * b.unk0 + a.unk8 * b.unkC + a.unkC * b.unk8,
-                -a.unk0 * b.unk0 - a.unk4 * b.unk4 - a.unk8 * b.unk8 + a.unkC * b.unkC);
+    return Quat(first.mX * second.mW + first.mY * second.mZ - first.mZ * second.mY + first.mW * second.mX,
+                -first.mX * second.mZ + first.mY * second.mW + first.mZ * second.mX + first.mW * second.mY,
+                first.mX * second.mY - first.mY * second.mX + first.mZ * second.mW + first.mW * second.mZ,
+                -first.mX * second.mX - first.mY * second.mY - first.mZ * second.mZ + first.mW * second.mW);
 }
 
-static inline float fn_8018D824_inline(const Mat& m, int r, int c)
+static inline float element(const Mat& matrix, int row, int column)
 {
-    return m.unk0[r][c];
+    return matrix.mValues[row][column];
 }
 
-void Quat::fn_8018D824(const Mat& m)
+// 0x8018D824
+void Quat::setFromMatrix(const Mat& rotation)
 {
-    // NON-MATCHING: register allocation of the square root (f11/f12 swapped)
-    float tr = fn_8018D824_inline(m, 0, 0) + fn_8018D824_inline(m, 1, 1) + fn_8018D824_inline(m, 2, 2);
-    if (tr > 0.0f) {
-        float s = fn_8018D6C8_inline(tr + 1.0f);
-        float t = 0.5f / s;
-        unk0 = (fn_8018D824_inline(m, 1, 2) - fn_8018D824_inline(m, 2, 1)) * t;
-        unk4 = (fn_8018D824_inline(m, 2, 0) - fn_8018D824_inline(m, 0, 2)) * t;
-        unk8 = (fn_8018D824_inline(m, 0, 1) - fn_8018D824_inline(m, 1, 0)) * t;
-        unkC = s * 0.5f;
+    float trace = element(rotation, 0, 0) + element(rotation, 1, 1) + element(rotation, 2, 2);
+    if (trace > 0.0f) {
+        float root = squareRoot(trace + 1.0f);
+        float factor = 0.5f / root;
+        mX = (element(rotation, 1, 2) - element(rotation, 2, 1)) * factor;
+        mY = (element(rotation, 2, 0) - element(rotation, 0, 2)) * factor;
+        mZ = (element(rotation, 0, 1) - element(rotation, 1, 0)) * factor;
+        mW = root * 0.5f;
     } else {
-        int i = 0;
-        int j = 1;
-        int k = 2;
-        if (fn_8018D824_inline(m, 1, 1) > fn_8018D824_inline(m, 0, 0)) {
-            i = 1;
-            j = 2;
-            k = 0;
+        int major = 0;
+        int minor1 = 1;
+        int minor2 = 2;
+        if (element(rotation, 1, 1) > element(rotation, 0, 0)) {
+            major = 1;
+            minor1 = 2;
+            minor2 = 0;
         }
-        if (fn_8018D824_inline(m, 2, 2) > fn_8018D824_inline(m, i, i)) {
-            i = 2;
-            j = 0;
-            k = 1;
+        if (element(rotation, 2, 2) > element(rotation, major, major)) {
+            major = 2;
+            minor1 = 0;
+            minor2 = 1;
         }
-        float s = fn_8018D6C8_inline(fn_8018D824_inline(m, i, i) - fn_8018D824_inline(m, j, j) - fn_8018D824_inline(m, k, k) + 1.0f);
-        float t = 0.5f / s;
-        (*this)[i] = s * 0.5f;
-        (*this)[j] = (fn_8018D824_inline(m, i, j) + fn_8018D824_inline(m, j, i)) * t;
-        (*this)[k] = (fn_8018D824_inline(m, i, k) + fn_8018D824_inline(m, k, i)) * t;
-        unkC = (fn_8018D824_inline(m, j, k) - fn_8018D824_inline(m, k, j)) * t;
+        float root = squareRoot(element(rotation, major, major) - element(rotation, minor1, minor1) - element(rotation, minor2, minor2) + 1.0f);
+        float factor = 0.5f / root;
+        (*this)[major] = root * 0.5f;
+        (*this)[minor1] = (element(rotation, major, minor1) + element(rotation, minor1, major)) * factor;
+        (*this)[minor2] = (element(rotation, major, minor2) + element(rotation, minor2, major)) * factor;
+        mW = (element(rotation, minor1, minor2) - element(rotation, minor2, minor1)) * factor;
     }
 }
 
-// The same for a matrix with a uniform scale
-void Quat::fn_8018D9FC(const Mat& m)
+// 0x8018D9FC
+// The same with a uniform scale in the matrix
+void Quat::setFromScaledMatrix(const Mat& rotation)
 {
-    Vec row(fn_8018D824_inline(m, 0, 0), fn_8018D824_inline(m, 0, 1), fn_8018D824_inline(m, 0, 2));
-    float scale = 1.0f / fn_8018D6C8_inline(row.fn_80194800_inline2());
-    float tr = (fn_8018D824_inline(m, 0, 0) + fn_8018D824_inline(m, 1, 1) + fn_8018D824_inline(m, 2, 2)) * scale;
-    if (tr > 0.0f) {
-        float s = fn_8018D6C8_inline(tr + 1.0f);
-        float t = scale * 0.5f / s;
-        unk0 = (fn_8018D824_inline(m, 1, 2) - fn_8018D824_inline(m, 2, 1)) * t;
-        unk4 = (fn_8018D824_inline(m, 2, 0) - fn_8018D824_inline(m, 0, 2)) * t;
-        unk8 = (fn_8018D824_inline(m, 0, 1) - fn_8018D824_inline(m, 1, 0)) * t;
-        unkC = s * 0.5f;
+    Vec row(element(rotation, 0, 0), element(rotation, 0, 1), element(rotation, 0, 2));
+    float scale = 1.0f / squareRoot(row.lengthSquared());
+    float trace = (element(rotation, 0, 0) + element(rotation, 1, 1) + element(rotation, 2, 2)) * scale;
+    if (trace > 0.0f) {
+        float root = squareRoot(trace + 1.0f);
+        float factor = scale * 0.5f / root;
+        mX = (element(rotation, 1, 2) - element(rotation, 2, 1)) * factor;
+        mY = (element(rotation, 2, 0) - element(rotation, 0, 2)) * factor;
+        mZ = (element(rotation, 0, 1) - element(rotation, 1, 0)) * factor;
+        mW = root * 0.5f;
     } else {
-        int i = 0;
-        int j = 1;
-        int k = 2;
-        if (fn_8018D824_inline(m, 1, 1) > fn_8018D824_inline(m, 0, 0)) {
-            i = 1;
-            j = 2;
-            k = 0;
+        int major = 0;
+        int minor1 = 1;
+        int minor2 = 2;
+        if (element(rotation, 1, 1) > element(rotation, 0, 0)) {
+            major = 1;
+            minor1 = 2;
+            minor2 = 0;
         }
-        if (fn_8018D824_inline(m, 2, 2) > fn_8018D824_inline(m, i, i)) {
-            i = 2;
-            j = 0;
-            k = 1;
+        if (element(rotation, 2, 2) > element(rotation, major, major)) {
+            major = 2;
+            minor1 = 0;
+            minor2 = 1;
         }
-        float s = fn_8018D6C8_inline((fn_8018D824_inline(m, i, i) - fn_8018D824_inline(m, j, j) - fn_8018D824_inline(m, k, k)) * scale + 1.0f);
-        float t = scale * 0.5f / s;
-        (*this)[i] = s * 0.5f;
-        (*this)[j] = (fn_8018D824_inline(m, i, j) + fn_8018D824_inline(m, j, i)) * t;
-        (*this)[k] = (fn_8018D824_inline(m, i, k) + fn_8018D824_inline(m, k, i)) * t;
-        unkC = (fn_8018D824_inline(m, j, k) - fn_8018D824_inline(m, k, j)) * t;
+        float root = squareRoot((element(rotation, major, major) - element(rotation, minor1, minor1) - element(rotation, minor2, minor2)) * scale + 1.0f);
+        float factor = scale * 0.5f / root;
+        (*this)[major] = root * 0.5f;
+        (*this)[minor1] = (element(rotation, major, minor1) + element(rotation, minor1, major)) * factor;
+        (*this)[minor2] = (element(rotation, major, minor2) + element(rotation, minor2, major)) * factor;
+        mW = (element(rotation, minor1, minor2) - element(rotation, minor2, minor1)) * factor;
     }
 }
 
-void Quat::fn_8018DC18(Mat& m) const
+// 0x8018DC18
+void Quat::toMatrix(Mat& out) const
 {
-    float x2 = unk0 + unk0;
-    float y2 = unk4 + unk4;
-    float z2 = unk8 + unk8;
-    float wx = x2 * unkC;
-    float wy = y2 * unkC;
-    float wz = z2 * unkC;
-    float xx = x2 * unk0;
-    float xy = y2 * unk0;
-    float xz = z2 * unk0;
-    float yy = y2 * unk4;
-    float yz = z2 * unk4;
-    float zz = z2 * unk8;
-    m.unk0[0][0] = 1.0f - (yy + zz);
-    m.unk0[0][1] = xy + wz;
-    m.unk0[0][2] = xz - wy;
-    m.unk0[1][0] = xy - wz;
-    m.unk0[1][1] = 1.0f - (xx + zz);
-    m.unk0[1][2] = yz + wx;
-    m.unk0[2][0] = xz + wy;
-    m.unk0[2][1] = yz - wx;
-    m.unk0[2][2] = 1.0f - (xx + yy);
-    m.unk0[3][0] = 0.0f;
-    m.unk0[3][1] = 0.0f;
-    m.unk0[3][2] = 0.0f;
-    m.unk0[0][3] = 0.0f;
-    m.unk0[1][3] = 0.0f;
-    m.unk0[2][3] = 0.0f;
-    m.unk0[3][3] = 1.0f;
+    float x2 = mX + mX;
+    float y2 = mY + mY;
+    float z2 = mZ + mZ;
+    float wx = x2 * mW;
+    float wy = y2 * mW;
+    float wz = z2 * mW;
+    float xx = x2 * mX;
+    float xy = y2 * mX;
+    float xz = z2 * mX;
+    float yy = y2 * mY;
+    float yz = z2 * mY;
+    float zz = z2 * mZ;
+    out.mValues[0][0] = 1.0f - (yy + zz);
+    out.mValues[0][1] = xy + wz;
+    out.mValues[0][2] = xz - wy;
+    out.mValues[1][0] = xy - wz;
+    out.mValues[1][1] = 1.0f - (xx + zz);
+    out.mValues[1][2] = yz + wx;
+    out.mValues[2][0] = xz + wy;
+    out.mValues[2][1] = yz - wx;
+    out.mValues[2][2] = 1.0f - (xx + yy);
+    out.mValues[3][0] = 0.0f;
+    out.mValues[3][1] = 0.0f;
+    out.mValues[3][2] = 0.0f;
+    out.mValues[0][3] = 0.0f;
+    out.mValues[1][3] = 0.0f;
+    out.mValues[2][3] = 0.0f;
+    out.mValues[3][3] = 1.0f;
 }
 
 // One axis of the rotation
 Vec Quat::fn_8018DCDC(int i) const
 {
     // NON-MATCHING: register allocation and the order of the table loads
-    int k = lbl_802B162C[i];
-    int j = lbl_802B1620[i];
+    int k = s_prevAxis[i];
+    int j = s_nextAxis[i];
     Vec v;
     float k2 = (*this)[k] + (*this)[k];
     float j2 = (*this)[j] + (*this)[j];
-    (&v.unk0)[i] = 1.0f - ((k2 * (*this)[k]) + (j2 * (*this)[j]));
-    (*((&v.unk0) + j)) = unkC * k2 + j2 * (*this)[i];
-    (&v.unk0)[k] = (*this)[i] * k2 - j2 * unkC;
+    (&v.mX)[i] = 1.0f - ((k2 * (*this)[k]) + (j2 * (*this)[j]));
+    (*((&v.mX) + j)) = mW * k2 + j2 * (*this)[i];
+    (&v.mX)[k] = (*this)[i] * k2 - j2 * mW;
     return v;
 }
 
-static inline float fn_8018DD74_inline(float x, float lo, float hi)  // clamp
+static inline float clampBetween(float value, float low, float high)
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
-static inline float fn_8018DD74_inline2(float x, float lo, float hi)  // wrap into [lo, hi)
+static inline float wrapBetween(float value, float low, float high)  // into [low, high)
 {
-    float range = hi - lo;
-    float r = fmodf(x - lo, range);
-    if (r < 0.0f) {
-        r += range;
+    float range = high - low;
+    float result = fmodf(value - low, range);
+    if (result < 0.0f) {
+        result += range;
     }
-    return r + lo;
+    return result + low;
 }
 
-// The rotation with its angle scaled by t
-Quat Quat::fn_8018DD74(float t) const
+// 0x8018DD74
+// The rotation with its angle scaled
+Quat Quat::scaleAngle(float factor) const
 {
-    float a = t * fn_8018DD74_inline2(acosf(fn_8018DD74_inline(unkC, -1.0f, 1.0f)) * 2.0f, -3.1415927f, 3.1415927f);
-    Quat q;
-    Vec axis(unk0, unk4, unk8);
-    Quat& r = q;
-    float l = axis.fn_80194800_inline2();
-    if (fabsf(l * a) < 1.1754944e-38f) {
-        r.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+    float angle = factor * wrapBetween(acosf(clampBetween(mW, -1.0f, 1.0f)) * 2.0f, -3.1415927f, 3.1415927f);
+    Quat result;
+    Vec axis(mX, mY, mZ);
+    Quat& resultRef = result;
+    float lengthSq = axis.lengthSquared();
+    if (fabsf(lengthSq * angle) < 1.1754944e-38f) {
+        resultRef.set(0.0f, 0.0f, 0.0f, 1.0f);
     } else {
-        float h = a * 0.5f;
-        float sn = sinf(h);
-        Vec v = axis * (sn * fn_8018D6C8_inline2(l));
-        r.fn_8018DD74_inline4(v, cosf(h));
+        float halfAngle = angle * 0.5f;
+        float sine = sinf(halfAngle);
+        Vec axisPart = axis * (sine * reciprocalSqrt(lengthSq));
+        resultRef.set(axisPart, cosf(halfAngle));
     }
-    return q;
+    return result;
 }
 
-static inline void fn_8018DF30_inline(Vec& v)  // normalize
+static inline void normalizeInPlace(Vec& vec)
 {
-    float l = v.fn_80194800_inline2();
-    if (l != 0.0f) {
-        float r = fn_80194800_inline(l);
-        v.unk0 *= r;
-        v.unk4 *= r;
-        v.unk8 *= r;
+    float lengthSq = vec.lengthSquared();
+    if (lengthSq != 0.0f) {
+        float scale = fastRsqrt(lengthSq);
+        vec.mX *= scale;
+        vec.mY *= scale;
+        vec.mZ *= scale;
     }
 }
 
-static inline Vec fn_8018DF30_inline2(const Vec& a, const Vec& b)  // sum
+static inline Vec sum(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec fn_8018DF30_inline3(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(first.mY * second.mZ - first.mZ * second.mY, first.mZ * second.mX - first.mX * second.mZ, first.mX * second.mY - first.mY * second.mX);
 }
 
-// The shortest rotation from a halfway to b
-static inline Quat fn_8018DF30_inline4(const Vec& a, const Vec& b)
+// The shortest rotation from first halfway to second
+static inline Quat halfwayRotation(const Vec& first, const Vec& second)
 {
-    Vec na(a);
-    fn_8018DF30_inline(na);
-    Vec nb(b);
-    fn_8018DF30_inline(nb);
-    Vec h = fn_8018DF30_inline2(na, nb).fn_80194800_inline3();
-    Vec c = fn_8018DF30_inline3(na, h);
-    Quat q;
-    q.fn_8018DD74_inline4(c, na.unk0 * h.unk0 + na.unk4 * h.unk4 + na.unk8 * h.unk8);
-    return q;
+    Vec from(first);
+    normalizeInPlace(from);
+    Vec to(second);
+    normalizeInPlace(to);
+    Vec halfway = sum(from, to).normalized();
+    Vec axis = crossProduct(from, halfway);
+    Quat result;
+    result.set(axis, from.mX * halfway.mX + from.mY * halfway.mY + from.mZ * halfway.mZ);
+    return result;
 }
 
 // Interpolates the swing (the rotation of an axis) and the twist about it separately
@@ -286,45 +292,46 @@ Quat fn_8018DF30(const Quat& a, const Quat& b, int axis, float t)
     // NON-MATCHING: register allocation: the stack slot of the first normalized axis is kept in a register
     Vec va = a.fn_8018DCDC(axis);
     Vec vb = b.fn_8018DCDC(axis);
-    Quat r = fn_8018DF30_inline4(va, vb);
-    Quat twist = (a * r).fn_8018D71C_inline2() * b;
-    return twist.fn_8018DD74(t) * a * r.fn_8018DD74(t);
+    Quat r = halfwayRotation(va, vb);
+    Quat twist = (a * r).inverse() * b;
+    return twist.scaleAngle(t) * a * r.scaleAngle(t);
 }
 
 Quat fn_8018E230(const Quat& a, const Quat& b, const Vec& v, float t)
 {
     // NON-MATCHING: as fn_8018DF30
     Vec va;
-    a.fn_8018E92C(v, va);
+    a.rotate(v, va);
     Vec vb;
-    b.fn_8018E92C(v, vb);
-    Quat r = fn_8018DF30_inline4(va, vb);
-    Quat twist = (a * r).fn_8018D71C_inline2() * b;
-    return twist.fn_8018DD74(t) * a * r.fn_8018DD74(t);
+    b.rotate(v, vb);
+    Quat r = halfwayRotation(va, vb);
+    Quat twist = (a * r).inverse() * b;
+    return twist.scaleAngle(t) * a * r.scaleAngle(t);
+}
+
+// second, or its negation if that is closer to first
+static inline Quat sameHemisphere(const Quat& first, const Quat& second)
+{
+    if (first.mX * second.mX + first.mY * second.mY + first.mZ * second.mZ + first.mW * second.mW >= 0.0f) {
+        return second;
+    }
+    return Quat(-second.mX, -second.mY, -second.mZ, -second.mW);
 }
 
 // Normalized linear interpolation
-static inline Quat fn_8018E558_inline(const Quat& a, const Quat& b)
-{
-    if (a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8 + a.unkC * b.unkC >= 0.0f) {
-        return b;
-    }
-    return Quat(-b.unk0, -b.unk4, -b.unk8, -b.unkC);
-}
-
 Quat fn_8018E558(const Quat& a, const Quat& b, float t)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 63 of 103 instructions differ
     // (ours has 9 fewer).
-    Quat c = fn_8018E558_inline(a, b);
-    Quat d(c.unk0 - a.unk0, c.unk4 - a.unk4, c.unk8 - a.unk8, c.unkC - a.unkC);
-    Quat s(d.unk0 * t, d.unk4 * t, d.unk8 * t, d.unkC * t);
-    Quat q(s.unk0 + a.unk0, a.unk4 + s.unk4, s.unk8 + a.unk8, a.unkC + s.unkC);
-    float n = fn_80194800_inline(q.fn_8018D71C_inline());
-    if (q.unkC < 0.0f) {
+    Quat c = sameHemisphere(a, b);
+    Quat d(c.mX - a.mX, c.mY - a.mY, c.mZ - a.mZ, c.mW - a.mW);
+    Quat s(d.mX * t, d.mY * t, d.mZ * t, d.mW * t);
+    Quat q(s.mX + a.mX, a.mY + s.mY, s.mZ + a.mZ, a.mW + s.mW);
+    float n = fastRsqrt(q.lengthSquared());
+    if (q.mW < 0.0f) {
         n = -n;
     }
-    return Quat(q.unk0 * n, q.unk4 * n, q.unk8 * n, q.unkC * n);
+    return Quat(q.mX * n, q.mY * n, q.mZ * n, q.mW * n);
 }
 
 // Spherical linear interpolation
@@ -335,15 +342,15 @@ Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
     // (ours has 5 fewer), starting before the call to acosf.
     Quat p = a;
     Quat q = b;
-    float c = (p.unkC * q.unkC) + ((p.unk4 * q.unk4) + (p.unk0 * q.unk0) + p.unk8 * q.unk8);
+    float c = (p.mW * q.mW) + ((p.mY * q.mY) + (p.mX * q.mX) + p.mZ * q.mZ);
     if (c < 0.0f) {
-        p = Quat(-p.unk0, -p.unk4, -p.unk8, -p.unkC);
+        p = Quat(-p.mX, -p.mY, -p.mZ, -p.mW);
         c = -c;
     }
     if (c > 1.0f) {
         c = 1.0f;
     }
-    float s = fn_8018D6C8_inline(1.0f - c * c);
+    float s = squareRoot(1.0f - c * c);
     float o = acosf(c);
     if (s < 0.001f) {
         return q;
@@ -351,48 +358,49 @@ Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
     float r = 1.0f / s;
     float sa = sinf((1.0f - t) * o) * r;
     float sb = sinf(t * o) * r;
-    Quat pa(p.unk0 * sa, p.unk4 * sa, p.unk8 * sa, p.unkC * sa);
-    Quat qb(q.unk0 * sb, q.unk4 * sb, q.unk8 * sb, q.unkC * sb);
-    return Quat(pa.unk0 + qb.unk0, pa.unk4 + qb.unk4, pa.unk8 + qb.unk8, pa.unkC + qb.unkC);
+    Quat pa(p.mX * sa, p.mY * sa, p.mZ * sa, p.mW * sa);
+    Quat qb(q.mX * sb, q.mY * sb, q.mZ * sb, q.mW * sb);
+    return Quat(pa.mX + qb.mX, pa.mY + qb.mY, pa.mZ + qb.mZ, pa.mW + qb.mW);
 }
 
-inline void Quat::fn_8018ED5C_inline(Mat& m) const
+inline void Quat::toRotationInline(Mat& m) const
 {
-    float x2 = unk0 + unk0;
-    float y2 = unk4 + unk4;
-    float z2 = unk8 + unk8;
-    float wx = x2 * unkC;
-    float wy = y2 * unkC;
-    float wz = z2 * unkC;
-    float xx = x2 * unk0;
-    float xy = y2 * unk0;
-    float xz = z2 * unk0;
-    float yy = y2 * unk4;
-    float yz = z2 * unk4;
-    float zz = z2 * unk8;
-    m.unk0[0][0] = 1.0f - (yy + zz);
-    m.unk0[0][1] = xy + wz;
-    m.unk0[0][2] = xz - wy;
-    m.unk0[1][0] = xy - wz;
-    m.unk0[1][1] = 1.0f - (xx + zz);
-    m.unk0[1][2] = yz + wx;
-    m.unk0[2][0] = xz + wy;
-    m.unk0[2][1] = yz - wx;
-    m.unk0[2][2] = 1.0f - (xx + yy);
+    float x2 = mX + mX;
+    float y2 = mY + mY;
+    float z2 = mZ + mZ;
+    float wx = x2 * mW;
+    float wy = y2 * mW;
+    float wz = z2 * mW;
+    float xx = x2 * mX;
+    float xy = y2 * mX;
+    float xz = z2 * mX;
+    float yy = y2 * mY;
+    float yz = z2 * mY;
+    float zz = z2 * mZ;
+    m.mValues[0][0] = 1.0f - (yy + zz);
+    m.mValues[0][1] = xy + wz;
+    m.mValues[0][2] = xz - wy;
+    m.mValues[1][0] = xy - wz;
+    m.mValues[1][1] = 1.0f - (xx + zz);
+    m.mValues[1][2] = yz + wx;
+    m.mValues[2][0] = xz + wy;
+    m.mValues[2][1] = yz - wx;
+    m.mValues[2][2] = 1.0f - (xx + yy);
 }
 
-static inline Vec fn_8018E92C_inline(const Mat& m, const Vec& in)
+static inline Vec rotated(const Mat& matrix, const Vec& in)
 {
-    Vec v;
-    fn_80195E54(m, in, v);
-    return v;
+    Vec result;
+    rotateVector(matrix, in, result);
+    return result;
 }
 
-void Quat::fn_8018E92C(const Vec& in, Vec& out) const
+// 0x8018E92C
+void Quat::rotate(const Vec& in, Vec& out) const
 {
-    Mat m;
-    fn_8018ED5C_inline(m);
-    out = fn_8018E92C_inline(m, in);
+    Mat matrix;
+    toRotationInline(matrix);
+    out = rotated(matrix, in);
 }
 
 // Packed as the index of the largest component (2 bits) and the other three (10 bits each)
@@ -404,26 +412,26 @@ unsigned long Quat::fn_8018EA34() const
     int b = 1;
     int c = 2;
     int big = 3;
-    if (fabsf(unk0) > fabsf(unkC)) {
+    if (fabsf(mX) > fabsf(mW)) {
         big = 0;
         a = 1;
         b = 2;
         c = 3;
     }
-    if (fabsf(unk4) > fabsf((*this)[big])) {
+    if (fabsf(mY) > fabsf((*this)[big])) {
         a = 0;
         big = 1;
         b = 2;
         c = 3;
     }
-    if (fabsf(unk8) > fabsf((*this)[big])) {
+    if (fabsf(mZ) > fabsf((*this)[big])) {
         a = 0;
         b = 1;
         big = 2;
         c = 3;
     }
     float s = 1.0f / (*this)[big];
-    Quat q(unk0 * s, unk4 * s, unk8 * s, unkC * s);
+    Quat q(mX * s, mY * s, mZ * s, mW * s);
     int pa = (int)floor(q[a] * 511.0f + 0.5) + 511;
     int pb = (int)floor(q[b] * 511.0f + 0.5) + 511;
     int pc = (int)floor(q[c] * 511.0f + 0.5) + 511;
@@ -442,122 +450,131 @@ void Quat::fn_8018EBE0(unsigned long packed)
     q[b] = (float)(int)(((packed >> 10) & 0x3FF) - 511);
     q[c] = (float)(int)((packed & 0x3FF) - 511);
     q[big] = 511.0f;
-    float n = fn_80194800_inline(q.fn_8018D71C_inline());
-    if (q.unkC < 0.0f) {
+    float n = fastRsqrt(q.lengthSquared());
+    if (q.mW < 0.0f) {
         n = -n;
     }
-    q.unk0 *= n;
-    q.unk4 *= n;
-    q.unk8 *= n;
-    q.unkC *= n;
+    q.mX *= n;
+    q.mY *= n;
+    q.mZ *= n;
+    q.mW *= n;
     *this = q;
 }
 
-void Quat::fn_8018ED5C(Mat& m) const
+// 0x8018ED5C
+// Only the 3x3 part
+void Quat::toRotation(Mat& out) const
 {
-    fn_8018ED5C_inline(m);
+    toRotationInline(out);
 }
 
-void Quat::fn_8018EDFC(const Vec& pos, Mat& m) const
+// 0x8018EDFC
+// With a translation
+void Quat::toTransform(const Vec& position, Mat& out) const
 {
-    float x2 = unk0 + unk0;
-    float y2 = unk4 + unk4;
-    float z2 = unk8 + unk8;
-    float wx = x2 * unkC;
-    float wy = y2 * unkC;
-    float wz = z2 * unkC;
-    float xx = x2 * unk0;
-    float xy = y2 * unk0;
-    float xz = z2 * unk0;
-    float yy = y2 * unk4;
-    float yz = z2 * unk4;
-    float zz = z2 * unk8;
-    m.unk0[0][0] = 1.0f - (yy + zz);
-    m.unk0[0][1] = xy + wz;
-    m.unk0[0][2] = xz - wy;
-    m.unk0[0][3] = 0.0f;
-    m.unk0[1][0] = xy - wz;
-    m.unk0[1][1] = 1.0f - (xx + zz);
-    m.unk0[1][2] = yz + wx;
-    m.unk0[1][3] = 0.0f;
-    m.unk0[2][0] = xz + wy;
-    m.unk0[2][1] = yz - wx;
-    m.unk0[2][2] = 1.0f - (xx + yy);
-    m.unk0[2][3] = 0.0f;
-    m.unk0[3][0] = pos.unk0;
-    m.unk0[3][1] = pos.unk4;
-    m.unk0[3][2] = pos.unk8;
-    m.unk0[3][3] = 1.0f;
+    float x2 = mX + mX;
+    float y2 = mY + mY;
+    float z2 = mZ + mZ;
+    float wx = x2 * mW;
+    float wy = y2 * mW;
+    float wz = z2 * mW;
+    float xx = x2 * mX;
+    float xy = y2 * mX;
+    float xz = z2 * mX;
+    float yy = y2 * mY;
+    float yz = z2 * mY;
+    float zz = z2 * mZ;
+    out.mValues[0][0] = 1.0f - (yy + zz);
+    out.mValues[0][1] = xy + wz;
+    out.mValues[0][2] = xz - wy;
+    out.mValues[0][3] = 0.0f;
+    out.mValues[1][0] = xy - wz;
+    out.mValues[1][1] = 1.0f - (xx + zz);
+    out.mValues[1][2] = yz + wx;
+    out.mValues[1][3] = 0.0f;
+    out.mValues[2][0] = xz + wy;
+    out.mValues[2][1] = yz - wx;
+    out.mValues[2][2] = 1.0f - (xx + yy);
+    out.mValues[2][3] = 0.0f;
+    out.mValues[3][0] = position.mX;
+    out.mValues[3][1] = position.mY;
+    out.mValues[3][2] = position.mZ;
+    out.mValues[3][3] = 1.0f;
 }
 
-Vec Quat::fn_8018EECC() const
+// 0x8018EECC
+// The rows of its matrix
+Vec Quat::getXAxis() const
 {
-    float z2 = unk8 + unk8;
-    float y2 = unk4 + unk4;
-    return Vec(1.0f - (y2 * unk4 + z2 * unk8), z2 * unkC + y2 * unk0, z2 * unk0 - y2 * unkC);
+    float z2 = mZ + mZ;
+    float y2 = mY + mY;
+    return Vec(1.0f - (y2 * mY + z2 * mZ), z2 * mW + y2 * mX, z2 * mX - y2 * mW);
 }
 
-Vec Quat::fn_8018EF1C() const
+// 0x8018EF1C
+Vec Quat::getYAxis() const
 {
-    float x2 = unk0 + unk0;
-    float z2 = unk8 + unk8;
-    float wx = x2 * unkC;
-    float wz = z2 * unkC;
-    float xx = x2 * unk0;
-    float xy = x2 * unk4;
-    float yz = z2 * unk4;
-    float zz = z2 * unk8;
+    float x2 = mX + mX;
+    float z2 = mZ + mZ;
+    float wx = x2 * mW;
+    float wz = z2 * mW;
+    float xx = x2 * mX;
+    float xy = x2 * mY;
+    float yz = z2 * mY;
+    float zz = z2 * mZ;
     return Vec(xy - wz, 1.0f - (xx + zz), yz + wx);
 }
 
-Vec Quat::fn_8018EF6C() const
+// 0x8018EF6C
+Vec Quat::getZAxis() const
 {
-    float x2 = unk0 + unk0;
-    float y2 = unk4 + unk4;
-    float wx = x2 * unkC;
-    float wy = y2 * unkC;
-    float xx = x2 * unk0;
-    float xz = x2 * unk8;
-    float yz = y2 * unk8;
-    float yy = y2 * unk4;
+    float x2 = mX + mX;
+    float y2 = mY + mY;
+    float wx = x2 * mW;
+    float wy = y2 * mW;
+    float xx = x2 * mX;
+    float xz = x2 * mZ;
+    float yz = y2 * mZ;
+    float yy = y2 * mY;
     return Vec(xz + wy, yz - wx, 1.0f - (xx + yy));
 }
 
+// 0x8018EFBC
 // Limits the rotation to maxAngle
-void Quat::fn_8018EFBC(float maxAngle)
+void Quat::clampAngle(float maxAngle)
 {
-    // NON-MATCHING: register allocation of the square root
-    if (unkC < 0.0f) {
-        unk0 = -unk0;
-        unk4 = -unk4;
-        unk8 = -unk8;
-        unkC = -unkC;
+    if (mW < 0.0f) {
+        mX = -mX;
+        mY = -mY;
+        mZ = -mZ;
+        mW = -mW;
     }
-    float c = cosf(maxAngle * 0.5f);
-    if (unkC < c) {
-        float s = fn_8018D6C8_inline((1.0f - c * c) / (unk0 * unk0 + unk4 * unk4 + unk8 * unk8));
-        unkC = c;
-        unk0 *= s;
-        unk4 *= s;
-        unk8 *= s;
+    float minCos = cosf(maxAngle * 0.5f);
+    if (mW < minCos) {
+        float scale = squareRoot((1.0f - minCos * minCos) / (mX * mX + mY * mY + mZ * mZ));
+        mW = minCos;
+        mX *= scale;
+        mY *= scale;
+        mZ *= scale;
     }
 }
 
-// The angle between two rotations
-float fn_8018F0B0(const Quat& a, const Quat& b)
+// 0x8018F0B0
+float angleBetween(const Quat& first, const Quat& second)
 {
-    Quat d = a * b.fn_8018D71C_inline2();
-    float r = fabsf(acosf(d.unkC));
-    return r + r;
+    Quat delta = first * second.inverse();
+    float half = fabsf(acosf(delta.mW));
+    return half + half;
 }
 
-// Inverse of a 4x4 matrix (cofactors)
-void fn_8018F144(const Mat& m, Mat& out)
+// 0x8018F144
+// The inverse of a 4x4 matrix
+void invertMatrix(const Mat& in, Mat& out)
 {
-    // Cramer's rule (Intel's SSE inverse, read from the matrix itself: m[i][j] is the transposed
-    // source element); the result goes through a local, so out may be m
-    const float* mat = &m.unk0[0][0];
-    float* res = &out.unk0[0][0];
+    // Cramer's rule (Intel's SSE inverse, read from the matrix itself: in[i][j] is the transposed
+    // source element); the result goes through a local, so out may be in
+    const float* mat = &in.mValues[0][0];
+    float* res = &out.mValues[0][0];
     float tmp[12];
     float dst[16];
     tmp[0] = mat[10] * mat[15];
@@ -628,42 +645,42 @@ void fn_8018F5CC(const Mat& m, Mat& out)
 {
     // NON-MATCHING: register allocation (the same instructions; the original also computes m20 * m31
     // before m10 * m31)
-    float m00 = m.unk0[0][0];
-    float m01 = m.unk0[0][1];
-    float m02 = m.unk0[0][2];
-    float m10 = m.unk0[1][0];
-    float m11 = m.unk0[1][1];
-    float m12 = m.unk0[1][2];
-    float m20 = m.unk0[2][0];
-    float m21 = m.unk0[2][1];
-    float m22 = m.unk0[2][2];
-    float m30 = m.unk0[3][0];
-    float m31 = m.unk0[3][1];
-    float m32 = m.unk0[3][2];
+    float m00 = m.mValues[0][0];
+    float m01 = m.mValues[0][1];
+    float m02 = m.mValues[0][2];
+    float m10 = m.mValues[1][0];
+    float m11 = m.mValues[1][1];
+    float m12 = m.mValues[1][2];
+    float m20 = m.mValues[2][0];
+    float m21 = m.mValues[2][1];
+    float m22 = m.mValues[2][2];
+    float m30 = m.mValues[3][0];
+    float m31 = m.mValues[3][1];
+    float m32 = m.mValues[3][2];
     float c00 = m22 * m11 - m21 * m12;
     float c01 = m02 * m21 - m22 * m01;
     float c02 = m01 * m12 - m02 * m11;
     float det = 1.0f / (m00 * c00 + m10 * c01 + m20 * c02);
-    out.unk0[3][3] = 1.0f;
-    out.unk0[2][3] = 0.0f;
-    out.unk0[0][3] = 0.0f;
-    out.unk0[1][3] = 0.0f;
-    out.unk0[0][0] = c00 * det;
-    out.unk0[0][1] = c01 * det;
-    out.unk0[0][2] = c02 * det;
-    out.unk0[1][0] = (m12 * m20 - m10 * m22) * det;
-    out.unk0[1][1] = (m22 * m00 - m02 * m20) * det;
-    out.unk0[1][2] = (m10 * m02 - m12 * m00) * det;
-    out.unk0[2][0] = (m10 * m21 - m20 * m11) * det;
-    out.unk0[2][1] = (m20 * m01 - m00 * m21) * det;
-    out.unk0[2][2] = (m00 * m11 - m10 * m01) * det;
-    out.unk0[3][0] = ((m10 * m31 * m22 + m20 * m11 * m32 + m12 * (m30 * m21)) -
+    out.mValues[3][3] = 1.0f;
+    out.mValues[2][3] = 0.0f;
+    out.mValues[0][3] = 0.0f;
+    out.mValues[1][3] = 0.0f;
+    out.mValues[0][0] = c00 * det;
+    out.mValues[0][1] = c01 * det;
+    out.mValues[0][2] = c02 * det;
+    out.mValues[1][0] = (m12 * m20 - m10 * m22) * det;
+    out.mValues[1][1] = (m22 * m00 - m02 * m20) * det;
+    out.mValues[1][2] = (m10 * m02 - m12 * m00) * det;
+    out.mValues[2][0] = (m10 * m21 - m20 * m11) * det;
+    out.mValues[2][1] = (m20 * m01 - m00 * m21) * det;
+    out.mValues[2][2] = (m00 * m11 - m10 * m01) * det;
+    out.mValues[3][0] = ((m10 * m31 * m22 + m20 * m11 * m32 + m12 * (m30 * m21)) -
                       (m10 * m21 * m32 + m20 * m31 * m12 + m30 * m11 * m22)) *
                      det;
-    out.unk0[3][1] = ((m00 * m21 * m32 + m20 * m31 * m02 + m30 * m01 * m22) -
+    out.mValues[3][1] = ((m00 * m21 * m32 + m20 * m31 * m02 + m30 * m01 * m22) -
                       (m00 * m31 * m22 + m20 * m01 * m32 + m30 * m21 * m02)) *
                      det;
-    out.unk0[3][2] = ((m00 * m31 * m12 + m10 * m01 * m32 + m30 * m11 * m02) -
+    out.mValues[3][2] = ((m00 * m31 * m12 + m10 * m01 * m32 + m30 * m11 * m02) -
                       (m00 * m11 * m32 + m10 * m31 * m02 + m12 * (m30 * m01))) *
                      det;
 }

@@ -3,6 +3,7 @@
 // NON-MATCHING: the original also has copies of __node_alloc's pair and of a map<string, 4-byte>
 // erase (first copy fn_8004C604) from a header not identified yet (game.cpp lacks them too).
 // All names are placeholders (see CLAUDE.md), except those from its asserts.
+#include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include "elem/bent/debug.h"
@@ -31,9 +32,9 @@ enum {
 
 // A bone of an animation player (its matrix and whether it is overridden)
 
-Struct_800FB90C fn_8014A850(Class_80149CAC* o);  // its cell
-Class_80192DE8* fn_80084FB4();  // the game's scheduler (jackmain/game.cpp)
-void fn_801952B0(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
+CellId getThingCell(Thing* o);  // its cell
+TaskManager* fn_80084FB4();  // the game's scheduler (jackmain/game.cpp)
+void makeTranslation(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
 
 Struct_802622F0 lbl_802622F0[4] = {
     {"characters/jack3/fx/fx_armor_bamboo_1", "characters/jack3/fx/fx_armor_bamboo_2",
@@ -56,11 +57,10 @@ void Class_80088784::fn_80088784(int armorType)
     if (!unk1C.operator->()) {
         return;
     }
-#line 55
-    ELEM_ASSERT(armorType<JACK_ARMOR_TYPE_COUNT && armorType >= JACK_ARMOR_NONE);
+    ELEM_ASSERT(55, armorType<JACK_ARMOR_TYPE_COUNT && armorType >= JACK_ARMOR_NONE);
     if (unk0) {
-        unk10.fn_800FE3B8(1);
-        unk10.fn_800FDDC8();
+        unk10.stop(1);
+        unk10.release();
     }
     unk4 = armorType;
     if (armorType == -1) {
@@ -71,13 +71,12 @@ void Class_80088784::fn_80088784(int armorType)
         fn_80088D94();
         const Struct_802622F0* typeInfo = &lbl_802622F0[armorType];
         unk0 = typeInfo;
-#line 75
-        ELEM_ASSERT(typeInfo);
+        ELEM_ASSERT(75, typeInfo);
         unkC = 0;
         unk8 = 3;
         const char* name = unk0->unk0;
         Class_800683D4* p = unk1C.operator->();
-        Class_80107BB0_Vec4 cells(fn_8014A850(p));
+        CellList cells(getThingCell(p));
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
     }
 }
@@ -85,7 +84,7 @@ void Class_80088784::fn_80088784(int armorType)
 void Class_80088784::fn_800889CC(int level)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 16 of 178 instructions differ (ours
-    // has 4 more), starting before the call to fn_8014A850.
+    // has 4 more), starting before the call to getThingCell.
     unk8 = level;
     if (!unk0) {
         return;
@@ -102,26 +101,26 @@ void Class_80088784::fn_800889CC(int level)
         name = unk0->unk8;
         break;
     }
-    Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
+    Class_800683D4* p = (Class_800683D4*)g_sim->playerCritter;
     Mat m;
-    fn_801952B0(m, p->fn_8014A2F0());
-    Class_800FE1A0 fx;
+    makeTranslation(m, p->getCenter());
+    EffectHandle fx;
     {
         const char* hit = unk0->unkC;
-        Class_80107BB0_Vec4 cells;
-        Struct_800FB90C id = fn_8014A850(p);
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
+        CellList cells;
+        CellId id = getThingCell(p);
+        if (id.isValid()) {
+            cells.pushBack(id);
         }
         fx.fn_800FE22C(hit, &cells, 9, 0, &m, fn_80084FB4(), 8);
     }
-    unk10.fn_800FE3B8(1);
-    unk10.fn_800FDDC8();
+    unk10.stop(1);
+    unk10.release();
     if (name) {
-        Struct_800FB90C id = fn_8014A850(p);
-        Class_80107BB0_Vec4 cells;
-        if (id.fn_800FB868_inline()) {
-            cells.fn_80107BB0_inline2(id);
+        CellId id = getThingCell(p);
+        CellList cells;
+        if (id.isValid()) {
+            cells.pushBack(id);
         }
         unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
     } else {
@@ -227,9 +226,9 @@ void Class_80088784::fn_800893AC()
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("hair")) != 0) {
-        *(Vec4*)b->unk0[0] = lbl_8038AE7C.fn_80194CF0_inline2(0);
-        *(Vec4*)b->unk0[1] = lbl_8038AE7C.fn_80194CF0_inline2(1);
-        *(Vec4*)b->unk0[2] = lbl_8038AE7C.fn_80194CF0_inline2(2);
+        *(Vec4*)b->unk0[0] = g_identity.getRow(0);
+        *(Vec4*)b->unk0[1] = g_identity.getRow(1);
+        *(Vec4*)b->unk0[2] = g_identity.getRow(2);
         b->unkBC = 0;
     }
     if ((b = a->fn_800F4AFC("pony1")) != 0) {
@@ -240,17 +239,17 @@ void Class_80088784::fn_800893AC()
     }
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('bmsh', 0x12, 0x20);
-ELEM_RESTYPE('body', 0x1B, 0x20);
-ELEM_RESTYPE('banm', 0xF, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
+ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 void Class_80088784::fn_8008995C()
 {

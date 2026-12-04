@@ -1,113 +1,121 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_801844C4.cpp"
-// Task scheduler. All names are placeholders (see CLAUDE.md).
+// The AI behavior scheduler (elem/bent/unk_801844C4.h).
 #include <new>
 #include "elem/bent/unk_801844C4.h"
 
-// Moves src's nodes to the end of dst
-static inline void fn_801844C4_inline(Class_80182020* dst, Class_80182020* src)
+// Moves src's stacks to the end of dst
+static inline void moveAllStacks(CircularNode* dst, CircularNode* src)
 {
-    Class_80182020* first = src->next;
+    CircularNode* first = src->next;
     if (first != src) {
-        fn_80182258(src);
-        fn_80182234(dst->prev, first);
+        unlinkNode(src);
+        insertRingAfter(dst->prev, first);
     }
 }
 
-// Task holding the suspended nodes of a scheduler; gives them back when it runs
-class Class_801849B8 : public Class_80184D48 {
+// A behavior holding the suspended stacks of a scheduler; gives them back when it runs
+class SuspendedStacks : public BehaviorTask {
 public:
-    ~Class_801849B8();
-    int fn_801849B8();
-    int fn_80184D1C(int msg);
+    ~SuspendedStacks();
+    int step();
+    int onEvent(int msg);
 
-    Class_801844C4* unkC;
-    Class_8018BE6C_List unk10;
+    /* 0x0C */ BehaviorScheduler* mScheduler;
+    /* 0x10 */ ListHead mStacks;
 };
 
-Class_801844C4_Node* Class_80184D48::fn_80184D0C()
+// 0x80184D0C
+BehaviorStack* BehaviorTask::getStack()
 {
-    return unk4;
+    return mStack;
 }
 
-void Class_80184D48::fn_80184D14()
-{
-}
-
-void Class_80184D48::fn_80184D18()
+// 0x80184D14
+void BehaviorTask::onSuspend()
 {
 }
 
-int Class_80184D48::fn_80184D1C(int msg)
+// 0x80184D18
+void BehaviorTask::onResume()
+{
+}
+
+// 0x80184D1C
+int BehaviorTask::onEvent(int msg)
 {
     return 0;
 }
 
-int Class_80184D48::fn_80184D24(int msg)
+// 0x80184D24
+int BehaviorTask::sendEvent(int msg)
 {
-    return fn_80184F74(unk4, msg);
+    return sendStackEvent(mStack, msg);
 }
 
-Class_80184D48::Class_80184D48()
+// 0x80184D48
+BehaviorTask::BehaviorTask()
 {
-    unk0 = 0;
-    unk4 = 0;
+    mNext = 0;
+    mStack = 0;
 }
 
-Class_80184D48::~Class_80184D48()
+// 0x80184D68
+BehaviorTask::~BehaviorTask()
 {
-    if (unk4) {
-        Class_80184D48** link = &unk4->unkC;
+    if (mStack) {
+        BehaviorTask** link = &mStack->mTop;
         while (*link != this) {
-            link = &(*link)->unk0;
+            link = &(*link)->mNext;
         }
-        *link = unk0;
+        *link = mNext;
     }
 }
 
-void Class_801844C4::fn_801844C4()
+// 0x801844C4
+void BehaviorScheduler::step()
 {
-    Class_8018BE6C_It it;
+    ListIterator it;
     for (it = begin(); it != end();) {
-        Class_801844C4_Node* node = (Class_801844C4_Node*)it.unk0;
-        unk8 = node;
-        Class_80184D48* task = node->unkC;
+        BehaviorStack* node = (BehaviorStack*)it.mNode;
+        mCurrent = node;
+        BehaviorTask* task = node->mTop;
         if (!task) {
             ++it;
-            delete unk8;
+            delete mCurrent;
             continue;
         }
-        switch (task->fn_801849B8()) {
+        switch (task->step()) {
         case 1:
             delete task;
             break;
         case 4: {
-            Class_8018BE6C_It next = it;
+            ListIterator next = it;
             ++next;
             delete task;
-            if (!unk8->unkC) {
-                delete unk8;
+            if (!mCurrent->mTop) {
+                delete mCurrent;
             }
             it = next;
             break;
         }
         case 2: {
-            Class_80184D48* first = task->unk4->unkC;
-            Class_80184D48* prev = first;
+            BehaviorTask* first = task->mStack->mTop;
+            BehaviorTask* prev = first;
             if (task != first) {
-                while (prev->unk0 != task) {
-                    prev = prev->unk0;
+                while (prev->mNext != task) {
+                    prev = prev->mNext;
                 }
-                unk8->unkC = task;
-                prev->unk0 = 0;
-                Class_801844C4_Node* split = new Class_801844C4_Node(this);
-                fn_801821CC(this, split);
-                split->fn_801844C4_inline(first);
+                mCurrent->mTop = task;
+                prev->mNext = 0;
+                BehaviorStack* split = new BehaviorStack(this);
+                moveToBack(this, split);
+                split->pushChain(first);
             }
             break;
         }
         case 5:
             ++it;
-            delete unk8;
+            delete mCurrent;
             break;
         case 3:
             ++it;
@@ -116,15 +124,16 @@ void Class_801844C4::fn_801844C4()
             break;
         }
     }
-    unk8 = 0;
+    mCurrent = 0;
 }
 
-void Class_801844C4::fn_801847B0()
+// 0x801847B0
+void BehaviorScheduler::dropOthers()
 {
-    Class_8018BE6C_It it;
+    ListIterator it;
     for (it = begin(); it != end();) {
-        Class_801844C4_Node* node = (Class_801844C4_Node*)it.unk0;
-        if (node == unk8) {
+        BehaviorStack* node = (BehaviorStack*)it.mNode;
+        if (node == mCurrent) {
             ++it;
             continue;
         }
@@ -133,56 +142,60 @@ void Class_801844C4::fn_801847B0()
     }
 }
 
-void Class_801844C4::fn_80184894()
+// 0x80184894
+void BehaviorScheduler::suspendOthers()
 {
-    Class_8018BE6C_It it;
+    ListIterator it;
     for (it = begin(); it != end(); ++it) {
-        Class_80184D48* task = ((Class_801844C4_Node*)it.unk0)->unkC;
+        BehaviorTask* task = ((BehaviorStack*)it.mNode)->mTop;
         if (task) {
-            task->fn_80184D14();
+            task->onSuspend();
         }
     }
-    Class_801849B8* suspended = new Class_801849B8;
-    suspended->unkC = this;
-    fn_801844C4_inline(&suspended->unk10, this);
-    fn_801821CC(this, unk8);
-    unk8->fn_801844C4_inline(suspended);
+    SuspendedStacks* suspended = new SuspendedStacks;
+    suspended->mScheduler = this;
+    moveAllStacks(&suspended->mStacks, this);
+    moveToBack(this, mCurrent);
+    mCurrent->pushChain(suspended);
 }
 
-int Class_801849B8::fn_801849B8()
+// 0x801849B8
+int SuspendedStacks::step()
 {
-    Class_8018BE6C_It it;
-    for (it = unk10.begin(); it != unk10.end(); ++it) {
-        Class_80184D48* task = ((Class_801844C4_Node*)it.unk0)->unkC;
+    ListIterator it;
+    for (it = mStacks.begin(); it != mStacks.end(); ++it) {
+        BehaviorTask* task = ((BehaviorStack*)it.mNode)->mTop;
         if (task) {
-            task->fn_80184D18();
+            task->onResume();
         }
     }
-    fn_801844C4_inline(unkC, &unk10);
-    Class_801844C4_Node* node = unk4;
+    moveAllStacks(mScheduler, &mStacks);
+    BehaviorStack* node = mStack;
     delete this;
-    if (node->unkC) {
-        node->unkC->fn_80184D18();
+    if (node->mTop) {
+        node->mTop->onResume();
     }
     return 0;
 }
 
-Class_801849B8::~Class_801849B8()
+// 0x80184ABC
+SuspendedStacks::~SuspendedStacks()
 {
-    while (!unk10.empty()) {
-        delete (Class_801844C4_Node*)unk10.next;
+    while (!mStacks.empty()) {
+        delete (BehaviorStack*)mStacks.next;
     }
 }
 
-int Class_801849B8::fn_80184D1C(int msg)
+// 0x80184BF0
+int SuspendedStacks::onEvent(int msg)
 {
-    Class_8018BE6C_It it;
-    for (it = unk10.begin(); it != unk10.end(); ++it) {
-        if (((Class_801844C4_Node*)it.unk0)->unkC) {
-            ((Class_801844C4_Node*)it.unk0)->unkC->fn_80184D18();
+    ListIterator it;
+    for (it = mStacks.begin(); it != mStacks.end(); ++it) {
+        if (((BehaviorStack*)it.mNode)->mTop) {
+            ((BehaviorStack*)it.mNode)->mTop->onResume();
         }
-        ((Class_801844C4_Node*)it.unk0)->fn_801844C4_inline2(msg);
+        ((BehaviorStack*)it.mNode)->dispatchEvent(msg);
     }
-    fn_801844C4_inline(unkC, &unk10);
+    moveAllStacks(mScheduler, &mStacks);
     return 0;
 }

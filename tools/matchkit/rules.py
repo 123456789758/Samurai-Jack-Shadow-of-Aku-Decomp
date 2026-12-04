@@ -1475,7 +1475,7 @@ class ScopedLock(Rule):
         if m:
             lock = m.group(1)
         elif '#include "elem/unk_lock.h"' in c.src:
-            lock = "Struct_80151A6C_Lock"
+            lock = "InterruptLock"
         else:
             return []
         out, seen = [], {}

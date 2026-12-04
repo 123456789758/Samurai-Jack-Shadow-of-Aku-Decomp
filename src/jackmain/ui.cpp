@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/ui.cpp"
 // The HUD (jackmain/ui.h). All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 16 of 76 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include "elem/unk_8008D2AC.h"
 #include <stdio.h>
@@ -38,40 +39,40 @@
 #include "jackmain/ui.h"
 #include "elem/unk_basicstring.h"
 
-class Class_8013EA5C;
-Class_80192DE8* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
+class ResourceSet;
+TaskManager* fn_80084FBC();  // the game's scheduler (jackmain/game.cpp)
 void fn_80072400();  // (jackmain/frontend.cpp)
 int fn_80084E54();  // whether the disc is fine (jackmain/game.cpp)
 void fn_80081D70();  // the disc error messages (jackmain/game.cpp)
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-void fn_8015E858(float x, float y, float w, float h, float u0, float u1, float v0, float v1);
-void fn_8015E3B8();  // draws the batch
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+void addRect(float x, float y, float w, float h, float u0, float u1, float v0, float v1);
+void flushImmediate();  // draws the batch
 void fn_80169674();
-void fn_801465C0(float t);  // fades the music out
+void stopMusic(float t);  // fades the music out
 namespace streaming {
 int queueLength();  // whether the music is still playing
 }
-float* fn_801692BC();  // the screen size
+float* getScreenSizeFloats();  // the screen size
 extern float lbl_803BE958;  // frames per second
-extern void* lbl_803BF118;  // the default pool (elem/mud/ResourceFile.cpp)
+extern void* g_defaultPool;  // the default pool (elem/mud/ResourceFile.cpp)
 extern int lbl_803BFF44;  // the player's pad
 
 // A movie's placement (elem/mud/gamecube/unk_8014FA34.cpp)
-struct Struct_8014FBB8 {
+struct MovieParams {
     Struct_80078F5C unk0;  // position
     Struct_80078F5C unk8;  // scale
     void* unk10;           // its memory
 };
-int fn_8014FBB8(const Struct_8014FBB8* ctx, const char* name);  // opens a movie
-float fn_8014FE60(const Struct_8014FBB8* ctx);  // its width
-float fn_8014FEA8(const Struct_8014FBB8* ctx);  // its height
-void fn_8014FFA4(const Struct_8014FBB8* ctx);  // stops it
-bool fn_8014FFD0(const Struct_8014FBB8* ctx);  // whether it is playing
-void fn_8014FFFC(const Struct_8014FBB8* ctx);  // shows its next frame
+int fn_8014FBB8(const MovieParams* ctx, const char* name);  // opens a movie
+float getMovieWidth(const MovieParams* ctx);  // its width
+float getMovieHeight(const MovieParams* ctx);  // its height
+void closeMovie(const MovieParams* ctx);  // stops it
+bool isMoviePlaying(const MovieParams* ctx);  // whether it is playing
+void updateMovie(const MovieParams* ctx);  // shows its next frame
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture (defined at the end)
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
+inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture (defined at the end)
+inline void* fn_800625E8(const char* name, ResourceSet* a);  // a font
 
 // Messages that ask the player for values
 struct Struct_800E0E98_Msg {
@@ -97,18 +98,18 @@ struct Struct_800E0E98_Msg2 : public Struct_800E0E98_Msg {
 
 // Draws a string with a font, returning where it ends
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Class_800FFE88* font, const Struct_80078F5C& at, T s) return r
+Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (T q = s; *q; q++) {
-        const Struct_80100058& g = font->fn_80100324(*q);
-        fn_80100058(g, p, up, right);
-        p.unk0 = scale * g.unk18 + p.unk0;
+        const Glyph& g = font->getGlyph(*q);
+        drawGlyph(g, p, up, right);
+        p.mX = scale * g.mAdvance + p.mX;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 // How visible a counter is, t frames after it changed: it fades in, stays, then fades out
@@ -126,8 +127,7 @@ int fn_800E698C(int armorType)
     case 3:
         return 3;
     default:
-#line 119
-        ELEM_ASSERT(!"Fell through armor type");
+        ELEM_ASSERT(119, !"Fell through armor type");
         return -1;
     }
 }
@@ -143,7 +143,7 @@ float lbl_803BEEA8 = 0.00292f;  // its length per point
 float lbl_803BEEAC = 0.32143f;  // the honor bar's
 float lbl_803BEEB0 = 0.0002493f;
 
-Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3), unk20(0), unk12C(0)
+Class_800E0E98::Class_800E0E98() : Task(fn_80084FBC(), 3), unk20(0), unk12C(0)
 {
     // NON-MATCHING: 76 of 234 instructions differ (ours has 22 fewer), starting before the call to
     // fn_80084FBC.
@@ -154,13 +154,13 @@ Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3), unk20(0), u
     unk2D8 = 0;
     unk2DC = 0;
     unk370 = 1;
-    Class_800FBE84 t("uiSettings");
-    unk18 = t.fn_800FC214("iconVelocity", 6.0f);
-    unk1C = t.fn_800FBE84_inline("iconSize", 64);
-    unk2C4 = t.fn_800FC214("healthDangerLevel", 0.0f);
-    t.fn_800FC0D4("uiSettings.hud");
+    ConfigTable t("uiSettings");
+    unk18 = t.getFloat("iconVelocity", 6.0f);
+    unk1C = t.getInt("iconSize", 64);
+    unk2C4 = t.getFloat("healthDangerLevel", 0.0f);
+    t.setGlobalTable("uiSettings.hud");
     unk20 = new Class_80088214(t);
-    t.fn_800FBD6C("bar");
+    t.descend("bar");
     Vec4 c(1.0f, 1.0f, 0.0f, 1.0f);
     unk1DC[2].unk10 = 1.0f;
     unk1DC[0].unk0 = c;
@@ -185,11 +185,11 @@ Class_800E0E98::Class_800E0E98() : Class_80191558(fn_80084FBC(), 3), unk20(0), u
     fn_800E56F8();
     unk1D0[1].unk0 = 0.0f;
     unk1D0[0].unk0 = 0.0f;
-    fn_80191BC0(unk130[0].unk0, "", 0x50);
-    fn_80191BC0(unk130[1].unk0, "", 0x50);
+    strlcpy(unk130[0].mText, "", 0x50);
+    strlcpy(unk130[1].mText, "", 0x50);
     fn_80072400();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 void Class_800E0E98::fn_800E1240()
@@ -228,21 +228,21 @@ void Class_800E0E98::fn_800E1240()
     unk220.unk4 *= unk2B8;
     unk230.unk0 *= unk2B8;
     unk230.unk4 *= unk2B8;
-    Class_800FBE84 t("uiSettings");
-    unk3B8 = t.fn_800FC214("rescueX", 75.0f);
-    unk3BC = t.fn_800FC214("rescueY", 78.0f);
-    unk3C0 = t.fn_800FC214("relicX", 75.0f);
-    unk3C4 = t.fn_800FC214("relicY", 24.0f);
+    ConfigTable t("uiSettings");
+    unk3B8 = t.getFloat("rescueX", 75.0f);
+    unk3BC = t.getFloat("rescueY", 78.0f);
+    unk3C0 = t.getFloat("relicX", 75.0f);
+    unk3C4 = t.getFloat("relicY", 24.0f);
     unk2D4 = 0;
-    Struct_8014BD20 s = fn_8014BD20();
-    float h = (s.unk4 - s.unk0 * 0.5405405f) * 0.5f + 1.0f;
+    Size2D s = getScreenSize();
+    float h = (s.mHeight - s.mWidth * 0.5405405f) * 0.5f + 1.0f;
     if (unk2D8) {
-        unk2D8->unk8 = -s.unk0 * 0.5f;
-        unk2D8->unkC = s.unk4 * 0.5f;
+        unk2D8->unk8 = -s.mWidth * 0.5f;
+        unk2D8->unkC = s.mHeight * 0.5f;
     }
     if (unk2DC) {
-        unk2DC->unk8 = -s.unk0 * 0.5f;
-        unk2DC->unkC = -s.unk4 * 0.5f - h;
+        unk2DC->unk8 = -s.mWidth * 0.5f;
+        unk2DC->unkC = -s.mHeight * 0.5f - h;
     }
 }
 
@@ -259,22 +259,22 @@ static inline void fn_800E168C_inline(Struct_800E0E98_Count& c, int v, int now)
 void Class_800E0E98::fn_800E168C()
 {
     // NON-MATCHING: register allocation differs.
-    int now = fn_80192DE8()->unk0;
-    if (lbl_803C020C && lbl_803C020C->playerCritter) {
-        unk20->unk74 = ((Class_800683D4*)lbl_803C020C->playerCritter)->unk22C;
-        unk20->unk80 = ((Class_800683D4*)lbl_803C020C->playerCritter)->unk230;
+    int now = getTaskManager()->mFrame;
+    if (g_sim && g_sim->playerCritter) {
+        unk20->unk74 = ((Class_800683D4*)g_sim->playerCritter)->unk22C;
+        unk20->unk80 = ((Class_800683D4*)g_sim->playerCritter)->unk230;
         int stars, maxStars;
         Struct_800E0E98_Msg2 m1(0x11, &stars, &maxStars);
-        ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m1);
+        ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m1);
         fn_800E168C_inline(unk2E0, stars, now);
         fn_800E168C_inline(unk2EC, maxStars, now);
         int arrows, maxArrows;
         Struct_800E0E98_Msg2 m2(0x13, &arrows, &maxArrows);
-        ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m2);
+        ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m2);
         fn_800E168C_inline(unk2F8, arrows, now);
         fn_800E168C_inline(unk304, maxArrows, now);
         Struct_800E0E98_Msg1 m3(0x15, &unk34C);
-        ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m3);
+        ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m3);
         fn_800E168C_inline(unk310, g_pMissionTracker->unk58 + g_pMissionTracker->unk64, now);
         fn_800E168C_inline(unk328, g_pMissionTracker->unk70 + g_pMissionTracker->unk78 - g_pMissionTracker->unk84, now);
         Class_80088784* armor = lbl_803BEB98;
@@ -296,7 +296,7 @@ void Class_800E0E98::fn_800E168C()
         unk35C = g_pMissionTracker->unk94[g_pMissionTracker->unk88];
         int sword;
         Struct_800E0E98_Msg1 m4(0x22, &sword);
-        ((Class_800683D4*)lbl_803C020C->playerCritter)->fn_8014A464(&m4);
+        ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m4);
         fn_800E168C_inline(unk340, sword, now);
     }
 }
@@ -378,19 +378,18 @@ void Class_800E0E98::fn_800E1B30()
     unkE0[2] = fn_800625BC("interface/hud_2/hud_sword_crystal.tif", 0);
     unkE0[3] = fn_800625BC("interface/hud_2/hud_sword_ice.tif", 0);
     unkE0[4] = fn_800625BC("interface/hud_2/hud_sword_lightning.tif", 0);
-    mStarFont = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
-#line 462
-    ELEM_ASSERT(mStarFont);
+    mStarFont = (Font*)fn_800625E8("font/quagmiremedium32", 0);
+    ELEM_ASSERT(462, mStarFont);
     unk20->unk6C = 0.0f;
-    if (lbl_803C020C) {
-        Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
+    if (g_sim) {
+        Class_800683D4* p = (Class_800683D4*)g_sim->playerCritter;
         if (p && p->unk134) {
             unk20->unk70 = p->unk134->unk198;
         }
     }
     unk20->unk78 = 0.0f;
-    if (lbl_803C020C) {
-        Class_800683D4* p = (Class_800683D4*)lbl_803C020C->playerCritter;
+    if (g_sim) {
+        Class_800683D4* p = (Class_800683D4*)g_sim->playerCritter;
         if (p && p->unk134) {
             unk20->unk7C = p->unk134->unk1BC;
         }
@@ -460,12 +459,12 @@ inline void fn_800E6C24(char* buf, const char* fmt, ...)
 void Class_800E0E98::fn_800E2088()
 {
     // NON-MATCHING: 85 of 159 instructions differ (ours has 6 fewer), starting before the call to
-    // fn_801002D4.
-    fn_801002D4(mStarFont, &unk1DC[0].unk0);
+    // selectFont.
+    selectFont(mStarFont, &unk1DC[0].unk0);
     Struct_80078F5C at;
     at.unk0 = unk3B8;
     at.unk4 = unk3BC;
-    Class_8008D2AC<20> buf;
+    FixedString<20> buf;
     int max = g_pMissionTracker->unk68;
     int n = g_pMissionTracker->unk5C + g_pMissionTracker->unk58;
     if (max) {
@@ -474,14 +473,14 @@ void Class_800E0E98::fn_800E2088()
             pct = 100;
             n = max;
         }
-        fn_800E6C24(buf.unk0, "%2d / %2d (%d%%)", n, max, pct);
-        fn_800E2980(unk1DC[0].unk0, at, buf.unk0);
-        fn_8015E3B8();
+        fn_800E6C24(buf.mText, "%2d / %2d (%d%%)", n, max, pct);
+        fn_800E2980(unk1DC[0].unk0, at, buf.mText);
+        flushImmediate();
     }
     Struct_80078F5C at2;
     at2.unk0 = unk3C0;
     at2.unk4 = unk3C4;
-    Class_8008D2AC<20> buf2;
+    FixedString<20> buf2;
     max = g_pMissionTracker->unk7C;
     n = g_pMissionTracker->unk74 + g_pMissionTracker->unk70;
     if (max) {
@@ -490,9 +489,9 @@ void Class_800E0E98::fn_800E2088()
             pct = 100;
             n = max;
         }
-        fn_800E6C24(buf2.unk0, "%2d / %2d (%d%%)", n, max, pct);
-        fn_800E2980(unk1DC[0].unk0, at2, buf2.unk0);
-        fn_8015E3B8();
+        fn_800E6C24(buf2.mText, "%2d / %2d (%d%%)", n, max, pct);
+        fn_800E2980(unk1DC[0].unk0, at2, buf2.mText);
+        flushImmediate();
     }
 }
 
@@ -508,9 +507,9 @@ inline void fn_800E6CD8(char* buf, const char* fmt, ...)
 void Class_800E0E98::fn_800E2304(void* tex, const Struct_80078F5C& at, const Vec4& color, int n, int max, float alpha)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 102 of 149 instructions differ
-    // (ours has 5 more), starting before the call to fn_8015DA50.
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, alpha), tex, 0.0f, 0xC0000, 0);
-    fn_8015E284(at.unk0, at.unk4, 64.0f, 64.0f);
+    // (ours has 5 more), starting before the call to setImmediateMaterial.
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, alpha), tex, 0.0f, 0xC0000, 0);
+    addRect(at.unk0, at.unk4, 64.0f, 64.0f);
     char buf[0xC];
     buf[0] = 0;
     if (max) {
@@ -520,30 +519,30 @@ void Class_800E0E98::fn_800E2304(void* tex, const Struct_80078F5C& at, const Vec
     }
     {
         Vec4 c(0.0f, 0.0f, 0.0f, alpha);
-        fn_801002D4(mStarFont, &c);
+        selectFont(mStarFont, &c);
     }
-    Class_800FFE88* font = mStarFont;
+    Font* font = mStarFont;
     Struct_80078F5C p = at + unk278;
-    float w = font->fn_801003C8(buf);
+    float w = font->getTextWidth(buf);
     fn_80078F5C(1.0f, font, p + Struct_80078F5C(2.0f - w, -2.0f), (const char*)buf);
-    fn_8015E3B8();
+    flushImmediate();
     {
-        Vec4 c(color.unk0, color.unk4, color.unk8, alpha);
-        fn_801002D4(mStarFont, &c);
+        Vec4 c(color.mX, color.mY, color.mZ, alpha);
+        selectFont(mStarFont, &c);
     }
     font = mStarFont;
     p = at + unk278;
-    w = font->fn_801003C8(buf);
+    w = font->getTextWidth(buf);
     fn_80078F5C(1.0f, font, p + Struct_80078F5C(-w, 0.0f), (const char*)buf);
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E2544()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 138 of 272 instructions
-    // differ (ours has 1 more), starting before the call to fn_8015DA50.
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk100, 0.0f, 0xC0000, 0);
-    fn_8015E284(-320.0f, -240.0f, 640.0f, 480.0f);
+    // differ (ours has 1 more), starting before the call to setImmediateMaterial.
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk100, 0.0f, 0xC0000, 0);
+    addRect(-320.0f, -240.0f, 640.0f, 480.0f);
     int has[4];
     memset(has, 0, sizeof(has));
     int i;
@@ -563,40 +562,40 @@ void Class_800E0E98::fn_800E2544()
     };
     for (i = 0; i < 4; i++) {
         if (has[i]) {
-            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk104[i], 0.0f, 0xC0000, 0);
-            fn_8015E284(rects[i][0], rects[i][1], rects[i][2], rects[i][3]);
+            setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk104[i], 0.0f, 0xC0000, 0);
+            addRect(rects[i][0], rects[i][1], rects[i][2], rects[i][3]);
         }
     }
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk11C, 0.0f, 0xC0000, 0);
-    fn_8015E284(125.0f, -190.0f, 128.0f, 64.0f);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk118, 0.0f, 0xC0000, 0);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk11C, 0.0f, 0xC0000, 0);
+    addRect(125.0f, -190.0f, 128.0f, 64.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk118, 0.0f, 0xC0000, 0);
     if (unk3B0) {
-        fn_8015E284(-75.0f, 0.0f, 120.0f, 70.0f);
+        addRect(-75.0f, 0.0f, 120.0f, 70.0f);
     }
     if (unk3B0 != g_pMissionTracker->fn_80095EAC(unk3AC) - 1) {
-        fn_8015E858(-75.0f, -217.0f, 120.0f, 70.0f, 1.0f, 0.0f, 1.0f, 0.0f);
+        addRect(-75.0f, -217.0f, 120.0f, 70.0f, 1.0f, 0.0f, 1.0f, 0.0f);
     }
     int k = (int)floorf(unk3B4);
     float f = unk3B4 - k;
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk114, 0.0f, 0xC0000, 0);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk114, 0.0f, 0xC0000, 0);
     float g = 1.0f - f;
-    fn_8015E284((*(rects + k + 1))[0] * f + (*(rects + k))[0] * g, (*(rects + k + 1))[1] * f + rects[k][1] * g,
+    addRect((*(rects + k + 1))[0] * f + (*(rects + k))[0] * g, (*(rects + k + 1))[1] * f + rects[k][1] * g,
                 rects[k + 1][2] * f + g * rects[k][2], rects[k + 1][3] * f + (*(rects + k))[3] * g);
     int villagers, maxVillagers, relics, maxRelics;
     g_pMissionTracker->fn_800951B0(unk3AC, unk3B0, &villagers, &maxVillagers, &relics, &maxRelics);
     fn_800E2AD0(g_pMissionTracker->fn_80095F28(unk3AC, unk3B0), villagers, maxVillagers, relics, maxRelics,
                 g_pMissionTracker->unk0[unk3AC][unk3B0]);
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E2980(Vec4 color, Struct_80078F5C at, const char* s)
 {
     // NON-MATCHING: 13 of 84 instructions differ, starting before the call to fn_80078F5C.
     Struct_80078F5C shadow(2.0f, -2.0f);
-    fn_801002D4(mStarFont, &Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-    Struct_80078F5C off(-mStarFont->fn_801003C8(s) * 0.5f, 0.0f);
+    selectFont(mStarFont, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
+    Struct_80078F5C off(-mStarFont->getTextWidth(s) * 0.5f, 0.0f);
     fn_80078F5C(1.0f, mStarFont, at + shadow + off, s);
-    fn_801002D4(mStarFont, &color);
+    selectFont(mStarFont, &color);
     fn_80078F5C(1.0f, mStarFont, at + off, s);
 }
 
@@ -622,7 +621,7 @@ void Class_800E0E98::fn_800E2AD0(const char* name, int villagers, int maxVillage
         Struct_80078F5C at(0.0f, -85.0f);
         fn_800E2980(c, at, name);
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 static inline float fn_800E0E98_inline(int t)
@@ -645,13 +644,13 @@ void Class_800E0E98::fn_800E6D8C(int n)
 {
     float step = 35.0f;
     float x = unk280.unk0;
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkBC, 0.0f, 0xC0000, 0);
     float y = unk280.unk4;
     for (int i = 0; i < n; i++) {
-        fn_8015E284(x, y, 64.0f, 64.0f);
+        addRect(x, y, 64.0f, 64.0f);
         x += step;
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 inline void fn_800E6E4C(char* buf, const char* fmt, ...)
@@ -676,17 +675,17 @@ void Class_800E0E98::fn_800E2D44()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 266 of 872 instructions differ (ours has 6 more), starting before the call to
-    // fn_80192DE8.
-    int now = fn_80192DE8()->unk0;
+    // getTaskManager.
+    int now = getTaskManager()->mFrame;
     fn_800E168C();
-    if (lbl_803BFFB8.fn_80183234_inline()) {
+    if (lbl_803BFFB8.getValue()) {
         Vec4 c;
         if (lbl_803BE958 < 59.0f) {
-            c.fn_80194800_inline8(1.0f, 0.25f, 0.25f, 1.0f);
+            c.set(1.0f, 0.25f, 0.25f, 1.0f);
         } else {
-            c.fn_80194800_inline8(0.5f, 1.0f, 0.5f, 1.0f);
+            c.set(0.5f, 1.0f, 0.5f, 1.0f);
         }
-        fn_801002D4(mStarFont, &c);
+        selectFont(mStarFont, &c);
         Struct_80078F5C at(190.0f, -150.0f);
         char buf[6];
         buf[0] = 0;
@@ -774,19 +773,19 @@ void Class_800E0E98::fn_800E2D44()
     fn_800E3ACC(unk20->unk80, unk20->unk7C, lbl_803BEEAC, lbl_803BEEB0, unk84[unk378], unk94[unk378], unkD0,
                 pos, size);
     if (unk20->unk74 / (unk20->unk70 * unk35C) < unk2C4) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkDC, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk218.unk0, unk218.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkDC, 0.0f, 0xC0000, 0);
+        addRect(unk218.unk0, unk218.unk4, unk220.unk0, unk220.unk4);
     }
     if (unk20->unk7C * unk360 == unk20->unk80) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkD8, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk218.unk0, unk218.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unkD8, 0.0f, 0xC0000, 0);
+        addRect(unk218.unk0, unk218.unk4, unk220.unk0, unk220.unk4);
     }
     if (unk350 != -1) {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk24[fn_800E698C(unk350)], 0.0f, 0xC0000, 0);
-        fn_8015E284(unk228.unk0, unk228.unk4, unk230.unk0, unk230.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk24[fn_800E698C(unk350)], 0.0f, 0xC0000, 0);
+        addRect(unk228.unk0, unk228.unk4, unk230.unk0, unk230.unk4);
         if (unk358 > 0) {
-            fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk34[unk358 - 1], 0.0f, 0xC0000, 0);
-            fn_8015E284(unk228.unk0, unk228.unk4, unk230.unk0, unk230.unk4);
+            setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk34[unk358 - 1], 0.0f, 0xC0000, 0);
+            addRect(unk228.unk0, unk228.unk4, unk230.unk0, unk230.unk4);
         }
     }
     a = fn_800E0E98_inline(now - unk340.unk8);
@@ -796,19 +795,19 @@ void Class_800E0E98::fn_800E2D44()
         alpha = 1.0f;
     }
     off = fn_800E2D44_inline(unk298, a);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, alpha), unkE0[unk340.unk0], 0.0f, 0xC0000, 0);
-    fn_8015E284(unk288.unk0 + off.unk0, unk288.unk4 + off.unk4, unk290.unk0, unk290.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, alpha), unkE0[unk340.unk0], 0.0f, 0xC0000, 0);
+    addRect(unk288.unk0 + off.unk0, unk288.unk4 + off.unk4, unk290.unk0, unk290.unk4);
     fn_800E7750();
     if (unk12C) {
         if (fabs(unk1D0[1].unk0) < 0.001f) {
-            fn_800E5E3C(unk1D0[0].unk0, unk130[0].unk0);
+            fn_800E5E3C(unk1D0[0].unk0, unk130[0].mText);
         } else if (fabs(unk1D0[0].unk0) < 0.001f) {
-            fn_800E5E3C(unk1D0[1].unk0, unk130[1].unk0);
+            fn_800E5E3C(unk1D0[1].unk0, unk130[1].mText);
         } else {
-            fn_800E5FFC(unk1D0[0].unk0, unk1D0[1].unk0, unk130[0].unk0, unk130[1].unk0);
+            fn_800E5FFC(unk1D0[0].unk0, unk1D0[1].unk0, unk130[0].mText, unk130[1].mText);
         }
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E6F00(int type)
@@ -825,26 +824,26 @@ void Class_800E0E98::fn_800E6F00(int type)
         tex = unkFC;
         break;
     }
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), tex, 0.0f, 0xC0000, 0);
-    fn_8015E284(-320.0f, -240.0f, 640.0f, 480.0f);
-    fn_8015E3B8();
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), tex, 0.0f, 0xC0000, 0);
+    addRect(-320.0f, -240.0f, 640.0f, 480.0f);
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E3ACC(float cur, float max, float start, float scale, void* face, void* back,
                                  void* bar, Struct_80078F5C at, Struct_80078F5C size)
 {
-    // NON-MATCHING: 8 of 89 instructions differ, starting before the call to fn_8015DA50.
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), back, 0.0f, 0xC0000, 0);
-    fn_8015E284(at.unk0, at.unk4, size.unk0, size.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), bar, 0.0f, 0xC0000, 0);
-    fn_8015E284(size.unk0 * start + at.unk0, at.unk4, (int)(size.unk0 * cur * scale), size.unk4);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), face, 0.0f, 0xC0000, 0);
-    fn_8015E284(at.unk0, at.unk4, size.unk0, size.unk4);
+    // NON-MATCHING: 8 of 89 instructions differ, starting before the call to setImmediateMaterial.
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), back, 0.0f, 0xC0000, 0);
+    addRect(at.unk0, at.unk4, size.unk0, size.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), bar, 0.0f, 0xC0000, 0);
+    addRect(size.unk0 * start + at.unk0, at.unk4, (int)(size.unk0 * cur * scale), size.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), face, 0.0f, 0xC0000, 0);
+    addRect(at.unk0, at.unk4, size.unk0, size.unk4);
 }
 
 void Class_800E0E98::fn_800E3C30()
 {
-    int now = fn_80192DE8()->unk0;
+    int now = getTaskManager()->mFrame;
     unk2E0.unk8 = (int)((float)now - lbl_803BEE94);
     unk2EC.unk8 = (int)((float)now - lbl_803BEE94);
     unk2F8.unk8 = (int)((float)now - lbl_803BEE94);
@@ -858,7 +857,7 @@ void Class_800E0E98::fn_800E3C30()
 // Shows a counter again: from now if it had faded out, else from the end of its fade in
 static inline void fn_800E3CC0_inline(Struct_800E0E98_Count& c)
 {
-    int now = fn_80192DE8()->unk0;
+    int now = getTaskManager()->mFrame;
     if (fn_800E0E98_inline(now - c.unk8) < 0.01f) {
         c.unk8 = now;
     } else {
@@ -881,7 +880,7 @@ void Class_800E0E98::fn_800E3CC0()
 // Fades a counter out: at once if it is not fully shown, else from the end of its stay
 static inline void fn_800E4488_inline(Struct_800E0E98_Count& c)
 {
-    int now = fn_80192DE8()->unk0;
+    int now = getTaskManager()->mFrame;
     if (fn_800E0E98_inline(now - c.unk8) > 0.99f) {
         c.unk8 = (int)((float)now - (lbl_803BEE94 + lbl_803BEE90));
     } else {
@@ -904,51 +903,51 @@ void Class_800E0E98::fn_800E4488()
 // Darkens the part of the screen outside a safe area (each test drew its own frame)
 void fn_800E4F10()
 {
-    // NON-MATCHING: 53 of 202 instructions differ, starting before the call to fn_8015DA50.
-    if (lbl_803BFFC0.fn_80183234_inline()) {
-        const Struct_8014BD20 s = fn_8014BD20();
-        float h = s.unk4 * 0.5;
+    // NON-MATCHING: 53 of 202 instructions differ, starting before the call to setImmediateMaterial.
+    if (lbl_803BFFC0.getValue()) {
+        const Size2D s = getScreenSize();
+        float h = s.mHeight * 0.5;
         float ih = h * 0.8f;
-        float w = s.unk0 * 0.5;
+        float w = s.mWidth * 0.5;
         float iw = w * 0.8f;
-        fn_8015DA50(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        fn_8015E284(-w, -h, w + w, h - ih);
-        fn_8015E284(-w, ih, w + w, h - ih);
-        fn_8015E284(-w, -ih, w - iw, ih + ih);
-        fn_8015E284(iw, -ih, w - iw, ih + ih);
+        setImmediateMaterial(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
+        addRect(-w, -h, w + w, h - ih);
+        addRect(-w, ih, w + w, h - ih);
+        addRect(-w, -ih, w - iw, ih + ih);
+        addRect(iw, -ih, w - iw, ih + ih);
     }
-    if (lbl_803BFFBC.fn_80183234_inline()) {
-        const Struct_8014BD20 s = fn_8014BD20();
-        float h = s.unk4 * 0.5;
+    if (lbl_803BFFBC.getValue()) {
+        const Size2D s = getScreenSize();
+        float h = s.mHeight * 0.5;
         float ih = h * 0.9f;
-        float w = s.unk0 * 0.5;
+        float w = s.mWidth * 0.5;
         float iw = w * 0.9f;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        fn_8015E284(-w, -h, w + w, h - ih);
-        fn_8015E284(-w, ih, w + w, h - ih);
-        fn_8015E284(-w, -ih, w - iw, ih + ih);
-        fn_8015E284(iw, -ih, w - iw, ih + ih);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
+        addRect(-w, -h, w + w, h - ih);
+        addRect(-w, ih, w + w, h - ih);
+        addRect(-w, -ih, w - iw, ih + ih);
+        addRect(iw, -ih, w - iw, ih + ih);
     }
-    if (lbl_803BFFC4.fn_80183234_inline()) {
-        const Struct_8014BD20 s = fn_8014BD20();
-        float h = s.unk4 * 0.5;
+    if (lbl_803BFFC4.getValue()) {
+        const Size2D s = getScreenSize();
+        float h = s.mHeight * 0.5;
         float ih = h * 0.85f;
-        float w = s.unk0 * 0.5;
+        float w = s.mWidth * 0.5;
         float iw = w * 0.85f;
-        fn_8015DA50(Vec4(0.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        fn_8015E284(-w, -h, w + w, h - ih);
-        fn_8015E284(-w, ih, w + w, h - ih);
-        fn_8015E284(-w, -ih, w - iw, ih + ih);
-        fn_8015E284(iw, -ih, w - iw, ih + ih);
+        setImmediateMaterial(Vec4(0.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
+        addRect(-w, -h, w + w, h - ih);
+        addRect(-w, ih, w + w, h - ih);
+        addRect(-w, -ih, w - iw, ih + ih);
+        addRect(iw, -ih, w - iw, ih + ih);
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 // Whether a button went down this frame
-static inline int fn_800E5238_inline(Class_80199134* pad, int i)
+static inline int fn_800E5238_inline(PadState* pad, int i)
 {
-    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    if (pad->isDown(i) && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -962,25 +961,25 @@ void fn_800E5238(const char* name)
     float music = lbl_802D0F00.unk4;
     fn_80096E84(0.0f, &lbl_802D0F00);
     fn_80096E18(0.0f, &lbl_802D0F00);
-    fn_801436D0();
-    fn_801465C0(0.0f);
+    stopAllSounds();
+    stopMusic(0.0f);
     while (streaming::queueLength()) {
-        Class_80192DE8* s = fn_80192DE8();
-        s->fn_80191084(s->unk0 + 1, 1.0f);
+        TaskManager* s = getTaskManager();
+        s->advance(s->mFrame + 1, 1.0f);
     }
-    Struct_8014FBB8 ctx;
+    MovieParams ctx;
     ctx.unk0.unk0 = 0.0f;
-    ctx.unk10 = lbl_803BF118;
+    ctx.unk10 = g_defaultPool;
     ctx.unk0.unk4 = 0.0f;
     ctx.unk8.unk0 = 1.0f;
     ctx.unk8.unk4 = 1.0f;
     fn_8014FBB8(&ctx, name);
-    Struct_80078F5C screen = *(const Struct_80078F5C*)fn_801692BC();
+    Struct_80078F5C screen = *(const Struct_80078F5C*)getScreenSizeFloats();
     if (screen.unk4 == 0.0f) {
         return;
     }
     float aspect = screen.unk0 / screen.unk4;
-    Struct_80078F5C size(fn_8014FE60(&ctx), fn_8014FEA8(&ctx));
+    Struct_80078F5C size(getMovieWidth(&ctx), getMovieHeight(&ctx));
     if (size.unk4 < 1.0f) {
         return;
     }
@@ -1003,17 +1002,17 @@ void fn_800E5238(const char* name)
     }
     ctx.unk8 = Struct_80078F5C(scale, scale);
     ctx.unk0 = pos;
-    while (fn_8014FFD0(&ctx)) {
+    while (isMoviePlaying(&ctx)) {
         if (!fn_80084E54()) {
             fn_80081D70();
             continue;
         }
-        Class_80192DE8* s = fn_80192DE8();
-        s->fn_80191084(s->unk0 + 1, 1.0f);
-        fn_8014FFFC(&ctx);
-        Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+        TaskManager* s = getTaskManager();
+        s->advance(s->mFrame + 1, 1.0f);
+        updateMovie(&ctx);
+        PadState* pad = getPad(lbl_803BFF44);
         if (fn_800E5238_inline(pad, 8) || fn_800E5238_inline(pad, 7) || fn_800E5238_inline(pad, 0)) {
-            fn_8014FFA4(&ctx);
+            closeMovie(&ctx);
             break;
         }
     }
@@ -1024,12 +1023,12 @@ void fn_800E5238(const char* name)
 void Class_800E0E98::fn_800E553C(const char* msg)
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes smaller; 43 of 111 instructions differ
-    // (ours has 1 fewer), starting before the call to fn_801002D4.
+    // (ours has 1 fewer), starting before the call to selectFont.
     float lineHeight = 48.0f;
     if (mStarFont) {
-        fn_801002D4(mStarFont, &unk1DC[0].unk0);
+        selectFont(mStarFont, &unk1DC[0].unk0);
     } else {
-        fn_801002D4((Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0), &Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+        selectFont((Font*)fn_800625E8("font/quagmiremedium32", 0), tempPtr(Vec4(1.0f, 0.0f, 0.0f, 1.0f)));
     }
     int lines = 0;
     const char* p;
@@ -1048,7 +1047,7 @@ void Class_800E0E98::fn_800E553C(const char* msg)
             char line[0x70];
             strncpy(line, msg, e - msg);
             line[e - msg] = 0;
-            float w = mStarFont->fn_801003C8(line);
+            float w = mStarFont->getTextWidth(line);
             Struct_80078F5C at;
             at.unk0 = -w * 0.5f;
             at.unk4 = y;
@@ -1060,34 +1059,34 @@ void Class_800E0E98::fn_800E553C(const char* msg)
             msg = e + 1;
         } while (msg);
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E56F8()
 {
-    Struct_8014BD20 s = fn_8014BD20();
-    float h = (s.unk4 - s.unk0 * 0.5405405f) * 0.5f + 1.0f;
+    Size2D s = getScreenSize();
+    float h = (s.mHeight - s.mWidth * 0.5405405f) * 0.5f + 1.0f;
     if (!unk2D8) {
-        unk2D8 = new Class_800E7D00(-s.unk0 * 0.5f, s.unk4 * 0.5f, s.unk0, h, "interface/hud/letterbox_upper.tif", 0);
+        unk2D8 = new Class_800E7D00(-s.mWidth * 0.5f, s.mHeight * 0.5f, s.mWidth, h, "interface/hud/letterbox_upper.tif", 0);
     }
     if (!unk2DC) {
-        unk2DC = new Class_800E7D00(-s.unk0 * 0.5f, -s.unk4 * 0.5f - h, s.unk0, h, "interface/hud/letterbox_lower.tif", 0);
+        unk2DC = new Class_800E7D00(-s.mWidth * 0.5f, -s.mHeight * 0.5f - h, s.mWidth, h, "interface/hud/letterbox_lower.tif", 0);
     }
 }
 
 void Class_800E0E98::fn_800E57E8()
 {
-    Struct_8014BD20 s = fn_8014BD20();
-    float h = (s.unk4 - s.unk0 * 0.5405405f) * 0.5f + 1.0f;
-    unk2D8->fn_800E7E48(s.unk0, h);
-    unk2DC->fn_800E7E48(s.unk0, h);
+    Size2D s = getScreenSize();
+    float h = (s.mHeight - s.mWidth * 0.5405405f) * 0.5f + 1.0f;
+    unk2D8->fn_800E7E48(s.mWidth, h);
+    unk2DC->fn_800E7E48(s.mWidth, h);
     float speed;
     if (unk2D4) {
         speed = 8.533334f;
     } else {
         speed = -8.533334f;
     }
-    float top = s.unk4 * 0.5f;
+    float top = s.mHeight * 0.5f;
     float y0 = unk2D8->unkC - speed;
     float lo;
     if (y0 > top - h) {
@@ -1100,7 +1099,7 @@ void Class_800E0E98::fn_800E57E8()
         lo = top - h;
     }
     float y1 = unk2DC->unkC + speed;
-    float bottom = -s.unk4 * 0.5f;
+    float bottom = -s.mHeight * 0.5f;
     float hi;
     if (y1 > bottom - h) {
         if (y1 < bottom) {
@@ -1112,8 +1111,8 @@ void Class_800E0E98::fn_800E57E8()
         hi = bottom - h;
     }
     float d = (unk2D8->unkC - lo) - 1.0f;
-    unk2D8->fn_800E7E30(-s.unk0 * 0.5f, lo + 1.0f);
-    unk2DC->fn_800E7E30(-s.unk0 * 0.5f, hi - 1.0f);
+    unk2D8->fn_800E7E30(-s.mWidth * 0.5f, lo + 1.0f);
+    unk2DC->fn_800E7E30(-s.mWidth * 0.5f, hi - 1.0f);
     unk218 += Struct_80078F5C(0.0f, -d);
     unk228 += Struct_80078F5C(0.0f, -d);
     unk238 += Struct_80078F5C(0.0f, -d);
@@ -1129,7 +1128,7 @@ void Class_800E0E98::fn_800E57E8()
 
 void Class_800E0E98::fn_800E7084()
 {
-    fn_8015E3B8();
+    flushImmediate();
     fn_80169674();
     delete unk2DC;
     delete unk2D8;
@@ -1149,7 +1148,7 @@ void Class_800E0E98::fn_800E5B04()
     unk114 = fn_800625BC("advtally/slidebar_alpha.tif", 0);
     unk118 = fn_800625BC("advtally/highlight_arrow.tif", 0);
     unk11C = fn_800625BC("advtally/back_blue.tif", 0);
-    mStarFont = (Class_800FFE88*)fn_800625E8("font/quagmiremedium32", 0);
+    mStarFont = (Font*)fn_800625E8("font/quagmiremedium32", 0);
     unk3AC = g_pMissionTracker->m_whichRealm;
     unk3B0 = g_pMissionTracker->unk54;
     if (unk3B0 < 0) {
@@ -1164,7 +1163,7 @@ void Class_800E0E98::fn_800E5B04()
 void Class_800E0E98::fn_800E7110()
 {
     unk2D0 = 0;
-    fn_8015E3B8();
+    flushImmediate();
     fn_80169674();
     fn_800E56F8();
     unk100 = 0;
@@ -1183,26 +1182,26 @@ static int lbl_8035A3C0[3];  // the sticks are pushed
 
 void Class_800E0E98::fn_800E5CA8()
 {
-    // NON-MATCHING: 24 of 101 instructions differ, starting before the call to fn_801967A8.
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+    // NON-MATCHING: 24 of 101 instructions differ, starting before the call to getPad.
+    PadState* pad = getPad(lbl_803BFF44);
     float dead = 0.05f;
     for (int i = 0; i < 3; i++) {
         if (lbl_8035A3C0[i]) {
-            if (pad->unk0[i].unk0 >= -dead && pad->unk0[i].unk0 <= dead && pad->unk0[i].unk4 >= -dead &&
-                pad->unk0[i].unk4 <= dead) {
+            if (pad->mAxes[i].mX >= -dead && pad->mAxes[i].mX <= dead && pad->mAxes[i].mY >= -dead &&
+                pad->mAxes[i].mY <= dead) {
                 lbl_8035A3C0[i] = 0;
             }
         } else {
-            if (pad->unk0[i].unk0 < -dead) {
+            if (pad->mAxes[i].mX < -dead) {
                 lbl_8035A3C0[i] = 1;
                 fn_800E7180();
-            } else if (pad->unk0[i].unk0 > dead) {
+            } else if (pad->mAxes[i].mX > dead) {
                 lbl_8035A3C0[i] = 1;
                 fn_800E71A0();
-            } else if (pad->unk0[i].unk4 < -dead) {
+            } else if (pad->mAxes[i].mY < -dead) {
                 lbl_8035A3C0[i] = 1;
                 fn_800E71DC();
-            } else if (pad->unk0[i].unk4 > dead) {
+            } else if (pad->mAxes[i].mY > dead) {
                 lbl_8035A3C0[i] = 1;
                 fn_800E71C4();
             }
@@ -1261,47 +1260,47 @@ void Class_800E0E98::fn_800E71DC()
 
 void Class_800E0E98::fn_800E5E3C(float v, const char* name)
 {
-    // NON-MATCHING: 10 of 112 instructions differ, starting before the call to fn_8015DA50.
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk120, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A0.unk0, unk2A0.unk4, 128.0f, 32.0f);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk128, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A0.unk0 + 14.25, unk2A0.unk4, v * 128.0f, 32.0f);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk124, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A0.unk0, unk2A0.unk4, 128.0f, 32.0f);
+    // NON-MATCHING: 10 of 112 instructions differ, starting before the call to setImmediateMaterial.
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk120, 0.0f, 0xC0000, 0);
+    addRect(unk2A0.unk0, unk2A0.unk4, 128.0f, 32.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk128, 0.0f, 0xC0000, 0);
+    addRect(unk2A0.unk0 + 14.25, unk2A0.unk4, v * 128.0f, 32.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk124, 0.0f, 0xC0000, 0);
+    addRect(unk2A0.unk0, unk2A0.unk4, 128.0f, 32.0f);
     {
         Vec4 c(0.0f, 0.0f, 0.0f, 1.0f);
-        fn_801002D4(mStarFont, &c);
+        selectFont(mStarFont, &c);
     }
     Struct_80078F5C off(1.0f, -1.0f);
     fn_80078F5C(0.5f, mStarFont, unk2A0 + off, name);
-    fn_801002D4(mStarFont, &unk1DC[0].unk0);
+    selectFont(mStarFont, &unk1DC[0].unk0);
     fn_80078F5C(0.5f, mStarFont, unk2A0, name);
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E5FFC(float v0, float v1, const char* name0, const char* name1)
 {
-    // NON-MATCHING: 17 of 157 instructions differ, starting before the call to fn_8015DA50.
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk120, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A8.unk0, unk2A8.unk4, 128.0f, 32.0f);
-    fn_8015E284(unk2B0.unk0, unk2B0.unk4, 128.0f, 32.0f);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk128, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A8.unk0 + 14.25, unk2A8.unk4, v0 * 128.0f, 32.0f);
-    fn_8015E284(unk2B0.unk0 + 14.25, unk2B0.unk4, v1 * 128.0f, 32.0f);
-    fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk124, 0.0f, 0xC0000, 0);
-    fn_8015E284(unk2A8.unk0, unk2A8.unk4, 128.0f, 32.0f);
-    fn_8015E284(unk2B0.unk0, unk2B0.unk4, 128.0f, 32.0f);
+    // NON-MATCHING: 17 of 157 instructions differ, starting before the call to setImmediateMaterial.
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk120, 0.0f, 0xC0000, 0);
+    addRect(unk2A8.unk0, unk2A8.unk4, 128.0f, 32.0f);
+    addRect(unk2B0.unk0, unk2B0.unk4, 128.0f, 32.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk128, 0.0f, 0xC0000, 0);
+    addRect(unk2A8.unk0 + 14.25, unk2A8.unk4, v0 * 128.0f, 32.0f);
+    addRect(unk2B0.unk0 + 14.25, unk2B0.unk4, v1 * 128.0f, 32.0f);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk124, 0.0f, 0xC0000, 0);
+    addRect(unk2A8.unk0, unk2A8.unk4, 128.0f, 32.0f);
+    addRect(unk2B0.unk0, unk2B0.unk4, 128.0f, 32.0f);
     {
         Vec4 c(0.0f, 0.0f, 0.0f, 1.0f);
-        fn_801002D4(mStarFont, &c);
+        selectFont(mStarFont, &c);
     }
     Struct_80078F5C off(1.0f, -1.0f);
     fn_80078F5C(0.5f, mStarFont, unk2A8 + off, name0);
     fn_80078F5C(0.5f, mStarFont, unk2B0 + off, name1);
-    fn_801002D4(mStarFont, &unk1DC[0].unk0);
+    selectFont(mStarFont, &unk1DC[0].unk0);
     fn_80078F5C(0.5f, mStarFont, unk2A8, name0);
     fn_80078F5C(0.5f, mStarFont, unk2B0, name1);
-    fn_8015E3B8();
+    flushImmediate();
 }
 
 void Class_800E0E98::fn_800E6FA0()
@@ -1311,23 +1310,21 @@ void Class_800E0E98::fn_800E6FA0()
         fn_800E2088();
     } else if (unk2D0) {
         fn_800E2544();
-    } else if (lbl_803BFFB4.fn_80183234_inline() && unk2C8) {
+    } else if (lbl_803BFFB4.getValue() && unk2C8) {
         fn_800E2D44();
     }
 }
 
-void Class_800E0E98::fn_801916B8()
+void Class_800E0E98::update()
 {
     fn_800E57E8();
-    unkC = unk8->unk0 + 1;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 1;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-#line 1608
 void Class_800E0E98::fn_800E722C(int bossNum, float v)
 {
-#line 1611
-    ELEM_ASSERT((bossNum<2)&&(bossNum>=0));
+    ELEM_ASSERT(1611, (bossNum<2)&&(bossNum>=0));
     unk1D0[bossNum].unk0 = v;
     if (!(0.0f == unk1D0[0].unk0 && (*(unk1D0 + 1)).unk0 == 0.0f) && !unk12C) {
         unk120 = fn_800625BC("dynamichud/boss_meter/boss_meter_back.tif", 0);
@@ -1339,40 +1336,38 @@ void Class_800E0E98::fn_800E722C(int bossNum, float v)
     }
 }
 
-#line 1640
 void Class_800E0E98::fn_800E7360(int bossNum, const char* name)
 {
-#line 1642
-    ELEM_ASSERT((bossNum<2)&&(bossNum>=0));
+    ELEM_ASSERT(1642, (bossNum<2)&&(bossNum>=0));
     unk130[bossNum] = name;
 }
 
-inline void* fn_800625BC(const char* name, Class_8013EA5C* a)
+inline void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, Class_8013EA5C* a)
+inline void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-Class_80183234 lbl_803BFFB4("render/ui ", 1, 0, 2, (void (*)(int))0);
-Class_80183234 lbl_803BFFB8("debug/Big FPS ", 0, 0, 2, (void (*)(int))0);
-Class_80183234 lbl_803BFFBC("debug/TV Safe (action) ", 0, 0, 2, (void (*)(int))0);
-Class_80183234 lbl_803BFFC0("debug/TV Safe (title) ", 0, 0, 2, (void (*)(int))0);
-Class_80183234 lbl_803BFFC4("debug/TV Safe (xbox) ", 0, 0, 2, (void (*)(int))0);
+SettingHandle lbl_803BFFB4("render/ui ", 1, 0, 2, (void (*)(int))0);
+SettingHandle lbl_803BFFB8("debug/Big FPS ", 0, 0, 2, (void (*)(int))0);
+SettingHandle lbl_803BFFBC("debug/TV Safe (action) ", 0, 0, 2, (void (*)(int))0);
+SettingHandle lbl_803BFFC0("debug/TV Safe (title) ", 0, 0, 2, (void (*)(int))0);
+SettingHandle lbl_803BFFC4("debug/TV Safe (xbox) ", 0, 0, 2, (void (*)(int))0);
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
 int lbl_803BEEB4 = 0;

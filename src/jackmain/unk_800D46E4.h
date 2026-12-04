@@ -1,6 +1,6 @@
 #ifndef JACKMAIN_UNK_800D46E4_H
 #define JACKMAIN_UNK_800D46E4_H
-// The sim's overlays (lbl_803C020C->unkE4, jackmain/unk_800D46E4.cpp): objects of
+// The sim's overlays (g_sim->unkE4, jackmain/unk_800D46E4.cpp): objects of
 // jackmain/unk_800D63C0.cpp started by name, updated by a task until they are done, then deleted
 // (with a callback). All names are placeholders (see CLAUDE.md).
 #include <map>
@@ -11,14 +11,14 @@
 
 typedef void (*Func_800D4790)(int aEnded);  // gets whether A (not B) ended it
 
-class Class_800D46E4 : public Class_80142760_E4, public Class_80191558 {
+class Class_800D46E4 : public OverlayManager, public Task {
 public:
     Class_800D46E4();
     virtual ~Class_800D46E4() {}
-    virtual void fn_800D60F0(const char* name);  // starts one
-    virtual void fn_800D60F4(const char* name);  // stops one
+    virtual void startOverlay(const char* name);  // starts one
+    virtual void stopOverlay(const char* name);  // stops one
     virtual void fn_800D6288();  // draws them
-    virtual void fn_801916B8();  // updates them
+    virtual void update();  // updates them
 
     void fn_800D4790(const char* name, Func_800D4790 done);  // starts one, with a callback
     void fn_800D4CC8();  // stops all

@@ -18,7 +18,7 @@
 #
 # 3. ProDG 3.5 objects (Bink) contain every standard section even when empty,
 #    including .sbss2, which mwld rejects without an output section for it.
-#    Empty .sbss2 sections are turned into unnamed SHT_NULL sections, which mwld ignores.
+#    Empty .sbss2 sections are removed.
 #
 # 4. SN's linker merged .ctors and .dtors into one DOL section, which this project calls
 #    .ctorsdtors. A GCC object's .ctors is renamed to it so that its entries land at the
@@ -219,8 +219,43 @@ def force_active(data: bytearray, comment) -> None:
 def drop_empty_sbss2(data: bytearray, sections) -> None:
     for name, _, _, size, header, _ in sections:
         if name == ".sbss2" and size == 0:
-            # mwld goes by name, so the name is cleared too
+            # mwld goes by name, so the name is cleared too (remove_null_sections drops it)
             struct.pack_into(">III", data, header, 0, SHT_NULL, 0)  # sh_name, sh_type, sh_flags
+
+
+def remove_null_sections(data: bytearray) -> bytearray:
+    """Removes the sections the steps above turned into SHT_NULL (mwld warns about each
+    unnamed section), renumbering section indices in the headers and the symbol table."""
+    e_shoff = struct.unpack_from(">I", data, 0x20)[0]
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(">HHH", data, 0x2E)
+    headers = [bytes(data[e_shoff + i * e_shentsize : e_shoff + (i + 1) * e_shentsize]) for i in range(e_shnum)]
+    keep = [i for i, h in enumerate(headers) if i == 0 or struct.unpack_from(">I", h, 4)[0] != SHT_NULL]
+    if len(keep) == e_shnum:
+        return data
+    new_index = {old: new for new, old in enumerate(keep)}
+    table = bytearray()
+    for old in keep:
+        h = bytearray(headers[old])
+        sh_type, _, _, sh_offset, sh_size, sh_link, sh_info = struct.unpack_from(">IIIIIII", h, 4)
+        if sh_link:
+            struct.pack_into(">I", h, 0x18, new_index[sh_link])
+        if sh_type == SHT_RELA:
+            struct.pack_into(">I", h, 0x1C, new_index[sh_info])
+        if sh_type == SHT_SYMTAB:
+            for p in range(sh_offset, sh_offset + sh_size, SYM_SIZE):
+                shndx = struct.unpack_from(">H", data, p + 14)[0]
+                if 0 < shndx < 0xFF00:
+                    if shndx in new_index:
+                        struct.pack_into(">H", data, p + 14, new_index[shndx])
+                    else:
+                        # a removed section's own section symbol: an unnamed local absolute
+                        struct.pack_into(">IIIBBH", data, p, 0, 0, 0, 0, 0, 0xFFF1)
+        table += h
+    data += bytes(-len(data) % 4)
+    struct.pack_into(">I", data, 0x20, len(data))
+    struct.pack_into(">HH", data, 0x30, len(keep), new_index[e_shstrndx])
+    data += table
+    return data
 
 
 # Where SN's linker put each kind of COMDAT section (it kept every copy, right after the
@@ -436,6 +471,7 @@ def fixup(path: str) -> None:
     if comment is None:
         data = redirect_shared_copies(path, data)
         trim_overlapping_functions(data)
+    data = remove_null_sections(data)
 
     with open(path, "wb") as f:
         f.write(data)

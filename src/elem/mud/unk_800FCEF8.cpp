@@ -1,102 +1,115 @@
 #pragma implementation "unk_800FCEF8.h"
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FCEF8.cpp"
-// A transform (matrix and scale) that nodes can follow, and the node that follows one. All names
-// are placeholders (see CLAUDE.md).
+// A transform (matrix and scale) that nodes can follow, and the node that follows one
+// (elem/mud/unk_800FCEF8.h).
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/unk_800FCEF8.h"
 #include "elem/mud/unk_80116DBC.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" void PSMTX44Identity(float m[4][4]);
-int fn_80196058(const Mat& a, const Mat& b);  // equal (elem/bent/unk_80194800.cpp)
+int matricesEqual(const Mat& a, const Mat& b);  // elem/bent/unk_80194800.cpp
 
-void Class_800FD1E0::fn_800FD270()
+// 0x800FD270
+void Transform::reset()
 {
-    PSMTX44Identity(unk0.unk0);
-    unk40 = 0;
-    unk44 = 1.0f;
+    PSMTX44Identity(mMatrix.mValues);
+    mFirstFollower = 0;
+    mScale = 1.0f;
 }
 
-void Class_800FD1E0::fn_800FD2B0(unsigned long flags)
+// 0x800FD2B0
+void Transform::markFollowers(unsigned long flags)
 {
-    for (Class_800FD498* n = unk40; n; n = n->fn_800FD268()) {
-        n->fn_80110D58(flags);
+    for (FollowerNode* node = mFirstFollower; node; node = node->getNextFollower()) {
+        node->markDirty(flags);
     }
 }
 
-void Class_800FD1E0::fn_800FD30C(const Mat& m)
+// 0x800FD30C
+void Transform::setMatrix(const Mat& matrix)
 {
-    if (fn_80196058(unk0, m) != 1) {
-        unk0 = m;
-        fn_800FD2B0(0x40000000);
+    if (matricesEqual(mMatrix, matrix) != 1) {
+        mMatrix = matrix;
+        markFollowers(0x40000000);
     }
 }
 
-void Class_800FD1E0::fn_800FD408(float scale)
+// 0x800FD408
+void Transform::setScale(float scale)
 {
-    if (scale != unk44) {
-        unk44 = scale;
-        fn_800FD2B0(1);
+    if (scale != mScale) {
+        mScale = scale;
+        markFollowers(1);
     }
 }
 
-Vec Class_800FD1E0::fn_800FD474() const
+// 0x800FD474
+Vec Transform::getScaleVector() const
 {
     return Vec(1.0f, 1.0f, 1.0f);
 }
 
-int Class_800FD1E0::fn_800FD490()
+// 0x800FD490
+int Transform::fn_800FD490()
 {
     return 0;
 }
 
-Class_800FD498::Class_800FD498() : unk1C(0), unk20(0)
+// 0x800FD498
+FollowerNode::FollowerNode() : mTransform(0), mNextFollower(0)
 {
 }
 
-int Class_800FD498::fn_80110F74(Struct_80110F74* ctx)
+// 0x800FD4E0
+// Follows the transform of the node its data names, if any
+int FollowerNode::init(NodeInitContext* ctx)
 {
-    if (!Class_80110DEC::fn_80110F74(ctx)) {
+    if (!Node::init(ctx)) {
         return 0;
     }
-    if (unk14->unk1C != -1) {
-        fn_800FD5A0(unk0->fn_80111374(unk14->unk1C)->fn_801109DC());
+    if (mDef->mFollowedNode != -1) {
+        follow(mGraph->getNode(mDef->mFollowedNode)->asTransformNode());
     }
     return 1;
 }
 
-float Class_800FD498::fn_800FD568()
+// 0x800FD568
+float FollowerNode::getWorldScale()
 {
-    float s = unk8[0];
-    if (unk1C) {
-        s *= unk1C->fn_800FD220();
+    float scale = mAttributes[0];
+    if (mTransform) {
+        scale *= mTransform->getScale();
     }
-    return s;
+    return scale;
 }
 
-const Mat& Class_800FD498::fn_800FD588()
+// 0x800FD588
+const Mat& FollowerNode::getFollowedMatrix()
 {
-    if (unk1C) {
-        return unk1C->unk0;
+    if (mTransform) {
+        return mTransform->mMatrix;
     }
-    return lbl_8038AE7C;
+    return g_identity;
 }
 
-void Class_800FD498::fn_800FD5A0(Class_800FD1E0* t)
+// 0x800FD5A0
+void FollowerNode::follow(Transform* transform)
 {
-    unk1C = t;
-    unk20 = t->unk40;
-    t->unk40 = this;
+    mTransform = transform;
+    mNextFollower = transform->mFirstFollower;
+    transform->mFirstFollower = this;
 }
 
 #include "elem/unk_static48.h"

@@ -6,8 +6,8 @@
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/unk_8008D2AC.h"
 
-class Class_8011127C;
-struct Struct_80133F68;
+class NodeGraph;
+struct RenderLevelDef;
 
 // Where the player starts
 struct Struct_800C6E18_Start {
@@ -40,12 +40,12 @@ struct Struct_800C6E18 {
     int unk58[4][5];  // the missions done
     int unkA8[23];  // PD_MAX_PICKUP_TYPES
     int unk104;
-    Class_8008D2AC<0x50> unk108;  // the level
-    Class_8008D2AC<0x50> unk158;  // the start spot
+    FixedString<0x50> unk108;  // the level
+    FixedString<0x50> unk158;  // the start spot
     int unk1A8;  // has a start spot
     int unk1AC;
     int unk1B0;
-    Class_8008D2AC<0x50> unk1B4[75];  // the levels
+    FixedString<0x50> unk1B4[75];  // the levels
     char unk1924[60000];  // their node graphs' state
     int unk10384[76];  // where each level's starts in unk1924
     unsigned char unk104B4;  // how many persistant bools
@@ -67,8 +67,8 @@ int fn_800C34C4();  // whether the card has other saves
 int fn_800C35D8(int slot);  // loads a slot
 int fn_800C3878(int slot, const char* spot);  // loads the game again
 int fn_800C3A54(int slot, const char* spot, const char* level);  // a checkpoint
-int fn_800C3BB0(Struct_800C6E18* s, const char* level, Class_8011127C* graph, const Struct_80133F68* res);
-int fn_800C3D94(Struct_800C6E18* s, const char* level, Class_8011127C* graph);
+int fn_800C3BB0(Struct_800C6E18* s, const char* level, NodeGraph* graph, const RenderLevelDef* res);
+int fn_800C3D94(Struct_800C6E18* s, const char* level, NodeGraph* graph);
 int fn_800C3FA0(int a);  // checks the cards for saving
 int fn_800C4E6C(void* buf);  // checks the cards for loading
 void fn_800C59A4();

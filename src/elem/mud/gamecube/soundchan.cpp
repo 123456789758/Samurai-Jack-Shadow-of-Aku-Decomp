@@ -1,7 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/mud/gamecube/soundchan.cpp"
 // Sound channels on the GameCube: a pool of 64 AX voices with articulators (panning or 3D, volume,
 // a volume envelope for fades, pitch), the listener for 3D sounds, a timer task that updates the
-// playing channels, and a debug display of them. All names are placeholders (see CLAUDE.md).
+// playing channels, and a debug display of them. SoundData, released and the settings' names are
+// real, as are the SDK's (AX); the other names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <math.h>
@@ -12,6 +14,7 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 #include "elem/bent/unk_80190F58.h"
 #include "elem/bent/unk_8018BE6C.h"
 #include "elem/bent/unk_80194800.h"
+#include "elem/mud/unk_80156398.h"
 #include "elem/bent/unk_8018D6C8.h"
 #include "elem/unk_80183234.h"
 #include "elem/twig/restype.h"
@@ -20,26 +23,28 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 
 // The AX voice and articulation library (declared here: the SDK headers are MWCC-only)
 struct AXVPB {
-    char unk0[0x14];
-    void* unk14;  // user context
-    char unk18[0x1B2 - 0x18];
-    unsigned short unk1B2;  // current address (high; read as a word with unk1B4)
-    unsigned short unk1B4;  // current address (low)
+    /* 0x000 */ char unk0[0x14];
+    /* 0x014 */ void* userContext;
+    /* 0x018 */ char unk18[0x12E];
+    /* 0x146 */ unsigned short state;  // the parameter block's: 0 stopped, 1 running
+    /* 0x148 */ char unk148[0x6A];
+    /* 0x1B2 */ unsigned short currentAddressHi;  // the parameter block's (read as one word with Lo)
+    /* 0x1B4 */ unsigned short currentAddressLo;
 };
 
 struct AXPBADDR {
-    unsigned short loopFlag;
-    unsigned short format;
-    unsigned long loopAddress;
-    unsigned long endAddress;
-    unsigned long currentAddress;
+    /* 0x00 */ unsigned short loopFlag;
+    /* 0x02 */ unsigned short format;
+    /* 0x04 */ unsigned long loopAddress;
+    /* 0x08 */ unsigned long endAddress;
+    /* 0x0C */ unsigned long currentAddress;
 };
 
 struct AXPBSRC {
-    unsigned short ratioHi;
-    unsigned short ratioLo;
-    unsigned short currentAddressFrac;
-    unsigned short last_samples[4];
+    /* 0x00 */ unsigned short ratioHi;
+    /* 0x02 */ unsigned short ratioLo;
+    /* 0x04 */ unsigned short currentAddressFrac;
+    /* 0x06 */ unsigned short last_samples[4];
 };
 
 extern "C" {
@@ -77,398 +82,413 @@ float powf(float x, float y);
 float log10f(float x);
 }
 
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
 
 // Sound data (a 'sdta' resource)
-struct Struct_801500D4_Data {
-    int unk0;  // the name (self-relative)
-    unsigned char unk4;  // format: 0 ADPCM, 1 PCM16, 2 PCM8
-    unsigned char unk5;  // channels
-    unsigned char unk6;  // looped
-    unsigned long unk8;  // sample rate
-    unsigned long unkC;  // start
-    unsigned long unk10;  // loop start
-    unsigned long unk14;  // loop end
-    unsigned long unk18;  // end
-    char unk1C[0x5C];  // per channel: ADPCM parameters (0x28) and loop context
-    unsigned long unk78[2];  // per channel: offset
+struct SoundData {
+    /* 0x00 */ int mName;  // self-relative
+    /* 0x04 */ unsigned char mFormat;  // 0 ADPCM, 1 PCM16, 2 PCM8
+    /* 0x05 */ unsigned char mChannels;
+    /* 0x06 */ unsigned char mLooped;
+    /* 0x08 */ unsigned long mSampleRate;
+    /* 0x0C */ unsigned long mStart;  // in samples, from the channel's offset
+    /* 0x10 */ unsigned long mLoopStart;
+    /* 0x14 */ unsigned long mLoopEnd;
+    /* 0x18 */ unsigned long mEnd;
+    /* 0x1C */ char mAdpcm[0x5C];  // per channel: ADPCM parameters (0x28) and loop context (6)
+    /* 0x78 */ unsigned long mChannelOffsets[2];  // in ARAM
 };
 
 #include "game/unk_800F0344.h"  // the bus it plays on
 
-// ARAM memory
-struct Struct_8014BEAC {
-    char unk0[0x14];
-    unsigned long unk14;  // its ARAM address
+// A block of ARAM (elem/unk_8014BEAC.cpp has the struct)
+struct AramBlock {
+    /* 0x00 */ char unk0[0x14];
+    /* 0x14 */ unsigned long mAddress;  // its ARAM address
 };
 
-Struct_8014BEAC* fn_8014BEAC(unsigned long size);
-void fn_8014C614(unsigned long aram, void* src, unsigned long size);
-void fn_801529A0();
-class Class_801525B8;
-Class_801525B8* fn_8015AD40(Class_801525B8* a, Class_801525B8* b);  // a stereo pair
+AramBlock* allocAram(unsigned long size);
+void copyToAramAndWait(unsigned long address, const void* src, unsigned long size);
+void updateMusicVolume();
+class PlayingSound;
+PlayingSound* makeStereoSound(PlayingSound* left, PlayingSound* right);  // elem/unk_8015A5F0.cpp
 
 // A sound channel
-class Class_801525B8 {
+class PlayingSound {
 public:
-    virtual ~Class_801525B8() {}
-    virtual void fn_80151C50(float in, float attack, float sustain, float out) = 0;  // the envelope
-    virtual void fn_801508EC() = 0;  // starts
-    virtual void fn_80150B20() = 0;  // fades out
-    virtual void fn_80151D74() = 0;  // stops
-    virtual int fn_80151A5C() = 0;   // playing
-    virtual void fn_80151DFC() = 0;  // pauses
-    virtual void fn_80151E68() = 0;  // resumes
-    virtual int fn_80151A64() = 0;   // paused
-    virtual void fn_80151EF0(float db) = 0;     // volume
-    virtual void fn_80151F7C(float pan) = 0;    // pan
-    virtual void fn_80150C58(float a, float b) = 0;
-    virtual void fn_80152068(float pitch) = 0;  // pitch
-    virtual void fn_801520F4(const Vec& p) = 0;  // position
-    virtual void fn_8015218C(float d) = 0;  // the distance it starts to fade at
-    virtual void fn_80152214(float d) = 0;  // the distance it is gone at
-    virtual void fn_8015229C() = 0;  // releases it
+    // 0x801525B8
+    virtual ~PlayingSound() {}
+    virtual void setEnvelope(float in, float attack, float sustain, float out) = 0;  // in seconds; sustain in dB
+    virtual void play() = 0;
+    virtual void fadeOut() = 0;
+    virtual void stop() = 0;
+    virtual int isPlaying() = 0;
+    virtual void pause() = 0;
+    virtual void resume() = 0;
+    virtual int isPaused() = 0;
+    virtual void setVolume(float db) = 0;
+    virtual void setPan(float pan) = 0;  // -1 to 1
+    virtual void setChannelVolumes(float left, float right) = 0;  // dB: a volume and a pan
+    virtual void setPitch(float value) = 0;
+    virtual void setPosition(const Vec& pos) = 0;
+    virtual void setFalloffStart(float distance) = 0;  // the distance it starts to fade at
+    virtual void setFalloffEnd(float distance) = 0;  // the distance it is gone at
+    virtual void release() = 0;  // it goes back to the pool when it stops
 };
 
-class Class_80151A6C : public Class_801525B8, public Class_80182020_Node<Class_80151A6C> {
+class SoundChannel : public PlayingSound, public CircularLink<SoundChannel> {
 public:
-    Class_80151A6C()
+    // 0x80151A6C
+    SoundChannel()
     {
-        unkC = 0;
-        unk14 = 0;
-        unk18 = 0;
-        unk1C = 0;
-        unk20 = 0;
-        unk24 = 0;
-        unk28 = 0;
-        unk2C = 0;
-        unk30 = 0;
+        data = 0;
+        spatial = 0;
+        looped = 0;
+        startAddr = 0;
+        loopStartAddr = 0;
+        loopEndAddr = 0;
+        endAddr = 0;
+        voice = 0;
+        playing = 0;
         released = 1;
-        unk3C = 0;
+        voiceLost = 0;
     }
-    virtual ~Class_80151A6C() {}
-    virtual void fn_80151C50(float in, float attack, float sustain, float out);
-    virtual void fn_801508EC();
-    virtual void fn_80150B20();
-    virtual void fn_80151D74();
-    virtual int fn_80151A5C();
-    virtual void fn_80151DFC();
-    virtual void fn_80151E68();
-    virtual int fn_80151A64();
-    virtual void fn_80151EF0(float db);
-    virtual void fn_80151F7C(float pan);
-    virtual void fn_80150C58(float a, float b);
-    virtual void fn_80152068(float pitch);
-    virtual void fn_801520F4(const Vec& p);
-    virtual void fn_8015218C(float d);
-    virtual void fn_80152214(float d);
-    virtual void fn_8015229C();
+    // 0x801519F8
+    virtual ~SoundChannel() {}
+    virtual void setEnvelope(float in, float attack, float sustain, float out);
+    virtual void play();
+    virtual void fadeOut();
+    virtual void stop();
+    virtual int isPlaying();
+    virtual void pause();
+    virtual void resume();
+    virtual int isPaused();
+    virtual void setVolume(float db);
+    virtual void setPan(float pan);
+    virtual void setChannelVolumes(float left, float right);
+    virtual void setPitch(float value);
+    virtual void setPosition(const Vec& pos);
+    virtual void setFalloffStart(float distance);
+    virtual void setFalloffEnd(float distance);
+    virtual void release();
 
-    int fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D);
+    int init(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D);
     void fn_801504C8();  // the 3D articulator
-    void fn_801506D8();  // update
-    void fn_80150A58();  // envelope: attack
-    const Struct_801500D4_Data* fn_80151A54() const;
-    void fn_80151B08();  // frees the voice
-    void fn_80151B64();  // volume
-    void fn_80151BEC();  // pitch
-    void fn_80151C68();  // envelope: fade in
-    void fn_80151D08();  // envelope: sustain
+    void update();  // update
+    void startAttack();  // envelope: attack
+    const SoundData* getData() const;
+    void freeVoice();  // frees the voice
+    void updateVolume();  // volume
+    void updatePitch();  // pitch
+    void startFadeIn();  // envelope: fade in
+    void startSustain();  // envelope: sustain
 
-    const Struct_801500D4_Data* unkC;
-    Class_800F04A4* unk10;
-    int unk14;  // 3D
-    int unk18;  // looped
-    unsigned long unk1C;  // start
-    unsigned long unk20;  // loop start
-    unsigned long unk24;  // loop end
-    unsigned long unk28;  // end
-    AXVPB* unk2C;
-    int unk30;  // playing
-    int unk34;  // paused
-    int released;
-    int unk3C;  // its voice was taken
-    float unk40;  // volume (dB)
-    float unk44;  // pitch
-    int unk48;  // the 3D settings changed
-    Vec unk4C;  // position
-    float unk58;
-    float unk5C;
-    float unk60;  // fade in
-    float unk64;  // attack
-    float unk68;  // sustain
-    float unk6C;  // fade out
-    int unk70;  // envelope phase
-    char unk74[0x14];  // AXART_SOUND
-    union {
+    /* 0x00 vtable */
+    /* 0x04 CircularLink */
+    /* 0x0C */ const SoundData* data;
+    /* 0x10 */ Class_800F04A4* bus;
+    /* 0x14 */ int spatial;  // 3D
+    /* 0x18 */ int looped;
+    /* 0x1C */ unsigned long startAddr;  // in the voice's address units
+    /* 0x20 */ unsigned long loopStartAddr;
+    /* 0x24 */ unsigned long loopEndAddr;
+    /* 0x28 */ unsigned long endAddr;
+    /* 0x2C */ AXVPB* voice;
+    /* 0x30 */ int playing;
+    /* 0x34 */ int paused;
+    /* 0x38 */ int released;  // real (assert)
+    /* 0x3C */ int voiceLost;  // AX took the voice
+    /* 0x40 */ float volume;  // dB
+    /* 0x44 */ float pitch;
+    /* 0x48 */ int positionChanged;
+    /* 0x4C */ Vec position;
+    /* 0x58 */ float falloffStart;
+    /* 0x5C */ float falloffEnd;
+    /* 0x60 */ float fadeInTime;  // the envelope (setEnvelope writes the four in a row)
+    /* 0x64 */ float attackTime;
+    /* 0x68 */ float sustainLevel;
+    /* 0x6C */ float fadeOutTime;
+    /* 0x70 */ int envelopePhase;  // 0 fade in, 1 attack, 2 sustain, 3 fade out
+    /* 0x74 */ char axSound[0x14];  // AXART_SOUND
+    /* 0x88 */ union {
         struct {
-            char unk0[0x8];
-            unsigned char unk8;  // pan
-            unsigned char unk9;  // span
-        } pan;
+            /* 0x00 */ char art[0x8];
+            /* 0x08 */ unsigned char pan;
+            /* 0x09 */ unsigned char span;
+        } pan;  // AXART_PANNING
         struct {
-            char unk0[0x8];
-            float unk8;  // horizontal angle
-            float unkC;
-            float unk10;  // attenuation
-            float unk14;
-            int unk18;  // changed
-        } art3d;
-    } unk88;
-    char unkA4[0x10];
-    char unkB4[0x8];  // AXART_VOLUME
-    int unkBC;  // attenuation
-    char unkC0[0x8];  // AXART_VOLUME_ENV
-    int unkC8;  // delta
-    int unkCC;  // target
-    int unkD0;  // current
-    char unkD4[0x8];  // AXART_PITCH
-    int unkDC;  // cents
+            /* 0x00 */ char art[0x8];
+            /* 0x08 */ float hAngle;
+            /* 0x0C */ float vAngle;
+            /* 0x10 */ float dist;  // here the attenuation, from the falloff
+            /* 0x14 */ float closingSpeed;
+            /* 0x18 */ int update;
+        } art3d;  // AXART_3D
+    } art;
+    /* 0xA4 */ char unkA4[0x10];
+    /* 0xB4 */ char volumeArt[0x8];  // AXART_VOLUME
+    /* 0xBC */ int attenuation;
+    /* 0xC0 */ char envelopeArt[0x8];  // the volume envelope's articulator
+    /* 0xC8 */ int envelopeDelta;  // per audio frame
+    /* 0xCC */ int envelopeTarget;
+    /* 0xD0 */ int envelopeLevel;
+    /* 0xD4 */ char pitchArt[0x8];  // AXART_PITCH
+    /* 0xDC */ int cents;
 };
 
 // The timer task that updates the channels, and that stops them when their memory goes away
-class Class_8015253C : public Class_80191558, public Class_8018C4F8 {
+class SoundUpdater : public Task, public StageListener {
 public:
-    Class_8015253C();
-    virtual ~Class_8015253C();
-    virtual void fn_801916B8();
-    virtual int fn_8018C664(Class_8018C5B0* obj);
-    virtual void fn_8018C66C(Class_8018C5B0* obj);
+    SoundUpdater();
+    virtual ~SoundUpdater();
+    virtual void update();
+    virtual int canBeReady(StagedObject* obj);
+    virtual void onReady(StagedObject* obj);
 };
 
-static Class_80182020_Free<Class_80151A6C> lbl_80378F00(64);  // the free channels
-Vec lbl_80378F10;  // the listener's position
-Quat lbl_80378F1C;  // its orientation
-Vec lbl_80378F2C;  // its velocity
-Class_8015253C* lbl_803BF1D8 = 0;
-Struct_8014BEAC* lbl_803BF1DC = 0;  // silence
-int lbl_803BF1E0 = 0;  // the number of playing channels
-int lbl_803BF1E4 = 0;  // the listener moved
-const char* lbl_803BF1E8[2] = {"linear", "log"};
-const char* lbl_802B0D00[7] = {"-20dB", "-25dB", "-30dB", "-35dB", "-40dB", "-45dB", "-50dB"};
-float lbl_802B0D1C[7] = {-20.0f, -25.0f, -30.0f, -35.0f, -40.0f, -45.0f, -50.0f};
-static Class_80182020 lbl_803C0288;  // the playing channels
-static Class_80183234 lbl_803C0290("3d falloff style", 0, 0, 2, lbl_803BF1E8, 0);
-static Class_80183234 lbl_803C0294("3d falloff final", 4, 0, 7, lbl_802B0D00, 0);
-static int lbl_803C029C;  // mono
+static CircularPool<SoundChannel> s_freeChannels(64);  // the free channels
+Vec g_listenerPosition;  // the listener's position
+Quat g_listenerRotation;  // its orientation
+Vec g_listenerVelocity;  // its velocity
+SoundUpdater* g_soundUpdater = 0;
+AramBlock* g_silence = 0;  // silence
+int g_playingCount = 0;  // the number of playing channels
+int g_listenerMoved = 0;  // the listener moved
+const char* g_falloffStyleNames[2] = {"linear", "log"};
+const char* g_falloffFinalNames[7] = {"-20dB", "-25dB", "-30dB", "-35dB", "-40dB", "-45dB", "-50dB"};
+float g_falloffFinalDb[7] = {-20.0f, -25.0f, -30.0f, -35.0f, -40.0f, -45.0f, -50.0f};
+static CircularNode s_playingChannels;  // the playing channels
+// The 3D falloff curve and the volume it ends at (real setting names)
+static SettingHandle s_falloffStyle("3d falloff style", 0, 0, 2, g_falloffStyleNames, 0);
+static SettingHandle s_falloffFinal("3d falloff final", 4, 0, 7, g_falloffFinalNames, 0);
+static int s_mono;  // mono
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('font', 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-void fn_80151ACC(void* v);
+void voiceDropped(void* v);
 
-Class_8015253C::~Class_8015253C()
+// 0x80151994
+SoundUpdater::~SoundUpdater()
 {
 }
 
-inline const Struct_801500D4_Data* Class_80151A6C::fn_80151A54() const
+// 0x80151A54
+inline const SoundData* SoundChannel::getData() const
 {
-    return unkC;
+    return data;
 }
 
-inline int Class_80151A6C::fn_80151A5C()
+// 0x80151A5C
+inline int SoundChannel::isPlaying()
 {
-    return unk30;
+    return playing;
 }
 
-inline int Class_80151A6C::fn_80151A64()
+// 0x80151A64
+inline int SoundChannel::isPaused()
 {
-    return unk34;
+    return paused;
 }
 
+// 0x80151ACC
 // AX: the voice was taken
-void fn_80151ACC(void* v)
+void voiceDropped(void* axVoice)
 {
-    Class_80151A6C* s = (Class_80151A6C*)((AXVPB*)v)->unk14;
-    s->unk3C = 1;
-    s->unk2C = 0;
-    s->unk30 = 0;
-    AXARTRemoveSound(s->unk74);
+    SoundChannel* channel = (SoundChannel*)((AXVPB*)axVoice)->userContext;
+    channel->voiceLost = 1;
+    channel->voice = 0;
+    channel->playing = 0;
+    AXARTRemoveSound(channel->axSound);
 }
 
-inline void Class_80151A6C::fn_80151B08()
+// 0x80151B08
+inline void SoundChannel::freeVoice()
 {
-    if (unk2C) {
-        Struct_80151A6C_Lock lock;
-        AXFreeVoice(unk2C);
-        unk2C = 0;
-        AXARTRemoveSound(unk74);
+    if (voice) {
+        InterruptLock lock;
+        AXFreeVoice(voice);
+        voice = 0;
+        AXARTRemoveSound(axSound);
     }
 }
 
-inline void Class_80151A6C::fn_80151B64()
+// 0x80151B64
+inline void SoundChannel::updateVolume()
 {
-    int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
-    int c;
-    if (v > -0x3C00000) {
-        c = 0;
-        if (c > v) {
-            c = v;
+    int value = (int)floor((volume + bus->fn_800F0518()) * 655360.0f + 0.5);
+    int clamped;
+    if (value > -0x3C00000) {
+        clamped = 0;
+        if (clamped > value) {
+            clamped = value;
         }
     } else {
-        c = -0x3C00000;
+        clamped = -0x3C00000;
     }
-    unkBC = c;
+    attenuation = clamped;
 }
 
-inline void Class_80151A6C::fn_80151BEC()
+// 0x80151BEC
+inline void SoundChannel::updatePitch()
 {
-    unkDC = (int)floor((unk44 + unk10->fn_800F0540()) * 78643200.0f + 0.5);
+    cents = (int)floor((pitch + bus->fn_800F0540()) * 78643200.0f + 0.5);
 }
 
-inline void Class_80151A6C::fn_80151C50(float in, float attack, float sustain, float out)
+// 0x80151C50
+inline void SoundChannel::setEnvelope(float in, float attack, float sustain, float out)
 {
-    unk60 = in;
-    float* e = &unk60;
-    e[1] = attack;
-    e[2] = sustain;
-    e[3] = out;
+    fadeInTime = in;
+    float* envelope = &fadeInTime;
+    envelope[1] = attack;
+    envelope[2] = sustain;
+    envelope[3] = out;
 }
 
-int Class_80151A6C::fn_801500D4(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
+// 0x801500D4
+int SoundChannel::init(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D)
 {
-#line 246
-    ELEM_ASSERT(released);
-    unkC = d;
-    unk10 = c;
-    unk14 = is3D;
-    unk18 = loop;
+    ELEM_ASSERT(246, released);
+    data = sound;
+    bus = soundBus;
+    spatial = is3D;
+    looped = loop;
     released = 0;
-    unk3C = 0;
-    unk30 = 0;
-    unk48 = 1;
-    Vec& r = unk4C;
-    r.unk0 = 0.0f;
-    r.unk4 = 0.0f;
-    r.unk8 = 0.0f;
-    unk58 = 1.0f;
-    unk5C = 100.0f;
-    float* e = &unk60;
-    e[0] = 0.0f;
-    e[1] = 0.0f;
-    e[2] = 0.0f;
-    e[3] = 0.0f;
-    unsigned long pos = unkC->unk78[ch];
+    voiceLost = 0;
+    playing = 0;
+    positionChanged = 1;
+    Vec& origin = position;
+    origin.mX = 0.0f;
+    origin.mY = 0.0f;
+    origin.mZ = 0.0f;
+    falloffStart = 1.0f;
+    falloffEnd = 100.0f;
+    float* envelope = &fadeInTime;
+    envelope[0] = 0.0f;
+    envelope[1] = 0.0f;
+    envelope[2] = 0.0f;
+    envelope[3] = 0.0f;
+    unsigned long pos = data->mChannelOffsets[channel];
     unsigned long off;
     unsigned short format;
     unsigned long zero;
-    switch (unkC->unk4) {
+    switch (data->mFormat) {
     case 0:
         off = pos << 1;
         format = 0;
-        zero = (lbl_803BF1DC->unk14 << 1) + 2;
+        zero = (g_silence->mAddress << 1) + 2;
         break;
     case 1:
         off = pos >> 1;
         format = 10;
-        zero = lbl_803BF1DC->unk14 >> 1;
+        zero = g_silence->mAddress >> 1;
         break;
     case 2:
         off = pos;
         format = 0x19;
-        zero = lbl_803BF1DC->unk14;
+        zero = g_silence->mAddress;
         break;
     default:
-        fn_801969F4("Bogus format for SoundData at 0x%08x", unkC);
+        fatalError("Bogus format for SoundData at 0x%08x", data);
     }
-    Struct_80151A6C_Lock lock;
-    unk2C = AXAcquireVoice(unk18 ? 0x10 : 8, fn_80151ACC, (unsigned long)this);
-    if (!unk2C) {
+    InterruptLock lock;
+    voice = AXAcquireVoice(looped ? 0x10 : 8, voiceDropped, (unsigned long)this);
+    if (!voice) {
         released = 1;
         return 0;
     }
-    unk1C = off + unkC->unkC;
-    unk28 = off + unkC->unk18;
-    if (unkC->unk6) {
-        unk20 = off + unkC->unk10;
-        unk24 = off + unkC->unk14;
+    startAddr = off + data->mStart;
+    endAddr = off + data->mEnd;
+    if (data->mLooped) {
+        loopStartAddr = off + data->mLoopStart;
+        loopEndAddr = off + data->mLoopEnd;
     } else {
-        unk20 = unk1C;
-        unk24 = unk28;
+        loopStartAddr = startAddr;
+        loopEndAddr = endAddr;
     }
-    unsigned long ratio = ((unsigned long)unkC->unk8 << 8) / 125;
+    unsigned long ratio = ((unsigned long)data->mSampleRate << 8) / 125;
     AXPBADDR addr;
     addr.format = format;
-    addr.loopFlag = (unsigned short)unk18;
-    if (unk18) {
-        addr.loopAddress = unk20;
-        addr.endAddress = unk24;
+    addr.loopFlag = (unsigned short)looped;
+    if (looped) {
+        addr.loopAddress = loopStartAddr;
+        addr.endAddress = loopEndAddr;
     } else {
         addr.loopAddress = zero;
-        addr.endAddress = unk28;
+        addr.endAddress = endAddr;
     }
-    addr.currentAddress = unk1C;
-    AXSetVoiceAddr(unk2C, &addr);
-    if (!unkC->unk4) {
-        AXSetVoiceAdpcm(unk2C, unkC->unk1C + ch * 0x2E);
+    addr.currentAddress = startAddr;
+    AXSetVoiceAddr(voice, &addr);
+    if (!data->mFormat) {
+        AXSetVoiceAdpcm(voice, data->mAdpcm + channel * 0x2E);
     }
     AXPBSRC src;
     memset(&src, 0, sizeof(src));
     *(unsigned long*)&src.ratioHi = ratio;
-    AXSetVoiceSrc(unk2C, &src);
-    if (!unkC->unk4) {
-        AXSetVoiceAdpcmLoop(unk2C, unkC->unk1C + ch * 0x2E + 0x28);
+    AXSetVoiceSrc(voice, &src);
+    if (!data->mFormat) {
+        AXSetVoiceAdpcmLoop(voice, data->mAdpcm + channel * 0x2E + 0x28);
     }
-    AXARTInitSound(unk74, unk2C, unkC->unk8);
-    if (unk14) {
-        AXARTInitArt3D(&unk88);
-        unk88.art3d.unk18 = 1;
-        unk88.art3d.unk8 = 0.0f;
-        unk88.art3d.unkC = 0.0f;
-        unk88.art3d.unk10 = 0.0f;
-        unk88.art3d.unk14 = 0.0f;
-        AXARTAddArticulator(unk74, &unk88);
+    AXARTInitSound(axSound, voice, data->mSampleRate);
+    if (spatial) {
+        AXARTInitArt3D(&art);
+        art.art3d.update = 1;
+        art.art3d.hAngle = 0.0f;
+        art.art3d.vAngle = 0.0f;
+        art.art3d.dist = 0.0f;
+        art.art3d.closingSpeed = 0.0f;
+        AXARTAddArticulator(axSound, &art);
     } else {
-        AXARTInitArtPanning(&unk88);
-        unk88.pan.unk8 = 0x40;
-        unk88.pan.unk9 = 0x7F;
-        AXARTAddArticulator(unk74, &unk88);
+        AXARTInitArtPanning(&art);
+        art.pan.pan = 0x40;
+        art.pan.span = 0x7F;
+        AXARTAddArticulator(axSound, &art);
     }
-    AXARTInitArtVolume(unkB4);
-    unkBC = -0x3880000;
-    AXARTAddArticulator(unk74, unkB4);
-    AXARTInitArtVolumeEnv(unkC0);
-    unkCC = 0;
-    unkC8 = 0;
-    AXARTAddArticulator(unk74, unkC0);
-    AXARTInitArtPitch(unkD4);
-    unkDC = 0;
-    AXARTAddArticulator(unk74, unkD4);
-    AXARTAddSound(unk74);
+    AXARTInitArtVolume(volumeArt);
+    attenuation = -0x3880000;
+    AXARTAddArticulator(axSound, volumeArt);
+    AXARTInitArtVolumeEnv(envelopeArt);
+    envelopeTarget = 0;
+    envelopeDelta = 0;
+    AXARTAddArticulator(axSound, envelopeArt);
+    AXARTInitArtPitch(pitchArt);
+    cents = 0;
+    AXARTAddArticulator(axSound, pitchArt);
+    AXARTAddSound(axSound);
     return 1;
 }
 
-float fn_800FCC7C(const Quat& q);  // heading
-float fn_800FCC50(const Vec& v);   // heading
+float getHeading(const Quat& rotation);
+float getHeading(const Vec& direction);
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& left, const Vec& right)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-void Class_80151A6C::fn_801504C8()
+void SoundChannel::fn_801504C8()
 {
-    if (!unk14 || (!lbl_803BF1E4 && !unk48)) {
+    if (!spatial || (!g_listenerMoved && !positionChanged)) {
         return;
     }
-    Vec d = unk4C - lbl_80378F10;
-    float a = fn_80194800_inline7(fn_800FCC7C(lbl_80378F1C) - fn_800FCC50(d), -3.1415927f, 3.1415927f);
-    unk88.art3d.unk8 = a;
-    unk88.art3d.unkC = 0.0f;
-    float dist = fn_80194800_inline6(d.fn_80194800_inline2());
-    float final = lbl_802B0D1C[lbl_803C0294.fn_80183234_inline()];
+    Vec d = position - g_listenerPosition;
+    float a = wrapValue(getHeading(g_listenerRotation) - getHeading(d), -3.1415927f, 3.1415927f);
+    art.art3d.hAngle = a;
+    art.art3d.vAngle = 0.0f;
+    float dist = fastSqrt(d.lengthSquared());
+    float final = g_falloffFinalDb[s_falloffFinal.getValue()];
     float db = 0.0f;
-    if (dist >= unk5C) {
+    if (dist >= falloffEnd) {
         db = final;
-    } else if (dist > unk58) {
-        switch (lbl_803C0290.fn_80183234_inline()) {
+    } else if (dist > falloffStart) {
+        switch (s_falloffStyle.getValue()) {
         case 0:
-            db = (dist - unk58) / (unk5C - unk58) * (final - 0.0f) + 0.0f;
+            db = (dist - falloffStart) / (falloffEnd - falloffStart) * (final - 0.0f) + 0.0f;
             break;
         case 1:
-            db = (logf(dist / unk58) / logf(unk5C / unk58)) * final;
+            db = (logf(dist / falloffStart) / logf(falloffEnd / falloffStart)) * final;
             break;
         }
     }
@@ -477,555 +497,566 @@ void Class_80151A6C::fn_801504C8()
     if (att < 0.01f) {
         att = 0.01f;
     }
-    unk88.art3d.unk10 = att;
-    unk88.art3d.unk14 = 0.0f;
-    unk88.art3d.unk18 = 1;
-    unk48 = 0;
+    art.art3d.dist = att;
+    art.art3d.closingSpeed = 0.0f;
+    art.art3d.update = 1;
+    positionChanged = 0;
 }
 
-void Class_80151A6C::fn_801506D8()
+// 0x801506D8
+void SoundChannel::update()
 {
-    if (unk30) {
-        if (!unk34) {
-            if (!*(unsigned short*)((char*)unk2C + 0x146)) {
-                unk30 = 0;
-                AXSetVoiceCurrentAddr(unk2C, unk1C);
-                unk10->fn_800F05AC();
+    if (playing) {
+        if (!paused) {
+            if (!voice->state) {
+                playing = 0;
+                AXSetVoiceCurrentAddr(voice, startAddr);
+                bus->fn_800F05AC();
             } else {
                 fn_801504C8();
-                int v = (int)floor((unk40 + unk10->fn_800F0518()) * 655360.0f + 0.5);
-                int c;
-                if (v > -0x3C00000) {
-                    c = 0;
-                    if (c > v) {
-                        c = v;
+                int value = (int)floor((volume + bus->fn_800F0518()) * 655360.0f + 0.5);
+                int clamped;
+                if (value > -0x3C00000) {
+                    clamped = 0;
+                    if (clamped > value) {
+                        clamped = value;
                     }
                 } else {
-                    c = -0x3C00000;
+                    clamped = -0x3C00000;
                 }
-                unkBC = c;
-                unkDC = (int)floor((unk44 + unk10->fn_800F0540()) * 78643200.0f + 0.5);
-                switch (unk70) {
+                attenuation = clamped;
+                cents = (int)floor((pitch + bus->fn_800F0540()) * 78643200.0f + 0.5);
+                switch (envelopePhase) {
                 case 0:
-                    if (unkD0 == unkCC) {
-                        fn_80150A58();
+                    if (envelopeLevel == envelopeTarget) {
+                        startAttack();
                     }
                     break;
                 case 1:
-                    if (unkD0 == unkCC) {
-                        fn_80151D08();
+                    if (envelopeLevel == envelopeTarget) {
+                        startSustain();
                     }
                     break;
                 case 2:
                     break;
                 case 3:
-                    if (unkD0 == unkCC) {
-                        AXSetVoiceState(unk2C, 0);
-                        unk30 = 0;
-                        unk10->fn_800F05AC();
+                    if (envelopeLevel == envelopeTarget) {
+                        AXSetVoiceState(voice, 0);
+                        playing = 0;
+                        bus->fn_800F05AC();
                     }
                     break;
                 }
             }
         }
-        if (unk30) {
+        if (playing) {
             return;
         }
     }
     if (released) {
-        fn_80151B08();
-        lbl_80378F00.fn_80182020_inline3(this);
-        lbl_803BF1E0--;
+        freeVoice();
+        s_freeChannels.release(this);
+        g_playingCount--;
     }
 }
 
-void Class_80151A6C::fn_801508EC()
+// 0x801508EC
+void SoundChannel::play()
 {
-#line 545
-    ELEM_ASSERT(!released);
-    if (unk3C || unk30) {
+    ELEM_ASSERT(545, !released);
+    if (voiceLost || playing) {
         return;
     }
-    Struct_80151A6C_Lock lock;
-    fn_80151C68();
+    InterruptLock lock;
+    startFadeIn();
     fn_801504C8();
-    fn_80151B64();
-    fn_80151BEC();
-    unk30 = 1;
-    if (!unk34) {
-        AXSetVoiceState(unk2C, 1);
-        unk10->fn_800F0588();
+    updateVolume();
+    updatePitch();
+    playing = 1;
+    if (!paused) {
+        AXSetVoiceState(voice, 1);
+        bus->fn_800F0588();
     }
 }
 
-void Class_80151A6C::fn_80150A58()
+// 0x80150A58
+void SoundChannel::startAttack()
 {
-    int n = (int)floor(unk64 * 1000.0f / 5.0f + 0.5);
-    if (n < 0) {
-        n = 0;
+    int frames = (int)floor(attackTime * 1000.0f / 5.0f + 0.5);
+    if (frames < 0) {
+        frames = 0;
     }
-    int t = (int)floor(unk68 * 655360.0f + 0.5);
-    if (n) {
-        unk70 = 1;
-        unkD0 = 0;
-        unkCC = t;
-        unkC8 = t / n;
+    int target = (int)floor(sustainLevel * 655360.0f + 0.5);
+    if (frames) {
+        envelopePhase = 1;
+        envelopeLevel = 0;
+        envelopeTarget = target;
+        envelopeDelta = target / frames;
     } else {
-        fn_80151D08();
+        startSustain();
     }
 }
 
-void Class_80151A6C::fn_80150B20()
+// 0x80150B20
+void SoundChannel::fadeOut()
 {
-#line 602
-    ELEM_ASSERT(!released);
-    Struct_80151A6C_Lock lock;
-    if (unk3C || !unk30) {
+    ELEM_ASSERT(602, !released);
+    InterruptLock lock;
+    if (voiceLost || !playing) {
         return;
     }
-    if (unk34) {
-        unk30 = 0;
+    if (paused) {
+        playing = 0;
         return;
     }
-    int n = (int)floor(unk6C * 1000.0f / 5.0f + 0.5);
-    if (n < 0) {
-        n = 0;
+    int frames = (int)floor(fadeOutTime * 1000.0f / 5.0f + 0.5);
+    if (frames < 0) {
+        frames = 0;
     }
-    if (n) {
-        unkCC = -0x1F40000;
-        unk70 = 3;
-        unkC8 = (-0x1F40000 - unkD0) / n;
+    if (frames) {
+        envelopeTarget = -0x1F40000;
+        envelopePhase = 3;
+        envelopeDelta = (-0x1F40000 - envelopeLevel) / frames;
     } else {
-        AXSetVoiceState(unk2C, 0);
-        unk30 = 0;
-        unk10->fn_800F05AC();
+        AXSetVoiceState(voice, 0);
+        playing = 0;
+        bus->fn_800F05AC();
     }
 }
 
-void Class_80151A6C::fn_80150C58(float a, float b)
+// 0x80150C58
+void SoundChannel::setChannelVolumes(float left, float right)
 {
-    if (lbl_803C029C) {
-        fn_80151F7C(0.0f);
-        fn_80151EF0((a + b) * 0.5f);
+    if (s_mono) {
+        setPan(0.0f);
+        setVolume((left + right) * 0.5f);
     } else {
-        float p = powf(10.0f, a - b);
-        float pan = (1.0f - p) / (p + 1.0f);
-        float g = fn_80194800_inline6((1.0f - pan) * 0.5f);
-        float db = a - log10f(g) * 20.0f;
-        fn_80151F7C(pan);
-        fn_80151EF0(db);
+        float ratio = powf(10.0f, left - right);
+        float pan = (1.0f - ratio) / (ratio + 1.0f);
+        float gain = fastSqrt((1.0f - pan) * 0.5f);
+        float db = left - log10f(gain) * 20.0f;
+        setPan(pan);
+        setVolume(db);
     }
 }
 
-// A channel to play a sound's channel ch on, or 0
-Class_80151A6C* fn_80150DA0(const Struct_801500D4_Data* d, int ch, Class_800F04A4* c, int loop, int is3D)
+// 0x80150DA0
+// A channel to play one of a sound's channels on, or 0
+SoundChannel* acquireChannel(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D)
 {
-    Class_80151A6C* s = 0;
-    if (!lbl_80378F00.empty()) {
-        s = lbl_80378F00.fn_80182020_inline();
-        if (s->fn_801500D4(d, ch, c, loop, is3D)) {
-            Struct_80151A6C_Lock lock;
-            fn_801821CC(&lbl_803C0288, s);
-            lbl_803BF1E0++;
+    SoundChannel* result = 0;
+    if (!s_freeChannels.empty()) {
+        result = s_freeChannels.acquire();
+        if (result->init(sound, channel, soundBus, loop, is3D)) {
+            InterruptLock lock;
+            moveToBack(&s_playingChannels, result);
+            g_playingCount++;
         } else {
-            s->fn_80151B08();
-            lbl_80378F00.fn_80182020_inline3(s);
-            s = 0;
+            result->freeVoice();
+            s_freeChannels.release(result);
+            result = 0;
         }
     }
-    return s;
+    return result;
 }
 
-void fn_80152458();
+void audioFrame();
 
-void fn_80150EC8()
+// 0x80150EC8
+void initSound()
 {
     AIInit(0);
     AXInit();
     MIXInit();
     AXARTInit();
-    lbl_803BF1DC = fn_8014BEAC(0x100);
+    g_silence = allocAram(0x100);
     if (OSGetSoundMode() == 0) {
-        lbl_803C029C = 1;
+        s_mono = 1;
     } else {
-        lbl_803C029C = 0;
+        s_mono = 0;
     }
-    void* buf = fn_8018BA84(0x20, 0x100);
+    void* buf = memAllocAligned(0x20, 0x100);
     memset(buf, 0, 0x100);
-    fn_8014C614(lbl_803BF1DC->unk14, buf, 0x100);
-    fn_8018BAD8(buf);
-    AXRegisterCallback(fn_80152458);
+    copyToAramAndWait(g_silence->mAddress, buf, 0x100);
+    memFreeAligned(buf);
+    AXRegisterCallback(audioFrame);
     MIXSetSoundMode(1);
     AXARTSet3DDistanceScale(1.0f);
-    Class_8015253C* t = new Class_8015253C;
-    lbl_803BF1D8 = t;
-    Class_80192DE8* mgr = t->unk8;
-    t->unkC = mgr->unk0;
-    if (mgr->unk8 < 0) {
-        t->fn_80191558_inline4(mgr->unk31C + (t->unkC & 63));
+    SoundUpdater* task = new SoundUpdater;
+    g_soundUpdater = task;
+    TaskManager* mgr = task->mManager;
+    task->mFrame = mgr->mFrame;
+    if (mgr->mRunningPriority < 0) {
+        task->linkBefore(mgr->mFrameLists + (task->mFrame & 63));
     } else {
-        t->fn_80191558_inline4(mgr->unk1C + t->unk10_b);
+        task->linkBefore(mgr->mPriorityLists + task->mPriority);
     }
 }
 
-int Class_8015253C::fn_8018C664(Class_8018C5B0* obj)
+// 0x80150FEC
+int SoundUpdater::canBeReady(StagedObject* obj)
 {
     int ok = 1;
-    Class_80182020_It it(0);
-    for (it = Class_80182020_It(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
-        if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
-            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
-            char* lo = *(char**)((char*)obj + 8);
-            if (d >= lo && d < lo + *(int*)((char*)obj + 0xC)) {
+    CircularIterator it(0);
+    for (it = CircularIterator(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
+        if (static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->isPlaying()) {
+            const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
+            const char* address = (const char*)data;
+            char* lo = (char*)obj->mData;
+            if (address >= lo && address < lo + obj->mSize) {
                 ok = 0;
-                static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151D74();
+                static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->stop();
             }
         }
     }
     return ok;
 }
 
-void Class_8015253C::fn_8018C66C(Class_8018C5B0* obj)
+// 0x801510C4
+void SoundUpdater::onReady(StagedObject* obj)
 {
-    Class_80182020_It it(0);
-    for (it = Class_80182020_It(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
-        if (static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->fn_80151A5C()) {
-            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
-            char* lo = *(char**)((char*)obj + 8);
-            if (d >= lo && d < lo + *(int*)((char*)obj + 0xC)) {
-                fn_801969F4("sound \"%s\" is still playing but the memory for it is going away.\n",
-                            d + *(const int*)d);
+    CircularIterator it(0);
+    for (it = CircularIterator(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
+        if (static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->isPlaying()) {
+            const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
+            const char* address = (const char*)data;
+            char* lo = (char*)obj->mData;
+            if (address >= lo && address < lo + obj->mSize) {
+                fatalError("sound \"%s\" is still playing but the memory for it is going away.\n",
+                            (const char*)&data->mName + data->mName);
             }
         }
     }
 }
 
-void Class_8015253C::fn_801916B8()
+// 0x8015118C
+void SoundUpdater::update()
 {
-    Struct_80151A6C_Lock lock;
-    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288);) {
-        Class_80151A6C* s = static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2();
+    InterruptLock lock;
+    for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels);) {
+        SoundChannel* channel = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner();
         ++it;
-        s->fn_801506D8();
+        channel->update();
     }
-    lbl_803BF1E4 = 0;
-    fn_80191558_inline7(this);
+    g_listenerMoved = 0;
+    scheduleNextFrame(this);
 }
 
 // The debug display (elem/mud: drawing and fonts)
-class Class_800FFE88;
-// A text cursor (elem/mud/unk_80156398.cpp)
-struct Struct_801564CC {
-    Struct_801564CC(Class_800FFE88* font, const Vec& p)
-        : unk0(font), unk4(p), unk10(p), unk1C(0.0f, 1.0f, 0.0f), unk28(1.0f, 0.0f, 0.0f)
-    {
-    }
+class Font;
 
-    Class_800FFE88* unk0;
-    Vec unk4;   // the start of the line
-    Vec unk10;  // the cursor
-    Vec unk1C;  // up
-    Vec unk28;  // right
-};
-
-
-Class_800FFE88* fn_8014BDB0();
-void fn_8015DA50(const Vec4& color, void* b, float a, int c, int d);
-void fn_8015E284(float x0, float y0, float x1, float y1);
-void fn_8015E4B4(const float* a, const float* b);
-void fn_8015E3B8();
-void fn_801564CC(Struct_801564CC& t, const char* s);
-void fn_801568EC(Struct_801564CC& t, int n);
-extern Vec4 lbl_80389154;  // white
+Font* fn_8014BDB0();
+void setImmediateMaterial(const Vec4& color, void* texture, float arg2, int arg3, int arg4);
+void addRect(float x0, float y0, float x1, float y1);
+void addLine2D(const float* from, const float* to);
+void flushImmediate();
+extern Vec4 g_whiteF;  // white
 
 void fn_80151240()
 {
     // NON-MATCHING: rewritten from the original's structure
-    fn_8014BA38(0x21, Struct_8014BD20(1.0f, 1.0f));
-    Class_800FFE88* font = fn_8014BDB0();
+    fn_8014BA38(0x21, Size2D(1.0f, 1.0f));
+    Font* font = fn_8014BDB0();
     float w = 200.0f;
     int n = 0;
-    if (lbl_803C0288.empty()) {
+    if (s_playingChannels.empty()) {
         n = 1;
-        w = font->fn_801003C8("no active sounds");
+        w = font->getTextWidth("no active sounds");
     } else {
-        for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
-            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
-            float x = font->fn_801003C8(d + *(const int*)d);
+        for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
+            const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
+            const char* d = (const char*)data;
+            float x = font->getTextWidth((const char*)&data->mName + data->mName);
             if (x > w) {
                 w = x;
             }
             n++;
         }
     }
-    fn_8015DA50(Vec4(0.0f, 0.0f, 0.0f, 0.67f), 0, 0.0f, 0, 0);
-    float h = (float)((font->unk4 + font->unk14 + 5) * n);
-    fn_8015E284(-5.0f, -h, w + 10.0f, h);
-    fn_801002D4(font, &lbl_80389154);
-    Vec start(0.0f, (float)-*(int*)((char*)font + 8), 0.0f);
-    Struct_801564CC t(font, start);
-    if (lbl_803C0288.empty()) {
-        fn_801564CC(t, "no active sounds");
+    setImmediateMaterial(Vec4(0.0f, 0.0f, 0.0f, 0.67f), 0, 0.0f, 0, 0);
+    float h = (float)((font->mHeight + font->mLineGap + 5) * n);
+    addRect(-5.0f, -h, w + 10.0f, h);
+    selectFont(font, &g_whiteF);
+    Vec start(0.0f, (float)-font->unk8, 0.0f);
+    TextCursor t(font, start);
+    if (s_playingChannels.empty()) {
+        drawText3D(t, "no active sounds");
     } else {
-        for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
-            const char* d = (const char*)static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2()->unkC;
-            fn_801564CC(t, d + *(const int*)d);
-            fn_801568EC(t, 1);
-            t.unk4 = t.unk10 = Vec(t.unk10) - Vec(0.0f, 2.0f, 0.0f);
+        for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
+            const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
+            const char* d = (const char*)data;
+            drawText3D(t, (const char*)&data->mName + data->mName);
+            newLines(t, 1);
+            t.mLineStart = t.mPosition = Vec(t.mPosition) - Vec(0.0f, 2.0f, 0.0f);
         }
     }
-    fn_8015DA50(lbl_80389154, 0, 0.0f, 0, 0);
-    float y = (float)-font->unk4;
+    setImmediateMaterial(g_whiteF, 0, 0.0f, 0, 0);
+    float y = (float)-font->mHeight;
     float a[2];
     float b[2];
-    for (Class_80182020_It it(lbl_803C0288.next); it != Class_80182020_It(&lbl_803C0288); ++it) {
-        Class_80151A6C* s = static_cast<Class_80182020_Node<Class_80151A6C>*>(it.unk0)->fn_80182020_inline2();
-        float f = (float)(*(const unsigned long*)&s->unk2C->unk1B2 - s->unk1C) /
-                  (float)(s->unk28 - s->unk1C);
+    for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
+        SoundChannel* s = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner();
+        float f = (float)(*(const unsigned long*)&s->voice->currentAddressHi - s->startAddr) /
+                  (float)(s->endAddr - s->startAddr);
         a[0] = 0.0f;
         a[1] = y - 3.0f;
         b[0] = 200.0f;
         b[1] = y - 3.0f;
-        fn_8015E4B4(a, b);
+        addLine2D(a, b);
         a[0] = 0.0f;
         a[1] = y;
         b[0] = 0.0f;
         b[1] = y - 5.0f;
-        fn_8015E4B4(a, b);
+        addLine2D(a, b);
         a[0] = f * 200.0f;
         a[1] = y;
         b[0] = f * 200.0f;
         b[1] = y - 5.0f;
-        fn_8015E4B4(a, b);
+        addLine2D(a, b);
         a[1] = y;
         b[0] = 200.0f;
         b[1] = y - 5.0f;
         a[0] = 200.0f;
-        fn_8015E4B4(a, b);
-        y -= (float)(font->unk4 + font->unk14 + 5);
+        addLine2D(a, b);
+        y -= (float)(font->mHeight + font->mLineGap + 5);
     }
-    fn_8015E3B8();
+    flushImmediate();
 }
 
-inline void Class_80151A6C::fn_80151C68()
+// 0x80151C68
+inline void SoundChannel::startFadeIn()
 {
-    int n = (int)floor(unk60 * 1000.0f / 5.0f + 0.5);
-    if (n < 0) {
-        n = 0;
+    int frames = (int)floor(fadeInTime * 1000.0f / 5.0f + 0.5);
+    if (frames < 0) {
+        frames = 0;
     }
-    if (n) {
-        unk70 = 0;
-        unkD0 = -0x1F40000;
-        unkC8 = 0x1F40000 / n;
-        unkCC = 0;
+    if (frames) {
+        envelopePhase = 0;
+        envelopeLevel = -0x1F40000;
+        envelopeDelta = 0x1F40000 / frames;
+        envelopeTarget = 0;
     } else {
-        fn_80150A58();
+        startAttack();
     }
 }
 
-inline void Class_80151A6C::fn_80151D08()
+// 0x80151D08
+inline void SoundChannel::startSustain()
 {
-    int t = (int)floor(unk68 * 655360.0f + 0.5);
-    unkD0 = t;
-    unkCC = t;
-    unk70 = 2;
-    unkC8 = 0;
+    int level = (int)floor(sustainLevel * 655360.0f + 0.5);
+    envelopeLevel = level;
+    envelopeTarget = level;
+    envelopePhase = 2;
+    envelopeDelta = 0;
 }
 
-inline void Class_80151A6C::fn_80151D74()
+// 0x80151D74
+inline void SoundChannel::stop()
 {
-    Struct_80151A6C_Lock lock;
-    if (unk3C || !unk30) {
+    InterruptLock lock;
+    if (voiceLost || !playing) {
         return;
     }
-    if (unk34) {
-            unk30 = 0;
-            unk34 = 0;
+    if (paused) {
+            playing = 0;
+            paused = 0;
         } else {
-            AXSetVoiceState(unk2C, 0);
-            unk30 = 0;
-            unk10->fn_800F05AC();
+            AXSetVoiceState(voice, 0);
+            playing = 0;
+            bus->fn_800F05AC();
         }
 }
 
-inline void Class_80151A6C::fn_80151DFC()
+// 0x80151DFC
+inline void SoundChannel::pause()
 {
-    Struct_80151A6C_Lock lock;
-    if (!unk34) {
-        unk34 = 1;
-        if (unk30) {
-            AXSetVoiceState(unk2C, 0);
-            unk10->fn_800F05AC();
+    InterruptLock lock;
+    if (!paused) {
+        paused = 1;
+        if (playing) {
+            AXSetVoiceState(voice, 0);
+            bus->fn_800F05AC();
         }
     }
 }
 
-inline void Class_80151A6C::fn_80151E68()
+// 0x80151E68
+inline void SoundChannel::resume()
 {
-    Struct_80151A6C_Lock lock;
-    if (unk34) {
-        unk34 = 0;
-        if (unk30) {
-            unsigned long a = *(const unsigned long*)&unk2C->unk1B2;
-            if (a >= unk1C && a <= unk28) {
-                AXSetVoiceState(unk2C, 1);
+    InterruptLock lock;
+    if (paused) {
+        paused = 0;
+        if (playing) {
+            unsigned long address = *(const unsigned long*)&voice->currentAddressHi;
+            if (address >= startAddr && address <= endAddr) {
+                AXSetVoiceState(voice, 1);
             }
-            unk10->fn_800F0588();
+            bus->fn_800F0588();
         }
     }
 }
 
-inline void Class_80151A6C::fn_80151EF0(float db)
+// 0x80151EF0
+inline void SoundChannel::setVolume(float db)
 {
-#line 677
-    ELEM_ASSERT(!released);
-    if (!unk3C) {
-        unk40 = db;
+    ELEM_ASSERT(677, !released);
+    if (!voiceLost) {
+        volume = db;
     }
 }
 
-inline void Class_80151A6C::fn_80151F7C(float pan)
+// 0x80151F7C
+inline void SoundChannel::setPan(float pan)
 {
-#line 687
-    ELEM_ASSERT(!released);
-    if (!unk3C && !unk14 && !lbl_803C029C) {
-        int p = (int)floor(pan * 64.0f + 0.5) + 0x40;
-        int c;
-        if (p > 0) {
-            c = 0x7F;
-            if (c > p) {
-                c = p;
+    ELEM_ASSERT(687, !released);
+    if (!voiceLost && !spatial && !s_mono) {
+        int value = (int)floor(pan * 64.0f + 0.5) + 0x40;
+        int clamped;
+        if (value > 0) {
+            clamped = 0x7F;
+            if (clamped > value) {
+                clamped = value;
             }
         } else {
-            c = 0;
+            clamped = 0;
         }
-        unk88.pan.unk8 = c;
+        art.pan.pan = clamped;
     }
 }
 
-inline void Class_80151A6C::fn_80152068(float pitch)
+// 0x80152068
+inline void SoundChannel::setPitch(float value)
 {
-#line 759
-    ELEM_ASSERT(!released);
-    if (!unk3C) {
-        unk44 = pitch;
+    ELEM_ASSERT(759, !released);
+    if (!voiceLost) {
+        pitch = value;
     }
 }
 
-inline void Class_80151A6C::fn_801520F4(const Vec& p)
+// 0x801520F4
+inline void SoundChannel::setPosition(const Vec& pos)
 {
-#line 769
-    ELEM_ASSERT(!released);
-    unk4C = p;
-    unk48 = 1;
+    ELEM_ASSERT(769, !released);
+    position = pos;
+    positionChanged = 1;
 }
 
-inline void Class_80151A6C::fn_8015218C(float d)
+// 0x8015218C
+inline void SoundChannel::setFalloffStart(float distance)
 {
-#line 777
-    ELEM_ASSERT(!released);
-    unk58 = d;
-    unk48 = 1;
+    ELEM_ASSERT(777, !released);
+    falloffStart = distance;
+    positionChanged = 1;
 }
 
-inline void Class_80151A6C::fn_80152214(float d)
+// 0x80152214
+inline void SoundChannel::setFalloffEnd(float distance)
 {
-#line 785
-    ELEM_ASSERT(!released);
-    unk5C = d;
-    unk48 = 1;
+    ELEM_ASSERT(785, !released);
+    falloffEnd = distance;
+    positionChanged = 1;
 }
 
-inline void Class_80151A6C::fn_8015229C()
+// 0x8015229C
+inline void SoundChannel::release()
 {
-#line 793
-    ELEM_ASSERT(!released);
+    ELEM_ASSERT(793, !released);
     released = 1;
 }
 
-int fn_80152480();
+int isSoundReady();
 
+// 0x80152314
 // Plays a sound: a channel, or a stereo pair for a stereo sound
-Class_801525B8* fn_80152314(const Struct_801500D4_Data* d, Class_800F04A4* c, int loop, int is3D)
+PlayingSound* playSound(const SoundData* sound, Class_800F04A4* soundBus, int loop, int is3D)
 {
-    if (!fn_80152480()) {
+    if (!isSoundReady()) {
         return 0;
     }
-    if (!(is3D || d->unk5 < 2)) {
-        Class_801525B8* a = fn_80150DA0(d, 0, c, loop, 0);
-        Class_801525B8* b = fn_80150DA0(d, 1, c, loop, 0);
-        if (a) {
-            if (b) {
-                Class_801525B8* r = fn_8015AD40(a, b);
-                if (!r) {
-                    a->fn_8015229C();
-                    b->fn_8015229C();
+    if (!(is3D || sound->mChannels < 2)) {
+        PlayingSound* left = acquireChannel(sound, 0, soundBus, loop, 0);
+        PlayingSound* right = acquireChannel(sound, 1, soundBus, loop, 0);
+        if (left) {
+            if (right) {
+                PlayingSound* pair = makeStereoSound(left, right);
+                if (!pair) {
+                    left->release();
+                    right->release();
                 }
-                return r;
+                return pair;
             }
-            a->fn_8015229C();
+            left->release();
         }
-        if (b) {
-            b->fn_8015229C();
+        if (right) {
+            right->release();
         }
         return 0;
     }
-    return fn_80150DA0(d, 0, c, loop, is3D);
+    return acquireChannel(sound, 0, soundBus, loop, is3D);
 }
 
+// 0x80152458
 // AX: every audio frame
-void fn_80152458()
+void audioFrame()
 {
     AXARTServiceSounds();
     MIXUpdateSettings();
-    fn_801529A0();
+    updateMusicVolume();
 }
 
-int fn_80152480()
+// 0x80152480
+int isSoundReady()
 {
-    return lbl_803BF1D8 != 0;
+    return g_soundUpdater != 0;
 }
 
+// 0x80152498
 // The listener
-void fn_80152498(const Vec& p, const Quat& q, const Vec& v)
+void setListener(const Vec& position, const Quat& rotation, const Vec& velocity)
 {
-    lbl_80378F10 = p;
-    lbl_803BF1E4 = 1;
-    lbl_80378F1C.unk0 = q.unk0;
-    lbl_80378F1C.unk4 = q.unk4;
-    lbl_80378F1C.unk8 = q.unk8;
-    lbl_80378F1C.unkC = q.unkC;
-    lbl_80378F2C = v;
+    g_listenerPosition = position;
+    g_listenerMoved = 1;
+    g_listenerRotation.mX = rotation.mX;
+    g_listenerRotation.mY = rotation.mY;
+    g_listenerRotation.mZ = rotation.mZ;
+    g_listenerRotation.mW = rotation.mW;
+    g_listenerVelocity = velocity;
 }
 
-const Vec& fn_8015250C()
+// 0x8015250C
+const Vec& getListenerPosition()
 {
-    return lbl_80378F10;
+    return g_listenerPosition;
 }
 
-const Quat& fn_80152518()
+// 0x80152518
+const Quat& getListenerRotation()
 {
-    return lbl_80378F1C;
+    return g_listenerRotation;
 }
 
-const Vec& fn_80152524()
+// 0x80152524
+const Vec& getListenerVelocity()
 {
-    return lbl_80378F2C;
+    return g_listenerVelocity;
 }
 
-void fn_80152530(int* n)
+// 0x80152530
+void getPlayingCount(int* count)
 {
-    *n = lbl_803BF1E0;
+    *count = g_playingCount;
 }
 
-Class_8015253C::Class_8015253C() : Class_80191558(fn_80192DE8(), 0x12)
+// 0x8015253C
+SoundUpdater::SoundUpdater() : Task(getTaskManager(), 0x12)
 {
-    fn_8018C670(this);
+    addGlobalStageListener(this);
 }
 
-Struct_8014BEAC* fn_801525B0()
+// 0x801525B0
+AramBlock* getSilence()
 {
-    return lbl_803BF1DC;
+    return g_silence;
 }
 
 #include "elem/unk_bittables.h"

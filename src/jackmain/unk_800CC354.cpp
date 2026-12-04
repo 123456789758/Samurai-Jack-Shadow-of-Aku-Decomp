@@ -1,9 +1,10 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_800CC354.cpp"
 // The sleeping characters: characters far from the camera are kept as records in a box tree (the
-// sim's character spawner, lbl_803C020C->unkFC), with their parent if they stand on something
+// sim's character spawner, g_sim->unkFC), with their parent if they stand on something
 // that moves; every five frames the ones the camera has come close to are woken. All names are
 // placeholders (see CLAUDE.md).
 // NON-MATCHING: 7 of 17 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include "elem/bent/circular.h"
 #include "elem/bent/unk_8017CF2C.h"
@@ -27,52 +28,52 @@
 #include "jackmain/vecops.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 // A sleeping character
-class Class_800CD280 : public Class_8017DEF8 {
+class Class_800CD280 : public BoxTreeLeaf {
 public:
     Class_800CD280();
     void fn_800CC354();  // follows its parent
     int fn_800CC6E0();   // whether the camera sees it
     void fn_800CD2F4();  // puts its box in the tree
 
-    Class_80182020 unk58;  // in the spawner's list
+    CircularNode unk58;  // in the spawner's list
     Struct_800683D4_Params* unk60;  // its species
-    Class_801960B8_Ref<Class_801960B8> unk64;  // what makes it
+    WeakRef<RefList> unk64;  // what makes it
     int unk6C;  // its number there
-    Class_801960B8_Ref<Class_80149CAC> unk70;  // what it stands on
+    WeakRef<Thing> unk70;  // what it stands on
     Vec unk78;  // position
     Vec unk84;  // position on what it stands on
     Quat unk90;  // rotation
-    Struct_80132914_Zone* unkA0;  // its cell
+    LevelCell* unkA0;  // its cell
     int unkA4;
 };
 
 // The spawner
-class Class_800CC4F4 : public Class_80191558, public Class_80066F58_Spawner {
+class Class_800CC4F4 : public Task, public Class_80066F58_Spawner {
 public:
     Class_800CC4F4();
     virtual ~Class_800CC4F4();
-    virtual void fn_801916B8();
+    virtual void update();
     virtual void fn_v00(const Struct_8006C170* d);  // puts a character to sleep
     virtual int fn_v01(Class_800683D4* c);  // whether a character can sleep
     virtual int fn_v02(const Struct_8006C170* d);  // whether a new character sleeps
 
-    Class_80182020 unk1C;  // the sleeping characters
+    CircularNode unk1C;  // the sleeping characters
     int unk24;
-    Class_8017D3F8 unk28;  // and their boxes
+    BoxTree unk28;  // and their boxes
 };
 
-static inline Class_800CD280* fn_800CC354_inline(Class_80182020* n)  // the record of a list node
+static inline Class_800CD280* fn_800CC354_inline(CircularNode* n)  // the record of a list node
 {
     return (Class_800CD280*)((char*)n - 0x58);
 }
@@ -81,43 +82,43 @@ void Class_800CD280::fn_800CD2F4()
 {
     // NON-MATCHING: the original also keeps v's address in a register for the += (and stores v's
     // x, z, y); same shape as the camera bounds in game/unk_800F54D0.cpp
-    Class_80039DD0 box(unk78, unk78);
+    AABox box(unk78, unk78);
     float r = unk60->unk108;
     Vec v(r, r, r);
-    box.fn_80039DD0_inline4(v);
-    fn_8017DEF8(box);
+    box.grow(v);
+    setBounds(box);
 }
 
 void Class_800CD280::fn_800CC354()
 {
     // NON-MATCHING: 52 of 104 instructions differ (ours has 5 fewer), starting before the call to
-    // Class_8017DEF8::fn_8017DEF8.
+    // BoxTreeLeaf::setBounds.
     if (!unk70.operator->()) {
         return;
     }
-    const Vec& p = unk70->fn_8014A8DC(unk84);
+    const Vec& p = unk70->localToWorld(unk84);
     if (p != unk78) {
-        Struct_80132914_Zone* cell = unkA0 ? unkA0->fn_800FBC50(unk78, p) : 0;
+        LevelCell* cell = unkA0 ? unkA0->traceCell(unk78, p) : 0;
         unk78 = p;
         unkA0 = cell;
         fn_800CD2F4();
     }
 }
 
-Class_800CC4F4::Class_800CC4F4() : Class_80191558(lbl_803C020C->scheduler, 0)
+Class_800CC4F4::Class_800CC4F4() : Task(g_sim->scheduler, 0)
 {
-    unkC = unk8->unk0 + 5;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 5;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 Class_800CC4F4::~Class_800CC4F4()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 46 of 83 instructions differ
-    // (ours has 6 fewer), starting before the call to fn_80182258.
-    Class_80182020* n = unk1C.next;
+    // (ours has 6 fewer), starting before the call to unlinkNode.
+    CircularNode* n = unk1C.next;
     while (n != &unk1C) {
-        Class_80182020* next = n->next;
-        fn_80182258(n);
+        CircularNode* next = n->next;
+        unlinkNode(n);
         delete fn_800CC354_inline(n);
         n = next;
     }
@@ -126,34 +127,34 @@ Class_800CC4F4::~Class_800CC4F4()
 int Class_800CD280::fn_800CC6E0()
 {
     // NON-MATCHING: 13 of 65 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_8018227C.
-    if (unkA0 && *(int*)((char*)lbl_803C020C->renderer->unk60 + 0x18) != *(int*)((char*)unkA0 + 0xD4)) {
+    // isBoxVisible.
+    if (unkA0 && *(int*)((char*)g_sim->renderer->cellGraph + 0x18) != *(int*)((char*)unkA0 + 0xD4)) {
         return 0;
     }
-    Class_80039DD0 box(unk78, unk78);
+    AABox box(unk78, unk78);
     float r = unk60->unk104;
     Vec v(r, r, r);
-    box.fn_80039DD0_inline4(v);
-    return fn_8018227C((const Struct_8018227C_Planes*)&lbl_803C020C->unk114, (const Struct_8018227C_Box*)&box);
+    box.grow(v);
+    return isBoxVisible((const PlaneSet*)&g_sim->unk114, (const Box*)&box);
 }
 
-void Class_800CC4F4::fn_801916B8()
+void Class_800CC4F4::update()
 {
     // NON-MATCHING
-    for (Class_80182020_It it(unk1C.next); it != Class_80182020_It(&unk1C); ++it) {
-        fn_800CC354_inline(it.unk0)->fn_800CC354();
+    for (CircularIterator it(unk1C.next); it != CircularIterator(&unk1C); ++it) {
+        fn_800CC354_inline(it.mNode)->fn_800CC354();
     }
-    if (lbl_803C020C->playerThing) {
-        Vec eye = ((Class_800F5AE0*)lbl_803C020C->cameraStack->fn_800F681C())->fn_800F59E4();
-        Class_80191A44_Vec<Class_800CD280*> found(0);
-        if (fn_8017D8E0_inline(unk28, Class_80039DD0(eye, eye), found))
-        for (Class_800CD280** it = found.fn_80191A44_inline2();
-             it != found.fn_80191A44_inline2() + found.fn_80191A44_inline(); it++) {
+    if (g_sim->playerThing) {
+        Vec eye = ((Class_800F5AE0*)g_sim->cameraStack->top())->fn_800F59E4();
+        ScratchVector<Class_800CD280*> found(0);
+        if (findLeavesInBox(unk28, AABox(eye, eye), found))
+        for (Class_800CD280** it = found.begin();
+             it != found.begin() + found.size(); it++) {
             Class_800CD280* r = *it;
             const Vec& p = r->unk78;
-            float x = eye.unk0 - p.unk0;
-            float y = eye.unk4 - p.unk4;
-            float z = eye.unk8 - p.unk8;
+            float x = eye.mX - p.mX;
+            float y = eye.mY - p.mY;
+            float z = eye.mZ - p.mZ;
             float d2 = x * x + y * y + z * z;
             float far = r->unk60->unk108;
             if (d2 > far * far) {
@@ -168,15 +169,15 @@ void Class_800CC4F4::fn_801916B8()
             desc.unk14 = r->unk78;
             desc.unk20 = r->unk90;
             desc.unk10 = r->unkA0;
-            desc.unk0 = (Class_801960B8*)r->unk64.unk0;
+            desc.unk0 = (RefList*)r->unk64.mList;
             desc.unk4 = r->unk6C;
-            unk28.fn_8017E354(r);
-            fn_80182258(&r->unk58);
+            unk28.removeLeaf(r);
+            unlinkNode(&r->unk58);
             delete r;
         }
     }
-    unkC = unk8->unk0 + 5;
-    fn_80191558_inline4(&unk8->unk31C[unkC & 63]);
+    mFrame = mManager->mFrame + 5;
+    linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 void Class_800CC4F4::fn_v00(const Struct_8006C170* d)
@@ -185,21 +186,21 @@ void Class_800CC4F4::fn_v00(const Struct_8006C170* d)
     // (ours has 11 fewer), starting before the call to __builtin_new.
     Class_800CD280* r = new Class_800CD280;
     r->unk60 = d->unk8;
-    r->unk64.fn_801960B8_inline3(d->unk0);
+    r->unk64.attach(d->unk0);
     r->unk6C = d->unk4;
     r->unk78 = d->unk14;
-    if (d->unk34 && d->unk34->fn_8014A3C8()) {
+    if (d->unk34 && d->unk34->isPlatform()) {
         r->unk70 = d->unk34;
-        r->unk84 = r->unk70->fn_8014A8BC(r->unk78);
+        r->unk84 = r->unk70->worldToLocal(r->unk78);
     } else {
         r->unk70 = 0;
         r->unk84 = r->unk78;
     }
     r->unk90 = d->unk20;
-    r->unkA0 = (Struct_80132914_Zone*)d->unk10;
+    r->unkA0 = (LevelCell*)d->unk10;
     r->fn_800CD2F4();
-    fn_801821CC(&unk1C, &r->unk58);
-    unk28.fn_8017D268(r);
+    moveToBack(&unk1C, &r->unk58);
+    unk28.insertLeaf(r);
 }
 
 Class_800CD280::Class_800CD280()

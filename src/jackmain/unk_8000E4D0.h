@@ -11,11 +11,11 @@
 extern "C" long long OSGetTime(void);
 
 // A timer (elem/bent/timer.cpp)
-class Class_80193504 {
+class Stopwatch {
 public:
-    Class_80193504() { unk0 = OSGetTime(); }
-    float fn_80193504();  // seconds since it was set
-    void fn_80193504_inline() { unk0 = OSGetTime(); }
+    Stopwatch() { unk0 = OSGetTime(); }
+    float elapsed();  // seconds since it was set
+    void reset() { unk0 = OSGetTime(); }
 
     long long unk0;
 };
@@ -75,7 +75,7 @@ struct Struct_8000E4D0_Msg {
 
 static inline Class_800683D4* fn_8000E4D0_inline()  // the player
 {
-    return (Class_800683D4*)lbl_803C020C->playerCritter;
+    return (Class_800683D4*)g_sim->playerCritter;
 }
 
 #endif

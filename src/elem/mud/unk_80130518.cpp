@@ -1,34 +1,36 @@
 #pragma implementation
 #line 2 "c:/ad/jack/src/elem/mud/unk_80130518.cpp"
 // The particle system: its components emit and update the particles, and a renderer draws them.
-// All names are placeholders (see CLAUDE.md).
+// The names are made up.
+#include "elem/macros.h"
 #include <new>
 #include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include <string.h>
 #include <stdlib.h>
 #include <algorithm>
 #include "elem/mud/unk_80130518.h"
+#include "elem/bent/unk_80190F58.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-void fn_8016A9DC(const Mat& m, int a);
-extern Vec lbl_8037F094;  // the camera's position
+void setModelMatrix(const Mat& m, int a);
+extern Vec g_eye;  // the camera's position
 
-float lbl_803BF0A8 = 3.33f;
-float lbl_803BF0AC = 0.5f;
-int lbl_803BF0B0 = 1000;
-int lbl_803BF0B4 = 60;
-int lbl_803BF0B8 = 0;
+float g_shrinkInterval = 3.33f;
+float g_compactionInterval = 0.5f;
+int g_maxCompactionMoves = 1000;
+int g_maxUndrawnFrames = 60;
+int g_totalCapacity = 0;
 int lbl_803BF0BC = 0;
 int lbl_803BF0C0 = 0;
 int lbl_803BF0C4 = 0;
@@ -37,21 +39,21 @@ int lbl_803BF0CC = 0;
 int lbl_803BF0D0 = 0;
 
 // Orders components by priority
-struct Struct_801321EC_Less {
-    bool operator()(Class_801201F0* a, Class_801201F0* b) const { return a->fn_v08() < b->fn_v08(); }
+struct ByPriority {
+    bool operator()(ParticleComponent* a, ParticleComponent* b) const { return a->getPriority() < b->getPriority(); }
 };
 
-void Class_80131D94::fn_80130518(int n, Struct_80130518*& begin, Struct_80130518*& end)
+void ParticleRange::fn_80130518(int n, Particle*& begin, Particle*& end)
 {
     // NON-MATCHING: 49 of 99 instructions differ (ours has 3 fewer), starting before the call to
-    // __14Class_80131EE4Ul.
-    int max = unk14;
-    int size = unkC - unk8;
+    // ParticlePool's constructor.
+    int max = mMax;
+    int size = mEnd - mBegin;
     int want = size + n;
     if (want > max) {
         want = max;
     }
-    int cap = unk10 - unk8;
+    int cap = mStorageEnd - mBegin;
     if (want > cap) {
         int grow = n * 4;
         if (grow < 16) {
@@ -65,72 +67,72 @@ void Class_80131D94::fn_80130518(int n, Struct_80130518*& begin, Struct_80130518
         if (cap > max) {
             cap = max;
         }
-        Class_80131EE4& pool = fn_80131D28_inline();
-        lbl_803BF0B8 -= unk10 - unk8;
+        ParticlePool& pool = getPool();
+        g_totalCapacity -= mStorageEnd - mBegin;
         pool.fn_801306A4(this, cap);
-        lbl_803BF0B8 += unk10 - unk8;
-        cap = unk10 - unk8;
-        want = (unkC - unk8) + n;
+        g_totalCapacity += mStorageEnd - mBegin;
+        cap = mStorageEnd - mBegin;
+        want = (mEnd - mBegin) + n;
         if (want > cap) {
             want = cap;
         }
     }
-    begin = unkC;
-    unkC = unk8 + want;
-    end = unkC;
-    if (want > unk18) {
-        unk18 = want;
+    begin = mEnd;
+    mEnd = mBegin + want;
+    end = mEnd;
+    if (want > mPeak) {
+        mPeak = want;
     }
 }
 
-void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
+void ParticlePool::fn_801306A4(ParticleRange* h, int n)
 {
     // NON-MATCHING: 34 of 215 instructions differ (ours has 3 fewer), starting before the call to
     // memmove.
-    unsigned int cap = h->unk10 - h->unk8;
+    unsigned int cap = h->mStorageEnd - h->mBegin;
     if (n > cap) {
-        Class_80182020_It where(0);
-        Struct_80130518* at = 0;
+        CircularIterator where(0);
+        Particle* at = 0;
         int room = 0;
         if (h->next != h) {
-            Class_80182020_It it(h->next);
-            int r = (it == Class_80182020_It(&unk8) ? unk4 : static_cast<Class_80131D94*>(it.unk0)->unk8) - h->unk8;
+            CircularIterator it(h->next);
+            int r = (it == CircularIterator(&mRanges) ? mStorageEnd : static_cast<ParticleRange*>(it.mNode)->mBegin) - h->mBegin;
             if (r >= n) {
-                h->unk10 = h->unk8 + n;
+                h->mStorageEnd = h->mBegin + n;
                 return;
             }
             if (r > cap) {
-                h->unk10 = h->unk8 + r;
+                h->mStorageEnd = h->mBegin + r;
                 cap = r;
             }
-            it = Class_80182020_It(h->prev);
-            if (it == Class_80182020_It(&unk8)) {
-                r = h->unk10 - unk0;
+            it = CircularIterator(h->prev);
+            if (it == CircularIterator(&mRanges)) {
+                r = h->mStorageEnd - mStorage;
             } else {
-                r = h->unk10 - static_cast<Class_80131D94*>(it.unk0)->unk10;
+                r = h->mStorageEnd - static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
             }
             if (r >= n) {
                 int d = n - cap;
-                memmove(h->unk8 - d, h->unk8, (h->unkC - h->unk8) * sizeof(Struct_80130518));
-                h->unk8 -= d;
-                h->unkC -= d;
+                memmove(h->mBegin - d, h->mBegin, (h->mEnd - h->mBegin) * sizeof(Particle));
+                h->mBegin -= d;
+                h->mEnd -= d;
                 return;
             }
-            at = h->unk10 - r;
+            at = h->mStorageEnd - r;
             room = r;
-            where = Class_80182020_It(h->next);
+            where = CircularIterator(h->next);
         }
-        Struct_80130518* hi = unk4;
-        for (Class_80182020_It it(unk8.prev); it != Class_80182020_It(&unk8); --it) {
-            Class_80131D94* o = static_cast<Class_80131D94*>(it.unk0);
-            int r = hi - o->unk10;
+        Particle* hi = mStorageEnd;
+        for (CircularIterator it(mRanges.prev); it != CircularIterator(&mRanges); --it) {
+            ParticleRange* o = static_cast<ParticleRange*>(it.mNode);
+            int r = hi - o->mStorageEnd;
             if (r > room) {
                 room = r;
-                at = o->unk10;
-                where = Class_80182020_It(o->next);
+                at = o->mStorageEnd;
+                where = CircularIterator(o->next);
                 if (room >= n) {
                     // leave the range before room to grow to its maximum
-                    int m = hi - (o->unk8 + o->unk14);
+                    int m = hi - (o->mBegin + o->mMax);
                     if (m < n) {
                         m = n;
                     }
@@ -139,275 +141,286 @@ void Class_80131EE4::fn_801306A4(Class_80131D94* h, int n)
                     break;
                 }
             }
-            hi = o->unk8;
+            hi = o->mBegin;
         }
         if (room < n) {
-            int r = hi - unk0;
+            int r = hi - mStorage;
             if (r > room) {
-                at = unk0;
+                at = mStorage;
                 room = r;
-                where = Class_80182020_It(unk8.next);
+                where = CircularIterator(mRanges.next);
             }
         }
         if (room > cap) {
-            int size = h->unkC - h->unk8;
-            memmove(at, h->unk8, size * sizeof(Struct_80130518));
-            h->unkC = at + size;
-            h->unk8 = at;
+            int size = h->mEnd - h->mBegin;
+            memmove(at, h->mBegin, size * sizeof(Particle));
+            h->mEnd = at + size;
+            h->mBegin = at;
             int r = room;
             if (r > n) {
                 r = n;
             }
-            h->unk10 = at + r;
-            fn_801821CC(where.unk0, h);
+            h->mStorageEnd = at + r;
+            moveToBack(where.mNode, h);
         }
     } else if (n < cap) {
         if (n == 0) {
-            fn_80182258(h);
-            h->unk8 = 0;
-            h->unkC = 0;
-            h->unk10 = 0;
+            unlinkNode(h);
+            h->mBegin = 0;
+            h->mEnd = 0;
+            h->mStorageEnd = 0;
             return;
         }
-        Struct_80130518* b = h->unk8;
-        int size = h->unkC - b;
+        Particle* b = h->mBegin;
+        int size = h->mEnd - b;
         int s = n;
         if (n > size) {
             s = size;
         }
-        h->unkC = b + s;
-        h->unk10 = b + n;
+        h->mEnd = b + s;
+        h->mStorageEnd = b + n;
     }
 }
 
-void Class_80131EE4::fn_80130A00()
+void ParticlePool::fn_80130A00()
 {
     // NON-MATCHING: the original walks an iterator in memory (a materialized test), but that form
     // scores 0% (ours moves the divisor constant and the call's arguments into the loop test)
-    Class_80182020* it = unk8.next;
-    while (it != &unk8) {
-        Class_80131D94* h = static_cast<Class_80131D94*>(it);
+    CircularNode* it = mRanges.next;
+    while (it != &mRanges) {
+        ParticleRange* h = static_cast<ParticleRange*>(it);
         it = it->next;
-        int size = h->unkC - h->unk8;
-        int max = h->unk18 + (h->unk18 >> 1);
-        if ((h->unk10 - h->unk8) > max) {
-            lbl_803BF0B8 -= h->unk10 - h->unk8;
+        int size = h->mEnd - h->mBegin;
+        int max = h->mPeak + (h->mPeak >> 1);
+        if ((h->mStorageEnd - h->mBegin) > max) {
+            g_totalCapacity -= h->mStorageEnd - h->mBegin;
             fn_801306A4(h, max);
-            lbl_803BF0B8 += h->unk10 - h->unk8;
+            g_totalCapacity += h->mStorageEnd - h->mBegin;
         }
-        h->unk18 = size;
+        h->mPeak = size;
     }
 }
 
-void Class_80131EE4::fn_80130ADC()
+void ParticlePool::fn_80130ADC()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 16 of 111 instructions differ
-    // (ours has 3 fewer), starting before the call to fn_801821CC.
-    Class_80182020_It last(&unk8);
+    // (ours has 3 fewer), starting before the call to moveToBack.
+    CircularIterator last(&mRanges);
     --last;
-    if (!(last != Class_80182020_It(&unk8))) {
+    if (!(last != CircularIterator(&mRanges))) {
         return;
     }
-    Struct_80130518* dest = unk0;
-    if (static_cast<Class_80131D94*>(last.unk0)->unk10 - dest < (unk4 - dest) >> 1) {
+    Particle* dest = mStorage;
+    if (static_cast<ParticleRange*>(last.mNode)->mStorageEnd - dest < (mStorageEnd - dest) >> 1) {
             return;
         }
     int moved = 0;
-    for (Class_80182020_It it(unk8.next); it != Class_80182020_It(&unk8); ++it) {
-            if (static_cast<Class_80131D94*>(it.unk0)->unk8 != dest) {
-                Class_80182020_It l(&unk8);
+    for (CircularIterator it(mRanges.next); it != CircularIterator(&mRanges); ++it) {
+            if (static_cast<ParticleRange*>(it.mNode)->mBegin != dest) {
+                CircularIterator l(&mRanges);
                 --l;
                 if (l != it &&
-                    static_cast<Class_80131D94*>(l.unk0)->unk10 - static_cast<Class_80131D94*>(l.unk0)->unk8 <=
-                        static_cast<Class_80131D94*>(it.unk0)->unk8 - dest) {
+                    static_cast<ParticleRange*>(l.mNode)->mStorageEnd - static_cast<ParticleRange*>(l.mNode)->mBegin <=
+                        static_cast<ParticleRange*>(it.mNode)->mBegin - dest) {
                     // the last range fits into the gap
-                    fn_801821CC(it.unk0, l.unk0);
+                    moveToBack(it.mNode, l.mNode);
                     it = l;
                 }
-                int size = static_cast<Class_80131D94*>(it.unk0)->unkC - static_cast<Class_80131D94*>(it.unk0)->unk8;
+                int size = static_cast<ParticleRange*>(it.mNode)->mEnd - static_cast<ParticleRange*>(it.mNode)->mBegin;
                 moved += size;
-                memmove(dest, static_cast<Class_80131D94*>(it.unk0)->unk8, size * sizeof(Struct_80130518));
-                int d = static_cast<Class_80131D94*>(it.unk0)->unk8 - dest;
-                static_cast<Class_80131D94*>(it.unk0)->unk8 = dest;
-                static_cast<Class_80131D94*>(it.unk0)->unkC -= d;
-                static_cast<Class_80131D94*>(it.unk0)->unk10 -= d;
-                if (moved >= lbl_803BF0B0) {
+                memmove(dest, static_cast<ParticleRange*>(it.mNode)->mBegin, size * sizeof(Particle));
+                int d = static_cast<ParticleRange*>(it.mNode)->mBegin - dest;
+                static_cast<ParticleRange*>(it.mNode)->mBegin = dest;
+                static_cast<ParticleRange*>(it.mNode)->mEnd -= d;
+                static_cast<ParticleRange*>(it.mNode)->mStorageEnd -= d;
+                if (moved >= g_maxCompactionMoves) {
                     return;
                 }
             }
-            dest = static_cast<Class_80131D94*>(it.unk0)->unk10;
+            dest = static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
         }
 }
 
-Class_801320B0::~Class_801320B0()
+// 0x80130C98
+ParticleSystem::~ParticleSystem()
 {
     // NON-MATCHING: the base destructor's copy isn't emitted.
-    if (unkB4) {
-        delete[] unkB4;
+    if (mComponents) {
+        delete[] mComponents;
     }
 }
 
-void Class_801320B0::fn_80130DB4()
+// 0x80130DB4
+void ParticleSystem::simulate()
 {
-    if (unkD4 && unkD0 <= lbl_803BF0B4) {
+    if (mEnabled && mFramesUndrawn <= g_maxUndrawnFrames) {
         int i;
-        for (i = 0; i < unkB8; i++) {
-            Class_801201F0* c = unkB4[i];
-            if (c->unk94) {
-                c->fn_v04(&unk98, this);
+        for (i = 0; i < mComponentCount; i++) {
+            ParticleComponent* component = mComponents[i];
+            if (component->mEnabled) {
+                component->kill(&mParticles, this);
             }
         }
-        for (i = 0; i < unkB8; i++) {
-            Class_801201F0* c = unkB4[i];
-            if (c->unk94) {
-                c->fn_v02(&unk98, this);
+        for (i = 0; i < mComponentCount; i++) {
+            ParticleComponent* component = mComponents[i];
+            if (component->mEnabled) {
+                component->affect(&mParticles, this);
             }
         }
-        if (unkD0 < 2 && unkC0) {
-            if (unkC0->fn_v04()) {
-                const Class_80131D94& p = unk98;
-                unkC0->fn_v02(p.unk8, p.unkC);
+        if (mFramesUndrawn < 2 && mRenderer) {
+            if (mRenderer->isSorted()) {
+                const ParticleRange& particles = mParticles;
+                mRenderer->sort(particles.mBegin, particles.mEnd);
             }
         }
-        unkF0 = 0;
+        mBoundsValid = 0;
     }
-    unkCC = unk94->unk0;
-    unkD0++;
+    mSimulateFrame = mManager->mFrame;
+    mFramesUndrawn++;
 }
 
-static inline Vec fn_80130F34_inline(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& m, const Vec& v)  // transformed
 {
     Vec r;
-    fn_80195C18(m, v, r);
+    transformPoint(m, v, r);
     return r;
 }
 
-static inline Vec fn_80130F34_inline2(float r)  // the same in each axis, by value
+static inline Vec uniformVec(float r)  // the same in each axis, by value
 {
     return Vec(r, r, r);
 }
 
 // Grows it by d on each side (by value, as unk_80155148.cpp's)
-static inline void fn_80130F34_inline3(Class_80039DD0& b, Vec d)
+static inline void growBox(AABox& b, Vec d)
 {
-    b.unk0 -= d;
-    b.unkC += d;
+    b.mMin -= d;
+    b.mMax += d;
 }
 
-void Class_801320B0::fn_80130F34(Class_80039DD0& out)
+void ParticleSystem::fn_80130F34(AABox& out)
 {
     // NON-MATCHING: 23 of 148 instructions differ (ours has 3 fewer), starting before the call to
-    // Class_80039DD0::fn_8017EA60.
-    if (!unkF0) {
-        unkD8.fn_80039DD0();
+    // AABox::fn_8017EA60.
+    if (!mBoundsValid) {
+        mBounds.makeEmpty();
         float s = 0.0f;
-        Class_80131D94& v = unk98;
-        Struct_80130518* e = v.unkC;
-        for (Struct_80130518* p = v.unk8; p != e; p++) {
-            if (p->unk24 > s) {
-                s = p->unk24;
+        ParticleRange& v = mParticles;
+        Particle* e = v.mEnd;
+        for (Particle* p = v.mBegin; p != e; p++) {
+            if (p->mSize > s) {
+                s = p->mSize;
             }
-            unkD8.fn_8017EA60(p->unk0);
+            mBounds.fn_8017EA60(p->mPosition);
         }
-        unkF0 = 1;
-        if (unkC0 && !unkD8.fn_80039DD0_inline()) {
-            float r = unkC0->fn_v05() * s * 0.5f;
-            fn_80130F34_inline3(unkD8, fn_80130F34_inline2(r));
+        mBoundsValid = 1;
+        if (mRenderer && !mBounds.isEmpty()) {
+            float r = mRenderer->getMaxSize() * s * 0.5f;
+            growBox(mBounds, uniformVec(r));
         }
-        unkD8.fn_8017EBC0(fn_801204C4(), unkD8);
+        mBounds.fn_8017EBC0(getMatrix(), mBounds);
     }
-    out = unkD8;
-    for (int i = 0; i < unkB8; i++) {
-        Class_801201F0* c = unkB4[i];
-        if (c->fn_v06()) {
-            Vec q = fn_80130F34_inline(c->fn_801204C4(), c->fn_80120394());
+    out = mBounds;
+    for (int i = 0; i < mComponentCount; i++) {
+        ParticleComponent* c = mComponents[i];
+        if (c->emits()) {
+            Vec q = transformedPoint(c->getMatrix(), c->getPosition());
             out.fn_8017EA60(q);
         }
     }
 }
 
-Class_801320B0::Class_801320B0(Struct_801320B0_Clock* clock)
-    : unkB4(0), unkB8(0), unkBC(0), unkC0(0), unkC4(0), unkD0(0), unkD4(1)
+// 0x801320B0
+ParticleSystem::ParticleSystem(TaskManager* manager)
+    : mComponents(0), mComponentCount(0), mComponentCapacity(0), mRenderer(0), mDrawn(0), mFramesUndrawn(0), mEnabled(1)
 {
-    unk94 = clock;
-    unkC8 = unkCC = clock->unk0;
+    mManager = manager;
+    mEmitFrame = mSimulateFrame = manager->mFrame;
 }
 
-int Class_801320B0::fn_8013214C(int max, int ncomponents)
+// 0x8013214C
+int ParticleSystem::setup(int max, int ncomponents)
 {
     if (ncomponents) {
-        unkB4 = new Class_801201F0*[ncomponents];
-        if (!unkB4) {
+        mComponents = new ParticleComponent*[ncomponents];
+        if (!mComponents) {
             return 0;
         }
-        unkBC = ncomponents;
-        unkB8 = 0;
+        mComponentCapacity = ncomponents;
+        mComponentCount = 0;
     }
-    unk98.fn_80131EC0(max);
+    mParticles.setMax(max);
     return 1;
 }
 
-void Class_801320B0::fn_801321D0(Class_801201F0* c)
+// 0x801321D0
+void ParticleSystem::addComponent(ParticleComponent* component)
 {
-    unkB4[unkB8++] = c;
+    mComponents[mComponentCount++] = component;
 }
 
-void Class_801320B0::fn_801321EC()
+// 0x801321EC
+void ParticleSystem::sortComponents()
 {
-    std::sort(unkB4, unkB4 + unkB8, Struct_801321EC_Less());
+    std::sort(mComponents, mComponents + mComponentCount, ByPriority());
 }
 
-void Class_801320B0::fn_80132228(const Vec& p, const Vec& v)
+// 0x80132228
+void ParticleSystem::emitParticle(const Vec& pos, const Vec& velocity)
 {
-    Struct_80130518* begin;
-    Struct_80130518* end;
-    unk98.fn_80130518(1, begin, end);
+    Particle* begin;
+    Particle* end;
+    mParticles.fn_80130518(1, begin, end);
     if (begin != end) {
-        Struct_80130518* q = begin;
-        q->unk0 = p;
-        q->unk10 = v;
-        q->unk20 = 0.0f;
-        q->unk24 = 1.0f;
+        Particle* particle = begin;
+        particle->mPosition = pos;
+        particle->mVelocity = velocity;
+        particle->mAge = 0.0f;
+        particle->mSize = 1.0f;
     }
 }
 
-void Class_801320B0::fn_801322C4(Class_801320B0_Renderer* r)
+// 0x801322C4
+void ParticleSystem::setRenderer(ParticleRenderer* renderer)
 {
-    unkC0 = r;
+    mRenderer = renderer;
 }
 
-void Class_801320B0::fn_801322CC()
+// 0x801322CC
+void ParticleSystem::emit()
 {
-    if (unkD4 && unkD0 <= lbl_803BF0B4) {
-        for (int i = 0; i < unkB8; i++) {
-            Class_801201F0* c = unkB4[i];
-            if (c->unk94) {
-                c->fn_v03(&unk98, this);
+    if (mEnabled && mFramesUndrawn <= g_maxUndrawnFrames) {
+        for (int i = 0; i < mComponentCount; i++) {
+            ParticleComponent* component = mComponents[i];
+            if (component->mEnabled) {
+                component->emit(&mParticles, this);
             }
         }
-        unkF0 = 0;
+        mBoundsValid = 0;
     }
-    unkC8 = unk94->unk0;
+    mEmitFrame = mManager->mFrame;
 }
 
-void Class_801320B0::fn_80132380()
+void ParticleSystem::fn_80132380()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 15 of 48 instructions differ
-    // (ours has 2 fewer), starting before the call to Class_8011FDF4::fn_801204C4.
-    unkD0 = 0;
-    if (unkD4 && unkC0 && unkC0->unk0) {
-        fn_8016A9DC(fn_801204C4(), 0);
-        const Vec& eye = unkD8.fn_8017EE70(lbl_8037F094);
-        unkC4 = unkC0->fn_v01(fn_80132484(), unkF4, unk98.unk8, unk98.unkC, eye);
+    // (ours has 2 fewer), starting before the call to ParticleTransform::getMatrix.
+    mFramesUndrawn = 0;
+    if (mEnabled && mRenderer && mRenderer->mEnabled) {
+        setModelMatrix(getMatrix(), 0);
+        const Vec& eye = mBounds.closestPoint(g_eye);
+        mDrawn = mRenderer->draw(timeSinceSimulation(), mMaxParticleSize, mParticles.mBegin, mParticles.mEnd, eye);
     }
 }
 
-float Class_801320B0::fn_80132440()
+// 0x80132440
+float ParticleSystem::timeSinceEmission()
 {
-    return (float)(unk94->unk0 - unkC8) * unk94->unk18;
+    return (float)(mManager->mFrame - mEmitFrame) * mManager->mScaledFrameTime;
 }
 
-float Class_801320B0::fn_80132484()
+// 0x80132484
+float ParticleSystem::timeSinceSimulation()
 {
-    return (float)(unk94->unk0 - unkCC) * unk94->unk18;
+    return (float)(mManager->mFrame - mSimulateFrame) * mManager->mScaledFrameTime;
 }

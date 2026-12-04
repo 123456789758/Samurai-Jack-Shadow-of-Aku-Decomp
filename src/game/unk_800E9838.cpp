@@ -2,6 +2,7 @@
 // The gun types (game/unk_800E7FA8.h): the Lua table "weapon.type", and the gun behaviours by
 // name. All names are placeholders (see CLAUDE.md).
 // NON-MATCHING: 1 of 22 functions still differ (each has a note).
+#include "elem/macros.h"
 #include <new>
 #include <map>
 #include <string>
@@ -17,17 +18,17 @@
 #include "jackmain/unk_80065CA8.h"
 #include "game/unk_800E7FA8.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" int strcasecmp(const char* a, const char* b);
-extern lua_State* lbl_803C00A4;  // the Lua state
+extern lua_State* g_luaState;  // the Lua state
 
 typedef Class_800E8328* (*Func_800E9940)(Struct_800E8328_Params* p, Class_800683D4* c);
 
@@ -63,7 +64,7 @@ void fn_800E9D84()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 122 of 330 instructions differ
     // (ours has 7 fewer), starting before the call to lua_pushstring.
-    lua_State* L = lbl_803C00A4;
+    lua_State* L = g_luaState;
     lua_pushstring(L, "weapon");
     lua_gettable(L, LUA_GLOBALSINDEX);
     lua_pushstring(L, "type");
@@ -73,29 +74,29 @@ void fn_800E9D84()
         const char* name = lua_tostring(L, -2);
         Struct_800E8328_Params* p = new Struct_800E8328_Params;
         p->unk0 = name;
-        Class_800FBE84 t("weapon.type");
-        t.fn_800FBD6C(name);
-        p->unk4 = t.fn_800FC2A4("iconTexture", 0);
-        p->unk2C = (int)t.fn_800FC214("carouselIndex", 0);
-        p->unk8 = t.fn_800FC2A4("body", 0);
-        p->unkC = t.fn_800FC2A4("ammo", 0);
-        p->unk10 = t.fn_800FC2A4("wallhit", 0);
-        p->unk14 = t.fn_800FC2A4("groundhit", 0);
-        p->unk18 = t.fn_800FC2A4("targethit", 0);
-        p->unk1C = t.fn_800FC2A4("deflecthit", "fx/fx_deflect");
-        p->unk28 = t.fn_800FC2A4("nature", "");
-        p->unk44 = (int)t.fn_800FC214("damage", 0);
-        p->unk20 = t.fn_800FC2A4("muzzle", 0);
-        p->unk24 = t.fn_800FC2A4("charge", 0);
-        p->unk30 = t.fn_800FC214("speed", 20.0f);
-        p->unk4C = t.fn_800FC140("gravity", 0);
-        p->unk38 = t.fn_800FC214("range", 25.0f);
-        p->unk48 = (int)t.fn_800FC214("refireDelay", 30.0);
-        p->unk3C = t.fn_800FC214("radius", 0);
-        p->unk40 = t.fn_800FC214("knockback", 0);
-        p->unk50 = t.fn_800FC140("unblockable", 0);
-        p->unk54 = t.fn_800FC140("stun", 0);
-        p->unk58 = fn_800E98B4()[t.fn_800FC2A4("behavior", "default")];
+        ConfigTable t("weapon.type");
+        t.descend(name);
+        p->unk4 = t.getString("iconTexture", 0);
+        p->unk2C = (int)t.getFloat("carouselIndex", 0);
+        p->unk8 = t.getString("body", 0);
+        p->unkC = t.getString("ammo", 0);
+        p->unk10 = t.getString("wallhit", 0);
+        p->unk14 = t.getString("groundhit", 0);
+        p->unk18 = t.getString("targethit", 0);
+        p->unk1C = t.getString("deflecthit", "fx/fx_deflect");
+        p->unk28 = t.getString("nature", "");
+        p->unk44 = (int)t.getFloat("damage", 0);
+        p->unk20 = t.getString("muzzle", 0);
+        p->unk24 = t.getString("charge", 0);
+        p->unk30 = t.getFloat("speed", 20.0f);
+        p->unk4C = t.getBool("gravity", 0);
+        p->unk38 = t.getFloat("range", 25.0f);
+        p->unk48 = (int)t.getFloat("refireDelay", 30.0);
+        p->unk3C = t.getFloat("radius", 0);
+        p->unk40 = t.getFloat("knockback", 0);
+        p->unk50 = t.getBool("unblockable", 0);
+        p->unk54 = t.getBool("stun", 0);
+        p->unk58 = fn_800E98B4()[t.getString("behavior", "default")];
         if (p->unk4C) {
             p->unk34 = p->unk38 / p->unk30 * 25.0f;
         }

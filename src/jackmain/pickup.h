@@ -7,7 +7,7 @@
 #include "elem/unk_801960B8_list.h"
 
 // What a pickup came from (it is told when the pickup is taken)
-class Class_8009B8BC_Owner : public Class_801960B8 {
+class Class_8009B8BC_Owner : public RefList {
 public:
     virtual void fn_v00();
     virtual void fn_v01();
@@ -34,23 +34,23 @@ struct Struct_8009DE14 {
 };
 
 // A pickup
-class Class_8009B8BC : public Class_80149CAC {
+class Class_8009B8BC : public Thing {
 public:
     Class_8009B8BC(const Struct_8009DE14& d, int* made);
     virtual ~Class_8009B8BC();
-    virtual float fn_8014A3BC();
-    virtual int fn_8014A8A4(const void* seg, void* hit);
-    virtual void fn_8014A464(const void* e);
+    virtual float getRadius();
+    virtual int testSweep(const void* seg, void* hit);
+    virtual void handleMessage(const void* e);
 
-    Class_801960B8_Ref<Class_8009B8BC_Owner> unk90;
+    WeakRef<Class_8009B8BC_Owner> unk90;
     int unk98;  // its id with the owner
     int unk9C;  // tells the owner
     int unkA0;  // can't be taken (yet)
     int unkA4;  // its kind
     int unkA8;
-    Class_800FE1A0 unkAC;  // its effect
-    Class_800FE1A0 unkB8;  // the burst when it's taken
-    char unkC4[0x4];  // the original's size is 0xC8 (see Class_80149CAC)
+    EffectHandle unkAC;  // its effect
+    EffectHandle unkB8;  // the burst when it's taken
+    char unkC4[0x4];  // the original's size is 0xC8 (see Thing)
 };
 
 const char* fn_8009B7AC(const char* name);  // a pickup kind's name, if there is one

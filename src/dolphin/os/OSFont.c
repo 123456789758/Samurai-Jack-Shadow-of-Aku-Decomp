@@ -600,7 +600,7 @@ char* OSGetFontTexture(const char* string, void** image, s32* x, s32* y, s32* wi
 
 	if (firstChar == 0) {
 		((u32*)image)[0] = 0;
-		return string;
+		return (char*)string;
 	}
 	string++;
 	if (OSGetFontEncode() == OS_FONT_ENCODE_SJIS) {
@@ -633,7 +633,7 @@ char* OSGetFontTexture(const char* string, void** image, s32* x, s32* y, s32* wi
 		*width = WidthTable[code];
 	}
 
-	return string;
+	return (char*)string;
 }
 
 /**
@@ -645,7 +645,7 @@ char* OSGetFontWidth(const char* string, s32* width)
 	u16 firstChar = (u8)string[0];
 
 	if (firstChar == 0) {
-		return string;
+		return (char*)string;
 	}
 	string++;
 	if (OSGetFontEncode() == OS_FONT_ENCODE_SJIS) {
@@ -658,5 +658,5 @@ char* OSGetFontWidth(const char* string, s32* width)
 		*width = WidthTable[GetFontCode(firstChar)];
 	}
 
-	return string;
+	return (char*)string;
 }

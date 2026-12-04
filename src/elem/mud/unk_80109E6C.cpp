@@ -1,186 +1,189 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_80109E6C.cpp"
-// The terrain as a simulated object: raycasts against the terrain inside a fixed box. All names
-// are placeholders (see CLAUDE.md).
+// The level's collision mesh as a thing: sweeps and contacts against it inside a fixed box
+// (jackmain/game.cpp makes it from the level's collisionSection).
+#include "elem/macros.h"
 #include <new>
 #include "elem/unk_80149CAC.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 #include "elem/bent/unk_8017CF2C.h"
+#include "elem/mud/sim.h"
 
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
-extern "C" void PSMTX44Scale(float m[4][4], float x, float y, float z);
+extern "C" void PSMTX44Scale(float matrix[4][4], float x, float y, float z);
 
-struct Struct_803C020C {
-    char unk0[0xF8];
-    void* unkF8;  // the simulation
-};
 
-extern Struct_803C020C* lbl_803C020C;
-
-// A ray (segment)
+// A sweep (Struct_80126684_Seg in elem/mud/platform.h)
 struct Struct_80109E6C {
-    char unk0[0x8];
-    float unk8;
-    char unkC[0x4];
-    float unk10;
-    float unk14;
-    unsigned long unk18;
-    Vec unk1C;  // start
-    Vec unk28;  // end
-    Vec unk34;
-    Vec unk40;
+    /* 0x00 */ char unk0[0x8];
+    /* 0x08 */ float unk8;  // radius
+    /* 0x0C */ char unkC[0x4];
+    /* 0x10 */ float unk10;  // the vertical scale of the result
+    /* 0x14 */ float unk14;  // the vertical scale of the normal
+    /* 0x18 */ unsigned long unk18;  // what it collides with
+    /* 0x1C */ Vec unk1C;  // start
+    /* 0x28 */ Vec unk28;  // end
+    /* 0x34 */ Vec unk34;  // start, scaled
+    /* 0x40 */ Vec unk40;  // end, scaled
 };
 
-// What was hit (Struct_8012883C in elem/mud/platform.h)
+// What was hit (SurfaceInfo in elem/mud/platform.h)
 struct Struct_80109E6C_Surface {
     Struct_80109E6C_Surface(unsigned long flags) : unk0(flags), unk4(0.0f, 0.0f, 0.0f), unk10(0) {}
 
-    unsigned long unk0;  // flags
-    Vec unk4;
-    const char* unk10;
+    /* 0x00 */ unsigned long unk0;  // flags
+    /* 0x04 */ Vec unk4;
+    /* 0x10 */ const char* unk10;
 };
 
 // A hit
 struct Struct_80109E6C_Hit {
-    Vec unk0;     // position
-    Vec unkC;     // normal
-    float unk18;
-    float unk1C;
-    Struct_80109E6C_Surface unk20;
-    char unk34[0xC];
-    Vec unk40;  // the velocity of the hit point
+    /* 0x00 */ Vec unk0;  // position
+    /* 0x0C */ Vec unkC;  // normal
+    /* 0x18 */ float unk18;
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ Struct_80109E6C_Surface unk20;
+    /* 0x34 */ char unk34[0xC];
+    /* 0x40 */ Vec unk40;  // the velocity of the hit point
 };
 
-// The objects that are deleted at the end of the frame (elem/unk_8014AA04.cpp)
-class Class_8014AA04 {
-public:
-    void fn_8014AA04(Class_80149CAC* o);  // takes it out
-    void fn_8014B7DC(Class_80149CAC* o);  // puts it in
-};
-struct Struct_8016CF20;  // a collision mesh (elem/unk_8016CF20.cpp)
+#include "elem/unk_8014AA04.h"
+struct Terrain;  // a collision mesh (elem/unk_8016CF20.cpp)
 struct Struct_8016D1B0;  // a hit, like Struct_80109E6C_Hit
 
 // To and from the world
-struct Struct_8016D1B0_Xform {
-    Mat unk0;
-    Mat unk40;
+struct MatrixPair {
+    /* 0x00 */ Mat mMatrix;
+    /* 0x40 */ Mat mInverse;
 };
 
-int fn_8016D1B0(const Struct_8016CF20* mesh, float r, const Vec& a, const Vec& b, const Struct_8016D1B0_Xform* m,
-                Struct_8016D1B0* hit, unsigned long flags);
-int fn_8016D994(const Struct_8016CF20* mesh, const Class_80039DD0& box, const Struct_8016D1B0_Xform& m, Struct_8016D1B0* out,
-                unsigned long flags);
-int fn_8016E138(const Struct_8016CF20* mesh, const Vec& p, Struct_8016D1B0* hit, unsigned long flags);
+int fn_8016D1B0(const Terrain* mesh, float radius, const Vec& from, const Vec& to,
+                const MatrixPair* transform, Struct_8016D1B0* hit, unsigned long flags);
+int fn_8016D994(const Terrain* mesh, const AABox& box, const MatrixPair& transform,
+                Struct_8016D1B0* out, unsigned long flags);
+int fn_8016E138(const Terrain* mesh, const Vec& point, Struct_8016D1B0* hit, unsigned long flags);
 
 // The same in elem/mud/platform.cpp: the constant scales are copied into registers
-static inline void fn_8014A8A4_inline(float m[4][4], float x, float y, float z)
+static inline void scaleMatrix44(float matrix[4][4], float x, float y, float z)
 {
-    PSMTX44Scale(m, x, y, z);
+    PSMTX44Scale(matrix, x, y, z);
 }
 
-static Class_80039DD0 lbl_8035AA44(Vec(-8000.0f, -8000.0f, -8000.0f), Vec(8000.0f, 8000.0f, 8000.0f));
+// Everything outside it hits
+static AABox s_terrainBounds(Vec(-8000.0f, -8000.0f, -8000.0f), Vec(8000.0f, 8000.0f, 8000.0f));
 
-class Class_8010A38C : public Class_80149CAC {
+class TerrainThing : public Thing {
 public:
-    Class_8010A38C(void* terrain);
-    virtual ~Class_8010A38C();
-    virtual Vec fn_8014A2F0() const;
-    virtual Quat fn_8014A354() const;
-    virtual int fn_8014A8A4(const void* seg, void* hit);
-    virtual int fn_8014A8B4(int a, void* b, int c, void* d);
-    virtual int fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out);
-    virtual void fn_8014A464(const void* e);
+    TerrainThing(void* terrain);
+    virtual ~TerrainThing();
+    virtual Vec getCenter() const;
+    virtual Quat getRotation() const;
+    virtual int testSweep(const void* sweep, void* hit);
+    virtual int testContact(int self, void* point, int mask, void* hit);
+    virtual int testBox(void* box, const Mat* matrices, unsigned long mask, void* hit);
+    virtual void handleMessage(const void* message);
 
-    const Struct_8016CF20* unk90;  // terrain
-    char unk94[0x4];
+    // (0x00 Thing)
+    /* 0x90 */ const Terrain* mMesh;
+    /* 0x94 */ char unk94[0x4];
 };
 
-static inline Vec fn_8014A8A4_inline2() { return Vec(0.0f, 0.0f, 1.0f); }  // up
+static inline Vec upVector() { return Vec(0.0f, 0.0f, 1.0f); }
 
-int Class_8010A38C::fn_8014A8A4(const void* p, void* q)
+int TerrainThing::testSweep(const void* p, void* q)
 {
     // NON-MATCHING: the axis scaling loads in another register order
     const Struct_80109E6C* seg = (const Struct_80109E6C*)p;
     Struct_80109E6C_Hit* hit = (Struct_80109E6C_Hit*)q;
-    if (!lbl_8035AA44.fn_8017E7B0(seg->unk1C) || !lbl_8035AA44.fn_8017E7B0(seg->unk28)) {
+    if (!s_terrainBounds.contains(seg->unk1C) || !s_terrainBounds.contains(seg->unk28)) {
         hit->unk0 = seg->unk1C;
-        hit->unkC = fn_8014A8A4_inline2();
+        hit->unkC = upVector();
         hit->unk18 = 0.0f;
         hit->unk1C = 0.0f;
         hit->unk20 = Struct_80109E6C_Surface(seg->unk18 | 0x8000);
-        hit->unk40.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+        hit->unk40.set(0.0f, 0.0f, 0.0f);
         return 1;
     }
-    if (!unk90) {
+    if (!mMesh) {
         return 0;
     }
-    Struct_8016D1B0_Xform x;
-    fn_8014A8A4_inline(x.unk0.unk0, 1.0f, 1.0f, seg->unk14);
-    fn_8014A8A4_inline(x.unk40.unk0, 1.0f, 1.0f, seg->unk10);
-    if (!fn_8016D1B0(unk90, seg->unk8, seg->unk34, seg->unk40, &x, (Struct_8016D1B0*)hit, seg->unk18)) {
+    MatrixPair x;
+    scaleMatrix44(x.mMatrix.mValues, 1.0f, 1.0f, seg->unk14);
+    scaleMatrix44(x.mInverse.mValues, 1.0f, 1.0f, seg->unk10);
+    if (!fn_8016D1B0(mMesh, seg->unk8, seg->unk34, seg->unk40, &x, (Struct_8016D1B0*)hit, seg->unk18)) {
         return 0;
     }
-    hit->unk0.unk8 *= seg->unk10;
-    hit->unkC.unk8 *= seg->unk14;
-    float l = hit->unkC.fn_80194800_inline2();
+    hit->unk0.mZ *= seg->unk10;
+    hit->unkC.mZ *= seg->unk14;
+    float l = hit->unkC.lengthSquared();
     if (l != 0.0f) {
-        hit->unkC *= fn_80194800_inline(l);
+        hit->unkC *= fastRsqrt(l);
     }
-    hit->unk40.fn_80194800_inline4(0.0f, 0.0f, 0.0f);
+    hit->unk40.set(0.0f, 0.0f, 0.0f);
     return 1;
 }
 
-Class_8010A38C::Class_8010A38C(void* terrain)
+// 0x8010A38C
+// Among the things to delete at the end of the level
+TerrainThing::TerrainThing(void* terrain)
 {
-    fn_8014A8FC(unk88 | 0x20000000);
-    unk90 = (const Struct_8016CF20*)terrain;
-    ((Class_8017DEF8*)(Struct_80149CAC*)this)->fn_8017DEF8(lbl_8035AA44);
-    ((Class_8014AA04*)lbl_803C020C->unkF8)->fn_8014B7DC(this);
+    setFlags(mFlags | 0x20000000);
+    mMesh = (const Terrain*)terrain;
+    ((BoxTreeLeaf*)(ThingLeaf*)this)->setBounds(s_terrainBounds);
+    g_sim->thingsToDelete->addThing(this);
 }
 
-Class_8010A38C::~Class_8010A38C()
+// 0x8010A400
+TerrainThing::~TerrainThing()
 {
-    ((Class_8014AA04*)lbl_803C020C->unkF8)->fn_8014AA04(this);
+    g_sim->thingsToDelete->removeThing(this);
 }
 
-void Class_8010A38C::fn_8014A464(const void* e)
+// 0x8010A454
+void TerrainThing::handleMessage(const void* message)
 {
 }
 
-int Class_8010A38C::fn_8014A8AC(void* a, const Mat* m, unsigned long mask, void* out)
+// 0x8010A458
+int TerrainThing::testBox(void* box, const Mat* matrices, unsigned long mask, void* hit)
 {
-    if (!unk90) {
+    if (!mMesh) {
         return 0;
     }
-    return fn_8016D994(unk90, *(const Class_80039DD0*)a, *(const Struct_8016D1B0_Xform*)m, (Struct_8016D1B0*)out, mask);
+    return fn_8016D994(mMesh, *(const AABox*)box, *(const MatrixPair*)matrices, (Struct_8016D1B0*)hit, mask);
 }
 
-int Class_8010A38C::fn_8014A8B4(int a, void* b, int c, void* d)
+// 0x8010A498
+int TerrainThing::testContact(int self, void* point, int mask, void* hit)
 {
-    int r = 0;
-    if (unk90) {
-        r = fn_8016E138(unk90, *(const Vec*)b, (Struct_8016D1B0*)d, c) > 0;
+    int found = 0;
+    if (mMesh) {
+        found = fn_8016E138(mMesh, *(const Vec*)point, (Struct_8016D1B0*)hit, mask) > 0;
     }
-    return r;
+    return found;
 }
 
-Quat Class_8010A38C::fn_8014A354() const
+// 0x8010A4E4
+Quat TerrainThing::getRotation() const
 {
     return Quat(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-Vec Class_8010A38C::fn_8014A2F0() const
+// 0x8010A50C
+// Not its bounds' center
+Vec TerrainThing::getCenter() const
 {
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-Class_80149CAC* fn_8010A528(void* terrain)
+// 0x8010A528
+Thing* createTerrainThing(void* terrain)
 {
-    return new Class_8010A38C(terrain);
+    return new TerrainThing(terrain);
 }
 
 #include "elem/unk_static48.h"

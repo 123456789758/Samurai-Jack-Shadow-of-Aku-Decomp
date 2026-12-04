@@ -2,220 +2,229 @@
 #define ELEM_MUD_UNK_80130518_H
 #pragma interface
 // The particle system (elem/mud/unk_80130518.cpp): its particles live in ranges of one shared
-// pool, which is shrunk and compacted from time to time. All names are placeholders (see
-// CLAUDE.md).
+// pool, which is shrunk and compacted from time to time. The names are made up.
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8017E22C.h"
 #include "elem/bent/circular.h"
 #include "elem/mud/unk_8011FDF4.h"
 
 // A particle
-struct Struct_80130518 {
-    Vec unk0;  // position
-    float unkC;
-    Vec unk10;  // velocity
-    float unk1C;
-    float unk20;  // age
-    float unk24;  // size
-    float unk28;
-    int unk2C;
+struct Particle {
+    /* 0x00 */ Vec mPosition;  // position
+    /* 0x0C */ float unkC;
+    /* 0x10 */ Vec mVelocity;  // velocity
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ float mAge;  // age
+    /* 0x24 */ float mSize;  // size
+    /* 0x28 */ float unk28;
+    /* 0x2C */ int unk2C;
 };
 
-// The clock the particle system runs on
-struct Struct_801320B0_Clock {
-    unsigned long unk0;  // frame
-    char unk4[0x14];
-    float unk18;  // seconds per frame
-};
+class TaskManager;  // the one the particle system's thing runs on (its clock)
 
 // What draws the particles
-class Class_801320B0_Renderer {
+class ParticleRenderer {
 public:
-    virtual int fn_v01(float t, float s, Struct_80130518* begin, Struct_80130518* end, const Vec& eye) = 0;
-    virtual void fn_v02(Struct_80130518* begin, Struct_80130518* end) = 0;  // sorts them
-    virtual ~Class_801320B0_Renderer();
-    virtual int fn_v04() = 0;  // sorted
-    virtual float fn_v05() = 0;  // the largest size
+    virtual int draw(float t, float s, Particle* begin, Particle* end, const Vec& eye) = 0;
+    virtual void sort(Particle* begin, Particle* end) = 0;  // sorts them
+    virtual ~ParticleRenderer();
+    virtual int isSorted() = 0;  // sorted
+    virtual float getMaxSize() = 0;  // the largest size
 
-    int unk0;
+    /* 0x00 */ int mEnabled;
+    /* 0x04 vtable */
 };
 
 // A range of the pool: on the pool's list while it has storage
-class Class_80131D94 : public Class_80182020 {
+class ParticleRange : public CircularNode {
 public:
-    Class_80131D94();
-    ~Class_80131D94();
-    void fn_80130518(int n, Struct_80130518*& begin, Struct_80130518*& end);  // allocates n more
-    void fn_80131EAC();
-    void fn_80131EC0(int max);
+    ParticleRange();
+    ~ParticleRange();
+    void fn_80130518(int n, Particle*& begin, Particle*& end);  // allocates n more
+    void clear();
+    void setMax(int max);
 
-    Struct_80130518* unk8;   // begin
-    Struct_80130518* unkC;   // end
-    Struct_80130518* unk10;  // end of the storage
-    int unk14;  // the most particles it may hold
-    int unk18;  // the most it held since the last shrink
+    /* 0x08 */ Particle* mBegin;   // begin
+    /* 0x0C */ Particle* mEnd;   // end
+    /* 0x10 */ Particle* mStorageEnd;  // end of the storage
+    /* 0x14 */ int mMax;  // the most particles it may hold
+    /* 0x18 */ int mPeak;  // the most it held since the last shrink
 };
 
 // The shared pool of particles
-class Class_80131EE4 {
+class ParticlePool {
 public:
-    Class_80131EE4(unsigned long size);
-    ~Class_80131EE4();
-    void fn_801306A4(Class_80131D94* h, int n);  // sets the capacity of a range
+    ParticlePool(unsigned long size);
+    ~ParticlePool();
+    void fn_801306A4(ParticleRange* h, int n);  // sets the capacity of a range
     void fn_80130A00();  // shrinks the ranges
     void fn_80130ADC();  // compacts the ranges
-    void fn_80132020(float dt);
+    void advance(float dt);
 
-    Struct_80130518* unk0;  // storage
-    Struct_80130518* unk4;  // end of the storage
-    Class_80182020 unk8;    // the ranges, in storage order
-    float unk10;  // time since the last compaction
-    float unk14;  // time since the last shrink
+    /* 0x00 */ Particle* mStorage;  // storage
+    /* 0x04 */ Particle* mStorageEnd;  // end of the storage
+    /* 0x08 */ CircularNode mRanges;    // the ranges, in storage order
+    /* 0x10 */ float mSinceCompaction;  // time since the last compaction
+    /* 0x14 */ float mSinceShrink;  // time since the last shrink
 };
 
 // The particle system
-class Class_801320B0 : public Class_8011FDF4 {
+class ParticleSystem : public ParticleTransform {
 public:
-    Class_801320B0(Struct_801320B0_Clock* clock);
-    virtual ~Class_801320B0();
+    ParticleSystem(TaskManager* manager);
+    virtual ~ParticleSystem();
 
-    int fn_8013214C(int max, int ncomponents);
-    void fn_801321D0(Class_801201F0* c);  // adds a component
-    void fn_801321EC();  // sorts the components
-    void fn_80132228(const Vec& p, const Vec& v);  // emits one particle
-    void fn_801322C4(Class_801320B0_Renderer* r);
-    void fn_80130DB4();  // emits
-    void fn_801322CC();  // updates
+    int setup(int max, int ncomponents);
+    void addComponent(ParticleComponent* component);  // adds a component
+    void sortComponents();  // sorts the components
+    void emitParticle(const Vec& pos, const Vec& velocity);  // emits one particle
+    void setRenderer(ParticleRenderer* renderer);
+    void simulate();  // the components kill and move the particles
+    void emit();  // the components emit
     void fn_80132380();  // draws
-    void fn_80130F34(Class_80039DD0& out);  // bounds
-    float fn_80132440();  // time since the update
-    float fn_80132484();  // time since the emission
-    void fn_80131CCC(float f) { unkF4 = f; }
-    void fn_80131CD4(int on) { unkD4 = on; }
-    int fn_80131CDC() { return unkD4; }
-    Class_80131D94* fn_80131CE4() { return &unk98; }
-    Struct_801320B0_Clock* fn_80131CEC() { return unk94; }
+    void fn_80130F34(AABox& out);  // bounds
+    float timeSinceEmission();  // since the last emit
+    float timeSinceSimulation();  // since the last simulate
+    // 0x80131CCC
+    void setMaxParticleSize(float size) { mMaxParticleSize = size; }
+    // 0x80131CD4
+    void setEnabled(int on) { mEnabled = on; }
+    // 0x80131CDC
+    int isEnabled() { return mEnabled; }
+    // 0x80131CE4
+    ParticleRange* getParticles() { return &mParticles; }
+    // 0x80131CEC
+    TaskManager* getManager() { return mManager; }
 
-    Struct_801320B0_Clock* unk94;
-    Class_80131D94 unk98;  // the particles
-    Class_801201F0** unkB4;  // components
-    int unkB8;
-    int unkBC;
-    Class_801320B0_Renderer* unkC0;
-    int unkC4;
-    unsigned long unkC8;  // frame of the update
-    unsigned long unkCC;  // frame of the emission
-    int unkD0;  // frames since it was drawn
-    int unkD4;  // enabled
-    Class_80039DD0 unkD8;  // bounds
-    int unkF0;  // the bounds are up to date
-    float unkF4;
+    /* 0x94 */ TaskManager* mManager;
+    /* 0x98 */ ParticleRange mParticles;  // the particles
+    /* 0xB4 */ ParticleComponent** mComponents;  // components
+    /* 0xB8 */ int mComponentCount;
+    /* 0xBC */ int mComponentCapacity;
+    /* 0xC0 */ ParticleRenderer* mRenderer;
+    /* 0xC4 */ int mDrawn;
+    /* 0xC8 */ unsigned long mEmitFrame;  // the frame of the last emit
+    /* 0xCC */ unsigned long mSimulateFrame;  // of the last simulate
+    /* 0xD0 */ int mFramesUndrawn;  // frames since it was drawn
+    /* 0xD4 */ int mEnabled;  // enabled
+    /* 0xD8 */ AABox mBounds;  // bounds
+    /* 0xF0 */ int mBoundsValid;  // the bounds are up to date
+    /* 0xF4 */ float mMaxParticleSize;
 };
 
-extern float lbl_803BF0A8;  // seconds between shrinks
-extern float lbl_803BF0AC;  // seconds between compactions
-extern int lbl_803BF0B0;    // the most particles one compaction moves
-extern int lbl_803BF0B4;    // the frames a system runs without being drawn
-extern int lbl_803BF0B8;    // the particles all ranges can hold
+extern float g_shrinkInterval;  // seconds between shrinks
+extern float g_compactionInterval;  // seconds between compactions
+extern int g_maxCompactionMoves;    // the most particles one compaction moves
+extern int g_maxUndrawnFrames;    // the frames a system runs without being drawn
+extern int g_totalCapacity;    // the particles all ranges can hold
 
-inline int fn_80131CF4()
+// 0x80131CF4
+inline int getTotalCapacity()
 {
-    return lbl_803BF0B8;
+    return g_totalCapacity;
 }
 
-static inline Class_80131EE4& fn_80131D28_inline()
+static inline ParticlePool& getPool()
 {
-    static Class_80131EE4 lbl_8035AE7C(0x12C00);
-    return lbl_8035AE7C;
+    static ParticlePool pool(0x12C00);
+    return pool;
 }
 
-inline void fn_80131D28(float dt)
+// 0x80131D28
+inline void advancePool(float dt)
 {
-    fn_80131D28_inline().fn_80132020(dt);
+    getPool().advance(dt);
 }
 
-inline Class_80131D94::Class_80131D94()
+// 0x80131D94
+inline ParticleRange::ParticleRange()
 {
-    unk8 = 0;
-    unkC = 0;
-    unk10 = 0;
-    unk14 = 0;
-    unk18 = 0;
+    mBegin = 0;
+    mEnd = 0;
+    mStorageEnd = 0;
+    mMax = 0;
+    mPeak = 0;
 }
 
-inline Class_80131D94::~Class_80131D94()
+// 0x80131DBC
+inline ParticleRange::~ParticleRange()
 {
     if (!empty()) {
-        Class_80131EE4& pool = fn_80131D28_inline();
-        lbl_803BF0B8 -= unk10 - unk8;
+        ParticlePool& pool = getPool();
+        g_totalCapacity -= mStorageEnd - mBegin;
         pool.fn_801306A4(this, 0);
-        lbl_803BF0B8 += unk10 - unk8;
+        g_totalCapacity += mStorageEnd - mBegin;
     }
 }
 
-inline void Class_80131D94::fn_80131EAC()  // empties it
+// 0x80131EAC
+inline void ParticleRange::clear()  // empties it
 {
-    unk8 = 0;
-    unkC = 0;
-    unk10 = 0;
+    mBegin = 0;
+    mEnd = 0;
+    mStorageEnd = 0;
 }
 
-inline void Class_80131D94::fn_80131EC0(int max)
+// 0x80131EC0
+inline void ParticleRange::setMax(int max)
 {
-    fn_80131EAC();
+    clear();
     if (max < 0) {
         max = 0;
     }
-    unk14 = max;
+    mMax = max;
 }
 
-inline Class_80131EE4::Class_80131EE4(unsigned long size) : unk0(0), unk4(0)
+// 0x80131EE4
+inline ParticlePool::ParticlePool(unsigned long size) : mStorage(0), mStorageEnd(0)
 {
-    unk14 = unk10 = 0.0f;
-    int n = size / sizeof(Struct_80130518);
-    if (n > 0) {
-        unk0 = new Struct_80130518[n];
-        unk4 = unk0 + n;
+    mSinceShrink = mSinceCompaction = 0.0f;
+    int count = size / sizeof(Particle);
+    if (count > 0) {
+        mStorage = new Particle[count];
+        mStorageEnd = mStorage + count;
     }
 }
 
 // Takes the first range off the list, or 0
-static inline Class_80131D94* fn_80131EE4_inline(Class_80182020* l)
+static inline ParticleRange* popRange(CircularNode* l)
 {
-    Class_80182020* node = l->next;
+    CircularNode* node = l->next;
     if (node->empty()) {
         return 0;
     }
-    fn_80182258(node);
-    return static_cast<Class_80131D94*>(node);
+    unlinkNode(node);
+    return static_cast<ParticleRange*>(node);
 }
 
-inline Class_80131EE4::~Class_80131EE4()
+// 0x80131F7C
+inline ParticlePool::~ParticlePool()
 {
     for (;;) {
-        Class_80131D94* h = fn_80131EE4_inline(&unk8);
-        if (!h) {
+        ParticleRange* range = popRange(&mRanges);
+        if (!range) {
             break;
         }
-        h->unk8 = 0;
-        h->unkC = 0;
-        h->unk10 = 0;
+        range->mBegin = 0;
+        range->mEnd = 0;
+        range->mStorageEnd = 0;
     }
-    if (unk0) {
-        delete[] unk0;
+    if (mStorage) {
+        delete[] mStorage;
     }
 }
 
-inline void Class_80131EE4::fn_80132020(float dt)
+// 0x80132020
+inline void ParticlePool::advance(float dt)
 {
-    unk14 += dt;
-    if (unk14 >= lbl_803BF0A8) {
-        unk14 = 0.0f;
+    mSinceShrink += dt;
+    if (mSinceShrink >= g_shrinkInterval) {
+        mSinceShrink = 0.0f;
         fn_80130A00();
     }
-    unk10 += dt;
-    if (unk10 >= lbl_803BF0AC) {
-        unk10 = 0.0f;
+    mSinceCompaction += dt;
+    if (mSinceCompaction >= g_compactionInterval) {
+        mSinceCompaction = 0.0f;
         fn_80130ADC();
     }
 }

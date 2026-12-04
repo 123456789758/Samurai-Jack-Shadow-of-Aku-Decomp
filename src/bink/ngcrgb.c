@@ -28,14 +28,14 @@ void YUV_32_4x2_even(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 16;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 uu = *u++;
@@ -74,10 +74,10 @@ void YUV_32_4x2_even(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.u = u;
-    S.v = v;
-    S.y0 = y0;
-    S.y1 = y1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 void YUV_32x2_4x2_even(s32 n)
@@ -91,14 +91,14 @@ void YUV_32x2_4x2_even(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 32;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 32;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 uu = *u++;
@@ -145,10 +145,10 @@ void YUV_32x2_4x2_even(s32 n)
         d1 += 32;
     } while (--n);
 
-    S.u = u;
-    S.v = v;
-    S.y0 = y0;
-    S.y1 = y1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 void YUV_32m_4x2(s32 n)
@@ -160,12 +160,12 @@ void YUV_32m_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 16;
-    y0 = S.y0;
-    y1 = S.y1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 yy0 = *y0++;
@@ -195,8 +195,8 @@ void YUV_32m_4x2(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 void YUV_32mx2_4x2(s32 n)
@@ -208,12 +208,12 @@ void YUV_32mx2_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 32;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 32;
-    y0 = S.y0;
-    y1 = S.y1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 yy0 = *y0++;
@@ -249,8 +249,8 @@ void YUV_32mx2_4x2(s32 n)
         d1 += 32;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 static inline u32* clampptr(u32* clamp, s32 idx)
@@ -269,13 +269,13 @@ void YUV_16_4x2_even(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 8;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 8;
 
     do {
@@ -320,10 +320,10 @@ void YUV_16_4x2_even(s32 n)
         d1 += 8;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.u = u;
-    S.v = v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
 }
 
 void YUV_16x2_4x2_even(s32 n)
@@ -340,13 +340,13 @@ void YUV_16x2_4x2_even(s32 n)
     s32 t2;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 16;
 
     do {
@@ -403,10 +403,10 @@ void YUV_16x2_4x2_even(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.u = u;
-    S.v = v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
 }
 
 void YUV_16m_4x2(s32 n)
@@ -418,12 +418,12 @@ void YUV_16m_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 8;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 8;
-    y1 = S.y1;
-    y0 = S.y0;
+    y1 = (u32*)S.y1;
+    y0 = (u32*)S.y0;
 
     do {
         u32 yy0 = *y0++;
@@ -442,8 +442,8 @@ void YUV_16m_4x2(s32 n)
         d1 += 8;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 void YUV_16mx2_4x2(s32 n)
@@ -455,12 +455,12 @@ void YUV_16mx2_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 16;
-    y1 = S.y1;
-    y0 = S.y0;
+    y1 = (u32*)S.y1;
+    y0 = (u32*)S.y0;
 
     do {
         u32 yy0 = *y0++;
@@ -493,8 +493,8 @@ void YUV_16mx2_4x2(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
 }
 
 void YUV_32a_4x2_even(s32 n)
@@ -510,16 +510,16 @@ void YUV_32a_4x2_even(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 16;
-    a0 = S.a0;
-    a1 = S.a1;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 uu = *u++;
@@ -560,12 +560,12 @@ void YUV_32a_4x2_even(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.u = u;
-    S.v = v;
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_32ax2_4x2_even(s32 n)
@@ -581,16 +581,16 @@ void YUV_32ax2_4x2_even(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 32;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 32;
-    a0 = S.a0;
-    a1 = S.a1;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 uu = *u++;
@@ -639,12 +639,12 @@ void YUV_32ax2_4x2_even(s32 n)
         d1 += 32;
     } while (--n);
 
-    S.u = u;
-    S.v = v;
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_32am_4x2(s32 n)
@@ -658,14 +658,14 @@ void YUV_32am_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 16;
-    a0 = S.a0;
-    a1 = S.a1;
-    y0 = S.y0;
-    y1 = S.y1;
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 yy0 = *y0++;
@@ -697,10 +697,10 @@ void YUV_32am_4x2(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_32amx2_4x2(s32 n)
@@ -714,14 +714,14 @@ void YUV_32amx2_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 63) & ~63;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 32;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
     S.dst1 += n * 32;
-    a0 = S.a0;
-    a1 = S.a1;
-    y0 = S.y0;
-    y1 = S.y1;
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
 
     do {
         u32 yy0 = *y0++;
@@ -759,10 +759,10 @@ void YUV_32amx2_4x2(s32 n)
         d1 += 32;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_16a4_4x2_even(s32 n)
@@ -781,15 +781,15 @@ void YUV_16a4_4x2_even(s32 n)
     s32 t2;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 8;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    a0 = S.a0;
-    a1 = S.a1;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 8;
 
     do {
@@ -843,12 +843,12 @@ void YUV_16a4_4x2_even(s32 n)
         d1 += 8;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
-    S.u = u;
-    S.v = v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
 }
 
 void YUV_16a4x2_4x2_even(s32 n)
@@ -867,15 +867,15 @@ void YUV_16a4x2_4x2_even(s32 n)
     s32 t2;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    a0 = S.a0;
-    a1 = S.a1;
-    u = S.u;
-    v = S.v;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    u = (u16*)S.u;
+    v = (u16*)S.v;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 16;
 
     do {
@@ -939,12 +939,12 @@ void YUV_16a4x2_4x2_even(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
-    S.u = u;
-    S.v = v;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
+    S.u = (u8*)u;
+    S.v = (u8*)v;
 }
 
 void YUV_16a4m_4x2(s32 n)
@@ -958,13 +958,13 @@ void YUV_16a4m_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 8;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    a0 = S.a0;
-    a1 = S.a1;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 8;
 
     do {
@@ -995,10 +995,10 @@ void YUV_16a4m_4x2(s32 n)
         d1 += 8;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_16a4mx2_4x2(s32 n)
@@ -1012,13 +1012,13 @@ void YUV_16a4mx2_4x2(s32 n)
     u32 tpitch;
 
     tpitch = (S.pitch * 4 + 31) & ~31;
-    d0 = GetTiledRgbLoc(S.dst0, tpitch);
+    d0 = GetTiledRgbLoc((u32*)S.dst0, tpitch);
     S.dst0 += n * 16;
-    d1 = GetTiledRgbLoc(S.dst1, tpitch);
-    a0 = S.a0;
-    a1 = S.a1;
-    y0 = S.y0;
-    y1 = S.y1;
+    d1 = GetTiledRgbLoc((u32*)S.dst1, tpitch);
+    a0 = (u32*)S.a0;
+    a1 = (u32*)S.a1;
+    y0 = (u32*)S.y0;
+    y1 = (u32*)S.y1;
     S.dst1 += n * 16;
 
     do {
@@ -1063,10 +1063,10 @@ void YUV_16a4mx2_4x2(s32 n)
         d1 += 16;
     } while (--n);
 
-    S.y0 = y0;
-    S.y1 = y1;
-    S.a0 = a0;
-    S.a1 = a1;
+    S.y0 = (u8*)y0;
+    S.y1 = (u8*)y1;
+    S.a0 = (u8*)a0;
+    S.a1 = (u8*)a1;
 }
 
 void YUV_16_4x2_odd(s32 n)

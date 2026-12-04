@@ -1,6 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/unk_8006F964.cpp"
 // A free-flying camera moved with the pad (a debug camera). All names are placeholders (see
 // CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include "elem/bent/unk_801960B8.h"
@@ -12,25 +13,20 @@
 #include "elem/unk_80149CAC.h"
 #include "game/unk_800F5AE0.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
-void fn_8014A5B8(Class_80149CAC* o, const Vec& to);  // moves it
+void moveThing(Thing* o, const Vec& to);  // moves it
 extern int lbl_803BFF44;  // the player's pad
 
-// The objects that are deleted at the end of the frame, and the sim's object list
-class Class_8014AA04 {
-public:
-    void fn_8014AA04(Class_80149CAC* o);  // takes it out
-    void fn_8014B7DC(Class_80149CAC* o);  // puts it in
-};
+#include "elem/unk_8014AA04.h"
 
 class Class_800704C4 : public Class_800F5AE0 {
 public:
     Class_800704C4();
     virtual ~Class_800704C4();
-    virtual int fn_8014A3B4();
+    virtual int getTarget();
     virtual void fn_8006F964(float dt);
     virtual int fn_800704B4();
     virtual int fn_800704BC();
@@ -45,9 +41,9 @@ public:
 
 static inline Vec& fn_8006F964_inline3(Vec& a, const Vec& b)  // a += b
 {
-    a.unk0 += b.unk0;
-    a.unk4 += b.unk4;
-    a.unk8 += b.unk8;
+    a.mX += b.mX;
+    a.mY += b.mY;
+    a.mZ += b.mZ;
     return a;
 }
 
@@ -56,14 +52,14 @@ static inline Quat fn_8006F964_inline(const Vec& axis, float a)
 {
     Quat q;
     Quat& r = q;
-    float l = (axis.unk4 * axis.unk4) + (axis.unk0 * axis.unk0) + axis.unk8 * axis.unk8;
-    if (fn_80194800_inline5(l * a) < 1.1754944e-38f) {
-        r.fn_8018DD74_inline3(0.0f, 0.0f, 0.0f, 1.0f);
+    float l = (axis.mY * axis.mY) + (axis.mX * axis.mX) + axis.mZ * axis.mZ;
+    if (absValue(l * a) < 1.1754944e-38f) {
+        r.set(0.0f, 0.0f, 0.0f, 1.0f);
     } else {
         float h = a * 0.5f;
         float s = sinf(h);
-        s *= fn_80194800_inline(l);
-        r.fn_8018DD74_inline4(axis * s, cosf(h));
+        s *= fastRsqrt(l);
+        r.set(axis * s, cosf(h));
     }
     return q;
 }
@@ -78,11 +74,11 @@ static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sig
 }
 
 // Whether a button went down this frame
-static inline int fn_8006F964_inline4(Class_80199134* pad, int i)
+static inline int fn_8006F964_inline4(PadState* pad, int i)
 {
-    int down = 0.0f < pad->unk18[i];
-    if (down && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    int down = 0.0f < pad->mButtons[i];
+    if (down && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -91,56 +87,56 @@ static inline int fn_8006F964_inline4(Class_80199134* pad, int i)
 void Class_800704C4::fn_8006F964(float dt)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 560 instructions differ
-    // (ours has 4 more), starting before the call to fn_801967A8.
+    // (ours has 4 more), starting before the call to getPad.
     Vec move;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
-    move.unk0 = pad->unk0[0].unk0;
-    bool shift = pad->unk18[5] > 0.0f;
+    PadState* pad = getPad(lbl_803BFF44);
+    move.mX = pad->mAxes[0].mX;
+    bool shift = pad->mButtons[5] > 0.0f;
     if (shift) {
-        move.unk4 = 0.0f;
-        move.unk8 = pad->unk0[0].unk4;
-        move.unk8 += pad->unk0[2].unk4;
+        move.mY = 0.0f;
+        move.mZ = pad->mAxes[0].mY;
+        move.mZ += pad->mAxes[2].mY;
     } else {
-        move.unk4 = pad->unk0[0].unk4;
-        move.unk8 = pad->unk0[2].unk4;
+        move.mY = pad->mAxes[0].mY;
+        move.mZ = pad->mAxes[2].mY;
     }
-    Vec turn(-pad->unk0[1].unk4, 0.0f, -pad->unk0[1].unk0);
-    float zoom = -pad->unk0[2].unk0;
-    fn_8006F964_inline2(move.unk0);
-    fn_8006F964_inline2(move.unk4);
-    fn_8006F964_inline2(move.unk8);
-    fn_8006F964_inline2(turn.unk0);
-    fn_8006F964_inline2(turn.unk4);
-    fn_8006F964_inline2(turn.unk8);
-    if (pad->fn_80199134_inline3(6)) {
+    Vec turn(-pad->mAxes[1].mY, 0.0f, -pad->mAxes[1].mX);
+    float zoom = -pad->mAxes[2].mX;
+    fn_8006F964_inline2(move.mX);
+    fn_8006F964_inline2(move.mY);
+    fn_8006F964_inline2(move.mZ);
+    fn_8006F964_inline2(turn.mX);
+    fn_8006F964_inline2(turn.mY);
+    fn_8006F964_inline2(turn.mZ);
+    if (pad->isDown(6)) {
         move *= 8.0f;
     }
     if (fn_8006F964_inline4(pad, 0)) {
         unkBC ^= 1;
     }
     bool reset = false;
-    if (pad->fn_80199134_inline3(1)) {
-        reset = !pad->unk64[1];
+    if (pad->isDown(1)) {
+        reset = !pad->mLocked[1];
     }
     if (reset) {
         unkAC = unkB8;
-        unk9C = fn_800FC630(fn_800FCC7C(unk9C), fn_800FCD0C(unk9C), 0.0f);
+        unk9C = rotationFromAngles(getHeading(unk9C), getPitch(unk9C), 0.0f);
     }
     float s = 16.0f * dt;
     move *= s;
-    if (move.fn_80194800_inline2() != 0.0f) {
-        fn_8006F964_inline3(unk90, unk9C.fn_8018EECC() * move.unk0);
-        fn_8006F964_inline3(unk90, unk9C.fn_8018EF1C() * move.unk4);
-        fn_8006F964_inline3(unk90, unk9C.fn_8018EF6C() * move.unk8);
-        fn_8014A5B8(this, unk90);
+    if (move.lengthSquared() != 0.0f) {
+        fn_8006F964_inline3(unk90, unk9C.getXAxis() * move.mX);
+        fn_8006F964_inline3(unk90, unk9C.getYAxis() * move.mY);
+        fn_8006F964_inline3(unk90, unk9C.getZAxis() * move.mZ);
+        moveThing(this, unk90);
         fn_800F54D0();
     }
     float k = dt * 120.0f * 0.017453292f;
     turn *= k;
-    if (0.0f != turn.fn_80194800_inline2()) {
-        unk9C = fn_8006F964_inline(unk9C.fn_8018EECC(), turn.unk0) * unk9C;
-        unk9C = fn_8006F964_inline(unk9C.fn_8018EF1C(), turn.unk4) * unk9C;
-        unk9C = fn_8006F964_inline(Vec(0.0f, 0.0f, 1.0f), turn.unk8) * unk9C;
+    if (0.0f != turn.lengthSquared()) {
+        unk9C = fn_8006F964_inline(unk9C.getXAxis(), turn.mX) * unk9C;
+        unk9C = fn_8006F964_inline(unk9C.getYAxis(), turn.mY) * unk9C;
+        unk9C = fn_8006F964_inline(Vec(0.0f, 0.0f, 1.0f), turn.mZ) * unk9C;
     }
     float f = zoom * (dt * 45.0f);
     if (f != 0.0f) {
@@ -164,7 +160,7 @@ void Class_800704C4::fn_800704A4(int a)
     unkBC = a;
 }
 
-int Class_800704C4::fn_8014A3B4()
+int Class_800704C4::getTarget()
 {
     return 0;
 }
@@ -182,23 +178,23 @@ int Class_800704C4::fn_800704BC()
 Class_800704C4::Class_800704C4()
 {
     unkBC = 0;
-    lbl_803C020C->cameraStack->fn_800F60D0((Class_800F60D0_Camera*)this);
+    g_sim->cameraStack->push((StackCamera*)this);
     unkC0 = 1;
     unkB8 = unkAC;
-    ((Class_8014AA04*)lbl_803C020C->thingsToDelete)->fn_8014B7DC(this);
+    g_sim->thingsToDelete->addThing(this);
 }
 
 Class_800704C4::~Class_800704C4()
 {
     if (unkC0) {
-        lbl_803C020C->cameraStack->fn_800F62BC((Class_800F60D0_Camera*)this);
+        g_sim->cameraStack->remove((StackCamera*)this);
     }
-    ((Class_8014AA04*)lbl_803C020C->thingsToDelete)->fn_8014AA04(this);
+    g_sim->thingsToDelete->removeThing(this);
 }
 
 void Class_800704C4::fn_800705E4()
 {
-    lbl_803C020C->cameraStack->fn_800F62BC((Class_800F60D0_Camera*)this);
+    g_sim->cameraStack->remove((StackCamera*)this);
     unkC0 = 0;
     fn_80149D58();
 }

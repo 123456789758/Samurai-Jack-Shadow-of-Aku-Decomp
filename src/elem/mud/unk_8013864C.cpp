@@ -1,6 +1,7 @@
 #pragma implementation
 #line 2 "c:/ad/jack/src/elem/mud/unk_8013864C.cpp"
-// Shadows. All names are placeholders (see CLAUDE.md).
+// Shadows (elem/mud/unk_8013864C.h).
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <algorithm>
@@ -12,506 +13,543 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
-extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-void fn_801949D4(Mat& m, const Vec& eye, const Vec& at, const Vec& up);  // look at
-void fn_8019573C(Mat& m, float w, float h, float n, float f);  // orthographic projection
-void fn_8018F144(const Mat& in, Mat& out);  // inverse
-void fn_8016A9DC(const Mat& m, int a);
-void fn_8016AA54(const Mat& m);  // sets the view
-void fn_8016AAC4(const Mat& m, int a);  // sets the projection
-struct Struct_80166F34;  // a render texture (elem/rancid/gamecube/rancid.cpp)
-int fn_80167004(Struct_80166F34* tex);  // starts rendering into it
-void fn_80167464();  // done rendering
-void* fn_80166F34(int w, int h, int a);  // a render texture (really (unsigned short, unsigned short, int): the conversions cost 3 functions)
-void fn_80169628(Struct_80166F34* tex);
-extern Mat lbl_8037F0F0;  // view
-extern Mat lbl_8037F0B0;  // projection
-extern Class_80183234 lbl_803C006C;
-extern const int lbl_803C25D0;
+extern "C" void PSMTX44Concat(const float first[4][4], const float second[4][4], float product[4][4]);
+void fn_801949D4(Mat& matrix, const Vec& eye, const Vec& at, const Vec& up);  // look at
+void ortho2(Mat& matrix, float width, float height, float zNear, float zFar);
+void invertMatrix(const Mat& in, Mat& out);
+void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix
+void setViewMatrix(const Mat& view);  // sets the view
+void setProjection(const Mat& projection, int mode);  // sets the projection
+struct TextureData;  // a render texture (elem/rancid/gamecube/rancid.cpp)
+int beginRenderTarget(TextureData* tex);  // starts rendering into it
+void endRenderTarget();  // done rendering
+void* fn_80166F34(int width, int height, int format);  // a render texture (really (unsigned short, unsigned short, int): the conversions cost 3 functions)
+void deleteRenderTarget(TextureData* tex);
+extern Mat g_view;  // view
+extern Mat g_projection;  // projection
+extern SettingHandle g_renderShadows;  // "render/shadows/render shadows" (gameshader.cpp)
+extern const int g_shadowTextureSize;
 
-void fn_80166508(const Struct_80137210* p);
+void fn_80166508(const MeshBatch* batch);
 
 // A vertex of the quad
 struct Struct_8035B5FC {
     Struct_8035B5FC() {}
 
-    Vec unk0;
-    char unkC[0xC];
-    int unk18;  // color
-    char unk1C[0x10];
+    /* 0x00 */ Vec unk0;
+    /* 0x0C */ char unkC[0xC];
+    /* 0x18 */ int unk18;  // color
+    /* 0x1C */ char unk1C[0x10];
 };
 
-struct Struct_8035AF28 {
-    Struct_8035AF28() : unk0(1.0f, 1.0f, 5.0f) {}
+struct ShadowSettings {
+    ShadowSettings() : unk0(1.0f, 1.0f, 5.0f) {}
 
-    Vec unk0;  // the fixed shadows' direction
-    Struct_8035B5FC unkC[4];
+    /* 0x00 */ Vec unk0;  // the fixed shadows' direction
+    /* 0x0C */ Struct_8035B5FC unkC[4];
 };
 
-Class_80183234 lbl_803C01A8("render/shadows/render character shadows", 1, 0, 2, 0);
+SettingHandle g_renderCharacterShadows("render/shadows/render character shadows", 1, 0, 2, 0);
 // A matrix given by its elements
 struct Struct_8035AEA8 : public Mat {
     Struct_8035AEA8(float a00, float a01, float a02, float a03, float a10, float a11, float a12, float a13,
                     float a20, float a21, float a22, float a23, float a30, float a31, float a32, float a33)
     {
-        unk0[0][0] = a00;
-        unk0[0][1] = a01;
-        unk0[0][2] = a02;
-        unk0[0][3] = a03;
-        unk0[1][0] = a10;
-        unk0[1][1] = a11;
-        unk0[1][2] = a12;
-        unk0[1][3] = a13;
-        unk0[2][0] = a20;
-        unk0[2][1] = a21;
-        unk0[2][2] = a22;
-        (*(unk0[2] + 3)) = a23;
-        unk0[3][0] = a30;
-        unk0[3][1] = a31;
-        unk0[3][2] = a32;
-        unk0[3][3] = a33;
+        mValues[0][0] = a00;
+        mValues[0][1] = a01;
+        mValues[0][2] = a02;
+        mValues[0][3] = a03;
+        mValues[1][0] = a10;
+        mValues[1][1] = a11;
+        mValues[1][2] = a12;
+        mValues[1][3] = a13;
+        mValues[2][0] = a20;
+        mValues[2][1] = a21;
+        mValues[2][2] = a22;
+        (*(mValues[2] + 3)) = a23;
+        mValues[3][0] = a30;
+        mValues[3][1] = a31;
+        mValues[3][2] = a32;
+        mValues[3][3] = a33;
     }
 };
 
 // to texture space: x and y scaled by a half (y flipped) and moved by a half
-Struct_8035AEA8 lbl_8035AEA8(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
-Struct_8035AEA8 lbl_8035AEE8(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
-Class_80183234 lbl_803C01AC("render/shadows/direction X", 31, -100, 100, 0);
-Class_80183234 lbl_803C01B0("render/shadows/direction Y", 11, -100, 100, 0);
-Class_80183234 lbl_803C01B4("render/shadows/direction Z", 50, 0, 100, 0);
-Class_80183234 lbl_803C01B8("render/shadows/single max distance", 10, 5, 30, 0);
-Struct_8035AF28 lbl_8035AF28;
-Vec lbl_8035AFE4(-0.5f, -0.5f, -0.5f);  // a unit box around the origin
-Vec lbl_8035AFF0(0.5f, 0.5f, 0.5f);
-Class_801641F0 lbl_8035AFFC;
-Class_801641F0 lbl_8035B2FC;
-Struct_8035B5FC lbl_8035B5FC[4];
-Class_80183234 lbl_803C01BC("render/shadows/render quad shadows", 1, 0, 2, 0);
+Struct_8035AEA8 g_toTextureSpace(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
+Struct_8035AEA8 g_fixedToTextureSpace(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
+SettingHandle g_shadowDirectionX("render/shadows/direction X", 31, -100, 100, 0);
+SettingHandle g_shadowDirectionY("render/shadows/direction Y", 11, -100, 100, 0);
+SettingHandle g_shadowDirectionZ("render/shadows/direction Z", 50, 0, 100, 0);
+SettingHandle g_singleMaxDistance("render/shadows/single max distance", 10, 5, 30, 0);
+ShadowSettings g_shadowSettings;
+Vec g_unitBoxMin(-0.5f, -0.5f, -0.5f);  // a unit box around the origin
+Vec g_unitBoxMax(0.5f, 0.5f, 0.5f);
+RenderMaterial lbl_8035AFFC;
+RenderMaterial g_shadowMaterial;
+Struct_8035B5FC g_quadVertices[4];
+SettingHandle g_renderQuadShadows("render/shadows/render quad shadows", 1, 0, 2, 0);
 // the quad's indices: in .data (not const) and addressed with lis/addi, so bigger than 8 bytes
 // (-G8 puts smaller objects in .sdata); six, like gameshader.cpp's triangle pair before it?
-unsigned short lbl_802B0834[6] = {0, 1, 2, 3};
+unsigned short g_quadIndices[6] = {0, 1, 2, 3};
 
-static const int lbl_8023B800[4] = {10, 0, 4, 5};
-static const int lbl_8023B810[4] = {2, 23, 10, 3};
+static const int s_shadowBlendModes[4] = {10, 0, 4, 5};
+static const int s_shadowCombineModes[4] = {2, 23, 10, 3};
 
 static inline Vec fn_8013864C_inline()  // the direction setting
 {
-    return Vec((float)lbl_803C01AC.fn_80183234_inline(), (float)lbl_803C01B0.fn_80183234_inline(),
-               (float)lbl_803C01B4.fn_80183234_inline());
+    return Vec((float)g_shadowDirectionX.getValue(), (float)g_shadowDirectionY.getValue(),
+               (float)g_shadowDirectionZ.getValue());
 }
 
-static inline void fn_8013864C_inline2(Class_80039DD0& b, float r, float h)  // grows the bounds
+static inline void fn_8013864C_inline2(AABox& b, float r, float h)  // grows the bounds
 {
-    if (b.fn_80039DD0_inline() == 0) {
+    if (b.isEmpty() == 0) {
         Vec v(r, r, h);
-        b.unk0 -= v;
-        b.unkC += v;
+        b.mMin -= v;
+        b.mMax += v;
     }
 }
 
-static inline Vec fn_8013864C_inline3(const Class_80039DD0& b)  // the center
+static inline Vec fn_8013864C_inline3(const AABox& b)  // the center
 {
-    return Vec((b.unk0.unk0 + b.unkC.unk0) * 0.5f, (b.unkC.unk4 + b.unk0.unk4) * 0.5f,
-               (b.unk0.unk8 + b.unkC.unk8) * 0.5f);
+    return Vec((b.mMin.mX + b.mMax.mX) * 0.5f, (b.mMax.mY + b.mMin.mY) * 0.5f,
+               (b.mMin.mZ + b.mMax.mZ) * 0.5f);
 }
 
-void Class_80139D7C::fn_8013864C()
+void Shadow::fn_8013864C()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; an if/else is laid out the
     // other way round; 153 of 264 instructions differ (ours has 12 fewer), starting before the call
-    // to fn_8018EF1C.
+    // to getYAxis.
     Vec up(0.0f, 0.0f, 1.0f);
-    if (unkA0 == 0) {
-        unkAC = unk1A4->unk7C_r;
-        fn_8013864C_inline2(unkAC, 0.0f, 2.0f);
-        unkA4 = 1;
+    if (mFixed == 0) {
+        mBounds = mCaster->mCachedBounds;
+        fn_8013864C_inline2(mBounds, 0.0f, 2.0f);
+        mDirty = 1;
         Vec d = fn_8013864C_inline();
-        if (unkE0) {
-            d = lbl_8035AF28.unk0;
+        if (mFixedTexture) {
+            d = g_shadowSettings.unk0;
         }
-        float l = d.fn_80194800_inline2();
+        float l = d.lengthSquared();
         if (l != 0.0f) {
-            d *= fn_80194800_inline(l);
+            d *= fastRsqrt(l);
         }
-        d = d * (3.0f * unkC8);
-        Vec c = fn_8013864C_inline3(unkAC);
-        if (unkE0) {
-            Vec a = unk1A4->fn_8014A354().fn_8018EF1C();
-            up.unk0 = -a.unk0;
-            up.unk4 = -a.unk4;
-            up.unk8 = a.unk8;
+        d = d * (3.0f * mRadius);
+        Vec c = fn_8013864C_inline3(mBounds);
+        if (mFixedTexture) {
+            Vec a = mCaster->getRotation().getYAxis();
+            up.mX = -a.mX;
+            up.mY = -a.mY;
+            up.mZ = a.mZ;
         }
-        Vec eye(c.unk0 + d.unk0, c.unk4 + d.unk4, c.unk8 + d.unk8);
-        fn_801949D4(unk124, eye, c, up);
-        float depth = unkCC;
+        Vec eye(c.mX + d.mX, c.mY + d.mY, c.mZ + d.mZ);
+        fn_801949D4(mView, eye, c, up);
+        float depth = mDepth;
         if (depth == 0.0f) {
-            depth = unkC8 / 3.0f;
+            depth = mRadius / 3.0f;
         }
-        float l2 = d.fn_80194800_inline2();
-        fn_8019573C(unkE4, unkC8, unkC8, fn_80194800_inline6(l2) + depth - 5.0f, fn_80194800_inline6(l2) + depth);
+        float l2 = d.lengthSquared();
+        ortho2(mProjection, mRadius, mRadius, fastSqrt(l2) + depth - 5.0f, fastSqrt(l2) + depth);
     }
 }
 
-Vec4 Class_80139D7C::fn_80138A6C() const
+Vec4 Shadow::fn_80138A6C() const
 {
     // NON-MATCHING: 53 of 152 instructions differ (ours has 6 fewer).
     Vec4 r;
     Vec d = fn_8013864C_inline();
-    float l = d.fn_80194800_inline2();
+    float l = d.lengthSquared();
     if (l != 0.0f) {
-        d *= fn_80194800_inline(l);
+        d *= fastRsqrt(l);
     }
     float depth;
-    if (unkCC != 0.0f) {
-        depth = unkCC;
+    if (mDepth != 0.0f) {
+        depth = mDepth;
     } else {
-        depth = -unkC8 * 0.25f;
+        depth = -mRadius * 0.25f;
     }
     Vec off(0.0f, 0.0f, depth);
-    Vec c = (unkAC.unk0 + unkAC.unkC) * 0.5f + off;
+    Vec c = (mBounds.mMin + mBounds.mMax) * 0.5f + off;
     Vec n = -d;
-    Vec m = n.fn_80194800_inline3();
-    r.fn_80194800_inline8(m.unk0, m.unk4, m.unk8, -(m.unk4 * c.unk4 + m.unk0 * c.unk0 + c.unk8 * m.unk8));
+    Vec m = n.normalized();
+    r.set(m.mX, m.mY, m.mZ, -(m.mY * c.mY + m.mX * c.mX + c.mZ * m.mZ));
     return r;
 }
 
-static inline Mat operator*(const Mat& a, const Mat& b)
+static inline Mat operator*(const Mat& left, const Mat& right)
 {
-    Mat r;
-    PSMTX44Concat(a.unk0, b.unk0, r.unk0);
-    return r;
+    Mat product;
+    PSMTX44Concat(left.mValues, right.mValues, product.mValues);
+    return product;
 }
 
-void Class_80139D7C::fn_80138CCC(Mat& out)
+// 0x80138CCC
+// From the world to the shadow texture
+void Shadow::computeTextureMatrix(Mat& out)
 {
-    if (unkA0) {
-        out = unkE4;
+    if (mFixed) {
+        out = mProjection;
     } else {
-        out = unk124 * unkE4 * lbl_8035AEA8;
+        out = mView * mProjection * g_toTextureSpace;
     }
 }
 
-int Class_80139D7C::fn_80138ED8()
+int Shadow::fn_80138ED8()
 {
-    // NON-MATCHING: only offsets or constants differ near the call to fn_80167464; the original has
+    // NON-MATCHING: only offsets or constants differ near the call to endRenderTarget; the original has
     // `li r5, 0x0` where ours has `li r4, 0x800`; the original has `li r4, 0x800` where ours has
-    // `li r5, 0x0` near the call to fn_80167464.
-    if (!unkE0) {
-        if (!unkDC) {
+    // `li r5, 0x0` near the call to endRenderTarget.
+    if (!mFixedTexture) {
+        if (!mTexture) {
             return 0;
         }
-        if (!fn_80167004((Struct_80166F34*)unkDC)) {
+        if (!beginRenderTarget((TextureData*)mTexture)) {
             return 0;
         }
-        Mat v = lbl_8037F0F0;
-        Mat p = lbl_8037F0B0;
-        fn_8016AA54(unk124);
-        fn_8016AAC4(unkE4, 1);
-        unk1A4->fn_80133924(0x800, 0);
-        fn_80167464();
-        fn_8016AA54(v);
-        fn_8016AAC4(p, 0);
+        Mat v = g_view;
+        Mat p = g_projection;
+        setViewMatrix(mView);
+        setProjection(mProjection, 1);
+        mCaster->fn_80133924(0x800, 0);
+        endRenderTarget();
+        setViewMatrix(v);
+        setProjection(p, 0);
     }
     return 1;
 }
 
-// Class_80139D7C::fn_80139E5C (it has a fixed texture), inlined
-static inline int fn_8013864C_inline(const Class_80139D7C* s)
+// Shadow::hasFixedTexture (it has a fixed texture), inlined
+static inline int fn_8013864C_inline(const Shadow* shadow)
 {
-    return s->unkE0 != 0;
+    return shadow->mFixedTexture != 0;
 }
 
-Class_80139D7C::~Class_80139D7C()
+// 0x80139070
+// Frees the render texture
+Shadow::~Shadow()
 {
-    if (unk9C && !fn_8013864C_inline(this) && unkDC) {
-        fn_80169628((Struct_80166F34*)unkDC);
+    if (mOn && !fn_8013864C_inline(this) && mTexture) {
+        deleteRenderTarget((TextureData*)mTexture);
     }
 }
 
-void Class_80139D7C::fn_8013911C(const Mat& m, void* tex, float alpha, int type, int unused)
+// 0x8013911C
+// Projected from a unit box placed by a matrix, with a fixed texture (or one to render into)
+void Shadow::setFixed(const Mat& matrix, void* texture, float opacity, int blendType, int unused)
 {
-    Class_80039DD0 b(-0.5f, 0.5f);
-    b.fn_8017EBC0(m, unkAC);
-    unk124 = m;
-    fn_8018F144(unk124, unk124);
-    unkE4 = unk124 * lbl_8035AEE8;
-    unkE0 = tex;
-    unkD0 = alpha;
-    unkD8 = type;
-    unkD4 = 100000.0f;
-    unkA0 = 1;
-    unk9C = 1;
+    AABox box(-0.5f, 0.5f);
+    box.fn_8017EBC0(matrix, mBounds);
+    mView = matrix;
+    invertMatrix(mView, mView);
+    mProjection = mView * g_fixedToTextureSpace;
+    mFixedTexture = texture;
+    mOpacity = opacity;
+    mBlendType = blendType;
+    mMaxDistance = 100000.0f;
+    mFixed = 1;
+    mOn = 1;
     if (!fn_8013864C_inline(this)) {
-        unkDC = fn_80166F34(unk1C0, unk1C0, 0);
+        mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
     }
-    unkA4 = 1;
+    mDirty = 1;
 }
 
-int Class_80139D7C::fn_8013935C(const Vec& eye, float& dist)
+int Shadow::fn_8013935C(const Vec& eye, float& dist)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 97 of 131 instructions differ.
-    if (!lbl_803C01A8.fn_80183234_inline() && !fn_8013864C_inline(this)) {
+    if (!g_renderCharacterShadows.getValue() && !fn_8013864C_inline(this)) {
         return 0;
     }
-    if (!unkA0 && unk1A4) {
-        unkAC = *unk1A4->fn_v19();
-        fn_8013864C_inline2(unkAC, 0.0f, 2.0f);
+    if (!mFixed && mCaster) {
+        mBounds = *mCaster->fn_v19();
+        fn_8013864C_inline2(mBounds, 0.0f, 2.0f);
     }
-    const Vec& c = fn_8013864C_inline3(unkAC);
-    Vec d(eye.unk0 - c.unk0, eye.unk4 - c.unk4, eye.unk8 - c.unk8);
-    float l = fn_80194800_inline6(d.fn_80194800_inline2());
+    const Vec& c = fn_8013864C_inline3(mBounds);
+    Vec d(eye.mX - c.mX, eye.mY - c.mY, eye.mZ - c.mZ);
+    float l = fastSqrt(d.lengthSquared());
     dist = l;
-    if (!(unkD4 >= l)) {
+    if (!(mMaxDistance >= l)) {
         return 0;
     }
     return 1;
 }
 
-void Class_80139D7C::fn_80133920(int what, const void* arg)
+void Shadow::fn_80133920(int what, const void* arg)
 {
     // NON-MATCHING: 88 of 185 instructions differ (ours has 4 fewer), starting before the call to
-    // Class_801641F0::fn_801643E0.
-    if (lbl_803C01BC.fn_80183234_inline()) {
-        lbl_8035B5FC[0].unk0 = Vec(unkAC.unk0.unk0, unkAC.unk0.unk4, unkC4);
-        lbl_8035B5FC[1].unk0 = Vec(unkAC.unkC.unk0, unkAC.unk0.unk4, unkC4);
-        lbl_8035B5FC[2].unk0 = Vec(unkAC.unk0.unk0, unkAC.unkC.unk4, unkC4);
-        lbl_8035B5FC[3].unk0 = Vec(unkAC.unkC.unk0, unkAC.unkC.unk4, unkC4);
-        lbl_8035B5FC[3].unk18 = -1;
-        lbl_8035B5FC[0].unk18 = -1;
-        lbl_8035B5FC[1].unk18 = -1;
-        lbl_8035B5FC[2].unk18 = -1;
-        float a = unkD0;
+    // RenderMaterial::setMaterialColor.
+    if (g_renderQuadShadows.getValue()) {
+        g_quadVertices[0].unk0 = Vec(mBounds.mMin.mX, mBounds.mMin.mY, mQuadHeight);
+        g_quadVertices[1].unk0 = Vec(mBounds.mMax.mX, mBounds.mMin.mY, mQuadHeight);
+        g_quadVertices[2].unk0 = Vec(mBounds.mMin.mX, mBounds.mMax.mY, mQuadHeight);
+        g_quadVertices[3].unk0 = Vec(mBounds.mMax.mX, mBounds.mMax.mY, mQuadHeight);
+        g_quadVertices[3].unk18 = -1;
+        g_quadVertices[0].unk18 = -1;
+        g_quadVertices[1].unk18 = -1;
+        g_quadVertices[2].unk18 = -1;
+        float a = mOpacity;
         float k = 1.0f;
-        Class_801641F0& s = lbl_8035B2FC;
+        RenderMaterial& s = g_shadowMaterial;
         if (!fn_8013864C_inline(this)) {
-            s.unk0 = 1;
+            s.mBlendMode = 1;
         } else {
-            s.unk0 = lbl_8023B800[unkD8];
+            s.mBlendMode = s_shadowBlendModes[mBlendType];
         }
-        if (s.unk0 == 1) {
-            s.unk10C[0].unk4 = 3;
+        if (s.mBlendMode == 1) {
+            s.mColorOps[0].mKind = 3;
             a = 1.0f;
-            k = (1.0f - unkD0) * 0.5f;
+            k = (1.0f - mOpacity) * 0.5f;
         } else {
-            s.unk10C[0].unk4 = 0x16;
+            s.mColorOps[0].mKind = 0x16;
         }
-        s.unk18C[0].unk4 = 1;
-        s.unk18C[0].unk0 = 3;
-        s.unk18C[0].unk8 = 4;
-        s.unk10C[0].unk0 = 3;
-        s.unk10C[0].unk8 = 4;
-        s.fn_801643E0(Vec4(k, k, k, a));
-        s.fn_80164454(1);
-        s.unk104 = 1;
-        s.unk64[0].unkC = 0.0f;
-        s.unkC_f.b7 = 0;
-        s.unkC_f.b6 = 0;
-        s.unkC_f.b5 = 0;
-        s.unkC_f.b4 = 0;
-        s.unkC_f.b5 = 1;
-        s.unkC_f.b0 = 0;
-        s.unkC_f.b12 = 0;
-        s.unkC_f.b8 = 1;
-        fn_80138CCC(unk164);
+        s.mAlphaOps[0].mKind = 1;
+        s.mAlphaOps[0].mInputA = 3;
+        s.mAlphaOps[0].mInputB = 4;
+        s.mColorOps[0].mInputA = 3;
+        s.mColorOps[0].mInputB = 4;
+        s.setMaterialColor(Vec4(k, k, k, a));
+        s.setOpCount(1);
+        s.mStageCount = 1;
+        s.mStages[0].mFrame = 0.0f;
+        s.mFlagBits.mDepthEqual = 0;
+        s.mFlagBits.mDepthGreaterEqual = 0;
+        s.mFlagBits.mDepthLessEqual = 0;
+        s.mFlagBits.mDepthAlways = 0;
+        s.mFlagBits.mDepthLessEqual = 1;
+        s.mFlagBits.mDepthUpdate = 0;
+        s.mFlagBits.mLit = 0;
+        s.mFlagBits.b8 = 1;
+        computeTextureMatrix(mTextureMatrix);
         void* tex;
-        if (unk9C && !unkE0) {
-            tex = unkDC;
+        if (mOn && !mFixedTexture) {
+            tex = mTexture;
         } else {
-            tex = unkE0;
+            tex = mFixedTexture;
         }
-        s.unk64[0].unk10 = &unk164;
-        s.fn_80164744(0, tex, 7, 0x10C0000);
-        fn_8016A9DC(lbl_8038AE7C, 0);
-        Struct_80137210 p;
+        s.mStages[0].mMatrix = &mTextureMatrix;
+        s.setStage(0, tex, 7, 0x10C0000);
+        setModelMatrix(g_identity, 0);
+        MeshBatch p;
         p.unk0 = 4;
         p.unk8 = 4;
         p.unkC = 0;
         p.unk2 = 5;
-        p.unk10 = lbl_802B0834;
-        p.unk14 = lbl_8035B5FC;
+        p.unk10 = g_quadIndices;
+        p.unk14 = g_quadVertices;
         p.unk4 = 4;
         s.fn_801614FC(0);
         fn_80166508(&p);
     }
 }
 
-const Class_80039DD0* Class_80139D7C::fn_v19()
+// 0x80139D68
+const AABox* Shadow::fn_v19()
 {
-    return &unkAC;
+    return &mBounds;
 }
 
-void Class_80139D7C::fn_80139D70()
+// 0x80139D70
+void Shadow::resetFlags()
 {
-    unk78_r = 4;
+    mRenderFlags = 4;
 }
 
-int Class_80139D7C::fn_80139E34()
+// 0x80139E34
+int Shadow::getRenderFrame()
 {
-    return unk98;
+    return mRenderFrame;
 }
 
-void Class_80139D7C::fn_80139E3C()
+// 0x80139E3C
+void Shadow::setDirty()
 {
-    unkA4 = 1;
+    mDirty = 1;
 }
 
-int Class_80139D7C::fn_80139E48()
+// 0x80139E48
+int Shadow::takeDirty()
 {
-    int r = unkA4;
-    unkA4 = 0;
-    return r;
+    int dirty = mDirty;
+    mDirty = 0;
+    return dirty;
 }
 
-int Class_80139D7C::fn_80139E5C()
+// 0x80139E5C
+int Shadow::hasFixedTexture()
 {
-    return unkE0 != 0;
+    return mFixedTexture != 0;
 }
 
-bool Class_80139D7C::fn_80139E74()
+// 0x80139E74
+bool Shadow::usesRenderTexture()
 {
-    return !fn_80139E5C();
+    return !hasFixedTexture();
 }
 
-void Class_80139D7C::fn_80139E90(int size)
+// 0x80139E90
+void Shadow::setTextureSize(int size)
 {
-    unk1C0 = size;
+    mTextureSize = size;
 }
 
-void Class_80139D7C::fn_80139E98(Class_80133938* caster)
+// 0x80139E98
+void Shadow::setCaster(Renderable* caster)
 {
-    unk1A4 = caster;
+    mCaster = caster;
 }
 
-Class_80133938* Class_80139D7C::fn_80139EA0()
+// 0x80139EA0
+Renderable* Shadow::getCaster()
 {
-    return unk1A4;
+    return mCaster;
 }
 
-void Class_80139D7C::fn_80139EA8(float a)
+// 0x80139EA8
+void Shadow::setOpacity(float opacity)
 {
-    unkD0 = a;
+    mOpacity = opacity;
 }
 
-void Class_80139D7C::fn_80139EB0(float h, int a)
+// 0x80139EB0
+void Shadow::setQuad(float height, int renderQuad)
 {
-    unkA8 = a;
-    unkC4 = h;
+    mRenderQuad = renderQuad;
+    mQuadHeight = height;
 }
 
-float Class_80139D7C::fn_80139EBC()
+// 0x80139EBC
+float Shadow::getOpacity()
 {
-    return unkD0;
+    return mOpacity;
 }
 
-void Class_80139D7C::fn_80139EC4(Class_80133938* r)
+// 0x80139EC4
+// Not on its caster, nor on what the caster excludes
+void Shadow::fallOn(Renderable* receiver)
 {
-    Class_80133938* o = unk1A4;
-    if (!o || (r != o && !o->fn_80133868(r))) {
-        r->fn_80133A0C(this);
-        unk1A8.push_back(r);
+    Renderable* caster = mCaster;
+    if (!caster || (receiver != caster && !caster->fn_80133868(receiver))) {
+        receiver->enterShadow(this);
+        mReceivers.push_back(receiver);
     }
 }
 
-void Class_80139D7C::fn_8013A064()
+// 0x8013A064
+void Shadow::clearReceivers()
 {
-    for (Class_80133938** p = unk1A8.begin(); p != unk1A8.end(); p++) {
-        (*p)->fn_80132D34(this);
+    for (Renderable** it = mReceivers.begin(); it != mReceivers.end(); it++) {
+        (*it)->leaveShadow(this);
     }
-    unk1A8.clear();
+    mReceivers.clear();
 }
 
-void Class_80139D7C::fn_8013A0C8(Class_80133938* r)
+// 0x8013A0C8
+void Shadow::removeReceiver(Renderable* receiver)
 {
-    std::vector<Class_80133938*>::iterator it = std::find(unk1A8.begin(), unk1A8.end(), r);
-    if (it != unk1A8.end()) {
-        r->fn_80132D34(this);
-        unk1A8.erase(it);
-    }
-}
-
-const Mat* Class_80139D7C::fn_8013A154()
-{
-    fn_80138CCC(unk164);
-    return &unk164;
-}
-
-const Class_80039DD0* Class_80139D7C::fn_8013A188()
-{
-    return &unkAC;
-}
-
-int Class_80139D7C::fn_8013A190()
-{
-    return unk9C;
-}
-
-int Class_80139D7C::fn_8013A198()
-{
-    return unkA0;
-}
-
-int Class_80139D7C::fn_8013A1A0()
-{
-    return unkA8;
-}
-
-void* Class_80139D7C::fn_8013A1A8()
-{
-    if (unk9C && !unkE0) {
-        return unkDC;
-    }
-    return unkE0;
-}
-
-void Class_80139D7C::fn_8013A1D0(Class_80133938* caster, void* tex, float dist, float radius, float depth)
-{
-    unk9C = 1;
-    unkE0 = tex;
-    unkC8 = radius;
-    unkCC = depth;
-    unkD4 = dist;
-    unk1A4 = caster;
-}
-
-void Class_80139D7C::fn_8013A1F0()
-{
-    if (unk9C && !fn_80139E5C()) {
-        unkDC = fn_80166F34(unk1C0, unk1C0, 0);
+    std::vector<Renderable*>::iterator it = std::find(mReceivers.begin(), mReceivers.end(), receiver);
+    if (it != mReceivers.end()) {
+        receiver->leaveShadow(this);
+        mReceivers.erase(it);
     }
 }
 
-int Class_80139D7C::fn_8013A254(int frame)
+// 0x8013A154
+const Mat* Shadow::getTextureMatrix()
 {
-    if (!lbl_803C006C.fn_80183234_inline()) {
+    computeTextureMatrix(mTextureMatrix);
+    return &mTextureMatrix;
+}
+
+// 0x8013A188
+const AABox* Shadow::getBounds()
+{
+    return &mBounds;
+}
+
+// 0x8013A190
+int Shadow::isOn()
+{
+    return mOn;
+}
+
+// 0x8013A198
+int Shadow::isFixed()
+{
+    return mFixed;
+}
+
+// 0x8013A1A0
+int Shadow::getRenderQuad()
+{
+    return mRenderQuad;
+}
+
+// 0x8013A1A8
+// The fixed one, or the render texture while it is on
+void* Shadow::getTexture()
+{
+    if (mOn && !mFixedTexture) {
+        return mTexture;
+    }
+    return mFixedTexture;
+}
+
+// 0x8013A1D0
+void Shadow::setup(Renderable* caster, void* texture, float maxDistance, float radius, float depth)
+{
+    mOn = 1;
+    mFixedTexture = texture;
+    mRadius = radius;
+    mDepth = depth;
+    mMaxDistance = maxDistance;
+    mCaster = caster;
+}
+
+// 0x8013A1F0
+void Shadow::allocTexture()
+{
+    if (mOn && !hasFixedTexture()) {
+        mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
+    }
+}
+
+// 0x8013A254
+// Renders the caster into its texture the first time it is asked in a frame (allocating the
+// texture the first time); 0 with shadows off
+int Shadow::prepare(int frame)
+{
+    if (!g_renderShadows.getValue()) {
         return 0;
     }
-    if (unk98 != frame) {
-        if (unk98 == -1 && unk9C && !fn_80139E5C()) {
-            unkDC = fn_80166F34(unk1C0, unk1C0, 0);
+    if (mRenderFrame != frame) {
+        if (mRenderFrame == -1 && mOn && !hasFixedTexture()) {
+            mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
         }
-        unk98 = frame;
+        mRenderFrame = frame;
     } else {
         return 1;
     }
-    int r = 1;
-    if (unk9C) {
+    int ok = 1;
+    if (mOn) {
         fn_8013864C();
-        r = fn_80138ED8();
+        ok = fn_80138ED8();
     }
-    return r;
+    return ok;
 }
 
-int Class_80139D7C::fn_8013A318()
+// 0x8013A318
+int Shadow::fn_8013A318()
 {
-    return fn_80139E5C() ? lbl_8023B800[unkD8] : 1;
+    return hasFixedTexture() ? s_shadowBlendModes[mBlendType] : 1;
 }
 
-int Class_80139D7C::fn_8013A354()
+// 0x8013A354
+int Shadow::fn_8013A354()
 {
-    return fn_80139E5C() ? lbl_8023B810[unkD8] : 1;
+    return hasFixedTexture() ? s_shadowCombineModes[mBlendType] : 1;
 }
 
 #include "elem/unk_bittables.h"

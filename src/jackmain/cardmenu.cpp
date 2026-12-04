@@ -2,6 +2,7 @@
 // The memory card menu: the "no card" / "card changed" page, its items (a dark and a bright
 // texture by name, the selected one pulsing) and its update. All names are placeholders (see
 // CLAUDE.md).
+#include "elem/macros.h"
 #include <new>
 #include <string>
 #include <stdio.h>
@@ -19,24 +20,24 @@
 #include "jackmain/unk_8009247C.h"
 #include "elem/unk_basicstring.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('font', 1, 0x20);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-class Class_8013EA5C;
-void* fn_8013C9B0(const char* name, unsigned long tag, Class_8013EA5C* a);  // finds a resource
-void* fn_800625BC(const char* name, Class_8013EA5C* a);  // a texture
-void* fn_800625E8(const char* name, Class_8013EA5C* a);  // a font
-void fn_8015DA50(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void fn_8015E284(float x, float y, float w, float h);  // a textured rectangle
-void fn_8015E3B8();  // draws the batch
+class ResourceSet;
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
+void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
+void addRect(float x, float y, float w, float h);  // a textured rectangle
+void flushImmediate();  // draws the batch
 void fn_80169674();
 extern int lbl_803BFF44;     // the player's pad
 extern void* lbl_803BFC18;   // the selection's texture
@@ -126,16 +127,16 @@ void fn_80062320(int a)  // "retry" / "yes"
 void Class_800621D0::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
-    // call to fn_8015DA50.
+    // call to setImmediateMaterial.
     if (unk0) {
         const Struct_80078F5C& at = unk4;
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0.0f, 0xC0000, 0);
-        fn_8015E284(at.unk0, at.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, unk220, unk224);
     } else {
-        fn_8015DA50(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        fn_8015E284(unk4.unk0, unk4.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
+        addRect(unk4.unk0, unk4.unk4, unk220, unk224);
     }
 }
 
@@ -185,10 +186,10 @@ void Class_8006232C::fn_800617D4(int changed)
 }
 
 // Whether a button went down this frame
-static inline int fn_80061BE8_inline(Class_80199134* pad, int i)
+static inline int fn_80061BE8_inline(PadState* pad, int i)
 {
-    if (pad->fn_80199134_inline3(i) && !pad->unk64[i]) {
-        pad->unk64[i] = 1;
+    if (pad->isDown(i) && !pad->mLocked[i]) {
+        pad->mLocked[i] = 1;
         return 1;
     }
     return 0;
@@ -196,10 +197,10 @@ static inline int fn_80061BE8_inline(Class_80199134* pad, int i)
 
 int Class_8006232C::fn_80061BE8()
 {
-    // NON-MATCHING: 44 of 131 instructions differ, starting before the call to fn_801967A8.
+    // NON-MATCHING: 44 of 131 instructions differ, starting before the call to getPad.
     int moved = 0;
     float t = 0.05f;
-    Class_80199134* pad = fn_801967A8(lbl_803BFF44);
+    PadState* pad = getPad(lbl_803BFF44);
     Class_8009301C* page = fn_80092FAC(lbl_803BFAC8);
     if (fn_80061BE8_inline(pad, 0)) {
         moved = 1;
@@ -210,20 +211,20 @@ int Class_8006232C::fn_80061BE8()
     } else {
         for (int i = 0; i < 3; i++) {
             if (lbl_802CACE8[i]) {
-                if (pad->unk0[i].unk0 >= -t && pad->unk0[i].unk0 <= t && pad->unk0[i].unk4 >= -t && pad->unk0[i].unk4 <= t) {
+                if (pad->mAxes[i].mX >= -t && pad->mAxes[i].mX <= t && pad->mAxes[i].mY >= -t && pad->mAxes[i].mY <= t) {
                 lbl_802CACE8[i] = 0;
             }
             } else {
-                if (pad->unk0[i].unk0 < -t) {
+                if (pad->mAxes[i].mX < -t) {
                     lbl_802CACE8[i] = 1;
                     fn_800998FC(page);
-                } else if (pad->unk0[i].unk0 > t) {
+                } else if (pad->mAxes[i].mX > t) {
                     lbl_802CACE8[i] = 1;
                     fn_80099940(page);
-                } else if (pad->unk0[i].unk4 < -t) {
+                } else if (pad->mAxes[i].mY < -t) {
                     lbl_802CACE8[i] = 1;
                     fn_800999E4(page);
-                } else if (pad->unk0[i].unk4 > t) {
+                } else if (pad->mAxes[i].mY > t) {
                     lbl_802CACE8[i] = 1;
                     fn_80099984(page);
                 } else {
@@ -245,8 +246,7 @@ void Class_8006232C::fn_80062364()
 {
     lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
     g_font = fn_800625E8("font/quagmiremedium32", 0);
-#line 150
-    ELEM_ASSERT(g_font);
+    ELEM_ASSERT(150, g_font);
     for (int i = 0; i < lbl_803BE538; i++) {
         fn_80092FAC(i)->fn_80093328();
     }
@@ -255,15 +255,14 @@ void Class_8006232C::fn_80062364()
 void Class_8006232C::fn_80062428()
 {
     m_bAlreadyInitted = 0;
-    fn_8015E3B8();
+    flushImmediate();
     fn_80169674();
     fn_80092FBC();
 }
 
 void Class_8006232C::fn_80062468()
 {
-#line 213
-    ELEM_ASSERT(m_bAlreadyInitted);
+    ELEM_ASSERT(213, m_bAlreadyInitted);
     lbl_803BFAC4 = (float)lbl_803BE530 / ((float)lbl_803BE534 * 0.5f);
     if (1.0f < lbl_803BFAC4) {
         lbl_803BFAC4 = 2.0f - lbl_803BFAC4;
@@ -279,14 +278,14 @@ void Class_8006232C::fn_80062578()
     unk1728->fn_800930DC(-1);
 }
 
-void* fn_800625BC(const char* name, Class_8013EA5C* a)
+void* fn_800625BC(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'surf', a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-void* fn_800625E8(const char* name, Class_8013EA5C* a)
+void* fn_800625E8(const char* name, ResourceSet* a)
 {
-    return fn_8013C9B0(name, 'font', a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
 #include "elem/unk_static48.h"

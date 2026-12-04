@@ -18,7 +18,7 @@ struct Struct_80087C70 {
 
 class Class_80088214 {
 public:
-    Class_80088214(Class_800FBE84& t);
+    Class_80088214(ConfigTable& t);
     virtual ~Class_80088214();
     void fn_80087E38(float t, const Struct_80087C70& p);  // draws a bar, t full
     void fn_80087F9C(const Struct_80087C70& p);  // draws the lights

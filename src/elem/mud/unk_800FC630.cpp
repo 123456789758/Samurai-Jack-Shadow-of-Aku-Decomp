@@ -1,105 +1,110 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_800FC630.cpp"
-// Rotations from angles and directions (the angles themselves are in elem/mud/unk_800FCC7C.cpp).
-// All names are placeholders (see CLAUDE.md).
+// Rotations from angles and directions (elem/mud/unk_800FCC7C.h).
 #include <new>
 #include "elem/mud/unk_800FCC7C.h"
 
-// Heading about Z, then pitch about X, then roll about Y
 // Rotations about one axis, returned by value (filled frame-relative; a `Quat` constructed in
 // place at the frame base goes through `this`)
-static inline Quat fn_800FC630_inline(float a)  // about Z
+static inline Quat rotationZ(float angle)
 {
-    return Quat(0.0f, 0.0f, sinf(a * 0.5f), cosf(a * 0.5f));
+    return Quat(0.0f, 0.0f, sinf(angle * 0.5f), cosf(angle * 0.5f));
 }
 
-static inline Quat fn_800FC630_inline2(float a)  // about X
+static inline Quat rotationX(float angle)
 {
-    return Quat(sinf(a * 0.5f), 0.0f, 0.0f, cosf(a * 0.5f));
+    return Quat(sinf(angle * 0.5f), 0.0f, 0.0f, cosf(angle * 0.5f));
 }
 
-static inline Quat fn_800FC630_inline3(float a)  // about Y
+static inline Quat rotationY(float angle)
 {
-    return Quat(0.0f, sinf(a * 0.5f), 0.0f, cosf(a * 0.5f));
+    return Quat(0.0f, sinf(angle * 0.5f), 0.0f, cosf(angle * 0.5f));
 }
 
-Quat fn_800FC630(float heading, float pitch, float roll)
+// 0x800FC630
+// The heading about Z, then the pitch about X, then the roll about Y
+Quat rotationFromAngles(float heading, float pitch, float roll)
 {
-    Quat qh = fn_800FC630_inline(heading);
-    Quat qp = fn_800FC630_inline2(pitch);
-    Quat qr = fn_800FC630_inline3(roll);
-    return qh * qp * qr;
+    Quat turn = rotationZ(heading);
+    Quat tilt = rotationX(pitch);
+    Quat spin = rotationY(roll);
+    return turn * tilt * spin;
 }
 
-static inline void fn_800FC738_inline(Vec& v)  // normalizes in place
+static inline void normalizeInPlace(Vec& vec)
 {
-    float l = v.fn_80194800_inline2();
-    if (l != 0.0f) {
-        v *= fn_80194800_inline(l);
+    float lengthSq = vec.lengthSquared();
+    if (lengthSq != 0.0f) {
+        vec *= fastRsqrt(lengthSq);
     }
 }
 
-static inline Vec fn_800FC738_inline2(const Vec& a, const Vec& b)
+static inline Vec sum(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(first.mX + second.mX, first.mY + second.mY, first.mZ + second.mZ);
 }
 
-static inline Vec fn_800FC738_inline3(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& first, const Vec& second)
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8,
-               a.unk0 * b.unk4 - a.unk4 * b.unk0);
+    return Vec(first.mY * second.mZ - first.mZ * second.mY, first.mZ * second.mX - first.mX * second.mZ,
+               first.mX * second.mY - first.mY * second.mX);
 }
 
-// Turns q's Z axis towards up (by the half-way vector)
-static inline Quat fn_800FC738_inline4(const Quat& q, const Vec& up)
+// Turns the rotation's Z axis to up (through the halfway vector)
+static inline Quat turnZAxisTowards(const Quat& rotation, const Vec& up)
 {
-    Quat d;
-    Vec a = q.fn_8018EF6C();
-    Vec b = up;
-    fn_800FC738_inline(a);
-    fn_800FC738_inline(b);
-    Vec c = fn_800FC738_inline2(a, b).fn_80194800_inline3();
-    Vec axis = fn_800FC738_inline3(a, c);
-    d.fn_8018DD74_inline3(axis.unk0, axis.unk4, axis.unk8, a.unk0 * c.unk0 + a.unk4 * c.unk4 + a.unk8 * c.unk8);
-    return d * q;
+    Quat turn;
+    Vec from = rotation.getZAxis();
+    Vec to = up;
+    normalizeInPlace(from);
+    normalizeInPlace(to);
+    Vec halfway = sum(from, to).normalized();
+    Vec axis = crossProduct(from, halfway);
+    turn.set(axis.mX, axis.mY, axis.mZ, from.mX * halfway.mX + from.mY * halfway.mY + from.mZ * halfway.mZ);
+    return turn * rotation;
 }
 
-static inline Quat fn_800FC738_inline5(const Vec& dir, float roll)
+static inline Quat rotationFromDirectionInline(const Vec& dir, float roll)
 {
-    return fn_800FC630(fn_800FCC50(dir), fn_800FCCB4(dir), roll);
+    return rotationFromAngles(getHeading(dir), getPitch(dir), roll);
 }
 
 // Looks along dir with up as the Z axis
 Quat fn_800FC738(const Vec& dir, const Vec& up)
 {
     // NON-MATCHING: 7 of 163 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_800FCC50.
-    float t = (up.unk0 * dir.unk0 + up.unk4 * dir.unk4 + up.unk8 * dir.unk8) / dir.fn_80194800_inline2();
+    // getHeading.
+    float t = (up.mX * dir.mX + up.mY * dir.mY + up.mZ * dir.mZ) / dir.lengthSquared();
     Vec u;
-    u.unk0 = up.unk0 - dir.unk0 * t;
-    u.unk4 = up.unk4 - dir.unk4 * t;
-    u.unk8 = up.unk8 - dir.unk8 * t;
-    Quat q = fn_800FC738_inline5(dir, 0.0f);
-    return fn_800FC738_inline4(q, u);
+    u.mX = up.mX - dir.mX * t;
+    u.mY = up.mY - dir.mY * t;
+    u.mZ = up.mZ - dir.mZ * t;
+    Quat q = rotationFromDirectionInline(dir, 0.0f);
+    return turnZAxisTowards(q, u);
 }
 
-Quat fn_800FC9C4(const Quat& q, const Vec& up)
+// 0x800FC9C4
+Quat turnUpTowards(const Quat& rotation, const Vec& up)
 {
-    return fn_800FC738_inline4(q, up);
+    return turnZAxisTowards(rotation, up);
 }
 
-Quat fn_800FCBB8(const Vec& dir, float roll)
+// 0x800FCBB8
+Quat rotationFromDirection(const Vec& dir, float roll)
 {
-    return fn_800FC738_inline5(dir, roll);
+    return rotationFromDirectionInline(dir, roll);
 }
 
-float fn_800FCC24(const Vec& v)
+// 0x800FCC24
+// The same as getHeading
+float getHeadingAlt(const Vec& dir)
 {
-    return atan2f(-v.unk0, v.unk4);
+    return atan2f(-dir.mX, dir.mY);
 }
 
-float fn_800FCC50(const Vec& v)
+// 0x800FCC50
+float getHeading(const Vec& dir)
 {
-    return atan2f(-v.unk0, v.unk4);
+    return atan2f(-dir.mX, dir.mY);
 }
 
 #include "elem/unk_static88.h"

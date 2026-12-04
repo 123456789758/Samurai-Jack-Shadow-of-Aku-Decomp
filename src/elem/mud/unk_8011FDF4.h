@@ -1,48 +1,50 @@
 #ifndef ELEM_MUD_UNK_8011FDF4_H
 #define ELEM_MUD_UNK_8011FDF4_H
-// The base of the particle system's components (elem/mud/unk_8011FDF4.cpp). All names are
-// placeholders (see CLAUDE.md).
+// The base of the particle system's components (elem/mud/unk_8011FDF4.cpp). The names are made up.
 #include "elem/bent/unk_80194800.h"
 #include "elem/bent/unk_8018D6C8.h"
 
-class Class_8011FDF4 {
+class ParticleTransform {
 public:
-    Class_8011FDF4();
-    virtual ~Class_8011FDF4() {}  // its only virtual (first copy at 0x8011E6BC)
+    ParticleTransform();
+    virtual ~ParticleTransform() {}  // its only virtual (first copy at 0x8011E6BC)
 
-    void fn_80120374(const Vec& p);
-    const Vec& fn_80120394();
-    void fn_8012039C(const Mat& m);
-    const Mat& fn_801204C4();
-    const Mat& fn_801204C8();  // the inverse
-    void fn_8012057C(const Vec& d);
-    void fn_80120610(const Vec& d);
-    void fn_8012069C(const Quat& q);
-    void fn_80120754(const Quat& q);
+    void setPosition(const Vec& pos);
+    const Vec& getPosition();
+    void setMatrix(const Mat& matrix);
+    const Mat& getMatrix();
+    const Mat& getInverse();  // the inverse
+    void translate(const Vec& offset);
+    void translateLocal(const Vec& offset);
+    void rotateLocal(const Quat& rotation);
+    void rotate(const Quat& rotation);
 
-    Mat unk0;
-    Mat unk40;  // the inverse
-    Vec unk80;  // position
-    int unk8C;  // the inverse is out of date
+    /* 0x00 */ Mat mMatrix;
+    /* 0x40 */ Mat mInverse;  // the inverse
+    /* 0x80 */ Vec mPosition;  // position
+    /* 0x8C */ int mInverseDirty;
+    /* 0x90 vtable */  // the inverse is out of date
 };
 
 // A component (the base of the others); the point component draws a small cross
-class Class_801201F0 : public Class_8011FDF4 {
+class ParticleComponent : public ParticleTransform {
 public:
-    Class_801201F0() : unk94(1) {}  // inline: elem/mud/pcomponents.cpp inlines it
-    virtual ~Class_801201F0() {}
-    virtual void fn_v01(const void* color);      // debug draw
-    virtual void fn_v02(void* h, void* psys);    // acts on the particles (h: Class_80131D94)
-    virtual void fn_v03(void* h, void* psys);    // emits (psys: Class_801320B0)
-    virtual void fn_v04(void* h, void* psys);    // kills
-    virtual int fn_v05();  // acts on the particles
-    virtual int fn_v06();  // emits
-    virtual int fn_v07();  // kills
-    virtual int fn_v08();  // priority
-    void fn_80120260(int on);
-    int fn_80120268();
+    // 0x801201F0
+    ParticleComponent() : mEnabled(1) {}  // inline: elem/mud/pcomponents.cpp inlines it
+    // 0x801201BC
+    virtual ~ParticleComponent() {}
+    virtual void debugDraw(const void* color);      // debug draw
+    virtual void affect(void* range, void* system);    // acts on the particles (h: ParticleRange)
+    virtual void emit(void* range, void* system);    // emits (psys: ParticleSystem)
+    virtual void kill(void* range, void* system);    // kills
+    virtual int affects();  // acts on the particles
+    virtual int emits();  // emits
+    virtual int kills();  // kills
+    virtual int getPriority();  // priority
+    void setEnabled(int on);
+    int isEnabled();
 
-    int unk94;  // enabled
+    /* 0x94 */ int mEnabled;  // enabled
 };
 
 #endif

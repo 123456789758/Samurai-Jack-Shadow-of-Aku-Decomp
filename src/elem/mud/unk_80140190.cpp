@@ -1,21 +1,23 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_80140190.cpp"
 // A remapping of pointers (a shared resource to an instance's own copy, e.g. shaders) kept in a
-// map. All names are placeholders (see CLAUDE.md).
+// map.
 #include <new>
 #include <map>
+#include "elem/mud/pointerremap.h"
 
-typedef std::map<const void*, void*> Map_80140190;
 
-void fn_80140190(Map_80140190& m, const void* from, void* to)
+// 0x80140190
+void addRemap(PointerRemap& remap, const void* from, void* to)
 {
-    m[from] = to;
+    remap[from] = to;
 }
 
+// 0x80140264
 // What from maps to (from itself if nothing)
-const void* fn_80140264(const Map_80140190& m, const void* from)
+const void* remapPointer(const PointerRemap& remap, const void* from)
 {
-    Map_80140190::const_iterator it = m.find(from);
-    if (it != m.end()) {
+    PointerRemap::const_iterator it = remap.find(from);
+    if (it != remap.end()) {
         return (*it).second;
     }
     return from;

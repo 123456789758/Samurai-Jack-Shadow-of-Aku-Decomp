@@ -1,119 +1,124 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80191A1C.cpp"
-// Scratch memory blocks and bounded string copies. All names are placeholders (see CLAUDE.md).
+// Scratch memory blocks and bounded string copies (elem/bent/unk_80191A1C.h).
 #include <new>
 #include <string.h>
 
 #include "elem/bent/unk_80191A1C.h"
 
-Class_80191A44_Heap lbl_803895E0;
+ScratchHeap g_scratchHeap;
 
-void fn_80191A1C(char* p, unsigned long size)
+// 0x80191A1C
+void initScratchHeap(char* base, unsigned long size)
 {
-    lbl_803895E0.unk0 = (char*)(((unsigned long)p + 31) & ~31);
-    lbl_803895E0.unk4 = p + size;
-    lbl_803895E0.unk8 = 0;
+    g_scratchHeap.mStart = (char*)(((unsigned long)base + 31) & ~31);
+    g_scratchHeap.mEnd = base + size;
+    g_scratchHeap.mTop = 0;
 }
 
-Class_80191A44::Class_80191A44(unsigned long size)
+// 0x80191A44
+ScratchBlock::ScratchBlock(unsigned long size)
 {
-    unk0 = lbl_803895E0.unk8;
-    lbl_803895E0.unk8 = this;
-    unk8 = unk4 = unk0 ? unk0->unk8 : lbl_803895E0.unk0;
-    fn_80191AE0(size);
+    mPrev = g_scratchHeap.mTop;
+    g_scratchHeap.mTop = this;
+    mEnd = mStart = mPrev ? mPrev->mEnd : g_scratchHeap.mStart;
+    resizeBytes(size);
 }
 
-Class_80191A44::~Class_80191A44()
+// 0x80191AAC
+ScratchBlock::~ScratchBlock()
 {
-    lbl_803895E0.unk8 = unk0;
+    g_scratchHeap.mTop = mPrev;
 }
 
-unsigned long Class_80191A44::fn_80191AE0(unsigned long size)
+// 0x80191AE0
+unsigned long ScratchBlock::resizeBytes(unsigned long size)
 {
     size = (size + 31) & ~31;
-    if (unk4 + size > lbl_803895E0.unk4) {
-        size = lbl_803895E0.unk4 - unk4;
+    if (mStart + size > g_scratchHeap.mEnd) {
+        size = g_scratchHeap.mEnd - mStart;
     }
-    unk8 = unk4 + size;
+    mEnd = mStart + size;
     return size;
 }
 
-// strlcat
-unsigned long fn_80191B14(char* dst, const char* src, unsigned long siz)
+// 0x80191B14
+unsigned long strlcat(char* dst, const char* src, unsigned long size)
 {
-    char* d = dst;
-    const char* s = src;
-    unsigned long n = siz;
-    unsigned long dlen;
+    char* out = dst;
+    const char* in = src;
+    unsigned long left = size;
+    unsigned long dstLen;
 
-    while (n-- != 0 && *d != '\0') {
-        d++;
+    while (left-- != 0 && *out != '\0') {
+        out++;
     }
-    dlen = d - dst;
-    n = siz - dlen;
+    dstLen = out - dst;
+    left = size - dstLen;
 
-    if (n == 0) {
-        return dlen + strlen(s);
+    if (left == 0) {
+        return dstLen + strlen(in);
     }
-    while (*s != '\0') {
-        if (n != 1) {
-            *d++ = *s;
-            n--;
+    while (*in != '\0') {
+        if (left != 1) {
+            *out++ = *in;
+            left--;
         }
-        s++;
+        in++;
     }
-    *d = '\0';
+    *out = '\0';
 
-    return dlen + (s - src);
+    return dstLen + (in - src);
 }
 
-// strlcpy
-unsigned long fn_80191BC0(char* dst, const char* src, unsigned long siz)
+// 0x80191BC0
+unsigned long strlcpy(char* dst, const char* src, unsigned long size)
 {
-    char* d = dst;
-    const char* s = src;
-    unsigned long n = siz;
+    char* out = dst;
+    const char* in = src;
+    unsigned long left = size;
 
-    if (n != 0 && --n != 0) {
+    if (left != 0 && --left != 0) {
         do {
-            if ((*d++ = *s++) == 0) {
+            if ((*out++ = *in++) == 0) {
                 break;
             }
-        } while (--n != 0);
+        } while (--left != 0);
     }
 
-    if (n == 0) {
-        if (siz != 0) {
-            *d = '\0';
+    if (left == 0) {
+        if (size != 0) {
+            *out = '\0';
         }
-        while (*s++) {
+        while (*in++) {
         }
     }
 
-    return s - src - 1;
+    return in - src - 1;
 }
 
+// 0x80191C34
 // strlcpy for 32-bit characters
-unsigned long fn_80191C34(int* dst, const int* src, unsigned long siz)
+unsigned long wstrlcpy(int* dst, const int* src, unsigned long size)
 {
-    int* d = dst;
-    const int* s = src;
-    unsigned long n = siz;
+    int* out = dst;
+    const int* in = src;
+    unsigned long left = size;
 
-    if (n != 0 && --n != 0) {
+    if (left != 0 && --left != 0) {
         do {
-            if ((*d++ = *s++) == 0) {
+            if ((*out++ = *in++) == 0) {
                 break;
             }
-        } while (--n != 0);
+        } while (--left != 0);
     }
 
-    if (n == 0) {
-        if (siz != 0) {
-            *d = 0;
+    if (left == 0) {
+        if (size != 0) {
+            *out = 0;
         }
-        while (*s++) {
+        while (*in++) {
         }
     }
 
-    return s - src - 1;
+    return in - src - 1;
 }

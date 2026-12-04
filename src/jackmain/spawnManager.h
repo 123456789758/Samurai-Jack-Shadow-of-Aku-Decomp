@@ -9,48 +9,48 @@
 #include "jackmain/unk_80065CA8.h"
 
 // A reference to a character that can be copied (the copy is linked in too)
-class Class_800CD5D4_Ref : public Class_801960B8_Ref<Class_800683D4> {
+class Class_800CD5D4_Ref : public WeakRef<Class_800683D4> {
 public:
-    Class_800CD5D4_Ref(Class_800683D4* c) : Class_801960B8_Ref<Class_800683D4>(c) {}
+    Class_800CD5D4_Ref(Class_800683D4* c) : WeakRef<Class_800683D4>(c) {}
     Class_800CD5D4_Ref(const Class_800CD5D4_Ref& r)
     {
-        if (r.unk0) {
-            unk0 = r.unk0;
-            unk4 = r.unk0->unk0;
-            r.unk0->unk0 = this;
+        if (r.mList) {
+            mList = r.mList;
+            mNext = r.mList->mFirst;
+            r.mList->mFirst = this;
         } else {
-            unk4 = 0;
-            unk0 = 0;
+            mNext = 0;
+            mList = 0;
         }
     }
     Class_800CD5D4_Ref& operator=(const Class_800CD5D4_Ref& r)
     {
-        Class_801960B8* list = r.fn_801960B8_inline2();
-        if (unk0) {
-            Class_801960B8_Child** link = (Class_801960B8_Child**)unk0;
+        RefList* list = r.get();
+        if (mList) {
+            RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
-            *link = unk4;
+            *link = mNext;
         }
         if (list) {
-            unk0 = list;
-            unk4 = list->unk0;
-            list->unk0 = this;
+            mList = list;
+            mNext = list->mFirst;
+            list->mFirst = this;
         } else {
-            unk0 = 0;
-            unk4 = 0;
+            mList = 0;
+            mNext = 0;
         }
         return *this;
     }
-    operator Class_800683D4*() const { return fn_801960B8_inline2(); }
+    operator Class_800683D4*() const { return get(); }
 };
 
-class Class_800CD5D4 : public Class_80191558 {
+class Class_800CD5D4 : public Task {
 public:
     Class_800CD5D4();
     virtual ~Class_800CD5D4();
-    virtual void fn_801916B8();  // makes the queued characters that are near enough
+    virtual void update();  // makes the queued characters that are near enough
     void fn_800CD92C();  // forgets everything
     void fn_800CD9F8(const Struct_8006C170* d);  // queues a character
     void fn_800CDE4C(Class_800683D4* deadCritter);  // a character it made is gone

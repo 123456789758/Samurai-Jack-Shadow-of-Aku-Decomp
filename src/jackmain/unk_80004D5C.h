@@ -9,23 +9,23 @@
 
 // A contact message (type 2)
 struct Struct_80004D5C_Msg {
-    Struct_80004D5C_Msg(Class_80149CAC* from, const Vec& p, const void* x)
+    Struct_80004D5C_Msg(Thing* from, const Vec& p, const void* x)
         : unk0(2), unk4(from), unk8(p), unk14(x)
     {
     }
 
     int unk0;
-    Class_80149CAC* unk4;
+    Thing* unk4;
     Vec unk8;
     const void* unk14;
 };
 
-class Class_80004D5C : public Class_8006BB78, public Class_80191558 {
+class Class_80004D5C : public Class_8006BB78, public Task {
 public:
     Class_80004D5C();
     virtual ~Class_80004D5C() {}
     virtual void fn_80006220(Class_800683D4* c, const Struct_8006C170* desc);  // sets the character
-    virtual Class_80149CAC* fn_80006208();         // what it stands on
+    virtual Thing* fn_80006208();         // what it stands on
 
     void fn_8000610C(int a);
     int fn_80006114() const;
@@ -40,7 +40,7 @@ public:
     float fn_80006278() const;  // time since the character was set
     void fn_800062BC();
     int fn_80006310(const Quat& rot, const Vec& v, int a, int b);
-    void fn_80006350(Class_80149CAC* o, const Vec& p, int x);
+    void fn_80006350(Thing* o, const Vec& p, int x);
     int fn_800063C4() const;
     void fn_80006428(int anim, int mode);
     void fn_8000644C(float speed);  // sets the animation's speed
@@ -54,11 +54,11 @@ public:
     int fn_80005A98(int anim, int keep);  // picks a variant of the animation
 
     Class_800683D4* unk28;  // the character
-    Class_801960B8_Ref<Class_80149CAC> unk2C;  // what it stands on
+    WeakRef<Thing> unk2C;  // what it stands on
     Vec unk34;  // where, on it
     Vec unk40;  // where, in the world
     Quat unk4C;  // its rotation
-    Struct_80149624_Mat unk5C;
+    HitSurface unk5C;
     Vec unk70;  // the ground's normal
     int unk7C;
     unsigned long unk80;  // when the character was set

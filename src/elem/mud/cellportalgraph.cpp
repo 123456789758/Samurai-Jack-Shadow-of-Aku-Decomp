@@ -1,8 +1,9 @@
 #line 2 "c:/ad/jack/src/elem/mud/cellportalgraph.cpp"
 // The level's cells and the portals between them: each frame the view frustum is clipped through
 // the portals from the eye's cell, and what each cell's frustum sees goes into the renderer's
-// lists. Antiportals hide what is behind them, far portals are drawn as fog. All names are
-// placeholders (see CLAUDE.md).
+// lists. Antiportals hide what is behind them, far portals are drawn as fog
+// (elem/mud/cellportalgraph.h).
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include <math.h>
@@ -18,19 +19,19 @@ void* operator new[](unsigned int size, const char* file, int line);  // elem/be
 #include "elem/unk_80149624.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('rdms', 0x22, 0x20);
-ELEM_RESTYPE('tern', 6, 0x20);
-ELEM_RESTYPE('wave', 5, 0x20);
-ELEM_RESTYPE('sdta', 1, 0x20);
-ELEM_RESTYPE('ndbg', 4, 0x20);
-ELEM_RESTYPE('node', 0x85, 0x20);
-ELEM_RESTYPE('levl', 0x23, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 extern "C" long long OSGetTime();
-void fn_8016A9DC(void* m, int a);  // sets the model matrix
-const Struct_8018227C_Planes* fn_8016ACF8();  // the view frustum
+void setModelMatrix(void* m, int a);  // sets the model matrix
+const PlaneSet* fn_8016ACF8();  // the view frustum
 
 // A vertex for fn_80166620
 struct Struct_80166620_Vert {
@@ -53,7 +54,7 @@ struct Struct_800FA500_Flags {
     unsigned long unk0;
 };
 
-class Class_800FA500 : public Class_80149CAC, public Class_80133938 {
+class Class_800FA500 : public Thing, public Renderable {
 public:
     virtual void fn_v22();
     virtual void fn_v23();
@@ -66,7 +67,7 @@ public:
 struct Struct_800FA500_Seg {
     Struct_800FA500_Seg(const Vec& from, const Vec& to, float r)
         : unk0(0), unk4(1.0f), unk8(r), unkC(r), unk10(1.0f), unk14(1.0f), unk18(0x8000),
-          unk1C((const Class_8018D264_Vec&)from), unk28((const Class_8018D264_Vec&)to), unk34(from), unk40(to)
+          unk1C((const PlaneVec&)from), unk28((const PlaneVec&)to), unk34(from), unk40(to)
     {
     }
 
@@ -77,8 +78,8 @@ struct Struct_800FA500_Seg {
     float unk10;
     float unk14;
     int unk18;  // mask
-    Class_8018D264_Vec unk1C;
-    Class_8018D264_Vec unk28;
+    PlaneVec unk1C;
+    PlaneVec unk28;
     Vec unk34;
     Vec unk40;
 };
@@ -88,26 +89,27 @@ struct Struct_800FA500_Sim {
     void* unkC0;  // the things
 };
 
-extern Struct_800FA500_Sim* lbl_803C020C;
-unsigned long fn_8014928C(Class_8017D3F8* tree, const Class_80039DD0& box, Class_8017D3F8_Vec& out);  // what is in the box (elem/unk_8014928C.cpp)
+extern Struct_800FA500_Sim* g_sim;
+unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out);  // what is in the box (elem/unk_8014928C.cpp)
 
-extern Class_80183234 lbl_803C006C;  // render/shadows/render shadows
-extern Class_80183234 lbl_803C01AC;  // render/shadows/direction X
-extern Class_80183234 lbl_803C01B0;
-extern Class_80183234 lbl_803C01B4;
-extern Class_80183234 lbl_803C01B8;  // render/shadows/single max distance
-extern const Struct_800FB684_Color lbl_80389154;  // white (elem/bent/unk_8018246C.cpp)
+extern SettingHandle g_renderShadows;  // render/shadows/render shadows
+extern SettingHandle g_shadowDirectionX;  // render/shadows/direction X
+extern SettingHandle g_shadowDirectionY;
+extern SettingHandle g_shadowDirectionZ;
+extern SettingHandle g_singleMaxDistance;  // render/shadows/single max distance
+extern const PortalColor g_whiteF;  // white (elem/bent/unk_8018246C.cpp)
 
-Class_80183234 lbl_803C0020("render/critters", 1, 0, 2, 0);
-Class_80183234 lbl_803C0024("render/world geometry", 1, 0, 2, 0);
-Class_80183234 lbl_803C0028("render/particles", 1, 0, 2, 0);
-Class_80183234 lbl_803C002C("render/use antiportals", 1, 0, 2, 0);
-Class_80183234 lbl_803C0030("render/portals", 0, 0, 2, 0);
-Class_80183234 lbl_803C0034("render/shadows/single shadow", 0, 0, 2, 0);
-int lbl_803C0038;  // the frame
+// The settings' names are real
+SettingHandle g_renderCritters("render/critters", 1, 0, 2, 0);
+SettingHandle g_renderWorldGeometry("render/world geometry", 1, 0, 2, 0);
+SettingHandle g_renderParticles("render/particles", 1, 0, 2, 0);
+SettingHandle g_useAntiportals("render/use antiportals", 1, 0, 2, 0);
+SettingHandle g_renderPortals("render/portals", 0, 0, 2, 0);
+SettingHandle g_singleShadow("render/shadows/single shadow", 0, 0, 2, 0);
+int g_renderFrame;  // the frame being drawn
 int lbl_803C003C;
 int lbl_803C0040;
-float lbl_803BEF78 = 0.1f;  // how close to a portal's plane the eye looks through both sides
+float g_portalEpsilon = 0.1f;  // how close to a portal's plane the eye looks through both sides
 int lbl_803BEF7C = 0;
 int lbl_803BEF80 = 0;
 int lbl_803BEF84 = 0;
@@ -115,224 +117,232 @@ int lbl_803BEF88 = 0;
 int lbl_803BEF8C = 0;
 int lbl_803BEF90 = 0;
 
-static inline Vec fn_800F68DC_inline(const Vec& a, const Vec& b)
+static inline Vec subtract(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 - b.unk0, a.unk4 - b.unk4, a.unk8 - b.unk8);
+    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
-static inline float fn_800F68DC_inline2(const Vec& a, const Vec& b)  // squared distance
+static inline float distanceSq(const Vec& a, const Vec& b)  // squared distance
 {
-    return fn_800F68DC_inline(a, b).fn_80194800_inline2();
+    return subtract(a, b).lengthSquared();
 }
 
-static inline float fn_800F68DC_inline3(const Struct_8018D264& pl, const Vec& p)  // distance to a plane
+static inline float planeDistance(const Plane& pl, const Vec& p)  // distance to a plane
 {
-    Vec n = pl.unk0;
-    return (n.unk8 * p.unk8) + (n.unk0 * p.unk0 + n.unk4 * p.unk4) + pl.unkC;
+    Vec n = pl.mNormal;
+    return (n.mZ * p.mZ) + (n.mX * p.mX + n.mY * p.mY) + pl.mDistance;
 }
 
-static inline void fn_800F68DC_inline4(Struct_8018D264& out, const Vec& a, const Vec& b, const Vec& c)
+static inline void planeThrough(Plane& out, const Vec& a, const Vec& b, const Vec& c)
 {
-    fn_8018D3E4(out, (const Class_8018D264_Vec&)a, (const Class_8018D264_Vec&)b, (const Class_8018D264_Vec&)c);
+    makePlane(out, (const PlaneVec&)a, (const PlaneVec&)b, (const PlaneVec&)c);
 }
 
-static inline Struct_800F70E0_Entry* fn_800F68DC_inline5(Class_80182020* n)  // the entry of a list node
+static inline CellEntry* entryOfNode(CircularNode* n)  // the entry of a list node
 {
-    return static_cast<Class_80182020_Node<Struct_800F70E0_Entry>*>(n)->fn_80182020_inline2();
+    return static_cast<CircularLink<CellEntry>*>(n)->owner();
 }
 
-static inline void fn_800F9558_inline(Class_80139D7C* s)  // takes the shadow off what it falls on
+static inline void leaveReceivers(Shadow* s)  // takes the shadow off what it falls on
 {
-    for (std::vector<Class_80133938*>::iterator it = s->unk1A8.begin(); it != s->unk1A8.end(); ++it) {
-        (*it)->fn_80132D34(s);
+    for (std::vector<Renderable*>::iterator it = s->mReceivers.begin(); it != s->mReceivers.end(); ++it) {
+        (*it)->leaveShadow(s);
     }
-    s->unk1A8.clear();
+    s->mReceivers.clear();
 }
 
-inline Struct_80132914_Zone::Struct_80132914_Zone() : unk8(0), unkC(0)
+inline LevelCell::LevelCell() : mItemCount(0), mNextItem(0)
 {
-    unkD4 = -1;
-    unkC8 = 0;
-    unkCC = 0;
-    unkD8 = 0;
+    mReadyFrame = -1;
+    mDrawing = 0;
+    mRecordFlag = 0;
+    mName = 0;
 }
 
-void Class_800FB5C8::fn_800F68DC(const Struct_800F68DC* rec, Struct_80132914_Zone* cells)
+void Portal::fn_800F68DC(const PortalRecord* rec, LevelCell* cells)
 {
     // NON-MATCHING: the original copies a struct field by field where ours copies words; an if/else
     // is laid out the other way round; 74 of 390 instructions differ (ours has 8 fewer), starting
     // before the call to memcpy.
-    unk98.unk0 = rec->unk4;
-    memcpy(unk98.unk4, (const char*)&rec->unk8 + rec->unk8, rec->unk4 * sizeof(Vec));
-    fn_800F68DC_inline4(unk98.unkC4, unk98.unk4[0], unk98.unk4[1], unk98.unk4[2]);
-    unk178 = rec->unkC << 4;
-    if (unk178 & 0x80) {
-        unk170 = 0;
-        unk16C = 0;
+    mPolygon.mCount = rec->unk4;
+    memcpy(mPolygon.mPoints, (const char*)&rec->unk8 + rec->unk8, rec->unk4 * sizeof(Vec));
+    planeThrough(mPolygon.mPlane, mPolygon.mPoints[0], mPolygon.mPoints[1], mPolygon.mPoints[2]);
+    mPortalFlags = rec->unkC << 4;
+    if (mPortalFlags & 0x80) {
+        mFront = 0;
+        mBack = 0;
         if (rec->unk0 != 0xFFFF) {
-            cells[rec->unk0].unk24.push_back(this);
+            cells[rec->unk0].mAntiportals.push_back(this);
         }
         if (rec->unk2 != 0xFFFF) {
-            cells[rec->unk2].unk24.push_back(this);
+            cells[rec->unk2].mAntiportals.push_back(this);
         }
     } else {
-        unk16C = &cells[rec->unk0];
-        unk170 = &cells[rec->unk2];
-        cells[rec->unk0].unk14.push_back(this);
-        cells[rec->unk2].unk14.push_back(this);
+        mBack = &cells[rec->unk0];
+        mFront = &cells[rec->unk2];
+        cells[rec->unk0].mPortals.push_back(this);
+        cells[rec->unk2].mPortals.push_back(this);
     }
-    unk17C = *(const Struct_800FB684_Color*)rec->unk10;
-    unk190 = rec->unk20;
-    unk18C = rec->unk24;
-    unk38 = 0;
+    mColor = *(const PortalColor*)rec->unk10;
+    mFadeDistance = rec->unk20;
+    mOpaqueDistance = rec->unk24;
+    mLightCount = 0;
 }
 
-Class_800FB764::~Class_800FB764()
+// 0x800F6EF4
+CellPortalGraph::~CellPortalGraph()
 {
-    delete unk14;
-    delete[] unk28;
-    delete[] unk24;
-    for (unsigned int i = 0; i < unk2C.size(); i++) {
-        delete unk2C[i];
+    delete mEntryPool;
+    delete[] mCellArray;
+    delete[] mPortalArray;
+    for (unsigned int i = 0; i < mAddedCells.size(); i++) {
+        delete mAddedCells[i];
     }
 }
 
-Struct_80132914_Zone::~Struct_80132914_Zone()
+// 0x800FB40C
+LevelCell::~LevelCell()
 {
 }
 
-void Struct_80132914_Zone::fn_800FB70C(Class_800FB764* graph, const Struct_800FB70C* rec)
+// 0x800FB70C
+void LevelCell::initialize(CellPortalGraph* graph, const CellRecord* record)
 {
-    unk10 = graph;
-    unkCC = rec->unk4 & 1;
-    unkD0 = rec->unk8;
-    unkD8 = (const char*)rec + rec->unk0;
+    mGraph = graph;
+    mRecordFlag = record->unk4 & 1;
+    unkD0 = record->unk8;
+    mName = (const char*)record + record->unk0;
 }
 
-void Class_800FB764::initializeGraph(const Struct_80133F68* level, int n)
+void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
 {
     // NON-MATCHING: 33 of 210 instructions differ (ours has 2 fewer), starting before the call to
-    // Class_800FB5C8::fn_800F68DC.
-#line 151
-    ELEM_SCOPE();
-    unk14 = new Class_80182020_Free<Struct_800F70E0_Entry>(n);
-    unk1C = level->unk20;
-    unk20 = level->unk18;
-    if (unk1C) {
-        unk24 = new Class_800FB5C8[unk1C];
+    // Portal::fn_800F68DC.
+    ELEM_SCOPE(151);
+    mEntryPool = new CircularPool<CellEntry>(n);
+    mPortalCount = level->unk20;
+    mCellCount = level->unk18;
+    if (mPortalCount) {
+        mPortalArray = new Portal[mPortalCount];
     }
-    if (unk20) {
-        unk28 = new Struct_80132914_Zone[unk20];
+    if (mCellCount) {
+        mCellArray = new LevelCell[mCellCount];
     }
-    for (int i = 0; i < unk1C; i++) {
-        unk24[i].fn_800F68DC((const Struct_800F68DC*)((const char*)&level->unk24 + level->unk24) + i, unk28);
+    for (int i = 0; i < mPortalCount; i++) {
+        mPortalArray[i].fn_800F68DC((const PortalRecord*)((const char*)&level->unk24 + level->unk24) + i, mCellArray);
     }
-    for (int i = 0; i < unk20; i++) {
-        unk28[i].fn_800FB70C(this, (const Struct_800FB70C*)((const char*)&level->unk1C + level->unk1C) + i);
+    for (int i = 0; i < mCellCount; i++) {
+        mCellArray[i].initialize(this, (const CellRecord*)((const char*)&level->unk1C + level->unk1C) + i);
     }
 }
 
-void Class_800FB764::fn_800F7428(const Struct_80133F68* level)
+void CellPortalGraph::fn_800F7428(const RenderLevelDef* level)
 {
     // NON-MATCHING: 47 of 121 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_8015F9A0.
-    for (int i = 0; i < unk20; i++) {
-        const Struct_800FB70C* rec = (const Struct_800FB70C*)((const char*)&level->unk1C + level->unk1C) + i;
+    // findLight.
+    for (int i = 0; i < mCellCount; i++) {
+        const CellRecord* rec = (const CellRecord*)((const char*)&level->unk1C + level->unk1C) + i;
         for (int j = 0; j < rec->unk3C; j++) {
             const unsigned short* ids = (const unsigned short*)((const char*)&rec->unk40 + rec->unk40);
-            unk28[i].unkB8.push_back(fn_8015F9A0(ids[j]));
+            mCellArray[i].mLights.push_back(findLight(ids[j]));
         }
     }
 }
 
-Class_800FB764::Class_800FB764()
-    : unk0(0.0f, 0.0f, 0.0f), unkC(0), unk10(0), unk14(0), unk18(0), unk1C(0), unk20(0), unk24(0), unk28(0)
+// 0x800FB764
+CellPortalGraph::CellPortalGraph()
+    : mEye(0.0f, 0.0f, 0.0f), mOpaque(0), mTransparent(0), mEntryPool(0), mFrame(0), mPortalCount(0), mCellCount(0), mPortalArray(0), mCellArray(0)
 {
 }
 
-void Class_800FB764::fn_800FB7C0(Class_80133938* object, const Struct_800FB90C* cell)
+// 0x800FB7C0
+void CellPortalGraph::addRenderable(Renderable* object, const CellId* cell)
 {
-    Struct_800FB90C id = *cell;
-    if (id.fn_800FB868_inline()) {
-#line 206
-        ELEM_ASSERT(object);
-        fn_800FB8C4(id.unk0)->fn_800F9224(object);
+    CellId id = *cell;
+    if (id.isValid()) {
+        ELEM_ASSERT(206, object);
+        getCell(id.mIndex)->addRenderable(object);
     }
 }
 
-void Class_800FB764::fn_800FB868(Class_80133938* r, const Struct_800FB90C* cell)
+// 0x800FB868
+void CellPortalGraph::removeRenderable(Renderable* renderable, const CellId* cell)
 {
-    if (cell->fn_800FB868_inline()) {
-        fn_800FB8C4(cell->unk0)->fn_800F945C(r);
+    if (cell->isValid()) {
+        getCell(cell->mIndex)->removeRenderable(renderable);
     }
 }
 
-Struct_80132914_Zone* Class_800FB764::fn_800FB8C4(int id)
+// 0x800FB8C4
+// 0xFFFF is none; the ids after the level's cells are the added ones
+LevelCell* CellPortalGraph::getCell(int id)
 {
     if (id == 0xFFFF) {
         return 0;
     }
-    if (id < unk20) {
-        return &unk28[id];
+    if (id < mCellCount) {
+        return &mCellArray[id];
     }
-    id -= unk20;
-    return unk2C[id];
+    id -= mCellCount;
+    return mAddedCells[id];
 }
 
 // Not emitted; its find comes before the cell graph's own, after the first vector's allocator
 // (which of the pointer types it was isn't known)
-static inline bool fn_800FB024_inline(Class_80139D7C* s, Class_80133938* r)
+static inline bool fallsOn(Shadow* s, Renderable* r)
 {
-    return std::find(s->unk1A8.begin(), s->unk1A8.end(), r) != s->unk1A8.end();
+    return std::find(s->mReceivers.begin(), s->mReceivers.end(), r) != s->mReceivers.end();
 }
 
-Struct_800FB90C Class_800FB764::fn_800FB90C(Struct_80132914_Zone* cell)
+// 0x800FB90C
+CellId CellPortalGraph::getCellId(LevelCell* cell)
 {
-    Struct_800FB90C id;
+    CellId id;
     if (cell) {
-        if (unk28 <= cell && cell < unk28 + unk20) {
-            id.unk0 = cell - unk28;
+        if (mCellArray <= cell && cell < mCellArray + mCellCount) {
+            id.mIndex = cell - mCellArray;
             return id;
         }
-        std::vector<Struct_80132914_Zone*>::iterator it = std::find(unk2C.begin(), unk2C.end(), cell);
-        if (it != unk2C.end()) {
-            id.fn_800FB868_inline2((it - unk2C.begin()) + unk20);
+        std::vector<LevelCell*>::iterator it = std::find(mAddedCells.begin(), mAddedCells.end(), cell);
+        if (it != mAddedCells.end()) {
+            id.set((it - mAddedCells.begin()) + mCellCount);
             return id;
         }
     }
-    id.unk0 = 0xFFFF;
+    id.mIndex = 0xFFFF;
     return id;
 }
 
-int Struct_80132914_Zone::fn_800FB9C0(const Class_80039DD0& box)
+// 0x800FB9C0
+int LevelCell::isHidden(const AABox& box)
 {
-    for (unsigned int i = 0; i < unk34.size(); i++) {
-        if (fn_80182360(&unk34[i], (const Struct_8018227C_Box*)&box)) {
+    for (unsigned int i = 0; i < mHidden.size(); i++) {
+        if (isBoxFullyInside(&mHidden[i], (const Box*)&box)) {
             return 1;
         }
     }
     return 0;
 }
 
-void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_8018227C_Planes* frustum)
+void CellPortalGraph::fn_800F760C(LevelCell* cell, const PlaneSet* frustum)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x8 bytes smaller; an if/else is laid out the other
     // way round; 224 of 583 instructions differ (ours has 4 fewer), starting before the call to
     // fn_8016ACF8.
-    Struct_8018227C_Planes view(*fn_8016ACF8());
+    PlaneSet view(*fn_8016ACF8());
     OSGetTime();
-    cell->unkC = cell->unk0.next;
-    Class_80133938* r = fn_800F68DC_inline5(cell->unkC)->unk60;
+    cell->mNextItem = cell->mItems.next;
+    Renderable* r = entryOfNode(cell->mNextItem)->mRenderable;
     while (r) {
-        if (r->unk0 != unk18) {
-            r->fn_801337D0();
-            Vec c = r->unk7C_r.fn_8017EE70(unk0);
-            float d = fn_80194800_inline6(fn_800F68DC_inline2(c, unk0));
+        if (r->mId != mFrame) {
+            r->storeBounds();
+            Vec c = r->mCachedBounds.closestPoint(mEye);
+            float d = fastSqrt(distanceSq(c, mEye));
             if (d == 0.0f) {
-                Vec m((r->unk7C_r.unk0.unk0 + r->unk7C_r.unkC.unk0) * 0.5f, (r->unk7C_r.unk0.unk4 + r->unk7C_r.unkC.unk4) * 0.5f,
-                      (r->unk7C_r.unk0.unk8 + r->unk7C_r.unkC.unk8) * 0.5f);
-                d = fn_80194800_inline6(fn_800F68DC_inline2(m, unk0));
+                Vec m((r->mCachedBounds.mMin.mX + r->mCachedBounds.mMax.mX) * 0.5f, (r->mCachedBounds.mMin.mY + r->mCachedBounds.mMax.mY) * 0.5f,
+                      (r->mCachedBounds.mMin.mZ + r->mCachedBounds.mMax.mZ) * 0.5f);
+                d = fastSqrt(distanceSq(m, mEye));
             }
             float range = r->fn_8013384C();
             float a;
@@ -342,7 +352,7 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
                     a = 0.0f;
                 }
                 if (a == 0.0f) {
-                    r->unk0 = unk18;
+                    r->mId = mFrame;
                     goto next;
                 }
             } else {
@@ -358,143 +368,148 @@ void Class_800FB764::fn_800F760C(Struct_80132914_Zone* cell, const Struct_801822
             r->fn_801337A8(a);
             {
                 int type = r->fn_801338CC();
-                if ((type == 0 && !lbl_803C0024.fn_80183234_inline()) ||
-                    (type == 1 && !lbl_803C0020.fn_80183234_inline()) ||
-                    (type == 2 && !lbl_803C0028.fn_80183234_inline())) {
+                if ((type == 0 && !g_renderWorldGeometry.getValue()) ||
+                    (type == 1 && !g_renderCritters.getValue()) ||
+                    (type == 2 && !g_renderParticles.getValue())) {
                     goto next;
                 }
             }
-            if (!fn_8018227C(frustum, (const Struct_8018227C_Box*)r->fn_80133844())) {
+            if (!isBoxVisible(frustum, (const Box*)r->getCachedBounds())) {
                 goto next;
             }
-            if (lbl_803C002C.fn_80183234_inline() && cell->fn_800FB9C0(*r->fn_80133844())) {
+            if (g_useAntiportals.getValue() && cell->isHidden(*r->getCachedBounds())) {
                 goto next;
             }
             r->fn_80132DD8(&cell);
-            r->unk0 = unk18;
-            r->fn_80133760(view.unk100 == 0 || fn_80182360(&view, (const Struct_8018227C_Box*)r->fn_80133844()) != 1);
+            r->mId = mFrame;
+            r->fn_80133760(view.mCount == 0 || isBoxFullyInside(&view, (const Box*)r->getCachedBounds()) != 1);
             {
-                Struct_80133D28 e;
-                e.unk0 = r;
-                e.unk4 = r->fn_801338E0();
-                e.unk8 = d;
-                e.unkC = r->unk7C_r.fn_80180974(unk0);
-                e.unk8 += r->fn_801338D4();
+                DrawItem e;
+                e.mRenderable = r;
+                e.mMaterial = r->fn_801338E0();
+                e.mDepth = d;
+                e.mDistance = r->mCachedBounds.distance(mEye);
+                e.mDepth += r->fn_801338D4();
                 if (r->fn_80133870() & 2) {
-                    r->fn_801338E8((const float*)&e);
+                    r->selectDetail((const float*)&e);
                 }
-                e.unk4 = r->fn_801338E0();
+                e.mMaterial = r->fn_801338E0();
                 unsigned long f = r->fn_80133870();
                 if (f & 1) {
-                    unkC->push_back(e);
+                    mOpaque->push_back(e);
                 }
                 if (f & 4) {
-                    unk10->push_back(e);
+                    mTransparent->push_back(e);
                 }
             }
         }
     next:
-        cell->unkC = cell->unkC->next;
-        r = cell->unkC != &cell->unk0 ? fn_800F68DC_inline5(cell->unkC)->unk60 : 0;
+        cell->mNextItem = cell->mNextItem->next;
+        r = cell->mNextItem != &cell->mItems ? entryOfNode(cell->mNextItem)->mRenderable : 0;
     }
 }
 
-void Class_800FB764::fn_800FBA6C(Struct_80132914_Zone* cell, const Struct_8018227C_Planes* frustum)
+// 0x800FBA6C
+void CellPortalGraph::drawCell(LevelCell* cell, const PlaneSet* frustum)
 {
-    if (!cell->unkC8) {
-        cell->fn_800F99D4(unk18);
-        cell->unkC8 = 1;
-        for (int i = 0; i < cell->unk14.end() - cell->unk14.begin(); i++) {
-            fn_800F7F28(cell, cell->unk14[i], frustum);
+    if (!cell->mDrawing) {
+        cell->fn_800F99D4(mFrame);
+        cell->mDrawing = 1;
+        for (int i = 0; i < cell->mPortals.end() - cell->mPortals.begin(); i++) {
+            fn_800F7F28(cell, cell->mPortals[i], frustum);
         }
         fn_800F760C(cell, frustum);
-        cell->unkC8 = 0;
+        cell->mDrawing = 0;
     }
 }
 
-void Class_800FB764::fn_800F7F28(Struct_80132914_Zone* cell, Class_800FB5C8* p, const Struct_8018227C_Planes* frustum)
+void CellPortalGraph::fn_800F7F28(LevelCell* cell, Portal* p, const PlaneSet* frustum)
 {
     // NON-MATCHING: 28 of 78 instructions differ, starting before the call to
-    // Class_800FB764::fn_800F8060.
-    if (!p->fn_800FB628() && p->fn_800FB664()) {
-        p->fn_800FB6AC(1);
-        float d = fn_800F68DC_inline3(p->unk98.unkC4, unk0);
-        if (fabsf(d) < lbl_803BEF78) {
-            fn_800F8060(cell, p, frustum, 1);
-            fn_800F8060(cell, p, frustum, 0);
-        } else if (p->unk16C == cell) {
+    // CellPortalGraph::lookThrough.
+    if (!p->isLookedThrough() && p->isOpen()) {
+        p->setLookedThrough(1);
+        float d = planeDistance(p->mPolygon.mPlane, mEye);
+        if (fabsf(d) < g_portalEpsilon) {
+            lookThrough(cell, p, frustum, 1);
+            lookThrough(cell, p, frustum, 0);
+        } else if (p->mBack == cell) {
             if (d >= 0.0f) {
-                fn_800F8060(cell, p, frustum, 1);
+                lookThrough(cell, p, frustum, 1);
             }
         } else if (d <= 0.0f) {
-            fn_800F8060(cell, p, frustum, 0);
+            lookThrough(cell, p, frustum, 0);
         }
-        p->fn_800FB6AC(0);
+        p->setLookedThrough(0);
     }
 }
 
-void Class_800FB764::fn_800F8060(Struct_80132914_Zone* cell, Class_800FB5C8* p, const Struct_8018227C_Planes* frustum,
-                                 int side)
+// 0x800F8060
+// Draws the cell on that side through the clipped frustum, then the portal as fog when it has
+// fog towards that side (or portals are drawn)
+void CellPortalGraph::lookThrough(LevelCell* cell, Portal* portal, const PlaneSet* frustum, int side)
 {
-    Struct_8018227C_Planes f;
-    if (fn_800F8230(p, frustum, &f, side)) {
-        p->unk174 = fn_80194800_inline6(fn_80187F40(unk0, p->unk98.unk4[0], p->unk98.unk4[1], p->unk98.unk4[2], 0));
+    PlaneSet clipped;
+    if (fn_800F8230(portal, frustum, &clipped, side)) {
+        portal->mEyeDistance = fastSqrt(pointTriangleDistSq(mEye, portal->mPolygon.mPoints[0], portal->mPolygon.mPoints[1], portal->mPolygon.mPoints[2], 0));
         unsigned long fog;
         if (side) {
-            fog = p->fn_800FB64C();
+            fog = portal->fn_800FB64C();
         } else {
-            fog = p->fn_800FB658();
+            fog = portal->fn_800FB658();
         }
-        if (!fog || p->unk174 < p->unk18C) {
-            fn_800FBA6C(side ? p->unk170 : p->unk16C, &f);
-            if (!fog && !lbl_803C0030.fn_80183234_inline()) {
+        if (!fog || portal->mEyeDistance < portal->mOpaqueDistance) {
+            drawCell(side ? portal->mFront : portal->mBack, &clipped);
+            if (!fog && !g_renderPortals.getValue()) {
                 goto done;
             }
         }
-        fn_800F8804(p);
+        fn_800F8804(portal);
     }
 done:;
 }
 
-float Struct_800FBB30::fn_800FBB30(const Vec& p, float min) const
+// 0x800FBB30
+// Over its triangles fanned from the first point
+float Polygon::distanceFrom(const Vec& point, float min) const
 {
-    float d = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[1], unk4[2], 0));
-    if (d < min) {
-        return d;
+    float nearest = fastSqrt(pointTriangleDistSq(point, mPoints[0], mPoints[1], mPoints[2], 0));
+    if (nearest < min) {
+        return nearest;
     }
-    for (int i = 2; i < unk0 - 1; i++) {
-        float e = fn_80194800_inline6(fn_80187F40(p, unk4[0], unk4[i], unk4[i + 1], 0));
-        if (e < min) {
-            return e;
+    for (int i = 2; i < mCount - 1; i++) {
+        float dist = fastSqrt(pointTriangleDistSq(point, mPoints[0], mPoints[i], mPoints[i + 1], 0));
+        if (dist < min) {
+            return dist;
         }
-        if (e < d) {
-            d = e;
+        if (dist < nearest) {
+            nearest = dist;
         }
     }
-    return d;
+    return nearest;
 }
 
-int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes* in, Struct_8018227C_Planes* out, int side)
+int CellPortalGraph::fn_800F8230(Portal* p, const PlaneSet* in, PlaneSet* out, int side)
 {
     // NON-MATCHING: 54 of 232 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_80187F40.
-    Struct_800FBB30 poly = p->unk98;
-    if (fabsf(fn_800F68DC_inline3(p->unk98.unkC4, unk0)) < 1.0f && poly.fn_800FBB30(unk0, 1.0f) < 1.0f) {
+    // pointTriangleDistSq.
+    Polygon poly = p->mPolygon;
+    if (fabsf(planeDistance(p->mPolygon.mPlane, mEye)) < 1.0f && poly.distanceFrom(mEye, 1.0f) < 1.0f) {
         *out = *in;
         return 1;
     }
-    for (int i = 0; i < in->unk100; i++) {
-        fn_800F85D0(in->unk0[i], &poly, &poly);
-        if (poly.unk0 < 3) {
+    for (int i = 0; i < in->mCount; i++) {
+        fn_800F85D0(in->mPlanes[i], &poly, &poly);
+        if (poly.mCount < 3) {
             return 0;
         }
     }
-    out->unk100 = 0;
-    out->fn_800F8230_inline(in->unk0[0]);
-    out->fn_800F8230_inline(in->unk0[1]);
-    for (int i = 0; i < poly.unk0; i++) {
+    out->mCount = 0;
+    out->addPlane(in->mPlanes[0]);
+    out->addPlane(in->mPlanes[1]);
+    for (int i = 0; i < poly.mCount; i++) {
         int j = i + 1;
-        if (j >= poly.unk0) {
+        if (j >= poly.mCount) {
             j = 0;
         }
         int a;
@@ -506,144 +521,145 @@ int Class_800FB764::fn_800F8230(Class_800FB5C8* p, const Struct_8018227C_Planes*
             a = i;
             b = j;
         }
-        Struct_8018D264 pl;
-        fn_800F68DC_inline4(pl, unk0, poly.unk4[a], poly.unk4[b]);
-        out->fn_800F8230_inline(pl);
+        Plane pl;
+        planeThrough(pl, mEye, poly.mPoints[a], poly.mPoints[b]);
+        out->addPlane(pl);
     }
     return 1;
 }
 
-void Class_800FB764::fn_800F85D0(const Struct_8018D264& plane, const Struct_800FBB30* in, Struct_800FBB30* out)
+void CellPortalGraph::fn_800F85D0(const Plane& plane, const Polygon* in, Polygon* out)
 {
-    // NON-MATCHING: 57 of 141 instructions differ, starting before the call to fn_8018D318.
-    Struct_800FBB30 r;
-    r.unk0 = 0;
-    int j = in->unk0 - 1;
-    float dj = fn_800F68DC_inline3(plane, in->unk4[j]);
-    for (int i = 0; i < in->unk0; j = i, i++) {
-        float di = fn_800F68DC_inline3(plane, in->unk4[i]);
+    // NON-MATCHING: 57 of 141 instructions differ, starting before the call to intersectLine.
+    Polygon r;
+    r.mCount = 0;
+    int j = in->mCount - 1;
+    float dj = planeDistance(plane, in->mPoints[j]);
+    for (int i = 0; i < in->mCount; j = i, i++) {
+        float di = planeDistance(plane, in->mPoints[i]);
         if (dj > -0.001f) {
-            r.unk4[r.unk0++] = in->unk4[j];
+            r.mPoints[r.mCount++] = in->mPoints[j];
         }
         if ((dj < -0.001f && di > 0.001f) || (dj > 0.001f && di < -0.001f)) {
-            Class_8018D264_Vec v = fn_8018D318(plane, (const Class_8018D264_Vec&)in->unk4[j],
-                                               (const Class_8018D264_Vec&)in->unk4[i]);
-            r.unk4[r.unk0++] = *(Vec*)&v;
+            PlaneVec v = intersectLine(plane, (const PlaneVec&)in->mPoints[j],
+                                               (const PlaneVec&)in->mPoints[i]);
+            r.mPoints[r.mCount++] = *(Vec*)&v;
         }
         dj = di;
     }
     *out = r;
 }
 
-void Class_800FB764::fn_800F8804(Class_800FB5C8* p)
+void CellPortalGraph::fn_800F8804(Portal* p)
 {
     // NON-MATCHING: the corner loads come out in another order (register allocation)
-    if (p->unk0 != unk18) {
-        p->unk0 = unk18;
-        Struct_80133D28 e;
-        e.unk0 = p;
-        e.unk4 = 0;
-        const Vec& lo = p->unk7C_r.fn_80039DD0_inline2();
-        const Vec& hi = p->unk7C_r.fn_80039DD0_inline3();
-        Vec c((lo.unk0 + hi.unk0) * 0.5f, (lo.unk4 + hi.unk4) * 0.5f, (lo.unk8 + hi.unk8) * 0.5f);
-        e.unk8 = fn_80194800_inline6(fn_800F68DC_inline2(c, unk0));
-        unk10->push_back(e);
+    if (p->mId != mFrame) {
+        p->mId = mFrame;
+        DrawItem e;
+        e.mRenderable = p;
+        e.mMaterial = 0;
+        const Vec& lo = p->mCachedBounds.getMin();
+        const Vec& hi = p->mCachedBounds.getMax();
+        Vec c((lo.mX + hi.mX) * 0.5f, (lo.mY + hi.mY) * 0.5f, (lo.mZ + hi.mZ) * 0.5f);
+        e.mDepth = fastSqrt(distanceSq(c, mEye));
+        mTransparent->push_back(e);
     }
 }
 
-void Class_800FB764::fn_800F8AD4(Class_80133938* r, float d)
+// 0x800F8AD4
+void CellPortalGraph::drawShadow(Renderable* shadow, float distance)
 {
-    Struct_80133D28 e;
-    e.unk4 = r->fn_801338E0();
-    e.unk8 = d;
-    e.unkC = d;
-    e.unk0 = r;
-    unk10->push_back(e);
+    DrawItem item;
+    item.mMaterial = shadow->fn_801338E0();
+    item.mDepth = distance;
+    item.mDistance = distance;
+    item.mRenderable = shadow;
+    mTransparent->push_back(item);
 }
 
-static inline float fn_80133920_inline(float x, float lo, float hi)  // clamp
+static inline float clampValue(float x, float lo, float hi)  // clamp
 {
     return x > lo ? (x < hi ? x : hi) : lo;
 }
 
-void Class_800FB5C8::fn_80133920(int what, const void* arg)
+void Portal::fn_80133920(int what, const void* arg)
 {
     // NON-MATCHING: 52 of 169 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_8016A9DC.
-    if (unk17C == lbl_80389154) {
+    // setModelMatrix.
+    if (mColor == g_whiteF) {
         return;
     }
     float a = 0.3f;
-    if (!(unk178 & 0x10)) {
-        float t = unk174 - unk190;
+    if (!(mPortalFlags & 0x10)) {
+        float t = mEyeDistance - mFadeDistance;
         if (t <= 0.0f) {
             return;
         }
-        a = fn_80133920_inline(t / (unk18C - unk190), 0.0f, 1.0f);
+        a = clampValue(t / (mOpaqueDistance - mFadeDistance), 0.0f, 1.0f);
     }
-    fn_8016A9DC(&lbl_8038AE7C, 0);
-    Class_801641F0 tev;
+    setModelMatrix(&g_identity, 0);
+    RenderMaterial tev;
     unsigned short idx[16];
     Struct_80166620_Vert v[16];
     for (int i = 15; i >= 0; i--) {
         (idx[i]) = i;
     }
-    const Struct_800FB684_Color* col = fn_800FB684();
+    const PortalColor* col = getColor();
     Vec4 c(col->unk0, col->unk4, col->unk8, a);
-    for (int i = 0; i < unk98.unk0; i++) {
-        v[i].unk0 = unk98.unk4[i];
+    for (int i = 0; i < mPolygon.mCount; i++) {
+        v[i].unk0 = mPolygon.mPoints[i];
         v[i].unk18 = 0xFFFFFFFF;
     }
     tev.fn_801608F4();
-    tev.fn_801643E0(c);
-    tev.unk0 = 4;
-    tev.fn_801641F0_inline(0, 0.0f);
-    tev.unkC_f.b12 = 0;
-    tev.unkC_f.b16 = 0;
-    tev.unkC_f.b17 = 0;
-    tev.unkC_f.b18 = 0;
-    tev.unkC_f.b19 = 0;
-    tev.unkC_f.b16 = 1;
-    tev.unkC_f.b4 = 0;
-    tev.unkC_f.b5 = 0;
-    tev.unkC_f.b6 = 0;
-    tev.unkC_f.b7 = 0;
-    tev.unkC_f.b5 = 1;
-    tev.unkC_f.b8 = 1;
+    tev.setMaterialColor(c);
+    tev.mBlendMode = 4;
+    tev.setAlphaCompare(0, 0.0f);
+    tev.mFlagBits.mLit = 0;
+    tev.mFlagBits.mCullNone = 0;
+    tev.mFlagBits.mCullFront = 0;
+    tev.mFlagBits.mCullBack = 0;
+    tev.mFlagBits.b19 = 0;
+    tev.mFlagBits.mCullNone = 1;
+    tev.mFlagBits.mDepthAlways = 0;
+    tev.mFlagBits.mDepthLessEqual = 0;
+    tev.mFlagBits.mDepthGreaterEqual = 0;
+    tev.mFlagBits.mDepthEqual = 0;
+    tev.mFlagBits.mDepthLessEqual = 1;
+    tev.mFlagBits.b8 = 1;
     if (a < 1.0f) {
-        tev.unkC_f.b0 = 0;
+        tev.mFlagBits.mDepthUpdate = 0;
     } else {
-        tev.unkC_f.b0 = 1;
+        tev.mFlagBits.mDepthUpdate = 1;
     }
     int i = 0;
-    tev.unk104 = i;
-    (*(tev.unk10C + i)).unk0 = 3;
-    tev.unk10C[i].unk4 = 0x17;
-    tev.unk10C[i].unk8 = 4;
-    tev.unk18C[i].unk0 = 3;
-    tev.unk18C[i].unk4 = 0x17;
-    tev.unk18C[i].unk8 = 4;
-    tev.unk64[i].unkC = 0.0f;
+    tev.mStageCount = i;
+    (*(tev.mColorOps + i)).mInputA = 3;
+    tev.mColorOps[i].mKind = 0x17;
+    tev.mColorOps[i].mInputB = 4;
+    tev.mAlphaOps[i].mInputA = 3;
+    tev.mAlphaOps[i].mKind = 0x17;
+    tev.mAlphaOps[i].mInputB = 4;
+    tev.mStages[i].mFrame = 0.0f;
     tev.fn_801614FC(0);
-    fn_80166620(unk98.unk0, idx, unk98.unk0, v, 0, 6, 1);
+    fn_80166620(mPolygon.mCount, idx, mPolygon.mCount, v, 0, 6, 1);
 }
 
-static inline Vec fn_800F8FC0_inline(const Vec& a, const Vec& b)  // sum
+static inline Vec addVectors(const Vec& a, const Vec& b)  // sum
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
-static inline Vec fn_800F8FC0_inline2(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& a, const Vec& b)  // cross product
 {
-    return Vec(a.unk4 * b.unk8 - a.unk8 * b.unk4, a.unk8 * b.unk0 - a.unk0 * b.unk8, a.unk0 * b.unk4 - b.unk0 * a.unk4);
+    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - b.mX * a.mY);
 }
 
-static inline float fn_800F8FC0_inline3(const Vec& a, const Vec& b)  // dot product
+static inline float dotProduct(const Vec& a, const Vec& b)  // dot product
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
 }
 
-int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone** cell, Vec* hit, float* t)
+int Portal::fn_800F8FC0(const Vec& a, const Vec& b, LevelCell** cell, Vec* hit, float* t)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 62 of 153 instructions
     // differ.
@@ -651,8 +667,8 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
     if (!t) {
         t = &tmin;
     }
-    float da = fn_800F68DC_inline3(unk98.unkC4, a);
-    float db = fn_800F68DC_inline3(unk98.unkC4, b);
+    float da = planeDistance(mPolygon.mPlane, a);
+    float db = planeDistance(mPolygon.mPlane, b);
     if (!(da < 0.0f) != (db < 0.0f)) {
         return 0;
     }
@@ -660,23 +676,23 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
     if (s <= *t) {
         return 0;
     }
-    Vec p = fn_800F8FC0_inline(a, fn_800F68DC_inline(b, a) * s);
-    const Vec& n = unk98.unkC4.unk0;
-    int count = unk98.unk0;
-    const Vec* pts = unk98.unk4;
+    Vec p = addVectors(a, subtract(b, a) * s);
+    const Vec& n = mPolygon.mPlane.mNormal;
+    int count = mPolygon.mCount;
+    const Vec* pts = mPolygon.mPoints;
     int i;
     int j = count - 1;
     for (i = 0; i < count; i++) {
         const Vec& v = pts[i];
-        Vec c = fn_800F8FC0_inline2(fn_800F68DC_inline(v, pts[j]), n);
-        if (fn_800F8FC0_inline3(fn_800F68DC_inline(p, v), c) > 0.0f) {
+        Vec c = crossProduct(subtract(v, pts[j]), n);
+        if (dotProduct(subtract(p, v), c) > 0.0f) {
             break;
         }
         j = i;
     }
     if (i == count) {
         if (cell) {
-            *cell = da < 0.0f ? unk16C : unk170;
+            *cell = da < 0.0f ? mBack : mFront;
         }
         if (hit) {
             *hit = p;
@@ -687,144 +703,151 @@ int Class_800FB5C8::fn_800F8FC0(const Vec& a, const Vec& b, Struct_80132914_Zone
     return 0;
 }
 
-Struct_80132914_Zone* Struct_80132914_Zone::fn_800FBC50(const Vec& from, const Vec& to)
+// 0x800FBC50
+// Follows the segment through the portals it crosses
+LevelCell* LevelCell::traceCell(const Vec& from, const Vec& to)
 {
-    Struct_80132914_Zone* cell = this;
-    float t = -1.0f;
+    LevelCell* cell = this;
+    float along = -1.0f;
     int i;
-    int n;
+    int count;
     do {
-        n = cell->unk14.end() - cell->unk14.begin();
-        for (i = 0; i < n; i++) {
-            Class_800FB5C8* p = cell->unk14[i];
-            Struct_80132914_Zone* next = 0;
-            float s = t;
-            if (p->fn_800F8FC0(from, to, &next, 0, &s) && next != cell) {
+        count = cell->mPortals.end() - cell->mPortals.begin();
+        for (i = 0; i < count; i++) {
+            Portal* portal = cell->mPortals[i];
+            LevelCell* next = 0;
+            float at = along;
+            if (portal->fn_800F8FC0(from, to, &next, 0, &at) && next != cell) {
                 cell = next;
-                t = s;
+                along = at;
                 break;
             }
         }
-    } while (i != n);
+    } while (i != count);
     return cell;
 }
 
 // The first free entry, or 0
-static inline Struct_800F70E0_Entry* fn_800F9224_inline(Class_80182020_Free<Struct_800F70E0_Entry>* pool)
+static inline CellEntry* takeFreeEntry(CircularPool<CellEntry>* pool)
 {
     if (pool->empty()) {
         return 0;
     }
-    return static_cast<Struct_800F70E0_Entry*>(static_cast<Class_80182020_Node<Struct_800F70E0_Entry>*>(pool->next));
+    return static_cast<CellEntry*>(static_cast<CircularLink<CellEntry>*>(pool->next));
 }
 
-void Struct_80132914_Zone::fn_800F9224(Class_80133938* addItem)
+// 0x800F9224
+// Into its tree, with its shadow
+void LevelCell::addRenderable(Renderable* addItem)
 {
-#line 946
-    ELEM_ASSERT(addItem);
-    Class_80182020_Free<Struct_800F70E0_Entry>* pool = unk10->unk14;
-    Struct_800F70E0_Entry* e = fn_800F9224_inline(pool);
-    if (e) {
-        e->unk60 = addItem;
-        fn_80182200(&unk0, e);
-        if (addItem->fn_80133738()) {
-            unk44.push_back((Class_80139D7C*)addItem->fn_80133738());
+    ELEM_ASSERT(946, addItem);
+    CircularPool<CellEntry>* pool = mGraph->mEntryPool;
+    CellEntry* entry = takeFreeEntry(pool);
+    if (entry) {
+        entry->mRenderable = addItem;
+        moveToFront(&mItems, entry);
+        if (addItem->getShadow()) {
+            mShadows.push_back((Shadow*)addItem->getShadow());
         }
-        e->fn_8017DEF8(*addItem->fn_v19());
-        unk58.fn_8017D268(e);
-        unk8++;
+        entry->setBounds(*addItem->fn_v19());
+        mTree.insertLeaf(entry);
+        mItemCount++;
     }
 }
 
-void Struct_80132914_Zone::fn_800F945C(Class_80133938* r)
+// 0x800F945C
+void LevelCell::removeRenderable(Renderable* r)  // r: real (assert)
 {
-#line 974
-    ELEM_ASSERT(r);
-    for (Class_80182020_It it(unk0.next); it != Class_80182020_It(&unk0); ++it) {
-        if (fn_800F68DC_inline5(it.unk0)->unk60 == r) {
-            if (r->fn_80133738()) {
-                fn_800F9558((Class_80139D7C*)r->fn_80133738());
+    ELEM_ASSERT(974, r);
+    for (CircularIterator it(mItems.next); it != CircularIterator(&mItems); ++it) {
+        if (entryOfNode(it.mNode)->mRenderable == r) {
+            if (r->getShadow()) {
+                removeShadow((Shadow*)r->getShadow());
             }
-            unk58.fn_8017E354(fn_800F68DC_inline5(it.unk0));
-            fn_80182200(unk10->unk14, fn_800F68DC_inline5(it.unk0));
-            unk8--;
+            mTree.removeLeaf(entryOfNode(it.mNode));
+            moveToFront(mGraph->mEntryPool, entryOfNode(it.mNode));
+            mItemCount--;
             return;
         }
     }
 }
 
-void Struct_80132914_Zone::fn_800F9558(Class_80139D7C* s)
+// 0x800F9558
+void LevelCell::removeShadow(Shadow* shadow)
 {
-    std::vector<Class_80139D7C*>::iterator it = std::find(unk44.begin(), unk44.end(), s);
-    if (it != unk44.end()) {
-        unk44.erase(it);
+    std::vector<Shadow*>::iterator it = std::find(mShadows.begin(), mShadows.end(), shadow);
+    if (it != mShadows.end()) {
+        mShadows.erase(it);
     }
-    fn_800F9558_inline(s);
+    leaveReceivers(shadow);
 }
 
-void Class_800FB764::fn_800F9608(int frame, const Vec* eye, const Struct_8018227C_Planes* frustum,
-                                 Struct_80132914_Zone* cell, Vec_80133D28* opaque, Vec_80133D28* transparent)
+// 0x800F9608
+// What is visible from the eye in its cell, into the two lists
+void CellPortalGraph::gatherVisible(int frame, const Vec* eye, const PlaneSet* frustum, LevelCell* cell,
+                                    DrawList* opaque, DrawList* transparent)
 {
-    unk18 = frame;
-    lbl_803C0038 = frame;
-    unk0 = *eye;
+    mFrame = frame;
+    g_renderFrame = frame;
+    mEye = *eye;
     opaque->clear();
     transparent->clear();
-    unkC = opaque;
-    unk10 = transparent;
-    Struct_8018227C_Planes f(*frustum);
+    mOpaque = opaque;
+    mTransparent = transparent;
+    PlaneSet view(*frustum);
     if (cell) {
-        fn_800FBA6C(cell, &f);
+        drawCell(cell, &view);
     }
 }
 
-Struct_800FB90C Class_800FB764::fn_800F97A4()
+// 0x800F97A4
+CellId CellPortalGraph::addCell()
 {
-    Struct_80132914_Zone* z = new Struct_80132914_Zone;
-    z->unk10 = this;
-    unk2C.push_back(z);
-    Struct_800FB90C id;
-    id.fn_800FB868_inline2(unk20 + (unk2C.end() - unk2C.begin()) - 1);
+    LevelCell* cell = new LevelCell;
+    cell->mGraph = this;
+    mAddedCells.push_back(cell);
+    CellId id;
+    id.set(mCellCount + (mAddedCells.end() - mAddedCells.begin()) - 1);
     return id;
 }
 
 // Finds what s falls on in box
-static inline void fn_800F99D4_inline(Struct_80132914_Zone* z, Class_80139D7C* s, const Class_80039DD0& box)
+static inline void castOnBox(LevelCell* z, Shadow* s, const AABox& box)
 {
-    Class_80191A44_Vec<Struct_800F70E0_Entry*> es(0);
-    Class_8017D3F8_Vec& leaves = (Class_8017D3F8_Vec&)es;
-    es.fn_80191A44_inline5();
-    for (unsigned long i = 0; i < es.fn_80191A44_inline(); i++) {
-        leaves.fn_80191A44_inline2()[i] = (*(es.fn_80191A44_inline2() + i));
+    ScratchVector<CellEntry*> es(0);
+    BoxTreeLeafVector& leaves = (BoxTreeLeafVector&)es;
+    es.clear();
+    for (unsigned long i = 0; i < es.size(); i++) {
+        leaves.begin()[i] = (*(es.begin() + i));
     }
-    z->unk58.fn_8017D8E0(box, leaves);
-    for (unsigned long i = 0; i < leaves.fn_80191A44_inline(); i++) {
-        es.fn_80191A44_inline2()[i] = static_cast<Struct_800F70E0_Entry*>(leaves.fn_80191A44_inline2()[i]);
+    z->mTree.findInBox(box, leaves);
+    for (unsigned long i = 0; i < leaves.size(); i++) {
+        es.begin()[i] = static_cast<CellEntry*>(leaves.begin()[i]);
     }
-    fn_800F9558_inline(s);
-    for (unsigned long i = 0; i < es.fn_80191A44_inline(); i++) {
-        Class_80133938* r = es.fn_80191A44_inline2()[i]->unk60;
-        if (r->fn_80133930() && (!s->unk1A4 || (r != s->unk1A4 && !s->unk1A4->fn_80133868(r))) != 0) {
-            r->fn_80133A0C(s);
-            s->unk1A8.push_back(r);
+    leaveReceivers(s);
+    for (unsigned long i = 0; i < es.size(); i++) {
+        Renderable* r = es.begin()[i]->mRenderable;
+        if (r->receivesShadows() && (!s->mCaster || (r != s->mCaster && !s->mCaster->fn_80133868(r))) != 0) {
+            r->enterShadow(s);
+            s->mReceivers.push_back(r);
         }
     }
 }
 
-void Struct_80132914_Zone::fn_800F99D4(int frame)
+void LevelCell::fn_800F99D4(int frame)
 {
-    // NON-MATCHING: ours calls fn_8018D3E4 where the original inlines it; 123 of 718 instructions
-    // differ (ours has 3 more), starting before the call to fn_8018D3E4.
-    if (unkD4 == frame) {
+    // NON-MATCHING: ours calls makePlane where the original inlines it; 123 of 718 instructions
+    // differ (ours has 3 more), starting before the call to makePlane.
+    if (mReadyFrame == frame) {
         return;
     }
-    unkD4 = frame;
-    unk34.clear();
-    for (unsigned int i = 0; i < unk24.size(); i++) {
-        Struct_8018227C_Planes f;
-        Class_800FB5C8* p = unk24[i];
-        const Struct_800FBB30& poly = p->unk98;
-        float d = fn_800F68DC_inline3(poly.unkC4, unk10->unk0);
+    mReadyFrame = frame;
+    mHidden.clear();
+    for (unsigned int i = 0; i < mAntiportals.size(); i++) {
+        PlaneSet f;
+        Portal* p = mAntiportals[i];
+        const Polygon& poly = p->mPolygon;
+        float d = planeDistance(poly.mPlane, mGraph->mEye);
         if (fabsf(d) < 0.1f) {
             continue;
         }
@@ -832,123 +855,123 @@ void Struct_80132914_Zone::fn_800F99D4(int frame)
         if (d < 0.0f) {
             flip = false;
         }
-        f.fn_800F8230_inline2();
+        f.clear();
         if (flip) {
-            f.fn_800F8230_inline(Struct_8018D264(-poly.unkC4.unk0, -poly.unkC4.unkC));
+            f.addPlane(Plane(-poly.mPlane.mNormal, -poly.mPlane.mDistance));
         } else {
-            f.fn_800F8230_inline(poly.unkC4);
+            f.addPlane(poly.mPlane);
         }
-        for (int j = 0; j < poly.unk0; j++) {
+        for (int j = 0; j < poly.mCount; j++) {
             int k = j + 1;
-            if (k >= poly.unk0) {
+            if (k >= poly.mCount) {
                 k = 0;
             }
-            Struct_8018D264 e;
+            Plane e;
             if (!flip) {
-                fn_8018D3E4(e, (const Class_8018D264_Vec&)unk10->unk0, (const Class_8018D264_Vec&)poly.unk4[j], (const Class_8018D264_Vec&)poly.unk4[k]);
+                makePlane(e, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[j], (const PlaneVec&)poly.mPoints[k]);
             } else {
-                fn_8018D3E4(e, (const Class_8018D264_Vec&)unk10->unk0, (const Class_8018D264_Vec&)poly.unk4[k], (const Class_8018D264_Vec&)poly.unk4[j]);
+                makePlane(e, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[k], (const PlaneVec&)poly.mPoints[j]);
             }
-            f.fn_800F8230_inline(e);
+            f.addPlane(e);
         }
-        unk34.push_back(f);
+        mHidden.push_back(f);
     }
-    for (Class_80182020_It it(unk0.next); it != Class_80182020_It(&unk0); ++it) {
-        if (fn_800F68DC_inline5(it.unk0)->unk60->fn_80133878()) {
-            fn_800F68DC_inline5(it.unk0)->fn_8017DEF8(*fn_800F68DC_inline5(it.unk0)->unk60->fn_v19());
-            Struct_80132914_Zone* z = this;
-            fn_800F68DC_inline5(it.unk0)->unk60->fn_80132914(&z);
+    for (CircularIterator it(mItems.next); it != CircularIterator(&mItems); ++it) {
+        if (entryOfNode(it.mNode)->mRenderable->fn_80133878()) {
+            entryOfNode(it.mNode)->setBounds(*entryOfNode(it.mNode)->mRenderable->fn_v19());
+            LevelCell* z = this;
+            entryOfNode(it.mNode)->mRenderable->fn_80132914(&z);
         }
     }
-    for (unsigned int i = 0; i < unk44.size(); i++) {
-        Class_80139D7C* s = unk44[i];
+    for (unsigned int i = 0; i < mShadows.size(); i++) {
+        Shadow* s = mShadows[i];
         float dist;
-        int vis = s->fn_8013935C(unk10->unk0, dist);
-        if (!lbl_803C006C.fn_80183234_inline()) {
+        int vis = s->fn_8013935C(mGraph->mEye, dist);
+        if (!g_renderShadows.getValue()) {
             vis = 0;
         }
-        if (vis && s->fn_8013A254(frame)) {
-            if (lbl_803C0034.fn_80183234_inline()) {
+        if (vis && s->prepare(frame)) {
+            if (g_singleShadow.getValue()) {
                 fn_800FA500(s);
             } else if (s->renderQuad()) {
-                fn_800F9558_inline(s);
-                unk10->fn_800F8AD4(s, dist);
+                leaveReceivers(s);
+                mGraph->drawShadow(s, dist);
             } else {
-                int changed = s->unkA4;
-                s->unkA4 = 0;
+                int changed = s->mDirty;
+                s->mDirty = 0;
                 if (changed) {
-                    fn_800F99D4_inline(this, s, s->unkAC);
+                    castOnBox(this, s, s->mBounds);
                 }
             }
         } else {
-            fn_800F9558_inline(s);
+            leaveReceivers(s);
         }
     }
 }
 
-static inline unsigned long fn_800FA500_inline3(const Class_800FA500* o)  // flag 0x20
+static inline unsigned long hasFlag20(const Class_800FA500* o)  // flag 0x20
 {
     return o->fn_v26().unk0 & 0x20;
 }
 
-static inline Vec fn_800FA500_inline(const Vec& a, const Vec& b)
+static inline Vec addVecs(const Vec& a, const Vec& b)
 {
-    return Vec(a.unk0 + b.unk0, a.unk4 + b.unk4, a.unk8 + b.unk8);
+    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
-static inline Vec fn_800FA500_inline2(const Vec& a, const Vec& b, float t)  // from a to b
+static inline Vec lerp(const Vec& a, const Vec& b, float t)  // from a to b
 {
-    return fn_800FA500_inline(a, fn_800F68DC_inline(b, a) * t);
+    return addVecs(a, subtract(b, a) * t);
 }
 
-void Struct_80132914_Zone::fn_800FA500(Class_80139D7C* s)
+void LevelCell::fn_800FA500(Shadow* s)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; the original copies a struct
     // field by field where ours copies words; 222 of 580 instructions differ (ours has 3 fewer),
-    // starting before the call to Class_80133938::fn_80132D34.
-    int changed = s->unkA4;
-    s->unkA4 = 0;
+    // starting before the call to Renderable::leaveShadow.
+    int changed = s->mDirty;
+    s->mDirty = 0;
     if (!changed) {
         return;
     }
-    fn_800F9558_inline(s);
-    Class_800FA500* caster = static_cast<Class_800FA500*>(s->unk1A4);
-    Vec from = caster->fn_8014A2F0();
-    Vec dir((float)lbl_803C01AC.fn_80183234_inline(), (float)lbl_803C01B0.fn_80183234_inline(),
-            (float)lbl_803C01B4.fn_80183234_inline());
-    float l = dir.fn_80194800_inline2();
+    leaveReceivers(s);
+    Class_800FA500* caster = static_cast<Class_800FA500*>(s->mCaster);
+    Vec from = caster->getCenter();
+    Vec dir((float)g_shadowDirectionX.getValue(), (float)g_shadowDirectionY.getValue(),
+            (float)g_shadowDirectionZ.getValue());
+    float l = dir.lengthSquared();
     if (l != 0.0f) {
-        dir *= fn_80194800_inline(l);
+        dir *= fastRsqrt(l);
     }
-    float range = (float)lbl_803C01B8.fn_80183234_inline();
-    Vec to = fn_800F68DC_inline(from, dir * range);
-    float r = caster->fn_8014A3BC();
-    Struct_80149624_Hit hit;
-    Class_80039DD0 box;
+    float range = (float)g_singleMaxDistance.getValue();
+    Vec to = subtract(from, dir * range);
+    float r = caster->getRadius();
+    SweepHit hit;
+    AABox box;
     box.fn_8017EA60(from);
     box.fn_8017EA60(to);
-    box.fn_80039DD0_inline4(Vec(r, r, r));
-    Class_8017D3F8_Vec objs(0);
-    fn_8014928C((Class_8017D3F8*)lbl_803C020C->unkC0, box, objs);
+    box.grow(Vec(r, r, r));
+    BoxTreeLeafVector objs(0);
+    findThingsInBox((BoxTree*)g_sim->unkC0, box, objs);
     Struct_800FA500_Seg seg(from, to, r);
     float best = 1.0f;
     bool found = false;
-    hit.unk3C = 0;
-    for (unsigned long i = 0; i < objs.fn_80191A44_inline(); i++) {
+    hit.mThing = 0;
+    for (unsigned long i = 0; i < objs.size(); i++) {
         Class_800FA500* o = (Class_800FA500*)objs[i];
-        if (o != caster && !o->fn_8014A2D8() && (!o->fn_8014A3C8() || !fn_800FA500_inline3(o)) &&
-            o->fn_8014A8A4(&seg, &hit) && hit.unk18 <= best) {
+        if (o != caster && !o->asCritter() && (!o->isPlatform() || !hasFlag20(o)) &&
+            o->testSweep(&seg, &hit) && hit.mTime <= best) {
             found = true;
-            best = hit.unk18;
-            hit.unk3C = (Class_80149CAC*)o;
+            best = hit.mTime;
+            hit.mThing = (Thing*)o;
         }
     }
     if (found) {
-        Vec p = fn_800F68DC_inline(fn_800FA500_inline2(from, to, best), Vec(0.0f, 0.0f, r));
-        Class_80039DD0 b;
+        Vec p = subtract(lerp(from, to, best), Vec(0.0f, 0.0f, r));
+        AABox b;
         b.fn_8017EA60(p);
-        b.fn_80039DD0_inline4(Vec(r, r, r));
-        fn_800F99D4_inline(this, s, b);
+        b.grow(Vec(r, r, r));
+        castOnBox(this, s, b);
     }
 }
 

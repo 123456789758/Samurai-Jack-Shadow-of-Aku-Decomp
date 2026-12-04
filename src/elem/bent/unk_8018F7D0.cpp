@@ -1,189 +1,180 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_8018F7D0.cpp"
-// Point sources with four intensities, an inner and an outer radius: the ones with a positive
-// intensity are kept in a set, and the strongest contribution of each intensity at a point is
-// gathered from them. All names are placeholders (see CLAUDE.md).
+// Rumble sources (elem/bent/unk_8018F7D0.h): the active ones are kept in a set, and the strongest
+// contribution of each value at a point is gathered from them.
 #include <new>
 #include <set>
 
 #include "elem/bent/unk_80194800.h"
+#include "elem/bent/unk_8018F7D0.h"
 
-static inline float fn_8018FD38_inline(float x)  // square root
+static inline float squareRoot(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float t = e * e;
-    float h = e * lbl_803BF2F4;
-    e = -(t * x - lbl_803BF300) * h;
-    float r = x * e;
-    asm("fsel %0,%0,%0,%1" : "+f"(r) : "f"(x));
-    return r;
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float estimateSq = estimate * estimate;
+    float half = estimate * g_floatHalf;
+    estimate = -(estimateSq * value - g_floatThree) * half;
+    float result = value * estimate;
+    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(value));
+    return result;
 }
 
-static inline float fn_80190CE0_inline(float a, float b)  // max
+static inline float maxOf(float first, float second)
 {
-    return a < b ? b : a;
+    return first < second ? second : first;
 }
 
-class Class_80190C40 {
+class RumbleManager {
 public:
-    Class_80190C40();
-    ~Class_80190C40();
-    void fn_8018FAE4();  // adds it to the set or removes it
-    void fn_80190C88(float a, float b);
-    void fn_80190CB4(float c, float d);
-    void fn_80190CE0(const Vec& pos, float inner, float outer);
-    void fn_80190D34();
+    RumbleManager() : mRumble0(0.0f), mRumble1(0.0f), mShakeX(0.0f), mShakeY(0.0f), mRumbleOn(1), mShakeOn(1) {}
 
-    float unk0;
-    float unk4;
-    float unk8;
-    float unkC;
-    Vec unk10;    // position
-    float unk1C;  // inner radius (full intensity), negative: everywhere
-    float unk20;  // outer radius
-    int unk24;    // in the set
+    /* 0x00 */ std::set<RumbleSource*> mSources;
+    /* 0x10 */ float mRumble0;  // the values gathered at the camera
+    /* 0x14 */ float mRumble1;
+    /* 0x18 */ float mShakeX;
+    /* 0x1C */ float mShakeY;
+    /* 0x20 */ int mRumbleOn;
+    /* 0x24 */ int mShakeOn;
 };
 
-class Class_8018F84C {
-public:
-    Class_8018F84C() : unk10(0.0f), unk14(0.0f), unk18(0.0f), unk1C(0.0f), unk20(1), unk24(1) {}
-
-    std::set<Class_80190C40*> unk0;
-    float unk10;  // gathered intensities
-    float unk14;
-    float unk18;
-    float unk1C;
-    int unk20;
-    int unk24;
-};
-
-static Class_8018F84C* fn_8018F84C()
+// 0x8018F84C
+static RumbleManager* getRumbleManager()
 {
-    static Class_8018F84C lbl_803895B8;
-    return &lbl_803895B8;
+    static RumbleManager manager;
+    return &manager;
 }
 
-Class_80190C40::~Class_80190C40()
+// 0x8018F8F4
+RumbleSource::~RumbleSource()
 {
-    if (unk24) {
-        fn_8018F84C()->unk0.erase(this);
+    if (mActive) {
+        getRumbleManager()->mSources.erase(this);
     }
 }
 
-void Class_80190C40::fn_8018FAE4()
+// 0x8018FAE4
+void RumbleSource::updateActive()
 {
-    int on = 0;
-    if (unk0 > 0.0f || unk4 > 0.0f || unk8 > 0.0f || unkC > 0.0f) {
-        on = 1;
+    int active = 0;
+    if (mRumble0 > 0.0f || mRumble1 > 0.0f || mShakeX > 0.0f || mShakeY > 0.0f) {
+        active = 1;
     }
-    if (unk24 != on) {
-        if (on) {
-            fn_8018F84C()->unk0.insert(this);
+    if (mActive != active) {
+        if (active) {
+            getRumbleManager()->mSources.insert(this);
         } else {
-            fn_8018F84C()->unk0.erase(this);
+            getRumbleManager()->mSources.erase(this);
         }
-        unk24 = on;
+        mActive = active;
     }
 }
 
 void fn_8018FD38(const Vec& pos)
 {
     // NON-MATCHING: the original's maximum is a compare (cror/bso) that keeps the current value in
-    // its register and moves the new one over it; every form of fn_80190CE0_inline tried gives a
+    // its register and moves the new one over it; every form of maxOf tried gives a
     // plain bge, an fsel or the two-move form (`if (a >= b) return a; a = b; return a;` gives the
     // right branch in a test file but not here). The square root's registers differ too.
-    Class_8018F84C* m = fn_8018F84C();
-    m->unk1C = m->unk10 = m->unk14 = m->unk18 = 0.0f;
-    if (m->unk20 == 0 && m->unk24 == 0) {
+    RumbleManager* m = getRumbleManager();
+    m->mShakeY = m->mRumble0 = m->mRumble1 = m->mShakeX = 0.0f;
+    if (m->mRumbleOn == 0 && m->mShakeOn == 0) {
         return;
     }
-    for (std::set<Class_80190C40*>::iterator it = m->unk0.begin(); it != m->unk0.end(); ++it) {
-        if (0.0f <= (*it)->unk1C) {
-            Vec& p = (*it)->unk10;
-            float dx = pos.unk0 - p.unk0;
-            float dy = pos.unk4 - p.unk4;
-            const float dz = pos.unk8 - p.unk8;
-            float d = fn_8018FD38_inline(dx * dx + dy * dy + dz * dz);
-            if (d <= (*it)->unk1C) {
-                m->unk10 = fn_80190CE0_inline(m->unk10, (*it)->unk0);
-                m->unk14 = fn_80190CE0_inline(m->unk14, (*it)->unk4);
-                m->unk18 = fn_80190CE0_inline(m->unk18, (*it)->unk8);
-                m->unk1C = fn_80190CE0_inline(m->unk1C, (*it)->unkC);
-            } else if (d < (*it)->unk20) {
-                float t = (d - (*it)->unk20) / ((*it)->unk1C - (*it)->unk20);
-                m->unk10 = fn_80190CE0_inline(m->unk10, t * (*it)->unk0);
-                m->unk14 = fn_80190CE0_inline(m->unk14, (*it)->unk4 * t);
-                m->unk18 = fn_80190CE0_inline(m->unk18, (*it)->unk8 * t);
-                m->unk1C = fn_80190CE0_inline(m->unk1C, (*it)->unkC * t);
+    for (std::set<RumbleSource*>::iterator it = m->mSources.begin(); it != m->mSources.end(); ++it) {
+        if (0.0f <= (*it)->mInnerRadius) {
+            Vec& p = (*it)->mPosition;
+            float dx = pos.mX - p.mX;
+            float dy = pos.mY - p.mY;
+            const float dz = pos.mZ - p.mZ;
+            float d = squareRoot(dx * dx + dy * dy + dz * dz);
+            if (d <= (*it)->mInnerRadius) {
+                m->mRumble0 = maxOf(m->mRumble0, (*it)->mRumble0);
+                m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1);
+                m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX);
+                m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY);
+            } else if (d < (*it)->mOuterRadius) {
+                float t = (d - (*it)->mOuterRadius) / ((*it)->mInnerRadius - (*it)->mOuterRadius);
+                m->mRumble0 = maxOf(m->mRumble0, t * (*it)->mRumble0);
+                m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1 * t);
+                m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX * t);
+                m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY * t);
             }
         } else {
-            m->unk10 = fn_80190CE0_inline(m->unk10, (*it)->unk0);
-            m->unk14 = fn_80190CE0_inline(m->unk14, (*it)->unk4);
-            m->unk18 = fn_80190CE0_inline(m->unk18, (*it)->unk8);
-            m->unk1C = fn_80190CE0_inline(m->unk1C, (*it)->unkC);
+            m->mRumble0 = maxOf(m->mRumble0, (*it)->mRumble0);
+            m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1);
+            m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX);
+            m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY);
         }
     }
 }
 
-Class_80190C40::Class_80190C40()
-    : unk0(0.0f), unk4(0.0f), unk8(0.0f), unkC(0.0f), unk10(0.0f, 0.0f, 0.0f), unk1C(-1.0f), unk20(-1.0f), unk24(0)
+// 0x80190C40
+RumbleSource::RumbleSource()
+    : mRumble0(0.0f), mRumble1(0.0f), mShakeX(0.0f), mShakeY(0.0f), mPosition(0.0f, 0.0f, 0.0f), mInnerRadius(-1.0f), mOuterRadius(-1.0f), mActive(0)
 {
 }
 
-void Class_80190C40::fn_80190C88(float a, float b)
+// 0x80190C88
+void RumbleSource::setRumble(float rumble0, float rumble1)
 {
-    unk0 = a;
-    unk4 = b;
-    fn_8018FAE4();
+    mRumble0 = rumble0;
+    mRumble1 = rumble1;
+    updateActive();
 }
 
-void Class_80190C40::fn_80190CB4(float c, float d)
+// 0x80190CB4
+void RumbleSource::setShake(float shakeX, float shakeY)
 {
-    unk8 = c;
-    unkC = d;
-    fn_8018FAE4();
+    mShakeX = shakeX;
+    mShakeY = shakeY;
+    updateActive();
 }
 
-void Class_80190C40::fn_80190CE0(const Vec& pos, float inner, float outer)
+void RumbleSource::fn_80190CE0(const Vec& pos, float inner, float outer)
 {
     // NON-MATCHING: the maximums (see fn_8018FD38)
-    unk10 = pos;
-    inner = fn_80190CE0_inline(inner, 0.0f);
-    unk1C = inner;
-    unk20 = fn_80190CE0_inline(inner, outer);
+    mPosition = pos;
+    inner = maxOf(inner, 0.0f);
+    mInnerRadius = inner;
+    mOuterRadius = maxOf(inner, outer);
 }
 
-void Class_80190C40::fn_80190D34()
+// 0x80190D34
+// Felt everywhere
+void RumbleSource::makeGlobal()
 {
-    unk1C = -1.0f;
+    mInnerRadius = -1.0f;
 }
 
-void fn_80190D44(int a, int b)
+// 0x80190D44
+void enableRumble(int rumble, int shake)
 {
-    Class_8018F84C* m = fn_8018F84C();
-    m->unk20 = a;
-    m->unk24 = b;
+    RumbleManager* manager = getRumbleManager();
+    manager->mRumbleOn = rumble;
+    manager->mShakeOn = shake;
 }
 
-void fn_80190D7C(float* a, float* b)
+// 0x80190D7C
+void getRumble(float* rumble0, float* rumble1)
 {
-    Class_8018F84C* m = fn_8018F84C();
-    if (a) {
-        *a = m->unk20 ? m->unk10 : 0.0f;
+    RumbleManager* manager = getRumbleManager();
+    if (rumble0) {
+        *rumble0 = manager->mRumbleOn ? manager->mRumble0 : 0.0f;
     }
-    if (b) {
-        *b = m->unk20 ? m->unk14 : 0.0f;
+    if (rumble1) {
+        *rumble1 = manager->mRumbleOn ? manager->mRumble1 : 0.0f;
     }
 }
 
-void fn_80190DFC(float* c, float* d)
+// 0x80190DFC
+void getShake(float* shakeX, float* shakeY)
 {
-    Class_8018F84C* m = fn_8018F84C();
-    if (c) {
-        *c = m->unk24 ? m->unk18 : 0.0f;
+    RumbleManager* manager = getRumbleManager();
+    if (shakeX) {
+        *shakeX = manager->mShakeOn ? manager->mShakeX : 0.0f;
     }
-    if (d) {
-        *d = m->unk24 ? m->unk1C : 0.0f;
+    if (shakeY) {
+        *shakeY = manager->mShakeOn ? manager->mShakeY : 0.0f;
     }
 }
 

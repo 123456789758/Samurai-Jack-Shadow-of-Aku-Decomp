@@ -1,188 +1,199 @@
 #line 2 "c:/ad/jack/src/elem/bent/unk_80191CA8.cpp"
 // Streams interleaved sample data to ARAM one channel at a time: each pass gathers one channel's
 // samples into a 32-byte aligned buffer (the bytes past the last 32-byte boundary are kept for the
-// next pass) and hands it to the audio code. All names are placeholders (see CLAUDE.md).
+// next pass) and hands it to the audio code.
 #include <new>
 #include <string.h>
 
 // Calls go to the first copy of the round-up in the link (elem/mud/ResourceFile.cpp); this file's
-// own copy is fn_80191FD8.
-extern "C" int fn_8013C274(int x, int align);
-extern "C" void fn_8015349C(int channel, int offset, void* buf, int size);  // streaming-lowlevel
+// own copy is roundUpCopy, which nothing calls.
+extern "C" int roundUp(int x, int align);
+extern "C" void streamUploadChannel(int channel, int offset, void* buf, int size);  // streaming-lowlevel
 
-const char* lbl_803BF354 = 0;    // source (interleaved), null: silence
-unsigned long lbl_803BF358 = 0;  // position (bytes, all channels)
-int lbl_803BF35C = 0;            // size of one channel
-int lbl_803BF360 = 0;            // bytes left
-int lbl_803BF364 = 0;            // channel count
-int lbl_803BF368 = 0;            // sample size
-int lbl_803BF36C = 0;            // current channel
-int lbl_803BF370 = 0;            // bytes kept from the previous pass
-int lbl_803BF374 = 0;            // destination offset
-int lbl_803BF378 = 0;            // bytes per channel in this pass
-int lbl_803BF37C = 0;            // bytes past the last 32-byte boundary
-int lbl_803BF380 = 0;
-int lbl_803BF384 = 0;
-int lbl_803BF388 = 0;
+const char* g_uploadSrc = 0;  // interleaved; null uploads silence
+unsigned long g_uploadPos = 0;  // bytes, all channels
+int g_uploadChannelSize = 0;
+int g_uploadLeft = 0;  // bytes, all channels
+int g_uploadChannels = 0;
+int g_uploadSampleSize = 0;  // 1, 2 or 8 bytes
+int g_uploadChannel = 0;  // the one being uploaded
+int g_uploadKept = 0;  // bytes kept from the previous pass
+int g_uploadDstOffset = 0;  // in the channel's ARAM buffer, 32-aligned
+int g_uploadPassSize = 0;  // bytes per channel in this pass
+int g_uploadTail = 0;  // bytes past the last 32-byte boundary
+int g_uploadTailOffset = 0;  // where the kept bytes belong
+int g_uploadNextTailOffset = 0;
+int lbl_803BF388 = 0;  // unused
 int lbl_803BF38C = 0;
 int lbl_803BF390 = 0;
 
-char lbl_80389600[0x1000] __attribute__((aligned(32)));
-char lbl_8038A600[2][32];
+char g_uploadBuffer[0x1000] __attribute__((aligned(32)));
+char g_uploadTails[2][32];  // each channel's kept bytes
 
-void fn_80191F54();
+void gatherChannel();
 
-void fn_80191CA8()
+// 0x80191CA8
+void uploadPass()
 {
-    if (lbl_803BF370 != 0) {
-        if (lbl_803BF374 == lbl_803BF380) {
-            memcpy(lbl_80389600, lbl_8038A600[lbl_803BF36C], lbl_803BF370);
+    if (g_uploadKept != 0) {
+        if (g_uploadDstOffset == g_uploadTailOffset) {
+            memcpy(g_uploadBuffer, g_uploadTails[g_uploadChannel], g_uploadKept);
         } else {
-            memset(lbl_80389600, 0, lbl_803BF370);
+            memset(g_uploadBuffer, 0, g_uploadKept);
         }
     }
-    if (lbl_803BF354 != 0) {
-        fn_80191F54();
-        if (lbl_803BF37C != 0) {
-            memcpy(lbl_8038A600[lbl_803BF36C],
-                   lbl_80389600 + lbl_803BF370 + lbl_803BF378 - lbl_803BF37C, lbl_803BF37C);
+    if (g_uploadSrc != 0) {
+        gatherChannel();
+        if (g_uploadTail != 0) {
+            memcpy(g_uploadTails[g_uploadChannel],
+                   g_uploadBuffer + g_uploadKept + g_uploadPassSize - g_uploadTail, g_uploadTail);
         }
     } else {
-        memset(lbl_80389600 + lbl_803BF370, 0, lbl_803BF378);
+        memset(g_uploadBuffer + g_uploadKept, 0, g_uploadPassSize);
     }
-    fn_8015349C(lbl_803BF36C, lbl_803BF374, lbl_80389600,
-                fn_8013C274(lbl_803BF378 + lbl_803BF370, 32));
+    streamUploadChannel(g_uploadChannel, g_uploadDstOffset, g_uploadBuffer,
+                roundUp(g_uploadPassSize + g_uploadKept, 32));
 }
 
-void fn_80191EB4();
+void setupUploadPass();
 
-void fn_80191DC4(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize)
+// 0x80191DC4
+void startUpload(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize)
 {
-    lbl_803BF358 = pos;
-    lbl_803BF35C = size;
-    lbl_803BF354 = src;
-    lbl_803BF360 = left;
-    lbl_803BF364 = channels;
-    lbl_803BF368 = sampleSize;
-    fn_80191EB4();
+    g_uploadPos = pos;
+    g_uploadChannelSize = size;
+    g_uploadSrc = src;
+    g_uploadLeft = left;
+    g_uploadChannels = channels;
+    g_uploadSampleSize = sampleSize;
+    setupUploadPass();
 }
 
-int fn_80191DFC()
+// 0x80191DFC
+int isUploadDone()
 {
-    return lbl_803BF360 == 0;
+    return g_uploadLeft == 0;
 }
 
-int fn_80191E0C()
+// 0x80191E0C
+// Uploads the next channel, or sets up the next pass; 0 when everything is uploaded
+int continueUpload()
 {
-    lbl_803BF36C++;
-    if (lbl_803BF36C >= lbl_803BF364) {
-        int n = lbl_803BF378 * lbl_803BF364;
-        if (lbl_803BF354 != 0) {
-            lbl_803BF354 += n;
-            lbl_803BF380 = lbl_803BF384;
+    g_uploadChannel++;
+    if (g_uploadChannel >= g_uploadChannels) {
+        int passBytes = g_uploadPassSize * g_uploadChannels;
+        if (g_uploadSrc != 0) {
+            g_uploadSrc += passBytes;
+            g_uploadTailOffset = g_uploadNextTailOffset;
         }
-        lbl_803BF358 += n;
-        if (lbl_803BF358 == lbl_803BF35C * lbl_803BF364) {
-            lbl_803BF358 = 0;
+        g_uploadPos += passBytes;
+        if (g_uploadPos == g_uploadChannelSize * g_uploadChannels) {
+            g_uploadPos = 0;
         }
-        lbl_803BF360 -= n;
-        if (lbl_803BF360 != 0) {
-            fn_80191EB4();
+        g_uploadLeft -= passBytes;
+        if (g_uploadLeft != 0) {
+            setupUploadPass();
         } else {
             return 0;
         }
     } else {
-        fn_80191CA8();
+        uploadPass();
     }
     return 1;
 }
 
-void fn_80191EB4()
+// 0x80191EB4
+void setupUploadPass()
 {
-    unsigned long pos = lbl_803BF358 / lbl_803BF364;
-    int n = lbl_803BF360 / lbl_803BF364;
-    lbl_803BF36C = 0;
+    unsigned long pos = g_uploadPos / g_uploadChannels;
+    int count = g_uploadLeft / g_uploadChannels;
+    g_uploadChannel = 0;
     int kept = pos & 31;
     int space = 0x1000 - kept;
-    lbl_803BF370 = kept;
-    lbl_803BF374 = pos - kept;
-    int left = lbl_803BF35C - pos;
-    if (n > space) {
-        n = space;
+    g_uploadKept = kept;
+    g_uploadDstOffset = pos - kept;
+    int left = g_uploadChannelSize - pos;
+    if (count > space) {
+        count = space;
     }
-    if (n > left) {
-        n = left;
+    if (count > left) {
+        count = left;
     }
-    lbl_803BF378 = n;
-    int end = kept + n;
-    lbl_803BF37C = end % 32;
-    lbl_803BF384 = pos + n - lbl_803BF37C;
-    fn_80191CA8();
+    g_uploadPassSize = count;
+    int end = kept + count;
+    g_uploadTail = end % 32;
+    g_uploadNextTailOffset = pos + count - g_uploadTail;
+    uploadPass();
 }
 
-void fn_80191FEC();
-void fn_8019203C();
-void fn_80192094();
+void gather8();
+void gather16();
+void gather64();
 
 // The memcpy goes through void pointers (see elem/bent/gamecube/disk.cpp)
-static inline void fn_80191F54_inline(void* dst, const void* src, int n)
+static inline void copyBytes(void* dst, const void* src, int size)
 {
-    memcpy(dst, src, n);
+    memcpy(dst, src, size);
 }
 
-void fn_80191F54()
+// 0x80191F54
+void gatherChannel()
 {
-    if (lbl_803BF364 == 1) {
-        fn_80191F54_inline(lbl_80389600 + lbl_803BF370, lbl_803BF354, lbl_803BF378);
+    if (g_uploadChannels == 1) {
+        copyBytes(g_uploadBuffer + g_uploadKept, g_uploadSrc, g_uploadPassSize);
     } else {
-        switch (lbl_803BF368) {
+        switch (g_uploadSampleSize) {
         case 1:
-            fn_80191FEC();
+            gather8();
             break;
         case 2:
-            fn_8019203C();
+            gather16();
             break;
         case 8:
-            fn_80192094();
+            gather64();
             break;
         }
     }
 }
 
-int fn_80191FD8(int x, int align)
+// 0x80191FD8
+int roundUpCopy(int value, int align)
 {
-    return (x + align - 1) & -align;
+    return (value + align - 1) & -align;
 }
 
-void fn_80191FEC()
+// 0x80191FEC
+void gather8()
 {
-    unsigned char* dst = (unsigned char*)(lbl_80389600 + lbl_803BF370);
-    unsigned char* end = (unsigned char*)(lbl_80389600 + lbl_803BF370 + lbl_803BF378);
-    const unsigned char* src = (const unsigned char*)lbl_803BF354 + lbl_803BF36C;
+    unsigned char* dst = (unsigned char*)(g_uploadBuffer + g_uploadKept);
+    unsigned char* end = (unsigned char*)(g_uploadBuffer + g_uploadKept + g_uploadPassSize);
+    const unsigned char* src = (const unsigned char*)g_uploadSrc + g_uploadChannel;
     while (dst < end) {
         *dst++ = *src;
-        src += lbl_803BF364;
+        src += g_uploadChannels;
     }
 }
 
-void fn_8019203C()
+// 0x8019203C
+void gather16()
 {
-    unsigned short* dst = (unsigned short*)(lbl_80389600 + lbl_803BF370);
-    unsigned short* end = (unsigned short*)(lbl_80389600 + lbl_803BF370 + lbl_803BF378);
-    const unsigned short* src = (const unsigned short*)lbl_803BF354 + lbl_803BF36C;
+    unsigned short* dst = (unsigned short*)(g_uploadBuffer + g_uploadKept);
+    unsigned short* end = (unsigned short*)(g_uploadBuffer + g_uploadKept + g_uploadPassSize);
+    const unsigned short* src = (const unsigned short*)g_uploadSrc + g_uploadChannel;
     while (dst < end) {
         *dst++ = *src;
-        src += lbl_803BF364;
+        src += g_uploadChannels;
     }
 }
 
-void fn_80192094()
+// 0x80192094
+void gather64()
 {
-    long long* dst = (long long*)(lbl_80389600 + lbl_803BF370);
-    long long* end = (long long*)(lbl_80389600 + lbl_803BF370 + lbl_803BF378);
-    const long long* src = (const long long*)lbl_803BF354 + lbl_803BF36C;
+    long long* dst = (long long*)(g_uploadBuffer + g_uploadKept);
+    long long* end = (long long*)(g_uploadBuffer + g_uploadKept + g_uploadPassSize);
+    const long long* src = (const long long*)g_uploadSrc + g_uploadChannel;
     while (dst < end) {
         *dst++ = *src;
-        src += lbl_803BF364;
+        src += g_uploadChannels;
     }
 }

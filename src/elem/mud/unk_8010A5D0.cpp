@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_8010A5D0.cpp"
 // The debug menus: items that hold items (a tree, shown as lines), pages that draw a tree in a
 // window and move a selection through it with the pad, and the stack of open pages. Items are
-// reference counted; a page keeps a weak pointer to its selection. All names are placeholders
-// (see CLAUDE.md).
+// reference counted; a page keeps a weak pointer to its selection. All the names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <vector>
 #include <algorithm>
@@ -16,326 +16,362 @@
 #include "elem/twig/restype.h"
 #include "elem/unk_8014B978.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
-ELEM_RESTYPE('font', 1, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-extern "C" int strcasecmp(const char* a, const char* b);
+extern "C" int strcasecmp(const char* first, const char* second);
 
 struct Struct_80078F5C {
     char unk0[0x20];
 };
 
-Struct_80078F5C fn_80078F5C(Class_800FFE88* font, const float* pos, const char* s, float scale);  // draws text
-Class_800FFE88* fn_8014BDB0();  // the debug font
-void fn_8015DA50(const Vec4& color, void* b, float a, int c, int d);
-void fn_8015E284(float x, float y, float w, float h);  // a filled rectangle
-void fn_8015E4B4(const float* a, const float* b);      // a line
-void fn_8015E3B8();
+Struct_80078F5C fn_80078F5C(Font* font, const float* pos, const char* text, float scale);  // draws text
+Font* fn_8014BDB0();  // the debug font
+void setImmediateMaterial(const Vec4& color, void* texture, float arg2, int arg3, int arg4);
+void addRect(float x, float y, float width, float height);  // a filled rectangle
+void addLine2D(const float* from, const float* to);  // a line
+void flushImmediate();
 
-// The pad buttons the pages read
-int lbl_803BF018 = 7;  // choose
-int lbl_803BF01C = 7;
-int lbl_803BF020 = 4;  // back
-int lbl_803BF024 = 1;
-int lbl_803BF028 = 5;  // page up
-int lbl_803BF02C = 6;  // page down
+// The pad buttons the pages read (PadState indices; jackmain/unk_8009166C.cpp changes them)
+int g_menuChooseButton = 7;
+int g_menuChooseButton2 = 7;
+int g_menuBackButton = 4;
+int g_menuBackButton2 = 1;
+int g_menuPageUpButton = 5;
+int g_menuPageDownButton = 6;
 
-// Sorts items by name. NON-MATCHING: the sort templates differ, and so do the implicit
-// destructors of the item and page classes.
-struct Struct_8010E068 {
-    bool operator()(const Class_80107B24_Ref<Class_8010DED8>& a, const Class_80107B24_Ref<Class_8010DED8>& b) const
+// Sorts items by name, ignoring case. NON-MATCHING: this file's __adjust_heap copy differs.
+struct ByItemName {
+    bool operator()(const CountedRef<MenuItem>& left, const CountedRef<MenuItem>& right) const
     {
-        return strcasecmp(a->unk20.unk0, b->unk20.unk0) < 0;
+        return strcasecmp(left->mName.mText, right->mName.mText) < 0;
     }
 };
 
 // Whether a button was just pressed (it is marked as seen)
-static inline bool fn_8010B454_inline(Class_80199134* pad, int b)
+static inline bool wasPressed(PadState* pad, int button)
 {
-    if (pad->fn_80199134_inline3(b) && !pad->unk64[b]) {
-        pad->unk64[b] = 1;
+    if (pad->isDown(button) && !pad->mLocked[button]) {
+        pad->mLocked[button] = 1;
         return true;
     }
     return false;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010DA10() const
+// 0x8010DA10
+MenuItem* MenuItem::getParent() const
 {
-    return unkC;
+    return mParent;
 }
 
-Class_8010AC9C* Class_8010DED8::fn_8010DA18()
+// 0x8010DA18
+MenuPage* MenuItem::asPage()
 {
     return 0;
 }
 
-int Class_8010DED8::fn_8010DA20() const
+// 0x8010DA20
+int MenuItem::getItemCount() const
 {
-    return unk10.size();
+    return mItems.size();
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010DA34(int i) const
+// 0x8010DA34
+MenuItem* MenuItem::getItem(int index) const
 {
-    return unk10[i].unk0;
+    return mItems[index].mPtr;
 }
 
-Class_8010DED8& Class_8010DED8::fn_8010DA44(const Struct_8010DA44& name)
+// 0x8010DA44
+MenuItem& MenuItem::copyName(const MenuItemName& name)
 {
-    *(Struct_8010DA44*)unk20.unk0 = name;
+    *(MenuItemName*)mName.mText = name;
     return *this;
 }
 
-char* Class_8010DED8::fn_8010DA98()
+// 0x8010DA98
+char* MenuItem::getName()
 {
-    return unk20.unk0;
+    return mName.mText;
 }
 
-void Class_8010DED8::fn_8010DAA0(int c)
+// 0x8010DAA0
+void MenuItem::setColor(int color)
 {
-    unk84 = c;
+    mColor = color;
 }
 
-void Class_8010DED8::fn_8010DAA8(int c)
+// 0x8010DAA8
+void MenuItem::setFixedColor(int color)
 {
-    unk88 = c;
+    mFixedColor = color;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010DAB0(Func_8010DED8 f, int data)
+// 0x8010DAB0
+MenuItem* MenuItem::setCallback(MenuCallback callback, int data)
 {
-    unk8C = f;
-    unk90 = data;
+    mCallback = callback;
+    mData = data;
     return this;
 }
 
-int Class_8010DED8::fn_8010DAC0()
+// 0x8010DAC0
+int MenuItem::isSelectable()
 {
     return 1;
 }
 
-void Class_8010DED8::fn_8010DAC8()
+// 0x8010DAC8
+void MenuItem::refresh()
 {
 }
 
-int Class_8010DED8::fn_8010DACC() const
+// 0x8010DACC
+int MenuItem::isOpen() const
 {
-    return unk94;
+    return mOpen;
 }
 
-void Class_8010DED8::fn_8010DAD4()
+// 0x8010DAD4
+void MenuItem::open()
 {
-    unk94 = fn_v07(1);
+    mOpen = setOpen(1);
 }
 
-int Class_8010DED8::fn_8010DB1C()
+// 0x8010DB1C
+int MenuItem::close()
 {
-    unk94 = fn_v07(0);
-    return unk94 ^ 1;
+    mOpen = setOpen(0);
+    return mOpen ^ 1;
 }
 
-int Class_8010DED8::fn_8010DB68()
+// 0x8010DB68
+int MenuItem::toggle()
 {
-    if (unk94) {
-        unk94 = fn_v07(0);
-        return unk94 ^ 1;
+    if (mOpen) {
+        mOpen = setOpen(0);
+        return mOpen ^ 1;
     }
-    unk94 = fn_v07(1);
-    return unk94;
+    mOpen = setOpen(1);
+    return mOpen;
 }
 
-int Class_8010DED8::fn_v07(int open)
+// 0x8010DBE4
+int MenuItem::setOpen(int open)
 {
     return 0;
 }
 
-Class_8010DED8* fn_8010DBEC(int c)
+// 0x8010DBEC
+MenuItem* newItem(int color)
 {
-    Class_8010DED8* it = new Class_8010DED8;
-    it->unk84 = c;
-    return it;
+    MenuItem* item = new MenuItem;
+    item->mColor = color;
+    return item;
 }
 
-Class_8010DED8* fn_8010DC24(int c, int fixed)
+// 0x8010DC24
+MenuItem* newFixedItem(int color, int fixedColor)
 {
-    Class_8010DED8* it = new Class_8010DED8;
-    it->unk84 = c;
-    it->unk88 = fixed;
-    return it;
+    MenuItem* item = new MenuItem;
+    item->mColor = color;
+    item->mFixedColor = fixedColor;
+    return item;
 }
 
-Class_8010DED8* fn_8010DC68(int c, Func_8010DED8 f, int data)
+// 0x8010DC68
+MenuItem* newCallbackItem(int color, MenuCallback callback, int data)
 {
-    Class_8010DED8* it = new Class_8010DED8;
-    it->unk84 = c;
-    it->unk8C = f;
-    it->unk90 = data;
-    return it;
+    MenuItem* item = new MenuItem;
+    item->mColor = color;
+    item->mCallback = callback;
+    item->mData = data;
+    return item;
 }
 
-Class_8010DED8* fn_8010DCB4(int c, int fixed, Func_8010DED8 f, int data)
+// 0x8010DCB4
+MenuItem* newFixedCallbackItem(int color, int fixedColor, MenuCallback callback, int data)
 {
-    Class_8010DED8* it = new Class_8010DED8;
-    it->unk84 = c;
-    it->unk88 = fixed;
-    it->unk8C = f;
-    it->unk90 = data;
-    return it;
+    MenuItem* item = new MenuItem;
+    item->mColor = color;
+    item->mFixedColor = fixedColor;
+    item->mCallback = callback;
+    item->mData = data;
+    return item;
 }
 
-Class_8010DED8::Class_8010DED8() : unkC(0)
+// 0x8010DED8
+MenuItem::MenuItem() : mParent(0)
 {
-    unk84 = 2;
-    unk88 = -1;
-    unk8C = 0;
-    unk90 = 0;
-    unk94 = 0;
+    mColor = 2;
+    mFixedColor = -1;
+    mCallback = 0;
+    mData = 0;
+    mOpen = 0;
 }
 
-Class_8010DED8::Class_8010DED8(const char* name) : unkC(0), unk20(name)
+// 0x8010DF38
+MenuItem::MenuItem(const char* name) : mParent(0), mName(name)
 {
-    unk84 = 2;
-    unk88 = -1;
-    unk8C = 0;
-    unk90 = 0;
-    unk94 = 0;
+    mColor = 2;
+    mFixedColor = -1;
+    mCallback = 0;
+    mData = 0;
+    mOpen = 0;
 }
 
-Class_8010DED8::Class_8010DED8(char* name) : unkC(0), unk20(name)
+// 0x8010DFD0
+MenuItem::MenuItem(char* name) : mParent(0), mName(name)
 {
-    unk84 = 2;
-    unk88 = -1;
-    unk8C = 0;
-    unk90 = 0;
-    unk94 = 0;
+    mColor = 2;
+    mFixedColor = -1;
+    mCallback = 0;
+    mData = 0;
+    mOpen = 0;
 }
 
-void Class_8010DED8::fn_8010E068()
+// 0x8010E068
+void MenuItem::sortItems()
 {
-    std::sort(unk10.begin(), unk10.end(), Struct_8010E068());
+    std::sort(mItems.begin(), mItems.end(), ByItemName());
 }
 
-void Class_8010DED8::fn_8010E09C(int first, int last)
+// 0x8010E09C
+void MenuItem::sortItemRange(int first, int last)
 {
-    std::sort(unk10.begin() + first, unk10.begin() + last, Struct_8010E068());
+    std::sort(mItems.begin() + first, mItems.begin() + last, ByItemName());
 }
 
-int Class_8010DED8::fn_8010E0DC()
+// 0x8010E0DC
+int MenuItem::countLines()
 {
-    int n = 0;
-    for (Class_8010DED8* p = this; p; p = p->fn_8010E120()) {
-        n++;
+    int count = 0;
+    for (MenuItem* line = this; line; line = line->nextLine()) {
+        count++;
     }
-    return n;
+    return count;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010E120()
+// 0x8010E120
+MenuItem* MenuItem::nextLine()
 {
-    if (unk10.begin() != unk10.end()) {
-        return unk10.begin()->unk0;
+    if (mItems.begin() != mItems.end()) {
+        return mItems.begin()->mPtr;
     }
-    if (unkC) {
-        return unkC->fn_8010E1A8(this);
+    if (mParent) {
+        return mParent->lineAfter(this);
     }
     return 0;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010E170()
+// 0x8010E170
+MenuItem* MenuItem::prevLine()
 {
-    if (!unkC) {
+    if (!mParent) {
         return 0;
     }
-    return unkC->fn_8010E21C(this);
+    return mParent->lineBefore(this);
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010E1A8(Class_8010DED8* item)
+// 0x8010E1A8
+MenuItem* MenuItem::lineAfter(MenuItem* item)
 {
-    Class_80107B24_Ref<Class_8010DED8>* it = std::find(unk10.begin(), unk10.end(), item);
-    if (++it != unk10.end()) {
-        return it->unk0;
+    CountedRef<MenuItem>* pos = std::find(mItems.begin(), mItems.end(), item);
+    if (++pos != mItems.end()) {
+        return pos->mPtr;
     }
-    if (unkC) {
-        return unkC->fn_8010E1A8(this);
+    if (mParent) {
+        return mParent->lineAfter(this);
     }
     return 0;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010E21C(Class_8010DED8* item)
+// 0x8010E21C
+MenuItem* MenuItem::lineBefore(MenuItem* item)
 {
-    Class_80107B24_Ref<Class_8010DED8>* it = std::find(unk10.begin(), unk10.end(), item);
-    if (it != unk10.begin()) {
-        return it[-1].unk0->fn_8010E274();
+    CountedRef<MenuItem>* pos = std::find(mItems.begin(), mItems.end(), item);
+    if (pos != mItems.begin()) {
+        return pos[-1].mPtr->lastLine();
     }
     return this;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010E274()
+// 0x8010E274
+MenuItem* MenuItem::lastLine()
 {
-    if (unk10.empty()) {
+    if (mItems.empty()) {
         return this;
     }
-    return unk10.back().unk0->fn_8010E274();
+    return mItems.back().mPtr->lastLine();
 }
 
-int Class_8010DED8::fn_8010E28C()
+// 0x8010E28C
+int MenuItem::getLine()
 {
-    int n = 0;
-    for (Class_8010DED8* p = fn_8010E170(); p; p = p->fn_8010E170()) {
-        n++;
+    int line = 0;
+    for (MenuItem* above = prevLine(); above; above = above->prevLine()) {
+        line++;
     }
-    return n;
+    return line;
 }
 
-void Class_8010DED8::fn_8010E2F4()
+// 0x8010E2F4
+void MenuItem::activate()
 {
-    if (unk8C) {
-        ((void (*)(Class_8010DED8*, int))unk8C)(this, unk90);
+    if (mCallback) {
+        mCallback(this, mData);
     }
 }
 
-void Class_8010DED8::fn_8010E328(int a)
+// 0x8010E328
+void MenuItem::highlight(int on)
 {
-    if (a) {
-        unk84 = 3;
+    if (on) {
+        mColor = 3;
         return;
     }
-    if (unk88 != -1) {
-        unk84 = unk88;
+    if (mFixedColor != -1) {
+        mColor = mFixedColor;
         return;
     }
-    if (!unkC) {
-        unk84 = 0;
+    if (!mParent) {
+        mColor = 0;
         return;
     }
-    if (unk10.size() != 0) {
-        unk84 = 1;
+    if (mItems.size() != 0) {
+        mColor = 1;
         return;
     }
-    unk84 = 2;
+    mColor = 2;
 }
 
-void Class_8010DED8::fn_8010E378()
+// 0x8010E378
+void MenuItem::refreshAll()
 {
-    fn_8010DAC8();
-    for (Class_80107B24_Ref<Class_8010DED8>* p = unk10.begin(); p != unk10.end(); p++) {
-        p->unk0->fn_8010E378();
+    refresh();
+    for (CountedRef<MenuItem>* pos = mItems.begin(); pos != mItems.end(); pos++) {
+        pos->mPtr->refreshAll();
     }
 }
 
-void fn_8010E3FC(Class_8010DED8* item)
+// 0x8010E3FC
+void toggleSubmenu(MenuItem* item, int unused)
 {
-    if (item->unk94) {
-        item->unk94 = item->fn_v07(0);
+    if (item->mOpen) {
+        item->mOpen = item->setOpen(0);
     } else {
-        item->unk94 = item->fn_v07(1);
+        item->mOpen = item->setOpen(1);
     }
-    Class_8010AC9C* root = item->fn_8010E4E0();
-    root->fn_8010BD28(item->fn_8010E274());
+    MenuPage* root = item->getRootPage();
+    root->scrollTo(item->lastLine());
 }
 
-Class_8010AC9C* Class_8010DED8::fn_8010E484()
+// 0x8010E484
+MenuPage* MenuItem::getPage()
 {
-    for (Class_8010DED8* p = this; p; p = p->unkC) {
-        Class_8010AC9C* page = p->fn_8010DA18();
+    for (MenuItem* item = this; item; item = item->mParent) {
+        MenuPage* page = item->asPage();
         if (page) {
             return page;
         }
@@ -343,93 +379,104 @@ Class_8010AC9C* Class_8010DED8::fn_8010E484()
     return 0;
 }
 
-Class_8010AC9C* Class_8010DED8::fn_8010E4E0()
+// 0x8010E4E0
+MenuPage* MenuItem::getRootPage()
 {
-    for (Class_8010DED8* p = this; p; p = p->unkC) {
-        Class_8010AC9C* page = p->fn_8010DA18();
-        if (page && page->unk170) {
+    for (MenuItem* item = this; item; item = item->mParent) {
+        MenuPage* page = item->asPage();
+        if (page && page->mStack) {
             return page;
         }
     }
     return 0;
 }
 
-void Class_8010AC9C::fn_8010E548(const char* title)
+// 0x8010E548
+void MenuPage::setTitle(const char* title)
 {
-    fn_8010AA38(title);
+    //! @bug: the title is used as the format string, so a '%' in it is read as a conversion
+    setName(title);
 }
 
-void Class_8010AC9C::fn_8010E56C(Func_8010E56C f, int data)
+// 0x8010E56C
+void MenuPage::setPadHandler(MenuPadHandler handler, int data)
 {
-    unk168 = f;
-    unk16C = data;
+    mPadHandler = handler;
+    mPadData = data;
 }
 
-void Class_8010AC9C::fn_8010E578()
+// 0x8010E578
+void MenuPage::clearPadHandler()
 {
-    unk168 = 0;
-    unk16C = 0;
+    mPadHandler = 0;
+    mPadData = 0;
 }
 
-void Class_8010C294::fn_8010E588()
+// 0x8010E588
+void MenuStack::closeTop()
 {
-    Class_8010AC9C* top = unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0;
-    top->unk170 = 0;
-    unk0.pop_back();
+    MenuPage* top = mPages.begin() == mPages.end() ? 0 : mPages.end()[-1].mPtr;
+    //! @bug: with no page open, top is 0 and this writes through a null pointer
+    top->mStack = 0;
+    mPages.pop_back();
 }
 
 // The functions that are too large to be inlined
 
-void Class_8010DED8::fn_8010A5D0()
+// 0x8010A5D0
+void MenuItem::clearItems()
 {
-    unk10.erase(unk10.begin(), unk10.end());
+    mItems.erase(mItems.begin(), mItems.end());
 }
 
-void Class_8010DED8::fn_8010A660(Class_8010DED8* item)
+// 0x8010A660
+void MenuItem::addItem(MenuItem* item)
 {
-    item->unkC = this;
-    unk10.push_back(Class_80107B24_Ref<Class_8010DED8>(item));
+    item->mParent = this;
+    mItems.push_back(CountedRef<MenuItem>(item));
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010A908(const char* fmt, ...)
+// 0x8010A908
+MenuItem* MenuItem::addTextItem(const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
     char buf[100];
     buf[0] = 0;
     vsnprintf(buf, sizeof(buf), fmt, args);
-    Class_8010DED8* it = new Class_8010DED8(buf);
-    fn_8010A660(it);
-    return it;
+    MenuItem* item = new MenuItem(buf);
+    addItem(item);
+    return item;
 }
 
-Class_8010DED8* Class_8010DED8::fn_8010AA38(const char* fmt, ...)
+// 0x8010AA38
+MenuItem* MenuItem::setName(const char* fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    vsnprintf(unk20.unk0, sizeof(unk20), fmt, args);
+    vsnprintf(mName.mText, sizeof(mName), fmt, args);
     return this;
 }
 
-int Class_8010DED8::fn_8010AAE8(const float* pos, const Struct_8010AC9C_Style* style, int skip, int n)
+int MenuItem::fn_8010AAE8(const float* pos, const MenuStyle* style, int skip, int n)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 69 of 110 instructions differ
-    // (ours has 1 more), starting before the call to fn_801002D4.
+    // (ours has 1 more), starting before the call to selectFont.
     float p[2];
     p[0] = pos[0];
     p[1] = pos[1];
-    float lh = (float)style->unk88->unk4;
+    float lh = (float)style->mFont->mHeight;
     if (skip < 1) {
-        fn_801002D4(style->unk88, &style->unk0[unk84]);
-        fn_80078F5C(style->unk88, p, unk20.unk0, 1.0f);
-        fn_8015E3B8();
+        selectFont(style->mFont, &style->mColors[mColor]);
+        fn_80078F5C(style->mFont, p, mName.mText, 1.0f);
+        flushImmediate();
         p[1] -= lh;
     }
     int k = 1;
-    p[0] += style->unk94 * style->unk88->fn_80100324(' ').unk18;
-    for (Class_80107B24_Ref<Class_8010DED8>* it = unk10.begin(); it != unk10.end() && k < n; it++) {
+    p[0] += style->mIndent * style->mFont->getGlyph(' ').mAdvance;
+    for (CountedRef<MenuItem>* it = mItems.begin(); it != mItems.end() && k < n; it++) {
         int s = skip - k;
-        int m = it->unk0->fn_8010AAE8(p, style, s, n - k);
+        int m = it->mPtr->fn_8010AAE8(p, style, s, n - k);
         int hidden;
         if (s >= 1) {
             hidden = m;
@@ -445,380 +492,385 @@ int Class_8010DED8::fn_8010AAE8(const float* pos, const Struct_8010AC9C_Style* s
     return k;
 }
 
-Class_8010AC9C::Class_8010AC9C() : unk134(10), unk138(0.0f), unk13C(0), unk144(0), unk148(0), unk15C(0),
-                                   unk160(0), unk164(0), unk168(0), unk16C(0), unk170(0)
+MenuPage::MenuPage() : mState(10), mRepeatTimer(0.0f), mSelection(0), mSelectionLine(0), mFirstLine(0), mPageLines(0),
+                       mCloseCallback(0), mCloseData(0), mPadHandler(0), mPadData(0), mStack(0)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 102 of 150 instructions differ
-    // (ours has 8 fewer), starting before the call to Class_8010DED8::fn_8010AA38.
-    fn_8010AA38("No title");
-    unk98.unk94 = 3.0f;
-    unk98.unk98 = 0.0f;
-    Vec4* c = unk98.unk0;
-    c[0].unk0 = 0.27f;
-    c[0].unk4 = 0.3f;
-    c[0].unk8 = 0.94f;
-    c[0].unkC = 1.0f;
-    c[1].unk0 = 0.13f;
-    c[1].unk4 = 0.85f;
-    c[1].unk8 = 0.33f;
-    c[1].unkC = 1.0f;
-    c[2].unk0 = 0.84f;
-    c[2].unk4 = 0.46f;
-    c[2].unk8 = 0.15f;
-    c[2].unkC = 1.0f;
-    c[3].unk4 = c[3].unk0 = 0.84f;
-    c[3].unk8 = 0.16f;
-    c[3].unkC = 1.0f;
-    c[4].unk0 = 0.0f;
-    c[4].unk4 = 0.0f;
-    c[4].unk8 = 0.0f;
-    c[4].unkC = 0.75f;
-    c[5].unk0 = 1.0f;
-    c[5].unk8 = 0.0f;
-    c[5].unk4 = 0.0f;
-    c[6].unk0 = c[5].unkC = 1.0f;
-    c[6].unk8 = c[6].unk4 = 0.3f;
-    c[6].unkC = 1.0f;
-    c[7].unk0 = 0.63f;
-    c[7].unk4 = 0.47f;
-    c[7].unk8 = 0.92f;
-    c[7].unkC = 1.0f;
-    unk84 = 0;
-    __typeof__(unk98)& r = unk98;
-    r.unk80 = 5.0f;
-    r.unk84 = 5.0f;
-    r.unk88 = 0;
+    // (ours has 8 fewer), starting before the call to MenuItem::setName.
+    setName("No title");
+    mStyle.mIndent = 3.0f;
+    mStyle.unk98 = 0.0f;
+    Vec4* c = mStyle.mColors;
+    c[0].mX = 0.27f;
+    c[0].mY = 0.3f;
+    c[0].mZ = 0.94f;
+    c[0].mW = 1.0f;
+    c[1].mX = 0.13f;
+    c[1].mY = 0.85f;
+    c[1].mZ = 0.33f;
+    c[1].mW = 1.0f;
+    c[2].mX = 0.84f;
+    c[2].mY = 0.46f;
+    c[2].mZ = 0.15f;
+    c[2].mW = 1.0f;
+    c[3].mY = c[3].mX = 0.84f;
+    c[3].mZ = 0.16f;
+    c[3].mW = 1.0f;
+    c[4].mX = 0.0f;
+    c[4].mY = 0.0f;
+    c[4].mZ = 0.0f;
+    c[4].mW = 0.75f;
+    c[5].mX = 1.0f;
+    c[5].mZ = 0.0f;
+    c[5].mY = 0.0f;
+    c[6].mX = c[5].mW = 1.0f;
+    c[6].mZ = c[6].mY = 0.3f;
+    c[6].mW = 1.0f;
+    c[7].mX = 0.63f;
+    c[7].mY = 0.47f;
+    c[7].mZ = 0.92f;
+    c[7].mW = 1.0f;
+    mColor = 0;
+    __typeof__(mStyle)& r = mStyle;
+    r.mMarginX = 5.0f;
+    r.mMarginY = 5.0f;
+    r.mFont = 0;
     r.unk8C = 2.0f;
     r.unk90 = 2.0f;
 }
 
-void Class_8010AC9C::fn_8010AEF4()
+void MenuPage::fn_8010AEF4()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 143 of 344 instructions
     // differ, starting before the call to fn_8014BA38.
-    fn_8014BA38(0, Struct_8014BD20(1.0f, 1.0f));
-    Struct_8014BD20 size = fn_8014BD20();
-    Struct_8014BD20 box(size.unk0 * 0.95f, size.unk4 * 0.5f);
-    Class_800FFE88* font = fn_8014BDB0();
-    unk98.unk88 = font;
+    fn_8014BA38(0, Size2D(1.0f, 1.0f));
+    Size2D size = getScreenSize();
+    Size2D box(size.mWidth * 0.95f, size.mHeight * 0.5f);
+    Font* font = fn_8014BDB0();
+    mStyle.mFont = font;
     if (!font) {
         return;
     }
-    float lh = (float)font->unk4;
-    int lines = (int)(box.unk4 / lh);
-    int total = fn_8010E0DC();
+    float lh = (float)font->mHeight;
+    int lines = (int)(box.mHeight / lh);
+    int total = countLines();
     if (lines > total) {
         lines = total;
     }
     if (lines < 2) {
         lines = 2;
     }
-    box.unk4 = (float)lines * lh;
-    Struct_8014BD20 pos((float)(int)floor(box.unk0 * -0.5f + 0.5), (float)(int)floor(box.unk4 * 0.5f + 0.5));
-    Struct_8014BD20 margin(unk98.unk80, unk98.unk84);
-    float x0 = pos.unk0 - margin.unk0;
-    float bw = box.unk0 + (margin.unk0 + margin.unk0);
-    float y0 = (pos.unk4 - box.unk4) - margin.unk4;
-    float bh = box.unk4 + (margin.unk4 + margin.unk4);
-    fn_8015DA50(unk98.unk0[4], 0, 0.0f, 0, 0);
-    fn_8015E284(x0, y0, bw, bh);
+    box.mHeight = (float)lines * lh;
+    Size2D pos((float)(int)floor(box.mWidth * -0.5f + 0.5), (float)(int)floor(box.mHeight * 0.5f + 0.5));
+    Size2D margin(mStyle.mMarginX, mStyle.mMarginY);
+    float x0 = pos.mWidth - margin.mWidth;
+    float bw = box.mWidth + (margin.mWidth + margin.mWidth);
+    float y0 = (pos.mHeight - box.mHeight) - margin.mHeight;
+    float bh = box.mHeight + (margin.mHeight + margin.mHeight);
+    setImmediateMaterial(mStyle.mColors[4], 0, 0.0f, 0, 0);
+    addRect(x0, y0, bw, bh);
     float x1 = x0 + bw;
     float y1 = y0 + bh;
-    fn_8015DA50(unk98.unk0[5], 0, 0.0f, 0, 0);
+    setImmediateMaterial(mStyle.mColors[5], 0, 0.0f, 0, 0);
     float a[2];
     float b[2];
     a[0] = x0;
     a[1] = y0;
     b[0] = x1;
     b[1] = y0;
-    fn_8015E4B4(a, b);
+    addLine2D(a, b);
     a[0] = x1;
     a[1] = y0;
     b[0] = x1;
     b[1] = y1;
-    fn_8015E4B4(a, b);
+    addLine2D(a, b);
     a[0] = x1;
     a[1] = y1;
     b[0] = x0;
     b[1] = y1;
-    fn_8015E4B4(a, b);
+    addLine2D(a, b);
     a[1] = y1;
     b[0] = x0;
     b[1] = y0;
     a[0] = x0;
-    fn_8015E4B4(a, b);
-    fn_8015E3B8();
+    addLine2D(a, b);
+    flushImmediate();
 
     // Scroll so that the items asked for are shown, then the selection
-    for (Class_80107B24_Ref<Class_8010DED8>* it = unk14C.begin(); it != unk14C.end(); it++) {
-        int d = it->unk0->fn_8010E28C();
-        if (d < unk148) {
-            unk148 = d;
-        } else if (d > unk148 + lines - 2) {
-            unk148 = d - lines + 2;
+    for (CountedRef<MenuItem>* it = mScrollTo.begin(); it != mScrollTo.end(); it++) {
+        int d = it->mPtr->getLine();
+        if (d < mFirstLine) {
+            mFirstLine = d;
+        } else if (d > mFirstLine + lines - 2) {
+            mFirstLine = d - lines + 2;
         }
     }
-    unk14C.erase(unk14C.begin(), unk14C.end());
-    if (unk13C.fn_801960B8_inline2()) {
-        unsigned int d = unk144;
-        if (d < unk148) {
-            unk148 = d;
+    mScrollTo.erase(mScrollTo.begin(), mScrollTo.end());
+    if (mSelection.get()) {
+        unsigned int d = mSelectionLine;
+        if (d < mFirstLine) {
+            mFirstLine = d;
         } else {
-            if (d > (unk148 + lines - 2)) {
-            unk148 = d - lines + 2;
+            if (d > (mFirstLine + lines - 2)) {
+            mFirstLine = d - lines + 2;
         }
         }
     }
     int last = total - lines + 1;
-    if (unk148 > last) {
-        unk148 = last;
+    if (mFirstLine > last) {
+        mFirstLine = last;
     }
-    if (unk148 < 1) {
-        unk148 = 1;
+    if (mFirstLine < 1) {
+        mFirstLine = 1;
     }
 
     // The title, then the lines
     float p[4];
-    p[0] = pos.unk0 - 0.0f;
+    p[0] = pos.mWidth - 0.0f;
     p[2] = 0.0f;
-    p[3] = (float)*(int*)((char*)unk98.unk88 + 8);
-    p[1] = pos.unk4 - p[3];
-    fn_8010AAE8(p, &unk98, 0, 1);
-    p[0] = pos.unk0 - 0.0f;
+    p[3] = (float)mStyle.mFont->unk8;
+    p[1] = pos.mHeight - p[3];
+    fn_8010AAE8(p, &mStyle, 0, 1);
+    p[0] = pos.mWidth - 0.0f;
     p[2] = 0.0f;
-    p[3] = lh + (float)*(int*)((char*)unk98.unk88 + 8);
-    p[1] = pos.unk4 - p[3];
-    fn_8010AAE8(p, &unk98, unk148, unk148 + lines - 1);
-    unk15C = lines - 2;
+    p[3] = lh + (float)mStyle.mFont->unk8;
+    p[1] = pos.mHeight - p[3];
+    fn_8010AAE8(p, &mStyle, mFirstLine, mFirstLine + lines - 1);
+    mPageLines = lines - 2;
 }
 
-void Class_8010AC9C::fn_8010B454(float dt)
+void MenuPage::fn_8010B454(float dt)
 {
     // NON-MATCHING: ours has an extra `mr r11, r9`; the original has `subi r0, r9, 0x8` where ours
-    // has `subi r0, r11, 0x8` near the call to Class_8010AC9C::fn_8010B9C8.
-    Class_80199134* pad = fn_801967A8(0);
+    // has `subi r0, r11, 0x8` near the call to MenuPage::fn_8010B9C8.
+    PadState* pad = getPad(0);
     int choose = 0;
-    if (fn_8010B454_inline(pad, lbl_803BF018) || fn_8010B454_inline(pad, lbl_803BF01C)) {
+    if (wasPressed(pad, g_menuChooseButton) || wasPressed(pad, g_menuChooseButton2)) {
         choose = 1;
     }
     int back = 0;
-    if (fn_8010B454_inline(pad, lbl_803BF020) || fn_8010B454_inline(pad, lbl_803BF024)) {
+    if (wasPressed(pad, g_menuBackButton) || wasPressed(pad, g_menuBackButton2)) {
         back = 1;
     }
-    bool down = pad->unk18[lbl_803BF02C] > 0.0f;
-    bool up = pad->unk18[lbl_803BF028] > 0.0f;
+    bool down = pad->mButtons[g_menuPageDownButton] > 0.0f;
+    bool up = pad->mButtons[g_menuPageUpButton] > 0.0f;
     float dx = 0.0f;
     float dy = 0.0f;
     for (int i = 0; i < 3; i++) {
-        dx += pad->unk0[i].unk0;
-        dy += (*(pad->unk0 + i)).unk4;
+        dx += pad->mAxes[i].mX;
+        dy += (*(pad->mAxes + i)).mY;
     }
-    switch (unk134) {
+    switch (mState) {
     case 0:
-        if (unk168) {
-            unk134 = 9;
+        if (mPadHandler) {
+            mState = 9;
         } else if (choose) {
-            unk134 = 5;
+            mState = 5;
         } else if (back) {
-            unk134 = 6;
+            mState = 6;
         } else if (dy > 0.1f) {
-            unk138 = -0.2833333f;
+            mRepeatTimer = -0.2833333f;
             fn_8010B9C8(-1);
-            unk134 = 2;
+            mState = 2;
         } else if (dy < -0.1f) {
-            unk138 = -0.2833333f;
+            mRepeatTimer = -0.2833333f;
             fn_8010B9C8(1);
-            unk134 = 2;
+            mState = 2;
         } else if (down) {
-            unk138 = -0.2833333f;
-            fn_8010B9C8(unk15C);
-            unk134 = 3;
+            mRepeatTimer = -0.2833333f;
+            fn_8010B9C8(mPageLines);
+            mState = 3;
         } else if (up) {
-            unk138 = -0.2833333f;
-            fn_8010B9C8(-unk15C);
-            unk134 = 4;
+            mRepeatTimer = -0.2833333f;
+            fn_8010B9C8(-mPageLines);
+            mState = 4;
         }
         break;
     case 1:
         if (!choose && !back && !down && !up && fabsf(dy) < 0.1f) {
-            unk134 = 0;
+            mState = 0;
         }
         break;
     case 5:
         if (!choose) {
-            unk134 = 7;
+            mState = 7;
         }
         break;
     case 6:
         if (!back) {
-            unk134 = 8;
+            mState = 8;
         }
         break;
     case 3:
         if (down) {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
-                fn_8010B9C8(unk15C);
-                unk138 = 0.0f;
+            mRepeatTimer += dt;
+            if (mRepeatTimer >= 0.05f) {
+                fn_8010B9C8(mPageLines);
+                mRepeatTimer = 0.0f;
             }
         } else {
-            unk134 = 0;
+            mState = 0;
         }
         break;
     case 4:
         if (!up) {
-            unk134 = 0;
+            mState = 0;
         } else {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
-                fn_8010B9C8(-unk15C);
-                unk138 = 0.0f;
+            mRepeatTimer += dt;
+            if (mRepeatTimer >= 0.05f) {
+                fn_8010B9C8(-mPageLines);
+                mRepeatTimer = 0.0f;
             }
         }
         break;
     case 2:
         if (fabsf(dy) <= 0.1f) {
-            unk134 = 0;
+            mState = 0;
         } else {
-            unk138 += dt;
-            if (unk138 >= 0.05f) {
+            mRepeatTimer += dt;
+            if (mRepeatTimer >= 0.05f) {
                 fn_8010B9C8(dy < 0.0f ? 1 : -1);
-                unk138 = 0.0f;
+                mRepeatTimer = 0.0f;
             }
         }
         break;
     case 7:
-        if (unk13C.fn_801960B8_inline2()) {
-            unk13C.fn_801960B8_inline2()->fn_8010E2F4();
+        if (mSelection.get()) {
+            mSelection.get()->activate();
             fn_8010B9C8(0);
         }
-        unk134 = 1;
+        mState = 1;
         break;
     case 8:
-        if (unk160) {
-            ((void (*)(Class_8010AC9C*, int))unk160)(this, unk164);
+        if (mCloseCallback) {
+            mCloseCallback(this, mCloseData);
             fn_8010B9C8(0);
         }
-        unk134 = 1;
+        mState = 1;
         break;
     case 9:
-        if (unk168) {
-            Struct_8010B454_Pad s;
-            s.unk0 = dt;
-            s.unk4 = dx;
-            s.unk8 = dy;
-            s.unkC = choose;
-            s.unk10 = back;
-            s.unk14 = up;
-            s.unk18 = down;
-            unk168(&s, unk16C);
+        if (mPadHandler) {
+            MenuPadInput s;
+            s.mFrameTime = dt;
+            s.mStickX = dx;
+            s.mStickY = dy;
+            s.mChoose = choose;
+            s.mBack = back;
+            s.mUp = up;
+            s.mDown = down;
+            mPadHandler(&s, mPadData);
             return;
         }
-        unk134 = 1;
+        mState = 1;
         break;
     case 10:
         fn_8010B9C8(0);
-        unk134 = 1;
+        mState = 1;
         break;
     }
 }
 
-void Class_8010AC9C::fn_8010B9C8(int n)
+void MenuPage::fn_8010B9C8(int n)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 62 of 222 instructions differ (ours
-    // has 6 more), starting before the call to Class_8010DED8::fn_8010E21C.
-    Class_8010DED8* sel = unk13C.fn_801960B8_inline2() ? unk13C.fn_801960B8_inline2() : this;
-    Class_8010DED8* p;
-    for (p = sel; p; p = p->fn_8010E170()) {
-        if (p->fn_8010DAC0()) {
+    // has 6 more), starting before the call to MenuItem::lineBefore.
+    MenuItem* sel = mSelection.get() ? mSelection.get() : this;
+    MenuItem* p;
+    for (p = sel; p; p = p->prevLine()) {
+        if (p->isSelectable()) {
             break;
         }
     }
     if (!p) {
-        for (p = this; p && !p->fn_8010DAC0(); p = p->fn_8010E120()) {
+        for (p = this; p && !p->isSelectable(); p = p->nextLine()) {
         }
     }
     sel = p;
     if (sel) {
-        Class_8010DED8* q = sel;
+        MenuItem* q = sel;
         while (n > 0) {
-            q = q->fn_8010E120();
+            q = q->nextLine();
             if (!q) {
                 break;
             }
-            if (q->fn_8010DAC0()) {
+            if (q->isSelectable()) {
                 n--;
                 sel = q;
             }
         }
         if (q) {
             while (n < 0) {
-                q = q->fn_8010E170();
+                q = q->prevLine();
                 if (!q) {
                     break;
                 }
-                if (q->fn_8010DAC0()) {
+                if (q->isSelectable()) {
                     n++;
                     sel = q;
                 }
             }
         }
     }
-    if (sel && sel != unk13C.fn_801960B8_inline2()) {
-        if (unk13C.fn_801960B8_inline2()) {
-            unk13C.fn_801960B8_inline2()->fn_8010E328(0);
+    if (sel && sel != mSelection.get()) {
+        if (mSelection.get()) {
+            mSelection.get()->highlight(0);
         }
-        sel->fn_8010E328(1);
-        unk13C = sel;
-        unk144 = unk13C.fn_801960B8_inline2()->fn_8010E28C();
+        sel->highlight(1);
+        mSelection = sel;
+        mSelectionLine = mSelection.get()->getLine();
     }
-    if (n < 0 && unk148 > 1) {
-        n += unk148;
+    if (n < 0 && mFirstLine > 1) {
+        n += mFirstLine;
         if (n < 1) {
             n = 1;
         }
-        unk148 = n;
+        mFirstLine = n;
     }
 }
 
-void Class_8010AC9C::fn_8010BD28(Class_8010DED8* item)
+// 0x8010BD28
+void MenuPage::scrollTo(MenuItem* item)
 {
-    unk14C.push_back(Class_80107B24_Ref<Class_8010DED8>(item));
+    mScrollTo.push_back(CountedRef<MenuItem>(item));
 }
 
-void Class_8010C294::fn_8010BFCC(Class_80107B24_Ref<Class_8010AC9C> page)
+// 0x8010BFCC
+void MenuStack::openPage(CountedRef<MenuPage> page)
 {
-    if (page->unk170) {
-        page->unk170->fn_8010C294(page);
+    if (page->mStack) {
+        page->mStack->closePage(page);
     }
-    unk0.push_back(page);
-    page->unk170 = this;
+    mPages.push_back(page);
+    page->mStack = this;
 }
 
-void Class_8010C294::fn_8010C294(Class_80107B24_Ref<Class_8010AC9C> page)
+// 0x8010C294
+void MenuStack::closePage(CountedRef<MenuPage> page)
 {
-    unk0.erase(std::remove(unk0.begin(), unk0.end(), page), unk0.end());
-    page->unk170 = 0;
+    mPages.erase(std::remove(mPages.begin(), mPages.end(), page), mPages.end());
+    page->mStack = 0;
 }
 
-void Class_8010C294::fn_8010C430(float dt)
+// 0x8010C430
+void MenuStack::update(float dt)
 {
-    Class_80107B24_Ref<Class_8010AC9C> top(unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0);
-    if (top.unk0) {
+    CountedRef<MenuPage> top(mPages.begin() == mPages.end() ? 0 : mPages.end()[-1].mPtr);
+    if (top.mPtr) {
         top->fn_8010B454(dt);
     }
 }
 
-void Class_8010C294::fn_8010C4DC()
+// 0x8010C4DC
+void MenuStack::draw()
 {
-    Class_80107B24_Ref<Class_8010AC9C> top(unk0.begin() == unk0.end() ? 0 : unk0.end()[-1].unk0);
-    if (top.unk0) {
+    CountedRef<MenuPage> top(mPages.begin() == mPages.end() ? 0 : mPages.end()[-1].mPtr);
+    if (top.mPtr) {
         top->fn_8010AEF4();
     }
 }
 
 // Draws text one glyph at a time
-Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const char* s, float scale) return r
+GlyphUV fn_8010D648(Font* font, const float* pos, const char* s, float scale) return r
 {
     // NON-MATCHING: the three vectors' stores are scheduled in another order and the registers are
     // allocated differently.
@@ -826,12 +878,12 @@ Struct_80100058_UV fn_8010D648(Class_800FFE88* font, const float* pos, const cha
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
     for (; *s; s++) {
-        const Struct_80100058& g = font->fn_80100324(*s);
-        fn_80100058(g, p, up, right);
-        p.unk0 += scale * g.unk18;
+        const Glyph& g = font->getGlyph(*s);
+        drawGlyph(g, p, up, right);
+        p.mX += scale * g.mAdvance;
     }
-    r.unk0 = p.unk0;
-    r.unk4 = p.unk4;
+    r.unk0 = p.mX;
+    r.unk4 = p.mY;
 }
 
 #include "elem/unk_static88.h"

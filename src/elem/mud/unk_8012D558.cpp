@@ -1,40 +1,41 @@
 #line 2 "c:/ad/jack/src/elem/mud/unk_8012D558.cpp"
 // A particle renderer: its settings (size range, blend mode, ...) and sorting the particles back to
-// front along the camera's view direction. All names are placeholders (see CLAUDE.md).
+// front along the camera's view direction. The names are made up.
+#include "elem/macros.h"
 #include <new>
 #include <algorithm>
 #include "elem/bent/unk_80194800.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_8015FB00.h"
 
-ELEM_RESTYPE('surf', 0x21, 0x80);
-ELEM_RESTYPE('gshd', 9, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
-extern Mat lbl_8037F0F0;  // view
-extern Mat lbl_8037F130;  // projection
-void fn_80194C2C(Mat& m);
-void fn_80195E54(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
+extern Mat g_view;  // view
+extern Mat g_modelMatrices;  // the current model matrix
+void invertRigid(Mat& m);
+void rotateVector(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
 
-struct Struct_8012D5A8_Greater {
-    bool operator()(const Struct_8012D5A8& a, const Struct_8012D5A8& b) const { return a.unk28 > b.unk28; }
+struct DeeperFirst {
+    bool operator()(const Particle& a, const Particle& b) const { return a.mDepth > b.mDepth; }
 };
 
-static inline float fn_8012D5A8_inline3(const Vec& a, const Vec& b)  // dot
+static inline float dot(const Vec& a, const Vec& b)  // dot
 {
-    return a.unk0 * b.unk0 + a.unk4 * b.unk4 + a.unk8 * b.unk8;
+    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
 }
 
-static inline void fn_8012D5A8_inline2(Mat& m)  // the inverse of the view projection
+static inline void inverseViewProjection(Mat& m)  // the inverse of the view projection
 {
-    PSMTX44Concat(lbl_8037F130.unk0, lbl_8037F0F0.unk0, m.unk0);
-    fn_80194C2C(m);
+    PSMTX44Concat(g_modelMatrices.mValues, g_view.mValues, m.mValues);
+    invertRigid(m);
 }
 
-static inline Vec fn_8012D5A8_inline(const Mat& m, const Vec& v)  // rotates a vector
+static inline Vec rotatedVector(const Mat& m, const Vec& v)  // rotates a vector
 {
     Vec f;
-    fn_80195E54(m, v, f);
+    rotateVector(m, v, f);
     return f;
 }
 
@@ -42,182 +43,201 @@ bool fn_8012D558()
 {
     // NON-MATCHING: the original doesn't fold any of the address arithmetic, and has no constructor
     // loop (whether the fields are as far apart in consecutive particles: a layout check)
-    Struct_8012D5A8 p[2];
-    return ((char*)&p[0] - (char*)&p[-1].unk10) == ((char*)&p[1] - (char*)&p[0].unk10) &&
+    Particle p[2];
+    return ((char*)&p[0] - (char*)&p[-1].mVelocity) == ((char*)&p[1] - (char*)&p[0].mVelocity) &&
            ((char*)&p[0] - (char*)&p[-1].unkC) == ((char*)&p[1] - (char*)&p[0].unkC);
 }
 
+// 0x8012D5A8
 // Sorts particles back to front
-static void fn_8012D5A8(Struct_8012D5A8* begin, Struct_8012D5A8* end)
+static void sortParticles(Particle* begin, Particle* end)
 {
     if (begin == end) {
         return;
     }
-    Mat m;
-    fn_8012D5A8_inline2(m);
-    Vec d = fn_8012D5A8_inline(m, Vec(0.0f, 0.0f, -1.0f));
-    for (Struct_8012D5A8* p = begin; p != end; p++) {
-        p->unk28 = fn_8012D5A8_inline3(d, p->unk0);
+    Mat matrix;
+    inverseViewProjection(matrix);
+    Vec direction = rotatedVector(matrix, Vec(0.0f, 0.0f, -1.0f));
+    for (Particle* particle = begin; particle != end; particle++) {
+        particle->mDepth = dot(direction, particle->mPosition);
     }
-    std::sort(begin, end, Struct_8012D5A8_Greater());
+    std::sort(begin, end, DeeperFirst());
 }
 
-class Class_8012E8F8 {
+class ParticleRenderer {
 public:
-    Class_8012E8F8() : unk0(1) {}
-    virtual void fn_v01(float t, float a, Struct_8012D5A8* begin, Struct_8012D5A8* end, void* arg) = 0;  // draws
-    virtual void fn_v02(Struct_8012D5A8* begin, Struct_8012D5A8* end) = 0;
-    virtual ~Class_8012E8F8() {}
-    virtual int fn_v04() = 0;
-    virtual float fn_v05() = 0;
+    ParticleRenderer() : mEnabled(1) {}
+    virtual void draw(float time, float unused, Particle* begin, Particle* end, void* arg) = 0;  // draws
+    virtual void sort(Particle* begin, Particle* end) = 0;
+    // 0x8012E8F8
+    virtual ~ParticleRenderer() {}
+    virtual int isSorted() = 0;
+    virtual float getMaxSize() = 0;
 
-    int unk0;  // references (vptr follows)
+    /* 0x00 */ int mEnabled;
+    /* 0x04 vtable */
 };
 
-class Class_8012E604 : public Class_8012E8F8 {
+class StandardParticleRenderer : public ParticleRenderer {
 public:
-    Class_8012E604();
-    virtual void fn_v01(float t, float a, Struct_8012D5A8* begin, Struct_8012D5A8* end, void* arg);
-    virtual void fn_v02(Struct_8012D5A8* begin, Struct_8012D5A8* end);
-    virtual ~Class_8012E604();
-    virtual int fn_v04();
-    virtual float fn_v05();
+    StandardParticleRenderer();
+    virtual void draw(float time, float unused, Particle* begin, Particle* end, void* arg);
+    virtual void sort(Particle* begin, Particle* end);
+    virtual ~StandardParticleRenderer();
+    virtual int isSorted();
+    virtual float getMaxSize();
 
-    void fn_8012E5CC(unsigned long flags);
-    void fn_8012E66C(void* shader);
-    void fn_8012E674(const Vec4& a, const Vec4& b);
-    void fn_8012E6C0(float lo, float hi);
-    void fn_8012E6E8(float a, float b);
-    void fn_8012E6F8(float a, float b);
-    void fn_8012E708(float a, float b);
-    void fn_8012E718(int mode);
-    void fn_8012E780(int a);
+    void setFlags(unsigned long flags);
+    void setTexture(void* shader);
+    void setColors(const Vec4& from, const Vec4& to);
+    void setSizes(float lo, float hi);
+    void setColorAges(float start, float end);
+    void setAlphaAges(float start, float end);
+    void setSizeAges(float start, float end);
+    void setBlendMode(int mode);
+    void setDrawMode(int mode);
 
-    Struct_8015FB00 unk8;  // how its particles look
-    unsigned long unk54;   // flags: 4 sorted
-    int unk58;
+    /* 0x08 */ ParticleLook mLook;  // how its particles look
+    /* 0x54 */ unsigned long mFlags;   // flags: 4 sorted
+    /* 0x58 */ int mDrawMode;
 };
 
-Class_8012E604::~Class_8012E604()
+// 0x8012E598
+StandardParticleRenderer::~StandardParticleRenderer()
 {
 }
 
-void Class_8012E604::fn_8012E5CC(unsigned long flags)
+// 0x8012E5CC
+void StandardParticleRenderer::setFlags(unsigned long flags)
 {
-    unk54 = flags;
+    mFlags = flags;
 }
 
-int Class_8012E604::fn_v04()
+// 0x8012E5D4
+int StandardParticleRenderer::isSorted()
 {
-    if (unk54 & 4) {
+    if (mFlags & 4) {
         return 1;
     }
     return 0;
 }
 
-Struct_8015FB00::Struct_8015FB00()
+// 0x8012E5EC
+ParticleLook::ParticleLook()
 {
 }
 
+// 0x8012E600
 void fn_8012E600()
 {
 }
 
-Class_8012E604::Class_8012E604()
+// 0x8012E604
+StandardParticleRenderer::StandardParticleRenderer()
 {
-    fn_8012E718(3);
-    fn_8012E780(0);
+    setBlendMode(3);
+    setDrawMode(0);
 }
 
-void Class_8012E604::fn_8012E66C(void* shader)
+// 0x8012E66C
+void StandardParticleRenderer::setTexture(void* shader)
 {
-    unk8.unk0 = shader;
+    mLook.unk0 = shader;
 }
 
-void Class_8012E604::fn_8012E674(const Vec4& a, const Vec4& b)
+// 0x8012E674
+void StandardParticleRenderer::setColors(const Vec4& from, const Vec4& to)
 {
-    unk8.unk4.unk0[0] = *(const Vec*)&a;
-    unk8.unk4.unk0[1] = *(const Vec*)&b;
-    float x = a.unkC;
-    float y = b.unkC;
-    unk8.unk24.unk0 = x;
-    unk8.unk24.unk4 = y;
+    mLook.unk4.unk0[0] = *(const Vec*)&from;
+    mLook.unk4.unk0[1] = *(const Vec*)&to;
+    float fromAlpha = from.mW;
+    float toAlpha = to.mW;
+    mLook.unk24.unk0 = fromAlpha;
+    mLook.unk24.unk4 = toAlpha;
 }
 
-void Class_8012E604::fn_8012E6C0(float lo, float hi)
+// 0x8012E6C0
+void StandardParticleRenderer::setSizes(float lo, float hi)
 {
-    unk8.unk34.unk0 = lo;
-    unk8.unk34.unk4 = hi;
+    mLook.unk34.unk0 = lo;
+    mLook.unk34.unk4 = hi;
 }
 
-float Class_8012E604::fn_v05()
+float StandardParticleRenderer::getMaxSize()
 {
     // NON-MATCHING: the original loads unk4 as the result and returns it on unk4 >= unk0
     // (cror gt, bsolr); this tests r <= unk4 with unk0 loaded as the result (98%). The ternary,
     // if/else, goto and inline-return forms give fsel or the extra fmr
-    float r = unk8.unk34.unk0;
-    if (r <= unk8.unk34.unk4) {
-        r = unk8.unk34.unk4;
+    float r = mLook.unk34.unk0;
+    if (r <= mLook.unk34.unk4) {
+        r = mLook.unk34.unk4;
     }
     return r;
 }
 
-void Class_8012E604::fn_8012E6E8(float a, float b)
+// 0x8012E6E8
+void StandardParticleRenderer::setColorAges(float start, float end)
 {
-    unk8.unk4.fn_8015FB00_inline(a, b);
+    mLook.unk4.setAges(start, end);
 }
 
-void Class_8012E604::fn_8012E6F8(float a, float b)
+// 0x8012E6F8
+void StandardParticleRenderer::setAlphaAges(float start, float end)
 {
-    unk8.unk24.fn_8015FB00_inline(a, b);
+    mLook.unk24.setAges(start, end);
 }
 
-void Class_8012E604::fn_8012E708(float a, float b)
+// 0x8012E708
+void StandardParticleRenderer::setSizeAges(float start, float end)
 {
-    unk8.unk34.fn_8015FB00_inline(a, b);
+    mLook.unk34.setAges(start, end);
 }
 
-void Class_8012E604::fn_8012E718(int mode)
+// 0x8012E718
+void StandardParticleRenderer::setBlendMode(int mode)
 {
     switch (mode) {
     case 0:
-        unk8.unk44 = mode;
+        mLook.unk44 = mode;
         break;
     case 1:
-        unk8.unk44 = mode;
+        mLook.unk44 = mode;
         break;
     case 2:
-        unk8.unk44 = 2;
+        mLook.unk44 = 2;
         break;
     case 3:
-        unk8.unk44 = 4;
+        mLook.unk44 = 4;
         break;
     case 4:
-        unk8.unk44 = 3;
+        mLook.unk44 = 3;
         break;
     case 5:
-        unk8.unk44 = mode;
+        mLook.unk44 = mode;
         break;
     case 6:
-        unk8.unk44 = mode;
+        mLook.unk44 = mode;
         break;
     }
 }
 
-void Class_8012E604::fn_8012E780(int a)
+// 0x8012E780
+void StandardParticleRenderer::setDrawMode(int mode)
 {
-    unk58 = a;
+    mDrawMode = mode;
 }
 
-void Class_8012E604::fn_v02(Struct_8012D5A8* begin, Struct_8012D5A8* end)
+// 0x8012E788
+void StandardParticleRenderer::sort(Particle* begin, Particle* end)
 {
-    if (unk54 & 4) {
-        fn_8012D5A8(begin, end);
+    if (mFlags & 4) {
+        sortParticles(begin, end);
     }
 }
 
-void Class_8012E604::fn_v01(float t, float a, Struct_8012D5A8* begin, Struct_8012D5A8* end, void* arg)
+// 0x8012E7BC
+void StandardParticleRenderer::draw(float time, float unused, Particle* begin, Particle* end, void* arg)
 {
-    unk8.unk48 = t;
-    fn_8015FB00(a, &unk8, end - begin, begin, unk58, arg);
+    mLook.unk48 = time;
+    fn_8015FB00(unused, &mLook, end - begin, begin, mDrawMode, arg);
 }

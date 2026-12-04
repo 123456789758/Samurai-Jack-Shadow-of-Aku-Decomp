@@ -2,225 +2,241 @@
 // A Lua table held by a registry reference (the globals, a table on the stack, or one reached by
 // a dotted path), and its values by key or by index, with defaults. Built at -O2 (its small
 // functions are in source order). It has no <new>, so no "bad_alloc" either, and it uses Lua
-// 4's reference macros (lua_ref, lua_getref, lua_unref). All names are placeholders (see
-// CLAUDE.md).
+// 4's reference macros (lua_ref, lua_getref, lua_unref).
 #include "elem/mud/elua.h"
 #include "elem/bent/debug.h"
 
 // The assert's text is the expanded condition
-#define CONFIGTABLE_ASSERT(cond) ELEM_ASSERT(cond)
+#define CONFIGTABLE_ASSERT(line, cond) ELEM_ASSERT(line, cond)
 
-class Class_800FBE84 {
+class ConfigTable {
 public:
-    Class_800FBE84();  // the globals
-    Class_800FBE84(lua_State* L, int stkid);  // the table at stkid, which is the top
-    Class_800FBE84(const char* path);  // a table in the globals
-    Class_800FBE84(const Class_800FBE84& t, const char* path);  // a table in t
-    ~Class_800FBE84();
-    int fn_800FBD6C(const char* path);  // goes down a dotted path of tables
-    void fn_800FC078();  // the globals
-    int fn_800FC0D4(const char* path);  // a table in the globals
-    int fn_800FC140(const char* key, int def);
-    float fn_800FC214(const char* key, float def);
-    const char* fn_800FC2A4(const char* key, const char* def);
-    int fn_800FC338();
-    int fn_800FC3C4(int i);  // 0 none, 1 string, 2 number, 3 boolean, 4 table
-    int fn_800FC48C(int i, int def);
-    float fn_800FC51C(int i, float def);
-    const char* fn_800FC5A4(int i, const char* def);
+    ConfigTable();  // the globals
+    ConfigTable(lua_State* L, int stkid);  // the table at stkid, which is the top (stkid: real (assert))
+    ConfigTable(const char* path);  // a table in the globals
+    ConfigTable(const ConfigTable& parent, const char* path);  // a table in parent
+    ~ConfigTable();
+    int descend(const char* path);  // down a dotted path of tables; 0 if one is missing
+    void setGlobals();
+    int setGlobalTable(const char* path);
+    int getBool(const char* key, int def);
+    float getFloat(const char* key, float def);
+    const char* getString(const char* key, const char* def);
+    int getSize();  // the number of entries
+    int getType(int index);  // 0 none, 1 string, 2 number, 3 boolean, 4 table
+    int getBoolAt(int index, int def);
+    float getFloatAt(int index, float def);
+    const char* getStringAt(int index, const char* def);
 
-    int unk0;  // registry reference
+    /* 0x00 */ int mRef;  // the table's registry reference
 };
 
-int Class_800FBE84::fn_800FBD6C(const char* path)
+// 0x800FBD6C
+int ConfigTable::descend(const char* path)
 {
     int ok = 1;
-    int top = lua_gettop(lbl_803C00A4);
+    int top = lua_gettop(g_luaState);
     while (*path) {
-        int n = 0;
-        while (path[n] != 0 && path[n] != '.') {
-            n++;
+        int length = 0;
+        while (path[length] != 0 && path[length] != '.') {
+            length++;
         }
-        lua_getref(lbl_803C00A4, unk0);
-        lua_pushlstring(lbl_803C00A4, path, n);
-        lua_gettable(lbl_803C00A4, -2);
-        if (lua_istable(lbl_803C00A4, -1)) {
-            if (unk0) {
-                lua_unref(lbl_803C00A4, unk0);
+        lua_getref(g_luaState, mRef);
+        lua_pushlstring(g_luaState, path, length);
+        lua_gettable(g_luaState, -2);
+        if (lua_istable(g_luaState, -1)) {
+            if (mRef) {
+                lua_unref(g_luaState, mRef);
             }
-            unk0 = lua_ref(lbl_803C00A4, 1);
-            lua_settop(lbl_803C00A4, -2);
+            mRef = lua_ref(g_luaState, 1);
+            lua_settop(g_luaState, -2);
         } else {
             ok = 0;
             break;
         }
-        path += n;
+        path += length;
         if (*path == '.') {
             path++;
         }
     }
-    lua_settop(lbl_803C00A4, top);
+    lua_settop(g_luaState, top);
     return ok;
 }
 
-Class_800FBE84::Class_800FBE84() : unk0(0)
+// 0x800FBE84
+ConfigTable::ConfigTable() : mRef(0)
 {
-    fn_800FC078();
+    setGlobals();
 }
 
-Class_800FBE84::Class_800FBE84(lua_State* L, int stkid) : unk0(0)
+// 0x800FBEBC
+ConfigTable::ConfigTable(lua_State* L, int stkid) : mRef(0)
 {
-#line 35
-    CONFIGTABLE_ASSERT(lua_istable(L, stkid));
-    unk0 = lua_ref(L, stkid);
+    CONFIGTABLE_ASSERT(35, lua_istable(L, stkid));
+    mRef = lua_ref(L, stkid);
 }
 
-Class_800FBE84::Class_800FBE84(const char* path) : unk0(0)
+// 0x800FBF80
+ConfigTable::ConfigTable(const char* path) : mRef(0)
 {
-    fn_800FC0D4(path);
+    setGlobalTable(path);
 }
 
-Class_800FBE84::Class_800FBE84(const Class_800FBE84& t, const char* path) : unk0(0)
+// 0x800FBFB8
+ConfigTable::ConfigTable(const ConfigTable& parent, const char* path) : mRef(0)
 {
-    lua_getref(lbl_803C00A4, t.unk0);
-    unk0 = lua_ref(lbl_803C00A4, 1);
+    lua_getref(g_luaState, parent.mRef);
+    mRef = lua_ref(g_luaState, 1);
     if (path) {
-        fn_800FBD6C(path);
+        descend(path);
     }
 }
 
-Class_800FBE84::~Class_800FBE84()
+// 0x800FC024
+ConfigTable::~ConfigTable()
 {
-    if (unk0) {
-        lua_unref(lbl_803C00A4, unk0);
+    if (mRef) {
+        lua_unref(g_luaState, mRef);
     }
 }
 
-void Class_800FBE84::fn_800FC078()
+// 0x800FC078
+void ConfigTable::setGlobals()
 {
-    if (unk0) {
-        lua_unref(lbl_803C00A4, unk0);
+    if (mRef) {
+        lua_unref(g_luaState, mRef);
     }
-    lua_pushvalue(lbl_803C00A4, LUA_GLOBALSINDEX);
-    unk0 = lua_ref(lbl_803C00A4, 1);
+    lua_pushvalue(g_luaState, LUA_GLOBALSINDEX);
+    mRef = lua_ref(g_luaState, 1);
 }
 
-int Class_800FBE84::fn_800FC0D4(const char* path)
+// 0x800FC0D4
+int ConfigTable::setGlobalTable(const char* path)
 {
-    if (unk0) {
-        lua_unref(lbl_803C00A4, unk0);
+    if (mRef) {
+        lua_unref(g_luaState, mRef);
     }
-    lua_pushvalue(lbl_803C00A4, LUA_GLOBALSINDEX);
-    unk0 = lua_ref(lbl_803C00A4, 1);
-    return fn_800FBD6C(path);
+    lua_pushvalue(g_luaState, LUA_GLOBALSINDEX);
+    mRef = lua_ref(g_luaState, 1);
+    return descend(path);
 }
 
-int Class_800FBE84::fn_800FC140(const char* key, int def)
+// 0x800FC140
+int ConfigTable::getBool(const char* key, int def)
 {
-    lua_getref(lbl_803C00A4, unk0);
-    lua_pushstring(lbl_803C00A4, key);
-    lua_gettable(lbl_803C00A4, -2);
-    if (lua_type(lbl_803C00A4, -1) == LUA_TBOOLEAN) {
-        def = lua_toboolean(lbl_803C00A4, -1) != 0;
-    } else if (lua_isnumber(lbl_803C00A4, -1)) {
-        def = lua_tonumber(lbl_803C00A4, -1) != 0.0f;
+    lua_getref(g_luaState, mRef);
+    lua_pushstring(g_luaState, key);
+    lua_gettable(g_luaState, -2);
+    if (lua_type(g_luaState, -1) == LUA_TBOOLEAN) {
+        def = lua_toboolean(g_luaState, -1) != 0;
+    } else if (lua_isnumber(g_luaState, -1)) {
+        def = lua_tonumber(g_luaState, -1) != 0.0f;
     }
-    lua_settop(lbl_803C00A4, -3);
+    lua_settop(g_luaState, -3);
     return def;
 }
 
-float Class_800FBE84::fn_800FC214(const char* key, float def)
+// 0x800FC214
+float ConfigTable::getFloat(const char* key, float def)
 {
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_pushstring(lbl_803C00A4, key);
-    lua_gettable(lbl_803C00A4, -2);
-    if (lua_isnumber(lbl_803C00A4, -1)) {
-        def = lua_tonumber(lbl_803C00A4, -1);
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_pushstring(g_luaState, key);
+    lua_gettable(g_luaState, -2);
+    if (lua_isnumber(g_luaState, -1)) {
+        def = lua_tonumber(g_luaState, -1);
     }
-    lua_settop(lbl_803C00A4, -3);
+    lua_settop(g_luaState, -3);
     return def;
 }
 
-const char* Class_800FBE84::fn_800FC2A4(const char* key, const char* def)
+// 0x800FC2A4
+const char* ConfigTable::getString(const char* key, const char* def)
 {
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_pushstring(lbl_803C00A4, key);
-    lua_gettable(lbl_803C00A4, -2);
-    const char* s;
-    if (lua_isstring(lbl_803C00A4, -1)) {
-        s = lua_tostring(lbl_803C00A4, -1);
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_pushstring(g_luaState, key);
+    lua_gettable(g_luaState, -2);
+    const char* value;
+    if (lua_isstring(g_luaState, -1)) {
+        value = lua_tostring(g_luaState, -1);
     } else {
-        s = def;
+        value = def;
     }
-    lua_settop(lbl_803C00A4, -3);
-    return s;
+    lua_settop(g_luaState, -3);
+    return value;
 }
 
-int Class_800FBE84::fn_800FC338()
+// 0x800FC338
+int ConfigTable::getSize()
 {
-    lua_State* L = lbl_803C00A4;
-    int n = 0;
+    lua_State* L = g_luaState;
+    int count = 0;
     int top = lua_gettop(L);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, unk0);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, mRef);
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         lua_settop(L, -2);
-        n++;
+        count++;
     }
     lua_settop(L, top);
-    return n;
+    return count;
 }
 
-int Class_800FBE84::fn_800FC3C4(int i)
+// 0x800FC3C4
+int ConfigTable::getType(int index)
 {
     int type = 0;
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_rawgeti(lbl_803C00A4, -1, i + 1);
-    if (lua_isnumber(lbl_803C00A4, -1)) {
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_rawgeti(g_luaState, -1, index + 1);
+    if (lua_isnumber(g_luaState, -1)) {
         type = 2;
-    } else if (lua_isstring(lbl_803C00A4, -1)) {
+    } else if (lua_isstring(g_luaState, -1)) {
         type = 1;
-    } else if (lua_type(lbl_803C00A4, -1) == LUA_TBOOLEAN) {
+    } else if (lua_type(g_luaState, -1) == LUA_TBOOLEAN) {
         type = 3;
-    } else if (lua_type(lbl_803C00A4, -1) == LUA_TTABLE) {
+    } else if (lua_type(g_luaState, -1) == LUA_TTABLE) {
         type = 4;
     }
-    lua_settop(lbl_803C00A4, -3);
+    lua_settop(g_luaState, -3);
     return type;
 }
 
-int Class_800FBE84::fn_800FC48C(int i, int def)
+// 0x800FC48C
+int ConfigTable::getBoolAt(int index, int def)
 {
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_rawgeti(lbl_803C00A4, -1, i + 1);
-    if (lua_type(lbl_803C00A4, -1) == LUA_TBOOLEAN) {
-        def = lua_toboolean(lbl_803C00A4, -1) != 0;
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_rawgeti(g_luaState, -1, index + 1);
+    if (lua_type(g_luaState, -1) == LUA_TBOOLEAN) {
+        def = lua_toboolean(g_luaState, -1) != 0;
     }
-    lua_settop(lbl_803C00A4, -2);  // the table stays on the stack
+    //! @bug: pops only the value: the table stays on the Lua stack
+    lua_settop(g_luaState, -2);
     return def;
 }
 
-float Class_800FBE84::fn_800FC51C(int i, float def)
+// 0x800FC51C
+float ConfigTable::getFloatAt(int index, float def)
 {
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_rawgeti(lbl_803C00A4, -1, i + 1);
-    if (lua_isnumber(lbl_803C00A4, -1)) {
-        def = lua_tonumber(lbl_803C00A4, -1);
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_rawgeti(g_luaState, -1, index + 1);
+    if (lua_isnumber(g_luaState, -1)) {
+        def = lua_tonumber(g_luaState, -1);
     }
-    lua_settop(lbl_803C00A4, -3);
+    lua_settop(g_luaState, -3);
     return def;
 }
 
-const char* Class_800FBE84::fn_800FC5A4(int i, const char* def)
+// 0x800FC5A4
+const char* ConfigTable::getStringAt(int index, const char* def)
 {
-    lua_rawgeti(lbl_803C00A4, LUA_REGISTRYINDEX, unk0);
-    lua_rawgeti(lbl_803C00A4, -1, i + 1);
-    const char* s;
-    if (lua_isstring(lbl_803C00A4, -1)) {
-        s = lua_tostring(lbl_803C00A4, -1);
+    lua_rawgeti(g_luaState, LUA_REGISTRYINDEX, mRef);
+    lua_rawgeti(g_luaState, -1, index + 1);
+    const char* value;
+    if (lua_isstring(g_luaState, -1)) {
+        value = lua_tostring(g_luaState, -1);
     } else {
-        s = def;
+        value = def;
     }
-    lua_settop(lbl_803C00A4, -2);  // the table stays on the stack
-    return s;
+    //! @bug: pops only the value: the table stays on the Lua stack
+    lua_settop(g_luaState, -2);
+    return value;
 }

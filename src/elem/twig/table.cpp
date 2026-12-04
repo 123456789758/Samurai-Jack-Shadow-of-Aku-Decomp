@@ -1,114 +1,115 @@
 #line 2 "c:/ad/jack/src/elem/twig/table.cpp"
 // Config tables ('tabl' resources): rows of cells under column labels, the first column naming
 // the row; a cell is empty, a number (its bits shifted right, the top two bits differing) or a
-// string (self-relative). Placeholder names except where the assertion texts give the real ones
-// (see CLAUDE.md).
+// string (self-relative). Table follows the file name; columnLabels, nrows, error_double and
+// error_char are real (assertion texts), the other names are made up in their style.
+#include "elem/macros.h"
 #include <new>
 #include <string.h>
 #include "elem/bent/debug.h"
 #include "elem/twig/restype.h"
 
-ELEM_RESTYPE('tabl', 4, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'a', 'b', 'l'), 4, 0x20);
 
 // A self-relative array
 template <class T>
-struct Struct_80174228_Array {
-    int size() const { return unk0; }
-    const T& operator[](int i) const { return ((const T*)((const char*)&unk4 + unk4))[i]; }
+struct TableArray {
+    int size() const { return mCount; }
+    const T& operator[](int i) const { return ((const T*)((const char*)&mOffset + mOffset))[i]; }
 
-    int unk0;
-    int unk4;
+    /* 0x0 */ int mCount;
+    /* 0x4 */ int mOffset;  // self-relative
 };
 
 // A self-relative string
-struct Struct_80174228_Str {
-    const char* fn_80174228_inline() const { return (const char*)this + unk0; }
+struct TableString {
+    const char* get() const { return (const char*)this + mOffset; }
 
-    int unk0;
+    /* 0x0 */ int mOffset;
 };
 
-class Class_80174228 {
+class Table {
 public:
-    float fn_8017404C(int row, int col, const float& def) const;  // a number
-    const char* fn_80174228(int row, int col, const char* def) const;  // a string
-    int fn_80174450(const char* name) const;  // the row with this name
-    int fn_801744E0(const char* name) const;  // the column with this label
+    float getNumber(int row, int col, const float& def) const;
+    const char* getString(int row, int col, const char* def) const;
+    int findRow(const char* name) const;  // the row with this name (in the first column)
+    int findColumn(const char* name) const;  // the column with this label
 
-    Struct_80174228_Array<Struct_80174228_Str> columnLabels;
-    int nrows;
-    Struct_80174228_Array<unsigned long> unkC;  // the cells
+    /* 0x0 */ TableArray<TableString> columnLabels;  // real (assert)
+    /* 0x8 */ int nrows;  // real (assert)
+    /* 0xC */ TableArray<unsigned long> cells;  // nrows rows of columnLabels.size() cells
 };
 
-static const float error_double = 0.0f;
-static const char error_char = 0;
+static const float error_double = 0.0f;  // real (assert): no default
+static const char error_char = 0;  // real (assert)
 
-float Class_80174228::fn_8017404C(int row, int col, const float& def) const
+// 0x8017404C
+float Table::getNumber(int row, int col, const float& def) const
 {
     if (row < 0 || col < 0) {
-#line 56
-        ELEM_ASSERT_MSG(&def!=&error_double, "missing entry in config table");
+        ELEM_ASSERT_MSG(56, &def!=&error_double, "missing entry in config table");
         return def;
     }
-#line 60
-    ELEM_ASSERT(row < nrows);
-    ELEM_ASSERT(col < columnLabels.size());
-    const unsigned long& w = unkC[row * columnLabels.size() + col];
-    if (w == 0) {
+    ELEM_ASSERT(60, row < nrows);
+    ELEM_ASSERT(61, col < columnLabels.size());
+    const unsigned long& cell = cells[row * columnLabels.size() + col];
+    if (cell == 0) {
         return def;
     }
-    int num = (w & 0x80000000) != ((w << 1) & 0x80000000);
-    unsigned long bits = w << 1;
+    int num = (cell & 0x80000000) != ((cell << 1) & 0x80000000);
+    unsigned long bits = cell << 1;
     if (!num) {
-        fn_801969F4("expecting number for %s/%s (%d/%d)\ngot '%s'\n", fn_80174228(row, 0, &error_char),
-                    columnLabels[col].fn_80174228_inline(), row, col, (const char*)&w + w);
+        fatalError("expecting number for %s/%s (%d/%d)\ngot '%s'\n", getString(row, 0, &error_char),
+                    columnLabels[col].get(), row, col, (const char*)&cell + cell);
     }
     return *(float*)&bits;
 }
 
 // A number's bits read as a float
-static inline float fn_80174228_inline2(const unsigned long& b)
+static inline float numberBits(const unsigned long& bits)
 {
-    return *(const float*)&b;
+    return *(const float*)&bits;
 }
 
-const char* Class_80174228::fn_80174228(int row, int col, const char* def) const
+// 0x80174228
+const char* Table::getString(int row, int col, const char* def) const
 {
     if (row < 0 || col < 0) {
-#line 84
-        ELEM_ASSERT_MSG(def!=&error_char, "missing entry in config table");
+        ELEM_ASSERT_MSG(84, def!=&error_char, "missing entry in config table");
         return def;
     }
-#line 88
-    ELEM_ASSERT(row < nrows);
-    ELEM_ASSERT(col < columnLabels.size());
-    const unsigned long& w = unkC[row * columnLabels.size() + col];
-    if (w == 0) {
+    ELEM_ASSERT(88, row < nrows);
+    ELEM_ASSERT(89, col < columnLabels.size());
+    const unsigned long& cell = cells[row * columnLabels.size() + col];
+    if (cell == 0) {
         return def != &error_char ? def : "";
     }
-    if ((w & 0x80000000) != (w & 0x40000000) << 1) {
-        fn_801969F4("expecting string for %s/%s (%d/%d)\ngot %g\n", fn_80174228(row, 0, &error_char),
-                    columnLabels[col].fn_80174228_inline(), row, col, fn_80174228_inline2(w << 1));
+    if ((cell & 0x80000000) != (cell & 0x40000000) << 1) {
+        fatalError("expecting string for %s/%s (%d/%d)\ngot %g\n", getString(row, 0, &error_char),
+                    columnLabels[col].get(), row, col, numberBits(cell << 1));
     }
-    return (const char*)&w + w;
+    return (const char*)&cell + cell;
 }
 
-int Class_80174228::fn_80174450(const char* name) const
+// 0x80174450
+int Table::findRow(const char* name) const
 {
     if (!name || !*name) {
         return -1;
     }
     for (int i = 0; i < nrows; i++) {
-        if (!strcmp(fn_80174228(i, 0, &error_char), name)) {
+        if (!strcmp(getString(i, 0, &error_char), name)) {
             return i;
         }
     }
     return -1;
 }
 
-int Class_80174228::fn_801744E0(const char* name) const
+// 0x801744E0
+int Table::findColumn(const char* name) const
 {
     for (int i = 0; i < columnLabels.size(); i++) {
-        if (!strcmp(columnLabels[i].fn_80174228_inline(), name)) {
+        if (!strcmp(columnLabels[i].get(), name)) {
             return i;
         }
     }

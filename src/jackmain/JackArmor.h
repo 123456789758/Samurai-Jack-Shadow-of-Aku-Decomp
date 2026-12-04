@@ -24,7 +24,7 @@ struct Struct_802622F0 {
 class Class_80088784 {
 public:
     Class_80088784(Class_800683D4* player)
-        : unk0(0), unk4(-1), unk8(0), unkC(0), unk1C(player), unk24(player->fn_80191558_inline5(), 5)
+        : unk0(0), unk4(-1), unk8(0), unkC(0), unk1C(player), unk24(player->getManager(), 5)
     {
     }
     void fn_80088784(int armorType);  // puts it on (-1: takes it off)
@@ -42,8 +42,8 @@ public:
     int unk4;  // armorType
     int unk8;  // level
     int unkC;  // hits taken at this level
-    Class_800FE1A0 unk10;  // its effect
-    Class_801960B8_Ref<Class_800683D4> unk1C;  // the player
+    EffectHandle unk10;  // its effect
+    WeakRef<Class_800683D4> unk1C;  // the player
     Class_800DFF98 unk24;  // hit cooldown
 };
 
