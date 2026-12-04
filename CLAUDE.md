@@ -2108,6 +2108,12 @@ emits out of line); the asm is still what has to match.
   `#pragma implementation`, all of a header's inline functions are emitted, accessors included.
 - Field offsets can be checked against the compiler: ProDG's `cc1plus -g` writes DWARF 1 into the
   `.s`, where each member entry has its name and a location block `OP_CONST <offset>; OP_ADD`.
+- `configure.py --debug-menu` also writes `main_debugmenu.dol`: `main.dol` with a way to open
+  the debug menu and the debug camera (made up, `tools/debug_menu.py` and `.s`; the same code as the `DEBUG` block of
+  `CheatWatcher::checkMenuButton`), and with the two bugs that keep the cheat codes from being
+  entered fixed. It patches a copy instead of linking that file from source,
+  since a size change would move everything after it and the startup code's small-data bases
+  are literals. `docs/debug_menu.md` has the controls, the cheat codes and the Gecko codes.
 - File names: only 49 are known (the DOL's `__FILE__` paths, listed in notes/units.md). The
   others are made up in the same style, and each says so in its first comment line.
 - Names that aren't known stay as address names (`fn_XXXXXXXX`, `lbl_XXXXXXXX`); don't invent "real"

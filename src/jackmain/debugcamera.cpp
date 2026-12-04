@@ -20,6 +20,9 @@ ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
 void moveThing(Thing* o, const Vec& to);  // moves it
+#ifdef DEBUG
+bool isDebugMenuOpen();  // not from the original (jackmain/debugmenu.cpp's DEBUG code)
+#endif
 extern int g_playerPad;
 
 #include "elem/thingset.h"
@@ -91,6 +94,13 @@ void DebugCamera::updateCamera(float timeStep)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 560 instructions differ
     // (ours has 4 more), starting before the call to getPad.
+#ifdef DEBUG
+    // Not from the original: the debug menu (made up, jackmain/debugmenu.cpp) reads the same
+    // pad, so the camera keeps still while it is open (tools/debug_camera.s's camera_guard)
+    if (isDebugMenuOpen()) {
+        return;
+    }
+#endif
     Vec move;
     PadState* pad = getPad(g_playerPad);
     move.mX = pad->mAxes[PAD_CONTROL_STICK].mX;

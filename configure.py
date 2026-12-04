@@ -77,6 +77,13 @@ parser.add_argument(
     action="store_true",
     help="build with debug info (non-matching)",
 )
+parser.add_argument(
+    "--debug-menu",
+    action="store_true",
+    help="also write main_debugmenu.dol: main.dol with a way to open the debug menu (hold "
+    "A+B+L+R) and the debug camera (X+Y+L+R), and with the cheat code bugs fixed; not from the "
+    "original, see docs/debug_menu.md",
+)
 if not is_windows():
     parser.add_argument(
         "--wrapper",
@@ -190,6 +197,35 @@ config.link_postprocess = config.tools_dir / "sda_fixup.py"
 
 # Use for any additional files that should cause a re-configure when modified
 config.reconfig_deps = []
+
+if args.debug_menu:
+    # A copy of the DOL that can open the debug menu (made up for this project, see
+    # tools/debug_menu.py), written after the matching main.dol
+    wrapper = config.compiler_wrapper()
+    assembler = (f"{wrapper} " if wrapper else "") + str(
+        config.compilers_path or (config.build_dir / "compilers")
+    ).replace("\\", "/") + "/ProDG/3.9.3/NgcAs.exe"
+    config.custom_build_rules = [
+        {
+            "name": "debug_menu",
+            "command": f'$python tools/debug_menu.py --as "{assembler}" $in $out',
+            "description": "DEBUG MENU $out",
+        }
+    ]
+    config.custom_build_steps = {
+        "post-build": [
+            {
+                "rule": "debug_menu",
+                "inputs": config.build_dir / config.version / "main.dol",
+                "implicit": [
+                    Path("tools/debug_menu.py"),
+                    Path("tools/debug_menu.s"),
+                    Path("tools/debug_camera.s"),
+                ],
+                "outputs": config.build_dir / config.version / "main_debugmenu.dol",
+            }
+        ]
+    }
 
 # Optional numeric ID for decomp.me preset
 # Can be overridden in libraries or objects

@@ -57,8 +57,13 @@ const char* getVersion();  // the game's version
 // The free-flying debug camera (jackmain/debugcamera.cpp)
 class DebugCamera {
 public:
+    DebugCamera();  // goes on top of the camera stack
+    void setFov(float fov);
     void leaveStack();  // leaves the camera stack
 };
+#ifdef DEBUG
+#include "game/camera.h"  // the cameras (for the made-up DEBUG code below)
+#endif
 extern int g_playerPad;
 
 
@@ -87,7 +92,13 @@ int g_infiniteShurikens = 0;
 int g_infiniteArrows = 0;
 int g_unattendedLotus = 0;
 const char* g_testSounds[] = {"special/scottish", 0};  // the sounds to test
+#ifdef DEBUG
+// Not from the original: the cheat watcher gets 1.0 a frame (Game::runFrame), so 1.0 here was one
+// frame; 60 frames are the second it was meant to be
+float g_cheatStepTime = 60.0f;
+#else
 float g_cheatStepTime = 1.0f;  // how long a cheat sequence waits for its next step
+#endif
 int lbl_803BE588 = 0;
 int lbl_803BE58C = 0;
 
@@ -626,7 +637,13 @@ int padMatchesStep(CheatWatcher* cheatWatcher, PadState* pad, unsigned long mask
     //! mButtons into mPrevButtons, so no step matches on a frame right after A, B or X was down.
     //! Every cheat has a step after one of those buttons, and it must come on the next frame (see
     //! Game::runFrame in jackmain/game.cpp), so none of them can be entered.
-    for (unsigned long bit = 1; bit <= 0x800; bit <<= 1, i++) {
+#ifdef DEBUG
+    // Not from the original: the pad's 9 buttons
+    const unsigned long lastBit = CHEAT_BUTTON(PAD_BUTTON_COUNT - 1);
+#else
+    const unsigned long lastBit = 0x800;
+#endif
+    for (unsigned long bit = 1; bit <= lastBit; bit <<= 1, i++) {
         if (pad->isDown(i)) {
             if (!(mask & bit)) {
                 return 0;
@@ -864,11 +881,90 @@ int CheatWatcher::isActive()
     return 0;
 }
 
+#ifdef DEBUG
+// Not from the original (see CheatWatcher::checkMenuButton): sends the player a message with no
+// fields, 0xE (busy: it ignores the pad) or 0xD (no longer)
+static void sendPlayerMessage(int type)
+{
+    if (g_sim->playerCritter) {
+        ((Critter*)g_sim->playerCritter)->handleMessage(&type);
+    }
+}
+
+static CheatWatcher* s_debugWatcher = 0;  // not from the original: the game's cheat watcher
+
+// Not from the original: whether the debug menu is open (the debug camera then keeps still,
+// jackmain/debugcamera.cpp)
+bool isDebugMenuOpen()
+{
+    return s_debugWatcher && s_debugWatcher->isMenuOpen();
+}
+#endif
+
+
 // 0x80064494
 // Empty in the release, and nothing else opens the menu (sets mMenuState to 1 or 2) or builds a
 // DebugRootPage: probably where the debug build checked for the button that opens it.
 void CheatWatcher::checkMenuButton(int arg, float timeStep)
 {
+#ifdef DEBUG
+    // Not from the original: made up for this project, to reach the debug menu and the debug
+    // camera (the release has nothing here, nothing creates the camera, and how the debug build
+    // did it is unknown). On port 1, A, B, L and R open the menu, and X, Y, L and R fly the camera
+    // (START leaves it). While either is up, the player is "busy" (its messages 0xE and 0xD), so
+    // Jack doesn't react to the pad; unkC (unused in the release) remembers that. This file isn't
+    // linked from source yet, so for now `configure.py --debug-menu` patches the same code
+    // (tools/debug_menu.s, tools/debug_camera.s) into a copy of the DOL instead.
+    s_debugWatcher = this;
+    if (unkC && mMenuState == 0) {
+        sendPlayerMessage(0xD);  // back from the menu or the camera: the pad is the player's again
+        unkC = 0;
+    }
+    PadState* pad = getPad(0);
+    if (pad->isDown(PAD_X) && pad->isDown(PAD_Y) && pad->isDown(PAD_L) && pad->isDown(PAD_R) &&
+        !(pad->mLocked[PAD_X] && pad->mLocked[PAD_Y] && pad->mLocked[PAD_L] && pad->mLocked[PAD_R])) {
+        pad->mLocked[PAD_X] = 1;
+        pad->mLocked[PAD_Y] = 1;
+        pad->mLocked[PAD_L] = 1;
+        pad->mLocked[PAD_R] = 1;
+        if (mMenuState == 0) {
+            // It starts where the camera in use is: it would be at (0, 0, 0), in no cell, and see
+            // nothing (both are Cameras; the local DebugCamera here only declares what is used)
+            Camera* current = (Camera*)g_sim->cameraStack->top();
+            // The camera is a sim object of 0xC4 bytes, sized to a multiple of 8
+            mDebugCamera = new (operator new(0xC8)) DebugCamera;
+            if (current) {
+                ((Camera*)mDebugCamera)->place(current->mEye, current->mRotation, current->mZone);
+                mDebugCamera->setFov(current->mFov);
+            }
+            mMenuState = 1;
+            if (!unkC) {
+                sendPlayerMessage(0xE);
+                unkC = 1;
+            }
+        }
+        return;
+    }
+    if (!pad->isDown(PAD_A) || !pad->isDown(PAD_B) || !pad->isDown(PAD_L) || !pad->isDown(PAD_R)) {
+        return;
+    }
+    if (pad->mLocked[PAD_A] && pad->mLocked[PAD_B] && pad->mLocked[PAD_L] && pad->mLocked[PAD_R]) {
+        return;  // still held from the last time
+    }
+    // Locked until released: B is also the menu's "back"
+    pad->mLocked[PAD_A] = 1;
+    pad->mLocked[PAD_B] = 1;
+    pad->mLocked[PAD_L] = 1;
+    pad->mLocked[PAD_R] = 1;
+    if (mPages->mPages.empty()) {
+        mPages->openPage(CountedRef<MenuPage>(new DebugRootPage(this, arg)));
+    }
+    mMenuState = 2;
+    if (!unkC) {
+        sendPlayerMessage(0xE);
+        unkC = 1;
+    }
+#endif
 }
 
 // 0x80064A30
