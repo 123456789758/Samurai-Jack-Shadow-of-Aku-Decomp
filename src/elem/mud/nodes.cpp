@@ -49,20 +49,20 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 extern "C" void PSMTX44Identity(float m[4][4]);
 
-CellList fn_80107BB0(Node* n);  // the cells a node is in (elem/mud/nodecells.cpp)
+CellList getNodeCells(Node* n);  // the cells a node is in (elem/mud/nodecells.cpp)
 void transformPoint4(const Mat& m, const Vec& in, Vec4& out);
 
 // The transform expressions (elem/curves.cpp)
 void buildJointMatrix(const NodeDef* type, const float* pos, const float* rot, const float* scale, void* out);
 void buildJointMatrixQuat(const NodeDef* type, TransformContext* ctx, const float* pos, const float* rot,
                  const float* scale, void* out);
-void fn_8016F7FC(const NodeDef* type, TransformContext* ctx, const float* attrs, Mat& out);
-Quat fn_80185EF4(const Vec& euler, int order);  // a rotation from angles
-Vec& fn_80186538(Vec& out, const Vec4& q, int order);       // angles from a rotation
+void computeJoint(const NodeDef* type, TransformContext* ctx, const float* attrs, Mat& out);
+Quat rotationFromEuler(const Vec& euler, int order);  // a rotation from angles
+Vec& eulerFromRotation(Vec& out, const Vec4& q, int order);       // angles from a rotation
 int matricesEqual(const Mat& a, const Mat& b);                // equal
 float randomFloat(float lo, float hi);                      // a random number
-void fn_8018A2F8(const int* ops, const Vec* in, int nIn, Vec* out, int nOut);  // an expression
-void fn_80186864(int n, float* values, int a, float* out, float* out2, int flag);    // combines
+void evaluateExpression(const int* ops, const Vec* in, int nIn, Vec* out, int nOut);  // an expression
+void combineLogic(int n, float* values, int a, float* out, float* out2, int flag);    // combines
 
 struct SoundData;
 class SoundBus;
@@ -81,7 +81,7 @@ static inline const char* relativeOrNull(const int* off)
     return *off == 1 ? 0 : relative(off);
 }
 
-LevelCell* fn_80143410(Sim* sim, const CellId* cell);
+LevelCell* getCellZone(Sim* sim, const CellId* cell);
 
 // Stand-ins for the particle classes, with only what the nodes use (the real ones are in
 // elem/mud/particlesystem.h, particlething.cpp and particlerenderer.cpp; their parameter types differ
@@ -102,16 +102,19 @@ public:
         /* 0x0A */ short unkA;
         /* 0x0C */ void (*unkC)(void*, int);
     }* unk90;
+    /* 0x94 */ char unk94[0x40];
+    /* 0xD4 */ int mEnabled;
+    /* 0xD8 */ char unkD8[0x20];
 };
 
 class ParticleThing : public Thing, public Renderable {
 public:
     ParticleThing(ParticleSystem* psys);
     virtual ~ParticleThing();
-    virtual const AABox* fn_v19();
-    void fn_8011F664(float t);
-    void fn_8011F76C(float t);
-    void fn_8011F874(const CellList& cells);
+    virtual const AABox* getRenderBounds();
+    void setEmitInterval(float t);
+    void setSimulateInterval(float t);
+    void moveToCells(const CellList& cells);
     void setMatrix(const Mat& m);
 
     /* 0x000 Thing, 0x090 Renderable */
@@ -154,7 +157,7 @@ class PolyTrail : public RenderableThing {
 public:
     PolyTrail();
     virtual ~PolyTrail();
-    void fn_8012B4C8();
+    void addFramePoints();
     void setCells(const CellList& cells);
     void setShader(const void* shader);
     void setFollowedMatrix(const Mat& matrix);
@@ -318,7 +321,7 @@ int TransformNode::init(NodeInitContext* ctx)
         return 0;
     }
     buildMatrix(&mLocalMatrix);
-    fn_8011BD8C();
+    updateWorldMatrix();
     return 1;
 }
 
@@ -341,10 +344,11 @@ int TransformNode::isFindable()
     return 0;
 }
 
+// 0x80116DBC
 void TransformNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 14 of 78 instructions differ (ours has 1 fewer), starting before the call to
-    // TransformNode::fn_8011BD8C.
+    // TransformNode::updateWorldMatrix.
     if ((flags & 0x3FE) && !mHasLocalMatrix) {
         buildMatrix(&mLocalMatrix);
     }
@@ -365,7 +369,7 @@ void TransformNode::updateNode(unsigned long flags)
             update = true;
         }
         if (update) {
-            fn_8011BD8C();
+            updateWorldMatrix();
         }
     }
     if (flags & 1) {
@@ -377,7 +381,7 @@ void TransformNode::updateNode(unsigned long flags)
 void TransformNode::saveBone(BoneInfo* out)
 {
     Vec euler(mAttributes[4], mAttributes[5], mAttributes[6]);
-    Quat rotation = fn_80185EF4(euler, ((const TransformNodeDef*)mDef)->mRotationOrder);
+    Quat rotation = rotationFromEuler(euler, ((const TransformNodeDef*)mDef)->mRotationOrder);
     out->mRotation = rotation;
     out->mScale.mX = mAttributes[7];
     out->mScale.mY = mAttributes[8];
@@ -408,7 +412,7 @@ void TransformNode::restoreBone(const BoneInfo* in)
             return;
         } else {
             Vec euler;
-            fn_80186538(euler, (const Vec4&)in->mRotation, ((const TransformNodeDef*)mDef)->mRotationOrder);
+            eulerFromRotation(euler, (const Vec4&)in->mRotation, ((const TransformNodeDef*)mDef)->mRotationOrder);
             setAttribute(4, euler.mX);
             setAttribute(5, euler.mY);
             setAttribute(6, euler.mZ);
@@ -442,18 +446,19 @@ void TransformNode::setAbsoluteMatrix(const Mat& matrix)
     }
 }
 
-void TransformNode::fn_8011BD8C()
+// 0x8011BD8C
+void TransformNode::updateWorldMatrix()
 {
     // NON-MATCHING: 12 of 31 instructions differ (ours has 1 more), starting before the call to
     // Transform::setMatrix.
     if (mAbsolute) {
         setMatrix(mLocalMatrix);
     } else {
-        Mat m;
-        Mat r;
-        fn_8016F7FC(mDef, this, &mAttributes[1], m);
-        PSMTX44Concat(mLocalMatrix.mValues, m.mValues, r.mValues);
-        setMatrix(r);
+        Mat joint;
+        Mat result;
+        computeJoint(mDef, this, &mAttributes[1], joint);
+        PSMTX44Concat(mLocalMatrix.mValues, joint.mValues, result.mValues);
+        setMatrix(result);
     }
 }
 
@@ -464,7 +469,7 @@ Vec TransformNode::getScaleVector() const
 }
 
 // 0x8011BE2C
-int TransformNode::fn_800FD490()
+int TransformNode::getFollowedNode()
 {
     return (int)this;
 }
@@ -507,7 +512,7 @@ void TransformNode::getCameraPosition(Vec& out)
 {
     Camera* camera = (Camera*)g_sim->cameraStack->top();
     if (camera) {
-        out = camera->fn_800F59E4();
+        out = camera->getEye();
     } else {
         out.set(0.0f, 0.0f, 0.0f);
     }
@@ -594,6 +599,7 @@ static inline Vec transformedPoint(const Mat& matrix, const Vec& point)  // tran
     return result;
 }
 
+// 0x8011715C
 void LodNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
@@ -607,8 +613,8 @@ void LodNode::updateNode(unsigned long flags)
         step = 1.0f;
     }
     if ((flags & 0x7FFFFFFF) && (TransformNode::updateNode(flags), (flags & 0x400003FE))) {
-        Vec& r = mCenter;
-        r = transformedPoint(Transform::mMatrix, ((const LodNodeDef*)mDef)->mCenter);
+        Vec& center = mCenter;
+        center = transformedPoint(Transform::mMatrix, ((const LodNodeDef*)mDef)->mCenter);
     }
     if (!g_sim) {
         return;
@@ -618,8 +624,8 @@ void LodNode::updateNode(unsigned long flags)
         return;
     }
     const float* dists = ((const LodNodeDef*)mDef)->mDistances;
-    Vec d = cam->fn_800F59E4() - mCenter;
-    float dist = fastSqrt(d.lengthSquared());
+    Vec toEye = cam->getEye() - mCenter;
+    float dist = fastSqrt(toEye.lengthSquared());
     mAttributes[10] = dist;
     float level = 9.0f;
     for (int i = 0; i < 9; i++) {
@@ -648,26 +654,26 @@ void LodNode::updateNode(unsigned long flags)
     storeAttribute(11 + (int)floor(mLevel), 0.0f);
     storeAttribute(11 + (int)ceil(mLevel), 0.0f);
     mLevel = to;
-    int lo = (int)floor(to);
-    float a = 1.0f - (to - (float)lo);
-    if (!(a < 0.0f)) {
-        if (a > 1.0f) {
-        a = 1.0f;
+    int lower = (int)floor(to);
+    float lowerWeight = 1.0f - (to - (float)lower);
+    if (!(lowerWeight < 0.0f)) {
+        if (lowerWeight > 1.0f) {
+        lowerWeight = 1.0f;
     }
     } else {
-        a = 0.0f;
+        lowerWeight = 0.0f;
     }
-    storeAttribute(11 + lo, a);
-    int hi = (int)ceil(to);
-    float b = 1.0f - ((float)hi - to);
-    if (!(b < 0.0f)) {
-        if (b > 1.0f) {
-        b = 1.0f;
+    storeAttribute(11 + lower, lowerWeight);
+    int upper = (int)ceil(to);
+    float upperWeight = 1.0f - ((float)upper - to);
+    if (!(upperWeight < 0.0f)) {
+        if (upperWeight > 1.0f) {
+        upperWeight = 1.0f;
     }
     } else {
-        b = 0.0f;
+        upperWeight = 0.0f;
     }
-    storeAttribute(11 + hi, b);
+    storeAttribute(11 + upper, upperWeight);
 }
 
 // The combiner ("combiner")
@@ -677,7 +683,7 @@ void CombinerNode::updateNode(unsigned long flags)
 {
     float* attrs = mAttributes;
     const CombinerNodeDef* def = (const CombinerNodeDef*)mDef;
-    fn_80186864(def->unk20, attrs, def->unk1C, attrs + 16, attrs + 17, flags >> 16 & 1);
+    combineLogic(def->unk20, attrs, def->unk1C, attrs + 16, attrs + 17, flags >> 16 & 1);
 }
 
 // The maths node ("mathNode")
@@ -685,12 +691,12 @@ void CombinerNode::updateNode(unsigned long flags)
 // 0x80117588
 void MathNode::updateNode(unsigned long flags)
 {
-    int op = (int)mAttributes[0];
+    int operation = (int)mAttributes[0];
     Vec in[2];
     in[0] = *(const Vec*)&mAttributes[1];
     in[1] = *(const Vec*)&mAttributes[4];
     Vec out;
-    fn_8018A2F8(&op, in, 2, &out, 1);
+    evaluateExpression(&operation, in, 2, &out, 1);
     storeAttribute(7, out.mX);
     storeAttribute(8, out.mY);
     storeAttribute(9, out.mZ);
@@ -698,28 +704,29 @@ void MathNode::updateNode(unsigned long flags)
 
 // The toggle ("toggle")
 
+// 0x80117658
 void ToggleNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: ours turns a branch into fsel; an if/else is laid out the other way round; 7 of
     // 114 instructions differ (ours has 3 more).
-    float* a = mAttributes;
-    if (a[0] != 0.0f) {
+    float* attrs = mAttributes;
+    if (attrs[0] != 0.0f) {
         return;
     }
-    float dt = mGraph->getManager()->mScaledFrameTime;
-    float target = a[8];
-    float cur = a[7];
-    if (a[4] == 0.0f) {
-        if (a[1] != 0.0f) {
+    float timeStep = mGraph->getManager()->mScaledFrameTime;
+    float target = attrs[8];
+    float cur = attrs[7];
+    if (attrs[4] == 0.0f) {
+        if (attrs[1] != 0.0f) {
             target = 1.0f;
-        } else if (a[2] != 0.0f) {
+        } else if (attrs[2] != 0.0f) {
             target = 0.0f;
-        } else if ((flags & 8) && a[3] != 0.0f) {
+        } else if ((flags & 8) && attrs[3] != 0.0f) {
             target = 1.0f - target;
         }
         mAttributes[8] = target;
     } else if (cur == target) {
-        if ((flags & 8) && a[3] != 0.0f) {
+        if ((flags & 8) && attrs[3] != 0.0f) {
             target = 1.0f - target;
         } else if (mAttributes[1] != 0.0f) {
             target = 1.0f;
@@ -731,7 +738,7 @@ void ToggleNode::updateNode(unsigned long flags)
     if (cur != target) {
         if (target > 0.5f) {
             if (mAttributes[5] > 0.0f) {
-                cur += dt / mAttributes[5];
+                cur += timeStep / mAttributes[5];
                 if (cur > target) {
                     cur = target;
                 }
@@ -739,7 +746,7 @@ void ToggleNode::updateNode(unsigned long flags)
                 cur = target;
             }
         } else if (mAttributes[6] > 0.0f) {
-            cur -= dt / mAttributes[6];
+            cur -= timeStep / mAttributes[6];
             if (cur < target) {
                 cur = target;
             }
@@ -804,7 +811,7 @@ void LatchNode::onChanged()
 // 0x8011C5AC
 void LatchNode::onReleased()
 {
-    fn_80140F24(mVariable, this);
+    removeListener(mVariable, this);
     mVariable = 0;
 }
 
@@ -823,6 +830,7 @@ LightNode::~LightNode()
     }
 }
 
+// 0x80117814
 int LightNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 38 of 88 instructions differ (ours
@@ -864,17 +872,17 @@ int LightNode::init(NodeInitContext* ctx)
         break;
     }
     setLightAttenuationKind(mLight, falloff);
-    unsigned long* f = &mLight->mFlags;
+    unsigned long* flags = &mLight->mFlags;
     if (!def->mLightFlag4) {
-        *f &= ~4;
+        *flags &= ~4;
     } else {
-        *f |= 4;
+        *flags |= 4;
     }
-    f = &mLight->mFlags;
+    flags = &mLight->mFlags;
     if (def->mLightFlag8) {
-        *f |= 8;
+        *flags |= 8;
     } else {
-        *f &= ~8;
+        *flags &= ~8;
     }
     return 1;
 }
@@ -890,12 +898,12 @@ void LightNode::updateNode(unsigned long flags)
         Quat rotation;
         rotation.setFromScaledMatrix(matrix);
         setLightRotation(mLight, rotation);
-        setLightPosition(mLight, (const Vec&)Vec4(*(const Vec4*)matrix.mValues[3]));
+        setLightPosition(mLight, TEMP_CAST(const Vec&, Vec4(*(const Vec4*)matrix.mValues[3])));
     }
     if (flags & 0x80) {
-        fn_8015ECBC(mAttributes[7], mLight);
+        setLightRadius(mAttributes[7], mLight);
     }
-    fn_8015EE88(mLight, Vec4(mAttributes[4], mAttributes[5], mAttributes[6], 1.0f));
+    setLightColor(mLight, Vec4(mAttributes[4], mAttributes[5], mAttributes[6], 1.0f));
 }
 
 // The sound effect ("sndfx")
@@ -958,6 +966,7 @@ int SndfxNode::init(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x80117B40
 void SndfxNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
@@ -967,60 +976,60 @@ void SndfxNode::updateNode(unsigned long flags)
     if (!mSoundData) {
         return;
     }
-    float* a = mAttributes;
-    if (a[4] != 0.0f) {
+    float* attrs = mAttributes;
+    if (attrs[4] != 0.0f) {
         if (!mSound) {
         mSound = createSound((const SoundData*)mSoundData, mFlags, 0);
         if (mSound) {
-            mSound->setVolume(a[5]);
-            mSound->setEnvelope(a[10], a[11], a[12], a[13]);
-            mSound->setPitch(a[7] / 30.0f);
+            mSound->setVolume(attrs[5]);
+            mSound->setEnvelope(attrs[10], attrs[11], attrs[12], attrs[13]);
+            mSound->setPitch(attrs[7] / 30.0f);
             if (mFlags & 0x20) {
-                float t = a[9];
-                if (t < 0.0f) {
-                    t = 0.0f;
+                float falloff = attrs[9];
+                if (falloff < 0.0f) {
+                    falloff = 0.0f;
                 }
-                mSound->setFalloffStart(t);
-                if (t < a[8]) {
-                    t = a[8];
+                mSound->setFalloffStart(falloff);
+                if (falloff < attrs[8]) {
+                    falloff = attrs[8];
                 }
-                mSound->setFalloffEnd(t);
+                mSound->setFalloffEnd(falloff);
                 mSound->setFadeInTime(mFadeInTime);
                 mSound->setFadeOutTime(mFadeOutTime);
-                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(a + 1))));
+                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(attrs + 1))));
             } else {
-                mSound->setPan(a[6]);
+                mSound->setPan(attrs[6]);
             }
             mSound->playAfter(mDelay);
         }
     } else if (!mLooping) {
         if (flags & 0x20) {
-            mSound->setVolume(a[5]);
+            mSound->setVolume(attrs[5]);
         }
         if (flags & 0x80) {
-            mSound->setPitch(a[7] / 30.0f);
+            mSound->setPitch(attrs[7] / 30.0f);
         }
         if (flags & 0x3C00) {
-            mSound->setEnvelope(a[10], a[11], a[12], a[13]);
+            mSound->setEnvelope(attrs[10], attrs[11], attrs[12], attrs[13]);
         }
         if (mFlags & 0x20) {
             if (flags & 0x300) {
-                float t = a[9];
-                if (t < 0.0f) {
-                    t = 0.0f;
+                float falloff = attrs[9];
+                if (falloff < 0.0f) {
+                    falloff = 0.0f;
                 }
-                mSound->setFalloffStart(t);
-                if (t < a[8]) {
-                    t = a[8];
+                mSound->setFalloffStart(falloff);
+                if (falloff < attrs[8]) {
+                    falloff = attrs[8];
                 }
-                mSound->setFalloffEnd(t);
+                mSound->setFalloffEnd(falloff);
             }
             if (flags & 0x4000000E) {
-                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(a + 1))));
+                mSound->setPosition(pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(attrs + 1))));
             }
         } else {
             if (flags & 0x40) {
-                mSound->setPan(a[6]);
+                mSound->setPan(attrs[6]);
             }
         }
     }
@@ -1047,11 +1056,11 @@ void SndfxNode::updateNode(unsigned long flags)
 // 0x8011C748
 int AudioBusManipulatorNode::init(NodeInitContext* ctx)
 {
-    mBuses[0].setBus(fn_800F0344());
-    mBuses[1].setBus(fn_800F03EC(0));
-    mBuses[2].setBus(fn_800F03EC(1));
-    mBuses[3].setBus(fn_800F03EC(2));
-    mBuses[4].setBus(fn_800F03EC(3));
+    mBuses[0].setBus(getMasterBus());
+    mBuses[1].setBus(getSoundBus(0));
+    mBuses[2].setBus(getSoundBus(1));
+    mBuses[3].setBus(getSoundBus(2));
+    mBuses[4].setBus(getSoundBus(3));
     int attr = 0;
     for (int i = 0; i < ARRAY_SIZE(mBuses); i++) {
         mBuses[i].setVolume(getAttribute(attr++));
@@ -1060,6 +1069,7 @@ int AudioBusManipulatorNode::init(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x8011C848
 void AudioBusManipulatorNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 38 of 47 instructions differ
@@ -1100,6 +1110,7 @@ void CameraNode::setCells(const void* arg)
     mCamera->moveToCell(id);
 }
 
+// 0x8011805C
 int CameraNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: 51 of 120 instructions differ (ours has 5 fewer), starting before the call to
@@ -1114,21 +1125,22 @@ int CameraNode::init(NodeInitContext* ctx)
     }
     CellId id;
     {
-        CellList cells = fn_80107BB0(this);
+        CellList cells = getNodeCells(this);
         if (cells.mEnd == cells.mData) {
             id = g_noCell;
         } else {
             id = cells.mData[0];
         }
     }
-    const Mat& m = getFollowedMatrix();
-    Vec p;
-    transformPoint(m, Vec(*(const Vec*)(mAttributes + 1)), p);
-    Quat q(m);
-    mCamera->place(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q, fn_80143410(g_sim, &id));
+    const Mat& matrix = getFollowedMatrix();
+    Vec pos;
+    transformPoint(matrix, Vec(*(const Vec*)(mAttributes + 1)), pos);
+    Quat rot(matrix);
+    mCamera->place(pos, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * rot, getCellZone(g_sim, &id));
     return 1;
 }
 
+// 0x8011823C
 void CameraNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 40 of 92 instructions differ (ours has 5 fewer), starting before the call to
@@ -1140,94 +1152,96 @@ void CameraNode::updateNode(unsigned long flags)
         mCamera->setActive(mAttributes[4] != 0.0f);
     }
     if (flags & 0x4000000E) {
-        const Mat& m = getFollowedMatrix();
-        Vec p;
-        transformPoint(m, Vec(*(const Vec*)(mAttributes + 1)), p);
-        Quat q(m);
-        mCamera->moveTo(p, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * q);
+        const Mat& matrix = getFollowedMatrix();
+        Vec pos;
+        transformPoint(matrix, Vec(*(const Vec*)(mAttributes + 1)), pos);
+        Quat rot(matrix);
+        mCamera->moveTo(pos, Quat(-0.70710677f, 0.0f, 0.0f, 0.70710677f) * rot);
     }
 }
 
 // The timer ("timer")
 
+// 0x801183AC
 void TimerNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 54 of 107 instructions differ,
     // starting before the call to fmodf.
-    float* a = mAttributes;
-    float start = a[0];
-    if (a[5] != 0.0f) {
-        a[6] = a[0];
+    float* attrs = mAttributes;
+    float start = attrs[0];
+    if (attrs[5] != 0.0f) {
+        attrs[6] = attrs[0];
         return;
     }
-    if (a[3] == 0.0f) {
+    if (attrs[3] == 0.0f) {
         return;
     }
-    float speed = a[2];
-    float end = a[1];
-    float t = speed * mGraph->getManager()->mScaledFrameTime + a[6];
-    float v = start;
+    float speed = attrs[2];
+    float end = attrs[1];
+    float time = speed * mGraph->getManager()->mScaledFrameTime + attrs[6];
+    float value = start;
     if (start < end) {
-        if (a[4] != 0.0f) {
-            float r;
+        if (attrs[4] != 0.0f) {
+            float wrapped;
             if (fabsf(start - end) < 0.001f) {
-                r = (start + end) * 0.5f;
+                wrapped = (start + end) * 0.5f;
             } else {
-                float m = fmodf(t - start, end - start);
-                if (m < 0.0f) {
-                    m += end - start;
+                float phase = fmodf(time - start, end - start);
+                if (phase < 0.0f) {
+                    phase += end - start;
                 }
-                r = m + start;
+                wrapped = phase + start;
             }
             markDirty(0x80000000);
-            v = r;
+            value = wrapped;
         } else {
             if (!(speed <= 0.0f)) {
-                v = end;
-                if (t >= end) {
+                value = end;
+                if (time >= end) {
                     goto done;
                 }
             } else {
-                v = t;
-                if (speed >= 0.0f || t <= start) {
+                value = time;
+                if (speed >= 0.0f || time <= start) {
                     goto done;
                 }
             }
             markDirty(0x80000000);
-            v = t;
+            value = time;
         }
     }
 done:
-    mAttributes[6] = v;
+    mAttributes[6] = value;
 }
 
 // The damper ("damper")
 
+// 0x80118558
 void DamperNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 16 of 53 instructions differ (ours has 2 fewer).
-    float* a = mAttributes;
-    if (a[0] == 0.0f) {
+    float* attrs = mAttributes;
+    if (attrs[0] == 0.0f) {
         return;
     }
-    float target = a[1];
-    float v = a[4];
-    float dt = mGraph->getManager()->mScaledFrameTime;
-    if (target > v) {
-        v = a[2] * dt + v;
-        if (v > target) {
-            v = target;
+    float target = attrs[1];
+    float value = attrs[4];
+    float timeStep = mGraph->getManager()->mScaledFrameTime;
+    if (target > value) {
+        value = attrs[2] * timeStep + value;
+        if (value > target) {
+            value = target;
         }
-    } else if (target < v) {
-        v = v - a[2] * dt;
-        if (v < target) {
-            v = target;
+    } else if (target < value) {
+        value = value - attrs[2] * timeStep;
+        if (value < target) {
+            value = target;
         }
     }
-    mAttributes[4] = v;
-    mAttributes[5] = v - target;
-    if (v - target != 0.0f) {
+    mAttributes[4] = value;
+    mAttributes[5] = value - target;
+    if (value - target != 0.0f) {
         markDirty(0x80000000);
     }
 }
@@ -1265,6 +1279,7 @@ ParticleSystem* PSystemNode::getParticleSystem()
     return !mSystem ? 0 : mSystem->mSystem;
 }
 
+// 0x8011862C
 int PSystemNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: the original calls __14Class_801320B0P21Struct_801320B0_Clock where ours
@@ -1287,8 +1302,8 @@ int PSystemNode::init(NodeInitContext* ctx)
         return 0;
     }
     mSystem->setMatrix(getFollowedMatrix());
-    CellList cells = fn_80107BB0(this);
-    mSystem->fn_8011F874(cells);
+    CellList cells = getNodeCells(this);
+    mSystem->moveToCells(cells);
     mSystem->mDrawDistance = def->unk30;
     return 1;
 }
@@ -1330,7 +1345,7 @@ int PSystemNode::postInit(NodeInitContext* ctx)
 // 0x8011CA9C
 void PSystemNode::setCells(const void* arg)
 {
-    mSystem->fn_8011F874(*(const CellList*)arg);
+    mSystem->moveToCells(*(const CellList*)arg);
 }
 
 // The determinant of the rotation part
@@ -1341,25 +1356,26 @@ static inline float rotationDeterminant(const Mat& matrix)
            matrix.mValues[1][0] * (matrix.mValues[2][1] * matrix.mValues[0][2] - matrix.mValues[0][1] * matrix.mValues[2][2]);
 }
 
+// 0x801188D0
 void PSystemNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 39 of 124 instructions differ, starting before the call to transformPoint4.
-    *(int*)((char*)mSystem->mSystem + 0xD4) = mAttributes[4] > 0.0f;
+    mSystem->mSystem->mEnabled = mAttributes[4] > 0.0f;
     if (flags & 0x4000000E) {
-        Mat m = getFollowedMatrix();
-        transformPoint4(m, Vec(*(const Vec*)(mAttributes + 1)), *(Vec4*)m.mValues[3]);
-        mSystem->setMatrix(m);
-        if (rotationDeterminant(m) == 0.0f) {
-            PSMTX44Identity(m.mValues);
-            mSystem->setMatrix(m);
+        Mat matrix = getFollowedMatrix();
+        transformPoint4(matrix, Vec(*(const Vec*)(mAttributes + 1)), *(Vec4*)matrix.mValues[3]);
+        mSystem->setMatrix(matrix);
+        if (rotationDeterminant(matrix) == 0.0f) {
+            PSMTX44Identity(matrix.mValues);
+            mSystem->setMatrix(matrix);
         }
     }
     if (flags & 0x60) {
         if (mAttributes[5] > 0.0f) {
-            mSystem->fn_8011F664(1.0f / mAttributes[5]);
+            mSystem->setEmitInterval(1.0f / mAttributes[5]);
         }
         if (mAttributes[6] > 0.0f) {
-            mSystem->fn_8011F76C(1.0f / mAttributes[6]);
+            mSystem->setSimulateInterval(1.0f / mAttributes[6]);
         }
     }
     mSystem->unk13C = mAttributes[7];
@@ -1522,13 +1538,14 @@ ParticleComponent* PSphereDeflectorNode::getParticlePart()
 // 0x8011D124 constructor, 0x8011D168 destructor, 0x8011D1BC init
 ELEM_PNODE(PEmitterNode, PointEmitter)
 
+// 0x80118E30
 void PEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
     // the original has `bso 0x2134` where ours has `bns updateNode__14Class_8011D124Ul+0xc4`.
     updateComponent(this, flags);
-    float& r = mComponent->mRate.mPerSecond;
-    r = larger(mAttributes[5], 0.0f);
+    float& rate = mComponent->mRate.mPerSecond;
+    rate = larger(mAttributes[5], 0.0f);
     mComponent->mOffset = *(const Vec*)&mAttributes[6];
     mComponent->mVelocity = *(const Vec*)&mAttributes[9];
     mComponent->mVelocityVariation = *(const Vec*)&mAttributes[12];
@@ -1575,13 +1592,14 @@ int PBodyEmitterNode::init(NodeInitContext* ctx)
     return mComponent != 0;
 }
 
+// 0x80118FAC
 void PBodyEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
     // the original has `bso 0x22b0` where ours has `bns updateNode__14Class_8011D220Ul+0xc4`.
     updateComponent(this, flags);
-    float& r = mComponent->mRate.mPerSecond;
-    r = larger(mAttributes[5], 0.0f);
+    float& rate = mComponent->mRate.mPerSecond;
+    rate = larger(mAttributes[5], 0.0f);
     mComponent->mOffset = *(const Vec*)&mAttributes[6];
     mComponent->mVelocity = *(const Vec*)&mAttributes[9];
     mComponent->mVelocityVariation = *(const Vec*)&mAttributes[12];
@@ -1647,13 +1665,14 @@ int PBurstEmitterNode::postInit(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x80119128
 void PBurstEmitterNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; ours has an extra `fmr f13, f31`;
     // the original has `bso 0x242c` where ours has `bns updateNode__14Class_8011D320Ul+0xc4`.
     updateComponent(this, flags);
-    float& r = mComponent->mRate.mPerSecond;
-    r = larger(mAttributes[5], 0.0f);
+    float& rate = mComponent->mRate.mPerSecond;
+    rate = larger(mAttributes[5], 0.0f);
     mComponent->mSpacing = mAttributes[6];
     mComponent->mMaxParticles = (int)mAttributes[7];
     mComponent->mVelocity = *(const Vec*)&mAttributes[8];
@@ -1826,19 +1845,20 @@ public:
     /* 0x1C */ StandardParticleRenderer* mRenderer;
 };
 
+// 0x80119620
 void PRendererNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 58 of 95 instructions differ
     // (ours has 4 fewer), starting before the call to StandardParticleRenderer::setColors.
-    StandardParticleRenderer* r = mRenderer;
-    r->mEnabled = mAttributes[0] > 0.0f;
-    Vec4 a(mAttributes[6], mAttributes[7], mAttributes[8], mAttributes[12]);
-    Vec4 b(mAttributes[9], mAttributes[10], mAttributes[11], mAttributes[13]);
-    r->setColors(a, b);
-    r->setSizes(mAttributes[14], mAttributes[15]);
-    r->setColorAges(mAttributes[4], mAttributes[5]);
-    r->setAlphaAges(mAttributes[4], mAttributes[5]);
-    r->setSizeAges(mAttributes[4], mAttributes[5]);
+    StandardParticleRenderer* renderer = mRenderer;
+    renderer->mEnabled = mAttributes[0] > 0.0f;
+    Vec4 startColor(mAttributes[6], mAttributes[7], mAttributes[8], mAttributes[12]);
+    Vec4 endColor(mAttributes[9], mAttributes[10], mAttributes[11], mAttributes[13]);
+    renderer->setColors(startColor, endColor);
+    renderer->setSizes(mAttributes[14], mAttributes[15]);
+    renderer->setColorAges(mAttributes[4], mAttributes[5]);
+    renderer->setAlphaAges(mAttributes[4], mAttributes[5]);
+    renderer->setSizeAges(mAttributes[4], mAttributes[5]);
     if (flags & 0x1000E) {
         unsigned long axes = mAttributes[1] != 0.0f;
         if (mAttributes[2] != 0.0f) {
@@ -1852,19 +1872,20 @@ void PRendererNode::updateNode(unsigned long flags)
     }
 }
 
+// 0x8011979C
 void PRendererBNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 41 of 98 instructions differ,
     // starting before the call to StandardParticleRenderer::setColors.
-    StandardParticleRenderer* r = mRenderer;
-    r->mEnabled = mAttributes[0] > 0.0f;
-    Vec4 a(mAttributes[5], mAttributes[6], mAttributes[7], mAttributes[13]);
-    Vec4 b(mAttributes[8], mAttributes[9], mAttributes[10], mAttributes[14]);
-    r->setColors(a, b);
-    r->setSizes(mAttributes[17], mAttributes[18]);
-    r->setColorAges(mAttributes[11], mAttributes[12]);
-    r->setAlphaAges(mAttributes[15], mAttributes[16]);
-    r->setSizeAges(mAttributes[19], mAttributes[20]);
+    StandardParticleRenderer* renderer = mRenderer;
+    renderer->mEnabled = mAttributes[0] > 0.0f;
+    Vec4 startColor(mAttributes[5], mAttributes[6], mAttributes[7], mAttributes[13]);
+    Vec4 endColor(mAttributes[8], mAttributes[9], mAttributes[10], mAttributes[14]);
+    renderer->setColors(startColor, endColor);
+    renderer->setSizes(mAttributes[17], mAttributes[18]);
+    renderer->setColorAges(mAttributes[11], mAttributes[12]);
+    renderer->setAlphaAges(mAttributes[15], mAttributes[16]);
+    renderer->setSizeAges(mAttributes[19], mAttributes[20]);
     if (flags & 0x20001E) {
         unsigned long axes = mAttributes[1] != 0.0f;
         if (mAttributes[2] != 0.0f) {
@@ -1986,6 +2007,7 @@ struct PlayerStart {
     /* 0x1C */ unsigned short mCell;
 };
 
+// 0x80119924
 void PlayerLocationNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
@@ -1999,14 +2021,14 @@ void PlayerLocationNode::updateNode(unsigned long flags)
     }
     } else {
         if ((flags & 0x10) && mAttributes[4] != 0.0f) {
-            float t = ((const PlayerLocationNodeDef*)mDef)->mFadeOutTime;
-            float d = 0.0f;
-            if (d < t) {
-                d = t;
+            float fadeTime = ((const PlayerLocationNodeDef*)mDef)->mFadeOutTime;
+            float fade = 0.0f;
+            if (fade < fadeTime) {
+                fade = fadeTime;
             }
-            if (d > 0.0f) {
-                g_sim->fader->fadeOut(d, ((const PlayerLocationNodeDef*)mDef)->mFadeOutColor);
-                mDelay = (int)ceil(d * 30.0f);
+            if (fade > 0.0f) {
+                g_sim->fader->fadeOut(fade, ((const PlayerLocationNodeDef*)mDef)->mFadeOutColor);
+                mDelay = (int)ceil(fade * 30.0f);
                 markDirty(0x80000000);
             } else {
                 fn_v23();
@@ -2018,27 +2040,28 @@ void PlayerLocationNode::updateNode(unsigned long flags)
     }
 }
 
+// 0x80119AD8
 void PlayerLocationNode::fn_v23()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 31 of 114 instructions differ (ours has 2 fewer), starting before the call to
     // FollowerNode::getFollowedMatrix.
     static PlayerStart start;
-    const Mat& m = getFollowedMatrix();
-    start.mPosition = transformedPoint(m, Vec(*(const Vec*)&mAttributes[1]));
-    start.mRotation.setFromScaledMatrix(m);
+    const Mat& matrix = getFollowedMatrix();
+    start.mPosition = transformedPoint(matrix, Vec(*(const Vec*)&mAttributes[1]));
+    start.mRotation.setFromScaledMatrix(matrix);
     {
-        CellList cells = fn_80107BB0(this);
+        CellList cells = getNodeCells(this);
         start.mCell = cells.mData == cells.mEnd ? g_noCell.mIndex : cells.mData[0].mIndex;
     }
-    g_sim->requests->mPlayerStart = (int)&start;
+    g_sim->requests->mPlayerStart = &start;
     setAttribute(5, 1.0f);
-    float t = ((const PlayerLocationNodeDef*)mDef)->mFadeInTime;
-    float d = 0.0f;
-    if (t > 0.0f) {
-        d = t;
+    float fadeTime = ((const PlayerLocationNodeDef*)mDef)->mFadeInTime;
+    float fade = 0.0f;
+    if (fadeTime > 0.0f) {
+        fade = fadeTime;
     }
-    g_sim->fader->fadeIn(d, ((const PlayerLocationNodeDef*)mDef)->mFadeInColor);
+    g_sim->fader->fadeIn(fade, ((const PlayerLocationNodeDef*)mDef)->mFadeInColor);
     mDelay = 0;
 }
 
@@ -2095,7 +2118,7 @@ void LevelSwitchNode::switchLevel()
     request.mCutScene.set(nonEmptyName(&mDef->mFollowedNode));
     request.mLevel.set(nonEmptyName(&mDef->mFollowedNode + 1));
     request.mStartSpot.set(nonEmptyName(&mDef->mFollowedNode + 2));
-    g_sim->requests->mLevelRequest = (int)&request;
+    g_sim->requests->mLevelRequest = &request;
     mDelay = 0;
 }
 
@@ -2151,27 +2174,28 @@ int RandomNumberNode::init(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x80119FB4
 void RandomNumberNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: ours has an extra `li r8, 0x1`; ours has an extra `li r6, 0x0`.
-    float* a = mAttributes;
-    if (a[0] == 0.0f) {
+    float* attrs = mAttributes;
+    if (attrs[0] == 0.0f) {
         return;
     }
     mElapsed += mGraph->getManager()->mScaledFrameTime;
-    float period = a[3];
+    float period = attrs[3];
     if (mElapsed >= period) {
         mLast = mNext;
-        mNext = randomFloat(a[1], a[2]);
+        mNext = randomFloat(attrs[1], attrs[2]);
         mElapsed = 0.0f;
     }
-    float v;
+    float value;
     if (period > 0.0f && mAttributes[4] != 0.0f) {
-        v = mElapsed / period * (mNext - mLast) + mLast;
+        value = mElapsed / period * (mNext - mLast) + mLast;
     } else {
-        v = mNext;
+        value = mNext;
     }
-    mAttributes[5] = v;
+    mAttributes[5] = value;
     markDirty(0x80000000);
 }
 
@@ -2219,7 +2243,7 @@ int GameSaveControlNode::init(NodeInitContext* ctx)
     }
     const int* nameOffset = &((const GameSaveControlNodeDef*)mDef)->mLevelName;
     strncpy(mLevelName, (const char*)nameOffset + *nameOffset, 0x51);
-    if (!strcmp(g_sim->unk5C, mLevelName)) {
+    if (!strcmp(g_sim->mLevelName, mLevelName)) {
         mAttributes[5] = 1.0f;
     }
     return 1;
@@ -2296,7 +2320,7 @@ void GameStateNode::onReleased()
 {
     for (int i = 0; i < ARRAY_SIZE(mVariables); i++) {
         if (mVariables[i]) {
-            fn_80140F24(mVariables[i], this);
+            removeListener(mVariables[i], this);
             mVariables[i] = 0;
         }
     }
@@ -2331,6 +2355,7 @@ public:
     /* 0x24 */ PolyTrail* mTrail;
 };
 
+// 0x8011A0C4
 int PolyTrailNode::init(NodeInitContext* ctx)
 {
     if (!FollowerNode::init(ctx)) {
@@ -2342,8 +2367,8 @@ int PolyTrailNode::init(NodeInitContext* ctx)
     }
     CellList cells(ctx->mCells);
     if (cells.begin() == cells.end()) {
-        const RelativeCellArray& l = ((const PolyTrailNodeDef*)mDef)->mCells;
-        cells.initFrom(l.begin(), l.begin() + l.mCount);
+        const RelativeCellArray& defCells = ((const PolyTrailNodeDef*)mDef)->mCells;
+        cells.initFrom(defCells.begin(), defCells.begin() + defCells.mCount);
     }
     mTrail->setCells(cells);
     return 1;
@@ -2354,7 +2379,7 @@ void PolyTrailNode::updateNode(unsigned long flags)
 {
     if ((flags & 0x40000000) && mAttributes[1] != 0.0f) {
         mTrail->setFollowedMatrix(getFollowedMatrix());
-        mTrail->fn_8012B4C8();
+        mTrail->addFramePoints();
     }
     if (flags & 0xBFFFFFFF) {
         mTrail->mHalfWidth = mAttributes[2] * 30.0f;
@@ -2421,7 +2446,7 @@ void RumbleNode::updateNode(unsigned long flags)
     mRumble.setShake(mAttributes[7] * strength, mAttributes[8] * strength);
     if (mAttributes[9] != 0.0f) {
         Vec pos = pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(mAttributes + 1)));
-        mRumble.fn_80190CE0(pos, mAttributes[10], mAttributes[11]);
+        mRumble.place(pos, mAttributes[10], mAttributes[11]);
     } else {
         mRumble.makeGlobal();
     }
@@ -2434,13 +2459,13 @@ void PuppetMasterNode::updateNode(unsigned long flags)
 {
     if (flags & 0x4000000E) {
         Vec pos = pointThroughMatrix(getFollowedMatrix(), Vec(*(const Vec*)(mAttributes + 1)));
-        mPosition = pos;
+        mPath.mPosition = pos;
     }
     if (flags & 0x10) {
         if (mAttributes[4] != 0.0f) {
-            moveToFront(&g_sim->unkCC, &mSimLink);
+            moveToFront(&g_sim->mActivePaths, &mPath);
         } else {
-            unlinkNode(&mSimLink);
+            unlinkNode(&mPath);
         }
     }
 }
@@ -2536,6 +2561,7 @@ ProjectorNode::~ProjectorNode()
     freeNodePart(mGraph->mAllocator, mShadow);
 }
 
+// 0x8011A5F0
 int ProjectorNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 368 instructions differ
@@ -2551,18 +2577,18 @@ int ProjectorNode::init(NodeInitContext* ctx)
         return 0;
     }
     mShadow->setFixed(getFollowedMatrix(), mTexture, mAttributes[2], mBlendType, (int)mAttributes[1]);
-    int n = def->mCells.mCount;
-    mCells.reserve(n);
-    for (int i = 0; i < n; i++) {
+    int count = def->mCells.mCount;
+    mCells.reserve(count);
+    for (int i = 0; i < count; i++) {
         mCells.push_back(def->mCells[i]);
     }
     if (mCells.begin() == mCells.end()) {
         mCells.assign(ctx->mCells.mData, ctx->mCells.mEnd);
     }
     for (unsigned int i = 0; i < mCells.size(); i++) {
-        LevelCell* z =
+        LevelCell* cell =
             ((CellPortalGraph*)g_sim->renderer->cellGraph)->getCell(mCells[i].mIndex);
-        z->mShadows.push_back(mShadow);
+        cell->mShadows.push_back(mShadow);
     }
     return 1;
 }

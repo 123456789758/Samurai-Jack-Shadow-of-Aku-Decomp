@@ -88,8 +88,8 @@ Timer* getTimer(const char* path)
     char buf[64];
     char* dst = buf;
     for (;;) {
-        char ch = *cursor;
-        if (ch == '.' || ch == '\0') {
+        char chr = *cursor;
+        if (chr == '.' || chr == '\0') {
             ELEM_ASSERT(184, dst - buf < (signed)sizeof(buf));
             *dst = '\0';
 

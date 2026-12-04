@@ -86,7 +86,7 @@ class NodeTypeInfo {
 public:
     const NodeAttributeInfo* getAttribute(int attr) const;
 };
-float fn_8016EB18(const void* curve, float x, int* hint);  // evaluates a curve
+float sampleHermite(const void* curve, float x, int* hint);  // evaluates a curve
 
 static std::map<NodeTypeName, NodeType> s_nodeTypes;
 static int s_maxGraphs = 500;
@@ -200,24 +200,25 @@ int Node::loadState(ReadCursor& in)
     return 1;
 }
 
-const char* Node::fn_8010EC44(const char* name)
+// 0x8010EC44
+const char* Node::getStringAttribute(const char* name)
 {
     // NON-MATCHING: register allocation differs near the call to strcmp.
-    const char* sa = relativeOrNull(&mDef->mStrings);
-    if (sa) {
-        const int* pairs = (const int*)relativeOrNull(sa + 4);
-        int lo = 0;
-        int hi = *(const unsigned short*)(sa + 10);
-        while (lo < hi) {
-            int mid = (lo + hi) >> 1;
-            int c = strcmp(name, relative(pairs + mid * 2));
-            if (c == 0) {
+    const char* strings = relativeOrNull(&mDef->mStrings);
+    if (strings) {
+        const int* pairs = (const int*)relativeOrNull(strings + 4);
+        int low = 0;
+        int high = *(const unsigned short*)(strings + 10);
+        while (low < high) {
+            int mid = (low + high) >> 1;
+            int order = strcmp(name, relative(pairs + mid * 2));
+            if (order == 0) {
                 return relative(pairs + mid * 2 + 1);
             }
-            if (c < 0) {
-                hi = mid;
+            if (order < 0) {
+                high = mid;
             } else {
-                lo = mid + 1;
+                low = mid + 1;
             }
         }
     }
@@ -231,8 +232,9 @@ NodeGraph::~NodeGraph()
     freeNodes();
 }
 
+// 0x8010EDC0
 int NodeGraph::init(const NodeGraphDef* def, ReadCursor* state, const CellList& cells,
-                         int a, NodeAllocator* alloc)
+                         int arg, NodeAllocator* alloc)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 165 of 359 instructions differ
     // (ours has 7 fewer), starting before the call to __14Class_80181E2CPCciT1.
@@ -242,12 +244,12 @@ int NodeGraph::init(const NodeGraphDef* def, ReadCursor* state, const CellList& 
     }
     mDef = def;
     mAllocator = alloc;
-    int n = def->mNodeCount;
-    mNodes = allocArray<Node*>(alloc, n);
+    int count = def->mNodeCount;
+    mNodes = allocArray<Node*>(alloc, count);
     if (!mNodes) {
         return 0;
     }
-    int words = (n + 31) >> 5;
+    int words = (count + 31) >> 5;
     mNodesEnd = mNodes;
     mDirtyBits = allocArray<unsigned long>(mAllocator, words);
     if (!mDirtyBits) {
@@ -257,26 +259,26 @@ int NodeGraph::init(const NodeGraphDef* def, ReadCursor* state, const CellList& 
     const int* types = (const int*)relative(&mDef->mNodeDefs);
     int total = 0;
     int i;
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < count; i++) {
         total += ((const NodeDef*)relative(types + i))->mAttributeCount;
     }
     mAttributes = allocArray<float>(mAllocator, total);
     if (!mAttributes) {
         return 0;
     }
-    int k = 0;
-    for (i = 0; i < n; i++) {
-        const NodeDef* t =
+    int index = 0;
+    for (i = 0; i < count; i++) {
+        const NodeDef* nodeDef =
             (const NodeDef*)relative((const int*)relative(&mDef->mNodeDefs) + i);
-        Node* node = createNode(t, this);
+        Node* node = createNode(nodeDef, this);
         if (!node) {
             return 0;
         }
         node->mIndex = i;
-        node->mAttributes = mAttributes + k;
+        node->mAttributes = mAttributes + index;
         node->setAttributes((const float*)relativeOrNull(&node->mDef->mInitialValues), node->mDef->mAttributeCount);
         *mNodesEnd++ = node;
-        k += t->mAttributeCount;
+        index += nodeDef->mAttributeCount;
     }
     if (state) {
         loadState(*state);
@@ -289,22 +291,22 @@ int NodeGraph::init(const NodeGraphDef* def, ReadCursor* state, const CellList& 
         }
         memset(mNamed, 0, mNamedCount << 3);
         for (i = 0; i < mNamedCount; i++) {
-            const int* e = (const int*)relative(&mDef->mNamedNodes) + i * 2;
-            mNamed[i].mName = relative(e + 1);
+            const int* entry = (const int*)relative(&mDef->mNamedNodes) + i * 2;
+            mNamed[i].mName = relative(entry + 1);
             if (!mNamed[i].mName) {
                 return 0;
             }
-            mNamed[i].mNode = mNodes[e[0]];
+            mNamed[i].mNode = mNodes[entry[0]];
         }
     }
-    NodeInitContext ctx(a, &mRemap, cells, mAllocator);
-    for (i = 0; i < n; i++) {
+    NodeInitContext ctx(arg, &mRemap, cells, mAllocator);
+    for (i = 0; i < count; i++) {
         if (!mNodes[i]->init(&ctx)) {
             return 0;
         }
     }
     ctx.mRemap = 0;
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < count; i++) {
         if (!mNodes[i]->postInit(&ctx)) {
             return 0;
         }
@@ -347,14 +349,14 @@ void NodeGraph::freeNodes()
     mNamedCount = 0;
 }
 
-void NodeGraph::fn_8010F48C(std::vector<char>& out)
+void NodeGraph::saveNodeStates(std::vector<char>& out)
 {
     // NON-MATCHING: 11 of 208 instructions differ (ours has 1 fewer).
-    int v = 2;
-    out.insert(out.end(), (const char*)&v, (const char*)(&v + 1));
-    int n = mDef->mSavedCount;
-    out.insert(out.end(), (const char*)&n, (const char*)(&n + 1));
-    for (int i = 0; i < n; i++) {
+    int version = 2;
+    out.insert(out.end(), (const char*)&version, (const char*)(&version + 1));
+    int count = mDef->mSavedCount;
+    out.insert(out.end(), (const char*)&count, (const char*)(&count + 1));
+    for (int i = 0; i < count; i++) {
         mNodes[((const int*)relative(&mDef->mSavedNodes))[i]]->saveState(out);
     }
 }
@@ -391,6 +393,7 @@ int NodeGraph::loadState(ReadCursor& in)
     return 1;
 }
 
+// 0x8010F93C
 void NodeGraph::updateNodegraph()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 92 of 161 instructions differ
@@ -401,9 +404,9 @@ void NodeGraph::updateNodegraph()
     }
     mUpToDate = 1;
     unsigned long bits = 0;
-    int n = getNodeCount();
+    int nodeCount = getNodeCount();
     int i = 0;
-    while (n > i) {
+    while (nodeCount > i) {
         if (!(i & 31)) {
             bits = mDirtyBits[i >> 5];
             mDirtyBits[i >> 5] = 0;
@@ -412,41 +415,41 @@ void NodeGraph::updateNodegraph()
             i = (i & ~31) + 32;
             continue;
         }
-        const unsigned int j = i++;
-        unsigned long b = bits & 1;
+        const unsigned int index = i++;
+        unsigned long bit = bits & 1;
         bits >>= 1;
         Node* node;
-        if (b && (node = mNodes[j])->mDirtyFlags) {
+        if (bit && (node = mNodes[index])->mDirtyFlags) {
             unsigned long flags = node->mDirtyFlags;
             node->mDirtyFlags = 0;
             node->updateNode(flags);
-            const NodeDef* t = node->mDef;
-            int count = t->mOutputCount;
-            for (int k = 0; k < count; k++) {
-                const NodeLink* l = (const NodeLink*)relativeOrNull(&t->mOutputs) + k;
-                Node* dst = mNodes[l->mTargetNode];
-                if (l->mSource != 0xFF) {
-                    float v = node->mAttributes[l->mSource] * l->mScale;
-                    const void* curve = relativeOrNull(&l->mCurve);
+            const NodeDef* nodeDef = node->mDef;
+            int count = nodeDef->mOutputCount;
+            for (int link = 0; link < count; link++) {
+                const NodeLink* nodeLink = (const NodeLink*)relativeOrNull(&nodeDef->mOutputs) + link;
+                Node* dst = mNodes[nodeLink->mTargetNode];
+                if (nodeLink->mSource != 0xFF) {
+                    float value = node->mAttributes[nodeLink->mSource] * nodeLink->mScale;
+                    const void* curve = relativeOrNull(&nodeLink->mCurve);
                     if (curve) {
                         int hint = -1;
-                        v = fn_8016EB18(curve, v, &hint);
+                        value = sampleHermite(curve, value, &hint);
                     }
-                    unsigned d = l->mTarget;
-                    v *= l->mOutputScale;
-                    if (dst->mAttributes[d] != v) {
-                        dst->mAttributes[d] = v;
-                        dst->markDirty(d < 30 ? 1 << d : 0x80000000);
+                    unsigned target = nodeLink->mTarget;
+                    value *= nodeLink->mOutputScale;
+                    if (dst->mAttributes[target] != value) {
+                        dst->mAttributes[target] = value;
+                        dst->markDirty(target < 30 ? 1 << target : 0x80000000);
                     }
                 } else {
                     dst->markDirty(0x80000000);
                 }
             }
-            unsigned s = (j & 31) + 1;
-            if (s < 32) {
-                unsigned long more = mDirtyBits[j >> 5] >> s;
+            unsigned shift = (index & 31) + 1;
+            if (shift < 32) {
+                unsigned long more = mDirtyBits[index >> 5] >> shift;
                 bits |= more;
-                mDirtyBits[j >> 5] ^= more << s;
+                mDirtyBits[index >> 5] ^= more << shift;
             }
         }
     }

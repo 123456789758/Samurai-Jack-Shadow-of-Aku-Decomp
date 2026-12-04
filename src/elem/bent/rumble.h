@@ -13,7 +13,7 @@ public:
     void updateActive();  // in the manager's set while any value is positive
     void setRumble(float rumble0, float rumble1);
     void setShake(float shakeX, float shakeY);
-    void fn_80190CE0(const Vec& pos, float inner, float outer);  // places it
+    void place(const Vec& pos, float inner, float outer);  // places it
     void makeGlobal();
 
     /* 0x00 */ float mRumble0;
@@ -26,7 +26,7 @@ public:
     /* 0x24 */ int mActive;
 };
 
-void fn_8018FD38(const Vec& pos);  // gathers the values at pos
+void setListenerPos(const Vec& pos);  // gathers the values at pos
 void enableRumble(int rumble, int shake);
 void getRumble(float* rumble0, float* rumble1);
 void getShake(float* shakeX, float* shakeY);

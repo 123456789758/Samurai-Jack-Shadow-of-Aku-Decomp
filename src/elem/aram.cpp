@@ -7,7 +7,7 @@
 #include <new>
 #include "elem/bent/circular.h"
 
-void* operator new[](unsigned int size, const char* file, int line);  // elem/bent: the debug heap
+void* operator new[](size_t size, const char* file, int line);  // elem/bent: the debug heap
 
 extern "C" {
 struct OSMutex {
@@ -26,7 +26,7 @@ void ARQPostRequest(ARQRequest* request, unsigned long owner, unsigned long type
 void OSInitMutex(OSMutex* mutex);
 void OSLockMutex(OSMutex* mutex);
 void OSUnlockMutex(OSMutex* mutex);
-unsigned long fn_8013C260(unsigned long value, unsigned long align);  // rounds up
+unsigned long roundUpUnsigned(unsigned long value, unsigned long align);  // rounds up
 }
 
 // A block of ARAM
@@ -84,7 +84,7 @@ AramBlock* allocAram(unsigned long size)
     initAram();
     AramBlock* block = 0;
     OSLockMutex(&g_aramMutex);
-    size = fn_8013C260(size, 0x20);
+    size = roundUpUnsigned(size, 0x20);
     for (CircularIterator it(g_freeAramBlocks.next); it != CircularIterator(&g_freeAramBlocks); ++it) {
         if (((AramBlock*)it.mNode)->mSize > size) {
             if ((int)(((AramBlock*)it.mNode)->mSize - size) >= 0x400) {

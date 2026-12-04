@@ -20,7 +20,7 @@ ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 void scaleBasisColumns(Mat& m, const Vec& s);
 void scaleRows(Mat& m, const Vec& s);
 struct ChannelCurve;
-void fn_80171F9C(float t, float scale, const ChannelCurve* c, unsigned short* hint, float* out);
+void sampleCurve(float t, float scale, const ChannelCurve* c, unsigned short* hint, float* out);
 
 extern "C" {
 // the reflection vectors (hand-written assembly at the end of the file)
@@ -388,44 +388,45 @@ asm("\t.globl reflectIndexed\n"
     "\t.size reflectIndexed,.-reflectIndexed\n");
 
 // a self-relative pointer, 1 for none
-static inline const char* fn_8016C984_rel(const int* p)
+static inline const char* relPtr(const int* offset)
 {
-    return (const char*)p + *p;
+    return (const char*)offset + *offset;
 }
 
-static inline const char* fn_8016C984_inline(const int* p)
+static inline const char* relPtrOrNull(const int* offset)
 {
-    return *p == 1 ? 0 : fn_8016C984_rel(p);
+    return *offset == 1 ? 0 : relPtr(offset);
 }
 
 // A self-relative array: its number of elements and where they are (a skeleton's joints, 0x28
 // bytes each; a mesh's parts)
 struct Skeleton {
-    const char* fn_8016C984_inline2() const { return (const char*)&mElements + mElements; }  // the elements
-    const char* fn_8016C984_inline3() const { return fn_8016C984_inline(&mElements); }  // or null for none
+    const char* elements() const { return (const char*)&mElements + mElements; }  // the elements
+    const char* elementsOrNull() const { return relPtrOrNull(&mElements); }  // or null for none
 
     /* 0x00 */ int mCount;  // number
     /* 0x04 */ int mElements;  // self-relative
 };
 
-// A joint
-struct Struct_8016C984_Joint {
+// A joint's record (its two tables must be 4- and 16-byte aligned)
+struct JointRecord {
     /* 0x00 */ char unk0[0xC];
     /* 0x0C */ Skeleton unkC;
     /* 0x14 */ Skeleton unk14;
     /* 0x1C */ char unk1C[0xC];
 };
 
-int fn_8016C984(const Skeleton* s)
+// 0x8016C984
+int checkAlignment(const Skeleton* skeleton)
 {
     // NON-MATCHING: 16 of 50 instructions differ (ours has 1 more), starting before the call to
     // isAligned.
-    int n = s->mCount;
-    for (int i = 0; i < n; i++) {
-        if (!isAligned((unsigned long)((const Struct_8016C984_Joint*)s->fn_8016C984_inline2())[i].unkC.fn_8016C984_inline2(), 4)) {
+    int count = skeleton->mCount;
+    for (int i = 0; i < count; i++) {
+        if (!isAligned((unsigned long)((const JointRecord*)skeleton->elements())[i].unkC.elements(), 4)) {
             return 0;
         }
-        if (!isAligned((unsigned long)((const Struct_8016C984_Joint*)s->fn_8016C984_inline2())[i].unk14.fn_8016C984_inline3(), 0x10)) {
+        if (!isAligned((unsigned long)((const JointRecord*)skeleton->elements())[i].unk14.elementsOrNull(), 0x10)) {
             return 0;
         }
     }
@@ -442,7 +443,7 @@ static const float g_channelScales[12] = {
 };
 
 // An animation's curve for a joint
-struct Struct_8016CA48_Curve {
+struct JointCurve {
     /* 0x00 */ int mJointName;  // self-relative
     /* 0x04 */ unsigned short unk4;
     /* 0x06 */ unsigned short mChannels;  // first channel << 12 | counts of three kinds << 8, << 4
@@ -460,31 +461,32 @@ struct AttachPoint {
     /* 0x04 */ float unk4[12];
 };
 
-void fn_8016CA48(const AttachPoint* rest, const AnimationData* a, float t, float* out, unsigned int lo,
-                 unsigned int hi)
+// 0x8016CA48
+void samplePointTracks(const AttachPoint* rest, const AnimationData* anim, float time, float* out, unsigned int firstTrack,
+                 unsigned int lastTrack)
 {
     // NON-MATCHING: 32 of 113 instructions differ (ours has 1 fewer), starting before the call to
     // memmove.
     if (rest) {
-        float v[12];
-        std::copy(rest->unk4 + lo, rest->unk4 + hi, v + lo);
-        int n = a->mCurves.mCount;
+        float values[12];
+        std::copy(rest->unk4 + firstTrack, rest->unk4 + lastTrack, values + firstTrack);
+        int count = anim->mCurves.mCount;
         const char* name = (const char*)rest + rest->mName;
-        for (int i = 0; i < n; i++) {
-            const Struct_8016CA48_Curve* c = (const Struct_8016CA48_Curve*)fn_8016C984_inline(&((const int*)a->mCurves.fn_8016C984_inline2())[i]);
-            if (!strcmp((const char*)c + c->mJointName, name)) {
-                unsigned int first = c->mChannels >> 12;
-                if (((c->mChannels >> 8) & 0xF) + (first + ((c->mChannels >> 4) & 0xF)) > lo && first < hi) {
+        for (int i = 0; i < count; i++) {
+            const JointCurve* curve = (const JointCurve*)relPtrOrNull(&((const int*)anim->mCurves.elements())[i]);
+            if (!strcmp((const char*)curve + curve->mJointName, name)) {
+                unsigned int first = curve->mChannels >> 12;
+                if (((curve->mChannels >> 8) & 0xF) + (first + ((curve->mChannels >> 4) & 0xF)) > firstTrack && first < lastTrack) {
                     unsigned short hint = 0;
-                    fn_80171F9C(t * 60.0f, g_channelScales[first], (const ChannelCurve*)c, &hint, &v[first]);
+                    sampleCurve(time * 60.0f, g_channelScales[first], (const ChannelCurve*)curve, &hint, &values[first]);
                 }
             }
         }
-        std::copy(v + lo, v + hi, out);
+        std::copy(values + firstTrack, values + lastTrack, out);
     } else {
-        const signed char* p = g_restValues + lo;
-        for (unsigned int n = hi - lo; n > 0; n--) {
-            *out++ = *p++;
+        const signed char* restValue = g_restValues + firstTrack;
+        for (unsigned int count = lastTrack - firstTrack; count > 0; count--) {
+            *out++ = *restValue++;
         }
     }
 }
@@ -505,17 +507,18 @@ struct Pose {
     /* 0x20 */ Vec mTranslation;
 };
 
-void fn_8016CC7C(const SkeletonJoint* j, const Pose* k, const Vec& parentScale, Mat& m)
+// 0x8016CC7C
+void computeJointMatrix(const SkeletonJoint* joint, const Pose* pose, const Vec& parentScale, Mat& matrix)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 25 of 53 instructions differ
     // (ours has 1 fewer), starting before the call to __ml.
-    Quat q = j->mRotationAxis * k->unk0 * j->mOrientation;
-    q.toTransform(k->mTranslation, m);
-    if (j->mCompensatesScale) {
+    Quat rot = joint->mRotationAxis * pose->unk0 * joint->mOrientation;
+    rot.toTransform(pose->mTranslation, matrix);
+    if (joint->mCompensatesScale) {
         Vec one(1.0f, 1.0f, 1.0f);
-        scaleBasisColumns(m, Vec(one.mX / parentScale.mX, one.mY / parentScale.mY, one.mZ / parentScale.mZ));
+        scaleBasisColumns(matrix, Vec(one.mX / parentScale.mX, one.mY / parentScale.mY, one.mZ / parentScale.mZ));
     }
-    scaleRows(m, k->mScale);
+    scaleRows(matrix, pose->mScale);
 }
 
 // A skeleton's joint by name
@@ -523,7 +526,7 @@ void fn_8016CC7C(const SkeletonJoint* j, const Pose* k, const Vec& parentScale, 
 // A skeleton's joint by name
 const int* findSkeletonJoint(const Skeleton* joints, const char* name)
 {
-    for (const int* joint = (const int*)joints->fn_8016C984_inline2(); joint != (const int*)joints->fn_8016C984_inline2() + joints->mCount * 0x28; joint += 0x28) {
+    for (const int* joint = (const int*)joints->elements(); joint != (const int*)joints->elements() + joints->mCount * 0x28; joint += 0x28) {
         if (!strcmp((const char*)joint + *joint, name)) {
             return joint;
         }
@@ -535,8 +538,8 @@ const int* findSkeletonJoint(const Skeleton* joints, const char* name)
 // A mesh's part by name
 const int* findMeshPart(const char* mesh, const char* name)
 {
-    for (const int* part = (const int*)((const Skeleton*)(mesh + 0x10))->fn_8016C984_inline2();
-         part != (const int*)((const Skeleton*)(mesh + 0x10))->fn_8016C984_inline2() +
+    for (const int* part = (const int*)((const Skeleton*)(mesh + 0x10))->elements();
+         part != (const int*)((const Skeleton*)(mesh + 0x10))->elements() +
                   ((const Skeleton*)(mesh + 0x10))->mCount * 0xD;
          part += 0xD) {
         if (!strcmp((const char*)part + *part, name)) {

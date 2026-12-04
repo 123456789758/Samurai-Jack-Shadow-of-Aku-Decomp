@@ -16,6 +16,6 @@ struct Size2D {
 };
 
 Size2D getScreenSize();  // the viewport's
-void fn_8014BA38(unsigned long align, const Size2D& scale);  // sets up 2D drawing (align: 0xF horizontal, 0xF0 vertical)
+void begin2D(unsigned long align, const Size2D& scale);  // sets up 2D drawing (align: 0xF horizontal, 0xF0 vertical)
 
 #endif

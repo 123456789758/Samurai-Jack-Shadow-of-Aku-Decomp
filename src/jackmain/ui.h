@@ -4,8 +4,8 @@
 // The HUD (jackmain/ui.cpp): the health and honor meters, the counters of stars, arrows, relics and
 // villagers (they fade in when they change), keys, the armor and sword icons, the letterbox, the
 // boss meters, the rescue/relic totals screen and the adventure tally. A task of the game's
-// scheduler; the game keeps one in g_hud. The names are made up, and the unmatched functions keep
-// their address names.
+// scheduler; the game keeps one in g_hud. The names are made up; the functions whose purpose is
+// unknown keep their address names.
 #include "elem/fixedstring.h"
 #include "elem/bent/taskmanager.h"
 #include "elem/bent/vecmath.h"
@@ -18,32 +18,32 @@ class HudMeters;
 class ScreenPicture;
 
 // A boss's name (the Hud's constructor sets the first character)
-typedef FixedString<0x50> Struct_800E0E98_Name;  // a name
+typedef FixedString<0x50> BossName;
 
 // A boss meter's value
 struct MeterValue {
     MeterValue() {}
-    /* 0x00 */ float unk0;
+    /* 0x00 */ float mValue;
 };
 
 // A counter: its value, the one before, and the frame it changed (when it starts fading in)
 struct HudCounter {
-    void fn_800E690C_inline(int v)
+    void set(int value)
     {
-        unk0 = v;
-        unk4 = v;
-        unk8 = 0;
+        mValue = value;
+        mPrevious = value;
+        mFadeStart = 0;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
+    /* 0x00 */ int mValue;
+    /* 0x04 */ int mPrevious;
+    /* 0x08 */ int mFadeStart;
 };
 
 // A counter's text color
 struct CounterColor {
     /* 0x00 */ Vec4 mColor;
-    /* 0x10 */ float unk10;
+    /* 0x10 */ float mIntensity;
 };
 
 class Hud : public Task {
@@ -79,9 +79,9 @@ public:
     // 0x800E68F8
     int getVillagersRescued() { return g_pMissionTracker->m_rescuedHere + g_pMissionTracker->m_rescuedInLevel; }
     // 0x800E690C
-    void setHealth(int value) { mHealth.fn_800E690C_inline(value); }
+    void setHealth(int value) { mHealth.set(value); }
     // 0x800E6924
-    void setHonor(int value) { mHonor.fn_800E690C_inline(value); }
+    void setHonor(int value) { mHonor.set(value); }
     // 0x800E693C
     void setWorld(int world) { mWorld = world; }
     // 0x800E6944
@@ -100,28 +100,28 @@ public:
     Hud();
     virtual ~Hud();
     virtual void update();
-    void fn_800E1240();  // lays it out
-    void fn_800E168C();  // reads the values shown
-    void fn_800E1B30();  // loads the textures
-    void fn_800E2088();  // draws the rescue and relic totals
-    void fn_800E2304(void* tex, const ScreenPoint& at, const Vec4& color, int n, int max, float alpha);
-    void fn_800E2544();  // draws the adventure tally
-    void fn_800E2980(Vec4 color, ScreenPoint at, const char* s);  // centred, with a shadow
-    void fn_800E2AD0(const char* name, int villagers, int maxVillagers, int relics, int maxRelics,
+    void layOut();  // lays it out
+    void readValues();  // reads the values shown
+    void loadTextures();  // loads the textures
+    void drawTotals();  // draws the rescue and relic totals
+    void drawIconCount(void* tex, const ScreenPoint& at, const Vec4& color, int n, int max, float alpha);
+    void drawTally();  // draws the adventure tally
+    void drawCenteredText(Vec4 color, ScreenPoint at, const char* s);  // centred, with a shadow
+    void drawRealmLine(const char* name, int villagers, int maxVillagers, int relics, int maxRelics,
                      int done);
-    void fn_800E2D44();  // draws the HUD
-    void fn_800E3ACC(float cur, float max, float start, float scale, void* face, void* back, void* bar,
+    void drawHud();  // draws the HUD
+    void drawMeter(float cur, float max, float start, float scale, void* face, void* back, void* bar,
                      ScreenPoint at, ScreenPoint size);  // a meter
     void showCounters();
     void showCountersAgain();  // shows them again
     void fadeOutCounters();  // fades them out
-    void fn_800E553C(const char* msg);  // a message
+    void showMessage(const char* msg);  // a message
     void makeLetterbox();  // makes the letterbox
     void moveLetterbox();  // moves the letterbox
     void startTally();  // starts the adventure tally
-    void fn_800E5CA8();  // the tally's input
-    void fn_800E5E3C(float v, const char* name);  // a boss meter
-    void fn_800E5FFC(float v0, float v1, const char* name0, const char* name1);  // two
+    void tallyInput();  // the tally's input
+    void showBossMeter(float v, const char* name);  // a boss meter
+    void showTwoBossMeters(float v0, float v1, const char* name0, const char* name1);  // two
     void addSpinningIcon(int a, const char* name);  // a spinning icon
     void fn_800E6C10(int a);
     void fn_800E6C14();
@@ -175,30 +175,30 @@ public:
     /* 0x124 */ void* mBossMeterFace;  // face
     /* 0x128 */ void* mBossMeterBar;  // bar
     /* 0x12C */ int mBossMeterCount;  // boss meters shown
-    /* 0x130 */ Struct_800E0E98_Name mBossNames[2];
+    /* 0x130 */ BossName mBossNames[2];
     /* 0x1D0 */ MeterValue mBossMeters[2];
     /* 0x1D8 */ Font* mStarFont;  // the font (named by an assert)
-    /* 0x1DC */ CounterColor unk1DC[3];
+    /* 0x1DC */ CounterColor mCounterColors[3];
     /* 0x218 */ ScreenPoint mMetersAt;  // health and honor meters
-    /* 0x220 */ ScreenPoint unk220;
+    /* 0x220 */ ScreenPoint mMetersSize;
     /* 0x228 */ ScreenPoint mArmorAt;  // armor
-    /* 0x230 */ ScreenPoint unk230;
+    /* 0x230 */ ScreenPoint mArmorSize;
     /* 0x238 */ ScreenPoint mStarsAt;  // stars
     /* 0x240 */ ScreenPoint mArrowsAt;  // arrows
     /* 0x248 */ ScreenPoint mRelicsAt;  // relics
     /* 0x250 */ ScreenPoint mVillagersAt;  // villagers
     /* 0x258 */ ScreenPoint mSlideFrom;  // where they slide in from
-    /* 0x260 */ ScreenPoint unk260;
-    /* 0x268 */ ScreenPoint unk268;
-    /* 0x270 */ ScreenPoint unk270;
+    /* 0x260 */ ScreenPoint mArrowsSlide;
+    /* 0x268 */ ScreenPoint mRelicsSlide;
+    /* 0x270 */ ScreenPoint mVillagersSlide;
     /* 0x278 */ ScreenPoint mCounterTextAt;  // their text
     /* 0x280 */ ScreenPoint mKeysAt;  // keys
     /* 0x288 */ ScreenPoint mSwordAt;  // sword
-    /* 0x290 */ ScreenPoint unk290;
-    /* 0x298 */ ScreenPoint unk298;
+    /* 0x290 */ ScreenPoint mSwordSize;
+    /* 0x298 */ ScreenPoint mSwordSlide;
     /* 0x2A0 */ ScreenPoint mBossMeterAt;  // boss meter
     /* 0x2A8 */ ScreenPoint mTwoBossMetersAt;  // two boss meters
-    /* 0x2B0 */ ScreenPoint unk2B0;
+    /* 0x2B0 */ ScreenPoint mSecondBossMeterAt;
     /* 0x2B8 */ float mScale;
     /* 0x2BC */ float unk2BC;
     /* 0x2C0 */ float unk2C0;
@@ -207,8 +207,8 @@ public:
     /* 0x2CC */ int mTotalsShown;
     /* 0x2D0 */ int mTallyShown;
     /* 0x2D4 */ int mLetterboxOn;  // letterbox
-    /* 0x2D8 */ ScreenPicture* mLetterbox;
-    /* 0x2DC */ ScreenPicture* unk2DC;
+    /* 0x2D8 */ ScreenPicture* mLetterboxUpper;
+    /* 0x2DC */ ScreenPicture* mLetterboxLower;
     /* 0x2E0 */ HudCounter mStars;
     /* 0x2EC */ HudCounter mMaxStars;  // most stars
     /* 0x2F8 */ HudCounter mArrows;
@@ -250,7 +250,7 @@ extern SettingHandle g_tvSafeTitle;  // debug/TV Safe (title)
 extern SettingHandle g_tvSafeXbox;  // debug/TV Safe (xbox)
 
 int armorBarFor(int armorType);  // its bar
-void fn_800E4F10();  // draws the TV safe areas
-void fn_800E5238(const char* name);  // plays a movie
+void drawSafeAreas();  // draws the TV safe areas
+void playMovieScreen(const char* name);  // plays a movie
 
 #endif

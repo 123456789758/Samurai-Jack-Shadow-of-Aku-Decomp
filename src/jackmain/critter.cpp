@@ -2,7 +2,8 @@
 // The file name is made up (the original's isn't known).
 // The characters: a simulated object that is drawn and is the parent of its effects, with a species
 // (its parameters), an animation player, a controller, guns and sounds. All characters are in a
-// table by id. The names are made up, and the unmatched functions keep their address names.
+// table by id. The names are made up; the functions whose purpose is unknown keep their address
+// names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -61,7 +62,7 @@ class Gun : public Task {
 // What checks whether the player can see a character (jackmain/visibility.cpp)
 class VisibilityCheck {
 public:
-    int fn_80065C74();
+    int canPlayerSee();
 };
 
 #include "elem/thingset.h"
@@ -73,25 +74,25 @@ public:
 };
 
 struct Contact;
-void setModelMatrix(const Mat& m, int a);
+void setModelMatrix(const Mat& matrix, int slot);
 Quat rotationFromDirection(const Vec& dir, float roll);
-void scaleRows(Mat& m, float s);  // scales it
-void transformPoint(const Mat& m, const Vec& p, Vec& out);
-float getHeading(const Vec& v);
-CellId getThingCell(Thing* o);  // its cell
-void moveThing(Thing* o, const Vec& to);  // moves it
-void placeThing(Thing* o, const Vec& pos, LevelCell* cell);
-unsigned long fn_8014949C(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out);
-int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
+void scaleRows(Mat& matrix, float scale);  // scales it
+void transformPoint(const Mat& matrix, const Vec& point, Vec& out);
+float getHeading(const Vec& dir);
+CellId getThingCell(Thing* thing);  // its cell
+void moveThing(Thing* thing, const Vec& to);  // moves it
+void placeThing(Thing* thing, const Vec& pos, LevelCell* cell);
+unsigned long findThingsInSphere(BoxTree* tree, const Vec& center, float radius, BoxTreeLeafVector& out);
+int sweepSpheres(float radiusA, float radiusB, const Vec& fromA, const Vec& toA, const Vec& fromB, const Vec& toB,
                 Contact* out);
 TaskManager* getGameScheduler();
 TaskManager* getMainScheduler();
-const SoundData* fn_800D2588(const Species* p, int anim);  // an animation's sound
-int animContinues(int a, int b);  // whether the second animation continues the first
-int getSpeciesHealth(Species* p);  // its health
-Gun* makeGun(const void* desc, Critter* c);  // makes a gun
+const SoundData* getAnimSound(const Species* species, int anim);  // an animation's sound
+int animContinues(int from, int to);  // whether the second animation continues the first
+int getSpeciesHealth(Species* species);  // its health
+Gun* makeGun(const void* desc, Critter* critter);  // makes a gun
 CritterController* newCritterAI();  // a new controller
-extern "C" void PSMTX44Identity(float m[4][4]);
+extern "C" void PSMTX44Identity(float matrix[4][4]);
 extern Mat g_identity;
 extern const Vec g_blackF;
 extern Vec4 g_whiteF;
@@ -105,6 +106,7 @@ extern SettingHandle g_renderHitzones;
 extern SharedVarHandle g_sakaiMode;
 
 int g_nextCritterId = 0;  // the next id
+// Unreferenced
 int lbl_803BE5EC = 0;
 int lbl_803BE5F0 = 0;
 int lbl_803BE5F4 = 0;
@@ -113,60 +115,55 @@ Vec4 lbl_802CB544(0.25f, 0.25f, 0.25f, 1.0f);
 // Not in the original as such: something before the end of the file constructed and destroyed
 // such a map, so its hashtable constructor and destructor were instantiated early and call
 // _M_next_size and clear() (non-inline templates, deferred to the end); instantiated only by the
-// static initialization at the end, both get inlined. See jackmain/game.cpp's fn_80083F48_inline.
-inline std::hash_map<int, Critter*>* fn_8006A2E0_inline(std::hash_map<int, Critter*>* p)
+// static initialization at the end, both get inlined. See jackmain/game.cpp's remakeFloatMap.
+inline std::hash_map<int, Critter*>* remakeCritterMap(std::hash_map<int, Critter*>* map)
 {
-    delete p;
+    delete map;
     return new std::hash_map<int, Critter*>(100);
 }
 
 std::hash_map<int, Critter*> g_critters(100);  // the characters, by id
 
 // Links a task into the bucket of the frame in delay frames (Task::schedule)
-static inline void fn_80065CA8_inline(Task* t, unsigned long delay)
+static inline void scheduleTask(Task* task, unsigned long delay)
 {
-    TaskManager* mgr = t->mManager;
+    TaskManager* mgr = task->mManager;
     int frame = mgr->mFrame + delay;
-    t->mFrame = frame;
+    task->mFrame = frame;
     if (delay == 0) {
         if (0 > mgr->mRunningPriority) {
-            t->linkBefore(mgr->mFrameLists + (frame & 63));
+            task->linkBefore(mgr->mFrameLists + (frame & 63));
         } else {
-            t->linkBefore(mgr->mPriorityLists + t->mPriority);
+            task->linkBefore(mgr->mPriorityLists + task->mPriority);
         }
     } else if (delay < 64) {
-        t->linkBefore((frame & 63) + mgr->mFrameLists);
+        task->linkBefore((frame & 63) + mgr->mFrameLists);
     } else {
-        t->linkBefore(&mgr->mLaterList);
+        task->linkBefore(&mgr->mLaterList);
     }
 }
 
-struct Struct_80065CA8_Draw {
-    /* 0x00 */ Renderable* unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ float unk8;
-};
-
-void Critter::fn_80133924(int what, void* arg)
+// 0x80065CA8
+void Critter::drawWith(int what, void* arg)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 24 of 79 instructions differ
     // (ours has 1 fewer), starting before the call to Critter::getTransform.
     if (!mAnimPlayer) {
         return;
     }
-    Mat m;
-    getTransform(m);
-    setModelMatrix(m, 0);
+    Mat matrix;
+    getTransform(matrix);
+    setModelMatrix(matrix, 0);
     if (what == 0x800) {
-        mAnimPlayer->fn_800F2F94(this, 1, 1, mOpacity, 1.0f);
+        mAnimPlayer->draw(this, 1, 1, mOpacity, 1.0f);
         for (unsigned long i = 0; i < mAttached.size(); i++) {
-            Struct_80065CA8_Draw d;
-            d.unk8 = 1.0f;
-            d.unk0 = mAttached[i];
-            unsigned long f = d.unk0->mRenderFlags;
-            if (strcmp(mSpecies->mName, "jack3") == 0 && (f & 0x808)) {
-                d.unk0->mLightCount = 0;
-                d.unk0->fn_801338EC(0x800, &d);
+            DrawItem item;
+            item.mDepth = 1.0f;
+            item.mRenderable = mAttached[i];
+            unsigned long flags = item.mRenderable->mRenderFlags;
+            if (strcmp(mSpecies->mName, "jack3") == 0 && (flags & 0x808)) {
+                item.mRenderable->mLightCount = 0;
+                item.mRenderable->drawItem(0x800, &item);
             }
         }
     } else if (what == 8) {
@@ -174,27 +171,22 @@ void Critter::fn_80133924(int what, void* arg)
     }
 }
 
-struct Struct_80065DE4_View {
-    /* 0x00 */ char unk0[0x8];
-    /* 0x08 */ float mDistance;  // how far it is
-    /* 0x0C */ float unkC;
-};
-
-void Critter::fn_801338EC(int what, const void* arg)
+// 0x80065DE4
+void Critter::drawItem(int what, const void* arg)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); ours turns a branch into fsel; the original's stack frame is 0x10 bytes larger;
     // 65 of 259 instructions differ (ours has 8 fewer), starting before the call to
     // CameraStack::topIsUsable.
-    const Struct_80065DE4_View* v = (const Struct_80065DE4_View*)arg;
+    const DrawItem* item = (const DrawItem*)arg;
     if (mHealth < 0) {
         return;
     }
-    mCameraDistance = v->unkC;
-    if (v->mDistance > mSpecies->mFarClip) {
+    mCameraDistance = item->mDistance;
+    if (item->mDepth > mSpecies->mFarClip) {
         return;
     }
-    if (v->mDistance > (g_farPlane - 15.0f)) {
+    if (item->mDepth > (g_farPlane - 15.0f)) {
         return;
     }
     float alpha = mOpacity;
@@ -203,41 +195,41 @@ void Critter::fn_801338EC(int what, const void* arg)
             alpha = 0.0f;
         }
         float far = mSpecies->mFarClip;
-        if (v->mDistance > (far - 5.0f)) {
-            alpha *= (far - v->mDistance) / 5.0f;
+        if (item->mDepth > (far - 5.0f)) {
+            alpha *= (far - item->mDepth) / 5.0f;
         }
         for (unsigned long i = 0; i < mAttached.size(); i++) {
-            mAttached[i]->fn_80133864(alpha);
+            mAttached[i]->setFadeLevel(alpha);
         }
-        float s = alpha;
-        if (30.0f < v->mDistance) {
-            if (35.0f > v->mDistance) {
-                s = alpha * (1.0f - (v->mDistance - 30.0f) / 5.0f);
+        float shadowAlpha = alpha;
+        if (30.0f < item->mDepth) {
+            if (35.0f > item->mDepth) {
+                shadowAlpha = alpha * (1.0f - (item->mDepth - 30.0f) / 5.0f);
             } else {
-                s = 0.0f;
+                shadowAlpha = 0.0f;
             }
         }
         if (mShadow) {
-            ((Shadow*)mShadow)->mOpacity = s;
+            ((Shadow*)mShadow)->mOpacity = shadowAlpha;
         }
     }
     if (alpha <= 0.0f) {
         return;
     }
     if (mAnimPlayer) {
-        AttachPointState* b = mAnimPlayer->fn_800F4A60(lbl_80065CA8_3);
-        if (b && (alpha *= b->mPose.unk0[10]) <= 0.0f) {
+        AttachPointState* alphaPoint = mAnimPlayer->findPointState(s_alphaBone);
+        if (alphaPoint && (alpha *= alphaPoint->mPose.mValues[10]) <= 0.0f) {
             return;
         }
         if (mAnimPlayer && (what & 1)) {
-            int n = mAnimPlayer->getLodCount() - 1;
-            if (n > 4) {
-                n = 4;
+            int lastLod = mAnimPlayer->getLodCount() - 1;
+            if (lastLod > 4) {
+                lastLod = 4;
             }
             int i = 0;
-            if (n > 0) {
+            if (lastLod > 0) {
                 for (;;) {
-                    if (v->mDistance <= mSpecies->mLodThresholds[i] || ++i >= n) {
+                    if (item->mDepth <= mSpecies->mLodThresholds[i] || ++i >= lastLod) {
                         break;
                     }
                 }
@@ -258,72 +250,73 @@ void Critter::fn_801338EC(int what, const void* arg)
                 float step = 1.0f / (fps * 0.5f);
                 if (to > cur) {
                     cur += step;
-                    float lo = to - 1.0f;
-                    if (lo < cur) {
+                    float lowest = to - 1.0f;
+                    if (lowest < cur) {
                         mDetail = !(cur < to) ? to : cur;
                     } else {
-                        mDetail = lo;
+                        mDetail = lowest;
                     }
                 } else {
                     cur -= step;
-                    float hi = to + 1.0f;
-                    mDetail = cur > to ? cur < hi ? cur : hi : to;
+                    float highest = to + 1.0f;
+                    mDetail = cur > to ? cur < highest ? cur : highest : to;
                 }
             }
         }
     }
     mFarTime = 0.0f;
-    Mat m;
-    getTransform(m);
-    setModelMatrix(m, 0);
+    Mat matrix;
+    getTransform(matrix);
+    setModelMatrix(matrix, 0);
     if (what & 1) {
         if (mAnimPlayer) {
-            mAnimPlayer->fn_800F2F94(this, 0, 0, alpha, mDetail);
+            mAnimPlayer->draw(this, 0, 0, alpha, mDetail);
         }
         if (mController) {
-            mController->fn_8006A800();
+            mController->onDraw();
         }
     }
     if (mAnimPlayer && (what & 4)) {
-        mAnimPlayer->fn_800F2F94(this, 1, 0, alpha, mDetail);
+        mAnimPlayer->draw(this, 1, 0, alpha, mDetail);
     }
 }
 
+// 0x800661F0
 Critter::Critter(const CritterDesc* desc)
     : mSpecies(0), mAnimPlayer(0), mController(0), mCameraDistance(0.0f), mRotation(0.0f, 0.0f, 0.0f, 1.0f),
       mModelPosition(0.0f, 0.0f, 0.0f), mOwner(static_cast<CritterOwner*>(desc->mOwner)), mOwnerIndex(desc->mOwnerIndex), mCritterId(g_nextCritterId++),
-      mAnim(-1), mResource(0), mAnimSound(0), unk1AC(0), unk1B8(0), mHitPoint(0.0f, 0.0f, 0.0f),
-      mHitDirection(0.0f, 1.0f, 0.0f), unk208(0), mFarTime(0.0f), mDetail(0.0f), mTargetDetail(0.0f), mOpacity(0.0f),
-      mHonor(0.0f), unk238(0), unk240(0), mKeys(0), unk248(0.0f), mFlashState(3), unk250(0), mFlashTime(0),
-      unk258(0), unk264(10.0f), mLoopSound(0), mWeaponTracker(0)
+      mAnim(-1), mResource(0), mAnimSound(0), mFadingSoundIndex(0), mInvulnerable(0), mHitPoint(0.0f, 0.0f, 0.0f),
+      mHitDirection(0.0f, 1.0f, 0.0f), mAttackInfo(0), mFarTime(0.0f), mDetail(0.0f), mTargetDetail(0.0f), mOpacity(0.0f),
+      mHonor(0.0f), mBlocking(0), unk240(0), mKeys(0), unk248(0.0f), mFlashState(3), unk250(0), mFlashTime(0),
+      mForceSpawned(0), mDeflectionMultiplier(10.0f), mLoopSound(0), mWeaponTracker(0)
 {
     // NON-MATCHING: the shadow's constructor is inline in the original; 55 of 359 instructions
     // differ (ours has 4 fewer).
-    unk28C = desc->unk48;
+    mIntangible = desc->mIntangible;
     g_critters[mCritterId] = this;
     mScale = desc->mSpecies->mDefaultScale;
-    unk258 = desc->unk44;
-    unk25C = desc->unk40;
+    mForceSpawned = desc->mForceSpawn;
+    mSpawnEffect = desc->mSpawnEffect;
     Renderable::mRenderFlags = 1;
     mPriority = 6;
-    const Species* p = desc->mSpecies;
+    const Species* species = desc->mSpecies;
     Renderable::mRenderFlags |= 4;
     for (int i = 4; i >= 0; i--) {
         mFadingSounds[i] = 0;
     }
     mSpecies = desc->mSpecies;
-    fn_8006678C(desc);
+    setSpecies(desc);
     g_sim->thingsToDelete->addThing(this);
-    if (0.0f < p->mShadowSize) {
-        Shadow* s = new Shadow;
-        if (!p->mShadowTexture) {
-            s->mTextureSize = 0x40;
-            s->setup(this, p->mShadowTexture, 35.0f, p->mShadowSize * mScale, p->mClipPlaneOffset);
-            mShadow = (int)s;
+    if (0.0f < species->mShadowSize) {
+        Shadow* shadow = new Shadow;
+        if (!species->mShadowTexture) {
+            shadow->mTextureSize = 0x40;
+            shadow->setup(this, species->mShadowTexture, 35.0f, species->mShadowSize * mScale, species->mClipPlaneOffset);
+            mShadow = (int)shadow;
             Renderable::mRenderFlags |= 0x20000000;
         }
     }
-    fn_800684C4(desc->mPosition, desc->mRotation, (LevelCell*)desc->mCell);
+    placeAt(desc->mPosition, desc->mRotation, (LevelCell*)desc->mCell);
     mOpacity = 1.0f;
     if (desc->mController) {
         mController = desc->mController;
@@ -335,25 +328,26 @@ Critter::Critter(const CritterDesc* desc)
         setGun(makeGun(mSpecies->mWeapons[i], this), i);
     }
     start();
-    mHealth = p->mHitPoints;
-    if (g_pMissionTracker && strcmp(g_gameArgs.mPlayerSpecies, p->mName)) {
-        int h;
+    mHealth = species->mHitPoints;
+    if (g_pMissionTracker && strcmp(g_gameArgs.mPlayerSpecies, species->mName)) {
+        int health;
         if (g_pMissionTracker->mMission != 0) {
             if (g_pMissionTracker->mMission != 1) {
-            h = p->mHitPointsHard;
+            health = species->mHitPointsHard;
         } else {
-            h = p->mHitPointsNormal;
+            health = species->mHitPointsNormal;
         }
         } else {
-            h = p->mHitPointsEasy;
+            health = species->mHitPointsEasy;
         }
-        mHealth = h;
+        mHealth = health;
     }
     mHonor = 0.0f;
-    unk264 = p->mDeflectionMultiplier;
+    mDeflectionMultiplier = species->mDeflectionMultiplier;
 }
 
-void Critter::fn_8006678C(const CritterDesc* desc)
+// 0x8006678C
+void Critter::setSpecies(const CritterDesc* desc)
 {
     // NON-MATCHING: 12 of 151 instructions differ (ours has 1 more), starting before the call to
     // getMainScheduler.
@@ -380,14 +374,14 @@ void Critter::fn_8006678C(const CritterDesc* desc)
     }
     setFlags(mSpecies->mShowFeatures);
     if (mAnimPlayer) {
-        mAnimPlayer->fn_800F1F80(0.0f, g_identity);
+        mAnimPlayer->updatePose(0.0f, g_identity);
     }
-    fn_v21();
+    updateBounds();
     if (strlen(mSpecies->mAugEffect)) {
-        EffectHandle fx;
+        EffectHandle effect;
         const char* name = mSpecies->mAugEffect;
         CellList cells(getThingCell(this));
-        fx.fn_800FE22C(name, &cells, 4, this, 0, Task::mManager, 8);
+        effect.startNamed(name, &cells, 4, this, 0, Task::mManager, 8);
     }
 }
 
@@ -420,7 +414,7 @@ Critter::~Critter()
             mFadingSounds[i] = 0;
         }
     }
-    unk1AC = 0;
+    mFadingSoundIndex = 0;
     if (mAnimSound) {
         if (mAnimSound->isLooped() || mAnimSound->isPlaying()) {
             mAnimSound->stop();
@@ -435,20 +429,20 @@ Critter::~Critter()
 }
 
 // 0x80066D6C
-void Critter::fn_v22(int arg)
+void Critter::despawn(int quiet)
 {
     g_spawnManager->critterGone(this);
     if (!(mFlags & 4)) {
         setFlags(mFlags | 4);
-        if (mOwner.get() && !arg) {
-            mOwner->fn_v02(mOwnerIndex);
+        if (mOwner.get() && !quiet) {
+            mOwner->critterRemoved(mOwnerIndex);
         }
         mOwner = 0;
     }
     if (0 < g_crittersSetUp) {
         g_crittersSetUp--;
     }
-    Thing::fn_80149D58();
+    Thing::queueDelete();
 }
 
 // 0x80066E68
@@ -458,14 +452,14 @@ void Critter::remove()
     if (!(mFlags & 4)) {
         setFlags(mFlags | 4);
         if (mOwner.get()) {
-            mOwner->fn_v03(mOwnerIndex);
+            mOwner->critterGone(mOwnerIndex);
         }
         mOwner = 0;
     }
     if (0 < g_crittersSetUp) {
         g_crittersSetUp--;
     }
-    Thing::fn_80149D58();
+    Thing::queueDelete();
 }
 
 // 0x80066F58
@@ -481,8 +475,8 @@ void Critter::respawn()
     desc.mPosition = mPosition;
     desc.mRotation = mRotation;
     desc.mGround = mController ? mController->getGround() : 0;
-    ((CritterRespawner*)g_sim->unkFC)->fn_v00(&desc);
-    Thing::fn_80149D58();
+    ((CritterRespawner*)g_sim->mRespawner)->fn_v00(&desc);
+    Thing::queueDelete();
 }
 
 // 0x80067064
@@ -503,134 +497,137 @@ Critter* Critter::findByOwner(const char* owner, int i)
          ++it) {
         Critter* critter = (*it).second;
         CritterOwner* critterOwner = critter->mOwner.get();
-        if ((i == -1 || i == critter->mOwnerIndex) && critterOwner && strcmp(critterOwner->fn_v06(), owner) == 0) {
+        if ((i == -1 || i == critter->mOwnerIndex) && critterOwner && strcmp(critterOwner->getOwnerName(), owner) == 0) {
             return critter;
         }
     }
     return 0;
 }
 
-static inline void fn_v21_inline(AABox& b, const Vec& e)  // grows it by e on each side
+static inline void growBox(AABox& box, const Vec& extent)  // grows it by e on each side
 {
-    b.mMin -= e;
-    b.mMax += e;
+    box.mMin -= extent;
+    box.mMax += extent;
 }
 
-void Critter::fn_v21()
+// 0x80067288
+void Critter::updateBounds()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 111 of 239 instructions differ
     // (ours has 6 fewer), starting before the call to AABox::makeEmpty.
     if (mSpecies->mUseSkeletonCollision && mAnimPlayer) {
-        AABox b;
-        mAnimPlayer->getBounds(mScale, b);
-        if (!(b.mMin.mX > b.mMax.mX)) {
-            Mat m;
-            mRotation.toMatrix(m);
-            m.setTranslation(mPosition);
-            scaleRows(m, mScale);
-            b.fn_8017EBC0(m, b);
+        AABox box;
+        mAnimPlayer->getBounds(mScale, box);
+        if (!(box.mMin.mX > box.mMax.mX)) {
+            Mat matrix;
+            mRotation.toMatrix(matrix);
+            matrix.setTranslation(mPosition);
+            scaleRows(matrix, mScale);
+            box.transformBy(matrix, box);
         } else {
-            float r = getRadius();
-            float h = r * mSpecies->mCollisionAspectRatio;
-            b.fn_8017EA60(mPosition);
-            fn_v21_inline(b, Vec(r, r, h));
+            float radius = getRadius();
+            float height = radius * mSpecies->mCollisionAspectRatio;
+            box.addPoint(mPosition);
+            growBox(box, Vec(radius, radius, height));
         }
-        ((BoxTreeLeaf*)(ThingLeaf*)this)->setBounds(b);
-        float g = mSpecies->mBoundRadius - getRadius();
-        if (0.0f < g) {
-            fn_v21_inline(b, Vec(g, g, g));
+        ((BoxTreeLeaf*)(ThingLeaf*)this)->setBounds(box);
+        float grow = mSpecies->mBoundRadius - getRadius();
+        if (0.0f < grow) {
+            growBox(box, Vec(grow, grow, grow));
         }
-        mBounds = b;
+        mBounds = box;
     } else {
-        Vec p = mPosition;
-        float r = getRadius();
-        Vec e(r, r, r * mSpecies->mCollisionAspectRatio);
-        ((BoxTreeLeaf*)(ThingLeaf*)this)->setBounds(AABox(p - e, p + e));
-        Vec ge(mSpecies->mBoundRadius, mSpecies->mBoundRadius, mSpecies->mBoundRadius);
-        mBounds.mMin = p - ge;
-        mBounds.mMax = p + ge;
+        Vec pos = mPosition;
+        float radius = getRadius();
+        Vec extent(radius, radius, radius * mSpecies->mCollisionAspectRatio);
+        ((BoxTreeLeaf*)(ThingLeaf*)this)->setBounds(AABox(pos - extent, pos + extent));
+        Vec growExtent(mSpecies->mBoundRadius, mSpecies->mBoundRadius, mSpecies->mBoundRadius);
+        mBounds.mMin = pos - growExtent;
+        mBounds.mMax = pos + growExtent;
     }
     Renderable::mRenderFlags |= 0x10000;
 }
 
-static inline Vec fn_8014A8A4_inline(const Vec& v, float k)  // its height scaled
+static inline Vec scaleHeight(const Vec& vec, float scale)  // its height scaled
 {
-    return Vec(v.mX, v.mY, v.mZ * k);
+    return Vec(vec.mX, vec.mY, vec.mZ * scale);
 }
 
-static inline Vec fn_8014A8A4_inline2(const Vec& a, const Vec& b)  // the product of each component
+static inline Vec multiplyComponents(const Vec& left, const Vec& right)  // the product of each component
 {
-    return Vec(a.mX * b.mX, a.mY * b.mY, a.mZ * b.mZ);
+    return Vec(left.mX * right.mX, left.mY * right.mY, left.mZ * right.mZ);
 }
 
-int Critter::testSweep(const void* s, void* h)
+// 0x80067644
+int Critter::testSweep(const void* sweepArg, void* hitArg)
 {
-    // NON-MATCHING: the original fills `a` (at the frame base) through an address register
+    // NON-MATCHING: the original fills `from` (at the frame base) through an address register
     // after its first field; ours folds every offset
-    const Sweep* seg = (const Sweep*)s;
-    SweepHit* hit = (SweepHit*)h;
-    if (unk28C || (seg->mMask & 0x2000) || !(seg->mMask & 0x8010)) {
+    const Sweep* seg = (const Sweep*)sweepArg;
+    SweepHit* hit = (SweepHit*)hitArg;
+    if (mIntangible || (seg->mMask & 0x2000) || !(seg->mMask & 0x8010)) {
         return 0;
     }
-    float r = getRadius();
-    if (r == 0.0f) {
+    float radius = getRadius();
+    if (radius == 0.0f) {
         return 0;
     }
-    float k = (r + seg->mRadius) / (r * mSpecies->mCollisionAspectRatio + seg->mHeight);
-    Vec a = fn_8014A8A4_inline(seg->mFrom, k);
-    Vec b = fn_8014A8A4_inline(seg->mTo, k);
-    Vec q = fn_8014A8A4_inline2(getCenter(), Vec(1.0f, 1.0f, k));
-    if (!fn_80188E88(seg->mRadius, r, a, b, q, q, (Contact*)hit)) {
+    float scale = (radius + seg->mRadius) / (radius * mSpecies->mCollisionAspectRatio + seg->mHeight);
+    Vec from = scaleHeight(seg->mFrom, scale);
+    Vec to = scaleHeight(seg->mTo, scale);
+    Vec center = multiplyComponents(getCenter(), Vec(1.0f, 1.0f, scale));
+    if (!sweepSpheres(seg->mRadius, radius, from, to, center, center, (Contact*)hit)) {
         return 0;
     }
     hit->mSurface = SurfaceInfo(0x8011);
-    hit->mPoint.mZ *= 1.0f / k;
-    hit->mPointVelocity.mZ *= 1.0f / k;
-    hit->mNormal.mZ *= k;
-    float l = hit->mNormal.lengthSquared();
-    if (l != 0.0f) {
-        hit->mNormal *= fastRsqrt(l);
+    hit->mPoint.mZ *= 1.0f / scale;
+    hit->mPointVelocity.mZ *= 1.0f / scale;
+    hit->mNormal.mZ *= scale;
+    float lengthSq = hit->mNormal.lengthSquared();
+    if (lengthSq != 0.0f) {
+        hit->mNormal *= fastRsqrt(lengthSq);
     }
     return 1;
 }
 
-static inline Vec fn_8014A8AC_inline(const Mat& m, const Vec& v)  // transforms a point
+static inline Vec transformedPoint(const Mat& matrix, const Vec& point)  // transforms a point
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, point, result);
+    return result;
 }
 
-int Critter::testBox(void* a, const Mat* m, unsigned long mask, void* out)
+// 0x800678A0
+int Critter::testBox(void* boxArg, const Mat* matrices, unsigned long mask, void* out)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 64 of 247 instructions differ (ours
     // has 1 fewer), starting before the call to Critter::getTransform.
-    const AABox* box = (const AABox*)a;
+    const AABox* box = (const AABox*)boxArg;
     SweepHit* hit = (SweepHit*)out;
     if (mSpecies->mUseSkeletonCollision) {
         if (mAnimPlayer) {
-            Mat t;
-            getTransform(t);
-            if (mAnimPlayer->fn_800F3BB4(t, mScale, box, m, out)) {
+            Mat transform;
+            getTransform(transform);
+            if (mAnimPlayer->testBox(transform, mScale, box, matrices, out)) {
                 hit->mSurface = SurfaceInfo(0x8011);
                 return 1;
             }
         }
     } else {
-        Vec lc = fn_8014A8AC_inline(m[1], mPosition);
-        float r = getRadius();
-        Vec pt;
-        if (!box->fn_8017E950(lc, r, &pt)) {
+        Vec localCenter = transformedPoint(matrices[1], mPosition);
+        float radius = getRadius();
+        Vec point;
+        if (!box->sphereContact(localCenter, radius, &point)) {
             if (mSpecies->mCollisionAspectRatio <= 1.0f) {
                 return 0;
             }
-            Vec off = Vec(m[1].mValues[2][0], m[1].mValues[2][1], m[1].mValues[2][2]) * ((mSpecies->mCollisionAspectRatio - 1.0f) * r);
-            if (!box->fn_8017E950(lc + off, r, &pt) && !box->fn_8017E950(lc - off, r, &pt)) {
+            Vec off = Vec(matrices[1].mValues[2][0], matrices[1].mValues[2][1], matrices[1].mValues[2][2]) * ((mSpecies->mCollisionAspectRatio - 1.0f) * radius);
+            if (!box->sphereContact(localCenter + off, radius, &point) && !box->sphereContact(localCenter - off, radius, &point)) {
                 return 0;
             }
         }
         Vec dir = ((box->mMin + box->mMax) * 0.5f - mPosition).normalized();
-        hit->mPoint = fn_8014A8AC_inline(m[0], pt);
+        hit->mPoint = transformedPoint(matrices[0], point);
         hit->mNormal = dir;
         hit->mTime = 0.0f;
         hit->mDepth = 0.0f;
@@ -644,54 +641,54 @@ int Critter::testBox(void* a, const Mat* m, unsigned long mask, void* out)
 void Critter::getState(ThingState* out)
 {
     Thing::getState(out);
-    Vec hitPos = mAnimPlayer->fn_800F52B8(lbl_80065CA8_1);
+    Vec hitPos = mAnimPlayer->getBonePosition(s_headBone);
     if (g_movieMode.getValue()) {
         hitPos = hitPos + Vec(0.0f, 0.0f, -0.5f);
     }
     Mat matrix;
     getTransform(matrix);
-    *(Vec*)out = fn_8014A8AC_inline(matrix, hitPos);
+    out->mPos = transformedPoint(matrix, hitPos);
     if (mController) {
         mController->canPause(out);
     }
 }
 
 // Into its frame, without the scale
-static inline Vec fn_8014A8BC_inline(const Critter* c, const Vec& v)
+static inline Vec rotateIntoFrame(const Critter* critter, const Vec& vec)
 {
-    Quat q = c->mRotation.inverse();
-    Vec r;
-    q.rotate(v, r);
-    return r;
+    Quat inverse = critter->mRotation.inverse();
+    Vec result;
+    inverse.rotate(vec, result);
+    return result;
 }
 
 // 0x80067DB4
 Vec Critter::worldToLocal(const Vec& pos) const
 {
     Vec delta = pos - mModelPosition;
-    return fn_8014A8BC_inline(this, delta) * (1.0f / mScale);
+    return rotateIntoFrame(this, delta) * (1.0f / mScale);
 }
 
 // 0x80067EC0
-void Critter::playAnimSound(const SoundData* sound, int arg)
+void Critter::playAnimSound(const SoundData* sound, int looped)
 {
     int i = 0;
-    if (unk1AC != 4) {
-        i = unk1AC + 1;
+    if (mFadingSoundIndex != 4) {
+        i = mFadingSoundIndex + 1;
     }
-    unk1AC = i;
+    mFadingSoundIndex = i;
     if (mFadingSounds[i]) {
         mFadingSounds[i]->stop();
-        mFadingSounds[unk1AC]->releaseWhenDone();
+        mFadingSounds[mFadingSoundIndex]->releaseWhenDone();
     }
-    mFadingSounds[unk1AC] = mAnimSound;
+    mFadingSounds[mFadingSoundIndex] = mAnimSound;
     mAnimSound = 0;
     if (sound) {
         Thing* thing =
             (Thing*)((Thing*)g_sim->cameraStack->top())->getTarget();
         int other = this != thing;
         unsigned long flags = 0;
-        if (arg) {
+        if (looped) {
             flags = 0x10;
         }
         if (other) {
@@ -709,9 +706,9 @@ void Critter::playAnimSound(const SoundData* sound, int arg)
     }
 }
 
-static inline float fn_80068070_inline(float x)  // the time of one of x frames a second
+static inline float frameTime(float rate)  // the time of one of x frames a second
 {
-    return 1.0f / x;
+    return 1.0f / rate;
 }
 
 // 0x80068070
@@ -719,7 +716,7 @@ void Critter::updateSounds()
 {
     for (int i = 0; i < 5; i++) {
         if (mFadingSounds[i]) {
-            static float s_fadeStep = fn_80068070_inline(90.0f);
+            static float s_fadeStep = frameTime(90.0f);
             float value = mFadingSounds[i]->getVolume() - s_fadeStep;
             if (value <= 0.0f || !mFadingSounds[i]->isPlaying()) {
                 mFadingSounds[i]->stop();
@@ -749,126 +746,129 @@ void Critter::updateSounds()
     }
 }
 
-static inline Vec fn_800683D4_inline()  // the offset of its centre (none)
+static inline Vec centerOffset()  // the offset of its centre (none)
 {
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-static inline void fn_800683D4_inline2(Vec& d, Vec v) { d = v; }  // sets a vector (passed by value)
+static inline void assignVec(Vec& d, Vec v) { d = v; }  // sets a vector (passed by value)
 
-void Critter::fn_800683D4(float t, const Vec& pos, const Quat& rot)
+// 0x800683D4
+void Critter::moveTo(float timeStep, const Vec& pos, const Quat& rot)
 {
     // NON-MATCHING: register allocation differs near the call to moveThing.
-    Vec p(pos.mX, pos.mY, pos.mZ + mSpecies->mAnchorZ * mScale);
+    Vec modelPos(pos.mX, pos.mY, pos.mZ + mSpecies->mAnchorZ * mScale);
     moveThing(this, pos);
     mRotation = rot;
-    Vec o = fn_800683D4_inline();
-    fn_800683D4_inline2(mModelPosition, p - o);
-    fn_v21();
+    Vec offset = centerOffset();
+    assignVec(mModelPosition, modelPos - offset);
+    updateBounds();
 }
 
-void Critter::fn_800684C4(const Vec& pos, const Quat& rot, LevelCell* cell)
+// 0x800684C4
+void Critter::placeAt(const Vec& pos, const Quat& rot, LevelCell* cell)
 {
     // NON-MATCHING: register allocation differs near the call to placeThing.
-    Vec p(pos.mX, pos.mY, pos.mZ + mSpecies->mAnchorZ * mScale);
+    Vec modelPos(pos.mX, pos.mY, pos.mZ + mSpecies->mAnchorZ * mScale);
     placeThing(this, pos, cell);
     mRotation = rot;
-    Vec o = fn_800683D4_inline();
-    fn_800683D4_inline2(mModelPosition, p - o);
-    fn_v21();
+    Vec offset = centerOffset();
+    assignVec(mModelPosition, modelPos - offset);
+    updateBounds();
 }
 
 // 0x800685B8
-float Critter::adjustDamage(float valueA, int valueB)
+float Critter::adjustDamage(float damage, int type)
 {
     char scaled = mSpecies->mVulnerable;
     char resist = mSpecies->mImmune;
-    if (valueB >= 0x20) {
+    if (type >= 0x20) {
         if (resist & 0x20) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
-        valueB -= 0x20;
+        type -= 0x20;
     }
-    switch (valueB) {
+    switch (type) {
     case 1:
         if (resist & 1) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
         break;
     case 2:
         if (resist & 2) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
         break;
     case 3:
         if (resist & 4) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
         break;
     case 4:
         if (resist & 8) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
         break;
     case 0:
         if (resist & 0x10) {
-            valueA *= 0.25f;
+            damage *= 0.25f;
         }
         break;
     }
-    switch (valueB) {
+    switch (type) {
     case 1:
         if (scaled & 1) {
-            return valueA * g_pMissionTracker->getFlamePower();
+            return damage * g_pMissionTracker->getFlamePower();
         }
         break;
     case 2:
         if (scaled & 2) {
-            return valueA * g_pMissionTracker->getCrystalPower();
+            return damage * g_pMissionTracker->getCrystalPower();
         }
         break;
     case 3:
         if (scaled & 4) {
-            return valueA * g_pMissionTracker->getIcePower();
+            return damage * g_pMissionTracker->getIcePower();
         }
         break;
     case 4:
         if (scaled & 8) {
-            return valueA * g_pMissionTracker->getElecPower();
+            return damage * g_pMissionTracker->getElecPower();
         }
         break;
     case 0:
         if (scaled & 0x10) {
-            return valueA;
+            return damage;
         }
         break;
     case 0x20:
         if (scaled & 0x20) {
-            return valueA;
+            return damage;
         }
         break;
     }
-    return valueA;
+    return damage;
 }
 
-void Critter::fn_80068728(const char* fx)
+// 0x80068728
+void Critter::startEffect(const char* name)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 35 of 67 instructions differ
     // (ours has 3 fewer), starting before the call to PSMTX44Identity.
-    Mat m;
-    PSMTX44Identity(m.mValues);
+    Mat matrix;
+    PSMTX44Identity(matrix.mValues);
     CellList cells(getThingCell(this));
-    mEffect.fn_800FE22C(fx, &cells, 1, this, &m, getMainScheduler(), 7);
+    mEffect.startNamed(name, &cells, 1, this, &matrix, getMainScheduler(), 7);
 }
 
 // 0x80068834
-int Critter::broadcast(float radius, const Vec& pos, const void* msg, int arg)
+int Critter::broadcast(float radius, const Vec& pos, const void* msg, int crittersOnly)
 {
     BoxTreeLeafVector found(0);
-    int count = fn_8014949C((BoxTree*)g_sim->things, pos, radius, found);
+    int count = findThingsInSphere((BoxTree*)g_sim->things, pos, radius, found);
     for (int i = 0; i < count; i++) {
         Thing* thing = (Thing*)(ThingLeaf*)found[i];
-        if (!arg) {
+        if (!crittersOnly) {
             thing->handleMessage(msg);
         } else if (thing->asCritter()) {
             thing->handleMessage(msg);
@@ -877,45 +877,47 @@ int Critter::broadcast(float radius, const Vec& pos, const void* msg, int arg)
     return count != 0;
 }
 
-static inline float fn_80068980_inline(const Vec& a, const Vec& b)  // the squared distance
+static inline float squaredDistance(const Vec& from, const Vec& to)  // the squared distance
 {
-    float x = a.mX - b.mX;
-    float y = a.mY - b.mY;
-    float z = a.mZ - b.mZ;
-    return (y * y) + (x * x) + z * z;
+    float deltaX = from.mX - to.mX;
+    float deltaY = from.mY - to.mY;
+    float deltaZ = from.mZ - to.mZ;
+    return (deltaY * deltaY) + (deltaX * deltaX) + deltaZ * deltaZ;
 }
 
-void Critter::fn_80068980()
+// 0x80068980
+void Critter::updateCameraFade()
 {
     // NON-MATCHING: 20 of 136 instructions differ, starting before the call to getHeading.
-    float a = 1.0f;
-    Vec c = ((Thing*)g_sim->cameraStack->top())->getCenter();
-    Vec p = ((Thing*)g_sim->playerCritter)->getCenter();
-    Vec m = getCenter();
-    float l = (m - c).lengthSquared();
-    if (l < fn_80068980_inline(p, c)) {
-        float h0 = getHeading(p - c);
-        float h1 = getHeading(m - c);
-        float t = wrapValue(h1 - h0, -3.1415927f, 3.1415927f);
-        float ang = fabs(t);
+    float alpha = 1.0f;
+    Vec camera = ((Thing*)g_sim->cameraStack->top())->getCenter();
+    Vec player = ((Thing*)g_sim->playerCritter)->getCenter();
+    Vec center = getCenter();
+    float distSq = (center - camera).lengthSquared();
+    if (distSq < squaredDistance(player, camera)) {
+        float playerHeading = getHeading(player - camera);
+        float heading = getHeading(center - camera);
+        float angle = wrapValue(heading - playerHeading, -3.1415927f, 3.1415927f);
+        float ang = fabs(angle);
         float fov = ((CameraThing*)g_sim->cameraStack->top())->fn_v21();
-        a = ang * fov * 0.017453292f * 0.5f + 0.5f;
+        alpha = ang * fov * 0.017453292f * 0.5f + 0.5f;
     }
-    if (1.0f > a) {
-        mAnimPlayer->unk1B0 |= 0x40000000;
+    if (1.0f > alpha) {
+        mAnimPlayer->mFlags |= 0x40000000;
     } else {
-        mAnimPlayer->unk1B0 &= ~0x40000000;
+        mAnimPlayer->mFlags &= ~0x40000000;
     }
-    mOpacity = a;
+    mOpacity = alpha;
 }
 
+// 0x80068BA0
 void Critter::update()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 52 of 291 instructions differ (ours has 1 more), starting before the call to
     // Critter::updateSounds.
     if (!mBeingBorn && mSpecies->mCameraLOSFade) {
-        fn_80068980();
+        updateCameraFade();
     }
     if (g_renderHitzones.getValue() && mWeaponTracker) {
         mWeaponTracker->drawBone(-1);
@@ -924,18 +926,18 @@ void Critter::update()
     case 6:
     default: {
         if (mHealth < 99999999) {
-            fn_80069340();
+            updateFlash();
         }
         if (mLoopSound) {
             mLoopSound->setPosition(getCenter());
             mLoopSound->setVelocity(getVelocity());
         } else if (mSpecies->mLoopSound) {
             mLoopSound = createSound(mSpecies->mLoopSound, 0x30, 0);
-            float d = mSpecies->mAmbientCutoffDistance;
-            if (5.0f < d) {
-                d = 5.0f;
+            float cutoff = mSpecies->mAmbientCutoffDistance;
+            if (5.0f < cutoff) {
+                cutoff = 5.0f;
             }
-            mLoopSound->setFalloffStart(d);
+            mLoopSound->setFalloffStart(cutoff);
             mLoopSound->setFalloffEnd(mSpecies->mAmbientCutoffDistance);
             mLoopSound->setPosition(getCenter());
             mLoopSound->setVelocity(getVelocity());
@@ -944,12 +946,12 @@ void Critter::update()
             mLoopSound->play();
         }
         updateSounds();
-        Vec c = ((Thing*)g_sim->cameraStack->top())->getCenter();
-        Vec m = getCenter();
-        float r = mSpecies->mAwakeDistance;
-        if (r == 0.0f || ((c.mX - m.mX) * (c.mX - m.mX)) + ((c.mZ - m.mZ) * (c.mZ - m.mZ)) +
-                                  (c.mY - m.mY) * (c.mY - m.mY) <
-                              r * r) {
+        Vec camera = ((Thing*)g_sim->cameraStack->top())->getCenter();
+        Vec center = getCenter();
+        float awake = mSpecies->mAwakeDistance;
+        if (awake == 0.0f || ((camera.mX - center.mX) * (camera.mX - center.mX)) + ((camera.mZ - center.mZ) * (camera.mZ - center.mZ)) +
+                                  (camera.mY - center.mY) * (camera.mY - center.mY) <
+                              awake * awake) {
             mFarTime = 0.0f;
         } else {
             mFarTime += 1.0f / 60.0f;
@@ -959,23 +961,24 @@ void Critter::update()
             }
         }
         mPriority = 8;
-        fn_80065CA8_inline(this, 0);
+        scheduleTask(this, 0);
         break;
     }
     case 8:
         if (mAnimPlayer) {
-            mAnimPlayer->fn_800F1F80(0.0f, g_identity);
-            mAnimPlayer->fn_800F2A58();
+            mAnimPlayer->updatePose(0.0f, g_identity);
+            mAnimPlayer->posePoints();
             if (mSpecies->mUseSkeletonCollision) {
-                fn_v21();
+                updateBounds();
             }
         }
         mPriority = 6;
-        fn_80065CA8_inline(this, 1);
+        scheduleTask(this, 1);
         break;
     }
 }
 
+// 0x80069028
 void Critter::getBone(int bone, BoneInfo* out)
 {
     // NON-MATCHING: 33 of 112 instructions differ (ours has 1 fewer), starting before the call to
@@ -985,18 +988,18 @@ void Critter::getBone(int bone, BoneInfo* out)
         mAnimPlayer->getBone(bone, out);
         break;
     case 0x10001: {
-        Vec d;
-        Vec* p = new (&out->mPosition) Vec;
-        if (p) *p = mHitPoint;
-        d = mHitDirection;
-        out->mRotation = rotationFromDirection(d, 0.0f);
+        Vec dir;
+        Vec* pos = new (&out->mPosition) Vec;
+        if (pos) *pos = mHitPoint;
+        dir = mHitDirection;
+        out->mRotation = rotationFromDirection(dir, 0.0f);
         out->mScale.set(1.0f, 1.0f, 1.0f);
         out->mValid = 1;
         out->mHasMatrix = 0;
         break;
     }
     case 0x10002:
-        out->mPosition = mAnimPlayer->fn_800F52B8(lbl_80065CA8_0);
+        out->mPosition = mAnimPlayer->getBonePosition(s_rootBone);
         out->mPosition.mZ += mWaterHeight;
         out->mRotation = Quat(0.0f, 0.0f, 0.0f, 1.0f);
         out->mScale.set(1.0f, 1.0f, 1.0f);
@@ -1017,12 +1020,13 @@ void Critter::attachRenderable(Renderable* renderable)
 }
 
 // A self-relative pointer to what it points to
-static inline const char* fn_80069340_inline(const void* p)
+static inline const char* followOffset(const void* offset)
 {
-    return (const char*)p + *(const int*)p;
+    return (const char*)offset + *(const int*)offset;
 }
 
-void Critter::fn_80069340()
+// 0x80069340
+void Critter::updateFlash()
 {
     // NON-MATCHING: 142 of 220 instructions differ (ours has 1 fewer), starting before the call to
     // AnimPlayer::getMaterialInUse.
@@ -1034,10 +1038,10 @@ void Critter::fn_80069340()
             mFlashState = 1;
         }
     } else if (mFlashState == 1) {
-        unsigned int n = *(const int*)fn_80069340_inline(fn_80069340_inline((const char*)mAnimPlayer->mSkeleton + 0xC));
-        for (int i = 0; i < n; i++) {
-            MaterialDef* sh = (MaterialDef*)mAnimPlayer->getMaterialInUse(i);
-            if (!sh) {
+        unsigned int count = *(const int*)followOffset(followOffset((const char*)&mAnimPlayer->mSkeleton->mLods.mOffset));
+        for (int i = 0; i < count; i++) {
+            MaterialDef* material = (MaterialDef*)mAnimPlayer->getMaterialInUse(i);
+            if (!material) {
                 return;
             }
             static MaterialDef s_flashMaterial;
@@ -1056,20 +1060,20 @@ void Critter::fn_80069340()
             s_flashMaterial.mOpaqueMode = 0;
             s_flashMaterial.mBlendMode = 500;
             s_flashMaterial.mLayerCount = 2;
-            s_flashMaterial.mLayers[0] = sh->mLayers[0];
+            s_flashMaterial.mLayers[0] = material->mLayers[0];
             s_flashMaterial.mLayers[0].mCoordMode = 0;
             s_flashMaterial.mLayers[0].mFrame = 0.0f;
             (*(s_flashMaterial.mLayers + 0)).mFrameSpeed = 30.0f;
             s_flashMaterial.mLayers[0].mByName = 0;
-            s_flashMaterial.mLayers[0].mTexture = sh->mLayers[0].mTexture;
+            s_flashMaterial.mLayers[0].mTexture = material->mLayers[0].mTexture;
             s_flashMaterial.mLayers[1].resetTransform();
             (*(s_flashMaterial.mLayers + 1)).mCoordMode = 0;
             s_flashMaterial.mLayers[1].mFrame = 0.0f;
             s_flashMaterial.mLayers[1].mFrameSpeed = 30.0f;
             s_flashMaterial.mLayers[1].mByName = 1;
             s_flashMaterial.mLayers[1].mTexture = RelativePtr("fx_textures/flash_0000.tif");
-            MaterialDef* n = new MaterialDef(s_flashMaterial);
-            mAnimPlayer->setMaterial(i, n);
+            MaterialDef* count = new MaterialDef(s_flashMaterial);
+            mAnimPlayer->setMaterial(i, count);
         }
         mFlashState++;
     } else if (!mFlashTime) {
@@ -1079,12 +1083,12 @@ void Critter::fn_80069340()
 }
 
 // 0x800696B0
-void Critter::fn_800696B0()
+void Critter::startHitEffect()
 {
     if (mHitEffect.isEmpty() && mSpecies && strlen(mSpecies->mTrailEffect)) {
         const char* name = mSpecies->mTrailEffect;
         CellList cells(getThingCell(this));
-        mHitEffect.fn_800FE22C(name, &cells, 0, this, 0, Task::mManager, 8);
+        mHitEffect.startNamed(name, &cells, 0, this, 0, Task::mManager, 8);
     }
 }
 
@@ -1094,12 +1098,12 @@ void CritterController::setCritter(Critter* critter, const CritterDesc* desc)
 }
 
 // 0x8006A7FC
-void CritterController::fn_8006A7FC(const int* msg)
+void CritterController::onMessage(const int* msg)
 {
 }
 
 // 0x8006A800
-void CritterController::fn_8006A800()
+void CritterController::onDraw()
 {
 }
 
@@ -1138,13 +1142,13 @@ int Critter::getCritterId()
 }
 
 // 0x8006A840
-float Critter::fn_8006A840()
+float Critter::getDeflectionMultiplier()
 {
-    return unk264;
+    return mDeflectionMultiplier;
 }
 
 // 0x8006A848
-const AABox* Critter::fn_v19()
+const AABox* Critter::getRenderBounds()
 {
     return &mBounds;
 }
@@ -1180,7 +1184,7 @@ int Critter::getAnim()
 }
 
 // 0x8006A89C
-int Critter::fn_8006A89C()
+int Critter::getResource()
 {
     return mResource;
 }
@@ -1213,15 +1217,15 @@ void Critter::setTarget(Thing* thing)
 }
 
 // 0x8006A980
-int Critter::fn_8006A980()
+int Critter::isInvulnerable()
 {
-    return unk1B8;
+    return mInvulnerable;
 }
 
 // 0x8006A988
-void Critter::fn_8006A988(int arg)
+void Critter::setInvulnerable(int on)
 {
-    unk1B8 = arg;
+    mInvulnerable = on;
 }
 
 // 0x8006A990
@@ -1231,27 +1235,27 @@ int Critter::fn_8006A990()
 }
 
 // 0x8006A998
-void Critter::fn_8006A998(int arg)
+void Critter::fn_8006A998(int value)
 {
-    unk250 = arg;
+    unk250 = value;
 }
 
 // 0x8006A9A0
-int Critter::fn_8006A9A0()
+int Critter::isForceSpawned()
 {
-    return unk258;
+    return mForceSpawned;
 }
 
 // 0x8006A9A8
-int Critter::fn_8006A9A8()
+int Critter::hasSpawnEffect()
 {
-    return unk25C;
+    return mSpawnEffect;
 }
 
 // 0x8006A9B0
-void Critter::setBeingBorn(int arg)
+void Critter::setBeingBorn(int on)
 {
-    mBeingBorn = arg;
+    mBeingBorn = on;
 }
 
 // 0x8006A9B8
@@ -1267,9 +1271,9 @@ float Critter::getScale()
 }
 
 // 0x8006A9C8
-void Critter::setWaterHeight(float valueA)
+void Critter::setWaterHeight(float height)
 {
-    mWaterHeight = valueA;
+    mWaterHeight = height;
 }
 
 // 0x8006A9D0
@@ -1285,9 +1289,9 @@ int Critter::getAIState()
 }
 
 // 0x8006A9E0
-void Critter::setAIState(int arg)
+void Critter::setAIState(int state)
 {
-    mAIState = arg;
+    mAIState = state;
 }
 
 // 0x8006A9E8
@@ -1303,15 +1307,15 @@ WeaponTracker* Critter::getWeaponTracker()
 }
 
 // 0x8006A9F8
-float Critter::fn_8006A9F8()
+float Critter::getLeashDistance()
 {
-    return unk220;
+    return mLeashDistance;
 }
 
 // 0x8006AA00
-void Critter::fn_8006AA00(float valueA)
+void Critter::setLeashDistance(float dist)
 {
-    unk220 = fabs(valueA);
+    mLeashDistance = fabs(dist);
 }
 
 // 0x8006AA0C
@@ -1321,9 +1325,9 @@ int Critter::fn_8006AA0C()
 }
 
 // 0x8006AA14
-void Critter::setFlashTime(int arg)
+void Critter::setFlashTime(int frames)
 {
-    mFlashTime = arg;
+    mFlashTime = frames;
 }
 
 // 0x8006AA1C
@@ -1342,15 +1346,15 @@ int Critter::getFlashTime()
 }
 
 // 0x8006AA3C
-void Critter::fn_8006AA3C()
+void Critter::makeIntangible()
 {
-    unk28C = 1;
+    mIntangible = 1;
 }
 
 // 0x8006AA48
-void Critter::fn_8006AA48()
+void Critter::makeTangible()
 {
-    unk28C = 0;
+    mIntangible = 0;
 }
 
 // 0x8006AA54
@@ -1360,9 +1364,9 @@ float Critter::getKnockback()
 }
 
 // 0x8006AA5C
-void Critter::heal(int arg)
+void Critter::heal(int amount)
 {
-    takeDamage(-arg);
+    takeDamage(-amount);
 }
 
 // 0x8006AA80
@@ -1372,9 +1376,9 @@ int Critter::getHealth()
 }
 
 // 0x8006AA88
-void Critter::setHonor(float valueA)
+void Critter::setHonor(float honor)
 {
-    mHonor = valueA;
+    mHonor = honor;
 }
 
 // 0x8006AA90
@@ -1408,9 +1412,9 @@ int Critter::fn_8006AAD0()
 }
 
 // 0x8006AAD8
-void Critter::fn_8006AAD8(int arg)
+void Critter::fn_8006AAD8(int value)
 {
-    unk234 = arg;
+    unk234 = value;
 }
 
 // 0x8006AAE0
@@ -1420,9 +1424,9 @@ float Critter::getOpacity()
 }
 
 // 0x8006AAE8
-void Critter::setOpacity(float valueA)
+void Critter::setOpacity(float opacity)
 {
-    mOpacity = valueA;
+    mOpacity = opacity;
 }
 
 // 0x8006AAF0
@@ -1438,15 +1442,15 @@ int Critter::getOwnerIndex()
 }
 
 // 0x8006AB00
-void Critter::fn_8006AB00(int arg)
+void Critter::setAttackInfo(int info)
 {
-    unk208 = (void*)arg;
+    mAttackInfo = (void*)info;
 }
 
 // 0x8006AB08
-int Critter::fn_8006AB08()
+int Critter::getAttackInfo()
 {
-    return (int)unk208;
+    return (int)mAttackInfo;
 }
 
 // 0x8006AB10
@@ -1492,7 +1496,7 @@ void Critter::setModel(void* model)
     mAnimPlayer = new AnimPlayer(model, Task::mManager);
     if (mAnimPlayer) {
         if (anim) {
-            mAnimPlayer->fn_800F13A0(anim, flags);
+            mAnimPlayer->playAnim(anim, flags);
             AnimPlayer* player = mAnimPlayer;
             player->setTime(time * player->getLength());
         }
@@ -1501,20 +1505,20 @@ void Critter::setModel(void* model)
 }
 
 // 0x8006ACF8
-void Critter::setController(CritterController* controller, int arg)
+void Critter::setController(CritterController* controller, int setUp)
 {
     mController = controller;
-    if (arg) {
+    if (setUp) {
         CritterDesc desc;
         mController->setCritter(this, &desc);
     }
 }
 
 // 0x8006AD64
-void Critter::setScale(float valueA)
+void Critter::setScale(float scale)
 {
-    mScale = valueA;
-    fn_v21();
+    mScale = scale;
+    updateBounds();
 }
 
 // 0x8006AD9C
@@ -1539,18 +1543,18 @@ void Critter::getTransform(Mat& matrix)
 }
 
 // Out of its frame, without the position
-static inline Vec fn_8014A8DC_inline(const Critter* c, const Vec& p)
+static inline Vec rotateOutOfFrame(const Critter* critter, const Vec& point)
 {
-    Vec a = p * c->mScale;
-    Vec r;
-    c->mRotation.rotate(a, r);
-    return r;
+    Vec scaled = point * critter->mScale;
+    Vec result;
+    critter->mRotation.rotate(scaled, result);
+    return result;
 }
 
 // 0x8006AE48
 Vec Critter::localToWorld(const Vec& pos) const
 {
-    return fn_8014A8DC_inline(this, pos) + mModelPosition;
+    return rotateOutOfFrame(this, pos) + mModelPosition;
 }
 
 // 0x8006AEFC
@@ -1575,13 +1579,13 @@ void Critter::playAnim(int anim, int mode)
     int res = mSpecies->mAnims[anim];
     if (res) {
         mResource = res;
-        mAnimPlayer->fn_800F13A0(res, mode);
+        mAnimPlayer->playAnim(res, mode);
         if (keep) {
             AnimPlayer* player = mAnimPlayer;
             player->setTime(time * player->getLength());
         }
     }
-    playAnimSound(fn_800D2588(mSpecies, anim), mode >> 1 & 1);
+    playAnimSound(getAnimSound(mSpecies, anim), mode >> 1 & 1);
 }
 
 // 0x8006AFF4
@@ -1603,7 +1607,7 @@ void Critter::playAnimWithSound(int anim, int sound, int mode)
     mAnim = 0xAB;
     if (anim) {
         mResource = anim;
-        mAnimPlayer->fn_800F13A0(anim, mode);
+        mAnimPlayer->playAnim(anim, mode);
         if (keep) {
             AnimPlayer* player = mAnimPlayer;
             player->setTime(time * player->getLength());
@@ -1613,44 +1617,46 @@ void Critter::playAnimWithSound(int anim, int sound, int mode)
 }
 
 // The position of a bone of its model
-static inline Vec fn_8006B0C8_inline(AnimPlayer* m, const char* bone, int s, float time)
+static inline Vec bonePosition(AnimPlayer* player, const char* bone, int anim, float time)
 {
-    return m->fn_800F0F28(time, bone, s);
+    return player->getBonePositionAt(time, bone, anim);
 }
 
-void Critter::fn_8006B0C8(const Vec& p, const char* bone, const Vec& to, const Quat& rot,
+// 0x8006B0C8
+void Critter::placeAtBone(const Vec& pos, const char* bone, const Vec& to, const Quat& rot,
                                  LevelCell* cell)
 {
     // NON-MATCHING: the original has `mr r3, r29` where ours has `addi r3, r1, 0x18` near the call
-    // to AnimPlayer::fn_800F0F28.
-    placeThing(this, p, cell);
+    // to AnimPlayer::getBonePositionAt.
+    placeThing(this, pos, cell);
     mRotation = rot;
-    Vec o;
+    Vec offset;
     if (bone && mAnimPlayer && mResource) {
-        o = fn_8006B0C8_inline(mAnimPlayer, bone, mResource, mAnimPlayer->getTime());
-        mRotation.rotate(o, o);
+        offset = bonePosition(mAnimPlayer, bone, mResource, mAnimPlayer->getTime());
+        mRotation.rotate(offset, offset);
     } else {
-        o.set(0.0f, 0.0f, 0.0f);
+        offset.set(0.0f, 0.0f, 0.0f);
     }
-    mModelPosition = to - o;
-    fn_v21();
+    mModelPosition = to - offset;
+    updateBounds();
 }
 
-void Critter::fn_8006B21C(float t, const Vec& a, const char* bone, const Vec& c, const Quat& rot)
+// 0x8006B21C
+void Critter::moveToBone(float timeStep, const Vec& pos, const char* bone, const Vec& to, const Quat& rot)
 {
     // NON-MATCHING: the original has `mr r3, r29` where ours has `addi r3, r1, 0x18` near the call
-    // to AnimPlayer::fn_800F0F28.
-    moveThing(this, a);
+    // to AnimPlayer::getBonePositionAt.
+    moveThing(this, pos);
     mRotation = rot;
-    Vec o;
+    Vec offset;
     if (bone && mAnimPlayer && mResource) {
-        o = fn_8006B0C8_inline(mAnimPlayer, bone, mResource, mAnimPlayer->getTime() + t * mAnimPlayer->getSpeed());
-        mRotation.rotate(o, o);
+        offset = bonePosition(mAnimPlayer, bone, mResource, mAnimPlayer->getTime() + timeStep * mAnimPlayer->getSpeed());
+        mRotation.rotate(offset, offset);
     } else {
-        o.set(0.0f, 0.0f, 0.0f);
+        offset.set(0.0f, 0.0f, 0.0f);
     }
-    mModelPosition = c - o;
-    fn_v21();
+    mModelPosition = to - offset;
+    updateBounds();
 }
 
 // 0x8006B390
@@ -1659,7 +1665,7 @@ void Critter::move(const Vec& delta)
     mModelPosition += delta;
     const Vec& point = mPosition;
     moveThing(this, point + delta);
-    fn_v21();
+    updateBounds();
 }
 
 // 0x8006B444
@@ -1673,15 +1679,15 @@ void Critter::setKnockback(float damage)
 }
 
 // 0x8006B464
-void Critter::setHealth(int arg)
+void Critter::setHealth(int health)
 {
     if (this != g_sim->playerCritter || !g_godMode) {
-        mHealth = arg;
+        mHealth = health;
         float factor = 1.0f;
         if (this == g_sim->playerCritter) {
-            factor = g_pMissionTracker->fn_80093A94_inline();
+            factor = g_pMissionTracker->healthBoost();
         }
-        if (arg < 1) {
+        if (health < 1) {
             mHealth = 0;
         }
         if ((float)mHealth > factor * (float)getSpeciesHealth(mSpecies)) {
@@ -1691,12 +1697,12 @@ void Critter::setHealth(int arg)
 }
 
 // 0x8006B58C
-int Critter::takeDamage(int arg)
+int Critter::takeDamage(int damage)
 {
     float factor = 1.0f;
     if (this != g_sim->playerCritter ||
-        (factor = g_pMissionTracker->fn_80093A94_inline(), !g_godMode)) {
-        mHealth -= arg;
+        (factor = g_pMissionTracker->healthBoost(), !g_godMode)) {
+        mHealth -= damage;
         if (mHealth < 1) {
             mHealth = 0;
         }
@@ -1716,19 +1722,19 @@ void Critter::resetHealth()
 {
     float factor = 1.0f;
     if (this == g_sim->playerCritter) {
-        factor = g_pMissionTracker->fn_80093A94_inline();
+        factor = g_pMissionTracker->healthBoost();
     }
     mHealth = (int)((float)mSpecies->mHitPoints * factor);
 }
 
 // 0x8006B6E8
-float Critter::addHonor(float valueA)
+float Critter::addHonor(float honor)
 {
     float factor = 1.0f;
     if (this == g_sim->playerCritter) {
-        factor = g_pMissionTracker->fn_80093A94_inline2();
+        factor = g_pMissionTracker->zenBoost();
     }
-    float height = mHonor + valueA;
+    float height = mHonor + honor;
     mHonor = height;
     if (0.0f > height) {
         mHonor = 0.0f;
@@ -1746,7 +1752,7 @@ void Critter::resetHonor()
 {
     float factor = 1.0f;
     if (this == g_sim->playerCritter) {
-        factor = g_pMissionTracker->fn_80093A94_inline2();
+        factor = g_pMissionTracker->zenBoost();
     }
     mHonor = (float)mSpecies->mMaxHonor * factor;
 }
@@ -1756,21 +1762,21 @@ float Critter::getMaxHonor()
 {
     float factor = 1.0f;
     if (this == g_sim->playerCritter) {
-        factor = g_pMissionTracker->fn_80093A94_inline2();
+        factor = g_pMissionTracker->zenBoost();
     }
     return (float)mSpecies->mMaxHonor * factor;
 }
 
 // 0x8006B858
-void Critter::fn_8006B858(int arg)
+void Critter::setBlocking(int on)
 {
-    unk238 = arg;
+    mBlocking = on;
 }
 
 // 0x8006B860
-int Critter::fn_8006B860()
+int Critter::isBlocking()
 {
-    return unk238;
+    return mBlocking;
 }
 
 // 0x8006B868
@@ -1795,7 +1801,7 @@ int Critter::getKeys()
 void Critter::handleMessage(const void* entry)
 {
     if (mController) {
-        mController->fn_8006A7FC((const int*)entry);
+        mController->onMessage((const int*)entry);
     }
 }
 
@@ -1833,10 +1839,10 @@ void Critter::stopEffect()
 void Critter::resetPose()
 {
     if (mAnimPlayer) {
-        mAnimPlayer->fn_800F1F80(0.0f, g_identity);
-        mAnimPlayer->fn_800F2A58();
+        mAnimPlayer->updatePose(0.0f, g_identity);
+        mAnimPlayer->posePoints();
         if (mSpecies->mUseSkeletonCollision) {
-            fn_v21();
+            updateBounds();
         }
     }
 }
@@ -1844,14 +1850,14 @@ void Critter::resetPose()
 // 0x8006BA04
 int Critter::findBone(const char* name)
 {
-    if (strcmp(name, lbl_80065CA8_6) == 0) {
+    if (strcmp(name, s_hitLocationBone) == 0) {
         return 0x10001;
     }
-    if (strcmp(name, lbl_80065CA8_7) == 0) {
+    if (strcmp(name, s_waterSurfaceBone) == 0) {
         return 0x10002;
     }
     if (mAnimPlayer) {
-        return mAnimPlayer->fn_800F0768(name);
+        return mAnimPlayer->findBone(name);
     }
     return 0;
 }
@@ -1905,19 +1911,19 @@ void Critter::setGun(Gun* gun, int i)
 }
 
 // 0x8006BC38
-int Critter::fn_8006BC38(int arg)
+int Critter::fn_8006BC38(int value)
 {
-    unk290 = arg;
+    unk290 = value;
     return 0;
 }
 
 // 0x8006BC44
 void Critter::stopHitEffect()
 {
-    EffectHandle* fx = &mHitEffect;
-    if (!fx->isEmpty()) {
-        fx->stop(0);
-        fx->release();
+    EffectHandle* effect = &mHitEffect;
+    if (!effect->isEmpty()) {
+        effect->stop(0);
+        effect->release();
     }
 }
 
@@ -1925,16 +1931,16 @@ void Critter::stopHitEffect()
 int Critter::isVisibleToPlayer()
 {
     if (mVisibility) {
-        return mVisibility->fn_80065C74();
+        return mVisibility->canPlayerSee();
     }
     return 1;
 }
 
-// The animation names, by number, and the animation each one falls back to (-1: none)
+// The animation names, by number, and the group of animations that continue each other (-1: none)
 // (jackmain/species.cpp looks them up)
 struct AnimName {
-    /* 0x00 */ const char* unk0;
-    /* 0x04 */ int unk4;
+    /* 0x00 */ const char* mName;
+    /* 0x04 */ int mGroup;
 };
 
 extern const AnimName g_animNames[];

@@ -2,7 +2,7 @@
 // The critter generator node ("critterGenerator"): makes characters or pickups at its points, up
 // to so many alive and so many in all, at an interval; counts them per point, saves the counts,
 // and can drive a path set or a path instead. CritterGenerator is real (an assert's message);
-// the other names are made up, and the unmatched functions keep their address names.
+// the other names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <vector>
@@ -49,8 +49,8 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 typedef Node* (*NodeCreateFunc)(const NodeDef* def, NodeAllocator* alloc);
 void registerNodeType(const char* name, NodeCreateFunc create);
 void registerNodeTypes();  // registers the engine's node types
-CellList fn_80107BB0(Node* n);  // a node's cells
-void* fn_80143410(Sim* sim, const CellId* cell);  // a cell's zone
+CellList getNodeCells(Node* n);  // a node's cells
+void* getCellZone(Sim* sim, const CellId* cell);  // a cell's zone
 float randomFloat(float lo, float hi);  // random in [lo, hi)
 extern std::hash_map<int, Critter*> g_critters;  // the characters (jackmain/critter.cpp)
 extern float g_farthestCritterDistance;  // the distance to the farthest character (jackmain/game.cpp)
@@ -61,12 +61,12 @@ class GeneratorOwner : public RefList {
 public:
     GeneratorOwner() {}
     virtual ~GeneratorOwner() { detachAll(); }
-    virtual Vec fn_v01(int i) = 0;  // its i-th point
-    virtual void fn_v02(int i) = 0;  // its character i was removed
-    virtual void fn_800FCE6C(int i);  // its character i is gone for good
-    virtual void fn_800FCE70(int i, Vec& p, Mat& m);  // where character i is made again
-    virtual int fn_800FCEE4();  // it makes them again
-    virtual const char* fn_800FCEEC();  // its name
+    virtual Vec getSpawnPoint(int i) = 0;
+    virtual void critterRemoved(int i) = 0;  // its character i was removed
+    virtual void critterGone(int i);  // its character i is gone for good
+    virtual void getRespawnPlace(int i, Vec& pos, Mat& matrix);
+    virtual int respawns();  // whether its characters are made again
+    virtual const char* getOwnerName();
 };
 
 
@@ -75,7 +75,7 @@ public:
 struct GeneratorPoints {
     /* 0x00 */ int nPoints;
     /* 0x04 */ int mPoints;
-    const Vec& fn_8009E0B0_inline3(int i) const { return ((const Vec*)((const char*)&mPoints + mPoints))[i]; }
+    const Vec& pointAt(int i) const { return ((const Vec*)((const char*)&mPoints + mPoints))[i]; }
 };
 
 // The node type's data (self-relative offsets)
@@ -83,9 +83,9 @@ struct GeneratorDef {
     /* 0x00 */ char unk0[0x28];
     /* 0x28 */ int mMakes;  // what it makes
     /* 0x2C */ int mSpotName;
-    /* 0x30 */ GeneratorPoints unk30;
-    const char* fn_8009E0B0_inline() const { return (const char*)&mMakes + mMakes; }
-    const char* fn_8009E0B0_inline2() const { return (const char*)&mSpotName + mSpotName; }
+    /* 0x30 */ GeneratorPoints mPoints;
+    const char* makesName() const { return (const char*)&mMakes + mMakes; }
+    const char* spotName() const { return (const char*)&mSpotName + mSpotName; }
 };
 
 // The generator. Attributes: 4 effects, 6 made in all, 7 alive, 8 killed, 9 most in all, 10 most
@@ -101,27 +101,27 @@ public:
     virtual void saveCounts(FILE* f);  // saves the counts
     virtual void loadCounts(FILE* f);  // loads them
     virtual void update();
-    virtual Vec fn_v01(int i);
-    virtual void fn_v02(int i);
-    virtual void fn_800FCE6C(int index);
-    virtual void fn_800FCE70(int i, Vec& p, Mat& m);
-    virtual int fn_800FCEE4();
-    virtual const char* fn_800FCEEC();
+    virtual Vec getSpawnPoint(int i);
+    virtual void critterRemoved(int i);
+    virtual void critterGone(int index);
+    virtual void getRespawnPlace(int i, Vec& pos, Mat& matrix);
+    virtual int respawns();
+    virtual const char* getOwnerName();
     virtual int getPointCount();
-    virtual CellPosition fn_8009F438(int i);
+    virtual CellPosition getPathPoint(int i);
     Vec getPoint(int i);  // its i-th point
-    void fn_8009E330(int i, int* made);  // makes one at point i
-    int fn_8009E9B0();  // makes one at the next point
+    void makeCritterAt(int i, int* made);  // makes one at point i
+    int makeNextCritter();  // makes one at the next point
 
-    /* 0x48 */ Species* unk48;  // the species it makes
-    /* 0x4C */ const char* unk4C;  // or the pickup kind
-    /* 0x50 */ unsigned long unk50;  // when it makes the next one
-    /* 0x54 */ AICookie** unk54;  // its points' AI cookies
-    /* 0x58 */ int* unk58;  // how many each point has made
+    /* 0x48 */ Species* mSpecies;  // the species it makes
+    /* 0x4C */ const char* mPickupKind;  // or the pickup kind
+    /* 0x50 */ unsigned long mNextTime;  // when it makes the next one
+    /* 0x54 */ AICookie** mCookies;  // its points' AI cookies
+    /* 0x58 */ int* mMade;  // how many each point has made
     /* 0x5C */ int nPoints;
-    /* 0x60 */ int unk60;  // the next point
-    /* 0x64 */ int unk64;  // makes one right away
-    /* 0x68 */ Pickup* unk68;  // the last pickup
+    /* 0x60 */ int mNextPoint;  // the next point
+    /* 0x64 */ int mRightAway;  // makes one right away
+    /* 0x68 */ Pickup* mLastPickup;  // the last pickup
 };
 
 // The node registry's allocation and create functions (as in elem/mud/noderegistry.cpp)
@@ -144,20 +144,20 @@ Node* makeNode(const NodeDef* def, NodeAllocator* alloc)
 }
 
 // The node type's data. Not a member: the class's vtable is emitted here, which would emit it.
-static inline const GeneratorDef* fn_8009FC28_inline(const CritterGenerator* n)
+static inline const GeneratorDef* getGeneratorDef(const CritterGenerator* generator)
 {
-    return (const GeneratorDef*)n->mDef;
+    return (const GeneratorDef*)generator->mDef;
 }
 
-static inline Vec fn_8009F438_inline(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)  // transformed
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
 }
 
 // 0x8009FC28
-CritterGenerator::CritterGenerator() : unk64(1), unk68(0), unk48(0), unk4C(0), unk50(0), unk54(0), unk58(0), nPoints(0), unk60(0)
+CritterGenerator::CritterGenerator() : mRightAway(1), mLastPickup(0), mSpecies(0), mPickupKind(0), mNextTime(0), mCookies(0), mMade(0), nPoints(0), mNextPoint(0)
 {
     
 }
@@ -165,42 +165,43 @@ CritterGenerator::CritterGenerator() : unk64(1), unk68(0), unk48(0), unk4C(0), u
 // 0x8009FCCC
 CritterGenerator::~CritterGenerator()
 {
-    if (unk54) {
-        Set_800EC88C* paths = (Set_800EC88C*)g_sim->unk100;
+    if (mCookies) {
+        AICookieSet* paths = (AICookieSet*)g_sim->mCookies;
         for (int i = 0; i < nPoints; i++) {
-            removeCookie(paths, unk54[i]);
+            removeCookie(paths, mCookies[i]);
         }
-        delete[] unk54;
+        delete[] mCookies;
     }
-    delete[] unk58;
+    delete[] mMade;
 }
 
 // 0x8009FDD0
 void CritterGenerator::loadCounts(FILE* file)
 {
     fread(&nPoints, 4, 1, file);
-    unk58 = new int[nPoints];
-    if (unk58) {
-        fread(unk58, 4, nPoints, file);
+    mMade = new int[nPoints];
+    if (mMade) {
+        fread(mMade, 4, nPoints, file);
     } else {
         for (int i = 0; i < nPoints; i++) {
             int skip;
             fread(&skip, 4, 1, file);
         }
     }
-    fread(&unk60, 4, 1, file);
+    fread(&mNextPoint, 4, 1, file);
 }
 
 // 0x8009FE8C
 Vec CritterGenerator::getPoint(int i)
 {
-    const GeneratorDef* def = fn_8009FC28_inline(this);
-    Vec pos = fn_8009F438_inline(getFollowedMatrix(), def->unk30.fn_8009E0B0_inline3(i));
+    const GeneratorDef* def = getGeneratorDef(this);
+    Vec pos = transformedPoint(getFollowedMatrix(), def->mPoints.pointAt(i));
     return pos;
 }
 
 SettingHandle g_noCrittersOnLoad("no critters [on load]", 0, 0, 2, 0);
 
+// 0x8009E0B0
 int CritterGenerator::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: 20 of 160 instructions differ (ours has 4 fewer), starting before the call to
@@ -208,180 +209,182 @@ int CritterGenerator::init(NodeInitContext* ctx)
     if (!FollowerNode::init(ctx)) {
         return 0;
     }
-    const GeneratorDef* def = fn_8009FC28_inline(this);
+    const GeneratorDef* def = getGeneratorDef(this);
     if (!nPoints) {
-        nPoints = def->unk30.nPoints;
+        nPoints = def->mPoints.nPoints;
     } else {
-        int n = nPoints;
-        if (n > def->unk30.nPoints) {
-            n = def->unk30.nPoints;
+        int count = nPoints;
+        if (count > def->mPoints.nPoints) {
+            count = def->mPoints.nPoints;
         }
-        nPoints = n;
-        if (!unk58) {
+        nPoints = count;
+        if (!mMade) {
             return 0;
         }
     }
     ELEM_ASSERT_MSG(119, nPoints > 0, "CritterGenerator node with <= 0 gen points");
-    if (!unk58) {
-        unk58 = new int[nPoints];
-        if (!unk58) {
+    if (!mMade) {
+        mMade = new int[nPoints];
+        if (!mMade) {
             return 0;
         }
         for (int i = 0; i < nPoints; i++) {
-            unk58[i] = 0;
+            mMade[i] = 0;
         }
     }
-    const char* name = def->fn_8009E0B0_inline();
+    const char* name = def->makesName();
     if (isCookieName(name)) {
-        unk54 = new AICookie*[nPoints];
-        if (!unk54) {
+        mCookies = new AICookie*[nPoints];
+        if (!mCookies) {
             return 0;
         }
-        Set_800EC88C* paths = (Set_800EC88C*)g_sim->unk100;
+        AICookieSet* paths = (AICookieSet*)g_sim->mCookies;
         for (int i = 0; i < nPoints; i++) {
-            unk54[i] = addCookie(paths, def->fn_8009E0B0_inline(), i);
+            mCookies[i] = addCookie(paths, def->makesName(), i);
         }
     } else if (!strncmp(name, "path:", 5)) {
         registerPath(name + 5);
     } else {
-        unk48 = loadSpecies(name);
-        if (!unk48) {
-            unk4C = findPickupKindName(name);
-            if (!unk4C) {
+        mSpecies = loadSpecies(name);
+        if (!mSpecies) {
+            mPickupKind = findPickupKindName(name);
+            if (!mPickupKind) {
                 return 1;
             }
         }
         setManager(g_sim->scheduler);
         for (int i = 0; i < nPoints; i++) {
-            for (int k = 0; k < unk58[i]; k++) {
-                fn_8009E330(i, 0);
+            for (int made = 0; made < mMade[i]; made++) {
+                makeCritterAt(i, 0);
             }
         }
     }
     return 1;
 }
 
-void CritterGenerator::fn_8009E330(int i, int* made)
+// 0x8009E330
+void CritterGenerator::makeCritterAt(int i, int* made)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
     // other way round; 77 of 416 instructions differ (ours has 5 fewer), starting before the call
     // to Node::getAttributeIndex.
     Sim* sim = g_sim;
-    const GeneratorDef* def = fn_8009FC28_inline(this);
+    const GeneratorDef* def = getGeneratorDef(this);
     int effects = Node::mAttributes[4] != 0.0f;
     float health = Node::mAttributes[11];
     int force = 0;
-    int a = getAttributeIndex("forceSpawn");
-    if (a != -1) {
-        force = Node::mAttributes[a] != 0.0f;
+    int attr = getAttributeIndex("forceSpawn");
+    if (attr != -1) {
+        force = Node::mAttributes[attr] != 0.0f;
     }
-    a = getAttributeIndex("unspawn");
-    if (a != -1 && Node::mAttributes[a] != 0.0f) {
+    attr = getAttributeIndex("unspawn");
+    if (attr != -1 && Node::mAttributes[attr] != 0.0f) {
         *made = 0;
         return;
     }
-    if (unk48) {
-        CritterDesc d;
-        d.mSpecies = unk48;
-        d.unk38 = !effects;
-        d.mOwner = static_cast<GeneratorOwner*>(this);
-        d.mOwnerIndex = i;
-        d.mName = def->fn_8009E0B0_inline2();
-        d.unk44 = force;
-        d.mPosition = getPoint(i);
-        d.mPosition -= Vec(0.0f, 0.0f, unk48->mAnchorZ * unk48->mDefaultScale);
-        float x = randomFloat(-0.01f, 0.01f);
-        float y = randomFloat(-0.01f, 0.01f);
-        float z = randomFloat(0.0f, 0.01f);
-        d.mPosition += Vec(x, y, z);
+    if (mSpecies) {
+        CritterDesc desc;
+        desc.mSpecies = mSpecies;
+        desc.mNoEffects = !effects;
+        desc.mOwner = static_cast<GeneratorOwner*>(this);
+        desc.mOwnerIndex = i;
+        desc.mName = def->spotName();
+        desc.mForceSpawn = force;
+        desc.mPosition = getPoint(i);
+        desc.mPosition -= Vec(0.0f, 0.0f, mSpecies->mAnchorZ * mSpecies->mDefaultScale);
+        float jitterX = randomFloat(-0.01f, 0.01f);
+        float jitterY = randomFloat(-0.01f, 0.01f);
+        float jitterZ = randomFloat(0.0f, 0.01f);
+        desc.mPosition += Vec(jitterX, jitterY, jitterZ);
         if (nPoints >= 2) {
-            d.mRotation = rotationFromAngles(randomFloat(0.0f, 6.2831855f), 0.0f, 0.0f);
+            desc.mRotation = rotationFromAngles(randomFloat(0.0f, 6.2831855f), 0.0f, 0.0f);
         } else {
-            d.mRotation.setFromScaledMatrix(getFollowedMatrix());
+            desc.mRotation.setFromScaledMatrix(getFollowedMatrix());
         }
-        float l = d.mRotation.lengthSquared();
-        float s = fastRsqrt(l);
-        if (d.mRotation.mW < 0.0f) {
-            s = -s;
+        float lengthSq = desc.mRotation.lengthSquared();
+        float norm = fastRsqrt(lengthSq);
+        if (desc.mRotation.mW < 0.0f) {
+            norm = -norm;
         }
-        d.mRotation.set(d.mRotation.mX * s, d.mRotation.mY * s, d.mRotation.mZ * s, d.mRotation.mW * s);
+        desc.mRotation.set(desc.mRotation.mX * norm, desc.mRotation.mY * norm, desc.mRotation.mZ * norm, desc.mRotation.mW * norm);
         {
-            CellList cells = fn_80107BB0(this);
+            CellList cells = getNodeCells(this);
             CellId cell;
             if (cells.mData == cells.mEnd) {
                 cell = g_noCell;
             } else {
                 cell = cells.mData[0];
             }
-            d.mCell = fn_80143410(sim, &cell);
+            desc.mCell = getCellZone(sim, &cell);
         }
-        a = getAttributeIndex("spawnEffect_off");
-        if (a == -1) {
-            d.unk40 = 1;
+        attr = getAttributeIndex("spawnEffect_off");
+        if (attr == -1) {
+            desc.mSpawnEffect = 1;
         } else {
-            d.unk40 = Node::mAttributes[a] == 0.0f;
+            desc.mSpawnEffect = Node::mAttributes[attr] == 0.0f;
         }
         if (force) {
-            Critter* c = d.make(made);
+            Critter* critter = desc.make(made);
             if (health == 0.0f) {
-                c->unk220 = 100.0f;
+                critter->mLeashDistance = 100.0f;
             } else {
-                c->unk220 = fabsf(health);
+                critter->mLeashDistance = fabsf(health);
             }
         } else {
-            g_spawnManager->queue(&d);
+            g_spawnManager->queue(&desc);
             *made = 1;
         }
     } else {
-        const char* kind = unk4C;
-        int r = 0;
+        const char* kind = mPickupKind;
+        int cmp = 0;
         if (kind) {
             if (!strcmp(kind, "checkpoint") && g_pMissionTracker->mMission > 1) {
                 *made = 1;
                 return;
             }
-            const char* spot = def->fn_8009E0B0_inline2();
-            int a = strlen(spot);
-            int b = strlen(g_gameArgs.mStartSpot);
-            if (!a || !b || (r = strcmp(spot, g_gameArgs.mStartSpot)) != 0) {
-                PickupDesc d;
-                d.mKind = unk4C;
-                d.unk0 = (PickupOwner*)static_cast<RefList*>(static_cast<GeneratorOwner*>(this));
-                d.mOwnerIndex = i;
-                d.unk10 = (int)spot;
-                d.mPosition = getPoint(i);
-                d.mRotation.setFromScaledMatrix(getFollowedMatrix());
-                d.mTellOwner = 1;
+            const char* spot = def->spotName();
+            int spotLength = strlen(spot);
+            int startLength = strlen(g_gameArgs.mStartSpot);
+            if (!spotLength || !startLength || (cmp = strcmp(spot, g_gameArgs.mStartSpot)) != 0) {
+                PickupDesc desc;
+                desc.mKind = mPickupKind;
+                desc.mOwner = (PickupOwner*)static_cast<RefList*>(static_cast<GeneratorOwner*>(this));
+                desc.mOwnerIndex = i;
+                desc.mSpotName = (int)spot;
+                desc.mPosition = getPoint(i);
+                desc.mRotation.setFromScaledMatrix(getFollowedMatrix());
+                desc.mTellOwner = 1;
                 {
-                    CellList cells = fn_80107BB0(this);
+                    CellList cells = getNodeCells(this);
                     CellId cell;
                     if (cells.mData == cells.mEnd) {
                         cell = g_noCell;
                     } else {
                         cell = cells.mData[0];
                     }
-                    d.mCell = cell.mIndex;
+                    desc.mCell = cell.mIndex;
                 }
                 CellId id;
-                id.set((unsigned short)d.mCell);
-                d.unk14 = (int)fn_80143410(sim, &id);
-                unk68 = new Pickup(d, made);
+                id.set((unsigned short)desc.mCell);
+                desc.mZone = (int)getCellZone(sim, &id);
+                mLastPickup = new Pickup(desc, made);
                 return;
             }
         }
-        *made = r;
+        *made = cmp;
     }
 }
 
-int CritterGenerator::fn_8009E9B0()
+// 0x8009E9B0
+int CritterGenerator::makeNextCritter()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 96 of 161 instructions differ
-    // (ours has 9 more), starting before the call to CritterGenerator::fn_8009E330.
+    // (ours has 9 more), starting before the call to CritterGenerator::makeCritterAt.
     int made;
-    fn_8009E330(unk60, &made);
+    makeCritterAt(mNextPoint, &made);
     if (made) {
-        unk58[unk60] += made;
-        unk60 = (unk60 + 1) % nPoints;
+        mMade[mNextPoint] += made;
+        mNextPoint = (mNextPoint + 1) % nPoints;
         float total = Node::mAttributes[6];
         setAttribute(7, (float)((int)Node::mAttributes[7] + made));
         setAttribute(6, (float)(total + made));
@@ -390,9 +393,9 @@ int CritterGenerator::fn_8009E9B0()
         std::hash_map<int, Critter*>::iterator it;
         for (it = g_critters.begin(); it != g_critters.end();
              it++) {
-            float d = fastSqrt(((*it).second->mPosition - player->mPosition).lengthSquared());
-            if (d > g_farthestCritterDistance) {
-                g_farthestCritterDistance = d;
+            float dist = fastSqrt(((*it).second->mPosition - player->mPosition).lengthSquared());
+            if (dist > g_farthestCritterDistance) {
+                g_farthestCritterDistance = dist;
             }
         }
     }
@@ -400,7 +403,7 @@ int CritterGenerator::fn_8009E9B0()
 }
 
 // 0x8009EC10
-void CritterGenerator::fn_800FCE6C(int index)
+void CritterGenerator::critterGone(int index)
 {
     int alive = (int)Node::mAttributes[7];
     int total = (int)Node::mAttributes[6];
@@ -412,38 +415,39 @@ void CritterGenerator::fn_800FCE6C(int index)
     }
     ELEM_ASSERT(461, index<nPoints);
     ELEM_ASSERT(462, index>=0);
-    unk58[index]--;
-    int count = unk58[index];
-    int z = 0;
-    if (z < count) {
-        z = count;
+    mMade[index]--;
+    int count = mMade[index];
+    int clamped = 0;
+    if (clamped < count) {
+        clamped = count;
     }
-    unk58[index] = z;
+    mMade[index] = clamped;
 }
 
+// 0x8009ED94
 void CritterGenerator::updateNode(unsigned long flags)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 79 of 340 instructions differ (ours
     // has 3 fewer), starting before the call to transformPoint.
-    if (unk54) {
+    if (mCookies) {
         if (!(flags & 0x40000000)) {
             return;
         }
-        const GeneratorDef* def = fn_8009FC28_inline(this);
-        const Mat& m = getFollowedMatrix();
+        const GeneratorDef* def = getGeneratorDef(this);
+        const Mat& matrix = getFollowedMatrix();
         for (int i = 0; i < nPoints; i++) {
-            AICookie* path = unk54[i];
-            Vec p;
-            transformPoint(m, def->unk30.fn_8009E0B0_inline3(i), p);
-            moveCookie(path, p);
+            AICookie* path = mCookies[i];
+            Vec pos;
+            transformPoint(matrix, def->mPoints.pointAt(i), pos);
+            moveCookie(path, pos);
         }
         return;
     }
     if (flags == 0x40000000) {
         return;
     }
-    int a = getAttributeIndex("unspawn");
-    if (a != -1 && Node::mAttributes[a] != 0.0f) {
+    int attr = getAttributeIndex("unspawn");
+    if (attr != -1 && Node::mAttributes[attr] != 0.0f) {
         std::hash_map<int, Critter*>::iterator it;
         for (it = g_critters.begin(); it != g_critters.end();
              it++) {
@@ -471,87 +475,88 @@ void CritterGenerator::updateNode(unsigned long flags)
     int mostInAll = (int)floor(all);
     int alive = (int)Node::mAttributes[7];
     int total = (int)Node::mAttributes[6];
-    unsigned int n = 100;
+    unsigned int room = 100;
     if (mostAlive) {
-        n = mostAlive - alive;
+        room = mostAlive - alive;
     }
-    int m = 100;
+    int matrix = 100;
     if (mostInAll) {
-        m = mostInAll - total;
+        matrix = mostInAll - total;
     }
-    if (n > m) {
-        n = m;
+    if (room > matrix) {
+        room = matrix;
     }
-    if (n > 0) {
+    if (room > 0) {
         if (Node::mAttributes[12] == 0.0f) {
-            for (; n; n--) {
-                int k = fn_8009E9B0();
-                alive += k;
-                total += k;
+            for (; room; room--) {
+                int made = makeNextCritter();
+                alive += made;
+                total += made;
             }
-        } else if (!unk50) {
-            unk50 = Task::mManager->mFrame + (int)(Node::mAttributes[12] * 60.0f);
+        } else if (!mNextTime) {
+            mNextTime = Task::mManager->mFrame + (int)(Node::mAttributes[12] * 60.0f);
         } else {
-            int k;
-            if (((unsigned long)Task::mManager->mFrame) > unk50) {
-                k = fn_8009E9B0();
-                unk50 = 0;
+            int made;
+            if (((unsigned long)Task::mManager->mFrame) > mNextTime) {
+                made = makeNextCritter();
+                mNextTime = 0;
             } else {
-                if (!unk64) {
+                if (!mRightAway) {
                     goto check;
                 }
-                k = fn_8009E9B0();
-                unk64 = 0;
-                unk50 = 0;
+                made = makeNextCritter();
+                mRightAway = 0;
+                mNextTime = 0;
             }
-            alive += k;
-            total += k;
+            alive += made;
+            total += made;
         }
     }
 check:
     if (!(mostAlive && alive >= mostAlive) && !(mostInAll && total >= mostInAll)) {
-        unsigned long delay = unk64 ? 0 : unk50 - Task::mManager->mFrame;
+        unsigned long delay = mRightAway ? 0 : mNextTime - Task::mManager->mFrame;
         if ((int)delay >= 2) {
             scheduleInline(this, delay);
         } else {
             markDirty(0x80000000);
         }
     } else {
-        unk64 = 0;
+        mRightAway = 0;
     }
 }
 
 // 0x8009F2E4
-void CritterGenerator::fn_800FCE70(int i, Vec& pos, Mat& matrix)
+void CritterGenerator::getRespawnPlace(int i, Vec& pos, Mat& matrix)
 {
     pos = getPoint(i);
     matrix = getFollowedMatrix();
-    pos -= Vec(0.0f, 0.0f, unk48->mAnchorZ * unk48->mDefaultScale);
+    pos -= Vec(0.0f, 0.0f, mSpecies->mAnchorZ * mSpecies->mDefaultScale);
 }
 
-CellPosition CritterGenerator::fn_8009F438(int i)
+// 0x8009F438
+CellPosition CritterGenerator::getPathPoint(int i)
 {
     // NON-MATCHING: the original builds the result in a temporary at 0x8 and copies it out after
     // the cell list's destruction; ours constructs it in the return slot
-    unsigned int n = nPoints;
-    int k;
+    unsigned int count = nPoints;
+    int index;
     if (i < 0) {
-        int j = i + 1;
-        unsigned int u = n - j;
-        unsigned int m = u % n + 1;
-        k = n - m;
+        int next = i + 1;
+        unsigned int back = count - next;
+        unsigned int wrapped = back % count + 1;
+        index = count - wrapped;
     } else {
-        k = (unsigned int)i % n;
+        index = (unsigned int)i % count;
     }
-    Vec p = getPoint(k);
-    CellList cells = fn_80107BB0(this);
+    Vec pos = getPoint(index);
+    CellList cells = getNodeCells(this);
     CellId cell;
     if (cells.mData == cells.mEnd) {
         cell = g_noCell;
     } else {
         cell = cells.mData[0];
     }
-    return CellPosition(p, cell.mIndex);
+    return CellPosition(pos, cell.mIndex);
 }
 
 void CritterGenerator::saveState(std::vector<char>& out)
@@ -559,42 +564,43 @@ void CritterGenerator::saveState(std::vector<char>& out)
     // NON-MATCHING: register allocation differs near the call to Node::setAttribute.
     int all = 0;
     for (int i = 0; i < nPoints; i++) {
-        int n = unk58[i];
-        unk58[i] = 0;
-        all += n;
+        int count = mMade[i];
+        mMade[i] = 0;
+        all += count;
     }
     int used = (int)Node::mAttributes[7] - all;
     int total = (int)Node::mAttributes[6] - all;
     setAttribute(7, (float)used);
     setAttribute(6, (float)total);
-    int v = total;
-    out.insert(out.end(), (char*)&v, (char*)(&v + 1));
+    int value = total;
+    out.insert(out.end(), (char*)&value, (char*)(&value + 1));
 }
 
 // 0x8009FF18
 void CritterGenerator::saveCounts(FILE* file)
 {
     fwrite(&nPoints, 4, 1, file);
-    fwrite(unk58, 4, nPoints, file);
-    fwrite(&unk60, 4, 1, file);
+    fwrite(mMade, 4, nPoints, file);
+    fwrite(&mNextPoint, 4, 1, file);
 }
 
-void CritterGenerator::fn_v02(int i)
+// 0x8009FF80
+void CritterGenerator::critterRemoved(int i)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 45 of 63 instructions differ
     // (ours has 8 fewer), starting before the call to Node::setAttribute.
     float killed = Node::mAttributes[8];
     setAttribute(7, (float)((int)Node::mAttributes[7] - 1));
     setAttribute(8, (float)(killed + 1));
-    unk58[i]--;
-    int n = unk58[i];
-    int z = 0;
-    if (n > 0) {
-        z = n;
+    mMade[i]--;
+    int count = mMade[i];
+    int clamped = 0;
+    if (count > 0) {
+        clamped = count;
     }
-    unk58[i] = z;
-    if (unk68) {
-        unk68 = 0;
+    mMade[i] = clamped;
+    if (mLastPickup) {
+        mLastPickup = 0;
     }
 }
 
@@ -605,13 +611,13 @@ void CritterGenerator::update()
 }
 
 // 0x800A00C0
-Vec CritterGenerator::fn_v01(int i)
+Vec CritterGenerator::getSpawnPoint(int i)
 {
     return getPoint(i);
 }
 
 // 0x800A0140
-int CritterGenerator::fn_800FCEE4()
+int CritterGenerator::respawns()
 {
     return Node::mAttributes[4] != 0.0f;
 }
@@ -623,16 +629,16 @@ int CritterGenerator::getPointCount()
 }
 
 // Reads up to size bytes (the node graph's copy, elem/mud/nodegraph.cpp)
-static inline void fn_8010EB24_read(ReadCursor& in, void* dst, unsigned long size)
+static inline void readBytes(ReadCursor& in, void* dst, unsigned long size)
 {
-    unsigned long n = size;
-    if (n > (unsigned long)(in.mEnd - in.mPos)) {
-        n = in.mEnd - in.mPos;
+    unsigned long count = size;
+    if (count > (unsigned long)(in.mEnd - in.mPos)) {
+        count = in.mEnd - in.mPos;
     }
-    char* d = (char*)dst;
-    const char* e = in.mPos + n;
-    while (in.mPos < e) {
-        *d++ = *in.mPos++;
+    char* out = (char*)dst;
+    const char* end = in.mPos + count;
+    while (in.mPos < end) {
+        *out++ = *in.mPos++;
     }
 }
 
@@ -640,13 +646,13 @@ static inline void fn_8010EB24_read(ReadCursor& in, void* dst, unsigned long siz
 int CritterGenerator::loadState(ReadCursor& in)
 {
     int count = 0;
-    fn_8010EB24_read(in, &count, sizeof(count));
+    readBytes(in, &count, sizeof(count));
     setAttribute(6, (float)count);
     return 1;
 }
 
 // 0x800A0214
-const char* CritterGenerator::fn_800FCEEC()
+const char* CritterGenerator::getOwnerName()
 {
     return getName();
 }

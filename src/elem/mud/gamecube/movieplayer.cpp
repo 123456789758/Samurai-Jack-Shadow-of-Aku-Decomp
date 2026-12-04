@@ -37,7 +37,7 @@ void DCStoreRange(void* p, unsigned long n);
 void VISetNextFrameBuffer(void* fb);
 void VIFlush();
 void OSReport(const char* msg, ...);
-int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
+int vsnprintf(char* buf, size_t size, const char* fmt, va_list args);
 int BinkOpenNGCSound();  // takes the ARAM allocator pair passed to BinkSetSoundSystem
 }
 
@@ -80,13 +80,14 @@ struct MovieParams {
     /* 0x10 */ MovieAllocator* mAllocator;
 };
 
-struct Struct_8014FD1C {
+// A block of audio memory (elem/aram.cpp has the struct)
+struct AramBlock {
     /* 0x00 */ char unk0[0x14];
-    /* 0x14 */ void* unk14;
+    /* 0x14 */ void* mAddress;  // its ARAM address
 };
 
 void getFrameBuffers(FrameBuffers* out);  // elem/rancid/gamecube/rancid.cpp
-Struct_8014FD1C* allocAram();
+AramBlock* allocAram();
 void freeAram(void* p);
 int diskGetStatus();  // disk status
 void formatFilePath(char* buf, const char* fmt, ...);
@@ -101,56 +102,57 @@ static void radFree(void* p);
 static void* allocSoundBuffer();
 static void freeSoundBuffer(void* p);
 
+// 0x8014FA34
 void fn_8014FA34(const float* scale)
 {
     // NON-MATCHING: 38 of 98 instructions differ (ours has 1 more), starting before the call to
     // BinkDoFrame.
     if (!BinkDoFrame(s_bink)) {
         s_drawBuffer = s_drawBuffer == 0;
-        FrameBuffers fb;
-        getFrameBuffers(&fb);
-        unsigned long bw = s_bink->Width;
-        unsigned long bh = s_bink->Height;
+        FrameBuffers buffers;
+        getFrameBuffers(&buffers);
+        unsigned long movieWidth = s_bink->Width;
+        unsigned long movieHeight = s_bink->Height;
         unsigned long flags = 0;
-        int w = bw;
-        int h = bh;
+        int width = movieWidth;
+        int height = movieHeight;
         if (scale[0] >= 2.0f && scale[1] >= 2.0f) {
             flags = 0x40000000;
-            w = (bw << 1);
-            h = (bh << 1);
+            width = (movieWidth << 1);
+            height = (movieHeight << 1);
         }
-        int dx = w - fb.mWidth;
-        int dy = h - fb.mHeight;
-        int x;
-        int sw = fb.mWidth;
-        if (dx < 0) {
-            x = -dx >> 1;
-            dx = 0;
-            sw = bw;
+        int extraX = width - buffers.mWidth;
+        int extraY = height - buffers.mHeight;
+        int posX;
+        int srcWidth = buffers.mWidth;
+        if (extraX < 0) {
+            posX = -extraX >> 1;
+            extraX = 0;
+            srcWidth = movieWidth;
         } else {
-            x = 0;
-            dx >>= 1;
+            posX = 0;
+            extraX >>= 1;
             if (flags) {
-                sw >>= 1;
+                srcWidth >>= 1;
             }
         }
-        int y;
-        int sh = bh;
-        if (dy < 0) {
-            y = -dy >> 1;
-            dy = 0;
+        int posY;
+        int srcHeight = movieHeight;
+        if (extraY < 0) {
+            posY = -extraY >> 1;
+            extraY = 0;
         } else {
-            y = 0;
-            dy >>= 1;
-            sh = fb.mHeight;
+            posY = 0;
+            extraY >>= 1;
+            srcHeight = buffers.mHeight;
             if (flags) {
-                sh = fb.mHeight >> 1;
+                srcHeight = buffers.mHeight >> 1;
             }
         }
-        BinkCopyToBufferRect(s_bink, fb.mBuffers[s_drawBuffer], fb.mPitch, fb.mHeight, x, y, dx, dy, sw, sh,
+        BinkCopyToBufferRect(s_bink, buffers.mBuffers[s_drawBuffer], buffers.mPitch, buffers.mHeight, posX, posY, extraX, extraY, srcWidth, srcHeight,
                              flags | 0x8000000D);
-        DCStoreRange(fb.mBuffers[s_drawBuffer], fb.mSize);
-        VISetNextFrameBuffer(fb.mBuffers[s_drawBuffer]);
+        DCStoreRange(buffers.mBuffers[s_drawBuffer], buffers.mSize);
+        VISetNextFrameBuffer(buffers.mBuffers[s_drawBuffer]);
         VIFlush();
     }
     if (s_bink->FrameNum < s_bink->Frames) {
@@ -166,15 +168,16 @@ struct SoundBufferFuncs {
 
 static const SoundBufferFuncs s_soundBufferFuncs = {allocSoundBuffer, freeSoundBuffer};
 
+// 0x8014FBB8
 // Opens <name>.bik
-int fn_8014FBB8(const MovieParams* ctx, const char* name)
+int openMovie(const MovieParams* ctx, const char* name)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 24 of 66 instructions differ,
     // starting before the call to BinkSetSoundSystem.
     s_allocator = ctx->mAllocator;
     RADSetMemory(radAlloc, radFree);
-    SoundBufferFuncs s = s_soundBufferFuncs;
-    BinkSetSoundSystem((void*)BinkOpenNGCSound, &s);
+    SoundBufferFuncs funcs = s_soundBufferFuncs;
+    BinkSetSoundSystem((void*)BinkOpenNGCSound, &funcs);
     PathBuffer path;
     formatFilePath(path.mText, "%s.bik", name);
     for (unsigned long i = 0; i < strlen(path.mText); i++) {
@@ -201,10 +204,10 @@ int fn_8014FBB8(const MovieParams* ctx, const char* name)
 // A buffer of the request ring (elem/mud/gamecube/aram.cpp)
 static void* allocSoundBuffer()
 {
-    Struct_8014FD1C* request = allocAram();
+    AramBlock* request = allocAram();
     void* buffer = 0;
     if (request) {
-        buffer = request->unk14;
+        buffer = request->mAddress;
     }
     return buffer;
 }

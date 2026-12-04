@@ -10,23 +10,23 @@
 void toDosPath(const char* src, char* dst, char sep)
 {
     int length = 0;
-    char ch;
-    while ((ch = *src++) != 0) {
-        switch (ch) {
+    char chr;
+    while ((chr = *src++) != 0) {
+        switch (chr) {
         case '/':
         case '\\':
             if (sep) {
-                ch = sep;
+                chr = sep;
             }
         case '.':
             length = -1;
             break;
         default:
-            ch = toupper(ch);
+            chr = toupper(chr);
             break;
         }
         if (length < 8) {
-            *dst++ = ch;
+            *dst++ = chr;
             length++;
         }
     }

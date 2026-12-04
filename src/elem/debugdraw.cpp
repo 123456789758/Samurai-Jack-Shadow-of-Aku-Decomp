@@ -15,7 +15,7 @@
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
-// A vertex for fn_80166620
+// A vertex for drawPrimitives
 struct DebugVertex {
     DebugVertex() : mNormal(0.0f, 0.0f, 1.0f) {}
     DebugVertex(const Vec& pos) : mPosition(pos), mNormal(0.0f, 0.0f, 1.0f) {}
@@ -33,8 +33,8 @@ static inline Vec transformedPoint(const Mat& matrix, const Vec& point)
     return result;
 }
 
-void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* vertices, int a, int b,
-                 int c);  // draws lines (elem/rancid)
+void drawPrimitives(int nIndices, const unsigned short* indices, int nVertices, const void* vertices, int kind,
+                    int type, int direct);  // draws lines (elem/rancid)
 void transformPoint(const Mat& matrix, const Vec& point, Vec& out);
 void setModelMatrix(const Mat& matrix, int unused);
 std::vector<Label>& getLabels();
@@ -67,20 +67,21 @@ RenderMaterial g_debugMaterial;
 std::vector<QueuedLine> g_queuedLines;
 std::vector<QueuedEllipsoid> g_queuedEllipsoids;
 
-void fn_8015AE30();
+void setUpDebugMaterial();
 
 // Sets the material up at startup (no storage: its only member is a zero-length array)
 struct DebugMaterialInit {
-    DebugMaterialInit() { fn_8015AE30(); }
+    DebugMaterialInit() { setUpDebugMaterial(); }
     /* 0x00 */ char unk0[0];
 };
 static DebugMaterialInit s_debugMaterialInit;
 
-void fn_8015AE30()
+// 0x8015AE30
+void setUpDebugMaterial()
 {
     // NON-MATCHING: the same instructions are scheduled in another order near the call to
     // RenderMaterial::setStage.
-    g_debugMaterial.fn_801608F4();
+    g_debugMaterial.setUpPlain();
     g_debugMaterial.setOpCount(1);
     (g_debugMaterial.mAlphaOps[0]).mInputA = 3;
     g_debugMaterial.mAlphaOps[0].mKind = 0x17;
@@ -101,31 +102,32 @@ void drawLine(const Vec& from, const Vec& to, const Vec4& color)
     g_debugMaterial.setMaterialColor(color);
     DebugVertex vertices[2] = {from, to};
     unsigned short indices[2] = {0, 1};
-    g_debugMaterial.fn_801614FC(0);
-    fn_80166620(2, indices, 2, vertices, 0, 2, 1);
+    g_debugMaterial.apply(0);
+    drawPrimitives(2, indices, 2, vertices, 0, 2, 1);
 }
 
-void fn_8015AFBC(const AABox& b, const Vec4& c, const Mat& m)
+// 0x8015AFBC
+void drawDebugBox(const AABox& box, const Vec4& color, const Mat& matrix)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 198 of 275 instructions differ
     // (ours has 15 fewer), starting before the call to RenderMaterial::setMaterialColor.
-    const Vec& lo = b.getMin();
-    const Vec& hi = b.getMax();
-    if (!b.isEmpty()) {
-        g_debugMaterial.setMaterialColor(c);
-        DebugVertex v[8] = {
-            DebugVertex(transformedPoint(m, Vec(lo.mX, lo.mY, lo.mZ))),
-            DebugVertex(transformedPoint(m, Vec(lo.mX, hi.mY, lo.mZ))),
-            DebugVertex(transformedPoint(m, Vec(hi.mX, hi.mY, lo.mZ))),
-            DebugVertex(transformedPoint(m, Vec(hi.mX, lo.mY, lo.mZ))),
-            DebugVertex(transformedPoint(m, Vec(lo.mX, lo.mY, hi.mZ))),
-            DebugVertex(transformedPoint(m, Vec(lo.mX, hi.mY, hi.mZ))),
-            DebugVertex(transformedPoint(m, Vec(hi.mX, hi.mY, hi.mZ))),
-            DebugVertex(transformedPoint(m, Vec(hi.mX, lo.mY, hi.mZ))),
+    const Vec& low = box.getMin();
+    const Vec& high = box.getMax();
+    if (!box.isEmpty()) {
+        g_debugMaterial.setMaterialColor(color);
+        DebugVertex verts[8] = {
+            DebugVertex(transformedPoint(matrix, Vec(low.mX, low.mY, low.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(low.mX, high.mY, low.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(high.mX, high.mY, low.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(high.mX, low.mY, low.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(low.mX, low.mY, high.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(low.mX, high.mY, high.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(high.mX, high.mY, high.mZ))),
+            DebugVertex(transformedPoint(matrix, Vec(high.mX, low.mY, high.mZ))),
         };
         unsigned short idx[24] = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
-        g_debugMaterial.fn_801614FC(0);
-        fn_80166620(0x18, idx, 8, v, 0, 2, 1);
+        g_debugMaterial.apply(0);
+        drawPrimitives(0x18, idx, 8, verts, 0, 2, 1);
     }
 }
 
@@ -150,45 +152,47 @@ static inline Vec operator/(const Vec& a, const Vec& b)
     return Vec(a.mX / b.mX, a.mY / b.mY, a.mZ / b.mZ);
 }
 
-void fn_8015B408(const Vec& c, const Vec& r, const Vec4& color)
+// 0x8015B408
+void drawEllipsoid(const Vec& center, const Vec& radii, const Vec4& color)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 123 of 407 instructions differ
     // (ours has 4 fewer), starting before the call to sinf.
-    DebugVertex v[3][16];
+    DebugVertex verts[3][16];
     unsigned short idx[3][32];
     for (int i = 0; i < 16; i++) {
-        float a = 6.2831855f * ((float)i) * 0.0625f;
-        float s = sinf(a);
-        float co = cosf(a);
-        v[0][i] = DebugVertex((r * Vec(co, s, 0.0f)) + c, (Vec(co, s, 0.0f) / r).normalized());
-        v[1][i] = DebugVertex(c + Vec(0.0f, co, s) * r, (Vec(0.0f, co, s) / r).normalized());
-        v[2][i] = DebugVertex(c + Vec(s, 0.0f, co) * r, (Vec(s, 0.0f, co) / r).normalized());
-        int j = (i + 1) % 16;
+        float angle = 6.2831855f * ((float)i) * 0.0625f;
+        float sine = sinf(angle);
+        float cosine = cosf(angle);
+        verts[0][i] = DebugVertex((radii * Vec(cosine, sine, 0.0f)) + center, (Vec(cosine, sine, 0.0f) / radii).normalized());
+        verts[1][i] = DebugVertex(center + Vec(0.0f, cosine, sine) * radii, (Vec(0.0f, cosine, sine) / radii).normalized());
+        verts[2][i] = DebugVertex(center + Vec(sine, 0.0f, cosine) * radii, (Vec(sine, 0.0f, cosine) / radii).normalized());
+        int next = (i + 1) % 16;
         idx[0][i * 2] = i;
-        (*(idx + 0))[i * 2 + 1] = j;
+        (*(idx + 0))[i * 2 + 1] = next;
         idx[1][i * 2] = i + 16;
-        (*(idx + 1))[i * 2 + 1] = j + 16;
+        (*(idx + 1))[i * 2 + 1] = next + 16;
         idx[2][i * 2] = i + 32;
-        (*(idx + 2))[i * 2 + 1] = j + 32;
+        (*(idx + 2))[i * 2 + 1] = next + 32;
     }
     g_debugMaterial.setMaterialColor(color);
-    g_debugMaterial.fn_801614FC(0);
-    fn_80166620(0x60, idx[0], 0x30, v[0], 0, 2, 1);
+    g_debugMaterial.apply(0);
+    drawPrimitives(0x60, idx[0], 0x30, verts[0], 0, 2, 1);
 }
 
-void fn_8015BA64(const Vec& p, const Vec4& c)
+// 0x8015BA64
+void drawPoint(const Vec& point, const Vec4& color)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 124 of 132 instructions differ
     // (ours has 11 fewer), starting before the call to RenderMaterial::setMaterialColor.
-    g_debugMaterial.setMaterialColor(c);
-    DebugVertex v[6] = {
-        Vec(p.mX - 0.05f, p.mY, p.mZ), Vec(p.mX + 0.05f, p.mY, p.mZ),
-        Vec(p.mX, p.mY - 0.05f, p.mZ), Vec(p.mX, p.mY + 0.05f, p.mZ),
-        Vec(p.mX, p.mY, p.mZ - 0.05f), Vec(p.mX, p.mY, p.mZ + 0.05f),
+    g_debugMaterial.setMaterialColor(color);
+    DebugVertex verts[6] = {
+        Vec(point.mX - 0.05f, point.mY, point.mZ), Vec(point.mX + 0.05f, point.mY, point.mZ),
+        Vec(point.mX, point.mY - 0.05f, point.mZ), Vec(point.mX, point.mY + 0.05f, point.mZ),
+        Vec(point.mX, point.mY, point.mZ - 0.05f), Vec(point.mX, point.mY, point.mZ + 0.05f),
     };
     unsigned short idx[6] = {0, 1, 2, 3, 4, 5};
-    g_debugMaterial.fn_801614FC(0);
-    fn_80166620(6, idx, 6, v, 0, 2, 0);
+    g_debugMaterial.apply(0);
+    drawPrimitives(6, idx, 6, verts, 0, 2, 0);
 }
 
 // 0x8015BC74
@@ -212,26 +216,27 @@ void queueEllipsoid(const Vec& center, const Vec& radii, const Vec4& color)
     g_queuedEllipsoids.push_back(ellipsoid);
 }
 
-void fn_8015C718(const AABox& b, const Vec4& c, const Mat& m, int frames)
+// 0x8015C718
+void queueBox(const AABox& box, const Vec4& color, const Mat& matrix, int frames)
 {
     // NON-MATCHING: 160 of 474 instructions differ, starting before the call to transformPoint.
-    if (b.mMin.mX > b.mMax.mX) {
+    if (box.mMin.mX > box.mMax.mX) {
         return;
     }
-    Vec lo(b.mMin);
-    Vec hi(b.mMax);
-    queueLine(transformedPoint(m, Vec(lo.mX, lo.mY, lo.mZ)), transformedPoint(m, Vec(lo.mX, lo.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, lo.mY, lo.mZ)), transformedPoint(m, Vec(lo.mX, hi.mY, lo.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, lo.mY, lo.mZ)), transformedPoint(m, Vec(hi.mX, lo.mY, lo.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, lo.mY, hi.mZ)), transformedPoint(m, Vec(lo.mX, hi.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, lo.mY, hi.mZ)), transformedPoint(m, Vec(hi.mX, lo.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, hi.mY, lo.mZ)), transformedPoint(m, Vec(lo.mX, hi.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, hi.mY, lo.mZ)), transformedPoint(m, Vec(hi.mX, hi.mY, lo.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(hi.mX, lo.mY, lo.mZ)), transformedPoint(m, Vec(hi.mX, lo.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(hi.mX, lo.mY, lo.mZ)), transformedPoint(m, Vec(hi.mX, hi.mY, lo.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(lo.mX, hi.mY, hi.mZ)), transformedPoint(m, Vec(hi.mX, hi.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(hi.mX, lo.mY, hi.mZ)), transformedPoint(m, Vec(hi.mX, hi.mY, hi.mZ)), c, frames);
-    queueLine(transformedPoint(m, Vec(hi.mX, hi.mY, lo.mZ)), transformedPoint(m, Vec(hi.mX, hi.mY, hi.mZ)), c, frames);
+    Vec low(box.mMin);
+    Vec high(box.mMax);
+    queueLine(transformedPoint(matrix, Vec(low.mX, low.mY, low.mZ)), transformedPoint(matrix, Vec(low.mX, low.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, low.mY, low.mZ)), transformedPoint(matrix, Vec(low.mX, high.mY, low.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, low.mY, low.mZ)), transformedPoint(matrix, Vec(high.mX, low.mY, low.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, low.mY, high.mZ)), transformedPoint(matrix, Vec(low.mX, high.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, low.mY, high.mZ)), transformedPoint(matrix, Vec(high.mX, low.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, high.mY, low.mZ)), transformedPoint(matrix, Vec(low.mX, high.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, high.mY, low.mZ)), transformedPoint(matrix, Vec(high.mX, high.mY, low.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(high.mX, low.mY, low.mZ)), transformedPoint(matrix, Vec(high.mX, low.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(high.mX, low.mY, low.mZ)), transformedPoint(matrix, Vec(high.mX, high.mY, low.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(low.mX, high.mY, high.mZ)), transformedPoint(matrix, Vec(high.mX, high.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(high.mX, low.mY, high.mZ)), transformedPoint(matrix, Vec(high.mX, high.mY, high.mZ)), color, frames);
+    queueLine(transformedPoint(matrix, Vec(high.mX, high.mY, low.mZ)), transformedPoint(matrix, Vec(high.mX, high.mY, high.mZ)), color, frames);
 }
 
 // 0x8015CE80
@@ -242,13 +247,14 @@ void queueCross(const Vec& pos, const Vec4& color, int frames)
     queueLine(pos - Vec(0.0f, 0.0f, 0.05f), pos + Vec(0.0f, 0.0f, 0.05f), color, frames);
 }
 
-void fn_8015D060()
+// 0x8015D060
+void ageQueuedLines()
 {
     // NON-MATCHING: 16 of 67 instructions differ.
     QueuedLine* out = g_queuedLines.begin();
-    for (QueuedLine* p = g_queuedLines.begin(); p != g_queuedLines.end(); p++) {
-        if (--p->mFramesLeft > 0) {
-            *out = *p;
+    for (QueuedLine* line = g_queuedLines.begin(); line != g_queuedLines.end(); line++) {
+        if (--line->mFramesLeft > 0) {
+            *out = *line;
             out++;
         }
     }
@@ -259,7 +265,7 @@ void fn_8015D060()
 // 0x8015D4E4
 void drawSphere(float radius, const Vec& center, const Vec4& color)
 {
-    fn_8015B408(center, Vec(radius, radius, radius), color);
+    drawEllipsoid(center, Vec(radius, radius, radius), color);
 }
 
 // 0x8015D51C
@@ -268,19 +274,20 @@ void drawLabel(const Vec& pos, const LabelColor& color, const char* text)
     addLabel(getLabels(), pos, text, color, g_labelTransform);
 }
 
-void fn_8015D568()
+// 0x8015D568
+void drawQueuedLines()
 {
     // NON-MATCHING: largely different code; the original calls drawLine where ours inlines it;
-    // ours calls RenderMaterial::fn_801614FC, RenderMaterial::setMaterialColor, fn_80166620 where the
+    // ours calls RenderMaterial::apply, RenderMaterial::setMaterialColor, drawPrimitives where the
     // original inlines it; the original's stack frame is 0xa0 bytes smaller; 77 of 96 instructions
     // differ (ours has 48 more), starting before the call to setModelMatrix.
     g_debugMaterial.mFlagBits.mLit = 0;
     setModelMatrix(g_identity, 0);
-    for (QueuedLine* l = g_queuedLines.begin(); l != g_queuedLines.end(); l++) {
-        drawLine(l->mFrom, l->mTo, l->mColor);
+    for (QueuedLine* line = g_queuedLines.begin(); line != g_queuedLines.end(); line++) {
+        drawLine(line->mFrom, line->mTo, line->mColor);
     }
-    for (QueuedEllipsoid* s = g_queuedEllipsoids.begin(); s != g_queuedEllipsoids.end(); s++) {
-        fn_8015B408(s->mCenter, s->mRadii, s->mColor);
+    for (QueuedEllipsoid* ellipsoid = g_queuedEllipsoids.begin(); ellipsoid != g_queuedEllipsoids.end(); ellipsoid++) {
+        drawEllipsoid(ellipsoid->mCenter, ellipsoid->mRadii, ellipsoid->mColor);
     }
 }
 

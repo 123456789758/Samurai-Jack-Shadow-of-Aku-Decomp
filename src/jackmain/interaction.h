@@ -2,7 +2,7 @@
 #define JACKMAIN_INTERACTION_H
 // The file name is made up (the original's isn't known).
 // The player's interaction task (jackmain/interaction.cpp) and the messages it sends to the object
-// it picked. The names are made up, and the unmatched functions keep their address names.
+// it picked. The names are made up.
 #include "elem/thing.h"
 #include "elem/weakref.h"
 #include "elem/mud/sim.h"
@@ -27,13 +27,13 @@ struct ButtonMessage {
 
 // A stick message
 struct StickMessage {
-    StickMessage(Thing* from, float x, float y, int c)
+    StickMessage(Thing* from, float stickX, float stickY, int count)
     {
         mType = 1;
         mFrom = from;
-        mX = x;
-        mY = y;
-        unk10 = c;
+        mX = stickX;
+        mY = stickY;
+        unk10 = count;
     }
 
     /* 0x00 */ int mType;  // 1
@@ -43,10 +43,10 @@ struct StickMessage {
     /* 0x10 */ int unk10;
 };
 
-// A point for the sim (sim->unkDC->unk14)
-struct Struct_802CABC0 {
-    /* 0x00 */ Vec unk0;
-    /* 0x0C */ int unkC;
+// Where the player is walked to (the sim requests' mWalkTarget)
+struct WalkTarget {
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ int mDone;
 };
 
 class PlayerInteraction : public Task {
@@ -58,13 +58,13 @@ public:
     // ordinary functions, defined before the update so that it inlines them
     void setPlayer(Thing* player);
     void setEnabled(int on);
-    void fn_80004BC4();
+    void activate();
     void sendButton(float button);
-    void sendStick(float x, float y, int c);
-    void fn_80004CCC(const Vec* p);
+    void sendStick(float stickX, float stickY, int count);
+    void setTargetPos(const Vec* p);
 
-    int fn_80003578(const AABox& box, float* out);  // in front of the player
-    int fn_80003B8C();  // picks the target
+    int targetInFront(const AABox& box, float* out);  // in front of the player
+    int pickTarget();  // picks the target
 
     /* 0x18 */ int mState;
     /* 0x1C */ int mEnabled;

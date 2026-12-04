@@ -36,14 +36,6 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 extern "C" void PSMTX44Identity(float matrix[4][4]);
 CellId getZoneCell(Sim* sim, LevelCell* zone);  // a cell's id
 
-// What getState gives
-struct ThingState {
-    /* 0x00 */ Vec mPos;
-    /* 0x0C */ Quat mRot;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
-};
-
 
 // A contact
 struct ContactMessage {
@@ -81,110 +73,113 @@ unsigned long findThingsInOrientedBox(BoxTree* tree, const OrientedBox& box, Box
     return findLeavesInOrientedBox(*tree, box, out);
 }
 
-unsigned long fn_8014949C(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out)
+// 0x8014949C
+unsigned long findThingsInSphere(BoxTree* tree, const Vec& center, float radius, BoxTreeLeafVector& out)
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 32 of 98 instructions differ
     // (ours has 6 fewer), starting before the call to ScratchBlock::resizeBytes.
-    AABox box(Vec(p.mX - r, p.mY - r, p.mZ - r), Vec(p.mX + r, p.mY + r, p.mZ + r));
+    AABox box(Vec(center.mX - radius, center.mY - radius, center.mZ - radius), Vec(center.mX + radius, center.mY + radius, center.mZ + radius));
     return findLeavesInBox(*tree, box, out);
 }
 
-int fn_80149EE0(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to);  // a capsule query (always 0)
+int testCapsule(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to);  // a capsule query (always 0)
 
-int fn_80149624(BoxTree* tree, Thing* self, const Vec& from, const Vec& to, float t,
-                float r, float h, unsigned long mask, SweepHit* hit)
+// 0x80149624
+int sweepTree(BoxTree* tree, Thing* self, const Vec& from, const Vec& to, float time,
+                float radius, float height, unsigned long mask, SweepHit* hit)
 {
     BoxTreeLeafVector found(0);
     AABox box;
     OrientedBox cap;
     PSMTX44Identity(cap.mTransform.mValues);
-    Sweep s;
-    SweepHit h2;
-    int kind = fn_80149EE0(r, h, tree, from, to);
+    Sweep sweep;
+    SweepHit hit2;
+    int kind = testCapsule(radius, height, tree, from, to);
     if (!kind) {
-        box.fn_8017EA60(from);
-        box.fn_8017EA60(to);
-        box.grow(Vec(r, r, h));
+        box.addPoint(from);
+        box.addPoint(to);
+        box.grow(Vec(radius, radius, height));
         findThingsInBox(tree, box, found);
-        h2.unk34 = kind;  // what the query used: the box
-        h2.unk38 = (int)&box;
+        hit2.unk34 = kind;  // what the query used: the box
+        hit2.unk38 = (int)&box;
     } else {
-        OrientedBox q;
-        q.fn_8017F14C(from, to, r, h);
-        cap = q;
+        OrientedBox obb;
+        obb.fromCapsule(from, to, radius, height);
+        cap = obb;
         findThingsInOrientedBox(tree, cap, found);
-        h2.unk34 = 1;  // or the capsule
-        h2.unk38 = (int)&cap;
+        hit2.unk34 = 1;  // or the capsule
+        hit2.unk38 = (int)&cap;
     }
     if (!found.size()) {
         return 0;
     }
-    s.mMover = self;
-    s.mOnPlatforms = t;
-    s.mFrom = from;
-    s.mTo = to;
-    s.mRadius = r;
-    s.mHeight = h;
-    if (r == 0.0f || h == 0.0f) {
-        s.mHeightRatio = 1.0f;
-        s.mRadiusRatio = 1.0f;
+    sweep.mMover = self;
+    sweep.mOnPlatforms = time;
+    sweep.mFrom = from;
+    sweep.mTo = to;
+    sweep.mRadius = radius;
+    sweep.mHeight = height;
+    if (radius == 0.0f || height == 0.0f) {
+        sweep.mHeightRatio = 1.0f;
+        sweep.mRadiusRatio = 1.0f;
     } else {
-        s.mHeightRatio = h / r;
-        s.mRadiusRatio = r / h;
+        sweep.mHeightRatio = height / radius;
+        sweep.mRadiusRatio = radius / height;
     }
     float best = 1.0f;
-    s.mMask = mask;
-    s.mScaledFrom.mX = from.mX;
-    s.mScaledFrom.mY = from.mY;
-    s.mScaledFrom.mZ = from.mZ * s.mRadiusRatio;
-    s.mScaledTo.mX = to.mX;
-    s.mScaledTo.mY = to.mY;
-    s.mScaledTo.mZ = to.mZ * s.mRadiusRatio;
+    sweep.mMask = mask;
+    sweep.mScaledFrom.mX = from.mX;
+    sweep.mScaledFrom.mY = from.mY;
+    sweep.mScaledFrom.mZ = from.mZ * sweep.mRadiusRatio;
+    sweep.mScaledTo.mX = to.mX;
+    sweep.mScaledTo.mY = to.mY;
+    sweep.mScaledTo.mZ = to.mZ * sweep.mRadiusRatio;
     int ret = 0;
     for (unsigned long i = 0; i < found.size(); i++) {
-        Thing* o = (Thing*)found[i];
-        if (o != self && o->testSweep(&s, &h2) && h2.mTime <= best) {
-            *hit = h2;
+        Thing* thing = (Thing*)found[i];
+        if (thing != self && thing->testSweep(&sweep, &hit2) && hit2.mTime <= best) {
+            *hit = hit2;
             ret = 1;
-            best = h2.mTime;
-            hit->mThing = o;
+            best = hit2.mTime;
+            hit->mThing = thing;
         }
     }
     return ret;
 }
 
-void fn_80149A1C(BoxTree* tree, const Vec& p, Thing* self, SurfaceInfo* out, float* depth,
+// 0x80149A1C
+void surfaceAt(BoxTree* tree, const Vec& point, Thing* self, SurfaceInfo* out, float* depth,
                  int notify)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); ours has 3 fewer of its 164 instructions, starting before the call to
     // __14Class_80191A44Ul.
     *out = SurfaceInfo();
-    float d = -50.0f;
+    float best = -50.0f;
     BoxTreeLeafVector found(0);
-    AABox box(p, p);
+    AABox box(point, point);
     findThingsInBox(tree, box, found);
     for (unsigned long i = 0; i < found.size(); i++) {
-        Thing* o = (Thing*)found[i];
-        if (o != self) {
-            CollisionHit h;
-            if (o->testContact((int)self, (void*)&p, 0x20, &h)) {
+        Thing* thing = (Thing*)found[i];
+        if (thing != self) {
+            CollisionHit hit;
+            if (thing->testContact((int)self, (void*)&point, 0x20, &hit)) {
                 if (notify) {
-                    o->handleMessage(tempPtr(ContactMessage(2, self, p, &h.mSurface)));
+                    thing->handleMessage(tempPtr(ContactMessage(2, self, point, &hit.mSurface)));
                 }
-                out->mFlags |= h.mSurface.mFlags;
-                out->mSpeed += h.mSurface.mSpeed;
-                if (h.mSurface.mName) {
-                    out->mName = h.mSurface.mName;
+                out->mFlags |= hit.mSurface.mFlags;
+                out->mSpeed += hit.mSurface.mSpeed;
+                if (hit.mSurface.mName) {
+                    out->mName = hit.mSurface.mName;
                 }
-                if ((h.mSurface.mFlags & 0x100) && h.mTime > d) {  // (a contact's depth)
-                    d = h.mTime;
+                if ((hit.mSurface.mFlags & 0x100) && hit.mTime > best) {  // (a contact's depth)
+                    best = hit.mTime;
                 }
             }
         }
     }
     if (depth) {
-        *depth = d;
+        *depth = best;
     }
 }
 
@@ -198,13 +193,14 @@ Thing::Thing() : Task(g_sim->scheduler, 0)
     ((BoxTree*)g_sim->things)->insertLeaf((BoxTreeLeaf*)this);
 }
 
-void Thing::fn_80149D58()
+// 0x80149D58
+void Thing::queueDelete()
 {
     // NON-MATCHING: 33 of 98 instructions differ (ours has 2 fewer), starting before the call to
     // find.
     std::vector<void*>& v = g_sim->objectsToDelete;
-    void* p = this;
-    if (std::find(v.begin(), v.end(), p) == v.end()) {
+    void* self = this;
+    if (std::find(v.begin(), v.end(), self) == v.end()) {
         v.push_back(this);
     }
 }
@@ -212,7 +208,7 @@ void Thing::fn_80149D58()
 // 0x80149EE0
 // Whether the sweep should query the tree with a capsule instead of a box: never. The original
 // stays in place among the large functions (its body must have been larger before optimization)
-int fn_80149EE0(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to)
+int testCapsule(float radius, float height, BoxTree* tree, const Vec& from, const Vec& to)
 {
     // NON-MATCHING: ours is deferred to the end of the file
     Vec unused;  // the original's frame has room for one (0x10 bytes, never touched)
@@ -299,7 +295,7 @@ void Thing::update()
 }
 
 // 0x8014A3D4
-int Thing::fn_8014A3D4(void* out)
+int Thing::getDebugInfo(void* out)
 {
     return 0;
 }
@@ -407,6 +403,7 @@ void Thing::setZone(LevelCell* zone)
     }
 }
 
+// 0x8014A6C8
 void RenderableThing::zoneChanged(LevelCell* old, LevelCell* cell)
 {
     // NON-MATCHING: the original's id is at the frame base with the call results above it (an
@@ -480,7 +477,7 @@ void Thing::getState(ThingState* out)
     out->mPos = mPosition;
     out->mRot = getRotation();
     out->unk20 = 0;
-    out->unk1C = 0;
+    out->mPlayerControl = 0;
 }
 
 // 0x8014A99C

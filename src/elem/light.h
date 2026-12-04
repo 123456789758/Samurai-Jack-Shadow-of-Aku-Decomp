@@ -22,8 +22,8 @@ public:
 };
 
 Light* newLight(int id, int hw);  // hw: it uses a hardware light (and gets an id)
-void fn_8015ECBC(float radius, Light* light);  // sets the radius
-void fn_8015EE88(Light* light, const Vec4& color);  // sets the color
+void setLightRadius(float radius, Light* light);  // sets the radius
+void setLightColor(Light* light, const Vec4& color);  // sets the color
 void deleteLight(Light* light);
 void setLightRotation(Light* light, const Quat& rotation);  // the direction
 float getLightIntensity(Light* light, const Vec& point);

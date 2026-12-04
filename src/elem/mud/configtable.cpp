@@ -34,7 +34,7 @@ public:
 // 0x800FBD6C
 int ConfigTable::descend(const char* path)
 {
-    int ok = 1;
+    int found = 1;
     int top = lua_gettop(g_luaState);
     while (*path) {
         int length = 0;
@@ -51,7 +51,7 @@ int ConfigTable::descend(const char* path)
             mRef = lua_ref(g_luaState, 1);
             lua_settop(g_luaState, -2);
         } else {
-            ok = 0;
+            found = 0;
             break;
         }
         path += length;
@@ -60,7 +60,7 @@ int ConfigTable::descend(const char* path)
         }
     }
     lua_settop(g_luaState, top);
-    return ok;
+    return found;
 }
 
 // 0x800FBE84

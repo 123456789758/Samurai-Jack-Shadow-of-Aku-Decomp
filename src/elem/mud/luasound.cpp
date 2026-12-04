@@ -14,10 +14,10 @@ class ResourceSet;
 struct SoundData;  // a sound
 class SoundBus;
 
-SoundData* findSound(const char* name, ResourceSet* a);  // a 'sdta' resource
+SoundData* findSound(const char* name, ResourceSet* set);  // a 'sdta' resource
 int playSoundOnce(const SoundData* d, unsigned long flags, SoundBus* c, const Vec& p);  // plays it
 void setDuckingParameters(float attenuation, float activateRate, float deactivateRate);
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
 static int luaPlaySound(lua_State* L);
 static int luaSetDuckingParameters(lua_State* L);

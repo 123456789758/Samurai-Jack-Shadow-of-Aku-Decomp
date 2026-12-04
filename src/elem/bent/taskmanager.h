@@ -4,7 +4,6 @@
 // The task scheduler (elem/bent/taskmanager.cpp; the global one is in globaltasks.cpp). A task
 // waits in the list of the frame it should run in; when that frame comes, it moves to the list of
 // its priority and gets its virtual update.
-//
 // The inline member functions are emitted (in this order) by taskmanager.cpp, which has the
 // classes' vtables.
 
@@ -57,6 +56,7 @@ public:
 // A circular list of tasks; the head is a task itself
 class TaskList : public Task {
 public:
+    // 0x8019133C: the implicit destructor
     // 0x8019135C
     TaskList()
     {

@@ -4,8 +4,7 @@
 // A help text overlay (jackmain/helptext.cpp): an entry of the Lua table "helptext.english"
 // with pages of teletyped text (with tags: <page>, <pause n>, <br>, <settab n>, <tab>, <font name>,
 // <color name>, <rate n>, <icon name>), a sequence of images and audio clips. Made by the overlays
-// of jackmain/overlays.h. The names are made up, and the unmatched functions keep their address
-// names.
+// of jackmain/overlays.h. The names are made up.
 #include <string>
 #include <vector>
 #include "elem/bent/vecmath.h"
@@ -15,15 +14,12 @@ class Font;
 struct SoundData;
 class Sound;
 
-// Colors are Vec4s (red, green, blue, alpha): its copy constructor copies them as floats
-typedef Vec4 Struct_800D63C0_Color;
-
 // A run of text in one font and color
 struct TextRun {
     // 0x800DF4D8: the implicit assignment
-    /* 0x00 */ std::string unk0;
+    /* 0x00 */ std::string mText;
     /* 0x10 */ Font* mFont;
-    /* 0x14 */ Struct_800D63C0_Color unk14;
+    /* 0x14 */ Vec4 mColor;  // red, green, blue, alpha
     /* 0x24 */ float mRate;  // characters per second (0: all at once)
     /* 0x28 */ int mIndent;  // where it starts (from the left of the text box)
     /* 0x2C */ int mLineBreaks;  // line breaks after it
@@ -42,9 +38,10 @@ struct TextIcon {
 };
 
 struct TextPage {
+    // 0x800DF86C: the implicit copy constructor
     // 0x800DF754: the implicit destructor
-    /* 0x00 */ std::vector<TextRun> unk0;
-    /* 0x10 */ std::vector<TextIcon> unk10;
+    /* 0x00 */ std::vector<TextRun> mRuns;
+    /* 0x10 */ std::vector<TextIcon> mIcons;
     /* 0x20 */ int mTextFrames;  // the frames its text takes
     /* 0x24 */ int mFrames;  // and with the end of page pause
 };
@@ -54,15 +51,15 @@ public:
     HelpText();
     ~HelpText();
     void stop();
-    void fn_800D6688(const char* image, class ConfigTable& t);  // loads the images
-    void fn_800D6A98(std::string& text, ConfigTable& t, const char* name);  // the text and its pages
-    void fn_800D7104(const char* audio, ConfigTable& t, const char* name);  // loads the audio
+    void loadImages(const char* image, class ConfigTable& t);  // loads the images
+    void loadText(std::string& text, ConfigTable& t, const char* name);  // the text and its pages
+    void loadAudio(const char* audio, ConfigTable& t, const char* name);  // loads the audio
     int load(const char* name);  // zero: failed
     int nextClip();  // the next audio clip; nonzero: there is none
-    void fn_800D7E08();  // types the current page
-    int fn_800D7FE8();  // update; returns whether it blocks
-    void fn_800D838C();  // draws it
-    void fn_800D879C(std::string& text);  // adds a page
+    void typePage();  // types the current page
+    int updateText();  // update; returns whether it blocks
+    void drawHelp();  // draws it
+    void addPage(std::string& text);  // adds a page
     int nextPage();  // nonzero: there is none
     int nextImage();  // nonzero: there is none
 
@@ -92,7 +89,7 @@ public:
     /* 0x7C */ float mRight;
     /* 0x80 */ float mBottom;
     /* 0x84 */ Font* mFont;
-    /* 0x88 */ Struct_800D63C0_Color mColor;
+    /* 0x88 */ Vec4 mColor;
     /* 0x98 */ float mTeletypeRate;
     /* 0x9C */ int mTabStop;
     /* 0xA0 */ int mHoldFrames;  // frames it holds

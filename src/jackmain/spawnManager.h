@@ -2,8 +2,8 @@
 #define JACKMAIN_SPAWNMANAGER_H
 // The file name is made up (the original's isn't known).
 // The spawn manager (jackmain/spawnManager.cpp, g_spawnManager): characters waiting to be made, and
-// the ones it made, both sorted by their distance to the player. The names are made up, and the
-// unmatched functions keep their address names.
+// the ones it made, both sorted by their distance to the player. The names are made up; the
+// functions whose purpose is unknown keep their address names.
 #include <vector>
 #include "elem/bent/taskmanager.h"
 #include "elem/weakref.h"
@@ -12,7 +12,7 @@
 // A reference to a character that can be copied (the copy is linked in too)
 class CritterRef : public WeakRef<Critter> {
 public:
-    CritterRef(Critter* c) : WeakRef<Critter>(c) {}
+    CritterRef(Critter* critter) : WeakRef<Critter>(critter) {}
     CritterRef(const CritterRef& r)
     {
         if (r.mList) {
@@ -53,7 +53,7 @@ public:
     virtual ~SpawnManager();
     virtual void update();  // makes the queued characters that are near enough
     void forgetAll();  // forgets everything
-    void queue(const CritterDesc* d);  // queues a character
+    void queue(const CritterDesc* desc);  // queues a character
     void critterGone(Critter* deadCritter);  // a character it made is gone
     Critter* fn_800CE00C();  // makes the nearest queued character
     void sortQueue();

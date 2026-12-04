@@ -26,29 +26,30 @@ extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab
 
 void makeTranslation(Mat& matrix, const Vec& pos);
 
+// 0x80107F98
 // Places it in the world
-void AttachedEffect::fn_80107F98(const char* name, const CellPosition* at, unsigned long flags)
+void AttachedEffect::placeInWorld(const char* name, const CellPosition* at, unsigned long flags)
 {
     // NON-MATCHING: the original has `addi r3, r30, 0x8` where ours has `addi r29, r1, 0x48`; the
     // original has `addi r29, r1, 0x48` where ours has `addi r3, r30, 0x8` near the call to
-    // EffectHandle::fn_800FE2E8.
-    Mat m;
+    // EffectHandle::startNamedSim.
+    Mat matrix;
     if (at) {
-        makeTranslation(m, at->mPosition);
+        makeTranslation(matrix, at->mPosition);
         mCell.set(at->mCell);
     } else {
-        m = g_identity;
+        matrix = g_identity;
         mCell.mIndex = g_noCell.mIndex;
     }
     mParent.set(0);
     mParentBone = 0;
     CellId id;
     id.mIndex = mCell.mIndex;
-    CellList v;
+    CellList cells;
     if (id.isValid()) {
-        v.pushBack(id);
+        cells.pushBack(id);
     }
-    mEffect.fn_800FE2E8(name, &v, flags, this, &m, -1);
+    mEffect.startNamedSim(name, &cells, flags, this, &matrix, -1);
 }
 
 // 0x80108190
@@ -64,7 +65,7 @@ void AttachedEffect::attach(const char* name, EffectHost* parent, const char* bo
     CellList cells;
     parent->fn_v02(cells);
     mCell.mIndex = cells.begin() == cells.end() ? g_noCell.mIndex : cells.mData[0].mIndex;
-    mEffect.fn_800FE2E8(name, &cells, flags, this, 0, -1);
+    mEffect.startNamedSim(name, &cells, flags, this, 0, -1);
 }
 
 // 0x80108308
@@ -140,10 +141,10 @@ AttachedEffect::AttachedEffect()
 }
 
 // 0x80108A08
-void AttachedEffect::setPosition(float x, float y, float z)
+void AttachedEffect::setPosition(float posX, float posY, float posZ)
 {
     Mat matrix;
-    makeTranslation(matrix, Vec(x, y, z));
+    makeTranslation(matrix, Vec(posX, posY, posZ));
     mEffect.setMatrix(matrix);
 }
 

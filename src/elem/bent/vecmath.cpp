@@ -42,47 +42,49 @@ Vec perpendicular(const Vec& vec)
     return Vec(vec.mY, -vec.mX, 0.0f);
 }
 
+// 0x801948A8
 // Rotation by angle around axis
-void fn_801948A8(Mat& m, const Vec& axis, float angle)
+void makeAxisRotation(Mat& matrix, const Vec& axis, float angle)
 {
     // NON-MATCHING: same instructions, different scheduling and registers
-    float c = cosf(angle);
-    float s = sinf(angle);
-    float r = fastRsqrt(axis.lengthSquared());
-    float x = axis.mX * r;
-    float y = axis.mY * r;
-    float z = axis.mZ * r;
-    float t = 1.0f - c;
-    m.mValues[0][1] = (s * z) + (t * x * y);
-    m.mValues[1][0] = t * x * y - s * z;
-    m.mValues[1][2] = t * y * z + s * x;
-    m.mValues[0][2] = t * x * z - s * y;
-    m.mValues[0][0] = t * x * x + c;
-    m.mValues[1][1] = t * y * y + c;
-    m.mValues[2][2] = t * z * z + c;
-    m.mValues[2][0] = t * x * z + s * y;
-    m.mValues[2][1] = t * y * z - s * x;
-    setFloatBits(m.mValues[0][3], 0);
-    setFloatBits(m.mValues[1][3], 0);
-    setFloatBits(m.mValues[2][3], 0);
-    setFloatBits(m.mValues[3][0], 0);
-    setFloatBits(m.mValues[3][1], 0);
-    setFloatBits(m.mValues[3][2], 0);
-    setFloatBits(m.mValues[3][3], 0x3F800000);
+    float cosine = cosf(angle);
+    float sine = sinf(angle);
+    float invLength = fastRsqrt(axis.lengthSquared());
+    float axisX = axis.mX * invLength;
+    float axisY = axis.mY * invLength;
+    float axisZ = axis.mZ * invLength;
+    float versine = 1.0f - cosine;
+    matrix.mValues[0][1] = (sine * axisZ) + (versine * axisX * axisY);
+    matrix.mValues[1][0] = versine * axisX * axisY - sine * axisZ;
+    matrix.mValues[1][2] = versine * axisY * axisZ + sine * axisX;
+    matrix.mValues[0][2] = versine * axisX * axisZ - sine * axisY;
+    matrix.mValues[0][0] = versine * axisX * axisX + cosine;
+    matrix.mValues[1][1] = versine * axisY * axisY + cosine;
+    matrix.mValues[2][2] = versine * axisZ * axisZ + cosine;
+    matrix.mValues[2][0] = versine * axisX * axisZ + sine * axisY;
+    matrix.mValues[2][1] = versine * axisY * axisZ - sine * axisX;
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    setFloatBits(matrix.mValues[2][3], 0);
+    setFloatBits(matrix.mValues[3][0], 0);
+    setFloatBits(matrix.mValues[3][1], 0);
+    setFloatBits(matrix.mValues[3][2], 0);
+    setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
+// 0x801949D4
 // View matrix at eye looking at target
-void fn_801949D4(Mat& m, const Vec& eye, const Vec& target, const Vec& up)
+void makeLookAt(Mat& matrix, const Vec& eye, const Vec& target, const Vec& up)
 {
     // NON-MATCHING: the original stores m[3][0] with an update store (stfsu) through a copy of m, which changes the scheduling
-    Vec z = (eye - target).normalized();
-    Vec x = cross(up, z).normalized();
-    Vec y = cross(z, x);
-    m.setColumn(0, x);
-    m.setColumn(1, y);
-    m.setColumn(2, z);
-    m.setColumn(3, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-    transformPoint4(m, -eye, *(Vec4*)m[3]);
+    Vec zAxis = (eye - target).normalized();
+    Vec xAxis = cross(up, zAxis).normalized();
+    Vec yAxis = cross(zAxis, xAxis);
+    matrix.setColumn(0, xAxis);
+    matrix.setColumn(1, yAxis);
+    matrix.setColumn(2, zAxis);
+    matrix.setColumn(3, Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    transformPoint4(matrix, -eye, *(Vec4*)matrix[3]);
 }
 
 static inline Vec rotateCopy(const Mat& matrix, const Vec& vec)
@@ -175,10 +177,11 @@ Mat& makeScale(Mat& matrix, float scaleX, float scaleY, float scaleZ, float scal
     return matrix;
 }
 
-Mat& fn_80195228(Mat& m, const Vec4& s)
+// 0x80195228
+Mat& makeScaleFrom(Mat& matrix, const Vec4& scale)
 {
     // NON-MATCHING: the original loads s.unkC first
-    return makeScale(m, s.mX, s.mY, s.mZ, s.mW);
+    return makeScale(matrix, scale.mX, scale.mY, scale.mZ, scale.mW);
 }
 
 // 0x80195288
@@ -223,7 +226,7 @@ void makeTranslation(Mat& matrix, const Vec& translation)
 void preRotate(Mat& matrix, const Vec& axis, float angle)
 {
     Mat rotation;
-    fn_801948A8(rotation, axis, angle);
+    makeAxisRotation(rotation, axis, angle);
     PSMTX44Concat(&rotation, &matrix, &matrix);
 }
 
@@ -232,7 +235,7 @@ void preRotate(Mat& matrix, const Vec& axis, float angle)
 void postRotate(Mat& matrix, const Vec& axis, float angle)
 {
     Mat rotation;
-    fn_801948A8(rotation, axis, angle);
+    makeAxisRotation(rotation, axis, angle);
     PSMTX44Concat(&matrix, &rotation, &matrix);
 }
 
@@ -374,48 +377,50 @@ void ortho2(Mat& matrix, float width, float height, float nearZ, float farZ)
     setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
-void fn_801957AC(Mat& m, float l, float r, float b, float t, float n, float f)
+// 0x801957AC
+void makeFrustum(Mat& matrix, float left, float right, float bottom, float top, float nearZ, float farZ)
 {
     // NON-MATCHING: b + t is computed before b - t in the original (scheduling)
-    m.mValues[0][0] = -2.0f / (l - r);
-    float d = 1.0f / (n - f);
-    setFloatBits(m.mValues[0][1], 0);
-    setFloatBits(m.mValues[0][2], 0);
-    setFloatBits(m.mValues[0][3], 0);
-    setFloatBits(m.mValues[1][0], 0);
-    m.mValues[1][1] = -2.0f / (b - t);
-    setFloatBits(m.mValues[1][2], 0);
-    setFloatBits(m.mValues[1][3], 0);
-    setFloatBits(m.mValues[2][0], 0);
-    setFloatBits(m.mValues[2][1], 0);
-    m.mValues[2][2] = -d;
-    setFloatBits(m.mValues[2][3], 0);
-    m.mValues[3][0] = (l + r) / (l - r);
-    m.mValues[3][1] = (b + t) / (b - t);
-    m.mValues[3][2] = n * d;
-    setFloatBits(m.mValues[3][3], 0x3F800000);
+    matrix.mValues[0][0] = -2.0f / (left - right);
+    float depthScale = 1.0f / (nearZ - farZ);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = -2.0f / (bottom - top);
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    setFloatBits(matrix.mValues[2][0], 0);
+    setFloatBits(matrix.mValues[2][1], 0);
+    matrix.mValues[2][2] = -depthScale;
+    setFloatBits(matrix.mValues[2][3], 0);
+    matrix.mValues[3][0] = (left + right) / (left - right);
+    matrix.mValues[3][1] = (bottom + top) / (bottom - top);
+    matrix.mValues[3][2] = nearZ * depthScale;
+    setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
-void fn_80195838(Mat& m, float l, float r, float b, float t, float n, float f)
+// 0x80195838
+void makeOrtho(Mat& matrix, float left, float right, float bottom, float top, float nearZ, float farZ)
 {
     // NON-MATCHING: b + t is computed before b - t in the original (scheduling)
-    m.mValues[0][0] = -2.0f / (l - r);
-    float d = -1.0f / (f - n);
-    setFloatBits(m.mValues[0][1], 0);
-    setFloatBits(m.mValues[0][2], 0);
-    setFloatBits(m.mValues[0][3], 0);
-    setFloatBits(m.mValues[1][0], 0);
-    m.mValues[1][1] = -2.0f / (b - t);
-    setFloatBits(m.mValues[1][2], 0);
-    setFloatBits(m.mValues[1][3], 0);
-    setFloatBits(m.mValues[2][0], 0);
-    setFloatBits(m.mValues[2][1], 0);
-    m.mValues[2][2] = d;
-    setFloatBits(m.mValues[2][3], 0);
-    m.mValues[3][0] = (l + r) / (l - r);
-    m.mValues[3][1] = (b + t) / (b - t);
-    m.mValues[3][2] = f * d;
-    setFloatBits(m.mValues[3][3], 0x3F800000);
+    matrix.mValues[0][0] = -2.0f / (left - right);
+    float depthScale = -1.0f / (farZ - nearZ);
+    setFloatBits(matrix.mValues[0][1], 0);
+    setFloatBits(matrix.mValues[0][2], 0);
+    setFloatBits(matrix.mValues[0][3], 0);
+    setFloatBits(matrix.mValues[1][0], 0);
+    matrix.mValues[1][1] = -2.0f / (bottom - top);
+    setFloatBits(matrix.mValues[1][2], 0);
+    setFloatBits(matrix.mValues[1][3], 0);
+    setFloatBits(matrix.mValues[2][0], 0);
+    setFloatBits(matrix.mValues[2][1], 0);
+    matrix.mValues[2][2] = depthScale;
+    setFloatBits(matrix.mValues[2][3], 0);
+    matrix.mValues[3][0] = (left + right) / (left - right);
+    matrix.mValues[3][1] = (bottom + top) / (bottom - top);
+    matrix.mValues[3][2] = farZ * depthScale;
+    setFloatBits(matrix.mValues[3][3], 0x3F800000);
 }
 
 // Perspective projections
@@ -476,17 +481,18 @@ void perspective(Mat& matrix, float fovX, float fovY, float aspect, float nearZ,
     frustum(matrix, -halfWidth, halfWidth, -halfHeight, halfHeight, nearZ, farZ);
 }
 
-void fn_80195AEC(Mat& m, float fovx, float fovy, float aspect, float n, float f)
+// 0x80195AEC
+void makePerspective(Mat& matrix, float fovx, float fovy, float aspect, float nearZ, float farZ)
 {
     // NON-MATCHING: the inlined frustum2 computes f / (n - f) last in the original
-    float x = tanf(fovx * 0.008726646f);
-    float y = tanf(fovy * 0.008726646f);
-    if (x > y * aspect) {
-        x = y * aspect;
+    float halfWidth = tanf(fovx * 0.008726646f);
+    float halfHeight = tanf(fovy * 0.008726646f);
+    if (halfWidth > halfHeight * aspect) {
+        halfWidth = halfHeight * aspect;
     } else {
-        y = x / aspect;
+        halfHeight = halfWidth / aspect;
     }
-    frustum2(m, -x, x, -y, y, n, f);
+    frustum2(matrix, -halfWidth, halfWidth, -halfHeight, halfHeight, nearZ, farZ);
 }
 
 // 0x80195C18

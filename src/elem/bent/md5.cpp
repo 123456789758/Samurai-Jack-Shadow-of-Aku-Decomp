@@ -61,13 +61,14 @@ static inline int isNotFinite(float value)  // infinite or NaN (its exponent is 
     return 1;
 }
 
+// 0x8018A2F8
 // Applies operator *op (see getVectorOpName) to in[0] and in[1]; then zeroes the infinite and NaN
 // components of out[0..n). NON-MATCHING: 219 of 590 instructions differ (ours has 1 more), starting
 // before the call to powf.
-void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
+void evaluateExpression(const int* ops, const Vec* in, int unused, Vec* out, int count)
 {
     int i;
-    switch (*op) {
+    switch (*ops) {
     case 0:
         *out = in[0] + in[1];
         break;
@@ -169,46 +170,46 @@ void fn_8018A2F8(const int* op, const Vec* in, int unused, Vec* out, int n)
         (*out)[2] = 0.0f;
         break;
     case 22: {
-        float l = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
-        (*out)[0] = acosf(dotProduct(in[0], in[1]) / l);
+        float length = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
+        (*out)[0] = acosf(dotProduct(in[0], in[1]) / length);
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     }
     case 23: {
-        float l = in[0].lengthSquared();
-        (*out)[0] = asinf(fastRsqrt(l) * in[0][2]);
+        float length = in[0].lengthSquared();
+        (*out)[0] = asinf(fastRsqrt(length) * in[0][2]);
         (*out)[1] = 0.0f;
         (*out)[2] = atan2f(-in[0][0], in[0][1]);
         break;
     }
     case 24: {
-        Vec d = in[1] - in[0];
-        float l = d.lengthSquared();
-        (*out)[0] = asinf(fastRsqrt(l) * d.mZ);
+        Vec delta = in[1] - in[0];
+        float length = delta.lengthSquared();
+        (*out)[0] = asinf(fastRsqrt(length) * delta.mZ);
         (*out)[1] = 0.0f;
-        (*out)[2] = atan2f(-d.mX, d.mY);
+        (*out)[2] = atan2f(-delta.mX, delta.mY);
         break;
     }
     case 25: {
-        float d = dotProduct(in[0], in[1]);
-        (*out)[0] = squareRoot(1.0f - (d * d) / (in[0].lengthSquared() * in[1].lengthSquared()));
+        float dot = dotProduct(in[0], in[1]);
+        (*out)[0] = squareRoot(1.0f - (dot * dot) / (in[0].lengthSquared() * in[1].lengthSquared()));
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     }
     case 26: {
-        float l = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
-        (*out)[0] = dotProduct(in[0], in[1]) / l;
+        float length = squareRoot(in[0].lengthSquared() * in[1].lengthSquared());
+        (*out)[0] = dotProduct(in[0], in[1]) / length;
         (*out)[1] = 0.0f;
         (*out)[2] = 0.0f;
         break;
     }
     }
-    for (i = 0; i < n; i++) {
-        for (int j = 0; j < 3; j++) {
-            if (isNotFinite(out[i][j])) {
-                out[i][j] = 0.0f;
+    for (i = 0; i < count; i++) {
+        for (int axis = 0; axis < 3; axis++) {
+            if (isNotFinite(out[i][axis])) {
+                out[i][axis] = 0.0f;
             }
         }
     }
@@ -245,10 +246,10 @@ static const char* const s_vectorOpNames[27] = {
 };
 
 // 0x8018AC2C
-// What operator op of fn_8018A2F8 computes
-const char* getVectorOpName(int op)
+// What operator op of evaluateExpression computes
+const char* getVectorOpName(int operation)
 {
-    return s_vectorOpNames[op];
+    return s_vectorOpNames[operation];
 }
 
 // Little-endian words to native ones (Plumb's byteReverse)
@@ -262,26 +263,27 @@ static inline void reverseBytes(unsigned char* buf, unsigned long longs)
     } while (--longs);
 }
 
+// 0x8018AC40
 // MD5Update. NON-MATCHING: 27 of 119 instructions differ (ours has 3 more), starting before the
 // call to memcpy.
-void fn_8018AC40(MD5Context* ctx, const void* data, unsigned long len)
+void md5Update(MD5Context* ctx, const void* data, unsigned long len)
 {
     const unsigned char* buf = (const unsigned char*)data;
-    unsigned long t = ctx->mBytes[0];
-    if ((ctx->mBytes[0] = t + len) < t) {
+    unsigned long bits = ctx->mBytes[0];
+    if ((ctx->mBytes[0] = bits + len) < bits) {
         ctx->mBytes[1]++;
     }
-    t = 64 - (t & 0x3F);
-    if (t > len) {
-        memcpy(ctx->mBlock + 64 - t, buf, len);
+    bits = 64 - (bits & 0x3F);
+    if (bits > len) {
+        memcpy(ctx->mBlock + 64 - bits, buf, len);
         return;
     }
-    memcpy(ctx->mBlock + 64 - t, buf, t);
+    memcpy(ctx->mBlock + 64 - bits, buf, bits);
     reverseBytes(ctx->mBlock, 16);
-    buf += t;
-    len -= t;
+    buf += bits;
+    len -= bits;
     for (;;) {
-        fn_8018AFC4(ctx->mState, (const unsigned long*)ctx->mBlock);
+        md5Transform(ctx->mState, (const unsigned long*)ctx->mBlock);
         if ((int)len < 64) {
             break;
         }
@@ -293,26 +295,27 @@ void fn_8018AC40(MD5Context* ctx, const void* data, unsigned long len)
     memcpy(ctx->mBlock, buf, len);
 }
 
+// 0x8018AE10
 // MD5Final. NON-MATCHING: 30 of 110 instructions differ (ours has 1 more), starting before the call
 // to memset.
-void fn_8018AE10(MD5Context* ctx, unsigned char* digest)
+void md5Final(MD5Context* ctx, unsigned char* digest)
 {
-    unsigned long t = ctx->mBytes[0] & 0x3F;
-    unsigned char* p = ctx->mBlock + t;
-    *p++ = 0x80;
-    int count = 55 - t;
+    unsigned long used = ctx->mBytes[0] & 0x3F;
+    unsigned char* pad = ctx->mBlock + used;
+    *pad++ = 0x80;
+    int count = 55 - used;
     if (count < 0) {
-        memset(p, 0, count + 8);
+        memset(pad, 0, count + 8);
         reverseBytes(ctx->mBlock, 16);
-        p = ctx->mBlock;
-        fn_8018AFC4(ctx->mState, (const unsigned long*)p);
+        pad = ctx->mBlock;
+        md5Transform(ctx->mState, (const unsigned long*)pad);
         count = 56;
     }
-    memset(p, 0, count);
+    memset(pad, 0, count);
     reverseBytes(ctx->mBlock, 14);
     ((unsigned long*)ctx->mBlock)[14] = ctx->mBytes[0] << 3;
     ((unsigned long*)ctx->mBlock)[15] = ctx->mBytes[1] << 3 | ctx->mBytes[0] >> 29;
-    fn_8018AFC4(ctx->mState, (const unsigned long*)ctx->mBlock);
+    md5Transform(ctx->mState, (const unsigned long*)ctx->mBlock);
     reverseBytes((unsigned char*)ctx->mState, 4);
     memcpy(digest, ctx->mState, 16);
     memset(ctx, 0, sizeof(*ctx));
@@ -324,8 +327,9 @@ void fn_8018AE10(MD5Context* ctx, unsigned char* digest)
 #define F4(x, y, z) (y ^ (x | ~z))
 #define MD5STEP(f, w, x, y, z, data, s) (w += f(x, y, z) + data, w = w << s | w >> (32 - s), w += x)
 
+// 0x8018AFC4
 // MD5Transform. NON-MATCHING: the same instructions are scheduled in another order.
-void fn_8018AFC4(unsigned long* buf, const unsigned long* in)
+void md5Transform(unsigned long* buf, const unsigned long* in)
 {
     unsigned long a = buf[0];
     unsigned long b = buf[1];
@@ -443,8 +447,8 @@ void md5Digest(const void* data, unsigned long size, unsigned char* digest)
     MD5Context context;
     MD5Context* contextPtr = &context;
     md5Init(contextPtr);
-    fn_8018AC40(contextPtr, data, size);
-    fn_8018AE10(contextPtr, digest);
+    md5Update(contextPtr, data, size);
+    md5Final(contextPtr, digest);
 }
 
 #include "elem/unk_static88.h"

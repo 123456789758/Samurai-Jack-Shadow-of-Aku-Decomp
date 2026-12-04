@@ -1,7 +1,7 @@
 #ifndef ELEM_RANCID_MESHBATCH_H
 #define ELEM_RANCID_MESHBATCH_H
 // The file name is made up (the original's isn't known).
-// A draw call: what a material draws (elem/rancid/gamecube/rancid.cpp's fn_80166508). Sectors
+// A draw call: what a material draws (elem/rancid/gamecube/rancid.cpp's drawMesh). Sectors
 // (elem/mud/sector.cpp), shadows, poly trails and the game's models fill one in. The header
 // and the names are made up.
 #include "elem/bent/vecmath.h"

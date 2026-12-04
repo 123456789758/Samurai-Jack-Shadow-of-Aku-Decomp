@@ -58,37 +58,38 @@ void RefList::detachAll()
 }
 
 // One Newton step on the hardware reciprocal square root estimate
-static inline float rsqrtStep(float x)
+static inline float rsqrtStep(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    float h = g_floatHalf * e;
-    return h * (-(e * e * x - g_floatThree));
+    float estimate;
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    float half = g_floatHalf * estimate;
+    return half * (-(estimate * estimate * value - g_floatThree));
 }
 
-static inline float clampValue(float x, float lo, float hi)
+static inline float clampValue(float value, float low, float high)
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
 // A stick position with the dead zone applied, at most 1 long
-static inline PadAxis readStick(int x, int y)
+static inline PadAxis readStick(int rawX, int rawY)
 {
     PadAxis in;
-    in.set(x, y);
+    in.set(rawX, rawY);
     PadAxis out;
-    PadAxis* p = &out;
-    fn_801991F8(p, &in, 1.0f / 72.0f, 0.0186078939f);
-    float l = p->mX * p->mX + p->mY * p->mY;
-    if (l > 1.0f) {
-        *p *= rsqrtStep(l);
+    PadAxis* axis = &out;
+    rescaleStick(axis, &in, 1.0f / 72.0f, 0.0186078939f);
+    float lengthSq = axis->mX * axis->mX + axis->mY * axis->mY;
+    if (lengthSq > 1.0f) {
+        *axis *= rsqrtStep(lengthSq);
     }
-    return *p;
+    return *axis;
 }
 
 // Reads the pads every frame (a timer task)
 class PadReader : public Task {
 public:
+    // 0x8019673C: the implicit destructor
     // 0x8019675C
     PadReader() : Task(getTaskManager(), 2) {}
     void update();
@@ -114,6 +115,7 @@ void initPads()
     }
 }
 
+// 0x80196200
 void PadReader::update()
 {
     // NON-MATCHING: same instructions apart from scheduling and register choice in the stick and
@@ -126,9 +128,9 @@ void PadReader::update()
     unsigned long reset = 0;
     for (int i = 0; i <= 3; i++) {
         PadState* pad = &s_pads[i];
-        PADStatus* s = &status[i];
+        PADStatus* padStatus = &status[i];
         
-        switch (s->err) {
+        switch (padStatus->err) {
         case PAD_ERR_NO_CONTROLLER:
             pad->mConnected = 0;
             s_rumbling[i] = 0;
@@ -137,19 +139,19 @@ void PadReader::update()
         case PAD_ERR_NONE: {
             
             pad->mConnected = 1;
-            pad->mAxes[PAD_DPAD].set(((s->button & PAD_BUTTON_LEFT) ? -1 : 0) + ((s->button & PAD_BUTTON_RIGHT) ? 1 : 0),
-                                             ((s->button & PAD_BUTTON_UP) ? 1 : 0) + ((PAD_BUTTON_DOWN & s->button) ? -1 : 0));
-            pad->mAxes[PAD_CONTROL_STICK] = readStick(s->stickX, s->stickY);
-            pad->mAxes[PAD_C_STICK] = readStick(s->substickX, s->substickY);
+            pad->mAxes[PAD_DPAD].set(((padStatus->button & PAD_BUTTON_LEFT) ? -1 : 0) + ((padStatus->button & PAD_BUTTON_RIGHT) ? 1 : 0),
+                                             ((padStatus->button & PAD_BUTTON_UP) ? 1 : 0) + ((PAD_BUTTON_DOWN & padStatus->button) ? -1 : 0));
+            pad->mAxes[PAD_CONTROL_STICK] = readStick(padStatus->stickX, padStatus->stickY);
+            pad->mAxes[PAD_C_STICK] = readStick(padStatus->substickX, padStatus->substickY);
             pad->mButtons[PAD_UNUSED] = 0.0f;
-            pad->mButtons[PAD_A] = (s->button & PAD_BUTTON_A) ? 1.0f : 0.0f;
-            pad->mButtons[PAD_B] = (s->button & PAD_BUTTON_B) ? 1.0f : 0.0f;
-            pad->mButtons[PAD_X] = (s->button & PAD_BUTTON_X) ? 1.0f : 0.0f;
-            pad->mButtons[PAD_Y] = (s->button & PAD_BUTTON_Y) ? 1.0f : 0.0f;
-            pad->mButtons[PAD_Z] = (s->button & PAD_TRIGGER_Z) ? 1.0f : 0.0f;
-            pad->mButtons[PAD_L] = clampValue(s->triggerLeft * 0.00666933414f, 0.0f, 1.0f);
-            pad->mButtons[PAD_R] = clampValue(s->triggerRight * 0.00666933414f, 0.0f, 1.0f);
-            pad->mButtons[PAD_START] = (s->button & PAD_BUTTON_START) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_A] = (padStatus->button & PAD_BUTTON_A) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_B] = (padStatus->button & PAD_BUTTON_B) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_X] = (padStatus->button & PAD_BUTTON_X) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_Y] = (padStatus->button & PAD_BUTTON_Y) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_Z] = (padStatus->button & PAD_TRIGGER_Z) ? 1.0f : 0.0f;
+            pad->mButtons[PAD_L] = clampValue(padStatus->triggerLeft * 0.00666933414f, 0.0f, 1.0f);
+            pad->mButtons[PAD_R] = clampValue(padStatus->triggerRight * 0.00666933414f, 0.0f, 1.0f);
+            pad->mButtons[PAD_START] = (padStatus->button & PAD_BUTTON_START) ? 1.0f : 0.0f;
             float threshold = 0.1f;
             int command = PAD_MOTOR_STOP_HARD;
             if (pad->mRumble[0] > threshold) {

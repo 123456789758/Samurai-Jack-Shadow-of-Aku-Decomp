@@ -26,9 +26,9 @@ public:
 
     int initEffect(void* res, const CellList* cells, EffectHost* parent, void* scene,  // real (profiler scope)
                    const Mat* matrix);
-    void fn_8015710C(const CellList& cells);
+    void moveToCells(const CellList& cells);
     void collectNodes();  // the bone followers and the control node
-    void fn_801574F0();
+    void followParent();
     RefList* getParent();
     CellList getCells();
     float getScale();

@@ -27,7 +27,7 @@ public:
     void setMatrix(const Mat& matrix);
     void setScale(float scale);
     virtual Vec getScaleVector() const;
-    virtual int fn_800FD490();
+    virtual int getFollowedNode();
 
     /* 0x00 */ Mat mMatrix;
     /* 0x40 */ FollowerNode* mFirstFollower;
@@ -37,6 +37,7 @@ public:
 
 class FollowerNode : public Node {
 public:
+    // 0x800FD238: the implicit destructor
     FollowerNode();
     // 0x800FD258
     virtual int asFollower() {}

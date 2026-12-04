@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/game/path.cpp"
 // The file name is made up (the original's isn't known).
-// The paths by name (game/path.h). The names are made up, and the unmatched functions
-// keep their address names.
+// The paths by name (game/path.h). The names are made up.
 #include <new>
 #include <map>
 #include <string.h>

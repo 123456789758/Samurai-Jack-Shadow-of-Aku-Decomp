@@ -9,7 +9,7 @@
 #include <math.h>
 #include "elem/bent/debug.h"
 #include "elem/bent/memdebug.h"
-void* operator new[](unsigned int size, const char* file, int line);  // elem/bent: the debug heap
+void* operator new[](size_t size, const char* file, int line);  // elem/bent: the debug heap
 #include "elem/bent/circular.h"
 #include "elem/bent/taskmanager.h"
 #include "elem/bent/staged.h"
@@ -127,7 +127,7 @@ public:
     virtual void pause() = 0;
     virtual void resume() = 0;
     virtual int isPaused() = 0;
-    virtual void setVolume(float db) = 0;
+    virtual void setVolume(float decibels) = 0;
     virtual void setPan(float pan) = 0;  // -1 to 1
     virtual void setChannelVolumes(float left, float right) = 0;  // dB: a volume and a pan
     virtual void setPitch(float value) = 0;
@@ -164,7 +164,7 @@ public:
     virtual void pause();
     virtual void resume();
     virtual int isPaused();
-    virtual void setVolume(float db);
+    virtual void setVolume(float decibels);
     virtual void setPan(float pan);
     virtual void setChannelVolumes(float left, float right);
     virtual void setPitch(float value);
@@ -174,7 +174,7 @@ public:
     virtual void release();
 
     int init(const SoundData* sound, int channel, SoundBus* soundBus, int loop, int is3D);
-    void fn_801504C8();  // the 3D articulator
+    void newArticulator();  // the 3D articulator
     void update();
     void startAttack();  // envelope: attack
     const SoundData* getData() const;
@@ -468,32 +468,33 @@ static inline Vec operator-(const Vec& left, const Vec& right)
     return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-void SoundChannel::fn_801504C8()
+// 0x801504C8
+void SoundChannel::newArticulator()
 {
     if (!spatial || (!g_listenerMoved && !positionChanged)) {
         return;
     }
-    Vec d = position - g_listenerPosition;
-    float a = wrapValue(getHeading(g_listenerRotation) - getHeading(d), -3.1415927f, 3.1415927f);
-    art.art3d.hAngle = a;
+    Vec delta = position - g_listenerPosition;
+    float angle = wrapValue(getHeading(g_listenerRotation) - getHeading(delta), -3.1415927f, 3.1415927f);
+    art.art3d.hAngle = angle;
     art.art3d.vAngle = 0.0f;
-    float dist = fastSqrt(d.lengthSquared());
+    float dist = fastSqrt(delta.lengthSquared());
     float final = g_falloffFinalDb[s_falloffFinal.getValue()];
-    float db = 0.0f;
+    float decibels = 0.0f;
     if (dist >= falloffEnd) {
-        db = final;
+        decibels = final;
     } else if (dist > falloffStart) {
         switch (s_falloffStyle.getValue()) {
         case 0:
-            db = (dist - falloffStart) / (falloffEnd - falloffStart) * (final - 0.0f) + 0.0f;
+            decibels = (dist - falloffStart) / (falloffEnd - falloffStart) * (final - 0.0f) + 0.0f;
             break;
         case 1:
-            db = (logf(dist / falloffStart) / logf(falloffEnd / falloffStart)) * final;
+            decibels = (logf(dist / falloffStart) / logf(falloffEnd / falloffStart)) * final;
             break;
         }
     }
     // NON-MATCHING: the original's clamp is the cror/bso form (see CLAUDE.md, float clamps)
-    float att = db / -6.0f;
+    float att = decibels / -6.0f;
     if (att < 0.01f) {
         att = 0.01f;
     }
@@ -513,7 +514,7 @@ void SoundChannel::update()
                 AXSetVoiceCurrentAddr(voice, startAddr);
                 bus->soundStopped();
             } else {
-                fn_801504C8();
+                newArticulator();
                 int value = (int)floor((volume + bus->getTotalVolume()) * 655360.0f + 0.5);
                 int clamped;
                 if (value > -0x3C00000) {
@@ -569,7 +570,7 @@ void SoundChannel::play()
     }
     InterruptLock lock;
     startFadeIn();
-    fn_801504C8();
+    newArticulator();
     updateVolume();
     updatePitch();
     playing = 1;
@@ -634,9 +635,9 @@ void SoundChannel::setChannelVolumes(float left, float right)
         float ratio = powf(10.0f, left - right);
         float pan = (1.0f - ratio) / (ratio + 1.0f);
         float gain = fastSqrt((1.0f - pan) * 0.5f);
-        float db = left - log10f(gain) * 20.0f;
+        float decibels = left - log10f(gain) * 20.0f;
         setPan(pan);
-        setVolume(db);
+        setVolume(decibels);
     }
 }
 
@@ -696,20 +697,20 @@ void initSound()
 // 0x80150FEC
 int SoundUpdater::canBeReady(StagedObject* obj)
 {
-    int ok = 1;
+    int ready = 1;
     CircularIterator it(0);
     for (it = CircularIterator(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
         if (static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->isPlaying()) {
             const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
             const char* address = (const char*)data;
-            char* lo = (char*)obj->mData;
-            if (address >= lo && address < lo + obj->mSize) {
-                ok = 0;
+            char* start = (char*)obj->mData;
+            if (address >= start && address < start + obj->mSize) {
+                ready = 0;
                 static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->stop();
             }
         }
     }
-    return ok;
+    return ready;
 }
 
 // 0x801510C4
@@ -720,8 +721,8 @@ void SoundUpdater::onReady(StagedObject* obj)
         if (static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->isPlaying()) {
             const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
             const char* address = (const char*)data;
-            char* lo = (char*)obj->mData;
-            if (address >= lo && address < lo + obj->mSize) {
+            char* start = (char*)obj->mData;
+            if (address >= start && address < start + obj->mSize) {
                 fatalError("sound \"%s\" is still playing but the memory for it is going away.\n",
                             (const char*)&data->mName + data->mName);
             }
@@ -745,80 +746,81 @@ void SoundUpdater::update()
 // The debug display (elem/mud: drawing and fonts)
 class Font;
 
-Font* fn_8014BDB0();
-void setImmediateMaterial(const Vec4& color, void* texture, float arg2, int arg3, int arg4);
-void addRect(float x0, float y0, float x1, float y1);
-void addLine2D(const float* from, const float* to);
+Font* getDefaultFont();
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);
+void addRect(float left, float top, float width, float height);
+void addLine2D(const float* point0, const float* point1);
 void flushImmediate();
 extern Vec4 g_whiteF;  // white
 
-void fn_80151240()
+// 0x80151240
+void drawSoundDebug()
 {
     // NON-MATCHING: rewritten from the original's structure
-    fn_8014BA38(0x21, Size2D(1.0f, 1.0f));
-    Font* font = fn_8014BDB0();
-    float w = 200.0f;
-    int n = 0;
+    begin2D(0x21, Size2D(1.0f, 1.0f));
+    Font* font = getDefaultFont();
+    float width = 200.0f;
+    int count = 0;
     if (s_playingChannels.empty()) {
-        n = 1;
-        w = font->getTextWidth("no active sounds");
+        count = 1;
+        width = font->getTextWidth("no active sounds");
     } else {
         for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
             const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
-            const char* d = (const char*)data;
-            float x = font->getTextWidth((const char*)&data->mName + data->mName);
-            if (x > w) {
-                w = x;
+            const char* bytes = (const char*)data;
+            float textWidth = font->getTextWidth((const char*)&data->mName + data->mName);
+            if (textWidth > width) {
+                width = textWidth;
             }
-            n++;
+            count++;
         }
     }
     setImmediateMaterial(Vec4(0.0f, 0.0f, 0.0f, 0.67f), 0, 0.0f, 0, 0);
-    float h = (float)((font->mHeight + font->mLineGap + 5) * n);
-    addRect(-5.0f, -h, w + 10.0f, h);
+    float height = (float)((font->mHeight + font->mLineGap + 5) * count);
+    addRect(-5.0f, -height, width + 10.0f, height);
     selectFont(font, &g_whiteF);
     Vec start(0.0f, (float)-font->mBaseline, 0.0f);
-    TextCursor t(font, start);
+    TextCursor cursor(font, start);
     if (s_playingChannels.empty()) {
-        drawText3D(t, "no active sounds");
+        drawText3D(cursor, "no active sounds");
     } else {
         for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
             const SoundData* data = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner()->data;
-            const char* d = (const char*)data;
-            drawText3D(t, (const char*)&data->mName + data->mName);
-            newLines(t, 1);
-            t.mLineStart = t.mPosition = Vec(t.mPosition) - Vec(0.0f, 2.0f, 0.0f);
+            const char* bytes = (const char*)data;
+            drawText3D(cursor, (const char*)&data->mName + data->mName);
+            newLines(cursor, 1);
+            cursor.mLineStart = cursor.mPosition = Vec(cursor.mPosition) - Vec(0.0f, 2.0f, 0.0f);
         }
     }
     setImmediateMaterial(g_whiteF, 0, 0.0f, 0, 0);
-    float y = (float)-font->mHeight;
-    float a[2];
-    float b[2];
+    float posY = (float)-font->mHeight;
+    float from[2];
+    float to[2];
     for (CircularIterator it(s_playingChannels.next); it != CircularIterator(&s_playingChannels); ++it) {
-        SoundChannel* s = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner();
-        float f = (float)(*(const unsigned long*)&s->voice->currentAddressHi - s->startAddr) /
-                  (float)(s->endAddr - s->startAddr);
-        a[0] = 0.0f;
-        a[1] = y - 3.0f;
-        b[0] = 200.0f;
-        b[1] = y - 3.0f;
-        addLine2D(a, b);
-        a[0] = 0.0f;
-        a[1] = y;
-        b[0] = 0.0f;
-        b[1] = y - 5.0f;
-        addLine2D(a, b);
-        a[0] = f * 200.0f;
-        a[1] = y;
-        b[0] = f * 200.0f;
-        b[1] = y - 5.0f;
-        addLine2D(a, b);
-        a[1] = y;
-        b[0] = 200.0f;
-        b[1] = y - 5.0f;
-        a[0] = 200.0f;
-        addLine2D(a, b);
-        y -= (float)(font->mHeight + font->mLineGap + 5);
+        SoundChannel* channel = static_cast<CircularLink<SoundChannel>*>(it.mNode)->owner();
+        float played = (float)(*(const unsigned long*)&channel->voice->currentAddressHi - channel->startAddr) /
+                  (float)(channel->endAddr - channel->startAddr);
+        from[0] = 0.0f;
+        from[1] = posY - 3.0f;
+        to[0] = 200.0f;
+        to[1] = posY - 3.0f;
+        addLine2D(from, to);
+        from[0] = 0.0f;
+        from[1] = posY;
+        to[0] = 0.0f;
+        to[1] = posY - 5.0f;
+        addLine2D(from, to);
+        from[0] = played * 200.0f;
+        from[1] = posY;
+        to[0] = played * 200.0f;
+        to[1] = posY - 5.0f;
+        addLine2D(from, to);
+        from[1] = posY;
+        to[0] = 200.0f;
+        to[1] = posY - 5.0f;
+        from[0] = 200.0f;
+        addLine2D(from, to);
+        posY -= (float)(font->mHeight + font->mLineGap + 5);
     }
     flushImmediate();
 }
@@ -897,11 +899,11 @@ inline void SoundChannel::resume()
 }
 
 // 0x80151EF0
-inline void SoundChannel::setVolume(float db)
+inline void SoundChannel::setVolume(float decibels)
 {
     ELEM_ASSERT(677, !released);
     if (!voiceLost) {
-        volume = db;
+        volume = decibels;
     }
 }
 

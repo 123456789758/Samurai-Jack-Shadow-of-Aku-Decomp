@@ -33,33 +33,39 @@ public:
     virtual int fn_800D6100() { return 0; }
 };
 
-// What the level is asked to do next (read by elem/mud/levelmenu.cpp). The pointers are ints: their
-// users still declare their own types for what they point at.
+struct PlayerReset;
+struct WalkTarget;
+
+// What the level is asked to do next (read by elem/mud/levelmenu.cpp). The users of the void*
+// fields declare their own types for what they point at (each file's copy differs in its string
+// types).
 struct SimRequests {
     SimRequests();
 
     /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int mPlayerStart;  // where to put the player (PlayerStart, elem/mud/nodes.cpp)
-    /* 0x0C */ int unkC;
-    /* 0x10 */ int mLevelRequest;  // the level to change to (LevelRequest, elem/mud/levelrequest.h)
-    /* 0x14 */ int unk14;
+    /* 0x04 */ int mReload;  // reload the game
+    /* 0x08 */ void* mPlayerStart;  // where to put the player: a position, rotation and cell (PlayerStart,
+                                    // elem/mud/nodes.cpp; PlayerReset, jackmain/critter.h)
+    /* 0x0C */ PlayerReset* mResetPoint;  // where the player was put back (the follow camera turns behind it)
+    /* 0x10 */ void* mLevelRequest;  // the level to change to (LevelRequest, elem/mud/levelrequest.h)
+    /* 0x14 */ WalkTarget* mWalkTarget;  // where the player is walked to (jackmain/interaction.h)
 };
 
-struct Struct_80142760 {
-    Struct_80142760() {}
-    ~Struct_80142760() {}
+// A plane of the view (ClipPlane, elem/projection.cpp; this header has no Vec4)
+struct SimClipPlane {
+    SimClipPlane() {}
+    ~SimClipPlane() {}
 
     /* 0x00 */ char unk0[0x10];
 };
 
-// Sixteen of them and a count (its constructor clears the count after the array: the store goes
-// through the array's address)
-struct Struct_80142760_List {
-    Struct_80142760_List() : unk100(0) {}
+// The view's clip planes (ClipPlanes, elem/projection.cpp): sixteen and a count (its constructor
+// clears the count after the array: the store goes through the array's address)
+struct SimClipPlanes {
+    SimClipPlanes() : mCount(0) {}
 
-    /* 0x000 */ Struct_80142760 unk0[16];
-    /* 0x100 */ int unk100;
+    /* 0x000 */ SimClipPlane mPlanes[16];
+    /* 0x100 */ int mCount;
 };
 
 // The renderer's parts that other files use
@@ -83,15 +89,15 @@ public:
     Node* findTransformNode(const char* name);
 
     /* 0x00C */ char name[0x50];
-    /* 0x05C */ char unk5C[0x54];
+    /* 0x05C */ char mLevelName[0x54];  // the level's name, as save points know it
     /* 0x0B0 */ TaskManager* scheduler;
     /* 0x0B4 */ CameraStack* cameraStack;
-    /* 0x0B8 */ void** unkB8;  // an allocator
-    /* 0x0BC */ void** unkBC;  // an allocator
+    /* 0x0B8 */ void** mLevelAllocator;  // allocates the level graph's nodes
+    /* 0x0BC */ void** mEffectAllocator;  // allocates effects
     /* 0x0C0 */ void* things;
     /* 0x0C4 */ void* playerThing;
     /* 0x0C8 */ void* playerCritter;
-    /* 0x0CC */ CircularNode unkCC;
+    /* 0x0CC */ CircularNode mActivePaths;  // the path nodes moving the player
     /* 0x0D4 */ Fader* fader;
     /* 0x0D8 */ SimRenderer* renderer;
     /* 0x0DC */ SimRequests* requests;
@@ -99,10 +105,10 @@ public:
     /* 0x0E4 */ OverlayManager* overlays;
     /* 0x0E8 */ std::vector<void*> objectsToDelete;  // sim objects, deleted at the end of the frame
     /* 0x0F8 */ ThingSet* thingsToDelete;
-    /* 0x0FC */ int unkFC;
-    /* 0x100 */ int unk100;
+    /* 0x0FC */ int mRespawner;  // a CritterRespawner
+    /* 0x100 */ int mCookies;  // the AI cookies' set
     /* 0x104 */ std::vector<EffectGraph*> fxGraphs;
-    /* 0x114 */ Struct_80142760_List unk114;
+    /* 0x114 */ SimClipPlanes mClipPlanes;
 };
 
 extern Sim* g_sim;

@@ -119,18 +119,18 @@ NodeGraphItem::NodeGraphItem(NodeGraph* owner, const char* label) : mGraph(owner
 {
     mData = 0;
     mCallback = toggleSubmenu;
-    fn_80112508();
+    updateLabel();
 }
 
 // 0x801148AC
 int NodeGraphItem::setOpen(int open)
 {
     if (open) {
-        open = fn_801125F4();
+        open = addGraphItems();
     } else {
         clearItems();
     }
-    fn_80112508();
+    updateLabel();
     return open;
 }
 
@@ -185,115 +185,119 @@ NodePage::NodePage(NodeGraph* owner, Node* target) : graph(owner), node(target)
     MenuItem* indexLine = addTextItem("Node index: %d", (unsigned short)node->mIndex);
     indexLine->mFixedColor = indexLine->mColor = 1;
     addTypePages((NodeTypeChain*)node->mType);
-    fn_80111F54();
-    fn_801121DC();
-    fn_80112348();
+    addAttributeItems();
+    addInputItems();
+    addOutputItems();
 }
 
-void NodePage::fn_80111F54()
+// 0x80111F54
+void NodePage::addAttributeItems()
 {
     // NON-MATCHING: 96 of 162 instructions differ (ours has 8 fewer), starting before the call to
     // numAttributes.
-    Node* n = node;
-    int na = n->numAttributes();
-    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&n->mDef->mStrings);
+    Node* current = node;
+    int attrCount = current->numAttributes();
+    const NodeStrings* strings = (const NodeStrings*)relativeOrNull(&current->mDef->mStrings);
     const int* pairs = strings ? (const int*)relativeOrNull(&strings->mPairs) : 0;
-    unsigned ns = strings ? strings->mPairCount : 0;
-    int w = 0;
+    unsigned stringCount = strings ? strings->mPairCount : 0;
+    int width = 0;
     int i;
-    for (i = 0; i < na; i++) {
+    for (i = 0; i < attrCount; i++) {
         int len = strlen(node->getAttributeName(i));
-        if (w < len) {
-            w = len;
+        if (width < len) {
+            width = len;
         }
     }
-    unsigned j;
-    for (j = 0; j < ns; j++) {
-        int len = strlen(relative(pairs + j * 2));
-        if (w < len) {
-            w = len;
+    unsigned pair;
+    for (pair = 0; pair < stringCount; pair++) {
+        int len = strlen(relative(pairs + pair * 2));
+        if (width < len) {
+            width = len;
         }
     }
 
-    MenuItem* m = new MenuItem;
-    m->mFixedColor = m->mColor = 1;
-    if (na != 0) {
-        m->setName("Attributes:");
-        for (i = 0; i < na; i++) {
-            m->addTextItem("%-*s : %f", w, node->getAttributeName(i), node->mAttributes[i]);
+    MenuItem* item = new MenuItem;
+    item->mFixedColor = item->mColor = 1;
+    if (attrCount != 0) {
+        item->setName("Attributes:");
+        for (i = 0; i < attrCount; i++) {
+            item->addTextItem("%-*s : %f", width, node->getAttributeName(i), node->mAttributes[i]);
         }
     } else {
-        m->setName("Attributes: <none>");
+        item->setName("Attributes: <none>");
     }
-    addItem(m);
+    addItem(item);
 
-    m = new MenuItem;
-    m->mFixedColor = m->mColor = 1;
-    if (ns != 0) {
-        m->setName("String Attributes:");
-        for (j = 0; j < ns; j++) {
-            m->addTextItem("%-*s : %s", w, relative(pairs + j * 2), relative(pairs + j * 2 + 1));
+    item = new MenuItem;
+    item->mFixedColor = item->mColor = 1;
+    if (stringCount != 0) {
+        item->setName("String Attributes:");
+        for (pair = 0; pair < stringCount; pair++) {
+            item->addTextItem("%-*s : %s", width, relative(pairs + pair * 2), relative(pairs + pair * 2 + 1));
         }
     } else {
-        m->setName("String Attributes: <none>");
+        item->setName("String Attributes: <none>");
     }
-    addItem(m);
+    addItem(item);
 }
 
-void NodePage::fn_801121DC()
+// 0x801121DC
+void NodePage::addInputItems()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 43 of 91 instructions differ,
     // starting before the call to __builtin_new.
-    MenuItem* m = new MenuItem;
-    m->mFixedColor = m->mColor = 1;
+    MenuItem* item = new MenuItem;
+    item->mFixedColor = item->mColor = 1;
     const NodeDef* def = node->mDef;
     if (def->mInputs == 1) {
-        m->setName("Inputs: <none>");
+        item->setName("Inputs: <none>");
     } else {
-        m->setName("Inputs:");
-        for (const MenuNodeLink* l = (const MenuNodeLink*)relativeOrNull(&def->mInputs); l;
-             l = (const MenuNodeLink*)relativeOrNull(&l->mNext)) {
-            Node* src = graph.get()->getNode(l->mSourceNode);
-            MenuItem* it = m->addTextItem("%s.%s -> %s", src->getName(),
-                                                l->mSource == -1 ? "[special]" : src->getAttributeName(l->mSource),
-                                                l->mTarget == -1 ? "[special]" : node->getAttributeName(l->mTarget));
+        item->setName("Inputs:");
+        for (const MenuNodeLink* link = (const MenuNodeLink*)relativeOrNull(&def->mInputs); link;
+             link = (const MenuNodeLink*)relativeOrNull(&link->mNext)) {
+            Node* src = graph.get()->getNode(link->mSourceNode);
+            MenuItem* it = item->addTextItem("%s.%s -> %s", src->getName(),
+                                                link->mSource == -1 ? "[special]" : src->getAttributeName(link->mSource),
+                                                link->mTarget == -1 ? "[special]" : node->getAttributeName(link->mTarget));
             it->mData = (int)src;
             it->mCallback = (MenuCallback)openNodePage;
         }
     }
-    addItem(m);
+    addItem(item);
 }
 
-void NodePage::fn_80112348()
+// 0x80112348
+void NodePage::addOutputItems()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
     // other way round; 62 of 116 instructions differ (ours has 4 more), starting before the call to
     // __builtin_new.
-    MenuItem* m = new MenuItem;
-    m->mFixedColor = m->mColor = 1;
+    MenuItem* item = new MenuItem;
+    item->mFixedColor = item->mColor = 1;
     const NodeDef* def = node->mDef;
-    unsigned n = def->mOutputCount;
-    if (n == 0) {
-        m->setName("Outputs: <none>");
+    unsigned count = def->mOutputCount;
+    if (count == 0) {
+        item->setName("Outputs: <none>");
     } else {
-        m->setName("Outputs:");
-        for (unsigned i = 0; n > i; i++) {
-            const MenuNodeLink* l = (const MenuNodeLink*)relativeOrNull(&def->mOutputs) + i;
-            Node* dst = graph.get()->getNode(l->mTargetNode);
-            const char* a = l->mSource == -1 ? "[special]" : node->getAttributeName(l->mSource);
-            Node* d = graph.get()->getNodeAlt(l->mTargetNode);
-            const char* dn = d ? d->getName() : "NULL";
-            const char* b = l->mTarget == -1 ? "[special]" : dst->getAttributeName(l->mTarget);
-            MenuItem* it = m->addTextItem("%s -> %s.%s  %s", a, dn, b,
-                                                relativeOrNull(&l->mCurve) ? "(curve)" : "(direct)");
+        item->setName("Outputs:");
+        for (unsigned i = 0; count > i; i++) {
+            const MenuNodeLink* link = (const MenuNodeLink*)relativeOrNull(&def->mOutputs) + i;
+            Node* dst = graph.get()->getNode(link->mTargetNode);
+            const char* sourceName = link->mSource == -1 ? "[special]" : node->getAttributeName(link->mSource);
+            Node* target = graph.get()->getNodeAlt(link->mTargetNode);
+            const char* targetName = target ? target->getName() : "NULL";
+            const char* targetAttr = link->mTarget == -1 ? "[special]" : dst->getAttributeName(link->mTarget);
+            MenuItem* it = item->addTextItem("%s -> %s.%s  %s", sourceName, targetName, targetAttr,
+                                                relativeOrNull(&link->mCurve) ? "(curve)" : "(direct)");
             it->mData = (int)dst;
             it->mCallback = (MenuCallback)openNodePage;
         }
     }
-    addItem(m);
+    addItem(item);
 }
 
-void NodeGraphItem::fn_80112508()
+// 0x80112508
+void NodeGraphItem::updateLabel()
 {
     // NON-MATCHING: the original has `subic. r3, r3, 0x1e` where ours has `subic. r0, r3, 0x1e`;
     // the original has `li r3, 0x0` where ours has `li r0, 0x0` near the call to getNodeCount.
@@ -301,12 +305,12 @@ void NodeGraphItem::fn_80112508()
     if (mGraph.get()) {
         const DebugGraph* dbg = mGraph.get()->getDebugGraph();
         if (dbg) {
-            const char* s = relative(&dbg->mSource);
-            int k = strlen(s) - 30;
-            if (k < 0) {
-                k = 0;
+            const char* source = relative(&dbg->mSource);
+            int skip = strlen(source) - 30;
+            if (skip < 0) {
+                skip = 0;
             }
-            src = s + k;
+            src = source + skip;
         } else {
             src = "unknown source";
         }
@@ -317,26 +321,27 @@ void NodeGraphItem::fn_80112508()
                 !mGraph.get() ? -1 : mGraph.get()->getNodeCount());
 }
 
-int NodeGraphItem::fn_801125F4()
+// 0x801125F4
+int NodeGraphItem::addGraphItems()
 {
     // NON-MATCHING: 163 of 892 instructions differ (ours has 6 more), starting before the call to
     // strlcpy.
     if (!mGraph.get()) {
         return 0;
     }
-    EffectGraph* fx = (EffectGraph*)mGraph.get()->asEffectGraph();
-    if (fx) {
+    EffectGraph* effectGraph = (EffectGraph*)mGraph.get()->asEffectGraph();
+    if (effectGraph) {
         FixedString<0x104> cells("<unknown>");
         if (g_sim && g_sim->renderer) {
-            CellList ids(fx->currentCells);
+            CellList ids(effectGraph->currentCells);
             if (ids.mData == ids.mEnd) {
                 cells = "<none>";
             } else {
                 cells = "";
                 for (unsigned i = 0; i < ids.size(); i++) {
-                    LevelCell* c = ((CellPortalGraph*)g_sim->renderer->cellGraph)->getCell(ids[i].mIndex);
-                    if (c) {
-                        cells += c->mName.mText;
+                    LevelCell* cell = ((CellPortalGraph*)g_sim->renderer->cellGraph)->getCell(ids[i].mIndex);
+                    if (cell) {
+                        cells += cell->mName.mText;
                         cells += " ";
                     } else {
                         cells += " <0>";
@@ -350,8 +355,8 @@ int NodeGraphItem::fn_801125F4()
         addItem(it);
     }
 
-    int n = mGraph.get()->getNodeCount();
-    if (n == 0) {
+    int count = mGraph.get()->getNodeCount();
+    if (count == 0) {
         MenuItem* it = new MenuItem;
         it->setName("Node graph is empty");
         addItem(it);
@@ -369,7 +374,7 @@ int NodeGraphItem::fn_801125F4()
                 FollowerNode* node =
                     (FollowerNode*)mGraph.get()->getNode(id)->asFollower();
                 ELEM_ASSERT(362, node);
-                Node* parent = node->mTransform ? (Node*)node->mTransform->fn_800FD490() : 0;
+                Node* parent = node->mTransform ? (Node*)node->mTransform->getFollowedNode() : 0;
                 while (nodeStack.back() != parent) {
                     menus.back()->sortItems();
                     menus.back()->highlight(0);
@@ -377,9 +382,9 @@ int NodeGraphItem::fn_801125F4()
                     nodeStack.pop_back();
                     ELEM_ASSERT(371, !nodeStack.empty());
                 }
-                Node* d = mGraph.get()->getNodeAlt(id);
+                Node* found = mGraph.get()->getNodeAlt(id);
                 NodeItem* item =
-                    new NodeItem(d ? d->getName() : "NULL", node, mGraph.get());
+                    new NodeItem(found ? found->getName() : "NULL", node, mGraph.get());
                 menus.back()->addItem(item);
                 menus.push_back(item);
                 nodeStack.push_back(node);
@@ -393,11 +398,11 @@ int NodeGraphItem::fn_801125F4()
             }
 
             // The nodes that aren't in the tree
-            for (i = 0; i < n; i++) {
+            for (i = 0; i < count; i++) {
                 Node* node = mGraph.get()->getNode(i);
                 if (!node->asFollower()) {
-                    Node* d = mGraph.get()->getNodeAlt(i);
-                    addItem(new NodeItem(d ? d->getName() : "NULL", node,
+                    Node* found = mGraph.get()->getNodeAlt(i);
+                    addItem(new NodeItem(found ? found->getName() : "NULL", node,
                                                    mGraph.get()));
                 }
             }
@@ -409,21 +414,22 @@ int NodeGraphItem::fn_801125F4()
     return 1;
 }
 
+// 0x801133CC
 int DynamicGraphsItem::setOpen(int open)
 {
     // NON-MATCHING: 28 of 103 instructions differ, starting before the call to
     // MenuItem::setName.
     if (open) {
-        int n = g_sim->fxGraphs.size();
-        setName("Select a dynamic nodegraph: %d total", n);
-        if (n == 0) {
+        int count = g_sim->fxGraphs.size();
+        setName("Select a dynamic nodegraph: %d total", count);
+        if (count == 0) {
             addTextItem("No dynamic nodegraphs loaded");
         } else {
-            for (int i = 0; i < n;) {
-                EffectGraph* g = g_sim->fxGraphs[i++];
+            for (int i = 0; i < count;) {
+                EffectGraph* graph = g_sim->fxGraphs[i++];
                 FixedString<100> name;
-                name.format("%d: Graph 0x%p", i, g);
-                addItem(new NodeGraphItem(g, name.mText));
+                name.format("%d: Graph 0x%p", i, graph);
+                addItem(new NodeGraphItem(graph, name.mText));
             }
         }
     } else {

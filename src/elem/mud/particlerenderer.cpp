@@ -22,31 +22,32 @@ struct DeeperFirst {
     bool operator()(const Particle& a, const Particle& b) const { return a.mDepth > b.mDepth; }
 };
 
-static inline float dot(const Vec& a, const Vec& b)
+static inline float dot(const Vec& left, const Vec& right)
 {
-    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
+    return left.mX * right.mX + left.mY * right.mY + left.mZ * right.mZ;
 }
 
-static inline void inverseViewProjection(Mat& m)
+static inline void inverseViewProjection(Mat& matrix)
 {
-    PSMTX44Concat(g_modelMatrices.mValues, g_view.mValues, m.mValues);
-    invertRigid(m);
+    PSMTX44Concat(g_modelMatrices.mValues, g_view.mValues, matrix.mValues);
+    invertRigid(matrix);
 }
 
-static inline Vec rotatedVector(const Mat& m, const Vec& v)  // rotates a vector
+static inline Vec rotatedVector(const Mat& matrix, const Vec& vec)  // rotates a vector
 {
-    Vec f;
-    rotateVector(m, v, f);
-    return f;
+    Vec result;
+    rotateVector(matrix, vec, result);
+    return result;
 }
 
-bool fn_8012D558()
+// 0x8012D558
+bool checkParticleLayout()
 {
     // NON-MATCHING: the original doesn't fold any of the address arithmetic, and has no constructor
     // loop (whether the fields are as far apart in consecutive particles: a layout check)
-    Particle p[2];
-    return ((char*)&p[0] - (char*)&p[-1].mVelocity) == ((char*)&p[1] - (char*)&p[0].mVelocity) &&
-           ((char*)&p[0] - (char*)&p[-1].unkC) == ((char*)&p[1] - (char*)&p[0].unkC);
+    Particle particles[2];
+    return ((char*)&particles[0] - (char*)&particles[-1].mVelocity) == ((char*)&particles[1] - (char*)&particles[0].mVelocity) &&
+           ((char*)&particles[0] - (char*)&particles[-1].unkC) == ((char*)&particles[1] - (char*)&particles[0].unkC);
 }
 
 // 0x8012D5A8
@@ -149,8 +150,8 @@ void StandardParticleRenderer::setTexture(void* shader)
 // 0x8012E674
 void StandardParticleRenderer::setColors(const Vec4& from, const Vec4& to)
 {
-    mLook.unk4.mColors[0] = *(const Vec*)&from;
-    mLook.unk4.mColors[1] = *(const Vec*)&to;
+    mLook.mColor.mColors[0] = *(const Vec*)&from;
+    mLook.mColor.mColors[1] = *(const Vec*)&to;
     float fromAlpha = from.mW;
     float toAlpha = to.mW;
     mLook.mAlpha.mFrom = fromAlpha;
@@ -158,28 +159,29 @@ void StandardParticleRenderer::setColors(const Vec4& from, const Vec4& to)
 }
 
 // 0x8012E6C0
-void StandardParticleRenderer::setSizes(float lo, float hi)
+void StandardParticleRenderer::setSizes(float low, float high)
 {
-    mLook.mSize.mFrom = lo;
-    mLook.mSize.mTo = hi;
+    mLook.mSize.mFrom = low;
+    mLook.mSize.mTo = high;
 }
 
+// 0x8012E6CC
 float StandardParticleRenderer::getMaxSize()
 {
-    // NON-MATCHING: the original loads unk4 as the result and returns it on unk4 >= unk0
-    // (cror gt, bsolr); this tests r <= unk4 with unk0 loaded as the result (98%). The ternary,
+    // NON-MATCHING: the original loads mTo as the result and returns it on mTo >= mFrom
+    // (cror gt, bsolr); this tests size <= mTo with mFrom loaded as the result (98%). The ternary,
     // if/else, goto and inline-return forms give fsel or the extra fmr
-    float r = mLook.mSize.mFrom;
-    if (r <= mLook.mSize.mTo) {
-        r = mLook.mSize.mTo;
+    float size = mLook.mSize.mFrom;
+    if (size <= mLook.mSize.mTo) {
+        size = mLook.mSize.mTo;
     }
-    return r;
+    return size;
 }
 
 // 0x8012E6E8
 void StandardParticleRenderer::setColorAges(float start, float end)
 {
-    mLook.unk4.setAges(start, end);
+    mLook.mColor.setAges(start, end);
 }
 
 // 0x8012E6F8
@@ -240,5 +242,5 @@ void StandardParticleRenderer::sort(Particle* begin, Particle* end)
 void StandardParticleRenderer::draw(float time, float unused, Particle* begin, Particle* end, void* arg)
 {
     mLook.mSinceUpdate = time;
-    fn_8015FB00(unused, &mLook, end - begin, begin, mDrawMode, arg);
+    drawQuads(unused, &mLook, end - begin, begin, mDrawMode, arg);
 }

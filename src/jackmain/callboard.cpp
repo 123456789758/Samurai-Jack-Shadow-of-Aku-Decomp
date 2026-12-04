@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/callboard.cpp"
 // The file name is made up (the original's isn't known).
-// The board where enemies post rescue calls. The names are made up, and the unmatched functions
-// keep their address names.
+// The board where enemies post rescue calls. The names are made up; the functions whose purpose is
+// unknown keep their address names.
 // NON-MATCHING: 2 of 17 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -27,60 +27,62 @@
 // 0x80090844
 bool CallBoard::isEmpty()
 {
-    return unk18.begin() == unk18.end();
+    return mCalls.begin() == mCalls.end();
 }
 
 // 0x8009085C
 void CallBoard::rewind()
 {
-    mReadPosition = unk18.end();
+    mReadPosition = mCalls.end();
 }
 
+// 0x8008F984
 void CallBoard::fn_8008F984(CritterAI* ai)
 {
     // NON-MATCHING: 16 of 264 instructions differ (ours has 1 more), starting before the call to
     // getXAxis.
-    Vec c = ai->mCritter->mPosition;
-    Critter* p = (Critter*)g_sim->playerCritter;
-    Vec pp = p->mPosition;
-    Vec f = -((Critter*)g_sim->playerCritter)->getRotation().getXAxis();
-    fn_vecops_inline2(f, fn_vecops_inline3(c, pp) / 3.0f);
+    Vec pos = ai->mCritter->mPosition;
+    Critter* player = (Critter*)g_sim->playerCritter;
+    Vec playerPos = player->mPosition;
+    Vec back = -((Critter*)g_sim->playerCritter)->getRotation().getXAxis();
+    scaleToLength(back, distanceBetween(pos, playerPos) / 3.0f);
     RescueCall call;
-    call.unk0 = 0;
+    call.mId = 0;
     call.mCaller = ai;
-    call.mPoint = pp + f;
-    unk18.push_back(call);
+    call.mPoint = playerPos + back;
+    mCalls.push_back(call);
     rewind();
 }
 
+// 0x8008FDA0
 void CallBoard::fn_8008FDA0(CritterAI* ai)
 {
     // NON-MATCHING: 23 of 257 instructions differ (ours has 1 more), starting before the call to
     // getXAxis.
-    Vec c = ai->mCritter->mPosition;
-    Critter* p = (Critter*)g_sim->playerCritter;
-    Vec pp = p->mPosition;
-    Vec f = ((Critter*)g_sim->playerCritter)->getRotation().getXAxis();
-    fn_vecops_inline2(f, fn_vecops_inline3(c, pp) / 3.0f);
+    Vec pos = ai->mCritter->mPosition;
+    Critter* player = (Critter*)g_sim->playerCritter;
+    Vec playerPos = player->mPosition;
+    Vec front = ((Critter*)g_sim->playerCritter)->getRotation().getXAxis();
+    scaleToLength(front, distanceBetween(pos, playerPos) / 3.0f);
     RescueCall call;
-    call.unk0 = 0;
+    call.mId = 0;
     call.mCaller = ai;
-    call.mPoint = pp + f;
-    unk18.push_back(call);
+    call.mPoint = playerPos + front;
+    mCalls.push_back(call);
     rewind();
 }
 
 // 0x800901A0
 void CallBoard::post(CritterAI* ai, const RescueCall& call)
 {
-    unk18.push_back(call);
+    mCalls.push_back(call);
     rewind();
 }
 
 // 0x80090428
 void CallBoard::update()
 {
-    unk18.clear();
+    mCalls.clear();
     if (isScheduled()) {
         unlink();
     }
@@ -104,12 +106,12 @@ CallBoard::CallBoard(TaskManager* mgr)
 // 0x80090930
 RescueCall* CallBoard::nextCall()
 {
-    if (mReadPosition == unk18.end() && unk18.begin() != mReadPosition) {
-        mReadPosition = unk18.begin();
-    } else if (mReadPosition != unk18.end() && unk18.begin() != unk18.end()) {
+    if (mReadPosition == mCalls.end() && mCalls.begin() != mReadPosition) {
+        mReadPosition = mCalls.begin();
+    } else if (mReadPosition != mCalls.end() && mCalls.begin() != mCalls.end()) {
         mReadPosition++;
     } else {
-        mReadPosition = unk18.end();
+        mReadPosition = mCalls.end();
         return 0;
     }
     return mReadPosition;
@@ -118,8 +120,8 @@ RescueCall* CallBoard::nextCall()
 // 0x800909A0
 void CallBoard::removeCurrent()
 {
-    if (mReadPosition != unk18.end()) {
-        unk18.erase(mReadPosition);
+    if (mReadPosition != mCalls.end()) {
+        mCalls.erase(mReadPosition);
     }
     rewind();
 }
@@ -127,7 +129,7 @@ void CallBoard::removeCurrent()
 // 0x80090A30
 RescueCall* CallBoard::getCurrent()
 {
-    if (mReadPosition == unk18.end()) {
+    if (mReadPosition == mCalls.end()) {
         return 0;
     }
     return mReadPosition;

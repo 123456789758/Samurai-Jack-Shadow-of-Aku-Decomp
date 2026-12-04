@@ -2,8 +2,8 @@
 // The file name is made up (the original's isn't known).
 // The follow camera: stays behind and above its target, turned with the right stick, kept out of
 // walls by sweeps, with modes for a boss (looking at it), an orbit, a swing, a fixed side view and
-// a reset behind the target ("camera/autoReset"). The names are made up, and the unmatched
-// functions keep their address names.
+// a reset behind the target ("camera/autoReset"). The names are made up; the functions whose
+// purpose is unknown keep their address names.
 // NON-MATCHING: the unit also has a copy of a map<string, 4-byte value>'s _M_erase (800A46E4) and
 // the __node_alloc pair and _M_deallocate that come with it, from a header not identified yet.
 #include "elem/macros.h"
@@ -48,14 +48,6 @@ ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-// A sim object's state (elem/thing.cpp)
-struct ThingState {
-    /* 0x00 */ Vec mPos;
-    /* 0x0C */ Quat mRot;
-    /* 0x1C */ int mCameraTurnable;  // nonzero: the camera may be turned
-    /* 0x20 */ int unk20;
-};
-
 // A bone of an animation player (jackmain/aicombat.cpp)
 
 
@@ -76,35 +68,35 @@ public:
     virtual ~FollowCamera();
     virtual int getTarget();
     virtual void handleMessage(const void* e);
-    virtual Vec fn_800F59E4();
-    virtual void fn_800F5A34(const Quat& rot);
-    virtual void fn_8006F964(float dt);
+    virtual Vec getEye();
+    virtual void setRotation(const Quat& rot);
+    virtual void updateCamera(float timeStep);
     virtual int fn_800704B4();
     virtual int fn_800704BC();
     virtual int fn_800A4954();
     virtual void setTarget(Thing* target);
-    virtual void pickMode(const ThingState& at, float dt, PadState* pad);
-    virtual void followNormal(const ThingState& at, float dt, PadState* pad);  // normal (or a boss)
-    virtual void fn_800A0D10(float dt, const ThingState& at, PadState* pad);  // over the shoulder
-    virtual void circle(float dt, const ThingState& at, PadState* pad);  // circles
-    virtual void fn_800A30D4(float dt, const ThingState& at, PadState* pad);  // swings
-    virtual void fn_800A1234(float dt, const ThingState& at, PadState* pad);  // turns behind it
-    virtual void orbit(const ThingState& at, float dt, PadState* pad, int keep);
-    virtual void fn_800A267C(const ThingState& at, float dt, PadState* pad);  // follows
-    virtual void fn_800A1C2C(float dt, const ThingState& at, PadState* pad);  // behind it
-    virtual void updateFov(float dt, const ThingState& at, PadState* pad);  // field of view
-    virtual void fn_800A33F0(const ThingState& at, float dt, PadState* pad);  // where it looks
+    virtual void pickMode(const ThingState& at, float timeStep, PadState* pad);
+    virtual void followNormal(const ThingState& at, float timeStep, PadState* pad);  // normal (or a boss)
+    virtual void updateOverShoulder(float timeStep, const ThingState& at, PadState* pad);  // over the shoulder
+    virtual void circle(float timeStep, const ThingState& at, PadState* pad);  // circles
+    virtual void updateSwing(float timeStep, const ThingState& at, PadState* pad);  // swings
+    virtual void updateTurnBehind(float timeStep, const ThingState& at, PadState* pad);  // turns behind it
+    virtual void orbit(const ThingState& at, float timeStep, PadState* pad, int keep);
+    virtual void updateFollow(const ThingState& at, float timeStep, PadState* pad);  // follows
+    virtual void updateBehind(float timeStep, const ThingState& at, PadState* pad);  // behind it
+    virtual void updateFov(float timeStep, const ThingState& at, PadState* pad);  // field of view
+    virtual void updateLook(const ThingState& at, float timeStep, PadState* pad);  // where it looks
     virtual void goBehind(const Quat& rot);
 
-    void fn_800A0810(const Vec& at);  // takes its angles from where it is
-    Vec fn_800A3254(float dt, float speed, const Vec& from, const Vec& to);
-    int fn_800A3C1C(const Vec& at, Vec& to);
-    int fn_800A3F04(const Vec& at, Vec& to);
-    void fn_800A4268(const Vec& at, Vec& to);
+    void takeAnglesFrom(const Vec& at);  // takes its angles from where it is
+    Vec approach(float timeStep, float speed, const Vec& from, const Vec& to);
+    int slideToward(const Vec& at, Vec& to);
+    int slideAndMove(const Vec& at, Vec& to);
+    void sweepInTwo(const Vec& at, Vec& to);
     int getMode();
     void placeAt(const Vec& at, const Quat& rot);
     void resetHeading();
-    void fn_800A4D44(const Vec& at);  // looks at it
+    void lookAt(const Vec& at);  // looks at it
     int sweep(const Vec& from, const Vec& to, SweepHit* hit, int a);
 
     /* 0x0B8 */ Thing* mTarget;
@@ -145,98 +137,99 @@ float g_orbitPitch = 0.0f;
 float g_orbitDistance = 0.0f;
 int g_notLookingAtBoss = 0;
 
-static inline float fn_800A0344_inline(float a, float lo, float hi)  // wraps an angle
+static inline float wrapAngle(float angle, float low, float high)  // wraps an angle
 {
-    float r = fmodf(a - lo, hi - lo);
-    if (0.0f > r) {
-        r += hi - lo;
+    float wrapped = fmodf(angle - low, high - low);
+    if (0.0f > wrapped) {
+        wrapped += high - low;
     }
-    return r + lo;
+    return wrapped + low;
 }
 
-static inline float fn_800A0344_inline3(float x, float lo, float hi)  // clamps (the bound set in an else)
+static inline float clampElse(float value, float low, float high)  // clamps (the bound set in an else)
 {
-    float c;
-    if (x > lo) {
-        if (x < hi) {
-            c = x;
+    float clamped;
+    if (value > low) {
+        if (value < high) {
+            clamped = value;
         } else {
-            c = hi;
+            clamped = high;
         }
     } else {
-        c = lo;
+        clamped = low;
     }
-    return c;
+    return clamped;
 }
 
-static inline float fn_800A0344_inline2(float x, float lo, float hi)  // clamps
+static inline float clampValue(float value, float low, float high)  // clamps
 {
-    float c;
-    if (x > lo) {
-        if (x < hi) {
-            c = x;
+    float clamped;
+    if (value > low) {
+        if (value < high) {
+            clamped = value;
         } else {
-            c = hi;
+            clamped = high;
         }
     } else {
-        c = lo;
+        clamped = low;
     }
-    return c;
+    return clamped;
 }
 
-static inline Vec fn_800A0344_inline5() { return Vec(0.0f, 0.0f, -1.0f); }  // down
+static inline Vec downVec() { return Vec(0.0f, 0.0f, -1.0f); }  // down
 
-static inline Vec fn_800A0344_inline6() { return Vec(0.0f, 0.0f, 1.0f); }  // up
+static inline Vec upVec() { return Vec(0.0f, 0.0f, 1.0f); }  // up
 
-static inline Vec fn_800A0344_inline7(const Vec& a, const Vec& b, float t)  // from a to b
+static inline Vec lerpVec(const Vec& from, const Vec& to, float frac)  // from a to b
 {
-    return a + (b - a) * t;
+    return from + (to - from) * frac;
 }
 
-static inline Vec fn_800A0344_inline9(const Quat& q, const Vec& v)  // rotates v
+static inline Vec rotateByQuat(const Quat& rot, const Vec& vec)  // rotates v
 {
-    Vec r;
-    q.rotate(v, r);
-    return r;
+    Vec result;
+    rot.rotate(vec, result);
+    return result;
 }
 
-static inline Vec fn_800A0344_inline4(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossOf(const Vec& left, const Vec& right)  // cross product
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, b.mX * a.mZ - a.mX * b.mZ,
-               a.mX * b.mY - a.mY * b.mX);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, right.mX * left.mZ - left.mX * right.mZ,
+               left.mX * right.mY - left.mY * right.mX);
 }
 
-static inline void fn_800A0344_inline10(PadAxis& p, float len)  // scales it to that length
+static inline void scaleAxis(PadAxis& axis, float len)  // scales it to that length
 {
-    float l = p.mX * p.mX + p.mY * p.mY;
-    if (l != 0.0f) {
-        p *= fastRsqrt(l) * len;
+    float lenSq = axis.mX * axis.mX + axis.mY * axis.mY;
+    if (lenSq != 0.0f) {
+        axis *= fastRsqrt(lenSq) * len;
     }
 }
 
-Vec fn_800A0344(const Vec& v)
+// 0x800A0344
+Vec clampOffset(const Vec& offset)
 {
     // NON-MATCHING: 30 of 80 instructions differ.
-    float x = v.mX;
-    float y = v.mY;
-    float z = v.mZ;
-    float h = x * x + y * y;
-    float zz = z * z;
-    float l = h + zz;
-    if (36.0f < l) {
-        if (zz >= 36.0f) {
-            return Vec(0.0f, 0.0f, z);
+    float offX = offset.mX;
+    float offY = offset.mY;
+    float offZ = offset.mZ;
+    float flatSq = offX * offX + offY * offY;
+    float heightSq = offZ * offZ;
+    float lenSq = flatSq + heightSq;
+    if (36.0f < lenSq) {
+        if (heightSq >= 36.0f) {
+            return Vec(0.0f, 0.0f, offZ);
         }
-        float s = fastSqrt((36.0f - zz) / h);
-        return Vec(x * s, y * s, z);
+        float scale = fastSqrt((36.0f - heightSq) / flatSq);
+        return Vec(offX * scale, offY * scale, offZ);
     }
-    if (l < 16.0f) {
-        PadAxis p;
-        p.set(x, y);
-        fn_800A0344_inline10(p, 4.0f);
-        return Vec(p.mX, p.mY, v.mZ);
+    if (lenSq < 16.0f) {
+        PadAxis flat;
+        flat.set(offX, offY);
+        scaleAxis(flat, 4.0f);
+        return Vec(flat.mX, flat.mY, offset.mZ);
     }
-    return v;
+    return offset;
 }
 
 // 0x800A0484
@@ -258,7 +251,7 @@ FollowCamera::FollowCamera()
     mTargetFov = 80.0f;
     mPitch = -0.21162117f;
     mDist = 6.0f;
-    mNearHalfWidth = fn_800F5AE0_inline(Size2D(1.0f, 0.75f), mFov * 0.017453292f * 0.5f);
+    mNearHalfWidth = nearHalfWidth(Size2D(1.0f, 0.75f), mFov * 0.017453292f * 0.5f);
     mHighestPitch = 0.3926991f;
     mLowestPitch = -0.7853982f;
     mMaxHeadingOffset = 3.1415927f;
@@ -274,96 +267,148 @@ FollowCamera::FollowCamera()
 void FollowCamera::goBehind(const Quat& rot)
 {
     if (mTarget) {
-        ThingState st;
-        mTarget->getState(&st);
+        ThingState state;
+        mTarget->getState(&state);
         Vec back = -directionFromAngles(getHeading(rot), -0.21162117f) * 6.0f;
-        mEye = st.mPos + back;
-        mLookAt = st.mPos;
+        mEye = state.mPos + back;
+        mLookAt = state.mPos;
         mShakeStrength = 0.0f;
-        fn_800A0810(st.mPos);
+        takeAnglesFrom(state.mPos);
         mMode = 1;
     }
 }
 
-void FollowCamera::fn_800A0810(const Vec& at)
+// 0x800A0810
+void FollowCamera::takeAnglesFrom(const Vec& at)
 {
     // NON-MATCHING: 26 of 135 instructions differ, starting before the call to getPitch.
-    Vec d = mEye - at;
-    float l = d.lengthSquared();
-    if (fastSqrt(l) < 6.0f && l != 0.0f) {
-        d *= fastRsqrt(l) * 6.0f;
+    Vec away = mEye - at;
+    float distSq = away.lengthSquared();
+    if (fastSqrt(distSq) < 6.0f && distSq != 0.0f) {
+        away *= fastRsqrt(distSq) * 6.0f;
     }
-    mEye = at + d;
-    mDist = fastSqrt(d.lengthSquared());
-    mPitch = getPitch(-d);
-    mHeading = fn_800A0344_inline(getHeading(-d), -3.1415927f, 3.1415927f);
+    mEye = at + away;
+    mDist = fastSqrt(away.lengthSquared());
+    mPitch = getPitch(-away);
+    mHeading = wrapAngle(getHeading(-away), -3.1415927f, 3.1415927f);
 }
+
+// The messages the camera reads (their senders build them with types of their own)
+
+// Shake (0x17: jackmain/aicombat.cpp, projectile.cpp, playercontroller.cpp)
+struct ShakeMessage {
+    /* 0x00 */ int mType;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int mFrames;
+    /* 0x0C */ float mAmount;  // added to the strength (at most 1)
+};
+
+// Go to a place (0x19)
+struct PlaceMessage {
+    /* 0x00 */ int mType;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ Vec mEye;
+    /* 0x14 */ Quat mRotation;
+};
+
+// A mode (0x1A, jackmain/playercontroller.cpp)
+struct CameraModeMessage {
+    /* 0x00 */ int mType;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int mMode;  // 0: behind the target; 1-4: the modes 0x20, 0x10, 4 (swinging) and 0x40
+};
+
+// The pitch's limits (0x1B, jackmain/playercontroller.cpp's ladders)
+struct PitchLimitsMessage {
+    /* 0x00 */ int mType;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ float mLowest;
+    /* 0x0C */ float mHighest;
+    /* 0x10 */ int mReset;  // back to the defaults instead
+};
+
+// How far the heading may turn from the target's (0x1C, the ladders too)
+struct HeadingLimitMessage {
+    /* 0x00 */ int mType;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ float mMaxOffset;
+    /* 0x0C */ int mReset;  // no limit instead
+};
 
 // 0x800A0A2C
 void FollowCamera::handleMessage(const void* entry)
 {
-    const int* out = (const int*)entry;
-    const float* values = (const float*)entry;
-    ThingState st;
-    mTarget->getState(&st);
-    switch (out[0]) {
-    case 0x17:  // shake
+    ThingState state;
+    mTarget->getState(&state);
+    switch (*(const int*)entry) {
+    case 0x17: {  // shake
+        const ShakeMessage* shake = (const ShakeMessage*)entry;
         if (!mShakePhase) {
             mShakeStrength = 0.0f;
         }
-        mShakePhase = out[2];
-        mShakeStrength = fn_800A0344_inline3(mShakeStrength + values[3], 0.0f, 1.0f);
+        mShakePhase = shake->mFrames;
+        mShakeStrength = clampElse(mShakeStrength + shake->mAmount, 0.0f, 1.0f);
         break;
+    }
     case 0x18:  // turn behind the target
-        fn_800A0810(st.mPos);
+        takeAnglesFrom(state.mPos);
         mTargetHeading = getHeading(mTarget->getRotation());
         mMode |= 0x80;
         break;
-    case 0x19:  // go here
-        mEye = *(const Vec*)&out[2];
-        mRotation = *(const Quat*)&out[5];
+    case 0x19: {  // go here
+        const PlaceMessage* place = (const PlaceMessage*)entry;
+        mEye = place->mEye;
+        mRotation = place->mRotation;
         break;
-    case 0x1B:  // pitch limits
-        if (!out[4]) {
-            mHighestPitch = values[3];
-            mLowestPitch = values[2];
+    }
+    case 0x1B: {  // pitch limits
+        const PitchLimitsMessage* limits = (const PitchLimitsMessage*)entry;
+        if (!limits->mReset) {
+            mHighestPitch = limits->mHighest;
+            mLowestPitch = limits->mLowest;
         } else {
             mHighestPitch = 0.3926991f;
             mLowestPitch = -0.7853982f;
         }
         break;
-    case 0x1C:  // heading limit
-        if (!out[3]) {
-            mMaxHeadingOffset = values[2];
+    }
+    case 0x1C: {  // heading limit
+        const HeadingLimitMessage* limit = (const HeadingLimitMessage*)entry;
+        if (!limit->mReset) {
+            mMaxHeadingOffset = limit->mMaxOffset;
         } else {
             mMaxHeadingOffset = 3.1415927f;
         }
         break;
-    case 0x1A:  // a mode
-        if (out[2] == 0) {
+    }
+    case 0x1A: {  // a mode
+        int mode = ((const CameraModeMessage*)entry)->mMode;
+        if (mode == 0) {
             mHeading = 0.0f;
             mDist = 6.0f;
             mPitch = -0.21162117f;
             mMode = 1;
             goBehind(mTarget->getRotation());
-        } else if (out[2] == 1) {
+        } else if (mode == 1) {
             mMode = 0x20;
-        } else if (out[2] == 2) {
-            fn_800A0810(st.mPos);
+        } else if (mode == 2) {
+            takeAnglesFrom(state.mPos);
             mMode = 0x10;
-        } else if (out[2] == 3) {
-            fn_800A0810(st.mPos);
+        } else if (mode == 3) {
+            takeAnglesFrom(state.mPos);
             mMode = 4;
             mSwingDir = randomInt(2) & 1;
-        } else if (out[2] == 4) {
-            fn_800A0810(st.mPos);
+        } else if (mode == 4) {
+            takeAnglesFrom(state.mPos);
             mMode = 0x40;
         }
         break;
     }
+    }
 }
 
-void FollowCamera::fn_800A0D10(float dt, const ThingState& at, PadState* pad)
+// 0x800A0D10
+void FollowCamera::updateOverShoulder(float timeStep, const ThingState& at, PadState* pad)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 146 of 332 instructions
     // differ (ours has 3 more), starting before the call to getHeading.
@@ -375,64 +420,65 @@ void FollowCamera::fn_800A0D10(float dt, const ThingState& at, PadState* pad)
         model = ((Critter*)mTarget->asCritter())->mAnimPlayer;
     }
     if (model) {
-        JointState* b = model->fn_800F4AFC("spine1");
+        JointState* spine = model->findJointState("spine1");
         mDist = 2.5f;
-        Vec x = -Quat(b->mLocal).getXAxis();
-        Vec d1 = directionFromAngles(heading, getPitch(x));
-        Vec d2 = directionFromAngles(heading, getPitch(x));
+        Vec spineSide = -Quat(spine->mLocal).getXAxis();
+        Vec dir1 = directionFromAngles(heading, getPitch(spineSide));
+        Vec dir2 = directionFromAngles(heading, getPitch(spineSide));
         Vec off = side * 1.5f;
-        off += -d2 * mDist;
+        off += -dir2 * mDist;
         SweepHit hit;
         float dist = mDist;
         if (sweep(at.mPos, at.mPos + off, &hit, 1)) {
             dist = fastSqrt((hit.mPoint - at.mPos).lengthSquared());
         }
-        mEye = fn_800A3254(dt, 24.0f, Vec(mEye), at.mPos + off.normalized() * dist);
-        Vec look = at.mPos + (d1 * 50.0f);
-        mLookAt = fn_800A3254(dt, 24.0f, Vec(mLookAt), Vec(look));
-        Vec v = mEye - mLookAt;
-        mRotation = rotationFromDirection(-v, 0.0f);
+        mEye = approach(timeStep, 24.0f, Vec(mEye), at.mPos + off.normalized() * dist);
+        Vec look = at.mPos + (dir1 * 50.0f);
+        mLookAt = approach(timeStep, 24.0f, Vec(mLookAt), Vec(look));
+        Vec back = mEye - mLookAt;
+        mRotation = rotationFromDirection(-back, 0.0f);
     }
 }
 
-void FollowCamera::fn_800A1234(float dt, const ThingState& at, PadState* pad)
+// 0x800A1234
+void FollowCamera::updateTurnBehind(float timeStep, const ThingState& at, PadState* pad)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 99 of 246 instructions differ,
     // starting before the call to getHeading.
-    const PadAxis& s = pad->mAxes[PAD_C_STICK];
-    if (fastSqrt(s.mX * s.mX + s.mY * s.mY) != 0.0f) {
+    const PadAxis& stick = pad->mAxes[PAD_C_STICK];
+    if (fastSqrt(stick.mX * stick.mX + stick.mY * stick.mY) != 0.0f) {
         unk120 = 1.0f;
         mMode &= ~0x80;
     } else {
-        float diff = fn_800A0344_inline(mTargetHeading - getHeading(mRotation), -3.1415927f, 3.1415927f);
+        float diff = wrapAngle(mTargetHeading - getHeading(mRotation), -3.1415927f, 3.1415927f);
         mDist = 6.0f;
         float pitch = -0.21162117f;
-        Vec t = at.mPos;
-        Vec p = mEye;
-        Vec d = p - t;
+        Vec target = at.mPos;
+        Vec eye = mEye;
+        Vec away = eye - target;
         SweepHit hit;
-        Vec down = mTarget->mPosition + fn_800A0344_inline5();
+        Vec down = mTarget->mPosition + downVec();
         if (sweep(mTarget->mPosition, down, &hit, 0) && !hit.isSteep()) {
-            Vec a = fn_800A0344_inline4(hit.mNormal, fn_800A0344_inline6());
-            Vec b = fn_800A0344_inline4(hit.mNormal, a);
+            Vec along = crossOf(hit.mNormal, upVec());
+            Vec across = crossOf(hit.mNormal, along);
             float slope;
-            if (b.lengthSquared() != 0.0f) {
-                slope = getPitch(b) * -fn_vecops_inline(d, hit.mNormal);
+            if (across.lengthSquared() != 0.0f) {
+                slope = getPitch(across) * -dotProduct(away, hit.mNormal);
             } else {
                 slope = 0.0f;
             }
-            pitch = fn_800A0344_inline2(slope, -1.5707964f, 1.5707964f);
+            pitch = clampValue(slope, -1.5707964f, 1.5707964f);
         }
-        mPitch = fn_800A0344_inline(pitch + -0.21162117f, -3.1415927f, 3.1415927f);
+        mPitch = wrapAngle(pitch + -0.21162117f, -3.1415927f, 3.1415927f);
         if (fabsf(diff) < 0.017453292f) {
             mTargetFov = 80.0f;
             mHeading = mTargetHeading;
             unk120 = 1.0f;
             mMode &= ~0x80;
         } else {
-            mHeading += fn_800A0344_inline(mTargetHeading - mHeading, -3.1415927f, 3.1415927f) / (unk120 * 4.0f);
+            mHeading += wrapAngle(mTargetHeading - mHeading, -3.1415927f, 3.1415927f) / (unk120 * 4.0f);
         }
-        orbit(at, dt, pad, 0);
+        orbit(at, timeStep, pad, 0);
     }
 }
 
@@ -464,7 +510,7 @@ int anyInput(PadState* pad)
 }
 
 // 0x800A16CC
-void FollowCamera::pickMode(const ThingState& at, float dt, PadState* pad)
+void FollowCamera::pickMode(const ThingState& at, float timeStep, PadState* pad)
 {
     if (mMode & 0x80) {
         return;
@@ -482,15 +528,15 @@ void FollowCamera::pickMode(const ThingState& at, float dt, PadState* pad)
     unsigned int anim = ((Critter*)mTarget->asCritter())->mAnim;
     bool busy = anim - 0xC6 <= 3;  // in one of four animations
     if (mMode != 8 && pad->isDown(PAD_L)) {
-        if (((Critter*)mTarget->asCritter())->fn_8006B860()) {
-            fn_800A0810(at.mPos);
+        if (((Critter*)mTarget->asCritter())->isBlocking()) {
+            takeAnglesFrom(at.mPos);
             mTargetHeading = getHeading(mTarget->getRotation());
             mMode = 0x88;
             return;
         }
     }
     if (!busy && mMode == 8) {
-        if (!pad->isDown(PAD_L) || !((Critter*)mTarget->asCritter())->fn_8006B860()) {
+        if (!pad->isDown(PAD_L) || !((Critter*)mTarget->asCritter())->isBlocking()) {
             mMode = 1;
             return;
         }
@@ -504,7 +550,7 @@ void FollowCamera::pickMode(const ThingState& at, float dt, PadState* pad)
             mMode = 1;
         }
     }
-    if (at.mCameraTurnable) {
+    if (at.mPlayerControl) {
         if (fastSqrt(pad->mAxes[PAD_C_STICK].mX * pad->mAxes[PAD_C_STICK].mX + pad->mAxes[PAD_C_STICK].mY * pad->mAxes[PAD_C_STICK].mY) == 0.0f) {
             const PadAxis& padAxis2 = pad->mAxes[PAD_DPAD];
             if (fastSqrt(padAxis2.mX * padAxis2.mX + padAxis2.mY * padAxis2.mY) == 0.0f) {
@@ -515,58 +561,59 @@ void FollowCamera::pickMode(const ThingState& at, float dt, PadState* pad)
         if (mMode != 2) {
             mDist = fastSqrt(delta.lengthSquared());
             mPitch = getPitch(-delta);
-            mHeading = fn_800A0344_inline(getHeading(-delta), -3.1415927f, 3.1415927f);
+            mHeading = wrapAngle(getHeading(-delta), -3.1415927f, 3.1415927f);
             mMode = 2;
         } else {
-            mHeading = fn_800A0344_inline(pad->mAxes[PAD_C_STICK].mX * 1.7453293f * dt + mHeading, -3.1415927f, 3.1415927f);
-            float rel = fn_800A0344_inline(mHeading - getHeading(mTarget->getRotation()), -3.1415927f,
+            mHeading = wrapAngle(pad->mAxes[PAD_C_STICK].mX * 1.7453293f * timeStep + mHeading, -3.1415927f, 3.1415927f);
+            float rel = wrapAngle(mHeading - getHeading(mTarget->getRotation()), -3.1415927f,
                                            3.1415927f);
             float valueA = fabsf(rel);
             if (valueA > mMaxHeadingOffset) {
-                mHeading = fn_800A0344_inline(rel / valueA * mMaxHeadingOffset + getHeading(mTarget->getRotation()),
+                mHeading = wrapAngle(rel / valueA * mMaxHeadingOffset + getHeading(mTarget->getRotation()),
                                            -3.1415927f, 3.1415927f);
             }
-            float progress = fn_800A0344_inline(-pad->mAxes[PAD_C_STICK].mY * 1.7453293f * dt + mPitch, -3.1415927f, 3.1415927f);
-            mPitch = fn_800A0344_inline2(progress, mLowestPitch, mHighestPitch);
+            float progress = wrapAngle(-pad->mAxes[PAD_C_STICK].mY * 1.7453293f * timeStep + mPitch, -3.1415927f, 3.1415927f);
+            mPitch = clampValue(progress, mLowestPitch, mHighestPitch);
             mDist = 6.0f;
         }
     }
 }
 
-void FollowCamera::fn_800A1C2C(float dt, const ThingState& at, PadState* pad)
+// 0x800A1C2C
+void FollowCamera::updateBehind(float timeStep, const ThingState& at, PadState* pad)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 139 of 327 instructions differ
     // (ours has 2 fewer), starting before the call to FollowCamera::sweep.
-    Vec a = at.mPos;
-    Vec p = mEye;
-    Vec d = p - a;
+    Vec target = at.mPos;
+    Vec eye = mEye;
+    Vec away = eye - target;
     float pitch = -0.21162117f;
     SweepHit hit;
-    Vec down = mTarget->mPosition + fn_800A0344_inline5();
+    Vec down = mTarget->mPosition + downVec();
     if (sweep(mTarget->mPosition, down, &hit, 0) && !hit.isSteep()) {
-        Vec c1 = fn_800A0344_inline4(hit.mNormal, fn_800A0344_inline6());
-        Vec c2 = fn_800A0344_inline4(hit.mNormal, c1);
+        Vec along = crossOf(hit.mNormal, upVec());
+        Vec across = crossOf(hit.mNormal, along);
         float slope;
-        if (c2.lengthSquared() != 0.0f) {
-            slope = getPitch(c2) * -fn_vecops_inline(d, hit.mNormal);
+        if (across.lengthSquared() != 0.0f) {
+            slope = getPitch(across) * -dotProduct(away, hit.mNormal);
         } else {
             slope = 0.0f;
         }
-        pitch = fn_800A0344_inline2(slope, -1.5707964f, 1.5707964f);
+        pitch = clampValue(slope, -1.5707964f, 1.5707964f);
     }
-    mPitch = fn_800A0344_inline(pitch + -0.21162117f, -3.1415927f, 3.1415927f);
+    mPitch = wrapAngle(pitch + -0.21162117f, -3.1415927f, 3.1415927f);
     Vec off = -directionFromAngles(getHeading(mTarget->getRotation()), mPitch) * mDist;
     float dist = mDist;
     SweepHit hit2;
-    if (sweep(a, a + off, &hit2, 1)) {
+    if (sweep(target, target + off, &hit2, 1)) {
         dist = fastSqrt((hit2.mPoint - at.mPos).lengthSquared()) - 0.11f;
     }
-    mEye = fn_800A3254(dt, 16.0f, Vec(mEye), at.mPos + off.normalized() * dist);
-    fn_800A33F0(at, dt, pad);
+    mEye = approach(timeStep, 16.0f, Vec(mEye), at.mPos + off.normalized() * dist);
+    updateLook(at, timeStep, pad);
 }
 
 // 0x800A2148
-void FollowCamera::orbit(const ThingState& at, float dt, PadState* pad, int keep)
+void FollowCamera::orbit(const ThingState& at, float timeStep, PadState* pad, int keep)
 {
     bool blocked = false;
     Vec off = -directionFromAngles(mHeading, mPitch) * mDist;
@@ -605,71 +652,72 @@ void FollowCamera::orbit(const ThingState& at, float dt, PadState* pad, int keep
         }
     }
     Vec offset = -directionFromAngles(height, progress) * dist;
-    mEye = fn_800A3254(dt, g_cameraSpeed, Vec(mEye), at.mPos + offset);
-    fn_800A33F0(at, dt, pad);
+    mEye = approach(timeStep, g_cameraSpeed, Vec(mEye), at.mPos + offset);
+    updateLook(at, timeStep, pad);
 }
 
 // 0x800A24EC
-void FollowCamera::followNormal(const ThingState& at, float dt, PadState* pad)
+void FollowCamera::followNormal(const ThingState& at, float timeStep, PadState* pad)
 {
     Critter* boss = g_reticle->mTarget.get();  // the locked-on target
     if (!boss || !boss->mSpecies->mCameraLOSFade) {
-        fn_800A267C(at, dt, pad);
+        updateFollow(at, timeStep, pad);
         g_notLookingAtBoss = 1;
     } else {
         if (g_notLookingAtBoss) {
-            fn_800A0810(at.mPos);
+            takeAnglesFrom(at.mPos);
             g_notLookingAtBoss = 0;
         }
         Vec delta = Vec(g_reticle->mPosition) - mTarget->getCenter();
         mHeading = getHeading(delta);
-        mPitch = fn_800A0344_inline2(getPitch(delta), mLowestPitch, 0.0f);
-        orbit(at, dt, pad, 0);
+        mPitch = clampValue(getPitch(delta), mLowestPitch, 0.0f);
+        orbit(at, timeStep, pad, 0);
     }
 }
 
 float g_targetGroundPitch = -0.21162117f;  // the ground's pitch under the target
 
-void FollowCamera::fn_800A267C(const ThingState& at, float dt, PadState* pad)
+// 0x800A267C
+void FollowCamera::updateFollow(const ThingState& at, float timeStep, PadState* pad)
 {
     // NON-MATCHING: 243 of 662 instructions differ, starting before the call to
     // FollowCamera::sweep.
     static Vec last(0.0f, 0.0f, 0.0f);
-    Vec a;
-    a = at.mPos;
-    Vec p;
-    p = mEye;
-    Vec d = p - a;
-    float l = d.lengthSquared();
-    if (36.0f < l && l != 0.0f) {
-        d *= fastRsqrt(l) * 6.0f;
+    Vec vec;
+    vec = at.mPos;
+    Vec eye;
+    eye = mEye;
+    Vec away = eye - vec;
+    float distSq = away.lengthSquared();
+    if (36.0f < distSq && distSq != 0.0f) {
+        away *= fastRsqrt(distSq) * 6.0f;
     }
-    l = d.lengthSquared();
-    if (l < 16.0f && l != 0.0f) {
-        d *= fastRsqrt(l) * 4.0f;
+    distSq = away.lengthSquared();
+    if (distSq < 16.0f && distSq != 0.0f) {
+        away *= fastRsqrt(distSq) * 4.0f;
     }
     SweepHit hit;
     float target = g_targetGroundPitch;
-    Vec down = mTarget->mPosition + fn_800A0344_inline5();
+    Vec down = mTarget->mPosition + downVec();
     if (sweep(mTarget->mPosition, down, &hit, 0)) {
         if (!hit.isSteep()) {
-            Vec c1 = fn_800A0344_inline4(hit.mNormal, fn_800A0344_inline6());
-            Vec c2 = fn_800A0344_inline4(hit.mNormal, c1);
+            Vec along = crossOf(hit.mNormal, upVec());
+            Vec across = crossOf(hit.mNormal, along);
             float slope;
-            if (c2.lengthSquared() != 0.0f) {
-                slope = getPitch(c2) * -fn_vecops_inline(d, hit.mNormal);
+            if (across.lengthSquared() != 0.0f) {
+                slope = getPitch(across) * -dotProduct(away, hit.mNormal);
             } else {
                 slope = 0.0f;
             }
-            target = fn_800A0344_inline2(slope, -1.5707964f, 1.5707964f);
+            target = clampValue(slope, -1.5707964f, 1.5707964f);
         }
-        float diff = fn_800A0344_inline(target - g_targetGroundPitch, -3.1415927f, 3.1415927f);
-        g_targetGroundPitch = fn_800A0344_inline(diff * dt + g_targetGroundPitch, -3.1415927f, 3.1415927f);
+        float diff = wrapAngle(target - g_targetGroundPitch, -3.1415927f, 3.1415927f);
+        g_targetGroundPitch = wrapAngle(diff * timeStep + g_targetGroundPitch, -3.1415927f, 3.1415927f);
         if (fabsf(target + -0.21162117f - mPitch) < 0.17453292f) {
             g_targetGroundPitch = mPitch - -0.21162117f;
         }
     }
-    mPitch = fn_800A0344_inline((g_targetGroundPitch + -0.21162117f - mPitch) * dt * 8.0f + mPitch, -3.1415927f,
+    mPitch = wrapAngle((g_targetGroundPitch + -0.21162117f - mPitch) * timeStep * 8.0f + mPitch, -3.1415927f,
                                3.1415927f);
     if (mPitch < -(g_targetGroundPitch + -0.21162117f)) {
         mPitch = -(g_targetGroundPitch + -0.21162117f);
@@ -677,45 +725,46 @@ void FollowCamera::fn_800A267C(const ThingState& at, float dt, PadState* pad)
     if (mPitch > (g_targetGroundPitch + -0.21162117f)) {
         mPitch = g_targetGroundPitch + -0.21162117f;
     }
-    float len = fastSqrt(d.lengthSquared());
+    float len = fastSqrt(away.lengthSquared());
     Vec off = -directionFromAngles(0.0f, mPitch) * len;
-    d.mZ = off.mZ;
-    Quat q = rotationFromAngles(mHeadingOffset, 0.0f, 0.0f);
-    d = fn_800A0344_inline9(q, d);
-    fn_vecops_inline2(d, len);
+    away.mZ = off.mZ;
+    Quat rot = rotationFromAngles(mHeadingOffset, 0.0f, 0.0f);
+    away = rotateByQuat(rot, away);
+    scaleToLength(away, len);
     SweepHit hit2;
-    if (sweep(a, a + d, &hit2, 1)) {
-        Vec ah = a - hit2.mPoint;
-        Vec ap = a - mEye;
-        const PadAxis& s = pad->mAxes[PAD_C_STICK];
-        if (s.mX * s.mX + s.mY * s.mY == 0.0f && ah.lengthSquared() < ap.lengthSquared()) {
-            Vec from = a + d;
-            if (sweep(from, a, &hit2, 1)) {
+    if (sweep(vec, vec + away, &hit2, 1)) {
+        Vec fromHit = vec - hit2.mPoint;
+        Vec fromEye = vec - mEye;
+        const PadAxis& stick = pad->mAxes[PAD_C_STICK];
+        if (stick.mX * stick.mX + stick.mY * stick.mY == 0.0f && fromHit.lengthSquared() < fromEye.lengthSquared()) {
+            Vec from = vec + away;
+            if (sweep(from, vec, &hit2, 1)) {
                 if (hit2.isSteep()) {
                 Vec toLast = last - at.mPos;
-                float hdiff = fn_800A0344_inline(getHeading(toLast) - getHeading(d), -3.1415927f,
+                float hdiff = wrapAngle(getHeading(toLast) - getHeading(away), -3.1415927f,
                                                  3.1415927f);
-                mHeadingOffset = fn_800A0344_inline(hdiff * dt + mHeadingOffset, -3.1415927f, 3.1415927f);
+                mHeadingOffset = wrapAngle(hdiff * timeStep + mHeadingOffset, -3.1415927f, 3.1415927f);
             }
             } else {
-                float hd = fastSqrt((hit2.mPoint - at.mPos).lengthSquared());
-                fn_vecops_inline2(d, hd - 0.11f);
+                float hitDist = fastSqrt((hit2.mPoint - at.mPos).lengthSquared());
+                scaleToLength(away, hitDist - 0.11f);
             }
         } else {
-            float hd = fastSqrt((hit2.mPoint - at.mPos).lengthSquared());
-            fn_vecops_inline2(d, hd - 0.11f);
+            float hitDist = fastSqrt((hit2.mPoint - at.mPos).lengthSquared());
+            scaleToLength(away, hitDist - 0.11f);
         }
     } else {
         last = at.mPos;
     }
-    Vec to = d + at.mPos;
-    mEye = fn_800A3254(dt, g_cameraSpeed, Vec(mEye), to);
-    fn_800A33F0(at, dt, pad);
+    Vec to = away + at.mPos;
+    mEye = approach(timeStep, g_cameraSpeed, Vec(mEye), to);
+    updateLook(at, timeStep, pad);
     mHeadingOffset *= 0.95f;
     unkD8 *= 0.95f;
 }
 
-void FollowCamera::fn_800A30D4(float dt, const ThingState& at, PadState* pad)
+// 0x800A30D4
+void FollowCamera::updateSwing(float timeStep, const ThingState& at, PadState* pad)
 {
     // NON-MATCHING: 10 of 97 instructions differ (ours has 1 more), starting before the call to
     // fmodf.
@@ -723,52 +772,53 @@ void FollowCamera::fn_800A30D4(float dt, const ThingState& at, PadState* pad)
         mMode = 1;
     }
     if (mSwingDir == 0) {
-        mHeading = fn_800A0344_inline(dt * 0.75f + mHeading, -3.1415927f, 3.1415927f);
-        float s = cosf(mHeading) / 3.1415927f;
+        mHeading = wrapAngle(timeStep * 0.75f + mHeading, -3.1415927f, 3.1415927f);
+        float swing = cosf(mHeading) / 3.1415927f;
         mDist = 6.0f;
-        mPitch = s * (mHighestPitch - mLowestPitch);
+        mPitch = swing * (mHighestPitch - mLowestPitch);
     } else if (mSwingDir == 1) {
-        mHeading = fn_800A0344_inline(mHeading - dt * 0.75f, -3.1415927f, 3.1415927f);
-        float s = -cosf(mHeading) / 3.1415927f;
+        mHeading = wrapAngle(mHeading - timeStep * 0.75f, -3.1415927f, 3.1415927f);
+        float swing = -cosf(mHeading) / 3.1415927f;
         mDist = 6.0f;
-        mPitch = s * (mHighestPitch - mLowestPitch);
+        mPitch = swing * (mHighestPitch - mLowestPitch);
     }
-    orbit(at, dt, pad, 0);
+    orbit(at, timeStep, pad, 0);
 }
 
 // 0x800A3254
-Vec FollowCamera::fn_800A3254(float dt, float speed, const Vec& from, const Vec& to)
+Vec FollowCamera::approach(float timeStep, float speed, const Vec& from, const Vec& to)
 {
     if (!mNoSmoothing) {
         Vec delta = to - from;
         float half = fastSqrt(delta.lengthSquared()) * 0.5f;
-        float step = fn_800A0344_inline3(half * dt * speed, 0.0f, half);
+        float step = clampElse(half * timeStep * speed, 0.0f, half);
         return from + delta.normalized() * step;
     }
     return to;
 }
 
-void FollowCamera::fn_800A33F0(const ThingState& at, float dt, PadState* pad)
+// 0x800A33F0
+void FollowCamera::updateLook(const ThingState& at, float timeStep, PadState* pad)
 {
     // NON-MATCHING: ours has an extra `lfs f13, 0x8(r4)`; the original has an extra `lfs f13,
-    // 0x8(r4)` near the call to FollowCamera::fn_800A3254.
-    Vec t = at.mPos + Vec(0.0f, 0.0f, -0.5f);
-    mLookAt = fn_800A3254(dt, g_cameraSpeed, Vec(mLookAt), Vec(t));
+    // 0x8(r4)` near the call to FollowCamera::approach.
+    Vec target = at.mPos + Vec(0.0f, 0.0f, -0.5f);
+    mLookAt = approach(timeStep, g_cameraSpeed, Vec(mLookAt), Vec(target));
     Vec look = mEye - mLookAt;
     if (0.001f < mShakeStrength) {
-        float a = mShakeStrength * sinf((float)mShakePhase);
-        float b = mShakeStrength * cosf((float)mShakePhase) * 0.25f;
-        float c = mShakeStrength * cosf((float)mShakePhase) * 0.25f;
-        look += Vec(a, b, c);
-        int n = (int)floorf(dt * 60.0f);
-        mShakePhase -= n;
+        float shakeX = mShakeStrength * sinf((float)mShakePhase);
+        float shakeY = mShakeStrength * cosf((float)mShakePhase) * 0.25f;
+        float shakeZ = mShakeStrength * cosf((float)mShakePhase) * 0.25f;
+        look += Vec(shakeX, shakeY, shakeZ);
+        int frames = (int)floorf(timeStep * 60.0f);
+        mShakePhase -= frames;
         mShakeStrength *= 0.9f;
     }
     mRotation = rotationFromDirection(-look, 0.0f);
 }
 
 // 0x800A36A4
-void FollowCamera::fn_8006F964(float dt)
+void FollowCamera::updateCamera(float timeStep)
 {
     if (!mTarget) {
         return;
@@ -777,14 +827,14 @@ void FollowCamera::fn_8006F964(float dt)
         return;
     }
     mEye = mLastPos;
-    ThingState st;
-    mTarget->getState(&st);
+    ThingState state;
+    mTarget->getState(&state);
     if (mMode == 0x20) {
-        fn_800A4D44(st.mPos);
-        if (fn_800A3F04(st.mPos, mEye)) {
+        lookAt(state.mPos);
+        if (slideAndMove(state.mPos, mEye)) {
             return;
         }
-        fn_800A4268(st.mPos, mEye);
+        sweepInTwo(state.mPos, mEye);
         return;
     }
     PadState* pad = getPad(g_playerPad);
@@ -805,17 +855,17 @@ void FollowCamera::fn_8006F964(float dt)
         mMode = 1;
     }
     g_sim->requests->unk0 = 0;
-    int result = g_sim->requests->unkC;
-    if (result) {
-        g_sim->requests->unkC = 0;
-        goBehind(*(const Quat*)(result + 0xC));
+    PlayerReset* reset = g_sim->requests->mResetPoint;
+    if (reset) {
+        g_sim->requests->mResetPoint = 0;
+        goBehind(reset->mRotation);
     }
     if (mTarget->mFlags & 4) {
-        fn_800A4D44(st.mPos);
+        lookAt(state.mPos);
         return;
     }
     if (g_cameraAutoReset.getValue() && mResetFrames && --mResetFrames < 1) {
-        fn_800A0810(st.mPos);
+        takeAnglesFrom(state.mPos);
         mTargetHeading = getHeading(mTarget->getRotation());
         mMode |= 0x80;
     }
@@ -823,29 +873,29 @@ void FollowCamera::fn_8006F964(float dt)
     if (g_sakaiMode.get() != 0.0f || mMode == 4) {
         wide = true;
     }
-    updateFov(dt, st, pad);
-    pickMode(st, dt, pad);
+    updateFov(timeStep, state, pad);
+    pickMode(state, timeStep, pad);
     if (mMode & 0x80) {
-        fn_800A1234(dt, st, pad);
+        updateTurnBehind(timeStep, state, pad);
     } else {
         switch (mMode) {
         case 2:
-            orbit(st, dt, pad, 0);
+            orbit(state, timeStep, pad, 0);
             break;
         case 0x40:
-            fn_800A0D10(dt, st, pad);
+            updateOverShoulder(timeStep, state, pad);
             break;
         case 8:
-            fn_800A1C2C(dt, st, pad);
+            updateBehind(timeStep, state, pad);
             break;
         case 0x10:
-            circle(dt, st, pad);
+            circle(timeStep, state, pad);
             break;
         case 4:
-            fn_800A30D4(dt, st, pad);
+            updateSwing(timeStep, state, pad);
             break;
         default:
-            followNormal(st, dt, pad);
+            followNormal(state, timeStep, pad);
             break;
         }
     }
@@ -862,15 +912,16 @@ void FollowCamera::fn_8006F964(float dt)
     } else if (mTargetFov < mFov) {
         factor = (1.0f - (mFov - 120.0f) / (mTargetFov - 120.0f)) * 0.5f;
     }
-    Vec normal = mEye + (st.mPos - mEye) * factor;
+    Vec normal = mEye + (state.mPos - mEye) * factor;
     mLastPos = mEye;
     mEye = normal;
-    if (!fn_800A3F04(st.mPos, mEye)) {
-        fn_800A4268(st.mPos, mEye);
+    if (!slideAndMove(state.mPos, mEye)) {
+        sweepInTwo(state.mPos, mEye);
     }
 }
 
-int FollowCamera::fn_800A3C1C(const Vec& at, Vec& to)
+// 0x800A3C1C
+int FollowCamera::slideToward(const Vec& at, Vec& to)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 52 of 186 instructions
     // differ, starting before the call to intersectFraction.
@@ -878,26 +929,27 @@ int FollowCamera::fn_800A3C1C(const Vec& at, Vec& to)
     int i = 0;
     for (;;) {
         SweepHit hit;
-        if (!fn_80149624((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
+        if (!sweepTree((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
             break;
         }
         if (4 < i) {
             return 0;
         }
-        Vec p = from + (to - from) * hit.mTime;
-        Vec n = hit.mNormal.normalized();
-        float t = intersectFraction(Vec4(n, -fn_vecops_inline(n, p)), at, to);
-        if (!(0.0f < t && t <= 1.0f)) {
+        Vec point = from + (to - from) * hit.mTime;
+        Vec dir = hit.mNormal.normalized();
+        float frac = intersectFraction(Vec4(dir, -dotProduct(dir, point)), at, to);
+        if (!(0.0f < frac && frac <= 1.0f)) {
             return 0;
         }
         i++;
-        from = p;
-        to = fn_800A0344_inline7(at, to, t) + hit.mNormal * 0.01f;
+        from = point;
+        to = lerpVec(at, to, frac) + hit.mNormal * 0.01f;
     }
     return 1;
 }
 
-int FollowCamera::fn_800A3F04(const Vec& at, Vec& to)
+// 0x800A3F04
+int FollowCamera::slideAndMove(const Vec& at, Vec& to)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 60 of 217 instructions
     // differ, starting before the call to intersectFraction.
@@ -905,50 +957,51 @@ int FollowCamera::fn_800A3F04(const Vec& at, Vec& to)
     int i = 0;
     for (;;) {
         SweepHit hit;
-        if (!fn_80149624((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
+        if (!sweepTree((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
             break;
         }
         if (4 < i) {
             return 0;
         }
-        Vec p = from + (to - from) * hit.mTime;
-        Vec n = hit.mNormal.normalized();
-        float t = intersectFraction(Vec4(n, -fn_vecops_inline(n, p)), at, to);
-        if (!(0.0f < t && t <= 1.0f)) {
+        Vec point = from + (to - from) * hit.mTime;
+        Vec dir = hit.mNormal.normalized();
+        float frac = intersectFraction(Vec4(dir, -dotProduct(dir, point)), at, to);
+        if (!(0.0f < frac && frac <= 1.0f)) {
             return 0;
         }
         i++;
-        from = p;
-        to = fn_800A0344_inline7(at, to, t) + hit.mNormal * 0.01f;
+        from = point;
+        to = lerpVec(at, to, frac) + hit.mNormal * 0.01f;
     }
-    Vec a = at;
-    moveThing(this, mTarget->mZone, Vec(mTarget->mPosition), a);
+    Vec atCopy = at;
+    moveThing(this, mTarget->mZone, Vec(mTarget->mPosition), atCopy);
     moveThing(this, to);
     mEye = to;
-    fn_800F54D0();
+    updateBounds();
     return 1;
 }
 
-void FollowCamera::fn_800A4268(const Vec& at, Vec& to)
+// 0x800A4268
+void FollowCamera::sweepInTwo(const Vec& at, Vec& to)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 37 of 155 instructions differ
-    // (ours has 1 more), starting before the call to fn_80149624.
+    // (ours has 1 more), starting before the call to sweepTree.
     SweepHit hit;
     Vec from = mTarget->mPosition;
     Vec mid = at;
-    if (fn_80149624((BoxTree*)g_sim->things, this, from, mid, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
+    if (sweepTree((BoxTree*)g_sim->things, this, from, mid, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
         mid = from + (mid - from) * hit.mTime;
     }
-    if (fn_80149624((BoxTree*)g_sim->things, this, mid, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
+    if (sweepTree((BoxTree*)g_sim->things, this, mid, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, &hit)) {
         to = mid + (to - mid) * hit.mTime;
     }
     moveThing(this, mTarget->mZone, from, mid);
     moveThing(this, to);
     mEye = to;
-    fn_800F54D0();
+    updateBounds();
 }
 
-float g_sweepRadius = fn_800F5AE0_inline(Size2D(1.0f, 0.75f), 80.0f * 0.017453292f * 0.5f);  // the sweeps' radius: the near plane's half width
+float g_sweepRadius = nearHalfWidth(Size2D(1.0f, 0.75f), 80.0f * 0.017453292f * 0.5f);  // the sweeps' radius: the near plane's half width
 SettingHandle g_cameraAutoReset("camera/autoReset", 0, 0, 2, 0);
 
 // 0x800A4930
@@ -994,7 +1047,7 @@ FollowCamera::~FollowCamera()
 }
 
 // 0x800A4A00
-Vec FollowCamera::fn_800F59E4()
+Vec FollowCamera::getEye()
 {
     return mEye - mRotation.getYAxis() * 0.11f;
 }
@@ -1006,11 +1059,11 @@ void FollowCamera::setTarget(Thing* target)
 }
 
 // 0x800A4AA4
-void FollowCamera::fn_800F5A34(const Quat& rot)
+void FollowCamera::setRotation(const Quat& rot)
 {
-    ThingState st;
-    mTarget->getState(&st);
-    placeAt(st.mPos, rot);
+    ThingState state;
+    mTarget->getState(&state);
+    placeAt(state.mPos, rot);
 }
 
 // 0x800A4B04
@@ -1021,7 +1074,7 @@ void FollowCamera::placeAt(const Vec& at, const Quat& rot)
     rot2.mY = rot.mY;
     rot2.mZ = rot.mZ;
     rot2.mW = rot.mW;
-    fn_800A0810(at);
+    takeAnglesFrom(at);
 }
 
 // 0x800A4B4C
@@ -1031,33 +1084,34 @@ void FollowCamera::resetHeading()
 }
 
 // 0x800A4BA0
-void FollowCamera::updateFov(float dt, const ThingState& at, PadState* pad)
+void FollowCamera::updateFov(float timeStep, const ThingState& at, PadState* pad)
 {
     if (mTargetFov != mFov) {
-        mFov = (mTargetFov - mFov) * dt * 4.0f + mFov;
-        mNearHalfWidth = fn_800F5AE0_inline(Size2D(1.0f, 0.75f), mFov * 0.017453292f * 0.5f);
+        mFov = (mTargetFov - mFov) * timeStep * 4.0f + mFov;
+        mNearHalfWidth = nearHalfWidth(Size2D(1.0f, 0.75f), mFov * 0.017453292f * 0.5f);
     }
 }
 
 // 0x800A4C74
-void FollowCamera::circle(float dt, const ThingState& at, PadState* pad)
+void FollowCamera::circle(float timeStep, const ThingState& at, PadState* pad)
 {
-    mHeading = fn_800A0344_inline(dt * 4.0f + mHeading, -3.1415927f, 3.1415927f);
+    mHeading = wrapAngle(timeStep * 4.0f + mHeading, -3.1415927f, 3.1415927f);
     mPitch = 0.0f;
     mDist = 3.0f;
-    orbit(at, dt, pad, 0);
+    orbit(at, timeStep, pad, 0);
 }
 
-void FollowCamera::fn_800A4D44(const Vec& at)
+// 0x800A4D44
+void FollowCamera::lookAt(const Vec& at)
 {
     mRotation = rotationFromDirection(at - mPosition, 0.0f);
-    fn_800A0810(at);
+    takeAnglesFrom(at);
 }
 
 // 0x800A4DE8
 int FollowCamera::sweep(const Vec& from, const Vec& to, SweepHit* hit, int arg)
 {
-    return fn_80149624((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, hit);
+    return sweepTree((BoxTree*)g_sim->things, this, from, to, 0.0f, g_sweepRadius, g_sweepRadius, 0x140, hit);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header). This one

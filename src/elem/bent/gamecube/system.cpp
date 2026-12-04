@@ -141,26 +141,27 @@ void lockHeldButtons(PadState* state)
     }
 }
 
-static inline float fn_801991F8_inline(float a, float b)
+static inline float maxValue(float left, float right)
 {
-    return a >= b ? a : b;
+    return left >= right ? left : right;
 }
 
+// 0x801991F8
 // Rescales a stick position so that its (square-ish) magnitude maps to [lo, hi]
-void fn_801991F8(PadAxis* out, const PadAxis* in, float lo, float hi)
+void rescaleStick(PadAxis* out, const PadAxis* in, float low, float high)
 {
     // NON-MATCHING: both max() compares have their operands (and the branch) the other way round
-    float x = in->mX;
-    float y = in->mY;
-    float ay = __builtin_fabsf(y);
-    float ax = __builtin_fabsf(x);
-    if (fn_801991F8_inline(ay, ax) < 0.001f) {
+    float stickX = in->mX;
+    float stickY = in->mY;
+    float absY = __builtin_fabsf(stickY);
+    float absX = __builtin_fabsf(stickX);
+    if (maxValue(absY, absX) < 0.001f) {
         out->mY = out->mX = 0.0f;
         return;
     }
-    float scale = ((ax + ay) / fn_801991F8_inline(ay, ax) - 1.0f) * (hi - lo) + lo;
-    out->mX = x * scale;
-    out->mY = y * scale;
+    float scale = ((absX + absY) / maxValue(absY, absX) - 1.0f) * (high - low) + low;
+    out->mX = stickX * scale;
+    out->mY = stickY * scale;
 }
 
 // 0x80199280

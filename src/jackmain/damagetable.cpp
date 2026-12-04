@@ -2,7 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The player's damage table: named amounts ("damage10", "damage25knockdown", ...) worked out from
 // the player species' health, and hitting the player with one of them by name. The names are made
-// up, and the unmatched functions keep their address names.
+// up.
 #include "elem/macros.h"
 #include <new>
 #include <string.h>
@@ -32,56 +32,56 @@ typedef std::hash_map<const char*, int, CStringHash, CStringEqual> Map_800855A8;
 struct SenderMessage {
     SenderMessage(int type, Critter* from)
     {
-        unk0 = type;
-        unk4 = from;
+        mType = type;
+        mFrom = from;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
 };
 
 // A hit message (type 3)
 struct HitMessage {
-    HitMessage(Critter* from, const Vec& p, float amount, int kind, int a, int b)
+    HitMessage(Critter* from, const Vec& point, float knockback, int damage, int damageType, const char* weapon)
     {
-        unk4 = from;
-        unk8.mX = p.mX;
-        unk8.mY = p.mY;
-        unk8.mZ = p.mZ;
-        unk14 = amount;
-        unk18 = kind;
-        unk1C = a;
-        unk20 = b;
-        unk0 = 3;
+        mFrom = from;
+        mPoint.mX = point.mX;
+        mPoint.mY = point.mY;
+        mPoint.mZ = point.mZ;
+        mKnockback = knockback;
+        mDamage = damage;
+        mDamageType = damageType;
+        mWeapon = weapon;
+        mType = 3;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
-    /* 0x08 */ Vec unk8;
-    /* 0x14 */ float unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
+    /* 0x08 */ Vec mPoint;
+    /* 0x14 */ float mKnockback;
+    /* 0x18 */ int mDamage;
+    /* 0x1C */ int mDamageType;
+    /* 0x20 */ const char* mWeapon;  // the attack's name ("arrow", "double_jump_attack"), or 0
 };
 
 // A knockback message (type 0x29)
 struct KnockbackMessage {
-    KnockbackMessage(Critter* from, const Vec& v, int damage) : unk0(0x29), unk4(from), unk8(v), unk14(damage), unk18(v)
+    KnockbackMessage(Critter* from, const Vec& push, int damage) : mType(0x29), mFrom(from), mPush(push), mDamage(damage), unk18(push)
     {
         
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
-    /* 0x08 */ Vec unk8;
-    /* 0x14 */ int unk14;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
+    /* 0x08 */ Vec mPush;
+    /* 0x14 */ int mDamage;
     /* 0x18 */ Vec unk18;
 };
 
 class DamageTable {
 public:
     DamageTable();
-    void fn_80085C40(const char* name);  // hits the player with a named amount
+    void hitPlayerNamed(const char* name);  // hits the player with a named amount
     static DamageTable* getTable();
 
     /* 0x00 */ Map_800855A8 unk0;
@@ -102,7 +102,8 @@ DamageTable::DamageTable() : unk0(100)
     unk0["damage50knockdown"] = -health / 2;
 }
 
-void DamageTable::fn_80085C40(const char* name)
+// 0x80085C40
+void DamageTable::hitPlayerNamed(const char* name)
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 130 of 232 instructions
     // differ (ours has 2 more), starting before the call to strlen.
@@ -111,15 +112,15 @@ void DamageTable::fn_80085C40(const char* name)
         Critter* player = (Critter*)g_sim->playerCritter;
         if ((unsigned int)(player->mAnim - 0xE6) > 3) {
         player->handleMessage(tempPtr(SenderMessage(0x2A, 0)));
-        Vec p = player->mPosition + player->getVelocity();
-        player->handleMessage(tempPtr(HitMessage(0, p, 4.0f, abs(damage), 0x10, 0)));
+        Vec pos = player->mPosition + player->getVelocity();
+        player->handleMessage(tempPtr(HitMessage(0, pos, 4.0f, abs(damage), 0x10, 0)));
     }
         if (damage < 0) {
-        Quat q = player->getRotation();
-        Vec f = q.getYAxis();
-        Vec v = -f * 1000.0f;
-        v.mZ = fastSqrt(0.0f);
-        player->handleMessage(tempPtr(KnockbackMessage(player, v, 0)));
+        Quat rot = player->getRotation();
+        Vec forward = rot.getYAxis();
+        Vec push = -forward * 1000.0f;
+        push.mZ = fastSqrt(0.0f);
+        player->handleMessage(tempPtr(KnockbackMessage(player, push, 0)));
     }
     }
 }

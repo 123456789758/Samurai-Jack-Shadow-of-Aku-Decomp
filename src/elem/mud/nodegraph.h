@@ -77,6 +77,7 @@ public:
 // The graph's pointer remap: the shared resources' copies (elem/mud/pointerremap.cpp). A map
 // with no constructor of its own: its synthesized one is out of line.
 class GraphRemap : public PointerRemap {
+    // 0x801119A4: the implicit constructor
 };
 
 // The graph: a timer task, with the list of its nodes' Lua handles as a second base
@@ -90,7 +91,7 @@ public:
     int init(const NodeGraphDef* def, ReadCursor* state, const CellList& cells,
              int parent, NodeAllocator* allocator);  // real (profiler scope)
     void freeNodes();
-    void fn_8010F48C(std::vector<char>& out);  // saves the nodes' state
+    void saveNodeStates(std::vector<char>& out);  // saves the nodes' state
     int loadState(ReadCursor& in);
     void updateNodegraph();  // real (profiler scope)
     void clearFlags(unsigned long flags);
@@ -196,7 +197,7 @@ public:
     int numAttributes() const;  // real (assert)
     int getAttributeIndex(const char* name);  // -1 if there is none
     const char* getAttributeName(int attr);
-    const char* fn_8010EC44(const char* name);  // a string attribute
+    const char* getStringAttribute(const char* name);  // a string attribute
 
     /* 0x00 */ NodeGraph* mGraph;
     /* 0x04 */ int mIndex;

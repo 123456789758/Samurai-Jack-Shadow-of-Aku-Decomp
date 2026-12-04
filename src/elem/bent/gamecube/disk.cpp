@@ -63,6 +63,7 @@ struct DiskFile {
 
 class DiskTask : public Task {
 public:
+    // 0x80197484: the implicit destructor
     DiskTask();
     virtual void update();
 };
@@ -81,11 +82,11 @@ DiskTask::DiskTask() : Task(getTaskManager(), 8)
 }
 
 // 0x801974F0
-void diskOpen(const char* path, DiskCallback* cb)
+void diskOpen(const char* path, DiskCallback* callback)
 {
     long entry = DVDConvertPathToEntrynum(path);
     if (entry == -1) {
-        cb->onDone(-1);
+        callback->onDone(-1);
         return;
     }
     for (int fd = 0; fd < ARRAY_SIZE(s_fileInfos); fd++) {
@@ -98,7 +99,7 @@ void diskOpen(const char* path, DiskCallback* cb)
             f->mBufferPos = -1;
             f->mBufferSize = 0;
             f->mReading = 0;
-            cb->onDone(fd);
+            callback->onDone(fd);
             return;
         }
     }
@@ -107,11 +108,11 @@ void diskOpen(const char* path, DiskCallback* cb)
 
 // 0x801975C0
 // The callback gets the file's length
-void diskGetLength(int fd, DiskCallback* cb)
+void diskGetLength(int fd, DiskCallback* callback)
 {
     ELEM_ASSERT(123, s_fileInfos[fd].open);
     DiskFile* f = &s_fileInfos[fd];
-    cb->onDone(f->mInfo.length);
+    callback->onDone(f->mInfo.length);
 }
 
 static inline DiskFile* getFile(int fd)
@@ -125,7 +126,7 @@ static inline void queueRequest(CircularNode* list, CircularNode* node)
 }
 
 // 0x80196DB4
-void diskQueueRead(int fd, int offset, void* buf, int size, DiskCallback* cb)
+void diskQueueRead(int fd, int offset, void* buf, int size, DiskCallback* callback)
 {
     DiskFile* f = getFile(fd);
     ELEM_ASSERT(138, f->open);
@@ -152,13 +153,13 @@ void diskQueueRead(int fd, int offset, void* buf, int size, DiskCallback* cb)
     }
     request->mDestLeft = size;
     request->mResult = request->mLeft;
-    request->mCallback = cb;
+    request->mCallback = callback;
     queueRequest(&f->pendingReads, request);
     scheduleNextFrameIfIdle(&s_diskTask);
 }
 
 // 0x80196F34
-void diskClose(int fd, DiskCallback* cb)
+void diskClose(int fd, DiskCallback* callback)
 {
     ELEM_ASSERT(183, s_fileInfos[fd].open);
     ELEM_ASSERT(184, s_fileInfos[fd].pendingReads.empty());
@@ -166,7 +167,7 @@ void diskClose(int fd, DiskCallback* cb)
         fatalError("DVDClose failed");
     }
     s_fileInfos[fd].open = 0;
-    cb->onDone(0);
+    callback->onDone(0);
 }
 
 // The memcpy goes through void pointers: called with two char pointers, ProDG would emit it like
@@ -237,10 +238,10 @@ void DiskTask::update()
             if (request->mLeft > 0) {
                 serviceRead(f);
             } else {
-                DiskCallback* cb = request->mCallback;
+                DiskCallback* callback = request->mCallback;
                 int result = request->mResult;
                 moveToBack(&s_freeRequests, request);
-                cb->onDone(result);
+                callback->onDone(result);
             }
         }
     }
@@ -250,15 +251,15 @@ void DiskTask::update()
 }
 
 // 0x80197670
-void diskRead(int fd, int offset, void* buf, int size, DiskCallback* cb)
+void diskRead(int fd, int offset, void* buf, int size, DiskCallback* callback)
 {
-    diskQueueRead(fd, offset, buf, size, cb);
+    diskQueueRead(fd, offset, buf, size, callback);
 }
 
 // 0x80197690
-void diskReadAlt(int fd, int offset, void* buf, int size, DiskCallback* cb)
+void diskReadAlt(int fd, int offset, void* buf, int size, DiskCallback* callback)
 {
-    diskQueueRead(fd, offset, buf, size, cb);
+    diskQueueRead(fd, offset, buf, size, callback);
 }
 
 // 0x801976B0
@@ -303,11 +304,11 @@ static void onDirectRead(long result, DVDFileInfo* fileInfo)
 {
     if (result >= 0) {
         DiskFile* f = (DiskFile*)fileInfo;
-        DiskRequest* r = (DiskRequest*)f->pendingReads.next;
-        r->mOffset += result;
-        r->mDest += result;
-        r->mLeft -= result;
-        r->mDestLeft -= result;
+        DiskRequest* request = (DiskRequest*)f->pendingReads.next;
+        request->mOffset += result;
+        request->mDest += result;
+        request->mLeft -= result;
+        request->mDestLeft -= result;
         f->mReading = 0;
     }
 }

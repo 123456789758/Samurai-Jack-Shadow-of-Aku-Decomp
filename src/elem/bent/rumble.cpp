@@ -70,41 +70,42 @@ void RumbleSource::updateActive()
     }
 }
 
-void fn_8018FD38(const Vec& pos)
+// 0x8018FD38
+void setListenerPos(const Vec& pos)
 {
     // NON-MATCHING: the original's maximum is a compare (cror/bso) that keeps the current value in
     // its register and moves the new one over it; every form of maxOf tried gives a
     // plain bge, an fsel or the two-move form (`if (a >= b) return a; a = b; return a;` gives the
     // right branch in a test file but not here). The square root's registers differ too.
-    RumbleManager* m = getRumbleManager();
-    m->mShakeY = m->mRumble0 = m->mRumble1 = m->mShakeX = 0.0f;
-    if (m->mRumbleOn == 0 && m->mShakeOn == 0) {
+    RumbleManager* manager = getRumbleManager();
+    manager->mShakeY = manager->mRumble0 = manager->mRumble1 = manager->mShakeX = 0.0f;
+    if (manager->mRumbleOn == 0 && manager->mShakeOn == 0) {
         return;
     }
-    for (std::set<RumbleSource*>::iterator it = m->mSources.begin(); it != m->mSources.end(); ++it) {
+    for (std::set<RumbleSource*>::iterator it = manager->mSources.begin(); it != manager->mSources.end(); ++it) {
         if (0.0f <= (*it)->mInnerRadius) {
-            Vec& p = (*it)->mPosition;
-            float dx = pos.mX - p.mX;
-            float dy = pos.mY - p.mY;
-            const float dz = pos.mZ - p.mZ;
-            float d = squareRoot(dx * dx + dy * dy + dz * dz);
-            if (d <= (*it)->mInnerRadius) {
-                m->mRumble0 = maxOf(m->mRumble0, (*it)->mRumble0);
-                m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1);
-                m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX);
-                m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY);
-            } else if (d < (*it)->mOuterRadius) {
-                float t = (d - (*it)->mOuterRadius) / ((*it)->mInnerRadius - (*it)->mOuterRadius);
-                m->mRumble0 = maxOf(m->mRumble0, t * (*it)->mRumble0);
-                m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1 * t);
-                m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX * t);
-                m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY * t);
+            Vec& sourcePos = (*it)->mPosition;
+            float deltaX = pos.mX - sourcePos.mX;
+            float deltaY = pos.mY - sourcePos.mY;
+            const float deltaZ = pos.mZ - sourcePos.mZ;
+            float dist = squareRoot(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
+            if (dist <= (*it)->mInnerRadius) {
+                manager->mRumble0 = maxOf(manager->mRumble0, (*it)->mRumble0);
+                manager->mRumble1 = maxOf(manager->mRumble1, (*it)->mRumble1);
+                manager->mShakeX = maxOf(manager->mShakeX, (*it)->mShakeX);
+                manager->mShakeY = maxOf(manager->mShakeY, (*it)->mShakeY);
+            } else if (dist < (*it)->mOuterRadius) {
+                float frac = (dist - (*it)->mOuterRadius) / ((*it)->mInnerRadius - (*it)->mOuterRadius);
+                manager->mRumble0 = maxOf(manager->mRumble0, frac * (*it)->mRumble0);
+                manager->mRumble1 = maxOf(manager->mRumble1, (*it)->mRumble1 * frac);
+                manager->mShakeX = maxOf(manager->mShakeX, (*it)->mShakeX * frac);
+                manager->mShakeY = maxOf(manager->mShakeY, (*it)->mShakeY * frac);
             }
         } else {
-            m->mRumble0 = maxOf(m->mRumble0, (*it)->mRumble0);
-            m->mRumble1 = maxOf(m->mRumble1, (*it)->mRumble1);
-            m->mShakeX = maxOf(m->mShakeX, (*it)->mShakeX);
-            m->mShakeY = maxOf(m->mShakeY, (*it)->mShakeY);
+            manager->mRumble0 = maxOf(manager->mRumble0, (*it)->mRumble0);
+            manager->mRumble1 = maxOf(manager->mRumble1, (*it)->mRumble1);
+            manager->mShakeX = maxOf(manager->mShakeX, (*it)->mShakeX);
+            manager->mShakeY = maxOf(manager->mShakeY, (*it)->mShakeY);
         }
     }
 }
@@ -131,9 +132,10 @@ void RumbleSource::setShake(float shakeX, float shakeY)
     updateActive();
 }
 
-void RumbleSource::fn_80190CE0(const Vec& pos, float inner, float outer)
+// 0x80190CE0
+void RumbleSource::place(const Vec& pos, float inner, float outer)
 {
-    // NON-MATCHING: the maximums (see fn_8018FD38)
+    // NON-MATCHING: the maximums (see setListenerPos)
     mPosition = pos;
     inner = maxOf(inner, 0.0f);
     mInnerRadius = inner;

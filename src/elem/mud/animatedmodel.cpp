@@ -45,21 +45,17 @@ CellId getThingCell(Thing* thing);
 class ModelSet {
 public:
     ModelSet(TaskManager* manager);
-    void fn_80159560(float time);
+    void updateAttached(float time);
     int addModel(int id, void* res, int parent, const char* bone);
     void removeModel(int id);
     void playAnim(int id, void* anim, int flags);
-    void fn_80159EF4();
+    void updateChannelTimes();
     void fn_8015A074(int mode);
-    void* getModel(int id);
+    AnimPlayer* getModel(int id);
 
     /* 0x00 */ char unk0[0x10];
 };
 
-void* fn_800F0768(void* model, const char* name);
-void getBone(void* model, int bone, BoneInfo* out);
-unsigned long getFlags(void* model);
-void fn_800F13A0(void* model, void* anim, int flags);
 
 // A queued animation
 struct QueuedAnim {
@@ -83,7 +79,7 @@ public:
     // (0x00 EffectHost, its vtable at 0x04)
     /* 0x08 */ EffectHandle mEffect;
     /* 0x14 */ AnimatedModel* mOwner;
-    /* 0x18 */ void* mModel;  // the bones are its
+    /* 0x18 */ AnimPlayer* mModel;  // the bones are its
     /* 0x1C */ ChannelEffect* mNext;
 };
 
@@ -105,12 +101,12 @@ public:
     virtual ~AnimatedModel();
     virtual void update();
     virtual Quat getRotation() const;
-    virtual void fn_801338EC(int what, const void* arg);
-    virtual const AABox* fn_v19();
+    virtual void drawItem(int what, const void* arg);
+    virtual const AABox* getRenderBounds();
     virtual int isReflection();
     virtual void fn_v22(Mat& matrix);  // its matrix
 
-    void fn_8012EA68();  // updates the bounds
+    void updateBounds();  // updates the bounds
     int addChannel(const char* name, void* parent, void* bone);  // the channel's id, or -1
     int attachEffect(const char* name, int channel);
     void setPlacement(const Vec& pos, const Quat& rotation, void* zone);
@@ -140,19 +136,20 @@ void ChannelEffect::fn_v02(CellList& out)
     out = cells;
 }
 
-static inline void fn_8012EA68_inline(AABox& box, Vec delta)  // grows it by delta on each side
+static inline void growBox(AABox& box, Vec delta)  // grows it by delta on each side
 {
     box.mMin -= delta;
     box.mMax += delta;
 }
 
-void AnimatedModel::fn_8012EA68()
+// 0x8012EA68
+void AnimatedModel::updateBounds()
 {
     // NON-MATCHING: the original's `+=` reads d's y and z through the address register of its
     // constructor, its `-=` at frame offsets; here both read the frame
     mBounds.makeEmpty();
-    mBounds.fn_8017EA60(Thing::mPosition);
-    fn_8012EA68_inline(mBounds, Vec(2.0f, 2.0f, 2.0f));
+    mBounds.addPoint(Thing::mPosition);
+    growBox(mBounds, Vec(2.0f, 2.0f, 2.0f));
 }
 
 void* findBody(const char* name, const char* list);
@@ -191,8 +188,8 @@ int AnimatedModel::addChannel(const char* name, void* parent, void* bone)
     }
     mChannels = channel;
     mLastChannel = channel->mId;
-    mModels.fn_80159560(0.0f);
-    fn_8012EA68();
+    mModels.updateAttached(0.0f);
+    updateBounds();
     return channel->mId;
 }
 
@@ -202,7 +199,7 @@ int AnimatedModel::attachEffect(const char* name, int channel)
 {
     for (AnimChannel* chan = mChannels; chan; chan = chan->mNext) {
         if (chan->mId == channel) {
-            void* model = mModels.getModel(channel);
+            AnimPlayer* model = mModels.getModel(channel);
             if (model) {
                 ChannelEffect* effect = new ChannelEffect;
                 effect->mModel = model;
@@ -216,7 +213,7 @@ int AnimatedModel::attachEffect(const char* name, int channel)
                 if (id.isValid()) {
                     cells.pushBack(id);
                 }
-                effect->mEffect.fn_800FE2E8(name, &cells, 1, effect, &matrix, -1);
+                effect->mEffect.startNamedSim(name, &cells, 1, effect, &matrix, -1);
                 return 1;
             }
             return 0;
@@ -231,7 +228,7 @@ int AnimatedModel::attachEffect(const char* name, int channel)
 // they all start over
 void AnimatedModel::update()
 {
-    mModels.fn_80159EF4();
+    mModels.updateChannelTimes();
     int state;
     do {
         state = 0;
@@ -245,15 +242,15 @@ void AnimatedModel::update()
                 }
                 continue;
             }
-            void* model = mModels.getModel(chan->mId);
-            unsigned long flags = getFlags(model);
+            AnimPlayer* model = mModels.getModel(chan->mId);
+            unsigned long flags = model->getFlags();
             if (!flags || (flags & 0x10)) {
                 QueuedAnim* next = chan->mPlaying;
                 if (!next || !(next = next->mNext)) {
                     next = chan->mQueue;
                 }
                 if (next->mAnim) {
-                    fn_800F13A0(model, next->mAnim, next->mLoop ? 4 : 5);
+                    model->playAnim((int)next->mAnim, next->mLoop ? 4 : 5);
                 } else {
                     chan->mState = 2;
                     if (!state) {
@@ -275,15 +272,15 @@ void AnimatedModel::update()
             }
         }
     } while (state == 1);
-    mModels.fn_80159560(0.0f);
-    fn_8012EA68();
+    mModels.updateAttached(0.0f);
+    updateBounds();
     scheduleNextFrame(this);
 }
 
 extern "C" void PSMTX44Concat(const float first[4][4], const float second[4][4], float product[4][4]);
 void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix (elem/rancid/gamecube/rancid.cpp)
 void drawLine(const Vec& from, const Vec& to, const Vec4& color);  // a debug line (elem/debugdraw.cpp)
-void fn_8015B408(const Vec& center, const Vec& radii, const Vec4& color);  // a debug ellipsoid
+void drawEllipsoid(const Vec& center, const Vec& radii, const Vec4& color);  // a debug ellipsoid
 extern Mat g_modelMatrices;  // the current model matrix
 
 static inline Mat concatMatrices(const Mat& first, const Mat& second)
@@ -298,78 +295,79 @@ static inline Vec operator+(const Vec& left, const Vec& right)
     return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-void AnimatedModel::fn_801338EC(int what, const void* arg)
+// 0x8012EF98
+void AnimatedModel::drawItem(int what, const void* arg)
 {
     // NON-MATCHING: 27 of 563 instructions differ (ours has 1 fewer), starting before the call to
     // puts.
-    Mat m;
-    fn_v22(m);
+    Mat matrix;
+    fn_v22(matrix);
     float alpha = 1.0f;
     float lod = 0.0f;
-    for (AnimChannel* c = mChannels; c; c = c->mNext) {
-        AnimPlayer* model = (AnimPlayer*)mModels.getModel(c->mId);
+    for (AnimChannel* channel = mChannels; channel; channel = channel->mNext) {
+        AnimPlayer* model = (AnimPlayer*)mModels.getModel(channel->mId);
         if (what & 1) {
-            if (c->mShown.test(0)) {
-                setModelMatrix(m, 0);
-                model->fn_800F2F94(this, 0, 0, alpha, lod);
+            if (channel->mShown.test(0)) {
+                setModelMatrix(matrix, 0);
+                model->draw(this, 0, 0, alpha, lod);
             }
             {
-                FixedString<64> s;
-                int n = model->getPointCount();
-                for (int i = 0; i < n; i++) {
-                    if (!c->mShown.test(i + 2)) {
+                FixedString<64> label;
+                int count = model->getPointCount();
+                for (int i = 0; i < count; i++) {
+                    if (!channel->mShown.test(i + 2)) {
                         continue;
                     }
-                    const AttachPointState& a = model->mPoints[i];
-                    Mat r;
-                    Quat(*(const Quat*)&a.mPose.unk0[0]).toMatrix(r);
-                    r.setTranslation(Vec(*(const Vec*)&a.mPose.unk0[8]));
-                    setModelMatrix(concatMatrices(m, r), 0);
-                    Vec sc(*(const Vec*)&a.mPose.unk0[4]);
-                    float rad = a.mPose.unk0[11];
-                    int sel = a.mPose.unk0[7] >= 0.5f;
-                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(sc.mX * 0.25f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, sc.mY * 0.25f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, sc.mZ * 0.25f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+                    const AttachPointState& point = model->mPoints[i];
+                    Mat pose;
+                    Quat(*(const Quat*)&point.mPose.mValues[0]).toMatrix(pose);
+                    pose.setTranslation(Vec(*(const Vec*)&point.mPose.mValues[8]));
+                    setModelMatrix(concatMatrices(matrix, pose), 0);
+                    Vec scale(*(const Vec*)&point.mPose.mValues[4]);
+                    float rad = point.mPose.mValues[11];
+                    int sel = point.mPose.mValues[7] >= 0.5f;
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(scale.mX * 0.25f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, scale.mY * 0.25f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, scale.mZ * 0.25f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));
                     if (rad > 0.0f) {
-                        fn_8015B408(Vec(0.0f, 0.0f, 0.0f), sc * rad, Vec4(0.0f, 1.0f, 1.0f, 1.0f));
+                        drawEllipsoid(Vec(0.0f, 0.0f, 0.0f), scale * rad, Vec4(0.0f, 1.0f, 1.0f, 1.0f));
                     }
-                    s.format("%s%s", (const char*)a.unk0 + a.unk0->unk0, sel ? "*" : "");
-                    addLabel(getLabels(), Vec(-0.25f, -0.25f, -0.25f), s.mText,
+                    label.format("%s%s", (const char*)point.mDef + point.mDef->mName, sel ? "*" : "");
+                    addLabel(getLabels(), Vec(-0.25f, -0.25f, -0.25f), label.mText,
                                 LabelColor(1.0f, 1.0f, 1.0f, 1.0f), g_modelMatrices);
                     drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(-0.25f, -0.25f, -0.25f), Vec4(1.0f, 1.0f, 1.0f, 1.0f));
                 }
             }
-            int k = model->getPointCount() + 2;
-            int n = model->getJointCount();
-            for (int j = 0; n > j; j++) {
-                const JointState& jt = model->mJoints[j];
-                int parent = jt.unkB0->mParent;
+            int line = model->getPointCount() + 2;
+            int count = model->getJointCount();
+            for (int joint = 0; count > joint; joint++) {
+                const JointState& state = model->mJoints[joint];
+                int parent = state.mDef->mParent;
                 if (parent != -1) {
-                    setModelMatrix(concatMatrices(model->mJoints[parent].mWorld, m), 0);
+                    setModelMatrix(concatMatrices(model->mJoints[parent].mWorld, matrix), 0);
                 } else {
-                    setModelMatrix(m, 0);
+                    setModelMatrix(matrix, 0);
                 }
-                Vec p(jt.mLocal.mValues[3][0], jt.mLocal.mValues[3][1], jt.mLocal.mValues[3][2]);
-                Vec x(jt.mLocal.mValues[0][0], jt.mLocal.mValues[0][1], jt.mLocal.mValues[0][2]);
-                Vec y(jt.mLocal.mValues[1][0], jt.mLocal.mValues[1][1], jt.mLocal.mValues[1][2]);
-                Vec z(jt.mLocal.mValues[2][0], jt.mLocal.mValues[2][1], jt.mLocal.mValues[2][2]);
-                if (c->mShown.test(k + j)) {
-                    drawLine(p, p + x * 0.1f, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-                    drawLine(p, p + y * 0.1f, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-                    drawLine(p, p + z * 0.1f, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
-                    addLabel(getLabels(), Vec(0.0f, 0.0f, -0.5f), (const char*)jt.unkB0 + jt.unkB0->mName,
+                Vec pos(state.mLocal.mValues[3][0], state.mLocal.mValues[3][1], state.mLocal.mValues[3][2]);
+                Vec xAxis(state.mLocal.mValues[0][0], state.mLocal.mValues[0][1], state.mLocal.mValues[0][2]);
+                Vec yAxis(state.mLocal.mValues[1][0], state.mLocal.mValues[1][1], state.mLocal.mValues[1][2]);
+                Vec zAxis(state.mLocal.mValues[2][0], state.mLocal.mValues[2][1], state.mLocal.mValues[2][2]);
+                if (channel->mShown.test(line + joint)) {
+                    drawLine(pos, pos + xAxis * 0.1f, Vec4(1.0f, 0.0f, 0.0f, 1.0f));
+                    drawLine(pos, pos + yAxis * 0.1f, Vec4(0.0f, 1.0f, 0.0f, 1.0f));
+                    drawLine(pos, pos + zAxis * 0.1f, Vec4(0.0f, 0.0f, 1.0f, 1.0f));
+                    addLabel(getLabels(), Vec(0.0f, 0.0f, -0.5f), (const char*)state.mDef + state.mDef->mName,
                                 LabelColor(1.0f, 1.0f, 1.0f, 1.0f), g_modelMatrices);
                     drawLine(Vec(0.0f, 0.0f, 0.0f), Vec(0.0f, 0.0f, -0.5f), Vec4(0.5f, 0.5f, 1.0f, 1.0f));
                 }
-                if (jt.mUsed && c->mShown.test(1)) {
-                    drawLine(Vec(0.0f, 0.0f, 0.0f), p, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (state.mUsed && channel->mShown.test(1)) {
+                    drawLine(Vec(0.0f, 0.0f, 0.0f), pos, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
                 }
             }
         }
-        if ((what & 4) && c->mShown.test(0)) {
-            setModelMatrix(m, 0);
-            model->fn_800F2F94(this, 1, 0, alpha, lod);
+        if ((what & 4) && channel->mShown.test(0)) {
+            setModelMatrix(matrix, 0);
+            model->draw(this, 1, 0, alpha, lod);
         }
     }
 }
@@ -398,7 +396,7 @@ ModelSet* AnimatedModel::getModels()
 }
 
 // 0x8012FC40
-const AABox* AnimatedModel::fn_v19()
+const AABox* AnimatedModel::getRenderBounds()
 {
     return &mBounds;
 }
@@ -412,13 +410,13 @@ int AnimatedModel::isReflection()
 // 0x8012FC50
 int ChannelEffect::findBone(const char* name)
 {
-    return (int)fn_800F0768(mModel, name);
+    return mModel->findBone(name);
 }
 
 // 0x8012FC74
 void ChannelEffect::getBone(int bone, BoneInfo* out)
 {
-    ::getBone(mModel, bone, out);
+    mModel->getBone(bone, out);
 }
 
 // 0x8012FC98
@@ -449,7 +447,7 @@ void AnimatedModel::setPlacement(const Vec& pos, const Quat& rotation, void* zon
 {
     mRotation = rotation;
     placeThing(this, pos, (LevelCell*)zone);
-    fn_8012EA68();
+    updateBounds();
 }
 
 // 0x8012FE5C

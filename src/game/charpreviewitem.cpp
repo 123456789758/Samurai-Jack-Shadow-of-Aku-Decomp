@@ -3,8 +3,7 @@
 // The debug menu's "Character preview..." (jackmain/debugmenu.cpp adds it): an animated model
 // placed in front of the camera, a submenu per model of the "animlist" resource with its
 // animations, the models shown and the animations playing (numbered in their labels), and the
-// "Super-Deluxe Character Preview Tool" (elem/charpreview.cpp). The names are made up, and the
-// unmatched functions keep their address names.
+// "Super-Deluxe Character Preview Tool" (elem/charpreview.cpp). The names are made up.
 // NON-MATCHING: 4 of 36 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -33,12 +32,12 @@ ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 void addPermanentFile(const char* name);  // loads a resource file
 void* findInList(char* list, const char* name);       // a model's entry in an "animlist"
 void* findNextOfType(char* list, int type, char* from);   // the next entry of a type
 unsigned long strlcpy(char* dst, const char* src, unsigned long size);
-inline void* findMinfResource(const char* name, ResourceSet* a);  // a 'minf' resource
+inline void* findMinfResource(const char* name, ResourceSet* set);  // a 'minf' resource
 
 // An animated model (elem/mud/animatedmodel.cpp)
 class AnimatedModel : public Thing {
@@ -84,11 +83,11 @@ public:
     virtual int setOpen(int open);
 
     // 0x800EFB64
-    int fn_800EFB64() { return mAnims.size(); }
+    int animCount() { return mAnims.size(); }
     // 0x800EFB78
-    int fn_800EFB78() { return mModels.size(); }
+    int modelCount() { return mModels.size(); }
 
-    void fn_800EE3B4();                      // places the model in front of the camera
+    void placeInFront();                      // places the model in front of the camera
     void playAnimation(PreviewAnimItem* anim);
     void stopAnimations();
     void showModel(PreviewModelItem* body);
@@ -96,7 +95,7 @@ public:
     void openTool();
     void attachProxyEffect();
 
-    /* 0x98 */ AnimatedModel* unk98;
+    /* 0x98 */ AnimatedModel* mModel;
     /* 0x9C */ CountedRef<CharacterPreviewPage> mPage;  // the tool's page
     /* 0xA0 */ CharacterPreview* mPreview;                    // what the tool works on
     /* 0xA4 */ std::vector<CountedRef<PreviewAnimItem> > mAnims;  // the animations playing
@@ -110,7 +109,7 @@ public:
     // 0x800EFA48: the implicit destructor
     PreviewAnimItem(const char* name);
 
-    void fn_800EE050(int n);  // adds a number to the label
+    void addNumber(int n);  // adds a number to the label
     void clear();
 
     /* 0x98 */ FixedString<100> mAnimName;  // name
@@ -140,7 +139,7 @@ public:
     virtual int setOpen(int open)
     {
         if (open) {
-            fn_800EE1A0();
+            fill();
         } else {
             int count = mItems.size();
             for (int i = 3; i < count; i++) {
@@ -153,15 +152,15 @@ public:
         return open;
     }
 
-    void fn_800EE1A0();  // fills it
+    void fill();  // fills it
 
-    /* 0x160 */ CharacterPreviewItem* unk160;
+    /* 0x160 */ CharacterPreviewItem* mOwner;
 };
 
 // 0x800EFF2C
 PreviewModelItem::PreviewModelItem(const char* name, CharacterPreviewItem* owner) : PreviewAnimItem(name)
 {
-    unk160 = owner;
+    mOwner = owner;
     mCallback = toggleSubmenu;
     mData = 0;
 }
@@ -172,33 +171,35 @@ static void previewPlayAnim(PreviewAnimItem* anim, PreviewModelItem* body);
 static void toggleBlend(MenuItem* item, int* blend);
 
 // A self-relative offset: 1 is none
-static inline int* fn_800EE1A0_inline(int* p)
+static inline int* relOffset(int* offset)
 {
-    if (*p != 1) {
-        return (int*)((char*)p + *p);
+    if (*offset != 1) {
+        return (int*)((char*)offset + *offset);
     }
     return 0;
 }
 
-void PreviewAnimItem::fn_800EE050(int n)
+// 0x800EE050
+void PreviewAnimItem::addNumber(int number)
 {
     // NON-MATCHING: the original calls this out of line (its RTL is over the inlining limit) and
     // shares one copy of the last call between the arms (cross-jumped); writing that call in each
     // arm keeps it out of line here too, but our two copies differ in how they set r3
-    FixedString<100> s;
-    FixedString<100>& f = mNumbers;
-    if (!f.mText[0]) {
-        f.format("%d", n);
-        s.format("%s [%s]", mAnimName.mText, f.mText);
+    FixedString<100> text;
+    FixedString<100>& numbers = mNumbers;
+    if (!numbers.mText[0]) {
+        numbers.format("%d", number);
+        text.format("%s [%s]", mAnimName.mText, numbers.mText);
     } else {
-        s.format("%s, %d", f.mText, n);
-        f = s;
-        s.format("%s [%s]", mAnimName.mText, f.mText);
+        text.format("%s, %d", numbers.mText, number);
+        numbers = text;
+        text.format("%s [%s]", mAnimName.mText, numbers.mText);
     }
-    mName = s;
+    mName = text;
 }
 
-void PreviewModelItem::fn_800EE1A0()
+// 0x800EE1A0
+void PreviewModelItem::fill()
 {
     // NON-MATCHING: 52 of 133 instructions differ (ours has 3 fewer), starting before the call to
     // addPermanentFile.
@@ -211,15 +212,15 @@ void PreviewModelItem::fn_800EE1A0()
             item->mCallback = (MenuCallback)previewShowModel;
             item->mData = (int)this;
             addItem(item);
-            int* anims = fn_800EE1A0_inline(info + 1);
-            int n = anims[1];
-            for (int i = 0; i < n; i++) {
-                int* e = fn_800EE1A0_inline((int*)((char*)anims + anims[2] + 8) + i);
-                if (e[2] == FOURCC('b', 'a', 'n', 'm')) {
-                    PreviewAnimItem* a = new PreviewAnimItem((char*)e + e[0]);
-                    a->mCallback = (MenuCallback)previewPlayAnim;
-                    a->mData = (int)this;
-                    addItem(a);
+            int* anims = relOffset(info + 1);
+            int count = anims[1];
+            for (int i = 0; i < count; i++) {
+                int* entry = relOffset((int*)((char*)anims + anims[2] + 8) + i);
+                if (entry[2] == FOURCC('b', 'a', 'n', 'm')) {
+                    PreviewAnimItem* animItem = new PreviewAnimItem((char*)entry + entry[0]);
+                    animItem->mCallback = (MenuCallback)previewPlayAnim;
+                    animItem->mData = (int)this;
+                    addItem(animItem);
                 }
             }
         } else {
@@ -230,11 +231,12 @@ void PreviewModelItem::fn_800EE1A0()
     }
 }
 
-void CharacterPreviewItem::fn_800EE3B4()
+// 0x800EE3B4
+void CharacterPreviewItem::placeInFront()
 {
     // NON-MATCHING: only offsets or constants differ near the call to rotationFromDirection; the original has
     // `stfs f0, 0x4(r31)` where ours has `stfs f0, 0xc(r1)` near the call to rotationFromDirection.
-    if (!unk98) {
+    if (!mModel) {
         return;
     }
     Thing* cam = (Thing*)g_sim->cameraStack->top();
@@ -252,21 +254,21 @@ void CharacterPreviewItem::fn_800EE3B4()
             dir.mY = 1.0f;
         }
     }
-    fn_vecops_inline2(dir, 2.5f);
+    scaleToLength(dir, 2.5f);
     Vec pos = target->mPosition + dir;
-    Quat q = rotationFromDirection(-dir, 0.0f);
+    Quat rot = rotationFromDirection(-dir, 0.0f);
     void* cell = target->mZone;
     Vec from = pos + Vec(0.0f, 0.0f, 2.0f);
     Vec to = from - Vec(0.0f, 0.0f, 10.0f);
     SweepHit hit;
-    if (fn_80149624((BoxTree*)g_sim->things, unk98, from, to, 0.0f, 0.0f, 0.0f, 0x2010, &hit)) {
+    if (sweepTree((BoxTree*)g_sim->things, mModel, from, to, 0.0f, 0.0f, 0.0f, 0x2010, &hit)) {
         pos = from + (to - from) * hit.mTime;
     }
-    unk98->setPlacement(pos, q, cell);
+    mModel->setPlacement(pos, rot, cell);
 }
 
 // 0x800EE768
-CharacterPreviewItem::CharacterPreviewItem() : unk98(0), mPage(0), mPreview(0)
+CharacterPreviewItem::CharacterPreviewItem() : mModel(0), mPage(0), mPreview(0)
 {
     setName("Character preview...");
     mData = 0;
@@ -282,13 +284,14 @@ CharacterPreviewItem::~CharacterPreviewItem()
     mOpen = self->setOpen(0);
 }
 
+// 0x800EEA80
 int CharacterPreviewItem::setOpen(int open)
 {
     // NON-MATCHING: 31 of 193 instructions differ, starting before the call to
     // MenuItem::addItem.
     if (open) {
-        unk98 = new AnimatedModel;
-        fn_800EE3B4();
+        mModel = new AnimatedModel;
+        placeInFront();
         addPermanentFile("animlist.res");
         char* list = (char*)findMinfResource("animlist", 0);
         if (list) {
@@ -303,11 +306,11 @@ int CharacterPreviewItem::setOpen(int open)
             mBlendTransitions = 1;
             item->activate();
             if (!mPreview) {
-                mPreview = new CharacterPreview(unk98);
+                mPreview = new CharacterPreview(mModel);
             }
             addItem(new TransformSubmenu(mPreview));
-            for (char* e = (char*)findNextOfType(list, FOURCC('b', 'o', 'd', 'y'), 0); e; e = (char*)findNextOfType(list, FOURCC('b', 'o', 'd', 'y'), e)) {
-                addItem(new PreviewModelItem(e + *(int*)e, this));
+            for (char* body = (char*)findNextOfType(list, FOURCC('b', 'o', 'd', 'y'), 0); body; body = (char*)findNextOfType(list, FOURCC('b', 'o', 'd', 'y'), body)) {
+                addItem(new PreviewModelItem(body + *(int*)body, this));
             }
         } else {
             setName("Couldn't get anim list resource.");
@@ -315,8 +318,8 @@ int CharacterPreviewItem::setOpen(int open)
     } else {
         stopAnimations();
         removeModels();
-        delete unk98;
-        unk98 = 0;
+        delete mModel;
+        mModel = 0;
         if (mPreview) {
             delete mPreview;
         }
@@ -331,9 +334,9 @@ int CharacterPreviewItem::setOpen(int open)
 // 0x800EED84
 void CharacterPreviewItem::playAnimation(PreviewAnimItem* anim)
 {
-    if (unk98 && unk98->queueAnimation(anim->mAnimName.mText, -1, mBlendTransitions)) {
+    if (mModel && mModel->queueAnimation(anim->mAnimName.mText, -1, mBlendTransitions)) {
         mAnims.push_back(CountedRef<PreviewAnimItem>(anim));
-        anim->fn_800EE050(mAnims.size());
+        anim->addNumber(mAnims.size());
     }
 }
 
@@ -344,19 +347,19 @@ void CharacterPreviewItem::stopAnimations()
         (*it)->clear();
     }
     mAnims.clear();
-    if (unk98) {
-        unk98->clearQueue(-1);
+    if (mModel) {
+        mModel->clearQueue(-1);
     }
 }
 
 // 0x800EF1A4
 void CharacterPreviewItem::showModel(PreviewModelItem* body)
 {
-    if (unk98) {
+    if (mModel) {
         removeModels();
-        if (unk98->addChannel(body->mAnimName.mText, (void*)-1, 0) != -1) {
+        if (mModel->addChannel(body->mAnimName.mText, (void*)-1, 0) != -1) {
             mModels.push_back(CountedRef<PreviewModelItem>(body));
-            body->fn_800EE050(mModels.size());
+            body->addNumber(mModels.size());
         }
     }
 }
@@ -369,19 +372,19 @@ void CharacterPreviewItem::removeModels()
         (*it)->clear();
     }
     mModels.clear();
-    if (unk98) {
-        unk98->removeChannel(-1);
+    if (mModel) {
+        mModel->removeChannel(-1);
     }
 }
 
 // 0x800EF5D0
 void CharacterPreviewItem::openTool()
 {
-    if (unk98) {
+    if (mModel) {
         CountedRef<CharacterPreviewPage>& countedRef = mPage;
         if (!countedRef.mPtr) {
             if (!mPreview) {
-                mPreview = new CharacterPreview(unk98);
+                mPreview = new CharacterPreview(mModel);
             }
             countedRef = new CharacterPreviewPage(mPreview);
         }
@@ -398,16 +401,16 @@ static void previewStop(MenuItem* item, CharacterPreviewItem* characterPreviewIt
 // 0x800EFEB4
 static void previewShowModel(MenuItem* item, PreviewModelItem* body)
 {
-    body->unk160->showModel(body);
+    body->mOwner->showModel(body);
 }
 
 // 0x800EFED8
 static void previewPlayAnim(PreviewAnimItem* anim, PreviewModelItem* body)
 {
-    if (!body->unk160->fn_800EFB78()) {
-        body->unk160->showModel(body);
+    if (!body->mOwner->modelCount()) {
+        body->mOwner->showModel(body);
     }
-    body->unk160->playAnimation(anim);
+    body->mOwner->playAnimation(anim);
 }
 
 // 0x800F0090
@@ -423,10 +426,10 @@ static void toggleBlend(MenuItem* item, int* blend)
 // 0x800F0150
 void CharacterPreviewItem::attachProxyEffect()
 {
-    if (unk98) {
+    if (mModel) {
         addPermanentFile("levels/test/josh/fx/fx_slug.res");
         addPermanentFile("levels/test/josh/fx/fx_proxy.res");
-        unk98->attachEffect("levels/test/josh/fx/fx_proxy", 0);
+        mModel->attachEffect("levels/test/josh/fx/fx_proxy", 0);
     }
 }
 

@@ -28,41 +28,42 @@ std::vector<Light*> g_lights;
 std::vector<int> g_hardwareLightIds;
 int g_lightCount;
 
-void fn_8015ECBC(float r, Light* l)
+// 0x8015ECBC
+void setLightRadius(float radius, Light* light)
 {
     // NON-MATCHING: 29 of 115 instructions differ, starting before the call to powf.
-    if (r < 0.0f) {
-        r = -r;
-        l->mFlags |= 0x10;
+    if (radius < 0.0f) {
+        radius = -radius;
+        light->mFlags |= 0x10;
     } else {
-        l->mFlags &= ~0x10;
+        light->mFlags &= ~0x10;
     }
-    const float k = 3.0f;
-    l->mAttenuation = Vec(0.0f, 0.0f, 0.0f);
-    float d = 0.0f;
-    if (!(r < 0.001f)) {
-        switch (l->mAttenuationKind) {
+    const float falloff = 3.0f;
+    light->mAttenuation = Vec(0.0f, 0.0f, 0.0f);
+    float dist = 0.0f;
+    if (!(radius < 0.001f)) {
+        switch (light->mAttenuationKind) {
         case 0:
-            l->mAttenuation.mX = 1.0f;
-            d = fastSqrt(3.4028235e38f);
+            light->mAttenuation.mX = 1.0f;
+            dist = fastSqrt(3.4028235e38f);
             break;
         case 1:
-            r *= 0.01f;
-            l->mAttenuation.mY = 1.0f / r;
-            d = r * k;
+            radius *= 0.01f;
+            light->mAttenuation.mY = 1.0f / radius;
+            dist = radius * falloff;
             break;
         case 2:
-            r = powf(r, 0.6666667f);
+            radius = powf(radius, 0.6666667f);
         case 3:
-            r *= 0.0001f;
-            l->mAttenuation.mZ = 1.0f / r;
-            d = fastSqrt(r) * k;
+            radius *= 0.0001f;
+            light->mAttenuation.mZ = 1.0f / radius;
+            dist = fastSqrt(radius) * falloff;
             break;
         }
     }
-    l->mBounds.mW = d;
-    setLightOn(l, 0.0f < l->mAttenuation.mX + l->mAttenuation.mY + l->mAttenuation.mZ);
-    l->mFlags |= 0x20;
+    light->mBounds.mW = dist;
+    setLightOn(light, 0.0f < light->mAttenuation.mX + light->mAttenuation.mY + light->mAttenuation.mZ);
+    light->mFlags |= 0x20;
 }
 
 static inline int sameColor(const Vec4& first, const Vec4& second)
@@ -70,31 +71,32 @@ static inline int sameColor(const Vec4& first, const Vec4& second)
     return first.mX == second.mX && first.mY == second.mY && first.mZ == second.mZ && first.mW == second.mW;
 }
 
-void fn_8015EE88(Light* l, const Vec4& c)
+// 0x8015EE88
+void setLightColor(Light* light, const Vec4& color)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 22 of 69 instructions differ
     // (ours has 5 fewer).
-    if (sameColor(c, Vec4(0.0f, 0.0f, 0.0f, 0.0f))) {
-        l->mFlags &= ~1;
+    if (sameColor(color, Vec4(0.0f, 0.0f, 0.0f, 0.0f))) {
+        light->mFlags &= ~1;
     }
-    if (l->mFlags & 0x10) {
-        l->mColor = Vec4(-c.mX, -c.mY, -c.mZ, -c.mW);
+    if (light->mFlags & 0x10) {
+        light->mColor = Vec4(-color.mX, -color.mY, -color.mZ, -color.mW);
     } else {
-        l->mColor = c;
+        light->mColor = color;
     }
 }
 
 // 0x8015EF9C
-Light* newLight(int id, int hw)
+Light* newLight(int id, int hardware)
 {
-    if (hw) {
+    if (hardware) {
         id = g_lights.size() + 1;
         g_hardwareLightIds.push_back(id);
     }
     Light* light = new Light;
     if (light) {
         light->mId = id;
-        if (hw) {
+        if (hardware) {
             light->mFlags |= 2;
         } else {
             light->mFlags &= ~2;
@@ -145,10 +147,10 @@ void setLightRotation(Light* light, const Quat& rotation)
 float getLightIntensity(Light* light, const Vec& point)
 {
     const Vec4& center = light->mBounds;
-    float dx = center.mX - point.mX;
-    float dy = center.mY - point.mY;
-    float dz = center.mZ - point.mZ;
-    return getLightIntensityAt(fastSqrt(dx * dx + dy * dy + dz * dz), light);
+    float deltaX = center.mX - point.mX;
+    float deltaY = center.mY - point.mY;
+    float deltaZ = center.mZ - point.mZ;
+    return getLightIntensityAt(fastSqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ), light);
 }
 
 // 0x8015F8B4

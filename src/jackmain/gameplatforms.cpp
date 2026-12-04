@@ -2,8 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The game's platform types, made by name from the level's surfaces: shrines (buying health, zen,
 // power and sword levels with essence), essence locks and locks (opened with a key), switches,
-// ladders, relics, traps, respawn points and water. The names are made up, and the unmatched
-// functions keep their address names.
+// ladders, relics, traps, respawn points and water. The names are made up.
 // NON-MATCHING: the original also has a copy of the overlay map's erase (first copy
 // fn_8004C604, this one at 8008C258) from a header not identified yet, and 0x68 more .sbss bytes
 // after g_playerInteraction.
@@ -55,31 +54,31 @@ struct ValueMessage {
 struct SenderMessage {
     SenderMessage(int type, Thing* from)
     {
-        unk0 = type;
-        unk4 = from;
+        mType = type;
+        mFrom = from;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Thing* unk4;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Thing* mFrom;
 };
 
 // A hit message (type 3)
 struct HitMessage {
-    HitMessage(Thing* from, const Vec& p, float amount, int kind, int a, int b)
-        : unk0(3), unk4(from), unk8(p), unk14(amount), unk18(kind), unk1C(a), unk20(b)
+    HitMessage(Thing* from, const Vec& point, float knockback, int damage, int damageType, const char* weapon)
+        : mType(3), mFrom(from), mPoint(point), mKnockback(knockback), mDamage(damage), mDamageType(damageType), mWeapon(weapon)
     {
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Thing* unk4;
-    /* 0x08 */ Vec unk8;
-    /* 0x14 */ float unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Thing* mFrom;
+    /* 0x08 */ Vec mPoint;
+    /* 0x14 */ float mKnockback;
+    /* 0x18 */ int mDamage;
+    /* 0x1C */ int mDamageType;
+    /* 0x20 */ const char* mWeapon;  // the attack's name ("arrow", "double_jump_attack"), or 0
 };
 
-static inline Critter* fn_8008B878_inline()  // the player
+static inline Critter* getPlayer()  // the player
 {
     return (Critter*)g_sim->playerCritter;
 }
@@ -110,9 +109,9 @@ public:
     // 0x8008C5FC
     void setKind(int kind) { mKind = kind; }
     // 0x8008C604
-    void fn_8008C604(int arg) { mNoEssenceShown = arg; }
+    void setNoEssenceShown(int arg) { mNoEssenceShown = arg; }
     // 0x8008C60C
-    int fn_8008C60C() { return mNoEssenceShown; }
+    int isNoEssenceShown() { return mNoEssenceShown; }
     Shrine(const PlatformDesc* p);
     virtual void handleMessage(const void* e);
     int askPlayer();
@@ -131,9 +130,9 @@ public:
     // 0x8008C6B8
     void setDelay(float delay) { mReuseDelay = delay; }
     // 0x8008C6C0
-    void fn_8008C6C0(int arg) { mUsed = arg; }
+    void setUsed(int arg) { mUsed = arg; }
     // 0x8008C6C8
-    int fn_8008C6C8() { return mUsed; }
+    int isUsed() { return mUsed; }
     virtual void handleMessage(const void* e);
 
     /* 0x1D0 */ float mReuseDelay;  // delay before it can be used again (0: never)
@@ -150,9 +149,9 @@ public:
     // 0x8008C700
     LockPlatform(const PlatformDesc* desc) : Platform(desc), mOpen(0) {}
     // 0x8008C744
-    void fn_8008C744(int arg) { mOpen = arg; }
+    void setOpen(int arg) { mOpen = arg; }
     // 0x8008C74C
-    int fn_8008C74C() { return mOpen; }
+    int isOpen() { return mOpen; }
     virtual void handleMessage(const void* e);
 
     /* 0x1D0 */ int mOpen;
@@ -167,9 +166,9 @@ public:
     // 0x8008C784
     HurtPlatform(const PlatformDesc* desc) : Platform(desc), mDone(0) {}
     // 0x8008C7C8
-    void fn_8008C7C8(int arg) { mDone = arg; }
+    void setHurt(int arg) { mDone = arg; }
     // 0x8008C7D0
-    int fn_8008C7D0() { return mDone; }
+    int hasHurt() { return mDone; }
     virtual void handleMessage(const void* e);
 
     /* 0x1D0 */ int mDone;
@@ -188,7 +187,7 @@ public:
 // Water
 class WaterPlatform : public Platform {
 public:
-    WaterPlatform(const PlatformDesc* p) : Platform(p) {}
+    WaterPlatform(const PlatformDesc* desc) : Platform(desc) {}
     // 0x8008D944
     virtual ~WaterPlatform() {}
     // 0x8008D974
@@ -209,15 +208,15 @@ void powerShrineAnswer(int yes);
 // 0x8008C844
 Platform* makeWater(const PlatformDesc* desc)
 {
-    return fn_8008D688<WaterPlatform, PlatformDesc>(desc->mAllocator, desc);
+    return allocThing<WaterPlatform, PlatformDesc>(desc->mAllocator, desc);
 }
 
 // 0x8008C86C
-Platform* fn_8008C86C(const PlatformDesc* desc)
+Platform* makePlatform(const PlatformDesc* desc)
 {
-    Platform* platform = fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    Platform* platform = allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
     if (platform) {
-        platform->fn_8012891C();
+        platform->markReflections();
     }
     return platform;
 }
@@ -225,7 +224,7 @@ Platform* fn_8008C86C(const PlatformDesc* desc)
 // 0x8008C8B0
 Platform* makeTrap(const PlatformDesc* desc)
 {
-    Platform* platform = fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    Platform* platform = allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
     if (platform) {
         platform->setFlags(platform->mFlags | 0x400);
     }
@@ -235,7 +234,7 @@ Platform* makeTrap(const PlatformDesc* desc)
 // 0x8008C8FC
 Platform* makeLock(const PlatformDesc* desc)
 {
-    LockPlatform* lockPlatform = fn_8008D688<LockPlatform, PlatformDesc>(desc->mAllocator, desc);
+    LockPlatform* lockPlatform = allocThing<LockPlatform, PlatformDesc>(desc->mAllocator, desc);
     if (lockPlatform) {
         lockPlatform->setFlags(lockPlatform->mFlags | 0x100);
         lockPlatform->mFlags2 |= 1;
@@ -246,7 +245,7 @@ Platform* makeLock(const PlatformDesc* desc)
 // 0x8008C954
 Platform* makeSwitch(const PlatformDesc* desc)
 {
-    SwitchPlatform* switchPlatform = fn_8008D688<SwitchPlatform, PlatformDesc>(desc->mAllocator, desc);
+    SwitchPlatform* switchPlatform = allocThing<SwitchPlatform, PlatformDesc>(desc->mAllocator, desc);
     if (switchPlatform) {
         switchPlatform->setFlags(switchPlatform->mFlags | 0x80);
         switchPlatform->mFlags2 |= 1;
@@ -258,7 +257,7 @@ Platform* makeSwitch(const PlatformDesc* desc)
 // 0x8008C9B8
 Platform* makeReusableSwitch(const PlatformDesc* desc)  // switch_reusable
 {
-    SwitchPlatform* switchPlatform = fn_8008D688<SwitchPlatform, PlatformDesc>(desc->mAllocator, desc);
+    SwitchPlatform* switchPlatform = allocThing<SwitchPlatform, PlatformDesc>(desc->mAllocator, desc);
     if (switchPlatform) {
         switchPlatform->setFlags(switchPlatform->mFlags | 0x80);
         switchPlatform->mFlags2 |= 1;
@@ -270,7 +269,7 @@ Platform* makeReusableSwitch(const PlatformDesc* desc)  // switch_reusable
 // 0x8008CA1C
 Platform* makeRespawn(const PlatformDesc* desc)
 {
-    RespawnPoint* respawnPoint = fn_8008D688<RespawnPoint, PlatformDesc>(desc->mAllocator, desc);
+    RespawnPoint* respawnPoint = allocThing<RespawnPoint, PlatformDesc>(desc->mAllocator, desc);
     if (respawnPoint) {
         respawnPoint->setFlags(respawnPoint->mFlags | 0x800);
     }
@@ -280,7 +279,7 @@ Platform* makeRespawn(const PlatformDesc* desc)
 // 0x8008CA68
 Platform* makeLadderTop(const PlatformDesc* desc)
 {
-    Platform* platform = fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    Platform* platform = allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
     if (platform) {
         platform->setFlags(platform->mFlags | 0x20);
     }
@@ -290,7 +289,7 @@ Platform* makeLadderTop(const PlatformDesc* desc)
 // 0x8008CAB4
 Platform* makeLadderBottom(const PlatformDesc* desc)
 {
-    Platform* platform = fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    Platform* platform = allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
     if (platform) {
         platform->setFlags(platform->mFlags | 8);
     }
@@ -300,21 +299,21 @@ Platform* makeLadderBottom(const PlatformDesc* desc)
 // 0x8008CB00
 Platform* makeLadderRung(const PlatformDesc* desc)
 {
-    Platform* platform = fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    Platform* platform = allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
     if (platform) {
         platform->setFlags(platform->mFlags | 0x10);
     }
     return platform;
 }
 
-#define JACK_ESSENCE_LOCK(fn, kind)                                                            \
-    Platform* fn(const PlatformDesc* p)                                                        \
-    {                                                                                          \
-        EssenceLock* o = fn_8008D688<EssenceLock, PlatformDesc>(p->mAllocator, p);       \
-        if (o) {                                                                               \
-            o->setKind(kind);                                                              \
-        }                                                                                      \
-        return o;                                                                              \
+#define JACK_ESSENCE_LOCK(name, kind)                                                      \
+    Platform* name(const PlatformDesc* desc)                                               \
+    {                                                                                      \
+        EssenceLock* lock = allocThing<EssenceLock, PlatformDesc>(desc->mAllocator, desc); \
+        if (lock) {                                                                        \
+            lock->setKind(kind);                                                           \
+        }                                                                                  \
+        return lock;                                                                       \
     }
 
 // 0x8008CB4C
@@ -334,15 +333,15 @@ JACK_ESSENCE_LOCK(makeBountyHunterLock, 7)  // essence_lock_bounty_hunter
 // 0x8008CDB4
 JACK_ESSENCE_LOCK(makeSlaveDriverLock, 3)  // essence_lock_slave_driver
 
-#define JACK_SHRINE(fn, kind)                                                                  \
-    Platform* fn(const PlatformDesc* desc)                                                        \
-    {                                                                                          \
-        Shrine* o = fn_8008D688<Shrine, PlatformDesc>(desc->mAllocator, desc);       \
-        if (o) {                                                                               \
-            o->setKind(kind);                                                              \
-            o->mFlags2 |= 1;                                                                   \
-        }                                                                                      \
-        return o;                                                                              \
+#define JACK_SHRINE(name, kind)                                                    \
+    Platform* name(const PlatformDesc* desc)                                       \
+    {                                                                              \
+        Shrine* shrine = allocThing<Shrine, PlatformDesc>(desc->mAllocator, desc); \
+        if (shrine) {                                                              \
+            shrine->setKind(kind);                                                 \
+            shrine->mFlags2 |= 1;                                                  \
+        }                                                                          \
+        return shrine;                                                             \
     }
 
 // 0x8008CE0C
@@ -367,7 +366,7 @@ void EssenceLock::handleMessage(const void* entry)
     if (msg->mType == 0) {
         if (mLocked) {
             Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
-            if (critter == fn_8008B878_inline() && critter->getKeys() > 0) {
+            if (critter == getPlayer() && critter->getKeys() > 0) {
                 critter->addKeys(-1);
                 mLocked = 0;
                 Platform::handleMessage(entry);
@@ -394,9 +393,9 @@ void healthShrineAnswer(int yes)
     if (yes) {
         int price = g_pMissionTracker->m_healthPrices[g_pMissionTracker->m_healthLevel + 1];
         g_healthBoost.set(4.0f);
-        fn_8008B878_inline()->resetHealth();
+        getPlayer()->resetHealth();
         g_pMissionTracker->m_essenceSpent += price;
-        fn_8008B878_inline()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 0)));
+        getPlayer()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 0)));
     }
 }
 
@@ -410,9 +409,9 @@ void zenShrineAnswer(int yes)
     if (yes) {
         int price = g_pMissionTracker->m_zenPrices[g_pMissionTracker->m_zenLevel + 1];
         g_zenBoost.set(4.0f);
-        fn_8008B878_inline()->resetHonor();
+        getPlayer()->resetHonor();
         g_pMissionTracker->m_essenceSpent += price;
-        fn_8008B878_inline()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 1)));
+        getPlayer()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 1)));
     }
 }
 
@@ -427,7 +426,7 @@ void powerShrineAnswer(int yes)
         int price = g_pMissionTracker->m_powerPrices[g_pMissionTracker->m_powerLevel + 1];
         g_powerBoost.set(4.0f);
         g_pMissionTracker->m_essenceSpent += price;
-        fn_8008B878_inline()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 2)));
+        getPlayer()->handleMessage(tempPtr(ValueMessage(0x26, g_askingShrine, 2)));
     }
 }
 
@@ -443,21 +442,21 @@ void swordShrineAnswer(int yes)
     if (element < 4) {
         if (tracker->m_rescuedHere + tracker->m_rescuedInRealm > 29) {
             tracker->m_swordLevels[0] = 1;
-            fn_8008B878_inline()->resetHonor();
+            getPlayer()->resetHonor();
             const char* names[4] = {"get_fire_sword_1", "get_crystal_sword_1", "get_ice_sword_1",
                                     "get_electric_sword_1"};
             getOverlays()->startOverlay(names[element]);
             ValueMessage msg(0x20, 0, 0);
-            fn_8008B878_inline()->handleMessage(&msg);
+            getPlayer()->handleMessage(&msg);
         }
         if (g_pMissionTracker->m_rescuedHere + g_pMissionTracker->m_rescuedInRealm > 59) {
             g_pMissionTracker->m_swordLevels[0] = 2;
-            fn_8008B878_inline()->resetHonor();
+            getPlayer()->resetHonor();
             const char* names[4] = {"get_fire_sword_2", "get_crystal_sword_2", "get_ice_sword_2",
                                     "get_electric_sword_2"};
             getOverlays()->startOverlay(names[element]);
             ValueMessage msg(0x20, 0, 0);
-            fn_8008B878_inline()->handleMessage(&msg);
+            getPlayer()->handleMessage(&msg);
         }
     }
 }
@@ -470,7 +469,7 @@ int Shrine::askPlayer()
     void (*answer)(int);
     g_shrineAsking = 1;
     g_playerInteraction->mEnabled = 0;
-    g_sim->requests->unk14 = 0;
+    g_sim->requests->mWalkTarget = 0;
     switch (mKind) {
     case 0:
         fixedString->format("health_%d_query", g_pMissionTracker->m_healthLevel + 1);
@@ -490,19 +489,20 @@ int Shrine::askPlayer()
         break;
     }
     g_askingShrine = this;
-    getOverlays()->fn_800D4790(fixedString->mText, answer);
+    getOverlays()->startByName(fixedString->mText, answer);
     return 1;
 }
 
-void Shrine::handleMessage(const void* e)
+// 0x8008BB6C
+void Shrine::handleMessage(const void* message)
 {
     // NON-MATCHING: 21 of 235 instructions differ (ours has 2 more), starting before the call to
     // MissionTracker::getRealmSwordLevel.
-    const ButtonMessage* m = (const ButtonMessage*)e;
+    const ButtonMessage* msg = (const ButtonMessage*)message;
     if (g_shrineAsking) {
         return;
     }
-    if (m->mType == 0) {
+    if (msg->mType == 0) {
         int price = 0;
         switch (mKind) {
         case 0:
@@ -530,8 +530,8 @@ void Shrine::handleMessage(const void* e)
             price = g_pMissionTracker->m_powerPrices[g_pMissionTracker->m_powerLevel + 1];
             break;
         }
-        Critter* o = m->mFrom ? (Critter*)m->mFrom->asCritter() : 0;
-        if (o != fn_8008B878_inline()) {
+        Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
+        if (critter != getPlayer()) {
             return;
         }
         if (g_pMissionTracker->m_relicsFoundHere + g_pMissionTracker->m_relicsFoundElsewhere - g_pMissionTracker->m_essenceSpent >= price) {
@@ -540,56 +540,56 @@ void Shrine::handleMessage(const void* e)
             }
             askPlayer();
         } else {
-            g_sim->requests->unk14 = 0;
+            g_sim->requests->mWalkTarget = 0;
             switch (mKind) {
         case 0:
-            if (mNoEssenceShown && m->mButton != 0.0f) {
+            if (mNoEssenceShown && msg->mButton != 0.0f) {
                 getOverlays()->stopOverlay("health_shrine_declined");
                 mNoEssenceShown = 0;
-            } else if (!getOverlays()->mRunning && m->mButton != 0.0f) {
+            } else if (!getOverlays()->mRunning && msg->mButton != 0.0f) {
                 getOverlays()->startOverlay("health_shrine_declined");
                 mNoEssenceShown = 1;
             }
             break;
         case 1:
-            if (mNoEssenceShown && m->mButton != 0.0f) {
+            if (mNoEssenceShown && msg->mButton != 0.0f) {
                 getOverlays()->stopOverlay("zen_shrine_declined");
                 mNoEssenceShown = 0;
-            } else if (!getOverlays()->mRunning && m->mButton != 0.0f) {
+            } else if (!getOverlays()->mRunning && msg->mButton != 0.0f) {
                 getOverlays()->startOverlay("zen_shrine_declined");
                 mNoEssenceShown = 1;
             }
             break;
         case 2:
-            if (mNoEssenceShown && m->mButton != 0.0f) {
+            if (mNoEssenceShown && msg->mButton != 0.0f) {
                 getOverlays()->stopOverlay("power_shrine_declined");
                 mNoEssenceShown = 0;
-            } else if (!getOverlays()->mRunning && m->mButton != 0.0f) {
+            } else if (!getOverlays()->mRunning && msg->mButton != 0.0f) {
                 getOverlays()->startOverlay("power_shrine_declined");
                 mNoEssenceShown = 1;
             }
             break;
         case 3:
-            if (mNoEssenceShown && m->mButton != 0.0f) {
+            if (mNoEssenceShown && msg->mButton != 0.0f) {
                 getOverlays()->stopOverlay("sword_shrine_declined");
                 mNoEssenceShown = 0;
-            } else if (!getOverlays()->mRunning && m->mButton != 0.0f) {
+            } else if (!getOverlays()->mRunning && msg->mButton != 0.0f) {
                 getOverlays()->startOverlay("sword_shrine_declined");
                 mNoEssenceShown = 1;
             }
             break;
             }
         }
-        Platform::handleMessage(e);
+        Platform::handleMessage(message);
     } else {
-        Platform::handleMessage(e);
+        Platform::handleMessage(message);
     }
 }
 
 // FrameTimer::isDone (the timer is done), inlined
-static inline int fn_8008B878_inline2(const FrameTimer& t)
+static inline int timerDone(const FrameTimer& timer)
 {
-    return t.mState == 3;
+    return timer.mState == 3;
 }
 
 // 0x8008BF10
@@ -599,12 +599,12 @@ void SwitchPlatform::handleMessage(const void* entry)
     if (msg->mType == 0) {
         g_playerInteraction->mEnabled = 1;
         g_playerInteraction->mState = 1;
-        if (mReuseDelay != 0.0f && fn_8008B878_inline2(unk1D8)) {
+        if (mReuseDelay != 0.0f && timerDone(unk1D8)) {
             unk1D8.stopTimer();
             mUsed = 0;
         }
         Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
-        if (!mUsed && critter == fn_8008B878_inline()) {
+        if (!mUsed && critter == getPlayer()) {
             critter->handleMessage(tempPtr(ValueMessage(0x25, this, 0xDD)));
             Platform::handleMessage(entry);
             if (mReuseDelay != 0.0f) {
@@ -626,7 +626,7 @@ void LockPlatform::handleMessage(const void* entry)
         g_playerInteraction->mState = 1;
         if (!mOpen) {
             Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
-            if (critter->getKeys() > 0 && critter == fn_8008B878_inline()) {
+            if (critter->getKeys() > 0 && critter == getPlayer()) {
                 critter->addKeys(-1);
                 critter->handleMessage(tempPtr(ValueMessage(0x25, this, 0xDE)));
                 Platform::handleMessage(entry);
@@ -638,16 +638,17 @@ void LockPlatform::handleMessage(const void* entry)
     }
 }
 
-void HurtPlatform::handleMessage(const void* e)
+// 0x8008D468
+void HurtPlatform::handleMessage(const void* message)
 {
     // NON-MATCHING: 14 of 60 instructions differ.
-    const ButtonMessage* m = (const ButtonMessage*)e;
-    if (m->mType != 2) {
+    const ButtonMessage* msg = (const ButtonMessage*)message;
+    if (msg->mType != 2) {
         return;
     }
-    Critter* o = m->mFrom ? (Critter*)m->mFrom->asCritter() : 0;
-    if (o == fn_8008B878_inline() && !mDone) {
-        o->handleMessage(tempPtr(HitMessage(this, mPosition, 0.0f, 0x19, 0, 0)));
+    Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
+    if (critter == getPlayer() && !mDone) {
+        critter->handleMessage(tempPtr(HitMessage(this, mPosition, 0.0f, 0x19, 0, 0)));
         mDone = 1;
     }
 }
@@ -660,7 +661,7 @@ void RespawnPoint::handleMessage(const void* entry)
         return;
     }
     Critter* critter = msg->mFrom ? (Critter*)msg->mFrom->asCritter() : 0;
-    if (critter == fn_8008B878_inline()) {
+    if (critter == getPlayer()) {
         critter->handleMessage(tempPtr(SenderMessage(0x2F, 0)));
     }
 }

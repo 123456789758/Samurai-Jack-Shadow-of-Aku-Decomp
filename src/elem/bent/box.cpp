@@ -247,40 +247,43 @@ static inline float distanceSquared(const Vec& first, const Vec& second)
     return deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
 }
 
+// 0x8017E950
 // NON-MATCHING: 16 of 68 instructions differ.
-int AABox::fn_8017E950(const Vec& c, float r, Vec* out) const
+int AABox::sphereContact(const Vec& center, float radius, Vec* out) const
 {
-    Vec q;
-    clampPoint(*this, q, c);
-    if (distanceSquared(c, q) <= r * r) {
+    Vec closest;
+    clampPoint(*this, closest, center);
+    if (distanceSquared(center, closest) <= radius * radius) {
         if (out != 0) {
-            *out = q;
+            *out = closest;
         }
         return 1;
     }
     return 0;
 }
 
+// 0x8017EA60
 // NON-MATCHING: an if/else is laid out the other way round; 24 of 43 instructions differ.
-void AABox::fn_8017EA60(const Vec& p)
+void AABox::addPoint(const Vec& point)
 {
-    mMin.mX = minOf(p.mX, mMin.mX);
-    mMin.mY = minOf(p.mY, mMin.mY);
-    mMin.mZ = minOf(p.mZ, mMin.mZ);
-    mMax.mX = maxOf(p.mX, mMax.mX);
-    mMax.mY = maxOf(p.mY, mMax.mY);
-    mMax.mZ = maxOf(p.mZ, mMax.mZ);
+    mMin.mX = minOf(point.mX, mMin.mX);
+    mMin.mY = minOf(point.mY, mMin.mY);
+    mMin.mZ = minOf(point.mZ, mMin.mZ);
+    mMax.mX = maxOf(point.mX, mMax.mX);
+    mMax.mY = maxOf(point.mY, mMax.mY);
+    mMax.mZ = maxOf(point.mZ, mMax.mZ);
 }
 
+// 0x8017EB0C
 // NON-MATCHING: an if/else is laid out the other way round; 22 of 45 instructions differ.
-void AABox::fn_8017EB0C(const AABox& a, const AABox& b)
+void AABox::setUnion(const AABox& first, const AABox& second)
 {
-    mMin.mX = minOf(a.mMin.mX, b.mMin.mX);
-    mMin.mY = minOf(a.mMin.mY, b.mMin.mY);
-    mMin.mZ = minOf(a.mMin.mZ, b.mMin.mZ);
-    mMax.mX = maxOf(a.getMax().mX, b.getMax().mX);
-    mMax.mY = maxOf(a.getMax().mY, b.getMax().mY);
-    mMax.mZ = maxOf(a.getMax().mZ, b.getMax().mZ);
+    mMin.mX = minOf(first.mMin.mX, second.mMin.mX);
+    mMin.mY = minOf(first.mMin.mY, second.mMin.mY);
+    mMin.mZ = minOf(first.mMin.mZ, second.mMin.mZ);
+    mMax.mX = maxOf(first.getMax().mX, second.getMax().mX);
+    mMax.mY = maxOf(first.getMax().mY, second.getMax().mY);
+    mMax.mZ = maxOf(first.getMax().mZ, second.getMax().mZ);
 }
 
 static inline Vec transformedPoint(const Mat& matrix, const Vec& point)
@@ -290,20 +293,21 @@ static inline Vec transformedPoint(const Mat& matrix, const Vec& point)
     return result;
 }
 
-void AABox::fn_8017EBC0(const Mat& m, AABox& out) const
+// 0x8017EBC0
+void AABox::transformBy(const Mat& matrix, AABox& out) const
 {
     if (isEmpty()) {
         out.makeEmpty();
         return;
     }
-    Vec c = transformedPoint(m, mMin);
-    Vec ex = rowOf(m, 0) * (mMax.mX - mMin.mX);
-    Vec ey = rowOf(m, 1) * (mMax.mY - mMin.mY);
-    Vec ez = rowOf(m, 2) * (mMax.mZ - mMin.mZ);
-    out.mMax = out.mMin = c;
-    out.fn_8017EA60(c + ex);
-    out.fn_8017EB0C(out, AABox(out.mMin + ey, out.mMax + ey));
-    out.fn_8017EB0C(out, AABox(out.mMin + ez, out.mMax + ez));
+    Vec corner = transformedPoint(matrix, mMin);
+    Vec edgeX = rowOf(matrix, 0) * (mMax.mX - mMin.mX);
+    Vec edgeY = rowOf(matrix, 1) * (mMax.mY - mMin.mY);
+    Vec edgeZ = rowOf(matrix, 2) * (mMax.mZ - mMin.mZ);
+    out.mMax = out.mMin = corner;
+    out.addPoint(corner + edgeX);
+    out.setUnion(out, AABox(out.mMin + edgeY, out.mMax + edgeY));
+    out.setUnion(out, AABox(out.mMin + edgeZ, out.mMax + edgeZ));
 }
 
 // 0x8017EE70
@@ -313,8 +317,9 @@ Vec AABox::closestPoint(const Vec& point) const
                clampBetween(point.mZ, mMin.mZ, getMax().mZ));
 }
 
+// 0x8017EF0C
 // NON-MATCHING: 48 of 84 instructions differ (ours has 1 fewer).
-Vec AABox::fn_8017EF0C(int i) const
+Vec AABox::cornerOrCenter(int i) const
 {
     switch (i) {
     case 0:
@@ -346,212 +351,216 @@ OrientedBox& OrientedBox::setBounds(const Vec& min, const Vec& max)
     return *this;
 }
 
-OrientedBox& OrientedBox::fn_8017F14C(const Vec& a, const Vec& b, float r, float r2)
+// 0x8017F14C
+OrientedBox& OrientedBox::fromCapsule(const Vec& from, const Vec& to, float radius, float endRadius)
 {
     // NON-MATCHING: the original keeps a branch for the default radius (ours is a pair of
     // fsel). It also reuses d for cross(up, d) (normalized in place, then row 0), with up built
     // in each arm of a conditional argument; that form is closer but objdiff aligns it worse.
-    if (r2 == -1.0f) {
-        r2 = r;
+    if (endRadius == -1.0f) {
+        endRadius = radius;
     }
-    Vec d;
-    d = (b - a) * 0.5f + a;
-    rowRef(mTransform, 3) = d;
-    d = b - a;
-    float h = squareRoot(d.lengthSquared()) * 0.5f;
-    float l = d.lengthSquared();
-    if (l != 0.0f) {
-        d *= fastRsqrt(l);
+    Vec dir;
+    dir = (to - from) * 0.5f + from;
+    rowRef(mTransform, 3) = dir;
+    dir = to - from;
+    float halfLength = squareRoot(dir.lengthSquared()) * 0.5f;
+    float lengthSq = dir.lengthSquared();
+    if (lengthSq != 0.0f) {
+        dir *= fastRsqrt(lengthSq);
     }
-    rowRef(mTransform, 1) = d;
+    rowRef(mTransform, 1) = dir;
     Vec up;
-    if (absValue(d.mZ) > 0.9f) {
+    if (absValue(dir.mZ) > 0.9f) {
         up.set(0.0f, 1.0f, 0.0f);
     } else {
         up = Vec(0.0f, 0.0f, 1.0f);
     }
-    rowRef(mTransform, 0) = crossProduct(up, d).normalized();
+    rowRef(mTransform, 0) = crossProduct(up, dir).normalized();
     rowRef(mTransform, 2) = crossProduct(rowOf(mTransform, 0), rowOf(mTransform, 1));
     mTransform.mValues[0][3] = 0.0f;
     mTransform.mValues[3][3] = 1.0f;
     mTransform.mValues[2][3] = 0.0f;
     mTransform.mValues[1][3] = 0.0f;
-    mHalfSize.mX = h + r;
-    mHalfSize.mY = r + h;
-    mHalfSize.mZ = h + r2;
+    mHalfSize.mX = halfLength + radius;
+    mHalfSize.mY = radius + halfLength;
+    mHalfSize.mZ = halfLength + endRadius;
     return *this;
 }
 
-int OrientedBox::fn_8017F4C8(const Vec& p) const
+// 0x8017F4C8
+int OrientedBox::containsPoint(const Vec& point) const
 {
     // NON-MATCHING: the original has d at the frame base (0x8) and the row at 0x18, and reads d
     // through a pointer register in the dot product; declaring d first adds a temporary
-    Vec4 r = mTransform.getRow(3);
-    const Vec& v = *(const Vec*)&r;
-    Vec d = p - v;
+    Vec4 row = mTransform.getRow(3);
+    const Vec& center = *(const Vec*)&row;
+    Vec delta = point - center;
     for (int i = 0; i < 3; i++) {
-        r = *(const Vec4*)mTransform.mValues[i];
-        if (absValue(dotProduct(d, v)) > (&mHalfSize.mX)[i]) {
+        row = *(const Vec4*)mTransform.mValues[i];
+        if (absValue(dotProduct(delta, center)) > (&mHalfSize.mX)[i]) {
             return 0;
         }
     }
     return 1;
 }
 
+// 0x8017F5A8
 // Separating axes. NON-MATCHING: the original's stack frame is 0x10 bytes larger; 376 of 399
 // instructions differ (ours has 11 fewer).
-int OrientedBox::fn_8017F5A8(const OrientedBox& b) const
+int OrientedBox::overlapsBox(const OrientedBox& other) const
 {
-    Vec t;
-    t = xyzOf(mTransform.getRow(3)) - xyzOf(b.mTransform.getRow(3));
-    float R[3][3];
-    float AR[3][3];
-    float T[3];
+    Vec offset;
+    offset = xyzOf(mTransform.getRow(3)) - xyzOf(other.mTransform.getRow(3));
+    float rot[3][3];
+    float absRot[3][3];
+    float proj[3];
     bool parallel = false;
-    const float* ea = &mHalfSize.mX;
-    const float* eb = &b.mHalfSize.mX;
+    const float* halfA = &mHalfSize.mX;
+    const float* halfB = &other.mHalfSize.mX;
 
-    for (int j = 0; j < 3; j++) {
-        R[0][j] = dotProduct(rowOf(mTransform, 0), rowOf(b.mTransform, j));
-        AR[0][j] = absValue(R[0][j]);
-        if (AR[0][j] > 0.999999f) {
+    for (int col = 0; col < 3; col++) {
+        rot[0][col] = dotProduct(rowOf(mTransform, 0), rowOf(other.mTransform, col));
+        absRot[0][col] = absValue(rot[0][col]);
+        if (absRot[0][col] > 0.999999f) {
             parallel = true;
         }
     }
-    T[0] = dotProduct(rowOf(mTransform, 0), t);
-    if (absValue(T[0]) > ea[0] + AR[0][0] * eb[0] + eb[1] * AR[0][1] + AR[0][2] * eb[2]) {
+    proj[0] = dotProduct(rowOf(mTransform, 0), offset);
+    if (absValue(proj[0]) > halfA[0] + absRot[0][0] * halfB[0] + halfB[1] * absRot[0][1] + absRot[0][2] * halfB[2]) {
         return 0;
     }
-    for (int j = 0; j < 3; j++) {
-        R[1][j] = dotProduct(rowOf(mTransform, 1), rowOf(b.mTransform, j));
-        AR[1][j] = absValue(R[1][j]);
-        if (AR[1][j] > 0.999999f) {
+    for (int col = 0; col < 3; col++) {
+        rot[1][col] = dotProduct(rowOf(mTransform, 1), rowOf(other.mTransform, col));
+        absRot[1][col] = absValue(rot[1][col]);
+        if (absRot[1][col] > 0.999999f) {
             parallel = true;
         }
     }
-    T[1] = dotProduct(rowOf(mTransform, 1), t);
-    if (absValue(T[1]) > ea[1] + eb[0] * AR[1][0] + eb[1] * AR[1][1] + eb[2] * AR[1][2]) {
+    proj[1] = dotProduct(rowOf(mTransform, 1), offset);
+    if (absValue(proj[1]) > halfA[1] + halfB[0] * absRot[1][0] + halfB[1] * absRot[1][1] + halfB[2] * absRot[1][2]) {
         return 0;
     }
-    for (int j = 0; j < 3; j++) {
-        R[2][j] = dotProduct(rowOf(mTransform, 2), rowOf(b.mTransform, j));
-        AR[2][j] = absValue(R[2][j]);
-        if (AR[2][j] > 0.999999f) {
+    for (int col = 0; col < 3; col++) {
+        rot[2][col] = dotProduct(rowOf(mTransform, 2), rowOf(other.mTransform, col));
+        absRot[2][col] = absValue(rot[2][col]);
+        if (absRot[2][col] > 0.999999f) {
             parallel = true;
         }
     }
-    T[2] = dotProduct(rowOf(mTransform, 2), t);
-    if (absValue(T[2]) > ea[2] + eb[0] * AR[2][0] + eb[1] * AR[2][1] + AR[2][2] * eb[2]) {
+    proj[2] = dotProduct(rowOf(mTransform, 2), offset);
+    if (absValue(proj[2]) > halfA[2] + halfB[0] * absRot[2][0] + halfB[1] * absRot[2][1] + absRot[2][2] * halfB[2]) {
         return 0;
     }
-    if (ea[0] * AR[0][0] + AR[1][0] * ea[1] + ea[2] * AR[2][0] + eb[0] < absValue(dotProduct(rowOf(b.mTransform, 0), t))) {
+    if (halfA[0] * absRot[0][0] + absRot[1][0] * halfA[1] + halfA[2] * absRot[2][0] + halfB[0] < absValue(dotProduct(rowOf(other.mTransform, 0), offset))) {
         return 0;
     }
-    if (absValue(dotProduct(rowOf(b.mTransform, 1), t)) > ea[0] * AR[0][1] + AR[1][1] * ea[1] + ea[2] * AR[2][1] + eb[1]) {
+    if (absValue(dotProduct(rowOf(other.mTransform, 1), offset)) > halfA[0] * absRot[0][1] + absRot[1][1] * halfA[1] + halfA[2] * absRot[2][1] + halfB[1]) {
         return 0;
     }
-    if (absValue(dotProduct(rowOf(b.mTransform, 2), t)) > ea[0] * AR[0][2] + AR[1][2] * ea[1] + ea[2] * AR[2][2] + eb[2]) {
+    if (absValue(dotProduct(rowOf(other.mTransform, 2), offset)) > halfA[0] * absRot[0][2] + absRot[1][2] * halfA[1] + halfA[2] * absRot[2][2] + halfB[2]) {
         return 0;
     }
     if (parallel) {
         return 1;
     }
-    if (ea[1] * AR[2][0] + ea[2] * AR[1][0] + eb[1] * AR[0][2] + eb[2] * AR[0][1] < absValue(T[2] * R[1][0] - R[2][0] * T[1])) {
+    if (halfA[1] * absRot[2][0] + halfA[2] * absRot[1][0] + halfB[1] * absRot[0][2] + halfB[2] * absRot[0][1] < absValue(proj[2] * rot[1][0] - rot[2][0] * proj[1])) {
         return 0;
     }
-    if (absValue(T[2] * R[1][1] - T[1] * R[2][1]) > ea[1] * AR[2][1] + ea[2] * AR[1][1] + eb[0] * AR[0][2] + eb[2] * AR[0][0]) {
+    if (absValue(proj[2] * rot[1][1] - proj[1] * rot[2][1]) > halfA[1] * absRot[2][1] + halfA[2] * absRot[1][1] + halfB[0] * absRot[0][2] + halfB[2] * absRot[0][0]) {
         return 0;
     }
-    if (absValue(T[2] * R[1][2] - T[1] * R[2][2]) > ea[1] * AR[2][2] + ea[2] * AR[1][2] + eb[0] * AR[0][1] + eb[1] * AR[0][0]) {
+    if (absValue(proj[2] * rot[1][2] - proj[1] * rot[2][2]) > halfA[1] * absRot[2][2] + halfA[2] * absRot[1][2] + halfB[0] * absRot[0][1] + halfB[1] * absRot[0][0]) {
         return 0;
     }
-    if (absValue(T[0] * R[2][0] - T[2] * R[0][0]) > ea[0] * AR[2][0] + ea[2] * AR[0][0] + eb[1] * AR[1][2] + eb[2] * AR[1][1]) {
+    if (absValue(proj[0] * rot[2][0] - proj[2] * rot[0][0]) > halfA[0] * absRot[2][0] + halfA[2] * absRot[0][0] + halfB[1] * absRot[1][2] + halfB[2] * absRot[1][1]) {
         return 0;
     }
-    if (absValue(T[0] * R[2][1] - T[2] * R[0][1]) > ea[0] * AR[2][1] + ea[2] * AR[0][1] + eb[0] * AR[1][2] + eb[2] * AR[1][0]) {
+    if (absValue(proj[0] * rot[2][1] - proj[2] * rot[0][1]) > halfA[0] * absRot[2][1] + halfA[2] * absRot[0][1] + halfB[0] * absRot[1][2] + halfB[2] * absRot[1][0]) {
         return 0;
     }
-    if (absValue(T[0] * R[2][2] - T[2] * R[0][2]) > ea[0] * AR[2][2] + ea[2] * AR[0][2] + eb[0] * AR[1][1] + eb[1] * AR[1][0]) {
+    if (absValue(proj[0] * rot[2][2] - proj[2] * rot[0][2]) > halfA[0] * absRot[2][2] + halfA[2] * absRot[0][2] + halfB[0] * absRot[1][1] + halfB[1] * absRot[1][0]) {
         return 0;
     }
-    if (absValue(T[1] * R[0][0] - T[0] * R[1][0]) > ea[0] * AR[1][0] + ea[1] * AR[0][0] + eb[1] * AR[2][2] + eb[2] * AR[2][1]) {
+    if (absValue(proj[1] * rot[0][0] - proj[0] * rot[1][0]) > halfA[0] * absRot[1][0] + halfA[1] * absRot[0][0] + halfB[1] * absRot[2][2] + halfB[2] * absRot[2][1]) {
         return 0;
     }
-    if (absValue(T[1] * R[0][1] - T[0] * R[1][1]) > ea[0] * AR[1][1] + ea[1] * AR[0][1] + eb[0] * AR[2][2] + eb[2] * AR[2][0]) {
+    if (absValue(proj[1] * rot[0][1] - proj[0] * rot[1][1]) > halfA[0] * absRot[1][1] + halfA[1] * absRot[0][1] + halfB[0] * absRot[2][2] + halfB[2] * absRot[2][0]) {
         return 0;
     }
-    if (absValue(T[1] * R[0][2] - T[0] * R[1][2]) > ea[0] * AR[1][2] + ea[1] * AR[0][2] + eb[0] * AR[2][1] + eb[1] * AR[2][0]) {
+    if (absValue(proj[1] * rot[0][2] - proj[0] * rot[1][2]) > halfA[0] * absRot[1][2] + halfA[1] * absRot[0][2] + halfB[0] * absRot[2][1] + halfB[1] * absRot[2][0]) {
         return 0;
     }
     return 1;
 }
 
+// 0x8017FBE4
 // Separating axes against an axis-aligned box. NON-MATCHING: the original's stack frame is 0x8
 // bytes larger and it copies a struct field by field where ours copies words; 340 of 396
 // instructions differ (ours has 2 fewer).
-int OrientedBox::fn_8017FBE4(const AABox& b) const
+int OrientedBox::overlapsAABox(const AABox& box) const
 {
-    Vec e = (b.mMax - b.mMin) * 0.5f;
-    Vec d = xyzOf(mTransform.getRow(3)) - (e + b.mMin);
-    const float* x = &mHalfSize.mX;
+    Vec halfExtent = (box.mMax - box.mMin) * 0.5f;
+    Vec delta = xyzOf(mTransform.getRow(3)) - (halfExtent + box.mMin);
+    const float* half = &mHalfSize.mX;
     int i;
     for (i = 0; i < 3; i++) {
-        Vec4 a0 = mTransform.getRow(0);
-        Vec4 a1 = mTransform.getRow(1);
-        Vec4 a2 = mTransform.getRow(2);
+        Vec4 row0 = mTransform.getRow(0);
+        Vec4 row1 = mTransform.getRow(1);
+        Vec4 row2 = mTransform.getRow(2);
         // the original scales all three by the same extent
-        if (absValue((&d.mX)[i]) > (&e.mX)[i] + absValue(a0[i]) * x[i] + absValue(a1[i]) * x[i] + absValue(a2[i]) * x[i]) {
+        if (absValue((&delta.mX)[i]) > (&halfExtent.mX)[i] + absValue(row0[i]) * half[i] + absValue(row1[i]) * half[i] + absValue(row2[i]) * half[i]) {
             return 0;
         }
     }
     for (i = 0; i < 3; i++) {
-        if (absValue(dotProduct(d, rowOf(mTransform, i))) > x[i] + e.mX * absValue(mTransform.getRow(i)[0]) + e.mY * absValue(mTransform.getRow(i)[1]) + e.mZ * absValue(mTransform.getRow(i)[2])) {
+        if (absValue(dotProduct(delta, rowOf(mTransform, i))) > half[i] + halfExtent.mX * absValue(mTransform.getRow(i)[0]) + halfExtent.mY * absValue(mTransform.getRow(i)[1]) + halfExtent.mZ * absValue(mTransform.getRow(i)[2])) {
             return 0;
         }
     }
-    Mat a;
-    float t;
-    a.mValues[0][0] = absValue(mTransform.mValues[0][0]);
-    a.mValues[0][1] = absValue(mTransform.mValues[0][1]);
-    a.mValues[0][2] = absValue(mTransform.mValues[0][2]);
-    a.mValues[1][0] = absValue(mTransform.mValues[1][0]);
-    a.mValues[1][1] = absValue(mTransform.mValues[1][1]);
-    a.mValues[1][2] = absValue(mTransform.mValues[1][2]);
-    a.mValues[2][0] = absValue(mTransform.mValues[2][0]);
-    a.mValues[2][1] = absValue(mTransform.mValues[2][1]);
-    a.mValues[2][2] = absValue(mTransform.mValues[2][2]);
-    t = absValue(d.mZ * mTransform.getRow(0)[1] - d.mY * mTransform.getRow(0)[2]);
-    if (t > (x[1] * a.mValues[2][0] + x[2] * a.mValues[1][0]) + (e.mY * a.mValues[0][2] + e.mZ * a.mValues[0][1])) {
+    Mat absRot;
+    float sep;
+    absRot.mValues[0][0] = absValue(mTransform.mValues[0][0]);
+    absRot.mValues[0][1] = absValue(mTransform.mValues[0][1]);
+    absRot.mValues[0][2] = absValue(mTransform.mValues[0][2]);
+    absRot.mValues[1][0] = absValue(mTransform.mValues[1][0]);
+    absRot.mValues[1][1] = absValue(mTransform.mValues[1][1]);
+    absRot.mValues[1][2] = absValue(mTransform.mValues[1][2]);
+    absRot.mValues[2][0] = absValue(mTransform.mValues[2][0]);
+    absRot.mValues[2][1] = absValue(mTransform.mValues[2][1]);
+    absRot.mValues[2][2] = absValue(mTransform.mValues[2][2]);
+    sep = absValue(delta.mZ * mTransform.getRow(0)[1] - delta.mY * mTransform.getRow(0)[2]);
+    if (sep > (half[1] * absRot.mValues[2][0] + half[2] * absRot.mValues[1][0]) + (halfExtent.mY * absRot.mValues[0][2] + halfExtent.mZ * absRot.mValues[0][1])) {
         return 0;
     }
-    t = absValue(d.mZ * mTransform.getRow(1)[1] - d.mY * mTransform.getRow(1)[2]);
-    if (t > (x[0] * a.mValues[2][0] + x[2] * a.mValues[0][0]) + (e.mY * a.mValues[1][2] + e.mZ * a.mValues[1][1])) {
+    sep = absValue(delta.mZ * mTransform.getRow(1)[1] - delta.mY * mTransform.getRow(1)[2]);
+    if (sep > (half[0] * absRot.mValues[2][0] + half[2] * absRot.mValues[0][0]) + (halfExtent.mY * absRot.mValues[1][2] + halfExtent.mZ * absRot.mValues[1][1])) {
         return 0;
     }
-    t = absValue(d.mZ * mTransform.getRow(2)[1] - d.mY * mTransform.getRow(2)[2]);
-    if (t > (x[0] * a.mValues[1][0] + x[1] * a.mValues[0][0]) + (e.mY * a.mValues[2][2] + e.mZ * a.mValues[2][1])) {
+    sep = absValue(delta.mZ * mTransform.getRow(2)[1] - delta.mY * mTransform.getRow(2)[2]);
+    if (sep > (half[0] * absRot.mValues[1][0] + half[1] * absRot.mValues[0][0]) + (halfExtent.mY * absRot.mValues[2][2] + halfExtent.mZ * absRot.mValues[2][1])) {
         return 0;
     }
-    t = absValue(d.mX * mTransform.getRow(0)[2] - d.mZ * mTransform.getRow(0)[0]);
-    if (t <= (x[1] * a.mValues[2][1] + x[2] * a.mValues[1][1]) + ((e.mZ * a.mValues[0][0]) + (e.mX * a.mValues[0][2]))) {
-        t = absValue(d.mX * mTransform.getRow(1)[2] + d.mZ * mTransform.getRow(1)[0]);
-        if (t > (x[0] * a.mValues[2][1] + x[2] * a.mValues[0][1]) + (e.mX * a.mValues[1][2] + e.mZ * a.mValues[1][0])) {
+    sep = absValue(delta.mX * mTransform.getRow(0)[2] - delta.mZ * mTransform.getRow(0)[0]);
+    if (sep <= (half[1] * absRot.mValues[2][1] + half[2] * absRot.mValues[1][1]) + ((halfExtent.mZ * absRot.mValues[0][0]) + (halfExtent.mX * absRot.mValues[0][2]))) {
+        sep = absValue(delta.mX * mTransform.getRow(1)[2] + delta.mZ * mTransform.getRow(1)[0]);
+        if (sep > (half[0] * absRot.mValues[2][1] + half[2] * absRot.mValues[0][1]) + (halfExtent.mX * absRot.mValues[1][2] + halfExtent.mZ * absRot.mValues[1][0])) {
             return 0;
         }
-        t = absValue(d.mX * mTransform.getRow(2)[2] - d.mZ * mTransform.getRow(2)[0]);
-        if (t > (e.mX * a.mValues[2][2] + e.mZ * a.mValues[2][0]) + (x[0] * a.mValues[1][1] + x[1] * a.mValues[0][1])) {
+        sep = absValue(delta.mX * mTransform.getRow(2)[2] - delta.mZ * mTransform.getRow(2)[0]);
+        if (sep > (halfExtent.mX * absRot.mValues[2][2] + halfExtent.mZ * absRot.mValues[2][0]) + (half[0] * absRot.mValues[1][1] + half[1] * absRot.mValues[0][1])) {
             return 0;
         }
-        t = absValue(d.mY * mTransform.getRow(0)[0] - d.mX * mTransform.getRow(0)[1]);
-        if (t > (e.mX * a.mValues[0][1] + e.mY * a.mValues[0][0]) + (x[1] * a.mValues[2][2] + x[2] * a.mValues[1][2])) {
+        sep = absValue(delta.mY * mTransform.getRow(0)[0] - delta.mX * mTransform.getRow(0)[1]);
+        if (sep > (halfExtent.mX * absRot.mValues[0][1] + halfExtent.mY * absRot.mValues[0][0]) + (half[1] * absRot.mValues[2][2] + half[2] * absRot.mValues[1][2])) {
             return 0;
         }
-        t = absValue(d.mY * mTransform.getRow(1)[0] - d.mX * mTransform.getRow(1)[1]);
-        if (t > (e.mX * a.mValues[1][1] + e.mY * a.mValues[1][0]) + (x[0] * a.mValues[2][2] + x[2] * a.mValues[0][2])) {
+        sep = absValue(delta.mY * mTransform.getRow(1)[0] - delta.mX * mTransform.getRow(1)[1]);
+        if (sep > (halfExtent.mX * absRot.mValues[1][1] + halfExtent.mY * absRot.mValues[1][0]) + (half[0] * absRot.mValues[2][2] + half[2] * absRot.mValues[0][2])) {
             return 0;
         }
-        t = absValue(d.mY * mTransform.getRow(2)[0] - d.mX * mTransform.getRow(2)[1]);
-        if (t > (e.mX * a.mValues[2][1] + e.mY * a.mValues[2][0]) + (x[0] * a.mValues[1][2] + x[1] * a.mValues[0][2])) {
+        sep = absValue(delta.mY * mTransform.getRow(2)[0] - delta.mX * mTransform.getRow(2)[1]);
+        if (sep > (halfExtent.mX * absRot.mValues[2][1] + halfExtent.mY * absRot.mValues[2][0]) + (half[0] * absRot.mValues[1][2] + half[1] * absRot.mValues[0][2])) {
             return 0;
         }
         return 1;
@@ -559,36 +568,38 @@ int OrientedBox::fn_8017FBE4(const AABox& b) const
     return 0;
 }
 
+// 0x80180214
 // NON-MATCHING: an if/else is laid out the other way round; 17 of 149 instructions differ, starting
 // before the call to OrientedBox::setBounds.
-int OrientedBox::fn_80180214(const ShortBoxPair& b) const
+int OrientedBox::whichOverlaps(const ShortBoxPair& pair) const
 {
-    Vec lo((float)b.mMin0[0], (float)b.mMin0[1], (float)b.mMin0[2]);
-    Vec hi((float)b.mMax0[0], (float)b.mMax0[1], (float)b.mMax0[2]);
-    OrientedBox o0;
-    o0.setBounds(lo, hi);
-    int r0 = fn_8017F5A8(o0);
-    lo.set((float)b.mMin1[0], (float)b.mMin1[1], (float)b.mMin1[2]);
-    hi.set((float)b.mMax1[0], (float)b.mMax1[1], (float)b.mMax1[2]);
-    OrientedBox o1;
-    o1.setBounds(lo, hi);
-    int r1 = fn_8017F5A8(o1);
-    int r = r0 != 0;
-    if (r1 != 0) {
-        r |= 2;
+    Vec low((float)pair.mMin0[0], (float)pair.mMin0[1], (float)pair.mMin0[2]);
+    Vec high((float)pair.mMax0[0], (float)pair.mMax0[1], (float)pair.mMax0[2]);
+    OrientedBox box0;
+    box0.setBounds(low, high);
+    int hit0 = overlapsBox(box0);
+    low.set((float)pair.mMin1[0], (float)pair.mMin1[1], (float)pair.mMin1[2]);
+    high.set((float)pair.mMax1[0], (float)pair.mMax1[1], (float)pair.mMax1[2]);
+    OrientedBox box1;
+    box1.setBounds(low, high);
+    int hit1 = overlapsBox(box1);
+    int result = hit0 != 0;
+    if (hit1 != 0) {
+        result |= 2;
     }
-    return r;
+    return result;
 }
 
-// The corners of a cube, in the order of fn_8017EF0C
+// The corners of a cube, in the order of cornerOrCenter
 static Vec s_cubeCorners[8] = {
     Vec(-1.0f, -1.0f, -1.0f), Vec(1.0f, -1.0f, -1.0f), Vec(1.0f, 1.0f, -1.0f), Vec(-1.0f, 1.0f, -1.0f),
     Vec(-1.0f, -1.0f, 1.0f),  Vec(1.0f, -1.0f, 1.0f),  Vec(1.0f, 1.0f, 1.0f),  Vec(-1.0f, 1.0f, 1.0f),
 };
 
+// 0x80180468
 // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 71 of 124 instructions differ (ours
 // has 1 fewer).
-Vec OrientedBox::fn_80180468(int i) const
+Vec OrientedBox::cornerOf(int i) const
 {
     return xyzOf(mTransform.getRow(3)) + xyzOf(mTransform.getRow(0)) * s_cubeCorners[i][0] * mHalfSize[0] + xyzOf(mTransform.getRow(1)) * s_cubeCorners[i][1] * mHalfSize[1] + xyzOf(mTransform.getRow(2)) * s_cubeCorners[i][2] * mHalfSize[2];
 }

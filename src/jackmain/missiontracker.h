@@ -3,8 +3,7 @@
 // The file name is made up (the original's isn't known).
 // The missions and the player's progress (jackmain/missiontracker.cpp): the villagers and relics of
 // every level, the shrines' levels and prices, the swords, the pickups seen, and the copy kept in a
-// save slot. m_whichRealm is named by its assert. The names are made up, and the unmatched
-// functions keep their address names.
+// save slot. m_whichRealm is named by its assert. The names are made up.
 
 #include "elem/fixedstring.h"
 
@@ -26,26 +25,26 @@ struct LevelMissions {
 
 class MissionTracker {
 public:
-    float fn_80093A94_inline() const { return m_healthBoost[m_healthLevel]; }  // the health boost
-    float fn_80093A94_inline3() const { return m_powerBoost[m_powerLevel]; }  // the power boost
-    float fn_80093A94_inline2() const { return m_zenBoost[m_zenLevel]; }  // the zen boost
+    float healthBoost() const { return m_healthBoost[m_healthLevel]; }  // the health boost
+    float powerBoost() const { return m_powerBoost[m_powerLevel]; }  // the power boost
+    float zenBoost() const { return m_zenBoost[m_zenLevel]; }  // the zen boost
     MissionTracker();
     ~MissionTracker();
     void addRescued(int n);  // n more villagers rescued
     void newGame(int difficulty, int slot);
-    void fn_80093D94();  // reads the villagers per level
-    void fn_80093EEC();  // reads the relics' powerups and the shrines' prices
-    void fn_80094238();  // reads the relics per level
-    void fn_80094390();  // reads the missions' names
+    void readVillagers();  // reads the villagers per level
+    void readRelicPowerups();  // reads the relics' powerups and the shrines' prices
+    void readRelics();  // reads the relics per level
+    void readMissionNames();  // reads the missions' names
     void readSwordPowerups();
     static int sameLevel(const char* a, const char* b);
     static int getRealm(const char* level);  // its realm
     static int getMission(const char* level);
     static int sameRealm(const char* a, const char* b);  // the same realm
     void enterLevel(const char* level);
-    void fn_80094D4C(const SaveSlot* s);  // loads
-    void fn_80094F98(SaveSlot* s);  // saves
-    int fn_800951B0(int realm, int mission, int* villagers, int* maxVillagers, int* relics, int* maxRelics);
+    void loadFromSave(const SaveSlot* s);  // loads
+    void writeToSave(SaveSlot* s);  // saves
+    int getLevelTotals(int realm, int mission, int* villagers, int* maxVillagers, int* relics, int* maxRelics);
     void setHealthLevel(int level);
     void setPowerLevel(int level);
     void setZenLevel(int level);
@@ -60,7 +59,7 @@ public:
     float getElecPower();
     void pickupSeen(unsigned int index, int show);  // a pickup was seen
     void printDebug();  // debug
-    void fn_80095DE4();  // formats the debug lines
+    void formatDebugLines();  // formats the debug lines
     const char* getDebugLine(int i);  // -1: the header
     int getPercentComplete();
     int getMissionCount(unsigned int realm);  // its missions

@@ -2,8 +2,7 @@
 #define JACKMAIN_TIMERTASK_H
 // The file name is made up (the original's isn't known).
 // A timer (jackmain/timertask.cpp): a task that adds the scheduler's frame time each frame until
-// the duration has passed. The names are made up, and the unmatched functions keep their address
-// names.
+// the duration has passed. The names are made up.
 #include "elem/bent/taskmanager.h"
 
 class FrameTimer : public Task {

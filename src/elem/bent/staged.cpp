@@ -8,6 +8,7 @@
 // Advances the objects that are still on their way up
 class StageTask : public Task {
 public:
+    // 0x8018C544: the implicit destructor
     StageTask();
     virtual void update();
 };
@@ -90,21 +91,21 @@ int StagedObject::request(int level)
 // 0x8018C078
 void StagedObject::advance()
 {
-    int ok = 1;
+    int ready = 1;
     ListIterator it = 0;
     switch (mState) {
     case STAGE_REQUESTED:
         for (it = mListeners.begin(); it != mListeners.end(); ++it) {
             if (!((StageListener*)it.mNode)->canPrepare(this)) {
-                ok = 0;
+                ready = 0;
             }
         }
         for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
             if (!((StageListener*)it.mNode)->canPrepare(this)) {
-                ok = 0;
+                ready = 0;
             }
         }
-        if (!ok) {
+        if (!ready) {
             break;
         }
         mState = STAGE_PREPARED;
@@ -112,15 +113,15 @@ void StagedObject::advance()
     case STAGE_PREPARED:
         for (it = mListeners.begin(); it != mListeners.end(); ++it) {
             if (!((StageListener*)it.mNode)->canBeReady(this)) {
-                ok = 0;
+                ready = 0;
             }
         }
         for (it = s_globalListeners.begin(); it != s_globalListeners.end(); ++it) {
             if (!((StageListener*)it.mNode)->canBeReady(this)) {
-                ok = 0;
+                ready = 0;
             }
         }
-        if (!ok) {
+        if (!ready) {
             mPreparedFrame = -1;
             break;
         }

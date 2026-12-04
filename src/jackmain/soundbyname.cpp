@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/soundbyname.cpp"
 // The file name is made up (the original's isn't known).
-// Sounds by name: loads one and plays it. The names are made up, and the unmatched functions keep
-// their address names.
+// Sounds by name: loads one and plays it. The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include "elem/bent/vecmath.h"
@@ -13,10 +12,10 @@ ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
 class ResourceSet;
 class SoundBus;
 struct SoundData;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 int playSoundOnce(const SoundData* d, unsigned long flags, SoundBus* c, const Vec& p);
 void playSoundData(const SoundData* d);
-void* findSound(const char* name, ResourceSet* a);
+void* findSound(const char* name, ResourceSet* set);
 
 // 0x8006CA6C
 void playSoundByName(const char* name)  // plays a sound

@@ -35,7 +35,7 @@ void* findSound(const char* name, ResourceSet* fileSet);  // a 'wave' resource
 void formatFilePath(char* buf, const char* fmt, ...);
 void* findResource(const char* name, unsigned long tag, ResourceSet* fileSet);
 void transformPoint4(const Mat& matrix, const Vec& in, Vec4& out);
-CellList fn_80107BB0(Node* node);  // the node's cells
+CellList getNodeCells(Node* node);  // the node's cells
 
 // The effect node's part of its NodeDef
 struct EffectNodeDef {
@@ -100,6 +100,7 @@ int EffectNode::init(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x80157ED0
 void EffectNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 15 of 236 instructions differ, starting before the call to
@@ -119,12 +120,12 @@ void EffectNode::updateNode(unsigned long flags)
             return;
         }
         if (on) {
-            unsigned long f = mAttributes[9] != 0.0f;
+            unsigned long followFlag = mAttributes[9] != 0.0f;
             if (mAttributes[10] != 0.0f) {
-                f |= 2;
+                followFlag |= 2;
             }
-            if ((void**)Node::mGraph->mAllocator == g_sim->unkB8) {
-                f |= 8;
+            if ((void**)Node::mGraph->mAllocator == g_sim->mLevelAllocator) {
+                followFlag |= 8;
             }
             if (!mGraphResource) {
                 mGraphResource = findNodeResource(mEffectName, 0);
@@ -136,8 +137,8 @@ void EffectNode::updateNode(unsigned long flags)
                 mSound = findSound(buf, 0);
             }
             if (mGraphResource || mSound) {
-                CellList cells = fn_80107BB0(this);
-                mEffect.start(mGraphResource, mSound, &cells, f, this, 0, g_sim->scheduler,
+                CellList cells = getNodeCells(this);
+                mEffect.start(mGraphResource, mSound, &cells, followFlag, this, 0, g_sim->scheduler,
                                  Node::mGraph->mPriority);
             }
             markDirty(0x60);
@@ -173,7 +174,7 @@ void EffectNode::updateNode(unsigned long flags)
 // 0x80158280
 void EffectNode::fn_v02(CellList& out)
 {
-    CellList cells = fn_80107BB0(this);
+    CellList cells = getNodeCells(this);
     out = cells;
 }
 
@@ -192,6 +193,7 @@ void EffectNode::saveState(std::vector<char>& out)
 // (3), and passes attributes 14-23 to the parent's controls
 class EffectControlNode : public Node {
 public:
+    // 0x80158904: the implicit destructor
     EffectControlNode();
     virtual int init(NodeInitContext* ctx);
     virtual void updateNode(unsigned long flags);
@@ -245,6 +247,7 @@ int EffectControlNode::asEffectControl()
     return (int)this;
 }
 
+// 0x80158928
 EffectNode::EffectNode() : mEffectName(0), mRunningRead(0), mActive(0), mEnabled(1)
 {
 }
@@ -310,13 +313,14 @@ void EffectNode::getBone(int bone, BoneInfo* out)
     }
 }
 
-void EffectNode::getMatrix(Mat& m)
+// 0x80158C7C
+void EffectNode::getMatrix(Mat& matrix)
 {
     // NON-MATCHING: the original fills the vector at 0x8(r1) frame-relative and passes its address
     // straight in r4; ours fills it through the copy constructor's this (r8)
-    m = getFollowedMatrix();
-    Vec v(*(const Vec*)(mAttributes + 1));
-    transformPoint4(m, v, *(Vec4*)m.mValues[3]);
+    matrix = getFollowedMatrix();
+    Vec pos(*(const Vec*)(mAttributes + 1));
+    transformPoint4(matrix, pos, *(Vec4*)matrix.mValues[3]);
 }
 
 // 0x80158D44

@@ -8,7 +8,7 @@
 #include <string.h>
 #include <math.h>
 #include <algorithm>
-void* operator new[](unsigned int size, const char* file, int line);  // elem/bent: the debug heap
+void* operator new[](size_t size, const char* file, int line);  // elem/bent: the debug heap
 #include "elem/mud/cellportalgraph.h"
 #include "elem/bent/debug.h"
 #include "elem/bent/scope.h"
@@ -31,11 +31,11 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 extern "C" long long OSGetTime();
 void setModelMatrix(void* m, int a);
-const PlaneSet* fn_8016ACF8();  // the view frustum
+const PlaneSet* getViewFrustum();  // the view frustum
 
-// A vertex for fn_80166620
-struct Struct_80166620_Vert {
-    Struct_80166620_Vert() {}
+// A vertex for drawPrimitives
+struct PrimVertex {
+    PrimVertex() {}
 
     /* 0x00 */ Vec mPos;
     /* 0x0C */ float unkC[3];
@@ -43,31 +43,31 @@ struct Struct_80166620_Vert {
     /* 0x1C */ float unk1C[4];
 };
 
-void fn_80166620(int n, const unsigned short* idx, int nv, const Struct_80166620_Vert* v, int a, int prim,
-                 int b);  // draws triangles
+void drawPrimitives(int nIndices, const unsigned short* indices, int nVertices, const PrimVertex* vertices, int kind,
+                    int type, int direct);  // draws triangles
 
 // What a single shadow is cast on: a sim object with a renderable at 0x90 (its class has five
 // virtuals of its own after the sim object's)
-struct Struct_800FA500_Flags {
-    Struct_800FA500_Flags(const Struct_800FA500_Flags& o) : unk0(o.unk0) {}
+struct CasterFlags {
+    CasterFlags(const CasterFlags& other) : unk0(other.unk0) {}
 
     /* 0x00 */ unsigned long unk0;
 };
 
-class Class_800FA500 : public Thing, public Renderable {
+class ShadowCaster : public Thing, public Renderable {
 public:
     virtual void fn_v22();
     virtual void fn_v23();
     virtual void fn_v24();
     virtual void fn_v25();
-    virtual Struct_800FA500_Flags fn_v26() const;
+    virtual CasterFlags fn_v26() const;
 };
 
 // The segment of a raycast: the Sweep of elem/collisionhit.h, here with a constructor and its
 // ends as PlaneVecs
-struct Struct_800FA500_Seg {
-    Struct_800FA500_Seg(const Vec& from, const Vec& to, float r)
-        : mMover(0), unk4(1.0f), mRadius(r), mHeight(r), mHeightRatio(1.0f), mRadiusRatio(1.0f), mMask(0x8000),
+struct RaySegment {
+    RaySegment(const Vec& from, const Vec& to, float radius)
+        : mMover(0), unk4(1.0f), mRadius(radius), mHeight(radius), mHeightRatio(1.0f), mRadiusRatio(1.0f), mMask(0x8000),
           mFrom((const PlaneVec&)from), mTo((const PlaneVec&)to), mScaledFrom(from), mScaledTo(to)
     {
     }
@@ -85,12 +85,12 @@ struct Struct_800FA500_Seg {
     /* 0x40 */ Vec mScaledTo;
 };
 
-struct Struct_800FA500_Sim {
+struct SimView {
     /* 0x00 */ char unk0[0xC0];
     /* 0xC0 */ void* unkC0;  // the things
 };
 
-extern Struct_800FA500_Sim* g_sim;
+extern SimView* g_sim;
 unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out);  // what is in the box (elem/thing.cpp)
 
 extern SettingHandle g_renderShadows;  // render/shadows/render shadows
@@ -118,38 +118,38 @@ int lbl_803BEF88 = 0;
 int lbl_803BEF8C = 0;
 int lbl_803BEF90 = 0;
 
-static inline Vec subtract(const Vec& a, const Vec& b)
+static inline Vec subtract(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
+    return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-static inline float distanceSq(const Vec& a, const Vec& b)  // squared distance
+static inline float distanceSq(const Vec& left, const Vec& right)  // squared distance
 {
-    return subtract(a, b).lengthSquared();
+    return subtract(left, right).lengthSquared();
 }
 
-static inline float planeDistance(const Plane& pl, const Vec& p)
+static inline float planeDistance(const Plane& plane, const Vec& point)
 {
-    Vec n = pl.mNormal;
-    return (n.mZ * p.mZ) + (n.mX * p.mX + n.mY * p.mY) + pl.mDistance;
+    Vec normal = plane.mNormal;
+    return (normal.mZ * point.mZ) + (normal.mX * point.mX + normal.mY * point.mY) + plane.mDistance;
 }
 
-static inline void planeThrough(Plane& out, const Vec& a, const Vec& b, const Vec& c)
+static inline void planeThrough(Plane& out, const Vec& point0, const Vec& point1, const Vec& point2)
 {
-    makePlane(out, (const PlaneVec&)a, (const PlaneVec&)b, (const PlaneVec&)c);
+    makePlane(out, (const PlaneVec&)point0, (const PlaneVec&)point1, (const PlaneVec&)point2);
 }
 
-static inline CellEntry* entryOfNode(CircularNode* n)  // the entry of a list node
+static inline CellEntry* entryOfNode(CircularNode* node)  // the entry of a list node
 {
-    return static_cast<CircularLink<CellEntry>*>(n)->owner();
+    return static_cast<CircularLink<CellEntry>*>(node)->owner();
 }
 
-static inline void leaveReceivers(Shadow* s)  // takes the shadow off what it falls on
+static inline void leaveReceivers(Shadow* shadow)  // takes the shadow off what it falls on
 {
-    for (std::vector<Renderable*>::iterator it = s->mReceivers.begin(); it != s->mReceivers.end(); ++it) {
-        (*it)->leaveShadow(s);
+    for (std::vector<Renderable*>::iterator it = shadow->mReceivers.begin(); it != shadow->mReceivers.end(); ++it) {
+        (*it)->leaveShadow(shadow);
     }
-    s->mReceivers.clear();
+    shadow->mReceivers.clear();
 }
 
 inline LevelCell::LevelCell() : mItemCount(0), mNextItem(0)
@@ -160,7 +160,8 @@ inline LevelCell::LevelCell() : mItemCount(0), mNextItem(0)
     mName = 0;
 }
 
-void Portal::fn_800F68DC(const PortalRecord* rec, LevelCell* cells)
+// 0x800F68DC
+void Portal::setUp(const PortalRecord* rec, LevelCell* cells)
 {
     // NON-MATCHING: the original copies a struct field by field where ours copies words; an if/else
     // is laid out the other way round; 74 of 390 instructions differ (ours has 8 fewer), starting
@@ -215,12 +216,13 @@ void LevelCell::initialize(CellPortalGraph* graph, const CellRecord* record)
     mName = (const char*)record + record->mNameOffset;
 }
 
-void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
+// 0x800F70E0
+void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int count)
 {
     // NON-MATCHING: 33 of 210 instructions differ (ours has 2 fewer), starting before the call to
-    // Portal::fn_800F68DC.
+    // Portal::setUp.
     ELEM_SCOPE(151);
-    mEntryPool = new CircularPool<CellEntry>(n);
+    mEntryPool = new CircularPool<CellEntry>(count);
     mPortalCount = level->mPortalCount;
     mCellCount = level->mCellCount;
     if (mPortalCount) {
@@ -230,22 +232,23 @@ void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
         mCellArray = new LevelCell[mCellCount];
     }
     for (int i = 0; i < mPortalCount; i++) {
-        mPortalArray[i].fn_800F68DC((const PortalRecord*)((const char*)&level->mPortalsOffset + level->mPortalsOffset) + i, mCellArray);
+        mPortalArray[i].setUp((const PortalRecord*)((const char*)&level->mPortalsOffset + level->mPortalsOffset) + i, mCellArray);
     }
     for (int i = 0; i < mCellCount; i++) {
         mCellArray[i].initialize(this, (const CellRecord*)((const char*)&level->mCellsOffset + level->mCellsOffset) + i);
     }
 }
 
-void CellPortalGraph::fn_800F7428(const RenderLevelDef* level)
+// 0x800F7428
+void CellPortalGraph::findCellLights(const RenderLevelDef* level)
 {
     // NON-MATCHING: 47 of 121 instructions differ (ours has 1 fewer), starting before the call to
     // findLight.
     for (int i = 0; i < mCellCount; i++) {
         const CellRecord* rec = (const CellRecord*)((const char*)&level->mCellsOffset + level->mCellsOffset) + i;
-        for (int j = 0; j < rec->mLightCount; j++) {
+        for (int light = 0; light < rec->mLightCount; light++) {
             const unsigned short* ids = (const unsigned short*)((const char*)&rec->mLightIdsOffset + rec->mLightIdsOffset);
-            mCellArray[i].mLights.push_back(findLight(ids[j]));
+            mCellArray[i].mLights.push_back(findLight(ids[light]));
         }
     }
 }
@@ -290,9 +293,9 @@ LevelCell* CellPortalGraph::getCell(int id)
 
 // Not emitted; its find comes before the cell graph's own, after the first vector's allocator
 // (which of the pointer types it was isn't known)
-static inline bool fallsOn(Shadow* s, Renderable* r)
+static inline bool fallsOn(Shadow* shadow, Renderable* renderable)
 {
-    return std::find(s->mReceivers.begin(), s->mReceivers.end(), r) != s->mReceivers.end();
+    return std::find(shadow->mReceivers.begin(), shadow->mReceivers.end(), renderable) != shadow->mReceivers.end();
 }
 
 // 0x800FB90C
@@ -325,88 +328,89 @@ int LevelCell::isHidden(const AABox& box)
     return 0;
 }
 
-void CellPortalGraph::fn_800F760C(LevelCell* cell, const PlaneSet* frustum)
+// 0x800F760C
+void CellPortalGraph::findVisible(LevelCell* cell, const PlaneSet* frustum)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x8 bytes smaller; an if/else is laid out the other
     // way round; 224 of 583 instructions differ (ours has 4 fewer), starting before the call to
-    // fn_8016ACF8.
-    PlaneSet view(*fn_8016ACF8());
+    // getViewFrustum.
+    PlaneSet view(*getViewFrustum());
     OSGetTime();
     cell->mNextItem = cell->mItems.next;
-    Renderable* r = entryOfNode(cell->mNextItem)->mRenderable;
-    while (r) {
-        if (r->mId != mFrame) {
-            r->storeBounds();
-            Vec c = r->mCachedBounds.closestPoint(mEye);
-            float d = fastSqrt(distanceSq(c, mEye));
-            if (d == 0.0f) {
-                Vec m((r->mCachedBounds.mMin.mX + r->mCachedBounds.mMax.mX) * 0.5f, (r->mCachedBounds.mMin.mY + r->mCachedBounds.mMax.mY) * 0.5f,
-                      (r->mCachedBounds.mMin.mZ + r->mCachedBounds.mMax.mZ) * 0.5f);
-                d = fastSqrt(distanceSq(m, mEye));
+    Renderable* renderable = entryOfNode(cell->mNextItem)->mRenderable;
+    while (renderable) {
+        if (renderable->mId != mFrame) {
+            renderable->storeBounds();
+            Vec closest = renderable->mCachedBounds.closestPoint(mEye);
+            float dist = fastSqrt(distanceSq(closest, mEye));
+            if (dist == 0.0f) {
+                Vec center((renderable->mCachedBounds.mMin.mX + renderable->mCachedBounds.mMax.mX) * 0.5f, (renderable->mCachedBounds.mMin.mY + renderable->mCachedBounds.mMax.mY) * 0.5f,
+                      (renderable->mCachedBounds.mMin.mZ + renderable->mCachedBounds.mMax.mZ) * 0.5f);
+                dist = fastSqrt(distanceSq(center, mEye));
             }
-            float range = r->getMaxDistance();
-            float a;
-            if (d > range) {
-                a = r->fn_801337C8() - 0.033333335f;
-                if (a < 0.0f) {
-                    a = 0.0f;
+            float range = renderable->getMaxDistance();
+            float fade;
+            if (dist > range) {
+                fade = renderable->getDistanceFade() - 0.033333335f;
+                if (fade < 0.0f) {
+                    fade = 0.0f;
                 }
-                if (a == 0.0f) {
-                    r->mId = mFrame;
+                if (fade == 0.0f) {
+                    renderable->mId = mFrame;
                     goto next;
                 }
             } else {
-                if (d < range * 0.5f) {
-                    a = 1.0f;
+                if (dist < range * 0.5f) {
+                    fade = 1.0f;
                 } else {
-                    a = r->fn_801337C8() + 0.033333335f;
-                    if (a > 1.0f) {
-                        a = 1.0f;
+                    fade = renderable->getDistanceFade() + 0.033333335f;
+                    if (fade > 1.0f) {
+                        fade = 1.0f;
                     }
                 }
             }
-            r->fn_801337A8(a);
+            renderable->setDistanceFade(fade);
             {
-                int type = r->fn_801338CC();
+                int type = renderable->getRenderType();
                 if ((type == 0 && !g_renderWorldGeometry.getValue()) ||
                     (type == 1 && !g_renderCritters.getValue()) ||
                     (type == 2 && !g_renderParticles.getValue())) {
                     goto next;
                 }
             }
-            if (!isBoxVisible(frustum, (const Box*)r->getCachedBounds())) {
+            if (!isBoxVisible(frustum, (const Box*)renderable->getCachedBounds())) {
                 goto next;
             }
-            if (g_useAntiportals.getValue() && cell->isHidden(*r->getCachedBounds())) {
+            if (g_useAntiportals.getValue() && cell->isHidden(*renderable->getCachedBounds())) {
                 goto next;
             }
-            r->fn_80132DD8(&cell);
-            r->mId = mFrame;
-            r->fn_80133760(view.mCount == 0 || isBoxFullyInside(&view, (const Box*)r->getCachedBounds()) != 1);
+            renderable->findLights(&cell);
+            renderable->mId = mFrame;
+            renderable->setNeedsClipping(view.mCount == 0 || isBoxFullyInside(&view, (const Box*)renderable->getCachedBounds()) != 1);
             {
-                DrawItem e;
-                e.mRenderable = r;
-                e.mMaterial = r->fn_801338E0();
-                e.mDepth = d;
-                e.mDistance = r->mCachedBounds.distance(mEye);
-                e.mDepth += r->fn_801338D4();
-                if (r->fn_80133870() & 2) {
-                    r->selectDetail((const float*)&e);
+                DrawItem item;
+                item.mRenderable = renderable;
+                item.mMaterial = renderable->getMaterial();
+                item.mDepth = dist;
+                item.mDistance = renderable->mCachedBounds.distance(mEye);
+                item.mDepth += renderable->getDepthBias();
+                if (renderable->getRenderFlags() & 2) {
+                    renderable->selectDetail(&item);
                 }
-                e.mMaterial = r->fn_801338E0();
-                unsigned long f = r->fn_80133870();
-                if (f & 1) {
-                    mOpaque->push_back(e);
+                item.mMaterial = renderable->getMaterial();
+                unsigned long flags = renderable->getRenderFlags();
+                if (flags & 1) {
+                    mOpaque->push_back(item);
                 }
-                if (f & 4) {
-                    mTransparent->push_back(e);
+                if (flags & 4) {
+                    mTransparent->push_back(item);
                 }
             }
         }
     next:
         cell->mNextItem = cell->mNextItem->next;
-        r = cell->mNextItem != &cell->mItems ? entryOfNode(cell->mNextItem)->mRenderable : 0;
+        renderable = cell->mNextItem != &cell->mItems ? entryOfNode(cell->mNextItem)->mRenderable : 0;
     }
 }
 
@@ -414,34 +418,35 @@ void CellPortalGraph::fn_800F760C(LevelCell* cell, const PlaneSet* frustum)
 void CellPortalGraph::drawCell(LevelCell* cell, const PlaneSet* frustum)
 {
     if (!cell->mDrawing) {
-        cell->fn_800F99D4(mFrame);
+        cell->prepareFrame(mFrame);
         cell->mDrawing = 1;
         for (int i = 0; i < cell->mPortals.end() - cell->mPortals.begin(); i++) {
-            fn_800F7F28(cell, cell->mPortals[i], frustum);
+            findVisibleSides(cell, cell->mPortals[i], frustum);
         }
-        fn_800F760C(cell, frustum);
+        findVisible(cell, frustum);
         cell->mDrawing = 0;
     }
 }
 
-void CellPortalGraph::fn_800F7F28(LevelCell* cell, Portal* p, const PlaneSet* frustum)
+// 0x800F7F28
+void CellPortalGraph::findVisibleSides(LevelCell* cell, Portal* portal, const PlaneSet* frustum)
 {
     // NON-MATCHING: 28 of 78 instructions differ, starting before the call to
     // CellPortalGraph::lookThrough.
-    if (!p->isLookedThrough() && p->isOpen()) {
-        p->setLookedThrough(1);
-        float d = planeDistance(p->mPolygon.mPlane, mEye);
-        if (fabsf(d) < g_portalEpsilon) {
-            lookThrough(cell, p, frustum, 1);
-            lookThrough(cell, p, frustum, 0);
-        } else if (p->mBack == cell) {
-            if (d >= 0.0f) {
-                lookThrough(cell, p, frustum, 1);
+    if (!portal->isLookedThrough() && portal->isOpen()) {
+        portal->setLookedThrough(1);
+        float dist = planeDistance(portal->mPolygon.mPlane, mEye);
+        if (fabsf(dist) < g_portalEpsilon) {
+            lookThrough(cell, portal, frustum, 1);
+            lookThrough(cell, portal, frustum, 0);
+        } else if (portal->mBack == cell) {
+            if (dist >= 0.0f) {
+                lookThrough(cell, portal, frustum, 1);
             }
-        } else if (d <= 0.0f) {
-            lookThrough(cell, p, frustum, 0);
+        } else if (dist <= 0.0f) {
+            lookThrough(cell, portal, frustum, 0);
         }
-        p->setLookedThrough(0);
+        portal->setLookedThrough(0);
     }
 }
 
@@ -451,13 +456,13 @@ void CellPortalGraph::fn_800F7F28(LevelCell* cell, Portal* p, const PlaneSet* fr
 void CellPortalGraph::lookThrough(LevelCell* cell, Portal* portal, const PlaneSet* frustum, int side)
 {
     PlaneSet clipped;
-    if (fn_800F8230(portal, frustum, &clipped, side)) {
+    if (frustumThrough(portal, frustum, &clipped, side)) {
         portal->mEyeDistance = fastSqrt(pointTriangleDistSq(mEye, portal->mPolygon.mPoints[0], portal->mPolygon.mPoints[1], portal->mPolygon.mPoints[2], 0));
         unsigned long fog;
         if (side) {
-            fog = portal->fn_800FB64C();
+            fog = portal->fogsFront();
         } else {
-            fog = portal->fn_800FB658();
+            fog = portal->fogsBack();
         }
         if (!fog || portal->mEyeDistance < portal->mOpaqueDistance) {
             drawCell(side ? portal->mFront : portal->mBack, &clipped);
@@ -465,7 +470,7 @@ void CellPortalGraph::lookThrough(LevelCell* cell, Portal* portal, const PlaneSe
                 goto done;
             }
         }
-        fn_800F8804(portal);
+        drawFog(portal);
     }
 done:;
 }
@@ -490,17 +495,18 @@ float Polygon::distanceFrom(const Vec& point, float min) const
     return nearest;
 }
 
-int CellPortalGraph::fn_800F8230(Portal* p, const PlaneSet* in, PlaneSet* out, int side)
+// 0x800F8230
+int CellPortalGraph::frustumThrough(Portal* portal, const PlaneSet* in, PlaneSet* out, int side)
 {
     // NON-MATCHING: 54 of 232 instructions differ (ours has 1 fewer), starting before the call to
     // pointTriangleDistSq.
-    Polygon poly = p->mPolygon;
-    if (fabsf(planeDistance(p->mPolygon.mPlane, mEye)) < 1.0f && poly.distanceFrom(mEye, 1.0f) < 1.0f) {
+    Polygon poly = portal->mPolygon;
+    if (fabsf(planeDistance(portal->mPolygon.mPlane, mEye)) < 1.0f && poly.distanceFrom(mEye, 1.0f) < 1.0f) {
         *out = *in;
         return 1;
     }
     for (int i = 0; i < in->mCount; i++) {
-        fn_800F85D0(in->mPlanes[i], &poly, &poly);
+        clipPolygon(in->mPlanes[i], &poly, &poly);
         if (poly.mCount < 3) {
             return 0;
         }
@@ -509,61 +515,63 @@ int CellPortalGraph::fn_800F8230(Portal* p, const PlaneSet* in, PlaneSet* out, i
     out->addPlane(in->mPlanes[0]);
     out->addPlane(in->mPlanes[1]);
     for (int i = 0; i < poly.mCount; i++) {
-        int j = i + 1;
-        if (j >= poly.mCount) {
-            j = 0;
+        int next = i + 1;
+        if (next >= poly.mCount) {
+            next = 0;
         }
-        int a;
-        int b;
+        int sideA;
+        int sideB;
         if (side) {
-            a = j;
-            b = i;
+            sideA = next;
+            sideB = i;
         } else {
-            a = i;
-            b = j;
+            sideA = i;
+            sideB = next;
         }
-        Plane pl;
-        planeThrough(pl, mEye, poly.mPoints[a], poly.mPoints[b]);
-        out->addPlane(pl);
+        Plane plane;
+        planeThrough(plane, mEye, poly.mPoints[sideA], poly.mPoints[sideB]);
+        out->addPlane(plane);
     }
     return 1;
 }
 
-void CellPortalGraph::fn_800F85D0(const Plane& plane, const Polygon* in, Polygon* out)
+// 0x800F85D0
+void CellPortalGraph::clipPolygon(const Plane& plane, const Polygon* in, Polygon* out)
 {
     // NON-MATCHING: 57 of 141 instructions differ, starting before the call to intersectLine.
-    Polygon r;
-    r.mCount = 0;
-    int j = in->mCount - 1;
-    float dj = planeDistance(plane, in->mPoints[j]);
-    for (int i = 0; i < in->mCount; j = i, i++) {
-        float di = planeDistance(plane, in->mPoints[i]);
-        if (dj > -0.001f) {
-            r.mPoints[r.mCount++] = in->mPoints[j];
+    Polygon result;
+    result.mCount = 0;
+    int prev = in->mCount - 1;
+    float prevDist = planeDistance(plane, in->mPoints[prev]);
+    for (int i = 0; i < in->mCount; prev = i, i++) {
+        float dist = planeDistance(plane, in->mPoints[i]);
+        if (prevDist > -0.001f) {
+            result.mPoints[result.mCount++] = in->mPoints[prev];
         }
-        if ((dj < -0.001f && di > 0.001f) || (dj > 0.001f && di < -0.001f)) {
-            PlaneVec v = intersectLine(plane, (const PlaneVec&)in->mPoints[j],
+        if ((prevDist < -0.001f && dist > 0.001f) || (prevDist > 0.001f && dist < -0.001f)) {
+            PlaneVec cut = intersectLine(plane, (const PlaneVec&)in->mPoints[prev],
                                                (const PlaneVec&)in->mPoints[i]);
-            r.mPoints[r.mCount++] = *(Vec*)&v;
+            result.mPoints[result.mCount++] = *(Vec*)&cut;
         }
-        dj = di;
+        prevDist = dist;
     }
-    *out = r;
+    *out = result;
 }
 
-void CellPortalGraph::fn_800F8804(Portal* p)
+// 0x800F8804
+void CellPortalGraph::drawFog(Portal* portal)
 {
     // NON-MATCHING: the corner loads come out in another order (register allocation)
-    if (p->mId != mFrame) {
-        p->mId = mFrame;
-        DrawItem e;
-        e.mRenderable = p;
-        e.mMaterial = 0;
-        const Vec& lo = p->mCachedBounds.getMin();
-        const Vec& hi = p->mCachedBounds.getMax();
-        Vec c((lo.mX + hi.mX) * 0.5f, (lo.mY + hi.mY) * 0.5f, (lo.mZ + hi.mZ) * 0.5f);
-        e.mDepth = fastSqrt(distanceSq(c, mEye));
-        mTransparent->push_back(e);
+    if (portal->mId != mFrame) {
+        portal->mId = mFrame;
+        DrawItem item;
+        item.mRenderable = portal;
+        item.mMaterial = 0;
+        const Vec& low = portal->mCachedBounds.getMin();
+        const Vec& high = portal->mCachedBounds.getMax();
+        Vec center((low.mX + high.mX) * 0.5f, (low.mY + high.mY) * 0.5f, (low.mZ + high.mZ) * 0.5f);
+        item.mDepth = fastSqrt(distanceSq(center, mEye));
+        mTransparent->push_back(item);
     }
 }
 
@@ -571,48 +579,49 @@ void CellPortalGraph::fn_800F8804(Portal* p)
 void CellPortalGraph::drawShadow(Renderable* shadow, float distance)
 {
     DrawItem item;
-    item.mMaterial = shadow->fn_801338E0();
+    item.mMaterial = shadow->getMaterial();
     item.mDepth = distance;
     item.mDistance = distance;
     item.mRenderable = shadow;
     mTransparent->push_back(item);
 }
 
-static inline float clampValue(float x, float lo, float hi)  // clamp
+static inline float clampValue(float value, float low, float high)  // clamp
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
-void Portal::fn_80133920(int what, const void* arg)
+// 0x800F8D1C
+void Portal::drawBasic(int what, const void* arg)
 {
     // NON-MATCHING: 52 of 169 instructions differ (ours has 1 fewer), starting before the call to
     // setModelMatrix.
     if (mColor == g_whiteF) {
         return;
     }
-    float a = 0.3f;
+    float alpha = 0.3f;
     if (!(mPortalFlags & 0x10)) {
-        float t = mEyeDistance - mFadeDistance;
-        if (t <= 0.0f) {
+        float fade = mEyeDistance - mFadeDistance;
+        if (fade <= 0.0f) {
             return;
         }
-        a = clampValue(t / (mOpaqueDistance - mFadeDistance), 0.0f, 1.0f);
+        alpha = clampValue(fade / (mOpaqueDistance - mFadeDistance), 0.0f, 1.0f);
     }
     setModelMatrix(&g_identity, 0);
     RenderMaterial tev;
     unsigned short idx[16];
-    Struct_80166620_Vert v[16];
+    PrimVertex verts[16];
     for (int i = 15; i >= 0; i--) {
         (idx[i]) = i;
     }
     const PortalColor* col = getColor();
-    Vec4 c(col->unk0, col->unk4, col->unk8, a);
+    Vec4 color(col->unk0, col->unk4, col->unk8, alpha);
     for (int i = 0; i < mPolygon.mCount; i++) {
-        v[i].mPos = mPolygon.mPoints[i];
-        v[i].mColor = 0xFFFFFFFF;
+        verts[i].mPos = mPolygon.mPoints[i];
+        verts[i].mColor = 0xFFFFFFFF;
     }
-    tev.fn_801608F4();
-    tev.setMaterialColor(c);
+    tev.setUpPlain();
+    tev.setMaterialColor(color);
     tev.mBlendMode = 4;
     tev.setAlphaCompare(0, 0.0f);
     tev.mFlagBits.mLit = 0;
@@ -627,7 +636,7 @@ void Portal::fn_80133920(int what, const void* arg)
     tev.mFlagBits.mDepthEqual = 0;
     tev.mFlagBits.mDepthLessEqual = 1;
     tev.mFlagBits.b8 = 1;
-    if (a < 1.0f) {
+    if (alpha < 1.0f) {
         tev.mFlagBits.mDepthUpdate = 0;
     } else {
         tev.mFlagBits.mDepthUpdate = 1;
@@ -641,64 +650,65 @@ void Portal::fn_80133920(int what, const void* arg)
     tev.mAlphaOps[i].mKind = 0x17;
     tev.mAlphaOps[i].mInputB = 4;
     tev.mStages[i].mFrame = 0.0f;
-    tev.fn_801614FC(0);
-    fn_80166620(mPolygon.mCount, idx, mPolygon.mCount, v, 0, 6, 1);
+    tev.apply(0);
+    drawPrimitives(mPolygon.mCount, idx, mPolygon.mCount, verts, 0, 6, 1);
 }
 
-static inline Vec addVectors(const Vec& a, const Vec& b)  // sum
+static inline Vec addVectors(const Vec& left, const Vec& right)  // sum
 {
-    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline Vec crossProduct(const Vec& a, const Vec& b)
+static inline Vec crossProduct(const Vec& left, const Vec& right)
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - b.mX * a.mY);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ, left.mX * right.mY - right.mX * left.mY);
 }
 
-static inline float dotProduct(const Vec& a, const Vec& b)
+static inline float dotProduct(const Vec& left, const Vec& right)
 {
-    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
+    return left.mX * right.mX + left.mY * right.mY + left.mZ * right.mZ;
 }
 
-int Portal::fn_800F8FC0(const Vec& a, const Vec& b, LevelCell** cell, Vec* hit, float* t)
+// 0x800F8FC0
+int Portal::crossSegment(const Vec& from, const Vec& to, LevelCell** cell, Vec* hit, float* frac)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 62 of 153 instructions
     // differ.
     float tmin = -1.0f;
-    if (!t) {
-        t = &tmin;
+    if (!frac) {
+        frac = &tmin;
     }
-    float da = planeDistance(mPolygon.mPlane, a);
-    float db = planeDistance(mPolygon.mPlane, b);
-    if (!(da < 0.0f) != (db < 0.0f)) {
+    float fromDist = planeDistance(mPolygon.mPlane, from);
+    float toDist = planeDistance(mPolygon.mPlane, to);
+    if (!(fromDist < 0.0f) != (toDist < 0.0f)) {
         return 0;
     }
-    float s = da / (da - db);
-    if (s <= *t) {
+    float split = fromDist / (fromDist - toDist);
+    if (split <= *frac) {
         return 0;
     }
-    Vec p = addVectors(a, subtract(b, a) * s);
-    const Vec& n = mPolygon.mPlane.mNormal;
+    Vec point = addVectors(from, subtract(to, from) * split);
+    const Vec& normal = mPolygon.mPlane.mNormal;
     int count = mPolygon.mCount;
     const Vec* pts = mPolygon.mPoints;
     int i;
-    int j = count - 1;
+    int prev = count - 1;
     for (i = 0; i < count; i++) {
-        const Vec& v = pts[i];
-        Vec c = crossProduct(subtract(v, pts[j]), n);
-        if (dotProduct(subtract(p, v), c) > 0.0f) {
+        const Vec& vertex = pts[i];
+        Vec edgeNormal = crossProduct(subtract(vertex, pts[prev]), normal);
+        if (dotProduct(subtract(point, vertex), edgeNormal) > 0.0f) {
             break;
         }
-        j = i;
+        prev = i;
     }
     if (i == count) {
         if (cell) {
-            *cell = da < 0.0f ? mBack : mFront;
+            *cell = fromDist < 0.0f ? mBack : mFront;
         }
         if (hit) {
-            *hit = p;
+            *hit = point;
         }
-        *t = s;
+        *frac = split;
         return 1;
     }
     return 0;
@@ -718,7 +728,7 @@ LevelCell* LevelCell::traceCell(const Vec& from, const Vec& to)
             Portal* portal = cell->mPortals[i];
             LevelCell* next = 0;
             float at = along;
-            if (portal->fn_800F8FC0(from, to, &next, 0, &at) && next != cell) {
+            if (portal->crossSegment(from, to, &next, 0, &at) && next != cell) {
                 cell = next;
                 along = at;
                 break;
@@ -750,7 +760,7 @@ void LevelCell::addRenderable(Renderable* addItem)
         if (addItem->getShadow()) {
             mShadows.push_back((Shadow*)addItem->getShadow());
         }
-        entry->setBounds(*addItem->fn_v19());
+        entry->setBounds(*addItem->getRenderBounds());
         mTree.insertLeaf(entry);
         mItemCount++;
     }
@@ -813,29 +823,30 @@ CellId CellPortalGraph::addCell()
 }
 
 // Finds what s falls on in box
-static inline void castOnBox(LevelCell* z, Shadow* s, const AABox& box)
+static inline void castOnBox(LevelCell* cell, Shadow* shadow, const AABox& box)
 {
-    ScratchVector<CellEntry*> es(0);
-    BoxTreeLeafVector& leaves = (BoxTreeLeafVector&)es;
-    es.clear();
-    for (unsigned long i = 0; i < es.size(); i++) {
-        leaves.begin()[i] = (*(es.begin() + i));
+    ScratchVector<CellEntry*> entries(0);
+    BoxTreeLeafVector& leaves = (BoxTreeLeafVector&)entries;
+    entries.clear();
+    for (unsigned long i = 0; i < entries.size(); i++) {
+        leaves.begin()[i] = (*(entries.begin() + i));
     }
-    z->mTree.findInBox(box, leaves);
+    cell->mTree.findInBox(box, leaves);
     for (unsigned long i = 0; i < leaves.size(); i++) {
-        es.begin()[i] = static_cast<CellEntry*>(leaves.begin()[i]);
+        entries.begin()[i] = static_cast<CellEntry*>(leaves.begin()[i]);
     }
-    leaveReceivers(s);
-    for (unsigned long i = 0; i < es.size(); i++) {
-        Renderable* r = es.begin()[i]->mRenderable;
-        if (r->receivesShadows() && (!s->mCaster || (r != s->mCaster && !s->mCaster->fn_80133868(r))) != 0) {
-            r->enterShadow(s);
-            s->mReceivers.push_back(r);
+    leaveReceivers(shadow);
+    for (unsigned long i = 0; i < entries.size(); i++) {
+        Renderable* renderable = entries.begin()[i]->mRenderable;
+        if (renderable->receivesShadows() && (!shadow->mCaster || (renderable != shadow->mCaster && !shadow->mCaster->castsNoShadowOn(renderable))) != 0) {
+            renderable->enterShadow(shadow);
+            shadow->mReceivers.push_back(renderable);
         }
     }
 }
 
-void LevelCell::fn_800F99D4(int frame)
+// 0x800F99D4
+void LevelCell::prepareFrame(int frame)
 {
     // NON-MATCHING: ours calls makePlane where the original inlines it; 123 of 718 instructions
     // differ (ours has 3 more), starting before the call to makePlane.
@@ -845,134 +856,135 @@ void LevelCell::fn_800F99D4(int frame)
     mReadyFrame = frame;
     mHidden.clear();
     for (unsigned int i = 0; i < mAntiportals.size(); i++) {
-        PlaneSet f;
-        Portal* p = mAntiportals[i];
-        const Polygon& poly = p->mPolygon;
-        float d = planeDistance(poly.mPlane, mGraph->mEye);
-        if (fabsf(d) < 0.1f) {
+        PlaneSet planes;
+        Portal* portal = mAntiportals[i];
+        const Polygon& poly = portal->mPolygon;
+        float eyeDist = planeDistance(poly.mPlane, mGraph->mEye);
+        if (fabsf(eyeDist) < 0.1f) {
             continue;
         }
         bool flip = true;
-        if (d < 0.0f) {
+        if (eyeDist < 0.0f) {
             flip = false;
         }
-        f.clear();
+        planes.clear();
         if (flip) {
-            f.addPlane(Plane(-poly.mPlane.mNormal, -poly.mPlane.mDistance));
+            planes.addPlane(Plane(-poly.mPlane.mNormal, -poly.mPlane.mDistance));
         } else {
-            f.addPlane(poly.mPlane);
+            planes.addPlane(poly.mPlane);
         }
-        for (int j = 0; j < poly.mCount; j++) {
-            int k = j + 1;
-            if (k >= poly.mCount) {
-                k = 0;
+        for (int edge = 0; edge < poly.mCount; edge++) {
+            int next = edge + 1;
+            if (next >= poly.mCount) {
+                next = 0;
             }
-            Plane e;
+            Plane plane;
             if (!flip) {
-                makePlane(e, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[j], (const PlaneVec&)poly.mPoints[k]);
+                makePlane(plane, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[edge], (const PlaneVec&)poly.mPoints[next]);
             } else {
-                makePlane(e, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[k], (const PlaneVec&)poly.mPoints[j]);
+                makePlane(plane, (const PlaneVec&)mGraph->mEye, (const PlaneVec&)poly.mPoints[next], (const PlaneVec&)poly.mPoints[edge]);
             }
-            f.addPlane(e);
+            planes.addPlane(plane);
         }
-        mHidden.push_back(f);
+        mHidden.push_back(planes);
     }
     for (CircularIterator it(mItems.next); it != CircularIterator(&mItems); ++it) {
-        if (entryOfNode(it.mNode)->mRenderable->fn_80133878()) {
-            entryOfNode(it.mNode)->setBounds(*entryOfNode(it.mNode)->mRenderable->fn_v19());
-            LevelCell* z = this;
-            entryOfNode(it.mNode)->mRenderable->fn_80132914(&z);
+        if (entryOfNode(it.mNode)->mRenderable->takeMoved()) {
+            entryOfNode(it.mNode)->setBounds(*entryOfNode(it.mNode)->mRenderable->getRenderBounds());
+            LevelCell* cell = this;
+            entryOfNode(it.mNode)->mRenderable->findShadows(&cell);
         }
     }
     for (unsigned int i = 0; i < mShadows.size(); i++) {
-        Shadow* s = mShadows[i];
+        Shadow* shadow = mShadows[i];
         float dist;
-        int vis = s->fn_8013935C(mGraph->mEye, dist);
+        int vis = shadow->isCloseEnough(mGraph->mEye, dist);
         if (!g_renderShadows.getValue()) {
             vis = 0;
         }
-        if (vis && s->prepare(frame)) {
+        if (vis && shadow->prepare(frame)) {
             if (g_singleShadow.getValue()) {
-                fn_800FA500(s);
-            } else if (s->renderQuad()) {
-                leaveReceivers(s);
-                mGraph->drawShadow(s, dist);
+                findShadowReceivers(shadow);
+            } else if (shadow->renderQuad()) {
+                leaveReceivers(shadow);
+                mGraph->drawShadow(shadow, dist);
             } else {
-                int changed = s->mDirty;
-                s->mDirty = 0;
+                int changed = shadow->mDirty;
+                shadow->mDirty = 0;
                 if (changed) {
-                    castOnBox(this, s, s->mBounds);
+                    castOnBox(this, shadow, shadow->mBounds);
                 }
             }
         } else {
-            leaveReceivers(s);
+            leaveReceivers(shadow);
         }
     }
 }
 
-static inline unsigned long hasFlag20(const Class_800FA500* o)  // flag 0x20
+static inline unsigned long hasFlag20(const ShadowCaster* caster)  // flag 0x20
 {
-    return o->fn_v26().unk0 & 0x20;
+    return caster->fn_v26().unk0 & 0x20;
 }
 
-static inline Vec addVecs(const Vec& a, const Vec& b)
+static inline Vec addVecs(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline Vec lerp(const Vec& a, const Vec& b, float t)  // from a to b
+static inline Vec lerp(const Vec& from, const Vec& to, float frac)  // from a to b
 {
-    return addVecs(a, subtract(b, a) * t);
+    return addVecs(from, subtract(to, from) * frac);
 }
 
-void LevelCell::fn_800FA500(Shadow* s)
+// 0x800FA500
+void LevelCell::findShadowReceivers(Shadow* shadow)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; the original copies a struct
     // field by field where ours copies words; 222 of 580 instructions differ (ours has 3 fewer),
     // starting before the call to Renderable::leaveShadow.
-    int changed = s->mDirty;
-    s->mDirty = 0;
+    int changed = shadow->mDirty;
+    shadow->mDirty = 0;
     if (!changed) {
         return;
     }
-    leaveReceivers(s);
-    Class_800FA500* caster = static_cast<Class_800FA500*>(s->mCaster);
+    leaveReceivers(shadow);
+    ShadowCaster* caster = static_cast<ShadowCaster*>(shadow->mCaster);
     Vec from = caster->getCenter();
     Vec dir((float)g_shadowDirectionX.getValue(), (float)g_shadowDirectionY.getValue(),
             (float)g_shadowDirectionZ.getValue());
-    float l = dir.lengthSquared();
-    if (l != 0.0f) {
-        dir *= fastRsqrt(l);
+    float distSq = dir.lengthSquared();
+    if (distSq != 0.0f) {
+        dir *= fastRsqrt(distSq);
     }
     float range = (float)g_singleMaxDistance.getValue();
     Vec to = subtract(from, dir * range);
-    float r = caster->getRadius();
+    float radius = caster->getRadius();
     SweepHit hit;
     AABox box;
-    box.fn_8017EA60(from);
-    box.fn_8017EA60(to);
-    box.grow(Vec(r, r, r));
+    box.addPoint(from);
+    box.addPoint(to);
+    box.grow(Vec(radius, radius, radius));
     BoxTreeLeafVector objs(0);
     findThingsInBox((BoxTree*)g_sim->unkC0, box, objs);
-    Struct_800FA500_Seg seg(from, to, r);
+    RaySegment seg(from, to, radius);
     float best = 1.0f;
     bool found = false;
     hit.mThing = 0;
     for (unsigned long i = 0; i < objs.size(); i++) {
-        Class_800FA500* o = (Class_800FA500*)objs[i];
-        if (o != caster && !o->asCritter() && (!o->isPlatform() || !hasFlag20(o)) &&
-            o->testSweep(&seg, &hit) && hit.mTime <= best) {
+        ShadowCaster* thing = (ShadowCaster*)objs[i];
+        if (thing != caster && !thing->asCritter() && (!thing->isPlatform() || !hasFlag20(thing)) &&
+            thing->testSweep(&seg, &hit) && hit.mTime <= best) {
             found = true;
             best = hit.mTime;
-            hit.mThing = (Thing*)o;
+            hit.mThing = (Thing*)thing;
         }
     }
     if (found) {
-        Vec p = subtract(lerp(from, to, best), Vec(0.0f, 0.0f, r));
-        AABox b;
-        b.fn_8017EA60(p);
-        b.grow(Vec(r, r, r));
-        castOnBox(this, s, b);
+        Vec point = subtract(lerp(from, to, best), Vec(0.0f, 0.0f, radius));
+        AABox bounds;
+        bounds.addPoint(point);
+        bounds.grow(Vec(radius, radius, radius));
+        castOnBox(this, shadow, bounds);
     }
 }
 

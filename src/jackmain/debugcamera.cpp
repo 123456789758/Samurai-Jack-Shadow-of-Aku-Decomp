@@ -2,7 +2,7 @@
 // The file name is made up (the original's isn't known).
 // A free-flying camera moved with the pad (a debug camera), more or less identical to the one in
 // Azurik: Rise of Perathia, Adrenium Games' previous game. Nothing in the release creates it. The
-// names are made up, and the unmatched functions keep their address names.
+// names are made up; the functions whose purpose is unknown keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <math.h>
@@ -29,7 +29,7 @@ public:
     DebugCamera();
     virtual ~DebugCamera();
     virtual int getTarget();
-    virtual void fn_8006F964(float dt);
+    virtual void updateCamera(float timeStep);
     virtual int fn_800704B4();
     virtual int fn_800704BC();
     void setFov(float fov);
@@ -41,42 +41,42 @@ public:
     /* 0xC0 */ int mOnStack;  // on the camera stack
 };
 
-static inline Vec& fn_8006F964_inline3(Vec& a, const Vec& b)  // a += b
+static inline Vec& addInPlace(Vec& left, const Vec& right)  // a += b
 {
-    a.mX += b.mX;
-    a.mY += b.mY;
-    a.mZ += b.mZ;
-    return a;
+    left.mX += right.mX;
+    left.mY += right.mY;
+    left.mZ += right.mZ;
+    return left;
 }
 
 // A rotation by a angle about an axis
-static inline Quat fn_8006F964_inline(const Vec& axis, float a)
+static inline Quat axisRotation(const Vec& axis, float angle)
 {
-    Quat q;
-    Quat& r = q;
-    float l = (axis.mY * axis.mY) + (axis.mX * axis.mX) + axis.mZ * axis.mZ;
-    if (absValue(l * a) < 1.1754944e-38f) {
-        r.set(0.0f, 0.0f, 0.0f, 1.0f);
+    Quat result;
+    Quat& ref = result;
+    float lengthSq = (axis.mY * axis.mY) + (axis.mX * axis.mX) + axis.mZ * axis.mZ;
+    if (absValue(lengthSq * angle) < 1.1754944e-38f) {
+        ref.set(0.0f, 0.0f, 0.0f, 1.0f);
     } else {
-        float h = a * 0.5f;
-        float s = sinf(h);
-        s *= fastRsqrt(l);
-        r.set(axis * s, cosf(h));
+        float half = angle * 0.5f;
+        float sine = sinf(half);
+        sine *= fastRsqrt(lengthSq);
+        ref.set(axis * sine, cosf(half));
     }
-    return q;
+    return result;
 }
 
-static inline void fn_8006F964_inline2(float& v)  // squares it, keeping the sign
+static inline void signedSquare(float& value)  // squares it, keeping the sign
 {
-    if (v < 0.0f) {
-        v = -v * v;
+    if (value < 0.0f) {
+        value = -value * value;
     } else {
-        v = v * v;
+        value = value * value;
     }
 }
 
 // Whether a button went down this frame
-static inline int fn_8006F964_inline4(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     int down = 0.0f < pad->mButtons[i];
     if (down && !pad->mLocked[i]) {
@@ -86,7 +86,8 @@ static inline int fn_8006F964_inline4(PadState* pad, int i)
     return 0;
 }
 
-void DebugCamera::fn_8006F964(float dt)
+// 0x8006F964
+void DebugCamera::updateCamera(float timeStep)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 237 of 560 instructions differ
     // (ours has 4 more), starting before the call to getPad.
@@ -104,16 +105,16 @@ void DebugCamera::fn_8006F964(float dt)
     }
     Vec turn(-pad->mAxes[PAD_C_STICK].mY, 0.0f, -pad->mAxes[PAD_C_STICK].mX);
     float zoom = -pad->mAxes[PAD_DPAD].mX;
-    fn_8006F964_inline2(move.mX);
-    fn_8006F964_inline2(move.mY);
-    fn_8006F964_inline2(move.mZ);
-    fn_8006F964_inline2(turn.mX);
-    fn_8006F964_inline2(turn.mY);
-    fn_8006F964_inline2(turn.mZ);
+    signedSquare(move.mX);
+    signedSquare(move.mY);
+    signedSquare(move.mZ);
+    signedSquare(turn.mX);
+    signedSquare(turn.mY);
+    signedSquare(turn.mZ);
     if (pad->isDown(PAD_R)) {
         move *= 8.0f;
     }
-    if (fn_8006F964_inline4(pad, 0)) {
+    if (pressedButton(pad, 0)) {
         unkBC ^= 1;
     }
     bool reset = false;
@@ -124,30 +125,30 @@ void DebugCamera::fn_8006F964(float dt)
         mFov = mStartFov;
         mRotation = rotationFromAngles(getHeading(mRotation), getPitch(mRotation), 0.0f);
     }
-    float s = 16.0f * dt;
-    move *= s;
+    float speed = 16.0f * timeStep;
+    move *= speed;
     if (move.lengthSquared() != 0.0f) {
-        fn_8006F964_inline3(mEye, mRotation.getXAxis() * move.mX);
-        fn_8006F964_inline3(mEye, mRotation.getYAxis() * move.mY);
-        fn_8006F964_inline3(mEye, mRotation.getZAxis() * move.mZ);
+        addInPlace(mEye, mRotation.getXAxis() * move.mX);
+        addInPlace(mEye, mRotation.getYAxis() * move.mY);
+        addInPlace(mEye, mRotation.getZAxis() * move.mZ);
         moveThing(this, mEye);
-        fn_800F54D0();
+        updateBounds();
     }
-    float k = dt * 120.0f * 0.017453292f;
-    turn *= k;
+    float turnStep = timeStep * 120.0f * 0.017453292f;
+    turn *= turnStep;
     if (0.0f != turn.lengthSquared()) {
-        mRotation = fn_8006F964_inline(mRotation.getXAxis(), turn.mX) * mRotation;
-        mRotation = fn_8006F964_inline(mRotation.getYAxis(), turn.mY) * mRotation;
-        mRotation = fn_8006F964_inline(Vec(0.0f, 0.0f, 1.0f), turn.mZ) * mRotation;
+        mRotation = axisRotation(mRotation.getXAxis(), turn.mX) * mRotation;
+        mRotation = axisRotation(mRotation.getYAxis(), turn.mY) * mRotation;
+        mRotation = axisRotation(Vec(0.0f, 0.0f, 1.0f), turn.mZ) * mRotation;
     }
-    float f = zoom * (dt * 45.0f);
-    if (f != 0.0f) {
-        f = mFov + f;
-        float c = 1.0f;
-        if (1.0f < f && (c = 179.0f, f < 179.0f)) {
-            c = f;
+    float zoomStep = zoom * (timeStep * 45.0f);
+    if (zoomStep != 0.0f) {
+        zoomStep = mFov + zoomStep;
+        float scale = 1.0f;
+        if (1.0f < zoomStep && (scale = 179.0f, zoomStep < 179.0f)) {
+            scale = zoomStep;
         }
-        mFov = c;
+        mFov = scale;
     }
 }
 
@@ -206,7 +207,7 @@ void DebugCamera::leaveStack()
 {
     g_sim->cameraStack->remove((StackCamera*)this);
     mOnStack = 0;
-    fn_80149D58();
+    queueDelete();
 }
 
 #include "elem/unk_static88.h"

@@ -24,7 +24,7 @@ public:
     virtual void pause() = 0;  // pauses
     virtual void resume() = 0;  // resumes
     virtual int isPaused() = 0;
-    virtual void setVolume(float db) = 0;
+    virtual void setVolume(float decibels) = 0;
     virtual void setPan(float pan) = 0;
     virtual void setChannelVolumes(float left, float right) = 0;
     virtual void setPitch(float pitch) = 0;
@@ -87,9 +87,9 @@ public:
     // 0x8015AA00
     virtual int isPaused() { return mLeft->isPaused(); }
     // 0x8015AA38
-    virtual void setVolume(float db)
+    virtual void setVolume(float decibels)
     {
-        mVolume = db;
+        mVolume = decibels;
         applyVolumes();
     }
     // 0x8015AA5C
@@ -99,19 +99,20 @@ public:
         mRightOffset = log10f(fastSqrt((pan + 1.0f) * 0.5f)) * 20.0f;
         applyVolumes();
     }
-    virtual void setChannelVolumes(float a, float b)
+    // 0x8015AB30
+    virtual void setChannelVolumes(float left, float right)
     {
         // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
         // CLAUDE.md); the original has an extra `cror un, eq, gt`; the original has `bso 0x564`
         // where ours has `bge fn_80150C58__14Class_8015A680ff+0x20` near the call to
         // StereoSound::applyVolumes.
-        float m = a;
-        if (a < b) {
-            m = b;
+        float loudest = left;
+        if (left < right) {
+            loudest = right;
         }
-        mLeftOffset = a - m;
-        mVolume = m;
-        mRightOffset = b - m;
+        mLeftOffset = left - loudest;
+        mVolume = loudest;
+        mRightOffset = right - loudest;
         applyVolumes();
     }
     // 0x8015ABF8

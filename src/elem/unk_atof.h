@@ -9,9 +9,14 @@
 // headers.
 #include <stdlib.h>
 
+#ifdef __clang__
+// clang (clangd, include/clangd/prodg_compat.h) doesn't accept the second declaration
+#define atof(s) ((float)atof(s))
+#else
 namespace Float {
 extern "C" float atof(const char* s);
 }
 #define atof(s) Float::atof(s)
+#endif
 
 #endif

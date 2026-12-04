@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/elem/bent/plane.cpp"
 // The file name is made up (the original's isn't known).
 // Plane geometry, with a vector class of its own (the same layout as Vec).
-//
 // The vector helpers take some arguments as `const` values: an inlined read-only parameter keeps
 // the stack temporary's address as a constant, so its fields are read back from registers, while
 // references and `this` go through a pointer register.
@@ -11,12 +10,12 @@ extern float g_floatHalf;  // 0.5f (elem/bent/quat.cpp)
 extern float g_floatThree;  // 3.0f
 
 // One Newton step on the hardware reciprocal square root estimate
-static inline float fastRsqrt(float x)
+static inline float fastRsqrt(float value)
 {
     float estimate;
-    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(x));
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
     float half = estimate * g_floatHalf;
-    return -(estimate * estimate * x - g_floatThree) * half;
+    return -(estimate * estimate * value - g_floatThree) * half;
 }
 
 class PlaneVec {
@@ -134,13 +133,13 @@ PlaneVec intersectLine(const Plane& plane, const PlaneVec& start, const PlaneVec
 
 // 0x8018D3E4
 // The plane through three points
-void makePlane(Plane& out, const PlaneVec& p0, const PlaneVec& p1, const PlaneVec& p2)
+void makePlane(Plane& out, const PlaneVec& point0, const PlaneVec& point1, const PlaneVec& point2)
 {
-    PlaneVec edge1 = p1 - p0;
-    PlaneVec edge2 = p2 - p0;
+    PlaneVec edge1 = point1 - point0;
+    PlaneVec edge2 = point2 - point0;
     PlaneVec normal = cross(edge1, edge2);
     normal.normalize();
-    float distance = -dot3(normal, p0);
+    float distance = -dot3(normal, point0);
     out.mNormal.mX = normal.mX;
     out.mNormal.mY = normal.mY;
     out.mNormal.mZ = normal.mZ;

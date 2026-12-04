@@ -263,7 +263,7 @@ public:
     TransformNode();
     virtual void updateNode(unsigned long flags);
     virtual Vec getScaleVector() const;
-    virtual int fn_800FD490();
+    virtual int getFollowedNode();
     virtual void getWorldMatrix();
     virtual void getParentScale();
     virtual void getCameraPosition();
@@ -343,12 +343,12 @@ public:
     /* 0x30 */ std::vector<unsigned short> mCells;
 };
 
-// An empty circular list
-struct Struct_8011B95C_List {
-    Struct_8011B95C_List() : unk0(this), unk4(this) {}
+// An empty circular list node (CircularNode, elem/bent/circular.h)
+struct ListLink {
+    ListLink() : next(this), prev(this) {}
 
-    /* 0x00 */ Struct_8011B95C_List* unk0;
-    /* 0x04 */ Struct_8011B95C_List* unk4;
+    /* 0x00 */ ListLink* next;
+    /* 0x04 */ ListLink* prev;
 };
 
 class PuppetMasterNode : public LocatorNode {
@@ -356,7 +356,7 @@ public:
     virtual ~PuppetMasterNode();
     virtual void updateNode(unsigned long flags);
 
-    /* 0x24 */ Struct_8011B95C_List mSimLink;
+    /* 0x24 */ ListLink mPathLink;  // with the position, an ActivePath (elem/mud/nodes.h)
     /* 0x2C */ char mPosition[0xC];
 };
 

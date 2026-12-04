@@ -2,30 +2,29 @@
 #define JACKMAIN_SCREENPOINT_H
 // The file name is made up (the original's isn't known).
 // A point on the screen, as the text template drawText (first copies in jackmain/frontend.cpp)
-// takes and returns it. The names are made up, and the unmatched functions keep their address
-// names.
+// takes and returns it. The names are made up.
 
 struct ScreenPoint {
     ScreenPoint() {}
-    ScreenPoint(float x, float y) : unk0(x), unk4(y) {}
+    ScreenPoint(float posX, float posY) : mX(posX), mY(posY) {}
     // a user-written copy constructor makes it BLKmode: assignments are word copies (as in the
     // original); the original's constructors that take one by reference still copy it as words
-    ScreenPoint(const ScreenPoint& o) : unk0(o.unk0), unk4(o.unk4) {}
-    ScreenPoint& operator+=(const ScreenPoint& o)
+    ScreenPoint(const ScreenPoint& other) : mX(other.mX), mY(other.mY) {}
+    ScreenPoint& operator+=(const ScreenPoint& other)
     {
-        unk0 += o.unk0;
-        unk4 += o.unk4;
+        mX += other.mX;
+        mY += other.mY;
         return *this;
     }
 
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
 };
 
 // A screen point moved by another
-static inline ScreenPoint operator+(const ScreenPoint& a, const ScreenPoint& b)
+static inline ScreenPoint operator+(const ScreenPoint& left, const ScreenPoint& right)
 {
-    return ScreenPoint(a.unk0 + b.unk0, a.unk4 + b.unk4);
+    return ScreenPoint(left.mX + right.mX, left.mY + right.mY);
 }
 
 #endif

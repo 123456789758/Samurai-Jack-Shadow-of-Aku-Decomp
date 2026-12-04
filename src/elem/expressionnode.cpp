@@ -21,7 +21,7 @@ ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-void fn_80187000(const unsigned char* code, const float* inputs, int numInputs, float* outputs, int numOutputs,
+void runExpression(const unsigned char* code, const float* inputs, int numInputs, float* outputs, int numOutputs,
                  float* vars, int numVars);
 
 class ExpressionNode : public Node {
@@ -91,5 +91,5 @@ void ExpressionNode::updateNode(unsigned long flags)
     } else {
         out = 0;
     }
-    fn_80187000((const unsigned char*)program, in, nIn, out, nOut, mVariables, nVars);
+    runExpression((const unsigned char*)program, in, nIn, out, nOut, mVariables, nVars);
 }

@@ -20,21 +20,21 @@ int matricesEqual(const Mat& a, const Mat& b);  // equal
 void rotateVector(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
 void transformPoint4(const Mat& m, const Vec& in, Vec4& out);
 void drawLine(const Vec& a, const Vec& b, const Vec4& color);  // a debug line
-void fn_8015AFBC(const AABox& box, const Vec4& color, const Mat& m);  // a debug box
+void drawDebugBox(const AABox& box, const Vec4& color, const Mat& matrix);  // a debug box
 
 // A point and a direction
-static inline Vec transformedPoint(const Mat& m, const Vec& v)  // transforms a point
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)  // transforms a point
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
 }
 
-static inline Vec rotatedVector(const Mat& m, const Vec& v)  // rotates a vector
+static inline Vec rotatedVector(const Mat& matrix, const Vec& vec)  // rotates a vector
 {
-    Vec r;
-    rotateVector(m, v, r);
-    return r;
+    Vec result;
+    rotateVector(matrix, vec, result);
+    return result;
 }
 
 struct Particle {
@@ -66,11 +66,12 @@ static inline Vec operator-(const Vec& a, const Vec& b)
     return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
 }
 
+// 0x8011FF08
 void ParticleComponent::debugDraw(const void* color)
 {
     setModelMatrix(mMatrix, 0);
-    Vec d(0.05f, 0.05f, 0.05f);
-    fn_8015AFBC(AABox(mPosition - d, mPosition + d), *(const Vec4*)color, g_identity);
+    Vec extent(0.05f, 0.05f, 0.05f);
+    drawDebugBox(AABox(mPosition - extent, mPosition + extent), *(const Vec4*)color, g_identity);
     drawLine(mPosition, mPosition + Vec(0.5f, 0.0f, 0.0f), Vec4(1.0f, 0.0f, 0.0f, 1.0f));
     drawLine(mPosition, mPosition + Vec(0.0f, 0.5f, 0.0f), Vec4(0.0f, 1.0f, 0.0f, 1.0f));
     drawLine(mPosition, mPosition + Vec(0.0f, 0.0f, 0.5f), Vec4(0.0f, 0.0f, 1.0f, 1.0f));

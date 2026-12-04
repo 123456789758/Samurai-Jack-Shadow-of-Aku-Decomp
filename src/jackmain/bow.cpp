@@ -1,8 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/bow.cpp"
 // The file name is made up (the original's isn't known).
 // Jack's bow: its effect on the left gun bone and the arrow's (by kind) on the gun bone, moved
-// along with the character every frame. The names are made up, and the unmatched functions keep
-// their address names.
+// along with the character every frame. The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include "elem/bent/vecmath.h"
@@ -40,7 +39,7 @@ public:
     virtual void fn_v02(CellList& out);
     virtual void getControls(float* v);
     virtual void update();
-    void fn_80089E10();  // moves the effects
+    void moveEffects();  // moves the effects
     void showBow();
     void showArrow(int kind);
     void hideBow();  // hides the bow
@@ -84,33 +83,34 @@ void Bow::getControls(float* values)
         PSMTX44Concat(&bone2.mMatrix, &matrix, &matrix);
         Vec target(0.0f, 0.0f, 0.0f);
         if (critter->mAnimPlayer) {
-            target = critter->mAnimPlayer->fn_800F52B8("m_sword_switch");
+            target = critter->mAnimPlayer->getBonePosition("m_sword_switch");
         }
         values[0] = 2.0f * (target.mZ * -12.125f);
     }
 }
 
-void Bow::fn_80089E10()
+// 0x80089E10
+void Bow::moveEffects()
 {
     if (!mCritter.operator->()) {
         return;
     }
-    BoneInfo b;
-    BoneInfo* pb = &b;
-    Mat m;
+    BoneInfo boneInfo;
+    BoneInfo* infoPtr = &boneInfo;
+    Mat matrix;
     int bone = mCritter->findBone("m_gun_L");
-    mCritter->getBone(bone, pb);
-    mCritter->getMatrix(m);
-    PSMTX44Concat(&pb->mMatrix, &m, &m);
+    mCritter->getBone(bone, infoPtr);
+    mCritter->getMatrix(matrix);
+    PSMTX44Concat(&infoPtr->mMatrix, &matrix, &matrix);
     if (!mBowEffect.isEmpty()) {
-        mBowEffect.setMatrix(m);
+        mBowEffect.setMatrix(matrix);
     }
     bone = mCritter->findBone("m_gun");
-    mCritter->getBone(bone, pb);
-    mCritter->getMatrix(m);
-    PSMTX44Concat(&pb->mMatrix, &m, &m);
+    mCritter->getBone(bone, infoPtr);
+    mCritter->getMatrix(matrix);
+    PSMTX44Concat(&infoPtr->mMatrix, &matrix, &matrix);
     if (!mArrowEffect.isEmpty()) {
-        mArrowEffect.setMatrix(m);
+        mArrowEffect.setMatrix(matrix);
     }
 }
 
@@ -119,7 +119,7 @@ void Bow::showBow()
 {
     if (mBowEffect.isEmpty()) {
         CellList cells(getThingCell((Critter*)g_sim->playerCritter));
-        mBowEffect.fn_800FE2E8("characters/jack3/fx/fx_bow", &cells, 8, this, 0, -1);
+        mBowEffect.startNamedSim("characters/jack3/fx/fx_bow", &cells, 8, this, 0, -1);
     }
 }
 
@@ -130,7 +130,7 @@ void Bow::showArrow(int kind)
     if (mArrowEffect.isEmpty()) {
         const char* name = g_arrowEffects[kind];
         CellList cells(getThingCell((Critter*)g_sim->playerCritter));
-        mArrowEffect.fn_800FE2E8(name, &cells, 8, this, 0, -1);
+        mArrowEffect.startNamedSim(name, &cells, 8, this, 0, -1);
     }
 }
 
@@ -159,7 +159,7 @@ Bow::~Bow()
 void Bow::update()
 {
     scheduleNextFrame(this);
-    fn_80089E10();
+    moveEffects();
 }
 
 // 0x8008A6A4

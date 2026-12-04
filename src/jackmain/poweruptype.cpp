@@ -2,7 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The powerup types: read from the Lua table powerup.type ("icon", "icon3d", "duration", "effect",
 // "behavior"), each type's behaviour found by name among the registered ones. The names are made
-// up, and the unmatched functions keep their address names.
+// up.
 // NON-MATCHING: every function matches, but the map's _M_erase is instantiated after the deferred
 // functions (the original: right after __node_alloc's pair; CLAUDE.md, STLport template order)
 #include "elem/macros.h"
@@ -36,14 +36,14 @@ std::vector<PowerupType*> g_powerupTypes;  // the types
 
 // 0x800BF8FC
 // The behaviours by name
-std::map<std::string, Struct_800BFB80_Fn>& getPowerupBehaviors()
+std::map<std::string, PowerupBehaviorFn>& getPowerupBehaviors()
 {
-    static std::map<std::string, Struct_800BFB80_Fn> table;
+    static std::map<std::string, PowerupBehaviorFn> table;
     return table;
 }
 
 // 0x800BF988
-void registerPowerupBehavior(const char* name, Struct_800BFB80_Fn struct_800BFB80_Fn)
+void registerPowerupBehavior(const char* name, PowerupBehaviorFn struct_800BFB80_Fn)
 {
     getPowerupBehaviors()[name] = struct_800BFB80_Fn;
 }

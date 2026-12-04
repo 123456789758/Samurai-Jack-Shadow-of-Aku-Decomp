@@ -3,7 +3,7 @@
 // The file name is made up (the original's isn't known).
 // The spatial index of a terrain (elem/terrainindex.cpp): a tree of node pairs whose leaves are the
 // terrain's chunks; queries collect the chunks' indices into a scratch vector and return how many
-// there are. The names are made up; the unmatched walks keep their address names.
+// there are. The names are made up.
 #include "elem/bent/boxtree.h"
 
 // A node: the bounds of its two children, which may be leaves
@@ -23,7 +23,7 @@ struct ChunkIndex {
 
 unsigned long findChunksAtPoint(const ChunkIndex* index, const short* point, ScratchVector<int>& out);
 unsigned long findChunksInBox(const ChunkIndex* index, const ShortBox& box, ScratchVector<int>& out);
-void fn_80174D4C(const ChunkIndex* index, AABox& out);  // the bounds
+void getBounds(const ChunkIndex* index, AABox& out);  // the bounds
 unsigned long findChunksInOrientedBox(const ChunkIndex* index, const OrientedBox& box, ScratchVector<int>& out);
 
 #endif

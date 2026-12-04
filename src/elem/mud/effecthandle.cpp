@@ -9,6 +9,7 @@
 #include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
 #include "elem/mud/effecthandle.h"
+#include "elem/mud/sim.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
@@ -21,22 +22,13 @@ ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-struct Struct_803C020C {
-    /* 0x00 */ char unk0[0xB0];
-    /* 0xB0 */ TaskManager* unkB0;
-    /* 0xB4 */ char unkB4[0x4];
-    /* 0xB8 */ void* unkB8;
-    /* 0xBC */ void* unkBC;
-};
-
-extern Struct_803C020C* g_sim;
 
 void playSoundOnce(void* sound, int a, int b, const Vec& pos);
 class ResourceSet;
-void* findSound(const char* name, ResourceSet* a);
-void* findNodeResource(const char* name, ResourceSet* a);
+void* findSound(const char* name, ResourceSet* set);
+void* findNodeResource(const char* name, ResourceSet* set);
 void formatFilePath(char* buf, const char* fmt, ...);
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
 // 0x800FDB24
 // Plays the sound at the matrix (or the parent's) and starts the graph
@@ -63,7 +55,7 @@ void EffectHandle::start(void* res, void* sound, const CellList* cells,
         }
     }
     if (res) {
-        void* scene = flags & 8 ? g_sim->unkB8 : g_sim->unkBC;
+        void* scene = flags & 8 ? g_sim->mLevelAllocator : g_sim->mEffectAllocator;
         EffectGraph* effect = new EffectGraph(manager, priority);
         if (effect && effect->initEffect(res, cells, parent, scene, matrix)) {
             mFlags = flags;
@@ -108,7 +100,8 @@ EffectHandle::~EffectHandle()
     release();
 }
 
-void EffectHandle::fn_800FE22C(const char* name, const CellList* cells,
+// 0x800FE22C
+void EffectHandle::startNamed(const char* name, const CellList* cells,
                                  unsigned long flags, EffectHost* parent, const Mat* m,
                                  TaskManager* mgr, int priority)
 {
@@ -120,14 +113,15 @@ void EffectHandle::fn_800FE22C(const char* name, const CellList* cells,
     }
 }
 
-void EffectHandle::fn_800FE2E8(const char* name, const CellList* cells,
+// 0x800FE2E8
+void EffectHandle::startNamedSim(const char* name, const CellList* cells,
                                  unsigned long flags, EffectHost* parent, const Mat* m,
                                  int priority)
 {
     if (priority == -1) {
         priority = 9;
     }
-    TaskManager* mgr = g_sim->unkB0;
+    TaskManager* mgr = g_sim->scheduler;
     if (name && *name) {
         PathBuffer buf;
         formatFilePath(buf.mText, "%s_sfx", name);
@@ -164,7 +158,7 @@ void EffectHandle::setMatrix(const Mat& matrix)
 void EffectHandle::setCells(const CellList& cells)
 {
     if (graph()) {
-        graph()->fn_8015710C(cells);
+        graph()->moveToCells(cells);
     }
 }
 

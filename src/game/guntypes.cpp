@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/game/guntypes.cpp"
 // The file name is made up (the original's isn't known).
 // The gun types (game/gun.h): the Lua table "weapon.type", and the gun behaviours by name.
-// The names are made up, and the unmatched functions keep their address names.
+// The names are made up.
 // NON-MATCHING: 1 of 22 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -31,22 +31,22 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 extern "C" int strcasecmp(const char* a, const char* b);
 extern lua_State* g_luaState;
 
-typedef Gun* (*Func_800E9940)(GunType* p, Critter* c);
+typedef Gun* (*GunFactory)(GunType* p, Critter* c);
 
 std::vector<GunType*> g_gunTypes;  // the types
 
 // 0x800E98B4
 // The behaviours by name
-std::map<std::string, Func_800E9940>& getGunFactories()
+std::map<std::string, GunFactory>& getGunFactories()
 {
-    static std::map<std::string, Func_800E9940> table;
+    static std::map<std::string, GunFactory> table;
     return table;
 }
 
 // 0x800E9940
-void registerGunFactory(const char* name, Func_800E9940 fn)
+void registerGunFactory(const char* name, GunFactory factory)
 {
-    getGunFactories()[name] = fn;
+    getGunFactories()[name] = factory;
 }
 
 // 0x800E9B38
@@ -65,7 +65,8 @@ void deleteGunTypes()
     g_gunTypes.clear();
 }
 
-void fn_800E9D84()
+// 0x800E9D84
+void readGunTypes()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 122 of 330 instructions differ
     // (ours has 7 fewer), starting before the call to lua_pushstring.
@@ -77,33 +78,33 @@ void fn_800E9D84()
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        GunType* p = new GunType;
-        p->mName = name;
-        ConfigTable t("weapon.type");
-        t.descend(name);
-        p->mIconTexture = t.getString("iconTexture", 0);
-        p->mCarouselIndex = (int)t.getFloat("carouselIndex", 0);
-        p->mBody = t.getString("body", 0);
-        p->mAmmo = t.getString("ammo", 0);
-        p->mWallHit = t.getString("wallhit", 0);
-        p->mGroundHit = t.getString("groundhit", 0);
-        p->mTargetHit = t.getString("targethit", 0);
-        p->mDeflectHit = t.getString("deflecthit", "fx/fx_deflect");
-        p->mNature = t.getString("nature", "");
-        p->mDamage = (int)t.getFloat("damage", 0);
-        p->mMuzzle = t.getString("muzzle", 0);
-        p->mCharge = t.getString("charge", 0);
-        p->mSpeed = t.getFloat("speed", 20.0f);
-        p->mGravity = t.getBool("gravity", 0);
-        p->mRange = t.getFloat("range", 25.0f);
-        p->mRefireDelay = (int)t.getFloat("refireDelay", 30.0);
-        p->mRadius = t.getFloat("radius", 0);
-        p->mKnockback = t.getFloat("knockback", 0);
-        p->mUnblockable = t.getBool("unblockable", 0);
-        p->mStun = t.getBool("stun", 0);
-        p->unk58 = getGunFactories()[t.getString("behavior", "default")];
-        if (p->mGravity) {
-            p->mFlightTime = p->mRange / p->mSpeed * 25.0f;
+        GunType* type = new GunType;
+        type->mName = name;
+        ConfigTable table("weapon.type");
+        table.descend(name);
+        type->mIconTexture = table.getString("iconTexture", 0);
+        type->mCarouselIndex = (int)table.getFloat("carouselIndex", 0);
+        type->mBody = table.getString("body", 0);
+        type->mAmmo = table.getString("ammo", 0);
+        type->mWallHit = table.getString("wallhit", 0);
+        type->mGroundHit = table.getString("groundhit", 0);
+        type->mTargetHit = table.getString("targethit", 0);
+        type->mDeflectHit = table.getString("deflecthit", "fx/fx_deflect");
+        type->mNature = table.getString("nature", "");
+        type->mDamage = (int)table.getFloat("damage", 0);
+        type->mMuzzle = table.getString("muzzle", 0);
+        type->mCharge = table.getString("charge", 0);
+        type->mSpeed = table.getFloat("speed", 20.0f);
+        type->mGravity = table.getBool("gravity", 0);
+        type->mRange = table.getFloat("range", 25.0f);
+        type->mRefireDelay = (int)table.getFloat("refireDelay", 30.0);
+        type->mRadius = table.getFloat("radius", 0);
+        type->mKnockback = table.getFloat("knockback", 0);
+        type->mUnblockable = table.getBool("unblockable", 0);
+        type->mStun = table.getBool("stun", 0);
+        type->unk58 = getGunFactories()[table.getString("behavior", "default")];
+        if (type->mGravity) {
+            type->mFlightTime = type->mRange / type->mSpeed * 25.0f;
         }
         lua_settop(L, -2);
     }

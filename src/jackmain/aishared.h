@@ -3,7 +3,7 @@
 // The file name is made up (the original's isn't known).
 // What the behaviour files share: the hit and knockback messages, timers, paths and the player.
 // (jackmain/aimonsters.cpp and jackmain/aienemies.cpp still have their own copies.) The names
-// are made up, and the unmatched functions keep their address names.
+// are made up.
 #include "elem/mud/sim.h"
 #include "jackmain/aicontroller.h"
 #include "jackmain/projectile.h"
@@ -15,32 +15,32 @@ extern "C" long long OSGetTime(void);
 // A timer (elem/bent/timer.cpp)
 class Stopwatch {
 public:
-    Stopwatch() { unk0 = OSGetTime(); }
+    Stopwatch() { mStart = OSGetTime(); }
     float elapsed();  // seconds since it was set
-    void reset() { unk0 = OSGetTime(); }
+    void reset() { mStart = OSGetTime(); }
 
-    long long unk0;
+    /* 0x00 */ long long mStart;
 };
 
 // A hit message (type 3)
 struct HitMessage {
-    HitMessage(Critter* from, const Vec& p, float amount, int kind, int a, int b)
-        : mType(3), mFrom(from), mPoint(p), mDamage(amount), mKind(kind), unk1C(a), unk20(b)
+    HitMessage(Critter* from, const Vec& point, float knockback, int damage, int damageType, const char* weapon)
+        : mType(3), mFrom(from), mPoint(point), mKnockback(knockback), mDamage(damage), mDamageType(damageType), mWeapon(weapon)
     {
     }
 
     /* 0x00 */ int mType;
     /* 0x04 */ Critter* mFrom;
     /* 0x08 */ Vec mPoint;
-    /* 0x14 */ float mDamage;
-    /* 0x18 */ int mKind;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
+    /* 0x14 */ float mKnockback;
+    /* 0x18 */ int mDamage;
+    /* 0x1C */ int mDamageType;
+    /* 0x20 */ const char* mWeapon;  // the attack's name ("arrow", "double_jump_attack"), or 0
 };
 
 // A knockback message (type 0x29)
 struct KnockbackMessage {
-    KnockbackMessage(Critter* from, const Vec& v, int damage) : mPush(v), unk18(v)
+    KnockbackMessage(Critter* from, const Vec& push, int damage) : mPush(push), unk18(push)
     {
         mType = 0x29;
         mFrom = from;
@@ -66,7 +66,7 @@ struct SenderMessage {
     /* 0x04 */ Critter* mFrom;
 };
 
-static inline Critter* fn_8000E4D0_inline()  // the player
+static inline Critter* getPlayer()
 {
     return (Critter*)g_sim->playerCritter;
 }

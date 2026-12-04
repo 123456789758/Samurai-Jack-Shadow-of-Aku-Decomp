@@ -58,13 +58,13 @@ struct MaterialFlags {
 class RenderMaterial {
 public:
     RenderMaterial();
-    int fn_801614FC(int flag);  // applies it
-    void fn_801608F4();  // (elem/mud/cellportalgraph.cpp's portals)
+    int apply(int flag);  // applies it
+    void setUpPlain();  // (elem/mud/cellportalgraph.cpp's portals)
     void setMaterialColor(const Vec4& color);
     void setOpColor(int op, const Vec4& color);  // a register color for an operation
     int getOpCount();
     void setOpCount(int count);
-    int fn_801646C8();  // returns 1
+    int isReady();  // returns 1
     void setStage(int stage, void* texture, int coordMode, int flags);
     void setAlphaCompare(int compare, float ref)
     {

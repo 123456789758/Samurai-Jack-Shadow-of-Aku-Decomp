@@ -13,7 +13,7 @@ float getPitch(const Quat& rotation);
 Vec directionFromAngles(float heading, float pitch);
 
 Quat rotationFromAngles(float heading, float pitch, float roll);
-Quat fn_800FC738(const Vec& dir, const Vec& up);  // looks along dir, with up as the Z axis
+Quat lookAlong(const Vec& dir, const Vec& up);  // looks along dir, with up as the Z axis
 Quat turnUpTowards(const Quat& rotation, const Vec& up);
 Quat rotationFromDirection(const Vec& dir, float roll);
 

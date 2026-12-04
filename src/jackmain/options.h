@@ -1,8 +1,7 @@
 #ifndef JACKMAIN_OPTIONS_H
 #define JACKMAIN_OPTIONS_H
 // The file name is made up (the original's isn't known).
-// The options (jackmain/options.cpp). The names are made up, and the unmatched functions keep their
-// address names.
+// The options (jackmain/options.cpp). The names are made up.
 #include "game/soundbus.h"
 
 class Options {

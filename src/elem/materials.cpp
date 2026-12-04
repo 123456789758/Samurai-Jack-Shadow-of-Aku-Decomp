@@ -100,6 +100,14 @@ void transformPoint4(const Mat& m, const Vec& p, Vec4& out);
 int matricesEqual(const Mat& a, const Mat& b);  // equal
 
 // A texture resource
+// A texture's palette
+struct TexturePalette {
+    /* 0x0 */ int mEntries;  // self-relative
+    /* 0x4 */ unsigned short mCount;
+    /* 0x6 */ unsigned char mFormat;
+    /* 0x7 */ unsigned char unk7;
+};
+
 struct TextureData {
     /* 0x00 */ struct TextureObjects* mObjects;  // its GX objects, once made
     /* 0x04 */ char unk4[0x4];
@@ -109,7 +117,7 @@ struct TextureData {
     /* 0x0B */ unsigned char mMipLevels;
     /* 0x0C */ unsigned short mWidth;
     /* 0x0E */ unsigned short mHeight;
-    /* 0x10 */ int mPalette;  // self-relative, 1 for none
+    /* 0x10 */ int mPalette;  // self-relative, 1 for none: its TexturePalette
     /* 0x14 */ int mImages[1];  // self-relative
 };
 
@@ -177,25 +185,25 @@ public:
 };
 
 struct ProjectionMatrix {
-    ProjectionMatrix(float a, float b, float c, float d, float e, float f, float g, float h, float i, float j, float k,
-                    float l, float m, float n, float o, float p)
+    ProjectionMatrix(float m00, float m01, float m02, float m03, float m10, float m11, float m12, float m13, float m20, float m21, float m22,
+                    float m23, float m30, float m31, float m32, float m33)
     {
-        mValues[0][0] = a;
-        (*(mValues + 0))[1] = b;
-        mValues[0][2] = c;
-        (*(mValues[0] + 3)) = d;
-        mValues[1][0] = e;
-        mValues[1][1] = f;
-        mValues[1][2] = g;
-        mValues[1][3] = h;
-        mValues[2][0] = i;
-        mValues[2][1] = j;
-        mValues[2][2] = k;
-        mValues[2][3] = l;
-        mValues[3][0] = m;
-        mValues[3][1] = n;
-        (*(mValues + 3))[2] = o;
-        mValues[3][3] = p;
+        mValues[0][0] = m00;
+        (*(mValues + 0))[1] = m01;
+        mValues[0][2] = m02;
+        (*(mValues[0] + 3)) = m03;
+        mValues[1][0] = m10;
+        mValues[1][1] = m11;
+        mValues[1][2] = m12;
+        mValues[1][3] = m13;
+        mValues[2][0] = m20;
+        mValues[2][1] = m21;
+        mValues[2][2] = m22;
+        mValues[2][3] = m23;
+        mValues[3][0] = m30;
+        mValues[3][1] = m31;
+        (*(mValues + 3))[2] = m32;
+        mValues[3][3] = m33;
     }
 
     /* 0x00 */ float mValues[4][4];
@@ -297,7 +305,8 @@ void applyBlendMode(const RenderMaterial* material)
     }
 }
 
-void RenderMaterial::fn_801608F4()
+// 0x801608F4
+void RenderMaterial::setUpPlain()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 32 of 42 instructions differ,
     // starting before the call to RenderMaterial::setStage.
@@ -319,60 +328,62 @@ void RenderMaterial::fn_801608F4()
     }
 }
 
+// 0x8016099C
 void TextureMemoryListener::onReady(StagedObject* obj)
 {
     // NON-MATCHING: sched1 moves the null test and the 0 for the store up into the range test's
     // block (the original's loop wasn't a scheduling region: more RTL there)
     CircularIterator it(g_textureObjects.next);
     while (it != CircularIterator(&g_textureObjects)) {
-        TextureObjects* e = static_cast<TextureObjects*>(it.mNode);
+        TextureObjects* objects = static_cast<TextureObjects*>(it.mNode);
         ++it;
-        if ((char*)e->mTexture >= (char*)obj->getData() &&
-            (char*)e->mTexture < (char*)obj->getData() + obj->getSize()) {
-            delete e;
+        if ((char*)objects->mTexture >= (char*)obj->getData() &&
+            (char*)objects->mTexture < (char*)obj->getData() + obj->getSize()) {
+            delete objects;
         }
     }
 }
 
-void fn_80160A64(RenderMaterial* m, TextureData* t, int image)
+// 0x80160A64
+void loadTextureObject(RenderMaterial* material, TextureData* texture, int image)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 86 of 211 instructions differ
     // (ours has 11 fewer), starting before the call to addGlobalStageListener.
-    if (!t->mObjects) {
+    if (!texture->mObjects) {
         if (g_textureMemoryListener.empty()) {
             addGlobalStageListener(&g_textureMemoryListener);
         }
-        t->mObjects = new TextureObjects(t);
-        int* const pal = (int*)relativeOrNull(&t->mPalette);
+        texture->mObjects = new TextureObjects(texture);
+        TexturePalette* const pal = (TexturePalette*)relativeOrNull(&texture->mPalette);
         if (pal) {
-            void* lut = relativeOrNull(pal);
-            GXInitTlutObj(&t->mObjects->mPalette->mObject, lut, gxPaletteFormat(((unsigned char*)pal)[6]), *(unsigned short*)(pal + 1));
+            void* lut = relativeOrNull(&pal->mEntries);
+            GXInitTlutObj(&texture->mObjects->mPalette->mObject, lut, gxPaletteFormat(pal->mFormat), pal->mCount);
         }
-        for (int i = 0; i < t->mImageCount; i++) {
-            GXTexObj* obj = &t->mObjects->mImages[i].mObject;
-            int* off = &t->mImages[i * t->unkA * t->mMipLevels];
+        for (int i = 0; i < texture->mImageCount; i++) {
+            GXTexObj* obj = &texture->mObjects->mImages[i].mObject;
+            int* off = &texture->mImages[i * texture->unkA * texture->mMipLevels];
             void* img = relativeOrNull(off);
             if (pal) {
-                GXInitTexObjCI(obj, img, t->mWidth, t->mHeight, gxColorIndexFormat(t->mFormat), 1, 1, 0, 0);
+                GXInitTexObjCI(obj, img, texture->mWidth, texture->mHeight, gxColorIndexFormat(texture->mFormat), 1, 1, 0, 0);
             } else {
-                GXInitTexObj(obj, img, t->mWidth, t->mHeight, gxTextureFormat(t->mFormat), 1, 1, 0);
+                GXInitTexObj(obj, img, texture->mWidth, texture->mHeight, gxTextureFormat(texture->mFormat), 1, 1, 0);
             }
-            if (t->mMipLevels >= 2) {
-                GXInitTexObjLOD(obj, pal ? 4 : 5, 1, 0.0f, (float)(t->mMipLevels - 1), 0.0f, 0, 0, 0);
+            if (texture->mMipLevels >= 2) {
+                GXInitTexObjLOD(obj, pal ? 4 : 5, 1, 0.0f, (float)(texture->mMipLevels - 1), 0.0f, 0, 0, 0);
             } else {
                 GXInitTexObjLOD(obj, 1, 1, 0.0f, 1.0f, 0.0f, 0, 0, 0);
             }
         }
     }
-    TextureImageObject* e = &t->mObjects->mImages[image];
-    if (e->mLastFrame != g_textureFrame) {
-        e->mLastFrame = g_textureFrame;
+    TextureImageObject* imageObject = &texture->mObjects->mImages[image];
+    if (imageObject->mLastFrame != g_textureFrame) {
+        imageObject->mLastFrame = g_textureFrame;
         g_texturesUsed++;
-        g_textureKBUsed += (t->mWidth * t->mHeight) / 1024;
+        g_textureKBUsed += (texture->mWidth * texture->mHeight) / 1024;
     }
-    TexturePaletteObject* l = t->mObjects->mPalette;
-    if (l && l->mLastFrame != g_textureFrame) {
-        l->mLastFrame = g_textureFrame;
+    TexturePaletteObject* paletteObject = texture->mObjects->mPalette;
+    if (paletteObject && paletteObject->mLastFrame != g_textureFrame) {
+        paletteObject->mLastFrame = g_textureFrame;
     }
 }
 
@@ -426,52 +437,53 @@ void applyDepthAndCull(const RenderMaterial* material)
     }
 }
 
-static inline void fn_80160FD0_inline2(float* a, const float* b)
+static inline void copy12(float* dest, const float* source)
 {
     for (int i = 0; i < 12; i++) {
-        a[i] = b[i];
+        dest[i] = source[i];
     }
 }
 
 // The same 3x4 matrix (NON-MATCHING: the original's loops pre-increment both pointers and keep no
 // result value)
-static inline int fn_80160FD0_inline4(const float* a, const float* b)
+static inline int copyMatrix34(const float* first, const float* second)
 {
     for (int i = 0; i < 12; i++) {
-        if (*a++ != *b++) {
+        if (*first++ != *second++) {
             return 0;
         }
     }
     return 1;
 }
 
-static inline Mat fn_80160FD0_inline3(const Mat& a, const Mat& b)  // a product
+static inline Mat matProduct(const Mat& matrix, const Mat& right)  // a product
 {
-    Mat r;
-    PSMTX44Concat(a.mValues, b.mValues, r.mValues);
-    return r;
+    Mat result;
+    PSMTX44Concat(matrix.mValues, right.mValues, result.mValues);
+    return result;
 }
 
-void fn_80160FD0()
+// 0x80160FD0
+void loadModelView()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 105 of 346 instructions differ
     // (ours has 15 more), starting before the call to PSMTX44Concat.
-    Mat m = fn_80160FD0_inline3(*(const Mat*)g_modelMatrices, *(const Mat*)g_view);
-    transformPoint4(m, g_worldOffset, *(Vec4*)m[3]);
-    if (matricesEqual(*(const Mat*)g_lastViewModel, m) != 1) {
-        *(Mat*)g_lastViewModel = m;
-        PSMTX44Transpose(m.mValues, m.mValues);
-        if (!fn_80160FD0_inline4(g_loadedPosMatrices[0], m.mValues[0])) {
-            fn_80160FD0_inline2(g_loadedPosMatrices[0], m.mValues[0]);
-            GXLoadPosMtxImm((const float(*)[4])m.mValues, 0);
+    Mat matrix = matProduct(*(const Mat*)g_modelMatrices, *(const Mat*)g_view);
+    transformPoint4(matrix, g_worldOffset, *(Vec4*)matrix[3]);
+    if (matricesEqual(*(const Mat*)g_lastViewModel, matrix) != 1) {
+        *(Mat*)g_lastViewModel = matrix;
+        PSMTX44Transpose(matrix.mValues, matrix.mValues);
+        if (!copyMatrix34(g_loadedPosMatrices[0], matrix.mValues[0])) {
+            copy12(g_loadedPosMatrices[0], matrix.mValues[0]);
+            GXLoadPosMtxImm((const float(*)[4])matrix.mValues, 0);
         }
         float inv[3][4];
-        float n[3][4];
-        PSMTXInverse((const float(*)[4])m.mValues, inv);
-        PSMTXTranspose(inv, n);
-        if (!fn_80160FD0_inline4(g_loadedNrmMatrices[0], n[0])) {
-            fn_80160FD0_inline2(g_loadedNrmMatrices[0], n[0]);
-            GXLoadNrmMtxImm(n, 0);
+        float normalMatrix[3][4];
+        PSMTXInverse((const float(*)[4])matrix.mValues, inv);
+        PSMTXTranspose(inv, normalMatrix);
+        if (!copyMatrix34(g_loadedNrmMatrices[0], normalMatrix[0])) {
+            copy12(g_loadedNrmMatrices[0], normalMatrix[0]);
+            GXLoadNrmMtxImm(normalMatrix, 0);
         }
         if (g_currentMatrix != 0) {
             g_currentMatrix = 0;
@@ -483,20 +495,20 @@ void fn_80160FD0()
         for (int i = 0; g_appliedStageCount > i; i++) {
             switch (g_stageCoordModes[i]) {
             case 7: {
-                Mat t;
-                t = fn_80160FD0_inline3(*(const Mat*)g_modelMatrices, g_stageProjections[i]);
-                transformPoint4(t, g_worldOffset, *(Vec4*)t[3]);
-                t.setColumn(2, Vec4(t.mValues[0][3], t.mValues[1][3], t.mValues[2][3], t.mValues[3][3]));
-                PSMTX44Transpose(t.mValues, t.mValues);
-                GXLoadTexMtxImm(t.mValues, i * 3 + 0x21, 0);
+                Mat transposed;
+                transposed = matProduct(*(const Mat*)g_modelMatrices, g_stageProjections[i]);
+                transformPoint4(transposed, g_worldOffset, *(Vec4*)transposed[3]);
+                transposed.setColumn(2, Vec4(transposed.mValues[0][3], transposed.mValues[1][3], transposed.mValues[2][3], transposed.mValues[3][3]));
+                PSMTX44Transpose(transposed.mValues, transposed.mValues);
+                GXLoadTexMtxImm(transposed.mValues, i * 3 + 0x21, 0);
                 break;
             }
             case 4: {
-                Mat t;
-                t = fn_80160FD0_inline3(*(const Mat*)g_modelMatrices, g_stageProjections[i]);
-                transformPoint4(t, g_worldOffset, *(Vec4*)t[3]);
-                PSMTX44Transpose(t.mValues, t.mValues);
-                GXLoadTexMtxImm(t.mValues, i * 3 + 0x21, 0);
+                Mat transposed;
+                transposed = matProduct(*(const Mat*)g_modelMatrices, g_stageProjections[i]);
+                transformPoint4(transposed, g_worldOffset, *(Vec4*)transposed[3]);
+                PSMTX44Transpose(transposed.mValues, transposed.mValues);
+                GXLoadTexMtxImm(transposed.mValues, i * 3 + 0x21, 0);
                 break;
             }
             }
@@ -507,21 +519,21 @@ void fn_80160FD0()
 
 // The cached GX state (reset by elem/skinning.cpp)
 struct GXTevStageState {  // a TEV stage, 0x54
-    /* 0x00 */ int mColorOp;  // operation, bias, scale, clamp, register
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
-    /* 0x0C */ unsigned char unkC;
-    /* 0x10 */ int unk10;
+    /* 0x00 */ int mColorOp;  // GXSetTevColorOp's arguments
+    /* 0x04 */ int mColorBias;
+    /* 0x08 */ int mColorScale;
+    /* 0x0C */ unsigned char mColorClamp;
+    /* 0x10 */ int mColorReg;
     /* 0x14 */ int mColorInputs[4];
     /* 0x24 */ int mAlphaOp;
-    /* 0x28 */ int unk28;
-    /* 0x2C */ int unk2C;
-    /* 0x30 */ unsigned char unk30;
-    /* 0x34 */ int unk34;
+    /* 0x28 */ int mAlphaBias;
+    /* 0x2C */ int mAlphaScale;
+    /* 0x30 */ unsigned char mAlphaClamp;
+    /* 0x34 */ int mAlphaReg;
     /* 0x38 */ int mAlphaInputs[4];
-    /* 0x48 */ int mOrder;     // coordinates, map, color channel
-    /* 0x4C */ int unk4C;
-    /* 0x50 */ int unk50;
+    /* 0x48 */ int mOrder;  // GXSetTevOrder's arguments: the texture coordinates
+    /* 0x4C */ int mTexMap;
+    /* 0x50 */ int mColorChannel;
 };
 
 struct GXTexGenState {  // a texture coordinate generator
@@ -546,7 +558,7 @@ struct GXChannelState {  // a color channel
 };
 
 struct GXTevColorState {  // a TEV color register
-    /* 0x00 */ short unk0[4];
+    /* 0x00 */ short mColor[4];
 };
 
 extern GXTevStageState g_tevStageStates[16];
@@ -568,22 +580,22 @@ extern const GXColor g_gxBlack = {0, 0, 0, 0};
 extern const GXColor g_gxWhite = {0xFF, 0xFF, 0xFF, 0xFF};
 extern const int lbl_803C2BC4 = 0;  // unreferenced
 
-struct Struct_8016A194;
-Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale, const Vec4& ambScale,
+struct LightParams;
+Vec4* computeLighting(Vec4* out, int n, LightParams** lights, const Vec4& scale, const Vec4& ambScale,
                   const Vec4& ambAdd, int vtxColor);
-void fn_801691C8(float f, int on);
+void setSkinLerp(float f, int on);
 
-static inline void fn_801614FC_inline(int stage, int coord, int map, int color)  // TEV order
+static inline void gxTevOrder(int stage, int coord, int map, int color)  // TEV order
 {
-    if (g_tevStageStates[stage].mOrder != coord || g_tevStageStates[stage].unk4C != map || g_tevStageStates[stage].unk50 != color) {
+    if (g_tevStageStates[stage].mOrder != coord || g_tevStageStates[stage].mTexMap != map || g_tevStageStates[stage].mColorChannel != color) {
         g_tevStageStates[stage].mOrder = coord;
-        g_tevStageStates[stage].unk4C = map;
-        g_tevStageStates[stage].unk50 = color;
+        g_tevStageStates[stage].mTexMap = map;
+        g_tevStageStates[stage].mColorChannel = color;
         GXSetTevOrder(stage, coord, map, color);
     }
 }
 
-static inline void fn_801614FC_inline2(int coord, int func, int src, int mtx)  // texture coordinates
+static inline void gxTexCoordGen(int coord, int func, int src, int mtx)  // texture coordinates
 {
     if (g_texGenStates[coord].mFunction != func || g_texGenStates[coord].mSource != src || g_texGenStates[coord].mMatrix != mtx ||
         g_texGenStates[coord].mNormalize != 0 || 0x3C != g_texGenStates[coord].unk10) {
@@ -596,25 +608,25 @@ static inline void fn_801614FC_inline2(int coord, int func, int src, int mtx)  /
     }
 }
 
-static inline void fn_801614FC_inline3(int chan, GXColor c)  // ambient color
+static inline void gxAmbient(int chan, GXColor color)  // ambient color
 {
-    if (g_channelStates[chan].mAmbient.r != c.r || g_channelStates[chan].mAmbient.g != c.g || g_channelStates[chan].mAmbient.b != c.b || g_channelStates[chan].mAmbient.a != c.a || 0 != g_channelStates[chan].mAmbientStale) {
+    if (g_channelStates[chan].mAmbient.r != color.r || g_channelStates[chan].mAmbient.g != color.g || g_channelStates[chan].mAmbient.b != color.b || g_channelStates[chan].mAmbient.a != color.a || 0 != g_channelStates[chan].mAmbientStale) {
         g_channelStates[chan].mAmbientStale = 0;
-        g_channelStates[chan].mAmbient = c;
-        GXSetChanAmbColor(chan, c);
+        g_channelStates[chan].mAmbient = color;
+        GXSetChanAmbColor(chan, color);
     }
 }
 
-static inline void fn_801614FC_inline4(int chan, GXColor c)  // material color
+static inline void gxMatColor(int chan, GXColor color)  // material color
 {
-    if (g_channelStates[chan].mMaterial.r != c.r || g_channelStates[chan].mMaterial.g != c.g || g_channelStates[chan].mMaterial.b != c.b || g_channelStates[chan].mMaterial.a != c.a || 0 != g_channelStates[chan].mMaterialStale) {
+    if (g_channelStates[chan].mMaterial.r != color.r || g_channelStates[chan].mMaterial.g != color.g || g_channelStates[chan].mMaterial.b != color.b || g_channelStates[chan].mMaterial.a != color.a || 0 != g_channelStates[chan].mMaterialStale) {
         g_channelStates[chan].mMaterialStale = 0;
-        g_channelStates[chan].mMaterial = c;
-        GXSetChanMatColor(chan, c);
+        g_channelStates[chan].mMaterial = color;
+        GXSetChanMatColor(chan, color);
     }
 }
 
-static inline void fn_801614FC_inline5(int chan, int amb)  // a channel lit by nothing
+static inline void gxUnlitChannel(int chan, int amb)  // a channel lit by nothing
 {
     if (g_channelStates[chan].mEnabled != 1 || g_channelStates[chan].mAmbientSource != amb || g_channelStates[chan].mMaterialSource != 0 || g_channelStates[chan].mLights != 0 || 0 != g_channelStates[chan].mDiffuseFunction || 2 != g_channelStates[chan].mAttenuationFunction) {
         (*(g_channelStates + chan)).mAttenuationFunction = 2;
@@ -627,19 +639,19 @@ static inline void fn_801614FC_inline5(int chan, int amb)  // a channel lit by n
     }
 }
 
-static inline void fn_801614FC_inline6(int stage, int op, int bias, int scale, int reg)
+static inline void gxColorOp(int stage, int op, int bias, int scale, int reg)
 {
-    if (g_tevStageStates[stage].mColorOp != op || g_tevStageStates[stage].unk4 != bias || g_tevStageStates[stage].unk8 != scale || g_tevStageStates[stage].unkC != 1 || reg != g_tevStageStates[stage].unk10) {
-        g_tevStageStates[stage].unk4 = bias;
-        g_tevStageStates[stage].unk8 = scale;
+    if (g_tevStageStates[stage].mColorOp != op || g_tevStageStates[stage].mColorBias != bias || g_tevStageStates[stage].mColorScale != scale || g_tevStageStates[stage].mColorClamp != 1 || reg != g_tevStageStates[stage].mColorReg) {
+        g_tevStageStates[stage].mColorBias = bias;
+        g_tevStageStates[stage].mColorScale = scale;
         g_tevStageStates[stage].mColorOp = op;
-        (*(g_tevStageStates + stage)).unkC = 1;
-        g_tevStageStates[stage].unk10 = reg;
+        (*(g_tevStageStates + stage)).mColorClamp = 1;
+        g_tevStageStates[stage].mColorReg = reg;
         GXSetTevColorOp(stage, op, bias, scale, 1, reg);
     }
 }
 
-static inline void fn_801614FC_inline7(int stage, int a, int b, int c, int d)
+static inline void gxColorInputs(int stage, int a, int b, int c, int d)
 {
     if (g_tevStageStates[stage].mColorInputs[0] != a || (*(g_tevStageStates[stage].mColorInputs + 1)) != b || g_tevStageStates[stage].mColorInputs[2] != c || g_tevStageStates[stage].mColorInputs[3] != d) {
         g_tevStageStates[stage].mColorInputs[3] = d;
@@ -650,19 +662,19 @@ static inline void fn_801614FC_inline7(int stage, int a, int b, int c, int d)
     }
 }
 
-static inline void fn_801614FC_inline8(int stage, int op, int bias, int scale, int reg)
+static inline void gxAlphaOp(int stage, int op, int bias, int scale, int reg)
 {
-    if (g_tevStageStates[stage].mAlphaOp != op || g_tevStageStates[stage].unk28 != bias || g_tevStageStates[stage].unk2C != scale || g_tevStageStates[stage].unk30 != 1 || g_tevStageStates[stage].unk34 != reg) {
+    if (g_tevStageStates[stage].mAlphaOp != op || g_tevStageStates[stage].mAlphaBias != bias || g_tevStageStates[stage].mAlphaScale != scale || g_tevStageStates[stage].mAlphaClamp != 1 || g_tevStageStates[stage].mAlphaReg != reg) {
         g_tevStageStates[stage].mAlphaOp = op;
-        g_tevStageStates[stage].unk28 = bias;
-        g_tevStageStates[stage].unk2C = scale;
-        (*(g_tevStageStates + stage)).unk30 = 1;
-        g_tevStageStates[stage].unk34 = reg;
+        g_tevStageStates[stage].mAlphaBias = bias;
+        g_tevStageStates[stage].mAlphaScale = scale;
+        (*(g_tevStageStates + stage)).mAlphaClamp = 1;
+        g_tevStageStates[stage].mAlphaReg = reg;
         GXSetTevAlphaOp(stage, op, bias, scale, 1, reg);
     }
 }
 
-static inline void fn_801614FC_inline9(int stage, int a, int b, int c, int d)
+static inline void gxAlphaInputs(int stage, int a, int b, int c, int d)
 {
     if ((*(g_tevStageStates[stage].mAlphaInputs + 0)) != a || (*(g_tevStageStates[stage].mAlphaInputs + 1)) != b || g_tevStageStates[stage].mAlphaInputs[2] != c || g_tevStageStates[stage].mAlphaInputs[3] != d) {
         g_tevStageStates[stage].mAlphaInputs[0] = a;
@@ -673,63 +685,63 @@ static inline void fn_801614FC_inline9(int stage, int a, int b, int c, int d)
     }
 }
 
-static inline unsigned char fn_801614FC_inline10(float c)  // a color component as a byte
+static inline unsigned char colorByte(float comp)  // a color component as a byte
 {
-    int i = (int)floor(c * 256.0f);
-    int r;
+    int i = (int)floor(comp * 256.0f);
+    int value;
     if (i > 0) {
-        r = 0xFF;
-        if (r > i) {
-            r = i;
+        value = 0xFF;
+        if (value > i) {
+            value = i;
         }
     } else {
-        r = 0;
+        value = 0;
     }
-    return r;
+    return value;
 }
 
-static inline void fn_801614FC_inline11(int reg, const Vec4& v)  // a TEV color register
+static inline void gxTevColor(int reg, const Vec4& color)  // a TEV color register
 {
-    GXColor c;
-    c.r = fn_801614FC_inline10(v.mX);
-    c.g = fn_801614FC_inline10(v.mY);
-    c.b = fn_801614FC_inline10(v.mZ);
-    c.a = fn_801614FC_inline10(v.mW);
-    if ((*(g_tevColorStates[reg].unk0 + 0)) != c.r || (*(g_tevColorStates[reg].unk0 + 1)) != c.g || g_tevColorStates[reg].unk0[2] != c.b || c.a != g_tevColorStates[reg].unk0[3]) {
-        g_tevColorStates[reg].unk0[3] = c.a;
-        (*(g_tevColorStates + reg)).unk0[0] = c.r;
-        g_tevColorStates[reg].unk0[1] = c.g;
-        g_tevColorStates[reg].unk0[2] = c.b;
-        GXSetTevColor(reg, c);
+    GXColor gxColor;
+    gxColor.r = colorByte(color.mX);
+    gxColor.g = colorByte(color.mY);
+    gxColor.b = colorByte(color.mZ);
+    gxColor.a = colorByte(color.mW);
+    if ((*(g_tevColorStates[reg].mColor + 0)) != gxColor.r || (*(g_tevColorStates[reg].mColor + 1)) != gxColor.g || g_tevColorStates[reg].mColor[2] != gxColor.b || gxColor.a != g_tevColorStates[reg].mColor[3]) {
+        g_tevColorStates[reg].mColor[3] = gxColor.a;
+        (*(g_tevColorStates + reg)).mColor[0] = gxColor.r;
+        g_tevColorStates[reg].mColor[1] = gxColor.g;
+        g_tevColorStates[reg].mColor[2] = gxColor.b;
+        GXSetTevColor(reg, gxColor);
     }
 }
 
 // a texture matrix for 2D coordinates from a 4x4 one
-static inline void fn_801614FC_inline12(Mat& t, const Mat* m, int i)
+static inline void texMatrix2D(Mat& matrix, const Mat* matrices, int i)
 {
-    (*(t.mValues[0] + 0)) = m->mValues[0][0];
-    t.mValues[0][1] = (*(m->mValues[1] + 0));
-    t.mValues[1][0] = m->mValues[0][1];
-    t.mValues[0][2] = m->mValues[3][0];
-    (*(t.mValues + 0))[3] = 0.0f;
-    t.mValues[1][1] = m->mValues[1][1];
-    t.mValues[1][2] = m->mValues[3][1];
-    t.mValues[1][3] = 0.0f;
-    GXLoadTexMtxImm(t.mValues, i * 3 + 0x21, 1);
+    (*(matrix.mValues[0] + 0)) = matrices->mValues[0][0];
+    matrix.mValues[0][1] = (*(matrices->mValues[1] + 0));
+    matrix.mValues[1][0] = matrices->mValues[0][1];
+    matrix.mValues[0][2] = matrices->mValues[3][0];
+    (*(matrix.mValues + 0))[3] = 0.0f;
+    matrix.mValues[1][1] = matrices->mValues[1][1];
+    matrix.mValues[1][2] = matrices->mValues[3][1];
+    matrix.mValues[1][3] = 0.0f;
+    GXLoadTexMtxImm(matrix.mValues, i * 3 + 0x21, 1);
 }
 
 // A matrix product
-static inline Mat fn_801614FC_inline15(const float a[4][4], const float b[4][4])
+static inline Mat matrixProduct(const float left[4][4], const float right[4][4])
 {
-    Mat r;
-    PSMTX44Concat(a, b, r.mValues);
-    return r;
+    Mat matrix;
+    PSMTX44Concat(left, right, matrix.mValues);
+    return matrix;
 }
 
 // a color input of an operation
-static inline int fn_801614FC_inline13(int s, int reg)
+static inline int colorInput(int source, int reg)
 {
-    switch (s) {
+    switch (source) {
     case 1:
         return 6;  // the lit color (C2)
     case 2:
@@ -743,9 +755,9 @@ static inline int fn_801614FC_inline13(int s, int reg)
 }
 
 // an alpha input of an operation
-static inline int fn_801614FC_inline14(int s, int reg)
+static inline int alphaInput(int source, int reg)
 {
-    switch (s) {
+    switch (source) {
     case 1:
         return 5;  // rasterized
     case 2:
@@ -758,47 +770,48 @@ static inline int fn_801614FC_inline14(int s, int reg)
     return 7;
 }
 
-int RenderMaterial::fn_801614FC(int flag)
+// 0x801614FC
+int RenderMaterial::apply(int flag)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; an if/else is laid out the
     // other way round; 1798 of 2886 instructions differ (ours has 9 more), starting before the call
     // to applyDepthAndCull.
     int i;
-    Mat tm;  // a texture stage's matrix
+    Mat matrix;  // a texture stage's matrix
     g_vertexLighting = 0;
     applyDepthAndCull(this);
-    unsigned char n = mStageCount + 1;
-    if (n != g_texGenCount) {
-        g_texGenCount = n;
-        GXSetNumTexGens(n);
+    unsigned char stageCount = mStageCount + 1;
+    if (stageCount != g_texGenCount) {
+        g_texGenCount = stageCount;
+        GXSetNumTexGens(stageCount);
     }
-    fn_801614FC_inline(0, 0xFF, 0xFF, 4);
+    gxTevOrder(0, 0xFF, 0xFF, 4);
     g_appliedStageCount = mStageCount;
     for (i = 0; i < g_appliedStageCount; i++) {
         if (mStages[i].mTexture) {
-            TextureData* t = (TextureData*)(*(mStages + i)).mTexture;
-            int f = (int)floor(mStages[i].mFrame);
-            unsigned int images = t->mImageCount;
+            TextureData* texture = (TextureData*)(*(mStages + i)).mTexture;
+            int frame = (int)floor(mStages[i].mFrame);
+            unsigned int images = texture->mImageCount;
             int img;
-            if (f < 0) {
-                img = images - (((images - (f + 1)) % images) + 1);
+            if (frame < 0) {
+                img = images - (((images - (frame + 1)) % images) + 1);
             } else {
-                img = (unsigned int)f % images;
+                img = (unsigned int)frame % images;
             }
-            fn_80160A64(this, t, img);
-            TexturePaletteObject* tl = t->mObjects->mPalette;
-            GXTexObj* obj = &t->mObjects->mImages[img].mObject;
+            loadTextureObject(this, texture, img);
+            TexturePaletteObject* palette = texture->mObjects->mPalette;
+            GXTexObj* obj = &texture->mObjects->mImages[img].mObject;
             GXInitTexObjWrapMode(obj, !(mStages[i].mFlags & 0x40000), !(mStages[i].mFlags & 0x80000));
             if (!(!(mStages[i].mFlags & 0x1000000))) {
                 GXInitTexObjMaxLOD(obj, 0.0f);
             } else {
-                GXInitTexObjMaxLOD(obj, t->mMipLevels - 1);
+                GXInitTexObjMaxLOD(obj, texture->mMipLevels - 1);
             }
             int coord = i + 1;
-            if (tl) {
+            if (palette) {
                 GXTexModeSync();
                 GXFlush();
-                GXLoadTlut(&tl->mObject, coord);
+                GXLoadTlut(&palette->mObject, coord);
                 GXInitTexObjTlut(obj, coord);
             }
             GXLoadTexObj(obj, coord);
@@ -808,69 +821,69 @@ int RenderMaterial::fn_801614FC(int flag)
             case 0:
             case 1:
                 if (mStages[i].mMatrix) {
-                    fn_801614FC_inline12(tm, mStages[i].mMatrix, i);
-                    fn_801614FC_inline2(coord, 1, 4, id);
+                    texMatrix2D(matrix, mStages[i].mMatrix, i);
+                    gxTexCoordGen(coord, 1, 4, id);
                 } else {
-                    fn_801614FC_inline2(coord, 1, 4, 0x3C);
+                    gxTexCoordGen(coord, 1, 4, 0x3C);
                 }
                 break;
             case 2:
                 if (!mStages[i].mMatrix) {
-                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                    gxTexCoordGen(coord, 1, 5, 0x3C);
                 } else {
-                    fn_801614FC_inline12(tm, mStages[i].mMatrix, i);
-                    fn_801614FC_inline2(coord, 1, 5, id);
+                    texMatrix2D(matrix, mStages[i].mMatrix, i);
+                    gxTexCoordGen(coord, 1, 5, id);
                 }
                 break;
             case 3:
             case 6:
-                fn_801614FC_inline2(coord, 1, 1, 0x3C);
+                gxTexCoordGen(coord, 1, 1, 0x3C);
                 break;
             case 7: {
                 // projected in the world
-                Mat* p = &g_stageProjections[i];
+                Mat* projection = &g_stageProjections[i];
                 if ((*(mStages + i)).mMatrix) {
-                    *p = *mStages[i].mMatrix;
-                    tm = fn_801614FC_inline15(g_modelMatrices, mStages[i].mMatrix->mValues);
+                    *projection = *mStages[i].mMatrix;
+                    matrix = matrixProduct(g_modelMatrices, mStages[i].mMatrix->mValues);
                 } else {
-                    *p = g_identity;
-                    tm = *(const Mat*)g_modelMatrices;
+                    *projection = g_identity;
+                    matrix = *(const Mat*)g_modelMatrices;
                 }
                 g_texMatricesChanged = 1;
-                fn_801614FC_inline2(coord, 0, 0, id);
+                gxTexCoordGen(coord, 0, 0, id);
                 break;
             }
             case 4: {
                 // projected from the eye
-                Mat* p = &g_stageProjections[i];
+                Mat* projection = &g_stageProjections[i];
                 if (mStages[i].mMatrix) {
-                    *p = fn_801614FC_inline15(g_view, mStages[i].mMatrix->mValues);
-                    tm = fn_801614FC_inline15(fn_801614FC_inline15(g_modelMatrices, g_view).mValues, mStages[i].mMatrix->mValues);
+                    *projection = matrixProduct(g_view, mStages[i].mMatrix->mValues);
+                    matrix = matrixProduct(matrixProduct(g_modelMatrices, g_view).mValues, mStages[i].mMatrix->mValues);
                 } else {
-                    *p = *(const Mat*)g_view;
-                    tm = fn_801614FC_inline15(g_modelMatrices, g_view);
+                    *projection = *(const Mat*)g_view;
+                    matrix = matrixProduct(g_modelMatrices, g_view);
                 }
-                *p = tm;
+                *projection = matrix;
                 g_texMatricesChanged = 1;
-                fn_801614FC_inline2(coord, 0, 0, id);
+                gxTexCoordGen(coord, 0, 0, id);
                 break;
             }
             case 8:
                 g_vertexLighting = 1;
                 if (!mStages[i].mMatrix) {
-                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                    gxTexCoordGen(coord, 1, 5, 0x3C);
                 } else {
-                    fn_801614FC_inline12(tm, mStages[i].mMatrix, i);
-                    fn_801614FC_inline2(coord, 1, 5, id);
+                    texMatrix2D(matrix, mStages[i].mMatrix, i);
+                    gxTexCoordGen(coord, 1, 5, id);
                 }
                 break;
             case 5:
                 g_vertexLighting = 2;
                 if (!mStages[i].mMatrix) {
-                    fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                    gxTexCoordGen(coord, 1, 5, 0x3C);
                 } else {
-                    fn_801614FC_inline12(tm, mStages[i].mMatrix, i);
-                    fn_801614FC_inline2(coord, 1, 5, id);
+                    texMatrix2D(matrix, mStages[i].mMatrix, i);
+                    gxTexCoordGen(coord, 1, 5, id);
                 }
                 break;
             case 10:
@@ -878,59 +891,59 @@ int RenderMaterial::fn_801614FC(int flag)
                 *(Mat*)g_waterScroll = *mStages[i].mMatrix;
                 g_waterDeepColor = mOpColors[i];
                 g_vertexLighting = 3;
-                fn_801614FC_inline2(coord, 1, 4, 0x3C);
+                gxTexCoordGen(coord, 1, 4, 0x3C);
                 break;
             case 9:
                 // the water's reflection
                 *(Mat*)g_waterWaves = *mStages[i].mMatrix;
                 g_waterColor = mOpColors[i];
                 g_vertexLighting = 3;
-                fn_801614FC_inline2(coord, 1, 5, 0x3C);
+                gxTexCoordGen(coord, 1, 5, 0x3C);
                 break;
             case 11:
-                fn_801614FC_inline2(coord, 10, 0x13, 0x3C);
+                gxTexCoordGen(coord, 10, 0x13, 0x3C);
                 break;
             }
-            fn_801614FC_inline(coord, coord, coord, 4);
+            gxTevOrder(coord, coord, coord, 4);
         } else {
-            fn_801614FC_inline(i + 1, 0xFF, 0xFF, 4);
+            gxTevOrder(i + 1, 0xFF, 0xFF, 4);
         }
     }
     for (i = mStageCount + 1; i < 8; i++) {
-        fn_801614FC_inline(i, 0xFF, 0xFF, 4);
+        gxTevOrder(i, 0xFF, 0xFF, 4);
     }
 
     // the lighting
     int lit = 0;
     Vec4 amb;
     if (!(!(mFlags & 0x200))) {
-        fn_801691C8(0.01f, 1);
-        fn_801614FC_inline3(4, g_gxZero);
-        fn_801614FC_inline4(4, g_gxZero);
+        setSkinLerp(0.01f, 1);
+        gxAmbient(4, g_gxZero);
+        gxMatColor(4, g_gxZero);
         amb = g_blackF;
-        fn_801614FC_inline5(4, 0);
+        gxUnlitChannel(4, 0);
     } else {
-        fn_801691C8(0.0f, 0);
+        setSkinLerp(0.0f, 0);
         if (mFlags & 0x1000) {
             lit = 1;
-            Vec4 r;
-            fn_8016A194(&r, mLightCount, (Struct_8016A194**)mLights, mSecondColor, mFirstColor, mThirdColor, flag);
-            amb = r;
+            Vec4 row;
+            computeLighting(&row, mLightCount, (LightParams**)mLights, mSecondColor, mFirstColor, mThirdColor, flag);
+            amb = row;
         } else {
-            fn_801614FC_inline3(4, g_gxBlack);
-            fn_801614FC_inline4(4, g_gxWhite);
+            gxAmbient(4, g_gxBlack);
+            gxMatColor(4, g_gxWhite);
             amb = g_blackF;
-            fn_801614FC_inline5(4, flag == 0);
+            gxUnlitChannel(4, flag == 0);
         }
     }
 
     // which color registers are taken
     int used[3];
     memset(used, 0, sizeof(used));
-    n = mOpCount + 1;
-    if (g_tevStageCount != n) {
-        g_tevStageCount = n;
-        GXSetNumTevStages(n);
+    stageCount = mOpCount + 1;
+    if (g_tevStageCount != stageCount) {
+        g_tevStageCount = stageCount;
+        GXSetNumTevStages(stageCount);
     }
     int keep = 1;
     if (!lit) {
@@ -958,22 +971,22 @@ int RenderMaterial::fn_801614FC(int flag)
     }
     // the first stage: the lit color, kept in the third register when an operation needs it
     if (keep) {
-        fn_801614FC_inline6(0, 0, 0, 0, 3);
+        gxColorOp(0, 0, 0, 0, 3);
         used[2] = 1;
     } else {
-        fn_801614FC_inline6(0, 0, 0, 0, 0);
+        gxColorOp(0, 0, 0, 0, 0);
     }
     if (lit) {
-        fn_801614FC_inline11(2, amb);
-        fn_801614FC_inline7(0, 15, 10, 12, 4);
+        gxTevColor(2, amb);
+        gxColorInputs(0, 15, 10, 12, 4);
         used[1] = 1;
     } else {
-        fn_801614FC_inline7(0, 15, 10, 12, 15);
+        gxColorInputs(0, 15, 10, 12, 15);
     }
-    fn_801614FC_inline8(0, 0, 0, 0, 3);
-    fn_801614FC_inline9(0, 5, 6, 6, 7);
+    gxAlphaOp(0, 0, 0, 0, 3);
+    gxAlphaInputs(0, 5, 6, 6, 7);
     if (mMaterialColorSet) {
-        fn_801614FC_inline11(1, mMaterialColor);
+        gxTevColor(1, mMaterialColor);
         used[0] = 1;
     }
 
@@ -988,16 +1001,16 @@ int RenderMaterial::fn_801614FC(int flag)
         if ((*(mOpColorSet + i))) {
             if (!used[0]) {
                 used[0] = 1;
-                fn_801614FC_inline11(1, mOpColors[i]);
+                gxTevColor(1, mOpColors[i]);
             } else if (!used[1]) {
                 used[1] = 1;
-                fn_801614FC_inline11(2, mOpColors[i]);
+                gxTevColor(2, mOpColors[i]);
                 c = 4;
                 ca = 5;
                 a = 2;
             } else {
                 used[2] = 1;
-                fn_801614FC_inline11(3, mOpColors[i]);
+                gxTevColor(3, mOpColors[i]);
                 ca = 7;
                 a = 3;
                 c = 6;
@@ -1011,17 +1024,17 @@ int RenderMaterial::fn_801614FC(int flag)
     // the operations' stages
     for (i = 0; i < mOpCount; i++) {
         int stage = i + 1;
-        const MaterialOp& o = mColorOps[i];
-        int x = fn_801614FC_inline13(o.mInputA, ccolor[i]);
-        int y = fn_801614FC_inline13(o.mInputB, ccolor[i]);
+        const MaterialOp& opDef = mColorOps[i];
+        int inputA = colorInput(opDef.mInputA, ccolor[i]);
+        int inputB = colorInput(opDef.mInputB, ccolor[i]);
         int a = 15;
-        int b = x;
-        int c = y;
+        int b = inputA;
+        int c = inputB;
         int d = 15;
         int op = 0;
         int bias = 0;
         int scale = 0;
-        switch (o.mKind) {
+        switch (opDef.mKind) {
         case 1:
             break;
         case 2:
@@ -1031,17 +1044,17 @@ int RenderMaterial::fn_801614FC(int flag)
             scale = 2;
             break;
         case 3:
-            d = y;
+            d = inputB;
             c = 12;
             break;
         case 4:
-            a = y;
-            d = x;
+            a = inputB;
+            d = inputA;
             b = 15;
-            c = x;
+            c = inputA;
             break;
         case 9:
-            a = y;
+            a = inputB;
             c = 11;
             break;
         case 0x18:
@@ -1052,45 +1065,45 @@ int RenderMaterial::fn_801614FC(int flag)
             c = 9;
             break;
         case 10:
-            a = y;
+            a = inputB;
             c = 9;
             break;
         case 11:
-            a = y;
+            a = inputB;
             c = calpha[i];
             break;
         case 12:
             break;
         case 13:
-            a = y;
+            a = inputB;
             c = 1;
             break;
         case 0x16:
-            d = x;
+            d = inputA;
             b = 15;
             c = 15;
             break;
         case 0x17:
-            d = y;
+            d = inputB;
             b = 15;
             c = 15;
             break;
         case 6:
             bias = 1;
-            a = x;
-            b = y;
+            a = inputA;
+            b = inputB;
             c = 12;
             break;
         case 7:
             bias = 1;
             scale = 1;
-            a = x;
-            b = y;
+            a = inputA;
+            b = inputB;
             c = 12;
             break;
         case 8:
             op = 1;
-            d = x;
+            d = inputA;
             b = 12;
             break;
         case 15:
@@ -1100,7 +1113,7 @@ int RenderMaterial::fn_801614FC(int flag)
             break;
         }
         int reg = 0;
-        switch (o.mOutput) {
+        switch (opDef.mOutput) {
         case 0:
             reg = 0;
             break;
@@ -1108,20 +1121,20 @@ int RenderMaterial::fn_801614FC(int flag)
             reg = 3;
             break;
         }
-        fn_801614FC_inline6(stage, op, bias, scale, reg);
-        fn_801614FC_inline7(stage, a, b, c, d);
+        gxColorOp(stage, op, bias, scale, reg);
+        gxColorInputs(stage, a, b, c, d);
 
-        const MaterialOp& p = mAlphaOps[i];
-        x = fn_801614FC_inline14(p.mInputA, aalpha[i]);
-        y = fn_801614FC_inline14(p.mInputB, aalpha[i]);
+        const MaterialOp& projection = mAlphaOps[i];
+        inputA = alphaInput(projection.mInputA, aalpha[i]);
+        inputB = alphaInput(projection.mInputB, aalpha[i]);
         a = 7;
-        b = x;
-        c = y;
+        b = inputA;
+        c = inputB;
         d = 7;
         op = 0;
         bias = 0;
         scale = 0;
-        switch (p.mKind) {
+        switch (projection.mKind) {
         case 1:
             break;
         case 2:
@@ -1131,17 +1144,17 @@ int RenderMaterial::fn_801614FC(int flag)
             scale = 2;
             break;
         case 3:
-            d = y;
+            d = inputB;
             c = 6;
             break;
         case 4:
-            a = y;
-            d = x;
+            a = inputB;
+            d = inputA;
             b = 7;
-            c = x;
+            c = inputA;
             break;
         case 9:
-            a = y;
+            a = inputB;
             c = 5;
             break;
         case 0x18:
@@ -1149,50 +1162,50 @@ int RenderMaterial::fn_801614FC(int flag)
             c = 4;
             break;
         case 10:
-            a = y;
+            a = inputB;
             c = 4;
             break;
         case 11:
-            a = y;
+            a = inputB;
             c = aalpha[i];
             break;
         case 13:
-            a = y;
+            a = inputB;
             c = 0;
             break;
         case 0x16:
-            d = x;
+            d = inputA;
             b = 7;
             c = 7;
             break;
         case 0x17:
-            d = y;
+            d = inputB;
             b = 7;
             c = 7;
             break;
         case 6:
             bias = 1;
-            a = x;
-            b = y;
+            a = inputA;
+            b = inputB;
             c = 6;
             break;
         case 7:
             c = 6;
             bias = 1;
             scale = 1;
-            a = x;
-            b = y;
+            a = inputA;
+            b = inputB;
             break;
         case 8:
             op = 1;
-            d = x;
+            d = inputA;
             b = 6;
             break;
         case 15:
             break;
         }
         reg = 0;
-        switch (p.mOutput) {
+        switch (projection.mOutput) {
         case 0:
             reg = 0;
             break;
@@ -1200,13 +1213,14 @@ int RenderMaterial::fn_801614FC(int flag)
             reg = 3;
             break;
         }
-        fn_801614FC_inline8(stage, op, bias, scale, reg);
-        fn_801614FC_inline9(stage, a, b, c, d);
+        gxAlphaOp(stage, op, bias, scale, reg);
+        gxAlphaInputs(stage, a, b, c, d);
     }
     applyBlendMode(this);
     return 1;
 }
 
+// 0x801641F0
 RenderMaterial::RenderMaterial()
 {
     // NON-MATCHING: 24 of 44 instructions differ (ours has 1 fewer).
@@ -1256,20 +1270,21 @@ void releaseTextureObjects(TextureData* texture)
     }
 }
 
-void fn_801645E8()
+// 0x801645E8
+void deleteTextureObjects()
 {
     // NON-MATCHING: the original reads the first element through the symbol (`lwz r31,
     // g_textureObjects@sda21`); ours goes through the list address kept for the loop test
     while (!g_textureObjects.empty()) {
-        TextureObjects* e = static_cast<TextureObjects*>(g_textureObjects.next);
-        if (e) {
-            delete e;
+        TextureObjects* objects = static_cast<TextureObjects*>(g_textureObjects.next);
+        if (objects) {
+            delete objects;
         }
     }
 }
 
 // 0x801646C8
-int RenderMaterial::fn_801646C8()
+int RenderMaterial::isReady()
 {
     return 1;
 }
@@ -1291,7 +1306,7 @@ void toTexMatrix2x4(const float matrix[4][4], float out[2][4])
 }
 
 // 0x80164714
-void fn_80164714()
+void forgetViewModel()
 {
     memset(g_lastViewModel, 0, sizeof(g_lastViewModel));
 }
@@ -1305,7 +1320,7 @@ void RenderMaterial::setStage(int stage, void* texture, int coordMode, int flags
 }
 
 // 0x80164764
-int fn_80164764(unsigned long first, unsigned long second)
+int lessThan(unsigned long first, unsigned long second)
 {
     return second < first;
 }

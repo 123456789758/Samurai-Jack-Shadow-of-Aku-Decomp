@@ -2,8 +2,7 @@
 #define GAME_ANIMPLAYER_H
 // The file name is made up (the original's isn't known).
 // The animation player (game/animplayer.cpp): a model's joints and attachment points, posed by up
-// to four blended animations, and drawn with a material per mesh. The names are made up, and the
-// unmatched functions keep their address names.
+// to four blended animations, and drawn with a material per mesh. The names are made up.
 #include <vector>
 #include "elem/bent/vecmath.h"
 #include "elem/bent/quat.h"
@@ -17,12 +16,12 @@ struct MaterialDef;
 
 // A pose: rotation (0-3), scale (4-6), position (8-10) and radius (11)
 struct Pose {
-    /* 0x00 */ float unk0[12];
+    /* 0x00 */ float mValues[12];
 };
 
-// An attachment point of a skeleton (self-relative name at 0)
+// An attachment point of a skeleton
 struct AttachPoint {
-    /* 0x00 */ int unk0;
+    /* 0x00 */ int mName;  // self-relative
     /* 0x04 */ Pose mRestPose;
 };
 
@@ -60,18 +59,18 @@ struct LodMesh {
     /* 0x00 */ int unk0;
     /* 0x04 */ int mJointCount;   // number of joints
     /* 0x08 */ int mJoints;   // self-relative
-    /* 0x0C */ int unkC;
-    /* 0x10 */ int unk10;  // (from unk10)
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;  // (self-relative, 1 for none)
+    /* 0x0C */ int mIndexCount;
+    /* 0x10 */ int mIndices;  // self-relative
+    /* 0x14 */ int mVertexCount;
+    /* 0x18 */ int mVertices;  // self-relative, 1 for none
     /* 0x1C */ char unk1C[0x8];
     /* 0x24 */ int mMaterial;  // self-relative, 1 for none
 };
 
 // A detail level
 struct ModelLod {
-    const LodMesh* fn_800F32A0_inline() const { return (const LodMesh*)((const char*)&mMeshes + mMeshes); }
-    const LodMesh& operator[](int i) const { return fn_800F32A0_inline()[i]; }
+    const LodMesh* setMeshPalette() const { return (const LodMesh*)((const char*)&mMeshes + mMeshes); }
+    const LodMesh& operator[](int i) const { return setMeshPalette()[i]; }
 
     /* 0x00 */ int mMeshCount;  // number of meshes
     /* 0x04 */ int mMeshes;  // self-relative
@@ -80,7 +79,7 @@ struct ModelLod {
 
 // A self-relative array: its number of elements and where they are
 struct SkeletonArray {
-    const char* fn_8016C984_inline() const { return (const char*)&mOffset + mOffset; }  // the elements
+    const char* elements() const { return (const char*)&mOffset + mOffset; }
 
     /* 0x00 */ int mCount;  // number
     /* 0x04 */ int mOffset;  // the elements (self-relative)
@@ -101,7 +100,7 @@ struct JointState {
     /* 0x00 */ Mat mLocal;   // relative to its parent
     /* 0x40 */ Mat mWorld;  // in the world (the position at 0x70)
     /* 0x80 */ Pose mPose;
-    /* 0xB0 */ const SkeletonJoint* unkB0;
+    /* 0xB0 */ const SkeletonJoint* mDef;  // the skeleton's
     /* 0xB4 */ JointState* mParent;
     /* 0xB8 */ char mValid;  // its matrix is up to date
     /* 0xB9 */ char mUsed;
@@ -113,24 +112,24 @@ struct JointState {
 // An attachment point's state
 struct AttachPointState {
     AttachPointState();  // game/animplayer.cpp
-    void fn_800F08D4(AABox& box, Mat& m) const;  // its box and matrix
+    void getBoxAndMatrix(AABox& box, Mat& matrix) const;
 
-    /* 0x00 */ const AttachPoint* unk0;
+    /* 0x00 */ const AttachPoint* mDef;  // the skeleton's
     /* 0x04 */ Pose mPose;  // the alpha bone's value at 0x2C
 };
 
 // A track's joint (or attachment point) and its key hint
 struct TrackJoint {
-    TrackJoint() : unk0(-1), unk2(0) {}  // no joint
+    TrackJoint() : mIndex(-1), mHint(0) {}  // no joint
 
-    /* 0x00 */ short unk0;
-    /* 0x02 */ unsigned short unk2;
+    /* 0x00 */ short mIndex;
+    /* 0x02 */ unsigned short mHint;
 };
 
 // An animation channel
 struct AnimPlayerChannel {
     // 0x800F498C: the implicit destructor
-    /* 0x00 */ const AnimationData* unk0;
+    /* 0x00 */ const AnimationData* mAnimation;
     /* 0x04 */ unsigned long mFlags;  // 2 loops, 0x10 moved, 0x20 marker, 0x40 marker passed, 0x2000 fading in, 0x4000 out
     /* 0x08 */ unsigned long mFrame;  // the frame it was updated
     /* 0x0C */ float mTime;
@@ -146,53 +145,56 @@ struct AnimPlayerChannel {
 // A character's animation player
 class AnimPlayer {
 public:
-    AnimPlayer(void* model, TaskManager* mgr);  // fn_800F0A04
-    ~AnimPlayer();  // fn_800F3FA4
-    int fn_800F0768(const char* name);  // a joint (0x4000) or attachment point (0x8000) by name
-    Vec fn_800F0F28(float t, const char* bone, int anim);  // a point's position at a time
-    Vec fn_800F0FEC(float t, const AttachPointState* a, int anim);
-    void fn_800F109C(float t, Vec* move, Quat* turn, int a);  // its root motion
-    void fn_800F13A0(int anim, int mode);  // plays an animation
-    void fn_800F1768(AnimPlayerChannel* c);  // maps its tracks
-    Vec getPointPosition(const AttachPointState* a);  // an attachment point's position
-    void fn_800F1B94(AnimPlayerChannel* c);  // updates a channel's time
-    void getLodJoints();  // the joints the detail level uses
+    // 0x800F0A04
+    AnimPlayer(void* model, TaskManager* mgr);
+    // 0x800F3FA4
+    ~AnimPlayer();
+    int findBone(const char* name);  // a joint (0x4000 | index) or attachment point (0x8000 | index)
+    Vec getBonePositionAt(float time, const char* bone, int anim);  // in an animation, by point name
+    Vec getPointPositionAt(float time, const AttachPointState* point, int anim);
+    void getRootMotion(float timeStep, Vec* move, Quat* turn, int anim);  // the root's last step
+    void playAnim(int anim, int mode);
+    void mapTracks(AnimPlayerChannel* channel);  // finds each track's joint or point
+    Vec getPointPosition(const AttachPointState* point);  // in the world
+    void updateChannelTime(AnimPlayerChannel* channel);
+    void getLodJoints();  // marks the joints the detail level uses
     void restPose();
-    void fn_800F1F80(float t, const Mat& m);  // poses it
-    void fn_800F28D4();  // the joints' matrices
-    void fn_800F2A58();  // poses the attachment points
-    void fn_800F2F94(Renderable* r, int a, int b, float alpha, float lod);  // draws it
-    void fn_800F32A0(float alpha, Renderable* r, const ModelLod* lod, int a, int b);
-    void fn_800F36FC(Renderable* r, float alpha, const ModelLod* lod, int a, int b);
-    int fn_800F3BB4(const Mat& m, float scale, const void* box, const Mat* mats, void* out);  // swept test
+    void updatePose(float timeStep, const Mat& matrix);
+    void updateJointMatrices();
+    void posePoints();
+    void draw(Renderable* renderable, int pass, int shadow, float alpha, float lod);
+    void drawLod(float alpha, Renderable* renderable, const ModelLod* lod, int pass, int shadow);
+    void drawLodFaded(Renderable* renderable, float alpha, const ModelLod* lod, int pass, int shadow);  // depth first
+    int testBox(const Mat& matrix, float scale, const void* box, const Mat* matrices, void* out);  // its joints' spheres
     void getBounds(float scale, AABox& out);
     void getBone(int bone, BoneInfo* out);
-    AttachPointState* fn_800F4A60(const char* bone);
-    JointState* fn_800F4AFC(const char* bone);
-    void fn_800F4CA0(float t, const char* name, int anim, float* out, unsigned long lo, unsigned long hi);  // a point's channels
-    void fn_800F4DA4(float t, const AttachPointState* a, int anim, float* out, unsigned long lo, unsigned long hi);
+    AttachPointState* findPointState(const char* bone);
+    JointState* findJointState(const char* bone);
+    // Channels first to last of a point in an animation (by name)
+    void getBoneChannels(float time, const char* name, int anim, float* out, unsigned long first, unsigned long last);
+    void getPointChannels(float time, const AttachPointState* point, int anim, float* out, unsigned long first, unsigned long last);
     void setSpeed(float speed);
     float getSpeed();
-    void fn_800F4ED8(float t, int a);
+    void setWeight(float weight, int anim);  // anim 0: the current channel's target weight
     unsigned long getFlags();
-    void setTime(float t);
+    void setTime(float time);
     float getTime();
     float getMovedBack();
-    void setMarker(float t);
-    float getProgress();          // time through the animation, 0 to 1
+    void setMarker(float time);
+    float getProgress();  // 0 to 1
     float getLength();
-    int findJoint(const char* name);  // a joint's index
-    int findPoint(const char* name);  // an attachment point's index
-    void scaleJoint(float s, int joint);  // scales a joint's rest pose
-    void hideJoint(const char* name, int on);  // hides a joint
-    Vec fn_800F52B8(const char* bone);  // an attachment point's position
-    int getJointCount();  // the number of joints
-    int getPointCount();  // the number of attachment points
-    int getLodCount();  // its number of detail levels
-    void fn_800F5384();
-    void setMaterial(int i, void* a);  // a mesh's material description
+    int findJoint(const char* name);
+    int findPoint(const char* name);
+    void scaleJoint(float scale, int joint);  // its rest pose
+    void hideJoint(const char* name, int on);
+    Vec getBonePosition(const char* bone);  // an attachment point's, in the world
+    int getJointCount();
+    int getPointCount();
+    int getLodCount();
+    void updateChannelTimes();
+    void setMaterial(int i, void* def);  // a mesh's material description
     void deleteMaterials();
-    void* getMaterialInUse(int i);  // a mesh's material description in use
+    void* getMaterialInUse(int i);
 
     /* 0x000 */ Mat mMatrix;  // where it is
     /* 0x040 */ Skeleton* mSkeleton;
@@ -203,20 +205,20 @@ public:
     /* 0x054 */ float mBlendTime;
     /* 0x058 */ int mDetail;    // detail level
     /* 0x05C */ Vec4 mColors;  // colours
-    /* 0x06C */ Vec4 unk6C;
+    /* 0x06C */ Vec4 mThirdColor;  // the materials' third colour while its w isn't 0
     /* 0x07C */ unsigned long mPoseFrame;  // the frame it was posed
     /* 0x080 */ unsigned long mPointPoseFrame;  // the frame its attachment points were posed
-    /* 0x084 */ AnimPlayerChannel unk84[4];
+    /* 0x084 */ AnimPlayerChannel mChannels[4];  // blended
     /* 0x194 */ GameShader* mShaders;  // a material per mesh
     /* 0x198 */ std::vector<MaterialDef*> mMaterials;  // their descriptions, if set
     /* 0x1A8 */ int* mMirrored;  // the mirrored joints
-    /* 0x1AC */ int unk1AC;
+    /* 0x1AC */ int mMirroredCount;  // mirroring needs it to be the joint count
     union {
-        unsigned long unk1B0;  // flags (sign: mirrored, 0x40000000: faded)
+        unsigned long mFlags;  // flags (sign: mirrored, 0x40000000: faded)
         struct {
             unsigned long b31 : 1;  // mirrored
             unsigned long : 31;
-        } unk1B0_f;
+        } mFlagBits;
     };
 };
 

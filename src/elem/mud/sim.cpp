@@ -40,8 +40,8 @@ static int g_inUpdate = 0;  // real (assert)
 CellList getCellId(void* cells);
 void getCell(void* cells, unsigned short cell);
 
-// What a node's asPlayerLocation returns (activateNode)
-class Class_80143240 : public Node {
+// The player's start node (elem/mud/nodes.h; only its virtual is needed here)
+class PlayerLocationNode : public Node {
 public:
     virtual void fn_v23();
 };
@@ -54,10 +54,10 @@ void Sim::addEffectGraph(EffectGraph* graph)
 
 // 0x801430D8
 // The update bracket: things that may only happen outside an update check g_inUpdate
-void beginUpdate(float dt, float time)
+void beginUpdate(float timeStep, float time)
 {
     ELEM_ASSERT(49, !g_inUpdate);
-    s_updateDelta = dt;
+    s_updateDelta = timeStep;
     s_updateTime = time;
     g_inUpdate = 1;
 }
@@ -70,19 +70,19 @@ void endUpdate()
 }
 
 // 0x801431E0
-SimRequests::SimRequests() : unk14(0), unk0(0), unk4(0), mPlayerStart(0), unkC(0), mLevelRequest(0)
+SimRequests::SimRequests() : mWalkTarget(0), unk0(0), mReload(0), mPlayerStart(0), mResetPoint(0), mLevelRequest(0)
 {
     
 }
 
 // 0x80142760
 Sim::Sim()
-    : unkB8((void**)&s_allocator0), unkBC((void**)&s_allocator1), scheduler(0), cameraStack(0), things(0), playerThing(0),
+    : mLevelAllocator((void**)&s_allocator0), mEffectAllocator((void**)&s_allocator1), scheduler(0), cameraStack(0), things(0), playerThing(0),
       playerCritter(0), fader(0), renderer(0), requests(new SimRequests), levelGraph(0), overlays(0),
-      thingsToDelete(0), unkFC(0), unk100(0)
+      thingsToDelete(0), mRespawner(0), mCookies(0)
 {
     name[0] = 0;
-    unk5C[0] = 0;
+    mLevelName[0] = 0;
     addGlobalStageListener(this);
 }
 
@@ -118,7 +118,7 @@ int Sim::activateNode(const char* name)
     if (name && *name) {
         Node* node = (Node*)levelGraph->findFollower(name);
         if (node) {
-            Class_80143240* target = (Class_80143240*)node->asPlayerLocation();
+            PlayerLocationNode* target = (PlayerLocationNode*)node->asPlayerLocation();
             if (target) {
                 target->fn_v23();
                 return 1;
@@ -167,7 +167,7 @@ CellId getZoneCell(Sim* sim, LevelCell* zone)
 }
 
 // 0x80143410
-void fn_80143410(Sim* sim, const CellId* cell)
+void getCellZone(Sim* sim, const CellId* cell)
 {
     getCell(sim->renderer->cellGraph, cell->mIndex);
 }
@@ -183,29 +183,29 @@ void fn_8014343C(Sim* sim, unsigned short cell)
 // it is back
 int Sim::canPrepare(StagedObject* object)
 {
-    int ok = 1;
+    int ready = 1;
     for (EffectGraph** graph = fxGraphs.begin(); graph != fxGraphs.end(); graph++) {
         unsigned long address = *(unsigned long*)((char*)*graph + 0x30);
         if (address >= (unsigned long)object->mData && address < (unsigned long)object->mData + object->mSize) {
             (*graph)->stop(0);
-            ok = 0;
+            ready = 0;
         }
     }
-    return ok;
+    return ready;
 }
 
 // 0x801434EC
 int Sim::canBeReady(StagedObject* object)
 {
-    int ok = 1;
+    int ready = 1;
     for (EffectGraph** graph = fxGraphs.begin(); graph != fxGraphs.end(); graph++) {
         unsigned long address = *(unsigned long*)((char*)*graph + 0x30);
         if (address >= (unsigned long)object->mData && address < (unsigned long)object->mData + object->mSize) {
             (*graph)->stop(1);
-            ok = 0;
+            ready = 0;
         }
     }
-    return ok;
+    return ready;
 }
 
 #include "elem/unk_static88.h"

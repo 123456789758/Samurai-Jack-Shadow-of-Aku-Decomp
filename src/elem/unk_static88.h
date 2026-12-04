@@ -22,10 +22,9 @@
 // before the block only if they are emitted where they are defined (extern const): a static const
 // one is emitted at the end of the file, after it. The statics are returned by reference (an
 // unreferenced one isn't emitted), tested with ifs (a switch puts a jump table into the file's
-// .rodata, though the inline is never emitted). The names are made up, and the unmatched functions
-// keep their address names.
+// .rodata, though the inline is never emitted). The names are made up.
 
-inline const int& fn_static88_inline(int i)
+inline const int& unusedStatic88(int i)
 {
     static const int lbl0 = 1;
     static const int lbl1 = 8;

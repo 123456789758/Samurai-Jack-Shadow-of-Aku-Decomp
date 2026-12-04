@@ -89,19 +89,19 @@ void DCFlushRangeNoSync(void* p, unsigned long n);
 void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 }
 
-union Union_CC008000 {
+union FifoWord {
     /* 0x00 */ float f;
     /* 0x00 */ unsigned long u;
     /* 0x00 */ unsigned short h;
 };
 
 // the graphics FIFO, as a member of the processor interface's registers (elem/particlequads.cpp)
-struct Struct_CC000000 {
+struct ProcessorInterface {
     /* 0x0000 */ char pad[0x8000];
-    /* 0x8000 */ Union_CC008000 unk8000;
+    /* 0x8000 */ FifoWord mFifo;
 };
 
-#define GX_FIFO (((volatile Struct_CC000000*)0xCC000000)->unk8000)
+#define GX_FIFO (((volatile ProcessorInterface*)0xCC000000)->mFifo)
 
 // the SDK's immediate-mode vertex writes
 static inline void GXPosition3f32(float x, float y, float z)
@@ -129,33 +129,33 @@ static inline void GXTexCoord1x16(unsigned short i) { GX_FIFO.h = i; }
 
 // a direct vertex
 struct DirectVertex {
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
-    /* 0x08 */ float unk8;
-    /* 0x0C */ float unkC;
-    /* 0x10 */ float unk10;
-    /* 0x14 */ float unk14;
-    /* 0x18 */ unsigned long unk18;
-    /* 0x1C */ float unk1C;
-    /* 0x20 */ float unk20;
-    /* 0x24 */ float unk24;
-    /* 0x28 */ float unk28;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
+    /* 0x08 */ float mZ;
+    /* 0x0C */ float mNormalX;
+    /* 0x10 */ float mNormalY;
+    /* 0x14 */ float mNormalZ;
+    /* 0x18 */ unsigned long mColor;
+    /* 0x1C */ float mU0;
+    /* 0x20 */ float mV0;
+    /* 0x24 */ float mU1;
+    /* 0x28 */ float mV1;
 };
 
-extern "C" int fn_801967E8(const char* expr, const char* msg, const char* file, int line);  // a failed assert
+extern "C" int assertFailed(const char* expr, const char* msg, const char* file, int line);  // a failed assert
 void* memAllocAligned(unsigned long align, unsigned long size, const char* file, int line);  // aligned alloc
 void memFreeAligned(void* p);  // aligned free
 extern "C" int roundUp(int x, int align);  // rounds up
 int gxTextureFormat(int fmt);
 void fn_801605C4();
-void fn_80160FD0();
-void fn_801645E8();
+void loadModelView();
+void deleteTextureObjects();
 void releaseTextureObjects(void* t);
-void fn_8016AD5C();
-void fn_8016ABFC(float a, const Vec& v);
+void resetGXCache();
+void setWorldOffset(float a, const Vec& v);
 void setGQR6(int a, int b, int c, int d);
 void setGQR7(int a, int b, int c, int d);
-void fn_8016B020(void* palette, void* skin);
+void skinVertices(void* palette, void* skin);
 void initLockedCache();
 extern "C" {
 // the reflection vectors (hand-written assembly, elem/animchannels.cpp)
@@ -165,7 +165,7 @@ void reflectIndexed(const Vec* eye, const unsigned short* idx, const void* pos, 
                  const float m[4][4], int kind);
 }
 struct VideoMode;
-int fn_8015D6A8(VideoMode* v, int mode);
+int setVideoMode(VideoMode* v, int mode);
 void invertMatrix(const Mat& m, Mat& out);  // inverse
 
 // A texture resource made at run time
@@ -173,10 +173,10 @@ void invertMatrix(const Mat& m, Mat& out);  // inverse
 struct ImagePtr {
     void* get() const { return (char*)this + mOffset; }
     void* getOrNull() const { return mOffset == 1 ? 0 : get(); }
-    void set(void* p)
+    void set(void* ptr)
     {
-        if (p) {
-            mOffset = (char*)p - (char*)this;
+        if (ptr) {
+            mOffset = (char*)ptr - (char*)this;
         } else {
             mOffset = 1;
         }
@@ -228,7 +228,7 @@ public:
         mRefractionCopy = 0;
         unk3C = 1;
         unk40 = 0;
-        fn_8015D6A8((VideoMode*)this, 0);  // (DisplayState is this file's view of it)
+        setVideoMode((VideoMode*)this, 0);  // (DisplayState is this file's view of it)
     }
 
     /* 0x44 */ GXRenderModeObj mRenderMode;
@@ -249,10 +249,10 @@ struct Viewport {
 
 // The display's size
 struct DisplaySize {
-    DisplaySize(float x, float y)
+    DisplaySize(float width, float height)
     {
-        mWidth = x;
-        mHeight = y;
+        mWidth = width;
+        mHeight = height;
     }
 
     /* 0x00 */ float mWidth;
@@ -305,7 +305,7 @@ Vec g_worldOffset;  // added to the view and model translations (elem/projection
 // plain arrays at the end, so it had a class type: an empty constructor stands in for that.
 struct DrawStats {
     DrawStats() {}
-    /* 0x00 */ int unk0[4];
+    /* 0x00 */ int mVertexCounts[4];
 };
 DrawStats g_drawStats;
 Display g_display;
@@ -399,29 +399,29 @@ static const int s_vertexFormats[8] = {0, 1, 2, 3, 4};
 const GXVtxAttrFmtList* g_attrFormats[7] = {s_attrFormat0, s_attrFormat1, s_attrFormat2};
 int g_primitiveTypes[7] = {0xB8, 0xB8, 0xA8, 0xB0, 0x90, 0x98, 0xA0};  // points, lines, ..., fans
 
-static inline int fn_80164910_inline(float c)  // a color component as a byte
+static inline int colorByte(float comp)  // a color component as a byte
 {
-    int i = (int)floor(c * 256.0f);
-    int v;
+    int i = (int)floor(comp * 256.0f);
+    int value;
     if (i > 0) {
-        v = 0xFF;
-        if (v > i) {
-            v = i;
+        value = 0xFF;
+        if (value > i) {
+            value = i;
         }
     } else {
-        v = 0;
+        value = 0;
     }
-    return v;
+    return value;
 }
 
-static inline GXColor fn_80164910_inline2(const Vec4& c)
+static inline GXColor toGXColor(const Vec4& color)
 {
-    GXColor g;
-    g.r = fn_80164910_inline(c.mX);
-    g.g = fn_80164910_inline(c.mY);
-    g.b = fn_80164910_inline(c.mZ);
-    g.a = fn_80164910_inline(c.mW);
-    return g;
+    GXColor gxColor;
+    gxColor.r = colorByte(color.mX);
+    gxColor.g = colorByte(color.mY);
+    gxColor.b = colorByte(color.mZ);
+    gxColor.a = colorByte(color.mW);
+    return gxColor;
 }
 
 void* allocScratch(int size);  // takes scratch memory
@@ -429,7 +429,7 @@ void* allocScratch(int size);  // takes scratch memory
 // 0x80164910
 void disableFog()
 {
-    GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(g_blackF));
+    GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, toGXColor(g_blackF));
 }
 
 extern SettingHandle g_renderFog;  // "render/fog" (elem/rendersettings.cpp)
@@ -438,13 +438,14 @@ extern SettingHandle g_renderFog;  // "render/fog" (elem/rendersettings.cpp)
 void setGXFog(float start, float end, const Vec4& color)
 {
     if (end > 0.0f && g_renderFog.getValue()) {
-        GXSetFog(2, start, end, 0.1f, 10000.0f, fn_80164910_inline2(color));
+        GXSetFog(2, start, end, 0.1f, 10000.0f, toGXColor(color));
     } else {
-        GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(g_blackF));
+        GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, toGXColor(g_blackF));
     }
 }
 
-void fn_80164D7C(int level, unsigned long id, const char* msg)
+// 0x80164D7C
+void verifyMessage(int level, unsigned long id, const char* msg)
 {
     if (id == g_lastVerifyMessage) {
         g_verifyRepeats++;
@@ -458,62 +459,63 @@ void fn_80164D7C(int level, unsigned long id, const char* msg)
     }
     g_verifyRepeats = 0;
     g_lastVerifyMessage = id;
-    const char* l;
+    const char* cursor;
     switch (level) {
     case 0:
-        l = "NONE";
+        cursor = "NONE";
         break;
     case 1:
-        l = "SEVERE";
+        cursor = "SEVERE";
         break;
     case 2:
-        l = "MEDIUM";
+        cursor = "MEDIUM";
         break;
     case 3:
-        l = "ALL";
+        cursor = "ALL";
         break;
     default:
-        l = "<unknown>";
+        cursor = "<unknown>";
         break;
     }
     char buf[260];
-    sprintf(buf, "GXvf/%d %s: ", id, l);
-    int n = strlen(buf);
-    int m = 0x3C;
-    int w = n;
-    if (w < m) {
-        w = m;
+    sprintf(buf, "GXvf/%d %s: ", id, cursor);
+    int len = strlen(buf);
+    int width = 0x3C;
+    int written = len;
+    if (written < width) {
+        written = width;
     }
-    int line = w + 0x14;
+    int line = written + 0x14;
     int left = strlen(msg);
-    int k = line - n;
-    if (k > left) {
-        k = left;
+    int pad = line - len;
+    if (pad > left) {
+        pad = left;
     }
-    OSReport("%s%.*s\n", buf, k, msg);
-    for (left -= k; left; left -= k) {
-        msg += k;
-        k = line - n;
-        if (k > left) {
-            k = left;
+    OSReport("%s%.*s\n", buf, pad, msg);
+    for (left -= pad; left; left -= pad) {
+        msg += pad;
+        pad = line - len;
+        if (pad > left) {
+            pad = left;
         }
-        OSReport("%*s%.*s\n", n, "", k, msg);
+        OSReport("%*s%.*s\n", len, "", pad, msg);
     }
 }
 
 void setViewport(const float* v);
-void fn_801659E8();
-void fn_80169264();
+void setUpVertexFormats();
+void onDrawDone();
 void initScratchBuffers();
 void createDistortionTexture();
 unsigned short roundUpShort(short x, short a);
-TextureData* fn_80166F34(unsigned short w, unsigned short h, int fmt);
+TextureData* newTexture(unsigned short w, unsigned short h, int fmt);
 
-void fn_80164F74(float gamma, const DisplayState* mode)
+// 0x80164F74
+void setDisplayMode(float gamma, const DisplayState* mode)
 {
     // NON-MATCHING: 56 of 361 instructions differ (ours has 1 fewer), starting before the call to
     // GXGetNumXfbLines.
-    fn_8016AD5C();
+    resetGXCache();
     (DisplayState&)g_display = *mode;
     switch (g_display.mId) {
     case 0:
@@ -577,11 +579,11 @@ void fn_80164F74(float gamma, const DisplayState* mode)
     r.viWidth = g_display.mFrameWidth;
     r.viHeight = g_display.mFrameHeight;
     if (g_display.mRenderToTexture) {
-        g_screenTexture = fn_80166F34(0x100, 0x100, 0x11);
+        g_screenTexture = newTexture(0x100, 0x100, 0x11);
     }
     createDistortionTexture();
     if ((unsigned long)(roundUpShort(g_display.mRenderMode.fbWidth, 0x10) * g_display.mRenderMode.xfbHeight * 2) > s_frameBuffers.m_sizeMax &&
-        fn_801967E8("fbSize <= s_frameBuffers.m_sizeMax", "Display is too big for pre-allocated frame buffers",
+        assertFailed("fbSize <= s_frameBuffers.m_sizeMax", "Display is too big for pre-allocated frame buffers",
                     __FILE__, 0x1F1) == 1) {
         OSPanic(__FILE__, 0x1F1, "");
     }
@@ -602,18 +604,18 @@ void fn_80164F74(float gamma, const DisplayState* mode)
         g_zCompLoc = 1;
         GXSetZCompLoc(1);
     }
-    fn_801659E8();
+    setUpVertexFormats();
     initScratchBuffers();
-    int g = 0;
+    int gammaIndex = 0;
     if (gamma != 1.0f) {
         if (gamma == 1.7f) {
-            g = 1;
+            gammaIndex = 1;
         } else if (gamma == 2.2f) {
-            g = 2;
+            gammaIndex = 2;
         }
     }
-    GXSetDispCopyGamma(g);
-    GXSetDrawDoneCallback(fn_80169264);
+    GXSetDispCopyGamma(gammaIndex);
+    GXSetDrawDoneCallback(onDrawDone);
 }
 
 // 0x80165518
@@ -628,13 +630,14 @@ void setViewport(const float* rect)
     GXSetScissor(0, 0, (int)g_viewport.mRect[2], (int)g_viewport.mRect[3]);
 }
 
-int fn_8016569C(int clear)
+// 0x8016569C
+int endFrame(int clear)
 {
     // NON-MATCHING: 24 of 211 instructions differ (ours has 3 fewer), starting before the call to
     // GXSetZMode.
     if (g_display.mRenderToTexture) {
-        int x = (int)g_viewport.mRect[2] - g_screenTexture->mWidth * 2;
-        GXSetTexCopySrc(x / 2, 0, g_screenTexture->mWidth * 2, g_screenTexture->mHeight * 2);
+        int left = (int)g_viewport.mRect[2] - g_screenTexture->mWidth * 2;
+        GXSetTexCopySrc(left / 2, 0, g_screenTexture->mWidth * 2, g_screenTexture->mHeight * 2);
         GXSetTexCopyDst(g_screenTexture->mWidth, g_screenTexture->mHeight, gxTextureFormat(g_screenTexture->mFormat), 1);
         GXCopyTex(g_screenTexture->mImage.getOrNull(), 0);
         GXInvalidateTexAll();
@@ -649,7 +652,7 @@ int fn_8016569C(int clear)
     }
     GXSetDispCopySrc(0, 0, g_display.mRenderMode.fbWidth, g_display.mRenderMode.efbHeight);
     GXSetDispCopyDst(g_display.mRenderMode.fbWidth, g_display.mRenderMode.xfbHeight);
-    GXSetCopyClear(fn_80164910_inline2(g_clearColor), 0xFFFFFF);
+    GXSetCopyClear(toGXColor(g_clearColor), 0xFFFFFF);
     if (clear && g_clearFlags) {
         g_activeClearColor = g_clearColor;
         g_clearFlagMask = 3;
@@ -682,50 +685,51 @@ struct VertexFormatCache {
 
 extern VertexFormatCache g_vertexFormatStates[8][26];  // per format and attribute (elem/skinning.cpp)
 
-static inline void fn_801659E8_inline(int fmt, int attr, int cnt, int type, unsigned char frac)
+static inline void setVtxAttrFmt(int fmt, int attr, int cnt, int type, unsigned char frac)
 {
-    VertexFormatCache* s = &g_vertexFormatStates[fmt][attr];
-    if (s->mCount != cnt || s->mType != type || s->mFraction != frac) {
-        s->mCount = cnt;
-        s->mType = type;
-        s->mFraction = frac;
+    VertexFormatCache* cache = &g_vertexFormatStates[fmt][attr];
+    if (cache->mCount != cnt || cache->mType != type || cache->mFraction != frac) {
+        cache->mCount = cnt;
+        cache->mType = type;
+        cache->mFraction = frac;
         GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
     }
 }
 
 // A vertex format's attributes from a list (the cached GXSetVtxAttrFmtv)
-static inline void fn_801659E8_inline2(int fmt, const GXVtxAttrFmtList* a)
+static inline void setVtxAttrFmts(int fmt, const GXVtxAttrFmtList* list)
 {
     VertexFormatCache* row = g_vertexFormatStates[fmt];
-    for (; a->attr != 0xFF; a++) {
-        int attr = a->attr;
-        int cnt = a->cnt;
-        int type = a->type;
-        unsigned char frac = a->frac;
-        VertexFormatCache* s = &row[attr];
-        if (s->mCount != cnt || s->mType != type || s->mFraction != frac) {
-            s->mCount = cnt;
-            s->mType = type;
-            s->mFraction = frac;
+    for (; list->attr != 0xFF; list++) {
+        int attr = list->attr;
+        int cnt = list->cnt;
+        int type = list->type;
+        unsigned char frac = list->frac;
+        VertexFormatCache* cache = &row[attr];
+        if (cache->mCount != cnt || cache->mType != type || cache->mFraction != frac) {
+            cache->mCount = cnt;
+            cache->mType = type;
+            cache->mFraction = frac;
             GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
         }
     }
 }
 
-void fn_801659E8()
+// 0x801659E8
+void setUpVertexFormats()
 {
     // NON-MATCHING: the original reuses the loop test's load of `attr` in the body and reads the
     // entry through a second pointer register (`mr r6, r31`); ours reloads it.
     for (int fmt = 0; fmt < 7; fmt++) {
-        const GXVtxAttrFmtList* a = g_attrFormats[fmt];
-        if (a) {
-            fn_801659E8_inline2(fmt, a);
+        const GXVtxAttrFmtList* list = g_attrFormats[fmt];
+        if (list) {
+            setVtxAttrFmts(fmt, list);
         }
     }
     setupVertices(0, 0, 0, 1);
 }
 
-static inline void fn_80165AD8_inline(const void* desc)  // sets the vertex description
+static inline void setVtxDesc(const void* desc)  // sets the vertex description
 {
     if (!(g_vertexDesc != desc)) {
         return;
@@ -738,6 +742,23 @@ static inline void fn_80165AD8_inline(const void* desc)  // sets the vertex desc
 void computeReflections(int n, const void* v, int kind);
 
 // 0x80165AD8
+// An indexed vertex with a color (kind 0)
+struct LitVertex {
+    /* 0x00 */ float mPosition[3];
+    /* 0x0C */ float mNormal[3];
+    /* 0x18 */ unsigned char mColor[4];
+    /* 0x1C */ float mTexCoord[2];
+    /* 0x24 */ float mTexCoord2[2];
+};
+
+// An indexed vertex without one (kind 2)
+struct UnlitVertex {
+    /* 0x00 */ float mPosition[4];
+    /* 0x10 */ float mNormal[4];
+    /* 0x20 */ float mTexCoord[2];
+    /* 0x28 */ float mTexCoord2[2];
+};
+
 void setupVertices(int count, int kind, const void* vertices, int direct)
 {
     if (kind == 0) {
@@ -746,36 +767,38 @@ void setupVertices(int count, int kind, const void* vertices, int direct)
             computeReflections(count, vertices, 0);
         }
         if (direct) {
-            fn_80165AD8_inline(s_descDirect);
+            setVtxDesc(s_descDirect);
         } else {
-            fn_80165AD8_inline(s_descIndexed);
-            GXSetArray(9, vertices, 0x2C);
-            GXSetArray(10, (const char*)vertices + 0xC, 0x2C);
-            GXSetArray(11, (const char*)vertices + 0x18, 0x2C);
-            GXSetArray(13, (const char*)vertices + 0x1C, 0x2C);
+            setVtxDesc(s_descIndexed);
+            const LitVertex* lit = (const LitVertex*)vertices;
+            GXSetArray(9, lit->mPosition, sizeof(LitVertex));
+            GXSetArray(10, lit->mNormal, sizeof(LitVertex));
+            GXSetArray(11, lit->mColor, sizeof(LitVertex));
+            GXSetArray(13, lit->mTexCoord, sizeof(LitVertex));
             if (g_vertexLighting) {
                 GXSetArray(14, g_scratchVertices, 8);
             } else {
-                GXSetArray(14, (const char*)vertices + 0x24, 0x2C);
+                GXSetArray(14, lit->mTexCoord2, sizeof(LitVertex));
             }
         }
-        fn_801659E8_inline(s_vertexFormats[0], 9, 1, 4, 0);
-        fn_801659E8_inline(s_vertexFormats[0], 10, 0, 4, 0);
-        fn_801659E8_inline(s_vertexFormats[0], 13, 1, 4, 0);
-        fn_801659E8_inline(s_vertexFormats[0], 14, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 9, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 10, 0, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 13, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 14, 1, 4, 0);
     } else if (kind == 1) {
     } else if (kind == 2) {
         if (direct) {
-            fn_80165AD8_inline(s_descUnlitDirect);
+            setVtxDesc(s_descUnlitDirect);
         } else {
-            fn_80165AD8_inline(s_descUnlitIndexed);
-            GXSetArray(9, vertices, 0x30);
-            GXSetArray(10, (const char*)vertices + 0x10, 0x30);
-            GXSetArray(13, (const char*)vertices + 0x20, 0x30);
+            setVtxDesc(s_descUnlitIndexed);
+            const UnlitVertex* unlit = (const UnlitVertex*)vertices;
+            GXSetArray(9, unlit->mPosition, sizeof(UnlitVertex));
+            GXSetArray(10, unlit->mNormal, sizeof(UnlitVertex));
+            GXSetArray(13, unlit->mTexCoord, sizeof(UnlitVertex));
             if (g_vertexLighting) {
                 GXSetArray(14, g_scratchVertices, 8);
             } else {
-                GXSetArray(14, (const char*)vertices + 0x28, 0x30);
+                GXSetArray(14, unlit->mTexCoord2, sizeof(UnlitVertex));
             }
         }
     }
@@ -787,10 +810,10 @@ struct DisplayListMesh {
     /* 0x04 */ int mNormals;
     /* 0x08 */ int mColors;
     /* 0x0C */ int mTexCoords;  // texture coordinates
-    /* 0x10 */ int unk10;
+    /* 0x10 */ int mTexCoords2;
     /* 0x14 */ unsigned char mPositionFormat;
     /* 0x15 */ unsigned char mTexCoordFormats;  // the texture coordinates' formats
-    /* 0x16 */ unsigned char unk16;
+    /* 0x16 */ unsigned char mTexCoordFormats2;
 };
 
 // Position and texture coordinate formats: the component type (a word), the stride and the
@@ -798,18 +821,18 @@ struct DisplayListMesh {
 extern const unsigned char g_positionFormats[3][8] = {{0, 0, 0, 4, 12, 0}, {0, 0, 0, 3, 6, 10}, {0, 0, 0, 1, 3, 10}};
 extern const unsigned char g_texCoordFormats[2][8] = {{0, 0, 0, 4, 8, 0}, {0, 0, 0, 3, 4, 12}};
 
-void fn_80167674(DisplayListMesh* m, const void* list, const void* b, int fmt);
-void fn_80167B30(DisplayListMesh* m, const void* list, const void* b, int fmt);
+void drawDisplayListMesh(DisplayListMesh* m, const void* list, const void* b, int fmt);
+void envMapVertices(DisplayListMesh* m, const void* list, const void* b, int fmt);
 
-static inline const void* fn_80165E7C_rel(const int* off)  // a self-relative offset
+static inline const void* relPtr(const int* off)  // a self-relative offset
 {
     return (const char*)off + *off;
 }
 
 // 1 is the null offset
-static inline const void* fn_80165E7C_inline(const int* off)
+static inline const void* relPtrOrNull(const int* off)
 {
-    return *off == 1 ? 0 : fn_80165E7C_rel(off);
+    return *off == 1 ? 0 : relPtr(off);
 }
 
 // 0x80165E7C
@@ -820,102 +843,104 @@ void setMeshArrays(int unused1, int unused2, DisplayListMesh* mesh, const void* 
         break;
     case 1:
     case 2:
-        fn_80167674(mesh, list, colors, mesh->mPositionFormat);
+        drawDisplayListMesh(mesh, list, colors, mesh->mPositionFormat);
         break;
     case 3:
-        fn_80167B30(mesh, list, colors, mesh->mPositionFormat);
+        envMapVertices(mesh, list, colors, mesh->mPositionFormat);
         break;
     }
     if (g_vertexLighting == 3) {
-        fn_80165AD8_inline(s_descEnvIndexed);
+        setVtxDesc(s_descEnvIndexed);
     } else {
-        fn_80165AD8_inline(s_descIndexed);
+        setVtxDesc(s_descIndexed);
     }
-    const unsigned char* pf = g_positionFormats[mesh->mPositionFormat];
-    const unsigned char* t0 = g_texCoordFormats[mesh->mTexCoordFormats];
-    const unsigned char* t1 = g_texCoordFormats[mesh->unk16];
-    GXSetArray(9, fn_80165E7C_inline(&mesh->mPositions), pf[4]);
-    fn_801659E8_inline(s_vertexFormats[0], 9, 1, *(const int*)pf, pf[5]);
+    const unsigned char* posFormat = g_positionFormats[mesh->mPositionFormat];
+    const unsigned char* texFormat0 = g_texCoordFormats[mesh->mTexCoordFormats];
+    const unsigned char* texFormat1 = g_texCoordFormats[mesh->mTexCoordFormats2];
+    GXSetArray(9, relPtrOrNull(&mesh->mPositions), posFormat[4]);
+    setVtxAttrFmt(s_vertexFormats[0], 9, 1, *(const int*)posFormat, posFormat[5]);
     switch (g_vertexLighting) {
     case 0:
-        GXSetArray(10, fn_80165E7C_inline(&mesh->mNormals), 3);
-        GXSetArray(11, fn_80165E7C_inline(&mesh->mColors), 4);
-        GXSetArray(13, fn_80165E7C_inline(&mesh->mTexCoords), t0[4]);
-        GXSetArray(14, fn_80165E7C_inline(&mesh->unk10), t1[4]);
-        fn_801659E8_inline(s_vertexFormats[0], 10, 0, 1, 6);
-        fn_801659E8_inline(s_vertexFormats[0], 13, 1, *(const int*)t0, t0[5]);
-        fn_801659E8_inline(s_vertexFormats[0], 14, 1, *(const int*)t1, t1[5]);
+        GXSetArray(10, relPtrOrNull(&mesh->mNormals), 3);
+        GXSetArray(11, relPtrOrNull(&mesh->mColors), 4);
+        GXSetArray(13, relPtrOrNull(&mesh->mTexCoords), texFormat0[4]);
+        GXSetArray(14, relPtrOrNull(&mesh->mTexCoords2), texFormat1[4]);
+        setVtxAttrFmt(s_vertexFormats[0], 10, 0, 1, 6);
+        setVtxAttrFmt(s_vertexFormats[0], 13, 1, *(const int*)texFormat0, texFormat0[5]);
+        setVtxAttrFmt(s_vertexFormats[0], 14, 1, *(const int*)texFormat1, texFormat1[5]);
         break;
     case 1:
     case 2:
-        GXSetArray(10, fn_80165E7C_inline(&mesh->mNormals), 3);
-        GXSetArray(11, fn_80165E7C_inline(&mesh->mColors), 4);
-        GXSetArray(13, fn_80165E7C_inline(&mesh->mTexCoords), t0[4]);
+        GXSetArray(10, relPtrOrNull(&mesh->mNormals), 3);
+        GXSetArray(11, relPtrOrNull(&mesh->mColors), 4);
+        GXSetArray(13, relPtrOrNull(&mesh->mTexCoords), texFormat0[4]);
         GXSetArray(14, g_scratchVertices, 8);
-        fn_801659E8_inline(s_vertexFormats[0], 10, 0, 1, 6);
-        fn_801659E8_inline(s_vertexFormats[0], 13, 1, *(const int*)t0, t0[5]);
-        fn_801659E8_inline(s_vertexFormats[0], 14, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 10, 0, 1, 6);
+        setVtxAttrFmt(s_vertexFormats[0], 13, 1, *(const int*)texFormat0, texFormat0[5]);
+        setVtxAttrFmt(s_vertexFormats[0], 14, 1, 4, 0);
         break;
     case 3:
         GXSetArray(11, g_litColors, 4);
-        GXSetArray(12, fn_80165E7C_inline(&mesh->mColors), 4);
+        GXSetArray(12, relPtrOrNull(&mesh->mColors), 4);
         GXSetArray(13, g_envMapCoords, 8);
         GXSetArray(14, g_scratchVertices, 8);
-        fn_801659E8_inline(s_vertexFormats[0], 13, 1, 4, 0);
-        fn_801659E8_inline(s_vertexFormats[0], 14, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 13, 1, 4, 0);
+        setVtxAttrFmt(s_vertexFormats[0], 14, 1, 4, 0);
         break;
     }
 }
 
-void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* v, int kind, int type,
-                 int direct);
-struct Struct_80166870;
-void fn_80166870(const Struct_80166870* skin);
+void drawPrimitives(int nIndices, const unsigned short* indices, int nVertices, const void* vertices, int kind,
+                    int type, int direct);
+struct SkinnedMesh;
+void setUpSkin(const SkinnedMesh* skin);
 
-void fn_80166508(const MeshBatch* d)
+// 0x80166508
+void drawMesh(const MeshBatch* batch)
 {
-    // NON-MATCHING: the original's second fn_8016ABFC call sets no vector argument (r4 is left
+    // NON-MATCHING: the original's second setWorldOffset call sets no vector argument (r4 is left
     // as it is), and its first loads the float after building the vector.
-    unsigned short f = d->mFlags;
-    if (f & 1) {
-        fn_8016ABFC(d->mLevelData[0], Vec(0.0f, 0.0f, 0.0f));
-        fn_80160FD0();
+    unsigned short flags = batch->mFlags;
+    if (flags & 1) {
+        setWorldOffset(batch->mLevelData[0], Vec(0.0f, 0.0f, 0.0f));
+        loadModelView();
         if (g_clipMode != 1) {
             g_clipMode = 1;
             GXSetClipMode(1);
         }
-        fn_80166870((const Struct_80166870*)d->mVertices);
+        setUpSkin((const SkinnedMesh*)batch->mVertices);
     } else {
-        if (f & 2) {
-            fn_8016ABFC(d->mLevelData[3], Vec(0.0f, 0.0f, 0.0f));
-            fn_80160FD0();
+        if (flags & 2) {
+            setWorldOffset(batch->mLevelData[3], Vec(0.0f, 0.0f, 0.0f));
+            loadModelView();
             if (g_clipMode != g_clipEnabled) {
                 g_clipMode = g_clipEnabled;
                 GXSetClipMode(g_clipEnabled);
             }
-            setMeshArrays(d->mVertexCount, d->mVertexFormat, (DisplayListMesh*)d->mVertices, d->mIndices,
-                          (const void*)d->mIndexCount);
-            GXCallDisplayList(d->mIndices, d->mIndexCount);
-            g_drawStats.unk0[0] += d->mVertexCount;
+            setMeshArrays(batch->mVertexCount, batch->mVertexFormat, (DisplayListMesh*)batch->mVertices, batch->mIndices,
+                          (const void*)batch->mIndexCount);
+            GXCallDisplayList(batch->mIndices, batch->mIndexCount);
+            g_drawStats.mVertexCounts[0] += batch->mVertexCount;
         } else {
-            fn_80166620(d->mIndexCount, (const unsigned short*)d->mIndices, d->mVertexCount, d->mVertices,
-                        d->mVertexFormat, d->mPrimitive, (f >> 2) & 1);
+            drawPrimitives(batch->mIndexCount, (const unsigned short*)batch->mIndices, batch->mVertexCount, batch->mVertices,
+                        batch->mVertexFormat, batch->mPrimitive, (flags >> 2) & 1);
         }
     }
 }
 
-void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, const void* v, int kind, int type,
+// 0x80166620
+void drawPrimitives(int nIndices, const unsigned short* indices, int nVertices, const void* vertices, int kind, int type,
                  int direct)
 {
     // NON-MATCHING: the address copies, the texture coordinates' registers
-    fn_8016ABFC(1.0f, Vec(0.0f, 0.0f, 0.0f));
-    fn_80160FD0();
+    setWorldOffset(1.0f, Vec(0.0f, 0.0f, 0.0f));
+    loadModelView();
     if (g_clipMode != g_clipEnabled) {
         g_clipMode = g_clipEnabled;
         GXSetClipMode(g_clipEnabled);
     }
-    g_drawStats.unk0[0] += nVertices;
-    setupVertices(nVertices, kind, v, direct);
+    g_drawStats.mVertexCounts[0] += nVertices;
+    setupVertices(nVertices, kind, vertices, direct);
     if (kind == 0) {
         if (!direct) {
             GXBegin(g_primitiveTypes[type], s_vertexFormats[kind], nIndices);
@@ -927,18 +952,18 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
                 GXTexCoord1x16(indices[i]);
             }
         } else {
-            const DirectVertex* p = (const DirectVertex*)v;
+            const DirectVertex* p = (const DirectVertex*)vertices;
             GXBegin(g_primitiveTypes[type], s_vertexFormats[kind], nIndices);
             for (int i = 0; i < nIndices; i++) {
-                GXPosition3f32(p[indices[i]].unk0, p[indices[i]].unk4, p[indices[i]].unk8);
-                GXNormal3f32(p[indices[i]].unkC, p[indices[i]].unk10, p[indices[i]].unk14);
-                GXColor1u32(p[indices[i]].unk18);
-                GXTexCoord2f32(p[indices[i]].unk1C, p[indices[i]].unk20);
+                GXPosition3f32(p[indices[i]].mX, p[indices[i]].mY, p[indices[i]].mZ);
+                GXNormal3f32(p[indices[i]].mNormalX, p[indices[i]].mNormalY, p[indices[i]].mNormalZ);
+                GXColor1u32(p[indices[i]].mColor);
+                GXTexCoord2f32(p[indices[i]].mU0, p[indices[i]].mV0);
                 if (g_vertexLighting) {
                     const float* t = (const float*)g_scratchVertices + indices[i] * 2;
                     GXTexCoord2f32(t[0], t[1]);
                 } else {
-                    GXTexCoord2f32(p[indices[i]].unk24, p[indices[i]].unk28);
+                    GXTexCoord2f32(p[indices[i]].mU1, p[indices[i]].mV1);
                 }
             }
         }
@@ -947,7 +972,7 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
 
 // A skinned mesh ('bmsh'): vertex groups on one matrix, on two with weights, and on several summed
 // into the output, then the texture coordinates and the display list. Offsets are self-relative.
-struct Struct_80166870_G1 {  // 0x10
+struct SkinGroup1 {  // 0x10
     /* 0x00 */ unsigned short unk0;
     /* 0x02 */ unsigned short mMatrix;
     /* 0x04 */ unsigned short unk4;
@@ -957,7 +982,7 @@ struct Struct_80166870_G1 {  // 0x10
     /* 0x0F */ unsigned char mCacheOffset;   // offset in the cache buffer
 };
 
-struct Struct_80166870_G2 {  // 0x18
+struct SkinGroup2 {  // 0x18
     /* 0x00 */ unsigned short unk0;
     /* 0x02 */ unsigned short mFirstMatrix;
     /* 0x04 */ unsigned short unk4;
@@ -970,37 +995,37 @@ struct Struct_80166870_G2 {  // 0x18
     /* 0x17 */ unsigned char mCacheOffset;  // offset in the cache buffer
 };
 
-struct Struct_80166870_G3 {  // 0x14
+struct SkinGroupSummed {  // 0x14
     /* 0x00 */ unsigned short unk0;
     /* 0x02 */ unsigned short mMatrix;
     /* 0x04 */ unsigned short unk4;
     /* 0x06 */ unsigned short mVertexCount;  // number of vertices
-    /* 0x08 */ int unk8;
-    /* 0x0C */ int unkC;
-    /* 0x10 */ int unk10;
+    /* 0x08 */ int mSource;
+    /* 0x0C */ int mSource2;
+    /* 0x10 */ int mSource3;
 };
 
-static inline const char* fn_80166870_inline(const int* p)  // a self-relative pointer
+static inline const char* relPointer(const int* msg)  // a self-relative pointer
 {
-    return (const char*)p + *p;
+    return (const char*)msg + *msg;
 }
 
 // a counted list at a self-relative offset
 template <class T>
-struct Struct_80166870_List {
-    const T& operator[](int i) const { return ((const T*)((const char*)&unk4 + unk4))[i]; }
+struct SkinList {
+    const T& operator[](int i) const { return ((const T*)((const char*)&mOffset + mOffset))[i]; }
 
     /* 0x00 */ int mCount;
-    /* 0x04 */ int unk4;
+    /* 0x04 */ int mOffset;
 };
 
 // an inline: setupVertices calls its out-of-line copy, the later functions inline it. Defined after
-// fn_80166620 (which doesn't use it): its assert string follows that function's constants in .rodata.
+// drawPrimitives (which doesn't use it): its assert string follows that function's constants in .rodata.
 // 0x80169464
 inline void* allocScratch(int size)
 {
     do {
-        if (!(size <= g_scratchBufferSize) && fn_801967E8("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1)
+        if (!(size <= g_scratchBufferSize) && assertFailed("size <= gBufferSize", 0, __FILE__, 0x5C8) == 1)
             OSPanic(__FILE__, 0x5C8, "");
     } while (0);
     size = (size + 0x1F) & ~0x1F;
@@ -1018,10 +1043,10 @@ inline void* allocScratch(int size)
     return buffer;
 }
 
-struct Struct_80166870 {
-    /* 0x00 */ Struct_80166870_List<Struct_80166870_G1> mSingleMatrixGroups;
-    /* 0x08 */ Struct_80166870_List<Struct_80166870_G2> mTwoMatrixGroups;
-    /* 0x10 */ Struct_80166870_List<Struct_80166870_G3> mSummedGroups;
+struct SkinnedMesh {
+    /* 0x00 */ SkinList<SkinGroup1> mSingleMatrixGroups;
+    /* 0x08 */ SkinList<SkinGroup2> mTwoMatrixGroups;
+    /* 0x10 */ SkinList<SkinGroupSummed> mSummedGroups;
     /* 0x18 */ int mSummedStart;  // where the summed groups' output starts
     /* 0x1C */ int mPositionsNormals;  // the positions and normals
     /* 0x20 */ int mTexCoords;  // the texture coordinates (two pairs per vertex)
@@ -1034,168 +1059,170 @@ struct Struct_80166870 {
 
 
 // The skinning tables (elem/skinning.cpp's layout)
-struct Struct_8037F554 {  // 0x40
-    /* 0x00 */ float unk0[3][4];
-    /* 0x30 */ const void* unk30;
-    /* 0x34 */ void* unk34;
-    /* 0x38 */ unsigned short unk38;
-    /* 0x3A */ unsigned short unk3A;
-    /* 0x3C */ unsigned char unk3C;
+struct SkinJob1 {  // 0x40
+    /* 0x00 */ float mMatrix[3][4];
+    /* 0x30 */ const void* mSource;
+    /* 0x34 */ void* mDest;
+    /* 0x38 */ unsigned short mMatrixIndex;
+    /* 0x3A */ unsigned short mVertexCount;
+    /* 0x3C */ unsigned char mCacheOffset;
     /* 0x3D */ char unk3D[0x3];
 };
 
-struct Struct_80381AD4 {  // 0x74
-    /* 0x00 */ float unk0[3][4];
-    /* 0x30 */ float unk30[3][4];
-    /* 0x60 */ const void* unk60;
-    /* 0x64 */ const void* unk64;
-    /* 0x68 */ void* unk68;
-    /* 0x6C */ unsigned short unk6C;
-    /* 0x6E */ unsigned short unk6E;
-    /* 0x70 */ unsigned short unk70;
-    /* 0x72 */ unsigned char unk72;
+struct SkinJob2 {  // 0x74
+    /* 0x00 */ float mMatrix1[3][4];
+    /* 0x30 */ float mMatrix2[3][4];
+    /* 0x60 */ const void* mSource;
+    /* 0x64 */ const void* mWeights;
+    /* 0x68 */ void* mDest;
+    /* 0x6C */ unsigned short mMatrixIndex1;
+    /* 0x6E */ unsigned short mMatrixIndex2;
+    /* 0x70 */ unsigned short mVertexCount;
+    /* 0x72 */ unsigned char mCacheOffset;
     /* 0x73 */ char unk73;
 };
 
-struct Struct_80385ECC {  // 0x44
-    /* 0x00 */ float unk0[3][4];
-    /* 0x30 */ const void* unk30;
-    /* 0x34 */ const void* unk34;
-    /* 0x38 */ void* unk38;
-    /* 0x3C */ const void* unk3C;
-    /* 0x40 */ unsigned short unk40;
-    /* 0x42 */ unsigned short unk42;
+struct SkinJobSummed {  // 0x44
+    /* 0x00 */ float mMatrix[3][4];
+    /* 0x30 */ const void* mSource;
+    /* 0x34 */ const void* mSource2;
+    /* 0x38 */ void* mDest;
+    /* 0x3C */ const void* mSource3;
+    /* 0x40 */ unsigned short mMatrixIndex;
+    /* 0x42 */ unsigned short mVertexCount;
 };
 
-struct Struct_803886A4 {
-    /* 0x00 */ unsigned short unk0;
-    /* 0x02 */ unsigned short unk2;
-    /* 0x04 */ unsigned short unk4;
-    /* 0x06 */ unsigned char unk6;
+struct SkinState {
+    /* 0x00 */ unsigned short mGroup1Count;
+    /* 0x02 */ unsigned short mGroup2Count;
+    /* 0x04 */ unsigned short mSummedCount;
+    /* 0x06 */ unsigned char mFixedPointScale;
     /* 0x07 */ char unk7;
-    /* 0x08 */ void* unk8;
-    /* 0x0C */ void* unkC;
-    /* 0x10 */ void* unk10;
+    /* 0x08 */ void* mGroup1Jobs;
+    /* 0x0C */ void* mGroup2Jobs;
+    /* 0x10 */ void* mSummedJobs;
     /* 0x14 */ void* mSummedOutput;
-    /* 0x18 */ unsigned long unk18;
+    /* 0x18 */ unsigned long mSummedSize;
     /* 0x1C */ int unk1C;
     /* 0x20 */ int unk20;
     /* 0x24 */ float mBlendPrevious;  // blends with the previous positions when positive
 };
 
-Struct_8037F554 g_skinGroups1[150];
-Struct_80381AD4 g_skinGroups2[150];
-Struct_80385ECC g_skinGroups3[150];
-Struct_803886A4 g_skinState;
+SkinJob1 g_skinGroups1[150];
+SkinJob2 g_skinGroups2[150];
+SkinJobSummed g_skinGroups3[150];
+SkinState g_skinState;
 extern float g_matrixPalette[256][4][3];
 
-void fn_80166870(const Struct_80166870* skin)
+// 0x80166870
+void setUpSkin(const SkinnedMesh* skin)
 {
     // NON-MATCHING: 96 of 434 instructions differ (ours has 1 more), starting before the call to
-    // fn_801967E8.
-    int n = skin->mSingleMatrixGroups.mCount;
-    if (150 < n) {
-        n = 150;
+    // assertFailed.
+    int count = skin->mSingleMatrixGroups.mCount;
+    if (150 < count) {
+        count = 150;
     }
-    g_skinState.unk0 = n;
-    n = skin->mTwoMatrixGroups.mCount;
-    if (n > 150) {
-        n = 150;
+    g_skinState.mGroup1Count = count;
+    count = skin->mTwoMatrixGroups.mCount;
+    if (count > 150) {
+        count = 150;
     }
-    g_skinState.unk2 = n;
-    n = skin->mSummedGroups.mCount;
-    if (n > 150) {
-        n = 150;
+    g_skinState.mGroup2Count = count;
+    count = skin->mSummedGroups.mCount;
+    if (count > 150) {
+        count = 150;
     }
-    g_skinState.unk4 = n;
-    unsigned int nv = (skin->mVertexCount + 1) & ~1;
-    int size = (nv * 0xC + 0x1F) & ~0x1F;
+    g_skinState.mSummedCount = count;
+    unsigned int vertexCount = (skin->mVertexCount + 1) & ~1;
+    int size = (vertexCount * 0xC + 0x1F) & ~0x1F;
     char* buf;
     if (!(!g_vertexLighting)) {
-        int all = size + ((0x1F + (nv * 8)) & ~0x1F);
+        int all = size + ((0x1F + (vertexCount * 8)) & ~0x1F);
         buf = (char*)allocScratch(all);
         g_scratchVertices = buf + size;
     } else {
         buf = (char*)allocScratch(size);
     }
-    const char* pos = fn_80166870_inline(&skin->mPositionsNormals);
-    for (int i = 0; i < g_skinState.unk0; i++) {
-        Struct_8037F554* d = &g_skinGroups1[i];
-        const char* p = fn_80166870_inline(&skin->mSingleMatrixGroups[i].mPositionsNormals);
-        d->unk30 = p;
-        d->unk34 = buf + (p - pos);
-        d->unk38 = skin->mSingleMatrixGroups[i].mMatrix;
-        d->unk3A = skin->mSingleMatrixGroups[i].mVertexCount;
-        d->unk3C = skin->mSingleMatrixGroups[i].mCacheOffset;
+    const char* pos = relPointer(&skin->mPositionsNormals);
+    for (int i = 0; i < g_skinState.mGroup1Count; i++) {
+        SkinJob1* job = &g_skinGroups1[i];
+        const char* str = relPointer(&skin->mSingleMatrixGroups[i].mPositionsNormals);
+        job->mSource = str;
+        job->mDest = buf + (str - pos);
+        job->mMatrixIndex = skin->mSingleMatrixGroups[i].mMatrix;
+        job->mVertexCount = skin->mSingleMatrixGroups[i].mVertexCount;
+        job->mCacheOffset = skin->mSingleMatrixGroups[i].mCacheOffset;
     }
-    for (int i = 0; i < g_skinState.unk2; i++) {
-        Struct_80381AD4* d = &g_skinGroups2[i];
-        const char* p = fn_80166870_inline(&skin->mTwoMatrixGroups[i].mPositionsNormals);
-        d->unk60 = p;
-        d->unk68 = buf + (p - pos);
-        d->unk64 = fn_80166870_inline(&skin->mTwoMatrixGroups[i].mWeights);
-        d->unk6C = skin->mTwoMatrixGroups[i].mFirstMatrix;
-        d->unk6E = skin->mTwoMatrixGroups[i].mSecondMatrix;
-        d->unk70 = skin->mTwoMatrixGroups[i].mVertexCount;
-        d->unk72 = skin->mTwoMatrixGroups[i].mCacheOffset;
+    for (int i = 0; i < g_skinState.mGroup2Count; i++) {
+        SkinJob2* job = &g_skinGroups2[i];
+        const char* str = relPointer(&skin->mTwoMatrixGroups[i].mPositionsNormals);
+        job->mSource = str;
+        job->mDest = buf + (str - pos);
+        job->mWeights = relPointer(&skin->mTwoMatrixGroups[i].mWeights);
+        job->mMatrixIndex1 = skin->mTwoMatrixGroups[i].mFirstMatrix;
+        job->mMatrixIndex2 = skin->mTwoMatrixGroups[i].mSecondMatrix;
+        job->mVertexCount = skin->mTwoMatrixGroups[i].mVertexCount;
+        job->mCacheOffset = skin->mTwoMatrixGroups[i].mCacheOffset;
     }
-    for (int i = 0; i < g_skinState.unk4; i++) {
-        Struct_80385ECC* d = &g_skinGroups3[i];
-        d->unk30 = fn_80166870_inline(&skin->mSummedGroups[i].unk8);
-        d->unk38 = buf;
-        d->unk34 = fn_80166870_inline(&skin->mSummedGroups[i].unkC);
-        d->unk3C = fn_80166870_inline(&skin->mSummedGroups[i].unk10);
-        d->unk40 = skin->mSummedGroups[i].mMatrix;
-        d->unk42 = skin->mSummedGroups[i].mVertexCount;
+    for (int i = 0; i < g_skinState.mSummedCount; i++) {
+        SkinJobSummed* job = &g_skinGroups3[i];
+        job->mSource = relPointer(&skin->mSummedGroups[i].mSource);
+        job->mDest = buf;
+        job->mSource2 = relPointer(&skin->mSummedGroups[i].mSource2);
+        job->mSource3 = relPointer(&skin->mSummedGroups[i].mSource3);
+        job->mMatrixIndex = skin->mSummedGroups[i].mMatrix;
+        job->mVertexCount = skin->mSummedGroups[i].mVertexCount;
     }
-    g_skinState.unk6 = skin->mFixedPointScale;
+    g_skinState.mFixedPointScale = skin->mFixedPointScale;
     g_skinState.mSummedOutput = buf + skin->mSummedStart;
     g_skinState.unk20 = 0;
     g_skinState.unk1C = 0;
-    g_skinState.unk18 = skin->mVertexCount * 0xC - skin->mSummedStart;
+    g_skinState.mSummedSize = skin->mVertexCount * 0xC - skin->mSummedStart;
     if (g_skinLerpOn) {
         g_skinState.mBlendPrevious = g_skinLerp;
     } else {
         g_skinState.mBlendPrevious = 0.0f;
     }
-    fn_8016B020(g_matrixPalette, &g_skinState);
+    skinVertices(g_matrixPalette, &g_skinState);
     if (g_vertexLighting) {
-        computeReflections(nv, buf, 4);
+        computeReflections(vertexCount, buf, 4);
     }
-    fn_80165AD8_inline(s_descSkinned);
+    setVtxDesc(s_descSkinned);
     GXSetArray(9, buf, 0xC);
     GXSetArray(10, buf + 6, 0xC);
-    GXSetArray(13, fn_80166870_inline(&skin->mTexCoords), 0x10);
+    GXSetArray(13, relPointer(&skin->mTexCoords), 0x10);
     if (g_vertexLighting) {
         GXSetArray(14, g_scratchVertices, 8);
     } else {
-        GXSetArray(14, fn_80166870_inline(&skin->mTexCoords) + 8, 0x10);
+        GXSetArray(14, relPointer(&skin->mTexCoords) + 8, 0x10);
     }
-    fn_801659E8_inline(s_vertexFormats[1], 9, 1, 3, g_skinState.unk6);
-    fn_801659E8_inline(s_vertexFormats[1], 10, 0, 3, g_skinState.unk6);
+    setVtxAttrFmt(s_vertexFormats[1], 9, 1, 3, g_skinState.mFixedPointScale);
+    setVtxAttrFmt(s_vertexFormats[1], 10, 0, 3, g_skinState.mFixedPointScale);
     DCFlushRangeNoSync(buf, skin->mVertexCount * 0xC);
-    GXCallDisplayList(fn_80166870_inline(&skin->mDisplayList), skin->mDisplayListSize);
-    g_drawStats.unk0[1] += skin->mVertexCount;
+    GXCallDisplayList(relPointer(&skin->mDisplayList), skin->mDisplayListSize);
+    g_drawStats.mVertexCounts[1] += skin->mVertexCount;
 }
 
-TextureData* fn_80166F34(unsigned short w, unsigned short h, int fmt)
+// 0x80166F34
+TextureData* newTexture(unsigned short width, unsigned short height, int fmt)
 {
     // NON-MATCHING: 11 of 52 instructions differ (ours has 4 fewer), starting before the call to
     // __builtin_new.
-    TextureData* t = new TextureData;
-    void* img = memAllocAligned(0x20, GXGetTexBufferSize(w, h, gxTextureFormat(fmt), 0, 0), "c:/ad/jack/src/elem/bent/memdebug.h",
+    TextureData* made = new TextureData;
+    void* img = memAllocAligned(0x20, GXGetTexBufferSize(width, height, gxTextureFormat(fmt), 0, 0), "c:/ad/jack/src/elem/bent/memdebug.h",
                             0x4E);
-    t->mObjects = 0;
-    t->mFormat = fmt;
-    t->mWidth = w;
-    t->mHeight = h;
-    t->unk4 = 1;
-    t->mImageCount = 1;
-    t->unkA = 1;
-    t->mMipLevels = 1;
-    t->mPalette = 1;
-    t->mImage.set(img);
-    return t;
+    made->mObjects = 0;
+    made->mFormat = fmt;
+    made->mWidth = width;
+    made->mHeight = height;
+    made->unk4 = 1;
+    made->mImageCount = 1;
+    made->unkA = 1;
+    made->mMipLevels = 1;
+    made->mPalette = 1;
+    made->mImage.set(img);
+    return made;
 }
 
 // 0x80167004
@@ -1213,14 +1240,14 @@ int beginRenderTarget(TextureData* target)
     rect[3] = target->mHeight;
     setViewport(&rect.mX);
     if (g_clearTargetToColor) {
-        GXSetCopyClear(fn_80164910_inline2(g_targetClearColor), 0xFFFFFF);
+        GXSetCopyClear(toGXColor(g_targetClearColor), 0xFFFFFF);
         GXSetTexCopySrc(0, 0, g_renderTarget->mWidth, g_renderTarget->mHeight);
         GXSetTexCopyDst(g_renderTarget->mWidth, g_renderTarget->mHeight, gxTextureFormat(g_renderTarget->mFormat), 0);
         GXCopyTex(g_renderTarget->mImage.getOrNull(), 1);
         GXSetScissor(0, 0, g_renderTarget->mWidth - 1, g_renderTarget->mHeight - 1);
         g_clearTargetToColor = 0;
     } else {
-        GXSetCopyClear(fn_80164910_inline2(g_whiteF), 0xFFFFFF);
+        GXSetCopyClear(toGXColor(g_whiteF), 0xFFFFFF);
         GXSetTexCopySrc(0, 0, g_renderTarget->mWidth, g_renderTarget->mHeight);
         GXSetTexCopyDst(g_renderTarget->mWidth, g_renderTarget->mHeight, gxTextureFormat(g_renderTarget->mFormat), 0);
         GXCopyTex(g_renderTarget->mImage.getOrNull(), 1);
@@ -1233,7 +1260,7 @@ int beginRenderTarget(TextureData* target)
 // 0x80167464
 void endRenderTarget()
 {
-    GXSetCopyClear(fn_80164910_inline2(g_blackF), 0xFFFFFF);
+    GXSetCopyClear(toGXColor(g_blackF), 0xFFFFFF);
     GXSetTexCopySrc(0, 0, g_renderTarget->mWidth, g_renderTarget->mHeight);
     GXSetTexCopyDst(g_renderTarget->mWidth, g_renderTarget->mHeight, gxTextureFormat(g_renderTarget->mFormat), 0);
     GXCopyTex(g_renderTarget->mImage.getOrNull(), 1);
@@ -1253,32 +1280,41 @@ static inline Mat operator*(const Mat& a, const Mat& b)
 }
 
 // the eye, transformed by the inverse of a view (inverted in place)
-static inline Vec fn_80167674_inline(Mat& m)
+static inline Vec eyeInView(Mat& matrix)
 {
-    invertMatrix(m, m);
-    Vec r;
-    transformPoint(m, g_eye, r);
-    return Vec(r.mX, r.mY, r.mZ);
+    invertMatrix(matrix, matrix);
+    Vec vec;
+    transformPoint(matrix, g_eye, vec);
+    return Vec(vec.mX, vec.mY, vec.mZ);
 }
 
-void fn_80167674(DisplayListMesh* m, const void* list, const void* b, int fmt)
+// A display list's data: the vertex count, then each vertex's indices (5 shorts: position, normal,
+// color, texture coordinates)
+struct DisplayListData {
+    /* 0x0 */ unsigned short unk0;
+    /* 0x2 */ unsigned short mVertexCount;
+    /* 0x4 */ unsigned short mIndices[1];
+};
+
+// 0x80167674
+void drawDisplayListMesh(DisplayListMesh* mesh, const void* list, const void* arrays, int fmt)
 {
     // NON-MATCHING: the original reads g_scratchVertices for the last two calls through its address
     // in a register (`li r30, g_scratchVertices@sda21`, set after the switch); a reference local
     // there is hoisted to the top and takes a saved register of its own
-    const unsigned short* idx = (const unsigned short*)((const char*)list + 4);
-    int n = (*(const unsigned short*)((const char*)list + 2) + 1) & ~1;
-    unsigned long size = (n * 8 + 0x1F) & ~0x1F;
+    const unsigned short* idx = ((const DisplayListData*)list)->mIndices;
+    int count = (((const DisplayListData*)list)->mVertexCount + 1) & ~1;
+    unsigned long size = (count * 8 + 0x1F) & ~0x1F;
     g_scratchVertices = allocScratch(size);
     Mat view = *(const Mat*)g_modelMatrices.mMatrices[0];
     transformPoint4(view, g_worldOffset, *(Vec4*)view.mValues[3]);
     Mat inv = view;
-    Vec eye = fn_80167674_inline(inv);
-    Mat mv;
+    Vec eye = eyeInView(inv);
+    Mat matrix;
     if (g_vertexLighting == 1) {
-        mv = view;
+        matrix = view;
     } else {
-        mv = view * g_view;
+        matrix = view * g_view;
     }
     int kind = 0;
     switch (fmt) {
@@ -1296,8 +1332,8 @@ void fn_80167674(DisplayListMesh* m, const void* list, const void* b, int fmt)
         break;
     }
     setGQR7(6, 6, 6, 6);
-    reflectIndexed(&eye, idx, fn_80165E7C_inline(&m->mPositions),
-                fn_80165E7C_inline(&m->mNormals), g_scratchVertices, n >> 1, mv.mValues, kind);
+    reflectIndexed(&eye, idx, relPtrOrNull(&mesh->mPositions),
+                relPtrOrNull(&mesh->mNormals), g_scratchVertices, count >> 1, matrix.mValues, kind);
     setGQR6(8, 4, 8, 4);
     DCFlushRangeNoSync(g_scratchVertices, size);
 }
@@ -1311,40 +1347,39 @@ void fn_80167674(DisplayListMesh* m, const void* list, const void* b, int fmt)
 
 // A 2D vector (texture coordinates). The original copies it as words: a user-written copy
 // constructor makes it BLKmode.
-class Class_80167B30_Vec2 {
+class Vec2 {
 public:
-    Class_80167B30_Vec2() {}
-    Class_80167B30_Vec2(float x, float y)
+    Vec2() {}
+    Vec2(float valueX, float valueY)
     {
-        unk0 = x;
-        unk4 = y;
+        mX = valueX;
+        mY = valueY;
     }
-    Class_80167B30_Vec2(const Class_80167B30_Vec2& o)
+    Vec2(const Vec2& other)
     {
-        unk0 = o.unk0;
-        unk4 = o.unk4;
+        mX = other.mX;
+        mY = other.mY;
     }
-    Class_80167B30_Vec2 operator*(float s) const { return Class_80167B30_Vec2(unk0 * s, s * unk4); }
-    Class_80167B30_Vec2 operator*(const Class_80167B30_Vec2& o) const
+    Vec2 operator*(float scale) const { return Vec2(mX * scale, scale * mY); }
+    Vec2 operator*(const Vec2& other) const
     {
-        return Class_80167B30_Vec2(unk0 * o.unk0, unk4 * o.unk4);
+        return Vec2(mX * other.mX, mY * other.mY);
     }
-    Class_80167B30_Vec2 operator+(const Class_80167B30_Vec2& o) const
+    Vec2 operator+(const Vec2& other) const
     {
-        return Class_80167B30_Vec2(unk0 + o.unk0, unk4 + o.unk4);
+        return Vec2(mX + other.mX, mY + other.mY);
     }
-    Class_80167B30_Vec2& operator*=(float s)
+    Vec2& operator*=(float scale)
     {
-        unk0 *= s;
-        unk4 *= s;
+        mX *= scale;
+        mY *= scale;
         return *this;
     }
 
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
 };
 
-typedef Class_80167B30_Vec2 Vec2;
 
 static inline Vec operator-(const Vec& a, const Vec& b)
 {
@@ -1361,84 +1396,85 @@ static inline Vec4 operator-(const Vec4& a, const Vec4& b)
     return Vec4(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ, a.mW - b.mW);
 }
 
-static inline float fn_80167B30_inline3(const Vec& a, const Vec& b)  // dot
+static inline float dotOf(const Vec& left, const Vec& right)  // dot
 {
-    return a.mX * b.mX + a.mY * b.mY + b.mZ * a.mZ;
+    return left.mX * right.mX + left.mY * right.mY + right.mZ * left.mZ;
 }
 
-static inline float fn_80167B30_inline4(float a, float b)  // the smaller
+static inline float smallerOf(float first, float second)  // the smaller
 {
-    if (a <= b) {
-        return a;
+    if (first <= second) {
+        return first;
     }
-    return b;
+    return second;
 }
 
 // One vertex: the refraction's and the environment map's texture coordinates and the color
-static inline void fn_80167B30_inline2(const Mat& model, const Mat& mvp, const Vec& right, const Vec& up,
-                                       const Vec& eye, const Vec4& white, const Vec4& delta, const Vec& p,
-                                       float a, Vec2* t0, Vec2* t1, unsigned long* cl, int i)
+static inline void envMapVertex(const Mat& model, const Mat& mvp, const Vec& right, const Vec& up,
+                                       const Vec& eye, const Vec4& white, const Vec4& delta, const Vec& pos,
+                                       float alpha, Vec2* uv0, Vec2* uv1, unsigned long* colorOut, int i)
 {
-    Vec w;
-    transformPoint(model, p, w);
-    Vec4 c;
-    transformPoint4(mvp, p, c);
-    c.mW = 1.0f / c.mW;
+    Vec vec;
+    transformPoint(model, pos, vec);
+    Vec4 color;
+    transformPoint4(mvp, pos, color);
+    color.mW = 1.0f / color.mW;
     const Vec2& dir = *(const Vec2*)g_waterWaves.mValues[3];
-    float k = cosf((w.mX * dir.unk0 + w.mY * dir.unk4 + (*(g_waterWaves.mValues + 3))[2]) * (*(g_waterWaves.mValues + 1))[2]);
-    Vec n;
-    Vec2& g = (Vec2&)n;  // the slope
-    g = dir * k;
-    g *= g_waterWaves.mValues[1][1];
-    g *= a;
-    float s = fastRsqrt(g.unk0 * g.unk0 + g.unk4 * g.unk4 + 1.0f);
-    g *= s;
-    n.mZ = s;
-    Vec d = w - eye;
-    float l = d.lengthSquared();
-    if (l != 0.0f) {
-        d *= fastRsqrt(l);
+    float wave = cosf((vec.mX * dir.mX + vec.mY * dir.mY + (*(g_waterWaves.mValues + 3))[2]) * (*(g_waterWaves.mValues + 1))[2]);
+    Vec normal;
+    Vec2& slope = (Vec2&)normal;  // the slope
+    slope = dir * wave;
+    slope *= g_waterWaves.mValues[1][1];
+    slope *= alpha;
+    float norm = fastRsqrt(slope.mX * slope.mX + slope.mY * slope.mY + 1.0f);
+    slope *= norm;
+    normal.mZ = norm;
+    Vec toVertex = vec - eye;
+    float distSq = toVertex.lengthSquared();
+    if (distSq != 0.0f) {
+        toVertex *= fastRsqrt(distSq);
     }
-    float dot = fn_80167B30_inline3(d, n);
-    Vec r = -(n * (2.0f * dot) - d);
-    Vec2 e(fn_80167B30_inline3(right, r), fn_80167B30_inline3(up, r));
+    float dot = dotOf(toVertex, normal);
+    Vec reflected = -(normal * (2.0f * dot) - toVertex);
+    Vec2 envUV(dotOf(right, reflected), dotOf(up, reflected));
     Vec4 col;
-    float f = -(fabsf(dot) * g_waterWaves.mValues[0][2] - 1.0f);
-    col.mW = f * f;
-    Vec2 env = e * *(const Vec2*)g_waterWaves.mValues[0] + *(const Vec2*)(*(g_waterWaves.mValues + 2));
-    (Vec&)col = (const Vec&)delta * a + (const Vec&)white;
-    e.unk4 += (*(g_waterScroll.mValues + 0))[2];
-    Vec2 refr = e * *(const Vec2*)g_waterWaves.mValues[1] * c.mW;
-    e = (const Vec2&)c * c.mW + *(const Vec2*)g_waterScroll.mValues[2];
-    e = refr + (e * *(const Vec2*)g_waterScroll.mValues[0]);
-    e.unk4 = fn_80167B30_inline4(e.unk4, 0.93359375f);
-    t0[i] = e;
-    t1[i] = env;
-    cl[i] = fn_80164910_inline(col.mX) << 24 | fn_80164910_inline(col.mY) << 16 |
-            fn_80164910_inline(col.mZ) << 8 | fn_80164910_inline(col.mW);
+    float fresnel = -(fabsf(dot) * g_waterWaves.mValues[0][2] - 1.0f);
+    col.mW = fresnel * fresnel;
+    Vec2 env = envUV * *(const Vec2*)g_waterWaves.mValues[0] + *(const Vec2*)(*(g_waterWaves.mValues + 2));
+    (Vec&)col = (const Vec&)delta * alpha + (const Vec&)white;
+    envUV.mY += (*(g_waterScroll.mValues + 0))[2];
+    Vec2 refr = envUV * *(const Vec2*)g_waterWaves.mValues[1] * color.mW;
+    envUV = (const Vec2&)color * color.mW + *(const Vec2*)g_waterScroll.mValues[2];
+    envUV = refr + (envUV * *(const Vec2*)g_waterScroll.mValues[0]);
+    envUV.mY = smallerOf(envUV.mY, 0.93359375f);
+    uv0[i] = envUV;
+    uv1[i] = env;
+    colorOut[i] = colorByte(col.mX) << 24 | colorByte(col.mY) << 16 |
+            colorByte(col.mZ) << 8 | colorByte(col.mW);
 }
 
+// 0x80167B30
 // Environment mapping on the CPU for a list of vertices with 16-bit (format 1) or float (0) positions
-void fn_80167B30(DisplayListMesh* m, const void* list, const void* b, int fmt)
+void envMapVertices(DisplayListMesh* mesh, const void* list, const void* arrays, int fmt)
 {
     // NON-MATCHING: the original's stack frame is 0x68 bytes smaller; the original copies a struct
     // field by field where ours copies words; an if/else is laid out the other way round; 744 of
-    // 1064 instructions differ (ours has 58 fewer), starting before the call to fn_801967E8.
-    const unsigned short* e = (const unsigned short*)((const char*)list + 4);
-    unsigned int n = *(const unsigned short*)((const char*)list + 2);
-    unsigned long nv = (n + 1) & ~1;
-    unsigned long t = (~0x1F) & (nv * 8 + 0x1F);
-    unsigned long size = (t << 1) + ((nv * 4 + 0x1F) & ~0x1F);
+    // 1064 instructions differ (ours has 58 fewer), starting before the call to assertFailed.
+    const unsigned short* entry = ((const DisplayListData*)list)->mIndices;
+    unsigned int count = ((const DisplayListData*)list)->mVertexCount;
+    unsigned long evenCount = (count + 1) & ~1;
+    unsigned long texSize = (~0x1F) & (evenCount * 8 + 0x1F);
+    unsigned long size = (texSize << 1) + ((evenCount * 4 + 0x1F) & ~0x1F);
     g_envMapCoords = allocScratch(size);
-    g_scratchVertices = (char*)g_envMapCoords + t;
-    g_litColors = (char*)g_scratchVertices + t;
-    const char* pos = (const char*)fn_80165E7C_inline(&m->mPositions);
-    const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->mColors);
+    g_scratchVertices = (char*)g_envMapCoords + texSize;
+    g_litColors = (char*)g_scratchVertices + texSize;
+    const char* pos = (const char*)relPtrOrNull(&mesh->mPositions);
+    const unsigned char* cols = (const unsigned char*)relPtrOrNull(&mesh->mColors);
     Mat cam;
     g_cameraRotation.toTransform(g_eye, cam);
-    Vec2* t0 = (Vec2*)g_envMapCoords;
-    Vec2* t1 = (Vec2*)g_scratchVertices;
-    unsigned long* cl = (unsigned long*)g_litColors;
+    Vec2* texCoords0 = (Vec2*)g_envMapCoords;
+    Vec2* texCoords1 = (Vec2*)g_scratchVertices;
+    unsigned long* colors = (unsigned long*)g_litColors;
     Vec right = *(const Vec*)cam.mValues[0];
     Vec up = *(const Vec*)cam.mValues[1];
     Vec eye = *(const Vec*)cam.mValues[3];
@@ -1451,18 +1487,18 @@ void fn_80167B30(DisplayListMesh* m, const void* list, const void* b, int fmt)
     int i;
     switch (fmt) {
     case 0:
-        for (i = 0; i < n; i++, e += 5) {
-            const Vec& p = *(const Vec*)(pos + e[0] * 0xC);
-            float a = cols[e[2] * 4 + 3] / 255.0f;
-            fn_80167B30_inline2(model, mvp, right, up, eye, white, delta, p, a, t0, t1, cl, i);
+        for (i = 0; i < count; i++, entry += 5) {
+            const Vec& vertexPos = *(const Vec*)(pos + entry[0] * 0xC);
+            float alpha = cols[entry[2] * 4 + 3] / 255.0f;
+            envMapVertex(model, mvp, right, up, eye, white, delta, vertexPos, alpha, texCoords0, texCoords1, colors, i);
         }
         break;
     case 1:
-        for (i = 0; i < n; i++, e += 5) {
-            const short* s = (const short*)(pos + e[0] * 6);
-            Vec p(s[0] * (1.0f / 1024.0f), s[1] * (1.0f / 1024.0f), s[2] * (1.0f / 1024.0f));
-            float a = cols[e[2] * 4 + 3] / 255.0f;
-            fn_80167B30_inline2(model, mvp, right, up, eye, white, delta, p, a, t0, t1, cl, i);
+        for (i = 0; i < count; i++, entry += 5) {
+            const short* shortPos = (const short*)(pos + entry[0] * 6);
+            Vec vertexPos(shortPos[0] * (1.0f / 1024.0f), shortPos[1] * (1.0f / 1024.0f), shortPos[2] * (1.0f / 1024.0f));
+            float alpha = cols[entry[2] * 4 + 3] / 255.0f;
+            envMapVertex(model, mvp, right, up, eye, white, delta, vertexPos, alpha, texCoords0, texCoords1, colors, i);
         }
         break;
     case 2:
@@ -1475,17 +1511,17 @@ void fn_80167B30(DisplayListMesh* m, const void* list, const void* b, int fmt)
 void computeReflections(int count, const void* vertices, int kind)
 {
     Mat inv = *(const Mat*)g_modelMatrices.mMatrices[0];
-    Vec eye = fn_80167674_inline(inv);
-    Mat mv;
+    Vec eye = eyeInView(inv);
+    Mat matrix;
     if (g_vertexLighting == 1) {
-        mv = *(const Mat*)g_modelMatrices.mMatrices[0];
+        matrix = *(const Mat*)g_modelMatrices.mMatrices[0];
     } else {
-        mv = *(const Mat*)g_modelMatrices.mMatrices[0] * g_view;
+        matrix = *(const Mat*)g_modelMatrices.mMatrices[0] * g_view;
     }
     if (kind == 4) {
-        reflectPacked(&eye, vertices, g_scratchVertices, count >> 1, mv.mValues);
+        reflectPacked(&eye, vertices, g_scratchVertices, count >> 1, matrix.mValues);
     } else if (kind == 0) {
-        reflectFloat(&eye, vertices, g_scratchVertices, count >> 1, mv.mValues);
+        reflectFloat(&eye, vertices, g_scratchVertices, count >> 1, matrix.mValues);
     }
     DCFlushRangeNoSync(g_scratchVertices, count << 3);
 }
@@ -1506,29 +1542,29 @@ void copyDistortionTexture()
 }
 
 struct FrameBuffers {
-    /* 0x00 */ void* unk0;
-    /* 0x04 */ void* unk4;
-    /* 0x08 */ int unk8;
-    /* 0x0C */ int unkC;
-    /* 0x10 */ int unk10;
-    /* 0x14 */ int unk14;
+    /* 0x00 */ void* mBuffer0;
+    /* 0x04 */ void* mBuffer1;
+    /* 0x08 */ int mWidth;
+    /* 0x0C */ int mHeight;
+    /* 0x10 */ int mPitch;
+    /* 0x14 */ int mSize;
 };
 
 // 0x80169170
 FrameBuffers* getFrameBuffers(FrameBuffers* out)
 {
     const FrameBufferSet& buffers = s_frameBuffers;
-    out->unk0 = (*(buffers.m_buffers + 0));
-    out->unk4 = buffers.m_buffers[1];
-    out->unk8 = g_display.mFrameWidth;
-    out->unkC = g_display.mFrameHeight;
-    out->unk10 = g_display.mFrameWidth * 2;
-    out->unk14 = g_display.mFrameWidth * g_display.mFrameHeight * 2;
+    out->mBuffer0 = (*(buffers.m_buffers + 0));
+    out->mBuffer1 = buffers.m_buffers[1];
+    out->mWidth = g_display.mFrameWidth;
+    out->mHeight = g_display.mFrameHeight;
+    out->mPitch = g_display.mFrameWidth * 2;
+    out->mSize = g_display.mFrameWidth * g_display.mFrameHeight * 2;
     return out;
 }
 
 // 0x801691C8
-void fn_801691C8(float value, int on)
+void setSkinLerp(float value, int on)
 {
     g_skinLerpOn = on;
     g_skinLerp = value;
@@ -1560,7 +1596,7 @@ void setClearColor(const Vec4& color, int flags)
 }
 
 // 0x80169264
-void fn_80169264()
+void onDrawDone()
 {
     if (!g_drawPending) {
         return;
@@ -1579,11 +1615,11 @@ void finishFrame()
     }
     deleteDistortionTexture();
     freeScratchBuffers();
-    fn_8016AD5C();
+    resetGXCache();
 }
 
 // 0x801692B4
-int fn_801692B4()
+int isGameOver()
 {
     return 0;
 }
@@ -1601,23 +1637,23 @@ float* getViewportFloats()
 }
 
 // 0x801692D0
-void getViewport(int* x, int* y, int* width, int* height)
+void getViewport(int* left, int* top, int* width, int* height)
 {
-    *x = (int)g_viewport.mRect[0];
-    *y = (int)g_viewport.mRect[1];
+    *left = (int)g_viewport.mRect[0];
+    *top = (int)g_viewport.mRect[1];
     *width = (int)g_viewport.mRect[2];
     *height = (int)g_viewport.mRect[3];
 }
 
 // 0x80169340
-void setViewportRect(int x, int y, int width, int height)
+void setViewportRect(int left, int top, int width, int height)
 {
-    Vec4 rect((float)x, (float)y, (float)width, (float)height);
+    Vec4 rect((float)left, (float)top, (float)width, (float)height);
     setViewport(&rect.mX);
 }
 
 // 0x801693F0
-int fn_801693F0()
+int isProgressive()
 {
     return g_display.mProgressive;
 }
@@ -1635,7 +1671,7 @@ DisplayState* getVideoMode()
 }
 
 // 0x80169414
-void fn_80169414()
+void beginRenderFrame()
 {
     memset(&g_drawStats, 0, sizeof(g_drawStats));
     g_inFrame = 1;
@@ -1647,9 +1683,9 @@ void fn_80169414()
 // 0x80169550
 void initScratchBuffers()
 {
-    g_skinState.unk8 = g_skinGroups1;
-    g_skinState.unkC = g_skinGroups2;
-    g_skinState.unk10 = g_skinGroups3;
+    g_skinState.mGroup1Jobs = g_skinGroups1;
+    g_skinState.mGroup2Jobs = g_skinGroups2;
+    g_skinState.mSummedJobs = g_skinGroups3;
     g_scratchBufferSize = 0x30000;
     for (int i = 0; i < 2; i++) {
         g_scratchBuffers[i] = memAllocAligned(0x20, g_scratchBufferSize + 0x3F, "c:/ad/jack/src/elem/bent/memdebug.h", 0x4E);
@@ -1683,9 +1719,9 @@ void saveScreenshot(const char* name)  // saves a screenshot (compiled out)
 }
 
 // 0x80169674
-void fn_80169674()
+void freeTextureObjects()
 {
-    fn_801645E8();
+    deleteTextureObjects();
 }
 
 // 0x80169694
@@ -1716,7 +1752,7 @@ TextureData* getDistortionTexture()
 void createDistortionTexture()
 {
     if (g_display.mRefractionCopy) {
-        g_distortionTexture = fn_80166F34(0x100, 0x100, 0x11);
+        g_distortionTexture = newTexture(0x100, 0x100, 0x11);
     }
 }
 

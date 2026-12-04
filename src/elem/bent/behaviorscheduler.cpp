@@ -19,7 +19,7 @@ class SuspendedStacks : public BehaviorTask {
 public:
     ~SuspendedStacks();
     int step();
-    int onEvent(int msg);
+    int onEvent(const char* msg);
 
     /* 0x0C */ BehaviorScheduler* mScheduler;
     /* 0x10 */ ListHead mStacks;
@@ -42,13 +42,13 @@ void BehaviorTask::onResume()
 }
 
 // 0x80184D1C
-int BehaviorTask::onEvent(int msg)
+int BehaviorTask::onEvent(const char* msg)
 {
     return 0;
 }
 
 // 0x80184D24
-int BehaviorTask::sendEvent(int msg)
+int BehaviorTask::sendEvent(const char* msg)
 {
     return sendStackEvent(mStack, msg);
 }
@@ -188,7 +188,7 @@ SuspendedStacks::~SuspendedStacks()
 }
 
 // 0x80184BF0
-int SuspendedStacks::onEvent(int msg)
+int SuspendedStacks::onEvent(const char* msg)
 {
     ListIterator it;
     for (it = mStacks.begin(); it != mStacks.end(); ++it) {

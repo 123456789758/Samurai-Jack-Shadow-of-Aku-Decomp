@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/movies.cpp"
 // The file name is made up (the original's isn't known).
 // The movies: the names in the "movies" table ("movie0000" ...), read when the game starts. The
-// names are made up, and the unmatched functions keep their address names.
+// names are made up; the functions whose purpose is unknown keep their address names.
 #include <new>
 #include <vector>
 #include <stdio.h>
@@ -10,26 +10,26 @@
 
 // A movie's name
 struct MovieName {
-    MovieName(const char* s)
+    MovieName(const char* name)
     {
-        if (s) {
-            strlcpy(unk0, s, 0x400);
+        if (name) {
+            strlcpy(mText, name, 0x400);
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
-    MovieName(const MovieName& o)
+    MovieName(const MovieName& other)
     {
-        const char* s = o.unk0;
-        if (s) {
-            strlcpy(unk0, s, 0x400);
+        const char* name = other.mText;
+        if (name) {
+            strlcpy(mText, name, 0x400);
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
     ~MovieName() {}
 
-    /* 0x00 */ char unk0[0x400];
+    /* 0x00 */ char mText[0x400];
 };
 
 std::vector<MovieName> g_movieNames;
@@ -51,7 +51,7 @@ int fn_8009627C()
 // 0x800967D8
 const char* fn_800967D8(int i)
 {
-    return g_movieNames[i].unk0;
+    return g_movieNames[i].mText;
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

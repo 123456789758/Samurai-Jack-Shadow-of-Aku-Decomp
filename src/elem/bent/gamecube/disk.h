@@ -10,8 +10,8 @@ public:
     virtual void onDone(int result);
 };
 
-void diskOpen(const char* path, DiskCallback* cb);  // the callback gets the descriptor, or -1
-void diskClose(int fd, DiskCallback* cb);
-void diskRead(int fd, int offset, void* buf, int size, DiskCallback* cb);  // gets the bytes read
+void diskOpen(const char* path, DiskCallback* callback);  // the callback gets the descriptor, or -1
+void diskClose(int fd, DiskCallback* callback);
+void diskRead(int fd, int offset, void* buf, int size, DiskCallback* callback);  // gets the bytes read
 
 #endif

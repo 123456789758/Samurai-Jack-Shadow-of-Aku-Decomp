@@ -23,8 +23,8 @@ ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-Vec4 fn_80185EF4(const Vec& angles, int order);  // a rotation from angles
-Vec& fn_80186538(Vec& angles, const Vec4& rotation, int order);  // angles from a rotation
+Vec4 rotationFromEuler(const Vec& angles, int order);  // a rotation from angles
+Vec& eulerFromRotation(Vec& angles, const Vec4& rotation, int order);  // angles from a rotation
 
 // An animation channel (elem/mud/animatedmodel.cpp)
 struct AnimChannel {
@@ -161,17 +161,17 @@ static inline void setClamped(FloatSlider* slider, float value)
     if (slider->mWrap) {
         slider->mValue = wrapValue(value, slider->mMin, slider->mMax);
     } else {
-        float lo = slider->mMin;
-        float hi = slider->mMax;
+        float low = slider->mMin;
+        float high = slider->mMax;
         float result;
-        if (value > lo) {
-            if (value < hi) {
+        if (value > low) {
+            if (value < high) {
                 result = value;
             } else {
-                result = hi;
+                result = high;
             }
         } else {
-            result = lo;
+            result = low;
         }
         slider->mValue = result;
     }
@@ -257,7 +257,7 @@ public:
     {
         Vec pos(*(const Vec*)&mValues[0]);
         Vec angles(*(const Vec*)&mValues[3]);
-        Vec4 rotation = fn_80185EF4(Vec(angles *= 0.017453292f), 0);  // degrees to radians
+        Vec4 rotation = rotationFromEuler(Vec(angles *= 0.017453292f), 0);  // degrees to radians
         mPreview->mModel->setPlacement(pos, (const Quat&)rotation);
     }
 
@@ -288,6 +288,7 @@ public:
     /* 0x178 */ CharacterPreview* mPreview;
 };
 
+// 0x8014719C
 void TargetsSubmenu::rebuild(int open)
 {
     // NON-MATCHING: the original'preview iterator compare keeps no stack temporaries
@@ -329,7 +330,7 @@ void TransformSubmenu::readTransform()
     const Vec& pos = Vec(mPreview->mModel->mPosition);  // a bound temporary (its address stays in a register)
     Quat rotation = mPreview->mModel->getRotation();
     Vec angles;
-    fn_80186538(angles, (const Vec4&)rotation, 0);
+    eulerFromRotation(angles, (const Vec4&)rotation, 0);
     mValues[0] = pos.mX;
     mValues[1] = pos[1];
     mValues[2] = pos[2];
@@ -428,8 +429,8 @@ void CharacterPreviewPage::refreshAll()
 {
     int line = mSelectionLine;
     MenuItem::refreshAll();
-    fn_8010B9C8(0);
-    fn_8010B9C8(line - mSelectionLine);
+    moveSelection(0);
+    moveSelection(line - mSelectionLine);
 }
 
 // 0x80148BB8

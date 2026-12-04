@@ -4,10 +4,13 @@
 // touches the platform into attributes (touched/left pulses, contact values).
 #include "elem/macros.h"
 #include <new>
+#include <stddef.h>
 #include "elem/mud/transform.h"
 #include "elem/mud/platform.h"
 #include "elem/bent/scope.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/material.h"
+#include "elem/mud/nodeinitcontext.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
@@ -97,8 +100,8 @@ public:
     virtual void update();
 
     void updateSurface();  // sends the collision settings
-    void fn_80129668(int slot, const void* texture);  // sets a texture slot of every surface
-    const void* fn_80129798(int slot);  // the first surface's
+    void setTextureSlot(int slot, const void* texture);  // sets a texture slot of every surface
+    const void* getTextureSlot(int slot);  // the first surface's
 
     // (0x00 FollowerNode; 0x24 PlatformListener, its vtable; 0x28 Task, its vtable at 0x3C)
     /* 0x40 */ LocalRef<Platform> mPlatform;
@@ -132,35 +135,47 @@ static inline void scheduleForNextFrame(Task* task)
     task->linkBefore(&task->getManager()->mFrameLists[task->mFrame & 63]);
 }
 
+// The node's data
+struct PlatformNodeDef {
+    /* 0x00 */ char unk0[0x20];  // the NodeDef (elem/mud/nodegraph.h)
+    /* 0x20 */ int mPartCount;
+    /* 0x24 */ int mParts;  // self-relative: mPartCount sectors (SectorDef, elem/mud/sector.h)
+    /* 0x28 */ int mMesh;  // self-relative or 1: the collision mesh (a Terrain)
+    /* 0x2C */ int mCollideGroups;  // self-relative: the names of the groups it collides with
+    /* 0x30 */ int mReactGroups;  // self-relative: the names of the groups that touch it
+    /* 0x34 */ int mSurfaceName;  // self-relative
+};
+
 // A count in the node's data
-static inline int readCount(const char* data, int offset)
+static inline int readCount(const int& count)
 {
-    return *(const int*)(data + offset);
+    return count;
 }
 
-// A surface's i-th texture slot
-static inline int* textureSlot(char* surface, int slot)
+// A material's i-th layer (the index added before the array's offset, as the original adds them)
+static inline MaterialLayer* getLayer(MaterialDef* material, int i)
 {
-    return (int*)(surface + slot * 0x78 + 0x58);
+    return (MaterialLayer*)((char*)material + i * sizeof(MaterialLayer) + offsetof(MaterialDef, mLayers));
 }
 
-// A part of the node's data
-static inline const char* getPart(const char* def, int part)
+// A part of the platform
+static inline const SectorDef* getPart(const PlatformNodeDef* def, int part)
 {
-    return relPointer(def + 0x24) + part * 0x44;
+    return (const SectorDef*)relPointer(&def->mParts) + part;
 }
 
-// A surface of a part
-static inline const char* getPartSurface(const char* part, int index)
+// A detail level of a part
+static inline const DetailLevelData* getPartLevel(const SectorDef* part, int index)
 {
-    return relPointer(relPointer(part + 0x40) + (index << 3));
+    // (each 8-byte DetailLevelDef starts with mData; the original shifts the index)
+    return (const DetailLevelData*)relPointer(relPointer(&part->mDetailLevels.mOffset) + (index << 3));
 }
 
-// What a surface was loaded as
-static inline char* getLoadedSurface(const PlatformNode* node, const char* surf)
+// What a detail level's material was loaded as
+static inline MaterialDef* getLoadedMaterial(const PlatformNode* node, const DetailLevelData* level)
 {
     const PointerRemap& remap = node->Node::mGraph->mRemap;
-    return (char*)remapPointer(remap, relPointerOrNull(surf + 4));
+    return (MaterialDef*)remapPointer(remap, relPointerOrNull(&level->mMaterial));
 }
 
 // Sets a self-relative pointer (1 for null)
@@ -181,6 +196,7 @@ PlatformNode::~PlatformNode()
     }
 }
 
+// 0x80128CE0
 int PlatformNode::init(NodeInitContext* ctx)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 75 of 236 instructions differ (ours
@@ -189,38 +205,40 @@ int PlatformNode::init(NodeInitContext* ctx)
     if (FollowerNode::init(ctx) == 0) {
         return 0;
     }
-    NodeGraph* g = Node::mGraph;
-    setManager(g->Task::mManager);
-    setPriority(g->getPriority());
-    const char* t = (const char*)mDef;
-    mReactMask = parseCollisionGroups(relPointer(t + 0x30));
-    mDrawZone.attach(*(RefList**)ctx);
-    if (*(const int*)(t + 0x20) || relPointerOrNull(t + 0x28)) {
-        PlatformDesc p;
-        p.mName = relPointer(t + 0x34);
-        p.mListener = this;
-        p.mPartCount = *(const int*)(t + 0x20);
-        p.mParts = relPointer(t + 0x24);
-        p.mCollideMask = parseCollisionGroups(relPointer(t + 0x2C));
-        p.mMesh = (const Terrain*)relPointerOrNull(t + 0x28);
-        p.mInInstance = g->asEffectGraph() != 0;
-        p.mAllocator = *(VAllocator**)(g->mAttributes + 4);
-        Platform* plat = Platform::create(&p);
+    NodeGraph* graph = Node::mGraph;
+    setManager(graph->Task::mManager);
+    setPriority(graph->getPriority());
+    const PlatformNodeDef* def = (const PlatformNodeDef*)mDef;
+    mReactMask = parseCollisionGroups(relPointer(&def->mReactGroups));
+    mDrawZone.attach((RefList*)ctx->mParent);
+    if (def->mPartCount || relPointerOrNull(&def->mMesh)) {
+        PlatformDesc desc;
+        desc.mName = relPointer(&def->mSurfaceName);
+        desc.mListener = this;
+        desc.mPartCount = def->mPartCount;
+        desc.mParts = (const SectorDef*)relPointer(&def->mParts);
+        desc.mCollideMask = parseCollisionGroups(relPointer(&def->mCollideGroups));
+        desc.mMesh = (const Terrain*)relPointerOrNull(&def->mMesh);
+        desc.mInInstance = graph->asEffectGraph() != 0;
+        // the graph's fifth attribute value, read as a pointer (the original does that; what puts an
+        // allocator there is unknown)
+        desc.mAllocator = *(VAllocator**)(graph->mAttributes + 4);
+        Platform* plat = Platform::create(&desc);
         mPlatform.attach(plat ? plat : 0);
         if (!getPlatform(this)) {
             return 0;
         }
         getPlatform(this)->setDrawZone(mDrawZone.mList);
-        getPlatform(this)->fn_801284C0(getWorldScale());
-        getPlatform(this)->fn_80128440(Node::mAttributes[9]);
-        getPlatform(this)->fn_80128408(Node::mAttributes[25]);
-        if (p.mInInstance) {
-            getPlatform(this)->setCells((const char*)ctx + 8);
+        getPlatform(this)->setFadeLevel(getWorldScale());
+        getPlatform(this)->setAlphaLevel(Node::mAttributes[9]);
+        getPlatform(this)->setAttribute25(Node::mAttributes[25]);
+        if (desc.mInInstance) {
+            getPlatform(this)->setCells(&ctx->mCells);
         }
         updateSurface();
     }
-    float* a = Node::mAttributes;
-    a[1] = a[2] = a[3] = a[4] = a[6] = a[7] = a[8] = 0.0f;
+    float* attrs = Node::mAttributes;
+    attrs[1] = attrs[2] = attrs[3] = attrs[4] = attrs[6] = attrs[7] = attrs[8] = 0.0f;
     return 1;
 }
 
@@ -242,7 +260,7 @@ int PlatformNode::postInit(NodeInitContext* ctx)
         if (hasOutput(1)) {
             mOutputFlags |= 4;
         }
-        fn_80149CAC_inline(getPlatform(this), mOutputFlags);
+        addFlags2(getPlatform(this), mOutputFlags);
         if (hasOutput(2)) {
             Platform* platform = getPlatform(this);
             platform->setFlags(platform->mFlags | 0x10000000);
@@ -268,6 +286,7 @@ void PlatformNode::update()
     }
 }
 
+// 0x801292E4
 void PlatformNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: 13 of 126 instructions differ (ours has 1 more), starting before the call to
@@ -282,17 +301,17 @@ void PlatformNode::updateNode(unsigned long flags)
         return;
     }
     if (flags & 0x7800) {
-        float* a = Node::mAttributes;
-        getPlatform(this)->fn_80128220(a[12], a[13], a[14], a[11]);
+        float* attrs = Node::mAttributes;
+        getPlatform(this)->fn_80128220(attrs[12], attrs[13], attrs[14], attrs[11]);
     }
     if (flags & 1) {
-        getPlatform(this)->fn_801284C0(getWorldScale());
+        getPlatform(this)->setFadeLevel(getWorldScale());
     }
     if (flags & 0x200) {
-        getPlatform(this)->fn_80128440(Node::mAttributes[9]);
+        getPlatform(this)->setAlphaLevel(Node::mAttributes[9]);
     }
     if (flags & 0x2000000) {
-        getPlatform(this)->fn_80128408(Node::mAttributes[25]);
+        getPlatform(this)->setAttribute25(Node::mAttributes[25]);
     }
     if (mOutputFlags && (flags & 0x20)) {
         if (Node::mAttributes[5] != 0.0f) {
@@ -312,92 +331,95 @@ void PlatformNode::updateNode(unsigned long flags)
 // 0x801294D8
 void PlatformNode::updateSurface()
 {
-    SurfaceInfo p(0xC000);
-    p.mName = relPointer((const char*)mDef + 0x34);
+    SurfaceInfo surface(0xC000);
+    surface.mName = relPointer(&((const PlatformNodeDef*)mDef)->mSurfaceName);
     if (Node::mAttributes[10] != 0.0f) {
-        p.mFlags |= 0x10;
+        surface.mFlags |= 0x10;
     }
     if (Node::mAttributes[19] != 0.0f) {
-        p.mFlags |= 1;
+        surface.mFlags |= 1;
     }
     if (Node::mAttributes[20] != 0.0f) {
-        p.mFlags |= 8;
+        surface.mFlags |= 8;
     }
-    p.mSpeed.mX = Node::mAttributes[21];
-    p.mSpeed.mY = Node::mAttributes[22];
-    p.mSpeed.mZ = Node::mAttributes[23];
-    if (!(p.mFlags & 0x10)) {
-        if ((p.mFlags & 8) || (mOutputFlags & 4) || *p.mName) {
-            p.mFlags |= 0x20;
+    surface.mSpeed.mX = Node::mAttributes[21];
+    surface.mSpeed.mY = Node::mAttributes[22];
+    surface.mSpeed.mZ = Node::mAttributes[23];
+    if (!(surface.mFlags & 0x10)) {
+        if ((surface.mFlags & 8) || (mOutputFlags & 4) || *surface.mName) {
+            surface.mFlags |= 0x20;
         }
     }
-    if (p.mFlags & 0x10) {
-        p.mFlags |= 0x40;
+    if (surface.mFlags & 0x10) {
+        surface.mFlags |= 0x40;
     }
     if (getPlatform(this)) {
-        getPlatform(this)->setSurface(&p);
+        getPlatform(this)->setSurface(&surface);
         getPlatform(this)->mTurnSpeed = Node::mAttributes[24];
     }
 }
 
-void PlatformNode::fn_80129668(int i, const void* v)
+// 0x80129668
+void PlatformNode::setTextureSlot(int i, const void* texture)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; an if/else is laid out the
     // other way round; 60 of 76 instructions differ (ours has 4 fewer), starting before the call to
     // remapPointer.
-    const char* t = (const char*)mDef;
-    for (int k = 0; k < readCount(t, 0x20); k++) {
-        const char* part = getPart(t, k);
-        for (int j = 0; j < readCount(part, 0x3C); j++) {
-            char* s = getLoadedSurface(this, getPartSurface(part, j));
-            if (0 <= i && i < readCount(s, 0x54)) {
-                int* f = textureSlot(s, i);
-                f[0] = 0;
-                setRelative(&f[1], v);
+    const PlatformNodeDef* def = (const PlatformNodeDef*)mDef;
+    for (int partIndex = 0; partIndex < readCount(def->mPartCount); partIndex++) {
+        const SectorDef* part = getPart(def, partIndex);
+        for (int levelIndex = 0; levelIndex < readCount(part->mDetailLevels.mCount); levelIndex++) {
+            MaterialDef* material = getLoadedMaterial(this, getPartLevel(part, levelIndex));
+            if (0 <= i && i < readCount(material->mLayerCount)) {
+                MaterialLayer* layer = getLayer(material, i);
+                layer->mByName = 0;
+                setRelative(&layer->mTexture.mOffset, texture);
             }
         }
     }
 }
 
-const void* PlatformNode::fn_80129798(int i)
+// 0x80129798
+const void* PlatformNode::getTextureSlot(int i)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 40 of 61 instructions differ (ours
     // has 4 fewer), starting before the call to remapPointer.
-    const char* t = (const char*)mDef;
-    if (*(const int*)(t + 0x20)) {
-        const char* part = getPart(t, 0);
-        if (!*(const int*)(part + 0x3C)) {
+    const PlatformNodeDef* def = (const PlatformNodeDef*)mDef;
+    if (def->mPartCount) {
+        const SectorDef* part = getPart(def, 0);
+        if (!part->mDetailLevels.mCount) {
             return 0;
         }
-        char* s = getLoadedSurface(this, getPartSurface(part, 0));
-        if (i < 0 || i >= *(int*)(s + 0x54)) {
+        MaterialDef* material = getLoadedMaterial(this, getPartLevel(part, 0));
+        if (i < 0 || i >= material->mLayerCount) {
             return 0;
         }
-        int* f = textureSlot(s, i);
-        if (f[0]) {
-            return findTexture(relPointer(&f[1]), 0);
+        MaterialLayer* layer = getLayer(material, i);
+        if (layer->mByName) {
+            return findTexture(relPointer(&layer->mTexture), 0);
         }
-        return relPointerOrNull(&f[1]);
+        return relPointerOrNull(&layer->mTexture);
     }
     return 0;
 }
 
-void PlatformNode::fn_v01(const PlatformEvent* e)
+// 0x8012988C
+void PlatformNode::fn_v01(const PlatformEvent* event)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 25 of 134 instructions differ
     // (ours has 1 fewer), starting before the call to fn_8015A568.
-    switch (e->mType) {
+    switch (event->mType) {
     case 0:
-        setAttribute(3, (float)fn_8015A568(e));
-        setAttribute(4, e->unk8);
+        setAttribute(3, (float)fn_8015A568(event));
+        setAttribute(4, event->unk8);
         return;
     case 1:
-        setAttribute(6, (float)e->unk10.i);
-        setAttribute(7, e->unk8);
-        setAttribute(8, e->unkC.f);
+        setAttribute(6, (float)event->unk10.i);
+        setAttribute(7, event->unk8);
+        setAttribute(8, event->unkC.f);
         return;
     case 2:
-        if (!(e->mThing->mFlags & mReactMask)) {
+        if (!(event->mThing->mFlags & mReactMask)) {
             return;
         }
         setAttribute(1, 1.0f);
@@ -410,10 +432,10 @@ void PlatformNode::fn_v01(const PlatformEvent* e)
         scheduleNextFrameIfIdle(this);
         return;
     case 12:
-        setAttribute(0x10, e->unk8);
-        setAttribute(0x11, e->unkC.f);
-        setAttribute(0x12, e->unk10.f);
-        setAttribute(0xF, e->unk14);
+        setAttribute(0x10, event->unk8);
+        setAttribute(0x11, event->unkC.f);
+        setAttribute(0x12, event->unk10.f);
+        setAttribute(0xF, event->unk14);
         return;
     }
 }
@@ -443,7 +465,7 @@ void PlatformNode::setCells(const void* arg)
 // 0x80129C84
 const char* PlatformNode::getSurfaceName()
 {
-    return relPointer((const char*)mDef + 0x34);
+    return relPointer(&((const PlatformNodeDef*)mDef)->mSurfaceName);
 }
 
 // 0x80129C98

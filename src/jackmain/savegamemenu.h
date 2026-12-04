@@ -2,16 +2,16 @@
 #define JACKMAIN_SAVEGAMEMENU_H
 // The file name is made up (the original's isn't known).
 // The save menu (jackmain/savegamemenu.cpp): the "save?" question and the memory card problems, one
-// page each. The names are made up, and the unmatched functions keep their address names.
+// page each. The names are made up.
 #include "jackmain/gamemenu.h"
 
 class SaveMenu : public GameMenu {
 public:
     SaveMenu();
     void save(int check);  // saves
-    void fn_800C7334(int fromMenu);  // opens it
+    void open(int fromMenu);  // opens it
     void draw();
-    int fn_800C8E20();  // moves through it with the pad; nonzero: closed
+    int isFinished();  // moves through it with the pad; nonzero: closed
     void setPage(int page);
     void reloadMenuTextures();  // reloads its textures
     void close();  // closes it

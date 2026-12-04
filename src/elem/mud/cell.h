@@ -57,7 +57,9 @@ struct CellRecord {
     /* 0x00 */ int mNameOffset;  // offset of the name (self-relative), or 0
     /* 0x04 */ unsigned long mFlags;
     /* 0x08 */ float unk8;
-    /* 0x0C */ char unkC[0x30];
+    /* 0x0C */ char unkC[0xC];
+    /* 0x18 */ float mClearColor[4];  // the sky cell's: the screen is cleared to it when the cell is empty
+    /* 0x28 */ char unk28[0x14];
     /* 0x3C */ int mLightCount;  // lights
     /* 0x40 */ int mLightIdsOffset;  // offset of their ids (self-relative)
 };
@@ -68,8 +70,8 @@ struct LevelCell {
     void addRenderable(Renderable* addItem);  // the parameter names are real (asserts)
     void removeRenderable(Renderable* r);
     void removeShadow(Shadow* shadow);  // and takes it off what it falls on
-    void fn_800F99D4(int frame);  // gets it ready for a frame
-    void fn_800FA500(Shadow* shadow);  // finds what a single shadow falls on
+    void prepareFrame(int frame);  // gets it ready for a frame
+    void findShadowReceivers(Shadow* shadow);  // finds what a single shadow falls on
     void initialize(CellPortalGraph* graph, const CellRecord* record);
     int isHidden(const AABox& box);  // behind an antiportal this frame
     LevelCell* traceCell(const Vec& from, const Vec& to);  // the cell the segment ends in

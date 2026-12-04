@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/options.cpp"
 // The options: the sound, music and rumble levels, with their volumes from the "settings" table.
-// The names are made up, and the unmatched functions keep their address names.
+// The names are made up; the functions whose purpose is unknown keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <math.h>
@@ -19,19 +19,19 @@ const char* lbl_803BE9C4 = "t:\\options.sav";
 // 0x80096D80
 Options::Options()
 {
-    mBusVolumes.setBus(fn_800F03EC(0));
-    unk18.setBus(fn_800F03EC(1));
-    unk24.setBus(fn_800F03EC(3));
+    mBusVolumes.setBus(getSoundBus(0));
+    unk18.setBus(getSoundBus(1));
+    unk24.setBus(getSoundBus(3));
 }
 
 // 0x80096E18
 void setSoundVolume(float value, Options* options)
 {
     options->mSoundVolume = value;
-    float db = log10f(value) * 20.0f;
-    options->mBusVolumes.setVolume(db);
-    options->unk18.setVolume(db);
-    options->unk24.setVolume(db);
+    float decibels = log10f(value) * 20.0f;
+    options->mBusVolumes.setVolume(decibels);
+    options->unk18.setVolume(decibels);
+    options->unk24.setVolume(decibels);
 }
 
 // 0x80096E84

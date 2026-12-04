@@ -2,8 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The sleeping characters: characters far from the camera are kept as records in a box tree (the
 // sim's character spawner, g_sim->unkFC), with their parent if they stand on something that moves;
-// every five frames the ones the camera has come close to are woken. The names are made up, and the
-// unmatched functions keep their address names.
+// every five frames the ones the camera has come close to are woken. The names are made up.
 // NON-MATCHING: 7 of 17 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -15,6 +14,8 @@
 #include "elem/mud/nodegraph.h"
 #include <vector>
 #include "elem/bent/staged.h"
+#include "elem/mud/cellportalgraph.h"
+#include "elem/mud/cell.h"
 #include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
@@ -43,9 +44,9 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 class SleepingCritter : public BoxTreeLeaf {
 public:
     SleepingCritter();
-    void fn_800CC354();  // follows its parent
-    int fn_800CC6E0();   // whether the camera sees it
-    void fn_800CD2F4();  // puts its box in the tree
+    void followParent();  // follows its parent
+    int isSeen();   // whether the camera sees it
+    void insertIntoTree();  // puts its box in the tree
 
     /* 0x58 */ CircularNode mSpawnerLink;  // in the spawner's list
     /* 0x60 */ Species* mSpecies;
@@ -65,44 +66,46 @@ public:
     CritterSpawner();
     virtual ~CritterSpawner();
     virtual void update();
-    virtual void fn_v00(const CritterDesc* d);  // puts a character to sleep
+    virtual void fn_v00(const CritterDesc* desc);  // puts a character to sleep
     virtual int fn_v01(Critter* c);  // whether a character can sleep
-    virtual int fn_v02(const CritterDesc* d);  // whether a new character sleeps
+    virtual int fn_v02(const CritterDesc* desc);  // whether a new character sleeps
 
     /* 0x1C */ CircularNode mSleeping;  // the sleeping characters
     /* 0x24 */ int unk24;
     /* 0x28 */ BoxTree mBoxes;  // and their boxes
 };
 
-static inline SleepingCritter* fn_800CC354_inline(CircularNode* n)  // the record of a list node
+static inline SleepingCritter* recordOf(CircularNode* node)  // the record of a list node
 {
-    return (SleepingCritter*)((char*)n - 0x58);
+    return (SleepingCritter*)((char*)node - 0x58);
 }
 
-void SleepingCritter::fn_800CD2F4()
+// 0x800CD2F4
+void SleepingCritter::insertIntoTree()
 {
     // NON-MATCHING: the original also keeps v's address in a register for the += (and stores v's
     // x, z, y); same shape as the camera bounds in game/camera.cpp
     AABox box(mPos, mPos);
-    float r = mSpecies->mFarClip;
-    Vec v(r, r, r);
-    box.grow(v);
+    float radius = mSpecies->mFarClip;
+    Vec extent(radius, radius, radius);
+    box.grow(extent);
     setBounds(box);
 }
 
-void SleepingCritter::fn_800CC354()
+// 0x800CC354
+void SleepingCritter::followParent()
 {
     // NON-MATCHING: 52 of 104 instructions differ (ours has 5 fewer), starting before the call to
     // BoxTreeLeaf::setBounds.
     if (!mGround.operator->()) {
         return;
     }
-    const Vec& p = mGround->localToWorld(mLocalPos);
-    if (p != mPos) {
-        LevelCell* cell = mCell ? mCell->traceCell(mPos, p) : 0;
-        mPos = p;
+    const Vec& pos = mGround->localToWorld(mLocalPos);
+    if (pos != mPos) {
+        LevelCell* cell = mCell ? mCell->traceCell(mPos, pos) : 0;
+        mPos = pos;
         mCell = cell;
-        fn_800CD2F4();
+        insertIntoTree();
     }
 }
 
@@ -113,96 +116,100 @@ CritterSpawner::CritterSpawner() : Task(g_sim->scheduler, 0)
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
+// 0x800CC594
 CritterSpawner::~CritterSpawner()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 46 of 83 instructions differ
     // (ours has 6 fewer), starting before the call to unlinkNode.
-    CircularNode* n = mSleeping.next;
-    while (n != &mSleeping) {
-        CircularNode* next = n->next;
-        unlinkNode(n);
-        delete fn_800CC354_inline(n);
-        n = next;
+    CircularNode* node = mSleeping.next;
+    while (node != &mSleeping) {
+        CircularNode* next = node->next;
+        unlinkNode(node);
+        delete recordOf(node);
+        node = next;
     }
 }
 
-int SleepingCritter::fn_800CC6E0()
+// 0x800CC6E0
+int SleepingCritter::isSeen()
 {
     // NON-MATCHING: 13 of 65 instructions differ (ours has 1 fewer), starting before the call to
     // isBoxVisible.
-    if (mCell && *(int*)((char*)g_sim->renderer->cellGraph + 0x18) != *(int*)((char*)mCell + 0xD4)) {
+    if (mCell && ((CellPortalGraph*)g_sim->renderer->cellGraph)->mFrame != mCell->mReadyFrame) {
         return 0;
     }
     AABox box(mPos, mPos);
-    float r = mSpecies->mBoundRadius;
-    Vec v(r, r, r);
-    box.grow(v);
-    return isBoxVisible((const PlaneSet*)&g_sim->unk114, (const Box*)&box);
+    float radius = mSpecies->mBoundRadius;
+    Vec extent(radius, radius, radius);
+    box.grow(extent);
+    return isBoxVisible((const PlaneSet*)&g_sim->mClipPlanes, (const Box*)&box);
 }
 
+// 0x800CC7E4
 void CritterSpawner::update()
 {
     // NON-MATCHING
     for (CircularIterator it(mSleeping.next); it != CircularIterator(&mSleeping); ++it) {
-        fn_800CC354_inline(it.mNode)->fn_800CC354();
+        recordOf(it.mNode)->followParent();
     }
     if (g_sim->playerThing) {
-        Vec eye = ((Camera*)g_sim->cameraStack->top())->fn_800F59E4();
+        Vec eye = ((Camera*)g_sim->cameraStack->top())->getEye();
         ScratchVector<SleepingCritter*> found(0);
         if (findLeavesInBox(mBoxes, AABox(eye, eye), found))
         for (SleepingCritter** it = found.begin();
              it != found.begin() + found.size(); it++) {
-            SleepingCritter* r = *it;
-            const Vec& p = r->mPos;
-            float x = eye.mX - p.mX;
-            float y = eye.mY - p.mY;
-            float z = eye.mZ - p.mZ;
-            float d2 = x * x + y * y + z * z;
-            float far = r->mSpecies->mFarClip;
-            if (d2 > far * far) {
+            SleepingCritter* record = *it;
+            const Vec& pos = record->mPos;
+            float deltaX = eye.mX - pos.mX;
+            float deltaY = eye.mY - pos.mY;
+            float deltaZ = eye.mZ - pos.mZ;
+            float distSq = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
+            float far = record->mSpecies->mFarClip;
+            if (distSq > far * far) {
                 continue;
             }
-            float near = r->mSpecies->mAwakeDistance;
-            if (!(d2 <= near * near) && !r->fn_800CC6E0()) {
+            float near = record->mSpecies->mAwakeDistance;
+            if (!(distSq <= near * near) && !record->isSeen()) {
                 continue;
             }
             CritterDesc desc;
-            desc.mSpecies = r->mSpecies;
-            desc.mPosition = r->mPos;
-            desc.mRotation = r->mRot;
-            desc.mCell = r->mCell;
-            desc.mOwner = (RefList*)r->mSpawner.mList;
-            desc.mOwnerIndex = r->mIndex;
-            mBoxes.removeLeaf(r);
-            unlinkNode(&r->mSpawnerLink);
-            delete r;
+            desc.mSpecies = record->mSpecies;
+            desc.mPosition = record->mPos;
+            desc.mRotation = record->mRot;
+            desc.mCell = record->mCell;
+            desc.mOwner = (RefList*)record->mSpawner.mList;
+            desc.mOwnerIndex = record->mIndex;
+            mBoxes.removeLeaf(record);
+            unlinkNode(&record->mSpawnerLink);
+            delete record;
         }
     }
     mFrame = mManager->mFrame + 5;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-void CritterSpawner::fn_v00(const CritterDesc* d)
+// 0x800CCC1C
+void CritterSpawner::fn_v00(const CritterDesc* desc)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 66 of 218 instructions differ
     // (ours has 11 fewer), starting before the call to __builtin_new.
-    SleepingCritter* r = new SleepingCritter;
-    r->mSpecies = d->mSpecies;
-    r->mSpawner.attach(d->mOwner);
-    r->mIndex = d->mOwnerIndex;
-    r->mPos = d->mPosition;
-    if (d->mGround && d->mGround->isPlatform()) {
-        r->mGround = d->mGround;
-        r->mLocalPos = r->mGround->worldToLocal(r->mPos);
+    SleepingCritter* record = new SleepingCritter;
+    record->mSpecies = desc->mSpecies;
+    record->mSpawner.attach(desc->mOwner);
+    record->mIndex = desc->mOwnerIndex;
+    record->mPos = desc->mPosition;
+    if (desc->mGround && desc->mGround->isPlatform()) {
+        record->mGround = desc->mGround;
+        record->mLocalPos = record->mGround->worldToLocal(record->mPos);
     } else {
-        r->mGround = 0;
-        r->mLocalPos = r->mPos;
+        record->mGround = 0;
+        record->mLocalPos = record->mPos;
     }
-    r->mRot = d->mRotation;
-    r->mCell = (LevelCell*)d->mCell;
-    r->fn_800CD2F4();
-    moveToBack(&mSleeping, &r->mSpawnerLink);
-    mBoxes.insertLeaf(r);
+    record->mRot = desc->mRotation;
+    record->mCell = (LevelCell*)desc->mCell;
+    record->insertIntoTree();
+    moveToBack(&mSleeping, &record->mSpawnerLink);
+    mBoxes.insertLeaf(record);
 }
 
 // 0x800CD280
@@ -210,7 +217,8 @@ SleepingCritter::SleepingCritter()
 {
 }
 
-CritterRespawner* fn_800CD3C0()  // makes the spawner
+// 0x800CD3C0
+CritterRespawner* getCritterRespawner()  // makes the spawner
 {
     // NON-MATCHING: largely different code; the original calls __14Class_800CC4F4 where ours
     // inlines it; ours calls __14Class_8017D3F8, __14Class_80191558P14Class_80192DE8i where the
@@ -234,7 +242,7 @@ int CritterSpawner::fn_v01(Critter* critter)
 // 0x800CD488
 int CritterSpawner::fn_v02(const CritterDesc* desc)
 {
-    if (!desc->unk38) {
+    if (!desc->mNoEffects) {
         return 0;
     }
     return desc->mSpecies->mAwakeDistance != 0.0f;

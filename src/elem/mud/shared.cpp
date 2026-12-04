@@ -58,6 +58,7 @@ void deleteSharedVars();
 // functions), and its destructor releases every variable
 class SharedVarRegistry : public SharedVarMap {
 public:
+    // 0x80142540: the implicit constructor
     ~SharedVarRegistry() { deleteSharedVars(); }
 };
 
@@ -75,25 +76,27 @@ inline SharedVar::SharedVar() : mValue(0.0f) {}
 extern const int g_sharedVarVersion = 1;
 extern const int lbl_803C26E4 = 0;
 
+// 0x80140E00
 // The name of a variable
-const char* fn_80140E00(const SharedVar* v)
+const char* getVariableName(const SharedVar* var)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 23 of 73 instructions differ
     // (ours has 3 fewer), starting before the call to __14Class_80142540.
-    SharedVarMap& m = getRegistry();
-    for (SharedVarMap::iterator it = m.begin(); m.end() != it; ++it) {
-        if ((*it).second == v) {
+    SharedVarMap& registry = getRegistry();
+    for (SharedVarMap::iterator it = registry.begin(); registry.end() != it; ++it) {
+        if ((*it).second == var) {
             return (*it).first.mText;
         }
     }
     return "<unknown>";
 }
 
-void fn_80140F24(SharedVar* v, SharedVarListener* l)
+// 0x80140F24
+void removeListener(SharedVar* var, SharedVarListener* listener)
 {
     // NON-MATCHING: 13 of 46 instructions differ (ours has 1 more), starting before the call to
     // _M_deallocate.
-    v->mListeners.remove(l);
+    var->mListeners.remove(listener);
 }
 
 // 0x80140FD8
@@ -143,34 +146,35 @@ void saveSharedVars(FILE* file)
     fwrite(&end, 4, 1, file);
 }
 
-void fn_8014144C(FILE* f)
+// 0x8014144C
+void fn_8014144C(FILE* file)
 {
     // NON-MATCHING: the original calls SharedVar::notify where ours inlines it; 33 of 208
     // instructions differ (ours has 25 more), starting before the call to
     // SharedVar::notify.
-    SharedVarMap& m = getRegistry();
+    SharedVarMap& registry = getRegistry();
     SharedVarMap::iterator it;
-    for (it = m.begin(); it != m.end(); ++it) {
+    for (it = registry.begin(); it != registry.end(); ++it) {
         (*it).second->mValue = 0.0f;
     }
     int version;
-    fread(&version, 4, 1, f);
+    fread(&version, 4, 1, file);
     if (version == 1) {
         SharedVarName name;
         int len;
-        while (fread(&len, 4, 1, f)) {
+        while (fread(&len, 4, 1, file)) {
             ELEM_ASSERT(150, len < name.BUFFER_SIZE);
             if (len < 0) {
                 break;
             }
-            fread(name.mText, 1, len, f);
+            fread(name.mText, 1, len, file);
             name.mText[len] = 0;
-            float v;
-            fread(&v, 4, 1, f);
-            findSharedVar(name.mText)->mValue = v;
+            float value;
+            fread(&value, 4, 1, file);
+            findSharedVar(name.mText)->mValue = value;
         }
     }
-    for (it = m.begin(); m.end() != it; ++it) {
+    for (it = registry.begin(); registry.end() != it; ++it) {
         (*it).second->notify();
     }
 }
@@ -188,11 +192,12 @@ void deleteSharedVars()
     map.clear();
 }
 
-void fn_80141880(ScratchVector<const char*>& out)  // lists the names
+// 0x80141880
+void listNames(ScratchVector<const char*>& out)  // lists the names
 {
-    SharedVarMap& m = getRegistry();
+    SharedVarMap& registry = getRegistry();
     out.clear();
-    for (SharedVarMap::iterator it = m.begin(); it != m.end(); ++it) {
+    for (SharedVarMap::iterator it = registry.begin(); it != registry.end(); ++it) {
         out.push_back((*it).first.mText);
     }
 }
@@ -204,10 +209,10 @@ void addListener(SharedVar* var, SharedVarListener* listener)
 }
 
 // 0x80142638
-// fn_80140E00 out of line
+// getVariableName out of line
 const char* getSharedVarName(const SharedVar* var)
 {
-    return fn_80140E00(var);
+    return getVariableName(var);
 }
 
 #include "elem/unk_static88.h"

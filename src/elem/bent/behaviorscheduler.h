@@ -20,16 +20,16 @@ public:
     virtual int step() = 0;
     virtual void onSuspend();  // another stack took over (BehaviorScheduler::suspendOthers)
     virtual void onResume();
-    virtual int onEvent(int msg);  // a named event (a const char*); nonzero if handled
+    virtual int onEvent(const char* msg);  // a named event (a const char*); nonzero if handled
     BehaviorStack* getStack();
-    int sendEvent(int msg);
+    int sendEvent(const char* msg);
 
     /* 0x00 */ BehaviorTask* mNext;  // the one below it on its stack
     /* 0x04 */ BehaviorStack* mStack;
     /* 0x08 vtable */
 };
 
-extern "C" int sendStackEvent(BehaviorStack* node, int msg);  // elem/bent/behaviorstacks.cpp
+extern "C" int sendStackEvent(BehaviorStack* node, const char* msg);  // elem/bent/behaviorstacks.cpp
 
 // One stack of behaviors in the scheduler's list
 class BehaviorStack : public CircularNode {
@@ -55,7 +55,7 @@ public:
             mTop = chain;
         }
     }
-    int dispatchEvent(int msg)  // pops behaviors until one handles msg
+    int dispatchEvent(const char* msg)  // pops behaviors until one handles msg
     {
         while (mTop) {
             BehaviorTask* task = mTop;

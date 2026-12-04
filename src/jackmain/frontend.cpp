@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/frontend.cpp"
 // The front end: the title menu's pages (new game, load and save slots, options, the memory card
 // messages, the unlockable movies), their items and the code that moves through them. The names are
-// made up, and the unmatched functions keep their address names.
+// made up; the functions whose purpose is unknown keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -52,17 +52,17 @@ ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 class ResourceSet;
 class SoundBus;
 struct SoundData;
-inline void* findTexture(const char* name, ResourceSet* a);  // a texture (jackmain/cardmenu.cpp)
-inline void* findFont(const char* name, ResourceSet* a);  // a font
-inline void* findSoundResource(const char* name, ResourceSet* a);  // a 'wave' resource
+inline void* findTexture(const char* name, ResourceSet* set);  // a texture (jackmain/cardmenu.cpp)
+inline void* findFont(const char* name, ResourceSet* set);  // a font
+inline void* findSoundResource(const char* name, ResourceSet* set);  // a 'wave' resource
 int playSoundOnce(const SoundData* d, unsigned long flags, SoundBus* c, const Vec& p);  // plays it
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
 void flushImmediate();  // draws the batch
 unsigned long strlcpy(char* dst, const char* src, unsigned long size);
 
 void newMissions();
-void fn_800E5238(const char* name);  // plays a movie
+void playMovieScreen(const char* name);  // plays a movie
 
 
 extern int g_playerPad;
@@ -156,32 +156,35 @@ inline GameMenuItem::GameMenuItem()
 // 0x80078F5C (const char*), 0x80079068 (char*): the first copies
 // Draws a string with a font, returning where it ends
 template <class T>
-ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T s) return r
+ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T text) NAMED_RETURN(r)
 {
-    Vec pos(at.unk0, at.unk4, 0.0f);
+    NAMED_RETURN_DECL(ScreenPoint, r)
+    Vec pos(at.mX, at.mY, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    for (T q = s; *q; q++) {
-        const Glyph& glyph = font->getGlyph(*q);
+    for (T cur = text; *cur; cur++) {
+        const Glyph& glyph = font->getGlyph(*cur);
         drawGlyph(glyph, pos, up, right);
         pos.mX = scale * glyph.mAdvance + pos.mX;
     }
-    r.unk0 = pos.mX;
-    r.unk4 = pos.mY;
+    r.mX = pos.mX;
+    r.mY = pos.mY;
+    NAMED_RETURN_END(r)
 }
 
 // An item: a texture and a bright one by name, and what choosing it does
 class FrontendButton : public GameMenuItem {
 public:
+    // 0x80079584
     FrontendButton(const char* name, ScreenPoint size, void (*fn)())
-        : unk10(fn), mSize(size)
+        : mOnChoose(fn), mSize(size)
     {
-        formatText(unk1C.mText, "frontend/%s.tif", name);
-        formatText(unk11C.mText, "frontend/%s_bright.tif", name);
-        mDark = findTexture(unk1C.mText, 0);
-        mBright = findTexture(unk11C.mText, 0);
+        formatText(mDarkName.mText, "frontend/%s.tif", name);
+        formatText(mBrightName.mText, "frontend/%s_bright.tif", name);
+        mDark = findTexture(mDarkName.mText, 0);
+        mBright = findTexture(mBrightName.mText, 0);
     }
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x800793B4
     virtual void onLeft() {}
     // 0x800793B8
@@ -189,172 +192,178 @@ public:
     // 0x80079688
     virtual void onChoose()
     {
-        if (unk10) {
-            unk10();
+        if (mOnChoose) {
+            mOnChoose();
         }
     }
     // 0x80079640
     virtual void reloadTextures()
     {
-        mDark = findTexture(unk1C.mText, 0);
-        mBright = findTexture(unk11C.mText, 0);
+        mDark = findTexture(mDarkName.mText, 0);
+        mBright = findTexture(mBrightName.mText, 0);
     }
     // 0x800793BC
     virtual int showsSelectButton() { return 1; }
 
-    /* 0x010 */ void (*unk10)();  // called when it is chosen
+    /* 0x010 */ void (*mOnChoose)();  // called when it is chosen
     /* 0x014 */ void* mDark;
     /* 0x018 */ void* mBright;
-    /* 0x01C */ FixedString<0x100> unk1C;
-    /* 0x11C */ FixedString<0x100> unk11C;
+    /* 0x01C */ FixedString<0x100> mDarkName;
+    /* 0x11C */ FixedString<0x100> mBrightName;
     /* 0x21C */ ScreenPoint mSize;
 };
 
-void FrontendButton::fn_800616B8()
+// 0x8007067C
+void FrontendButton::drawItem()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
     // call to setImmediateMaterial.
     if (mSelected) {
         const ScreenPoint& at = mPosition;
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        addRect(at.mX, at.mY, mSize.mX, mSize.mY);
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), mBright, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        addRect(at.mX, at.mY, mSize.mX, mSize.mY);
     } else {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(mPosition.unk0, mPosition.unk4, mSize.unk0, mSize.unk4);
+        addRect(mPosition.mX, mPosition.mY, mSize.mX, mSize.mY);
     }
 }
 
 // An item with a line of text next to it (a save slot's progress)
 class FrontendSlotButton : public FrontendButton {
 public:
+    // 0x800796B8
     FrontendSlotButton(const char* name, const ScreenPoint& size, void (*fn)(), void (*update)(FrontendSlotButton*, int), int arg)
         : FrontendButton(name, size, fn)
     {
-        unk224 = update;
-        unk228 = arg;
+        mUpdate = update;
+        mArg = arg;
         mText.mText[0] = 0;
     }
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x800793C4
-    virtual void onFrame() { unk224(this, unk228); }
+    virtual void onFrame() { mUpdate(this, mArg); }
 
-    /* 0x224 */ void (*unk224)(FrontendSlotButton* item, int arg);  // fills in the text
-    /* 0x228 */ int unk228;
+    /* 0x224 */ void (*mUpdate)(FrontendSlotButton* item, int arg);  // fills in the text
+    /* 0x228 */ int mArg;
     /* 0x22C */ FixedString<0x28> mText;
 };
 
-void FrontendSlotButton::fn_800616B8()
+// 0x80070798
+void FrontendSlotButton::drawItem()
 {
     // NON-MATCHING: 8 of 141 instructions differ, starting before the call to selectFont.
     ELEM_ASSERT(268, g_font);
     selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
     ScreenPoint off(2.0f, 32.0f);
     ScreenPoint at = mPosition + off;
-    at.unk0 += mSize.unk0;
+    at.mX += mSize.mX;
     drawText(1.0f, g_font, at, (const char*)mText.mText);
-    float a = g_frontendPulse;
+    float pulse = g_frontendPulse;
     if (!mSelected) {
-        a = 1.0f;
+        pulse = 1.0f;
     }
     ELEM_ASSERT(287, g_font);
-    selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, a)));
+    selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, pulse)));
     off = ScreenPoint(0.0f, 34.0f);
     at = mPosition + off;
-    at.unk0 += mSize.unk0;
+    at.mX += mSize.mX;
     drawText(1.0f, g_font, at, (const char*)mText.mText);
-    FrontendButton::fn_800616B8();
+    FrontendButton::drawItem();
 }
 
 // An item that is grey until it is unlocked (an unlockable movie)
 class FrontendUnlockable : public FrontendButton {
 public:
     FrontendUnlockable(const char* name, const ScreenPoint& size, void (*fn)(), void (*update)(FrontendUnlockable*, int), int arg);
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x800793FC
-    virtual void onFrame() { unk224(this, unk228); }
+    virtual void onFrame() { mUpdate(this, mArg); }
     // 0x800797A0
     virtual void reloadTextures()
     {
-        mDark = findTexture(unk1C.mText, 0);
-        mBright = findTexture(unk11C.mText, 0);
-        mGrey = findTexture(unk238, 0);
-        mBrightGrey = findTexture(unk338, 0);
+        mDark = findTexture(mDarkName.mText, 0);
+        mBright = findTexture(mBrightName.mText, 0);
+        mGrey = findTexture(mGreyName, 0);
+        mBrightGrey = findTexture(mBrightGreyName, 0);
     }
     // 0x800793F4
-    void fn_800793F4(int unlocked) { mUnlocked = unlocked; }
+    void setUnlocked(int unlocked) { mUnlocked = unlocked; }
 
-    /* 0x224 */ void (*unk224)(FrontendUnlockable* item, int arg);  // checks whether it is unlocked
-    /* 0x228 */ int unk228;
+    /* 0x224 */ void (*mUpdate)(FrontendUnlockable* item, int arg);  // checks whether it is unlocked
+    /* 0x228 */ int mArg;
     /* 0x22C */ int mUnlocked;
     /* 0x230 */ void* mGrey;
     /* 0x234 */ void* mBrightGrey;
-    /* 0x238 */ char unk238[0x100];
-    /* 0x338 */ char unk338[0x100];
+    /* 0x238 */ char mGreyName[0x100];
+    /* 0x338 */ char mBrightGreyName[0x100];
 };
 
+// 0x800709CC
 FrontendUnlockable::FrontendUnlockable(const char* name, const ScreenPoint& size, void (*fn)(),
                                void (*update)(FrontendUnlockable*, int), int arg)
     : FrontendButton(name, size, fn)
 {
     // NON-MATCHING: register allocation differs near the call to formatText.
-    unk238[0] = 0;
-    unk224 = update;
-    unk228 = arg;
-    unk338[0] = 0;
-    formatText(unk238, "frontend/%s_grey.tif", name);
-    formatText(unk338, "frontend/%s_bright_grey.tif", name);
-    mGrey = findTexture(unk238, 0);
-    mBrightGrey = findTexture(unk338, 0);
+    mGreyName[0] = 0;
+    mUpdate = update;
+    mArg = arg;
+    mBrightGreyName[0] = 0;
+    formatText(mGreyName, "frontend/%s_grey.tif", name);
+    formatText(mBrightGreyName, "frontend/%s_bright_grey.tif", name);
+    mGrey = findTexture(mGreyName, 0);
+    mBrightGrey = findTexture(mBrightGreyName, 0);
 }
 
-void FrontendUnlockable::fn_800616B8()
+// 0x80070B10
+void FrontendUnlockable::drawItem()
 {
     // NON-MATCHING: 10 of 76 instructions differ, starting before the call to
-    // FrontendButton::fn_800616B8.
+    // FrontendButton::drawItem.
     if (mUnlocked) {
-        FrontendButton::fn_800616B8();
+        FrontendButton::drawItem();
         return;
     }
     if (mSelected) {
         const ScreenPoint& at = mPosition;
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mGrey, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        addRect(at.mX, at.mY, mSize.mX, mSize.mY);
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), mBrightGrey, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        addRect(at.mX, at.mY, mSize.mX, mSize.mY);
     } else {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mGrey, 0.0f, 0xC0000, 0);
-        addRect(mPosition.unk0, mPosition.unk4, mSize.unk0, mSize.unk4);
+        addRect(mPosition.mX, mPosition.mY, mSize.mX, mSize.mY);
     }
 }
 
 // A setting with four values (off, low, medium, high), changed with left and right
 class FrontendLevelSetting : public GameMenuItem {
 public:
+    // 0x80079808
     FrontendLevelSetting(const char* name, const ScreenPoint& size, int value, void (*fn)(int))
     {
-        mSize.unk0 = size.unk0;
-        mSize.unk4 = size.unk4;
+        mSize.mX = size.mX;
+        mSize.mY = size.mY;
         mValue = value;
         mDefault = value;
-        unk2C[0] = 0;
-        unk12C[0] = 0;
-        formatText(unk2C, "frontend/%s.tif", name);
-        formatText(unk12C, "frontend/%s_bright.tif", name);
-        mDark = findTexture(unk2C, 0);
-        mBright = findTexture(unk12C, 0);
-        unk10 = fn;
+        mDarkName[0] = 0;
+        mBrightName[0] = 0;
+        formatText(mDarkName, "frontend/%s.tif", name);
+        formatText(mBrightName, "frontend/%s_bright.tif", name);
+        mDark = findTexture(mDarkName, 0);
+        mBright = findTexture(mBrightName, 0);
+        mOnChange = fn;
     }
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x80079918
     virtual void onLeft()
     {
         if (--mValue < 0) {
             mValue = 0;
         }
-        if (unk10) {
-            unk10(mValue);
+        if (mOnChange) {
+            mOnChange(mValue);
         }
     }
     // 0x80079968
@@ -363,8 +372,8 @@ public:
         if (++mValue > 3) {
             mValue = 3;
         }
-        if (unk10) {
-            unk10(mValue);
+        if (mOnChange) {
+            mOnChange(mValue);
         }
     }
     // 0x8007942C
@@ -373,77 +382,79 @@ public:
     virtual void resetDefault()
     {
         mValue = mDefault;
-        if (unk10) {
-            unk10(mDefault);
+        if (mOnChange) {
+            mOnChange(mDefault);
         }
     }
     // 0x800798D0
     virtual void reloadTextures()
     {
-        mDark = findTexture(unk2C, 0);
-        mBright = findTexture(unk12C, 0);
+        mDark = findTexture(mDarkName, 0);
+        mBright = findTexture(mBrightName, 0);
     }
 
-    /* 0x010 */ void (*unk10)(int value);  // called when it changes
+    /* 0x010 */ void (*mOnChange)(int value);  // called when it changes
     /* 0x014 */ void* mDark;
     /* 0x018 */ void* mBright;
     /* 0x01C */ ScreenPoint mSize;
     /* 0x024 */ int mValue;
     /* 0x028 */ int mDefault;
-    /* 0x02C */ char unk2C[0x100];
-    /* 0x12C */ char unk12C[0x100];
+    /* 0x02C */ char mDarkName[0x100];
+    /* 0x12C */ char mBrightName[0x100];
 };
 
-void FrontendLevelSetting::fn_800616B8()
+// 0x80070C40
+void FrontendLevelSetting::drawItem()
 {
-    const ScreenPoint& p = mPosition;
+    const ScreenPoint& pos = mPosition;
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 62 of 151 instructions differ
     // (ours has 3 fewer), starting before the call to setImmediateMaterial.
     if (mSelected) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), mBright, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
     } else {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
     }
     setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_levelsTexture, 0.0f, 0xC0000, 0);
-    addRect(p.unk0, p.unk4 - lbl_803BE6F4, mSize.unk0, mSize.unk4);
+    addRect(pos.mX, pos.mY - lbl_803BE6F4, mSize.mX, mSize.mY);
     setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_arrowTexture, 0.0f, 0xC0000, 0);
-    addRect(p.unk0 + g_levelArrowPlaces[mValue], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    addRect(pos.mX + g_levelArrowPlaces[mValue], pos.mY - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (mSelected) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), g_brightArrowTexture, 0.0f, 0xC0000, 0);
-        addRect(p.unk0 + g_levelArrowPlaces[mValue], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        addRect(pos.mX + g_levelArrowPlaces[mValue], pos.mY - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
 // A setting that is off or on
 class FrontendSwitch : public GameMenuItem {
 public:
+    // 0x800799F4
     FrontendSwitch(const char* name, const ScreenPoint& size, int value, void (*fn)(int))
     {
-        mSize.unk0 = size.unk0;
-        mSize.unk4 = size.unk4;
+        mSize.mX = size.mX;
+        mSize.mY = size.mY;
         mValue = value;
         mDefault = value;
-        unk2C[0] = 0;
-        unk12C[0] = 0;
-        formatText(unk2C, "frontend/%s.tif", name);
-        formatText(unk12C, "frontend/%s_bright.tif", name);
-        mDark = findTexture(unk2C, 0);
-        mBright = findTexture(unk12C, 0);
-        unk10 = fn;
+        mDarkName[0] = 0;
+        mBrightName[0] = 0;
+        formatText(mDarkName, "frontend/%s.tif", name);
+        formatText(mBrightName, "frontend/%s_bright.tif", name);
+        mDark = findTexture(mDarkName, 0);
+        mBright = findTexture(mBrightName, 0);
+        mOnChange = fn;
     }
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x80079B04
     virtual void onLeft()
     {
         if (--mValue < 0) {
             mValue = 0;
         }
-        if (unk10) {
-            unk10(mValue);
+        if (mOnChange) {
+            mOnChange(mValue);
         }
     }
     // 0x80079B54
@@ -452,8 +463,8 @@ public:
         if (++mValue > 1) {
             mValue = 1;
         }
-        if (unk10) {
-            unk10(mValue);
+        if (mOnChange) {
+            mOnChange(mValue);
         }
     }
     // 0x80079430
@@ -462,48 +473,49 @@ public:
     virtual void resetDefault()
     {
         mValue = mDefault;
-        if (unk10) {
-            unk10(mDefault);
+        if (mOnChange) {
+            mOnChange(mDefault);
         }
     }
     // 0x80079ABC
     virtual void reloadTextures()
     {
-        mDark = findTexture(unk2C, 0);
-        mBright = findTexture(unk12C, 0);
+        mDark = findTexture(mDarkName, 0);
+        mBright = findTexture(mBrightName, 0);
     }
 
-    /* 0x010 */ void (*unk10)(int value);  // called when it changes
+    /* 0x010 */ void (*mOnChange)(int value);  // called when it changes
     /* 0x014 */ void* mDark;
     /* 0x018 */ void* mBright;
     /* 0x01C */ ScreenPoint mSize;
     /* 0x024 */ int mValue;
     /* 0x028 */ int mDefault;
-    /* 0x02C */ char unk2C[0x100];
-    /* 0x12C */ char unk12C[0x100];
+    /* 0x02C */ char mDarkName[0x100];
+    /* 0x12C */ char mBrightName[0x100];
 };
 
-void FrontendSwitch::fn_800616B8()
+// 0x80070E9C
+void FrontendSwitch::drawItem()
 {
-    const ScreenPoint& p = mPosition;
+    const ScreenPoint& pos = mPosition;
     // NON-MATCHING: 58 of 150 instructions differ (ours has 3 fewer), starting before the call to
     // setImmediateMaterial.
     if (mSelected) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), mBright, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
     } else {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(p.unk0, p.unk4, mSize.unk0, mSize.unk4);
+        addRect(pos.mX, pos.mY, mSize.mX, mSize.mY);
     }
     setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_switchTexture, 0.0f, 0xC0000, 0);
-    addRect(p.unk0, p.unk4 - lbl_803BE6F4, mSize.unk0, mSize.unk4);
+    addRect(pos.mX, pos.mY - lbl_803BE6F4, mSize.mX, mSize.mY);
     setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_arrowTexture, 0.0f, 0xC0000, 0);
-    addRect(p.unk0 + g_switchArrowPlaces[mValue], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+    addRect(pos.mX + g_switchArrowPlaces[mValue], pos.mY - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     if (mSelected) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_frontendPulse), g_brightArrowTexture, 0.0f, 0xC0000, 0);
-        addRect(p.unk0 + g_switchArrowPlaces[mValue], p.unk4 - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
+        addRect(pos.mX + g_switchArrowPlaces[mValue], pos.mY - lbl_803BE6F4 + lbl_803BE6F8, 24.0f, 24.0f);
     }
 }
 
@@ -512,11 +524,11 @@ class FrontendAnimation : public GameMenuItem {
 public:
     FrontendAnimation(const char* name, int frames, int rate);
     // 0x80079C60
-    virtual void fn_800616B8()
+    virtual void drawItem()
     {
         if (mTexture) {
             setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mTexture, 0.0f, 0xC0000, 0);
-            addRect(mPosition.unk0, mPosition.unk4, 64.0f, 64.0f);
+            addRect(mPosition.mX, mPosition.mY, 64.0f, 64.0f);
         }
     }
     virtual void onFrame();
@@ -525,7 +537,7 @@ public:
     /* 0x14 */ int mFramesShown;
     /* 0x18 */ int mFramesPerTexture;
     /* 0x1C */ FixedString<0x50> mName;
-    /* 0x6C */ FixedString<0x50> unk6C;
+    /* 0x6C */ FixedString<0x50> mFrameName;
     /* 0xBC */ void* mTexture;  // the texture shown
 };
 
@@ -537,18 +549,18 @@ FrontendAnimation::FrontendAnimation(const char* name, int frames, int rate) : m
 
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     (*(buf + 0x4F)) = 0;
 }
 
 // 0x80079D94
 inline void FrontendAnimation::onFrame()
 {
-    formatText80(unk6C.mText, "%s%02d.tif", mName.mText, mFramesShown / mFramesPerTexture);
-    mTexture = findTexture(unk6C.mText, 0);
+    formatText80(mFrameName.mText, "%s%02d.tif", mName.mText, mFramesShown / mFramesPerTexture);
+    mTexture = findTexture(mFrameName.mText, 0);
     if (++mFramesShown / mFramesPerTexture == mTextureCount) {
         mFramesShown = 0;
     }
@@ -561,12 +573,12 @@ public:
     FrontendPage();
     void addItem(GameMenuItem* item);
     void addDecoration(GameMenuItem* thing);  // adds something to draw
-    void fn_800713EC();  // draws the title
-    void fn_800716B4();  // draws it
+    void drawTitle();  // draws the title
+    void drawPage();  // draws it
     void spreadItems(float x, float y0, float y1);  // spreads the items between y0 and y1
     void selectPrevious();  // selects the previous item
     void selectNext();  // selects the next item
-    int fn_80079E1C();
+    int updatePage();
     void select(int i);  // selects an item
     void spaceItems(float x, float y, float dy);  // places the items dy apart
     void reset();  // resets the items
@@ -580,7 +592,7 @@ public:
     void pressRight();  // right
 
     /* 0x000 */ int mBackPage;  // the page to go back to (-1: none)
-    /* 0x004 */ int (*unk4)(FrontendPage* page);  // runs it instead of the pad (a "please wait" page)
+    /* 0x004 */ int (*mRunner)(FrontendPage* page);  // runs it instead of the pad (a "please wait" page)
     /* 0x008 */ FixedString<0x100> mTitle;
     /* 0x108 */ std::vector<GameMenuItem*> mItems;
     /* 0x118 */ std::vector<GameMenuItem*> mDecorations;  // things that are only drawn
@@ -591,7 +603,7 @@ public:
 FrontendPage g_frontendPages[41];
 
 // Whether a button went down this frame
-static inline int fn_80078834_inline(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     if ((*(pad->mButtons + i)) > 0.0f && pad->mLocked[i] == 0) {
         pad->mLocked[i] = 1;
@@ -623,15 +635,15 @@ int addFrontendPage()  // adds a page
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     (*(buf + 0xFF)) = 0;
 }
 
 // 0x800710F4
-FrontendPage::FrontendPage() : unk4(0)
+FrontendPage::FrontendPage() : mRunner(0)
 {
     mSelected = 0;
 }
@@ -648,60 +660,62 @@ void FrontendPage::addDecoration(GameMenuItem* thing)
     mDecorations.push_back(thing);
 }
 
-void FrontendPage::fn_800713EC()
+// 0x800713EC
+void FrontendPage::drawTitle()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 81 of 181 instructions differ
-    // (ours has 3 more), starting before the call to fn_801967E8.
+    // (ours has 3 more), starting before the call to assertFailed.
     if (!g_drawFrontendTitles.getValue()) {
         return;
     }
     int lines = 0;
-    for (const char* p = mTitle.mText; *p; p++) {
-        if (*p == '\n') {
+    for (const char* chr = mTitle.mText; *chr; chr++) {
+        if (*chr == '\n') {
             lines++;
         }
     }
-    float y = (float)lines * 48.0f * 0.5f;
-    const char* s = mTitle.mText;
-    while (s) {
-        const char* e = s + 1;
-        while (*e && *e != '\n') {
-            e++;
+    float top = (float)lines * 48.0f * 0.5f;
+    const char* str = mTitle.mText;
+    while (str) {
+        const char* next = str + 1;
+        while (*next && *next != '\n') {
+            next++;
         }
-        int numChars = e - s;
+        int numChars = next - str;
         ELEM_ASSERT(768, numChars>0);
         char* line = new char[numChars + 1];
-        strncpy(line, s, numChars);
+        strncpy(line, str, numChars);
         line[numChars] = 0;
-        float w = g_font->getTextWidth(line);
-        ScreenPoint off(-w * 0.5f, y);
+        float width = g_font->getTextWidth(line);
+        ScreenPoint off(-width * 0.5f, top);
         ScreenPoint shadow(2.0f, -2.0f);
         selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
         drawText(1.0f, g_font, off + mTitleAt + shadow, line);
         selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
         drawText(1.0f, g_font, off + mTitleAt, line);
         delete[] line;
-        y -= 48.0;
-        s = *e ? e + 1 : 0;
+        top -= 48.0;
+        str = *next ? next + 1 : 0;
     }
     flushImmediate();
 }
 
-void FrontendPage::fn_800716B4()
+// 0x800716B4
+void FrontendPage::drawPage()
 {
     // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
     // call to setImmediateMaterial.
     std::vector<GameMenuItem*>::iterator it;
     for (it = mItems.begin(); it != mItems.end(); it++) {
-        (*it)->fn_800616B8();
+        (*it)->drawItem();
     }
     for (it = mDecorations.begin(); it != mDecorations.end(); it++) {
-        (*it)->fn_800616B8();
+        (*it)->drawItem();
     }
     if (strlen(mTitle.mText)) {
-        fn_800713EC();
+        drawTitle();
     }
-    if (!unk4) {
+    if (!mRunner) {
         if (mBackPage >= 0 && mBackPage != g_noPage) {
             setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_backButtonTexture, 0.0f, 0xC0000, 0);
             addRect(g_backButtonX, g_backButtonY, 128.0f, 64.0f);
@@ -720,27 +734,27 @@ void FrontendPage::fn_800716B4()
 }
 
 // Places an item (the position is passed by value)
-static inline void fn_80079F58_inline(GameMenuItem* it, ScreenPoint p) { it->mPosition = p; }
+static inline void placeItem(GameMenuItem* it, ScreenPoint p) { it->mPosition = p; }
 
 // 0x800719AC
-void FrontendPage::spreadItems(float x, float y0, float y1)
+void FrontendPage::spreadItems(float left, float top, float bottom)
 {
     int count = mItems.size();
     if (count == 1) {
-        Struct_8009314C struct_8009314C;
-        struct_8009314C.unk0 = x;
-        struct_8009314C.unk4 = (y0 + y1) * 0.5f;
-        mItems[0]->mPosition = struct_8009314C;
+        ScreenPoint point;
+        point.mX = left;
+        point.mY = (top + bottom) * 0.5f;
+        mItems[0]->mPosition = point;
         return;
     }
-    float step = (y1 - y0) / (float)(mItems.size() - 1);
+    float step = (bottom - top) / (float)(mItems.size() - 1);
     for (int i = 0; i < mItems.size(); i++) {
-        fn_80079F58_inline(mItems[i], Struct_8009314C(x, step * (float)i + y0));
+        placeItem(mItems[i], ScreenPoint(left, step * (float)i + top));
     }
 }
 
 // 0x80079E1C
-int FrontendPage::fn_80079E1C()
+int FrontendPage::updatePage()
 {
     std::vector<GameMenuItem*>::iterator it;
     for (it = mItems.begin(); it != mItems.end(); it++) {
@@ -750,8 +764,8 @@ int FrontendPage::fn_80079E1C()
         (*it)->onFrame();
     }
     int done = 0;
-    if (unk4) {
-        done = unk4(this);
+    if (mRunner) {
+        done = mRunner(this);
     }
     return done;
 }
@@ -762,16 +776,16 @@ void FrontendPage::select(int i)
     if (i >= 0) {
         mSelected = i;
     }
-    for (int j = 0; j < mItems.size(); j++) {
-        mItems[j]->mSelected = j == mSelected;
+    for (int other = 0; other < mItems.size(); other++) {
+        mItems[other]->mSelected = other == mSelected;
     }
 }
 
 // 0x80079F58
-void FrontendPage::spaceItems(float x, float y, float dy)
+void FrontendPage::spaceItems(float left, float top, float step)
 {
     for (int i = 0; i < mItems.size(); i++) {
-        fn_80079F58_inline(mItems[i], Struct_8009314C(x, dy * (float)i + y));
+        placeItem(mItems[i], ScreenPoint(left, step * (float)i + top));
     }
 }
 
@@ -826,7 +840,8 @@ void FrontendPage::setTitleAt(const ScreenPoint& pos)
     mTitleAt = pos;
 }
 
-void fn_80071AB0()  // fills in the free blocks needed
+// 0x80071AB0
+void fillFreeBlocks()  // fills in the free blocks needed
 {
     // NON-MATCHING: 16 of 59 instructions differ, starting before the call to getFreeBlocks.
     int free;
@@ -840,7 +855,7 @@ void makeSaveFile();
 // 0x80071B9C
 void newGameCheckCards(int retry)  // new game: checks the cards for saving
 {
-    int result = fn_800C3FA0(1);
+    int result = checkCardsForSaving(1);
     fn_800C6ED8(result);
     switch (result) {
     case 0:
@@ -900,8 +915,8 @@ void checkUnlockedMovies()  // chronicles: which movies are unlocked
     case 2:
         for (int i = 0; i < 3; i++) {
             g_moviesUnlocked[i] = 0;
-            for (int j = 0; j < 4; j++) {
-                g_moviesUnlocked[i] = (g_moviesUnlocked[i] != 0) | (getSaveSlot(j)->mMoviesSeen[i] != 0);
+            for (int movie = 0; movie < 4; movie++) {
+                g_moviesUnlocked[i] = (g_moviesUnlocked[i] != 0) | (getSaveSlot(movie)->mMoviesSeen[i] != 0);
             }
         }
         break;
@@ -1037,7 +1052,7 @@ void loadSlot1()
 {
     g_slotChosen = 0;
     if (g_slotsInUse[0]) {
-        fn_800C35D8(0);
+        loadSlot(0);
     } else {
         g_frontendPage = g_emptySlotPage;
     }
@@ -1048,7 +1063,7 @@ void loadSlot2()
 {
     g_slotChosen = 1;
     if (g_slotsInUse[1]) {
-        fn_800C35D8(1);
+        loadSlot(1);
     } else {
         g_frontendPage = g_emptySlotPage;
     }
@@ -1059,7 +1074,7 @@ void loadSlot3()
 {
     g_slotChosen = 2;
     if (g_slotsInUse[2]) {
-        fn_800C35D8(2);
+        loadSlot(2);
     } else {
         g_frontendPage = g_emptySlotPage;
     }
@@ -1070,7 +1085,7 @@ void loadSlot4()
 {
     g_slotChosen = 3;
     if (g_slotsInUse[3]) {
-        fn_800C35D8(3);
+        loadSlot(3);
     } else {
         g_frontendPage = g_emptySlotPage;
     }
@@ -1111,7 +1126,7 @@ void movieUnlocked(FrontendUnlockable* item, int i)  // whether a movie is unloc
 void playMovie1()
 {
     if (g_moviesUnlocked[0]) {
-        fn_800E5238("movies/unlock_1");
+        playMovieScreen("movies/unlock_1");
     }
 }
 
@@ -1119,7 +1134,7 @@ void playMovie1()
 void playMovie2()
 {
     if (g_moviesUnlocked[1]) {
-        fn_800E5238("movies/unlock_2");
+        playMovieScreen("movies/unlock_2");
     }
 }
 
@@ -1127,7 +1142,7 @@ void playMovie2()
 void playMovie3()
 {
     if (g_moviesUnlocked[2]) {
-        fn_800E5238("movies/unlock_3");
+        playMovieScreen("movies/unlock_3");
     }
 }
 
@@ -1205,7 +1220,7 @@ void makeSaveFile()  // makes the save file
 {
     resetSave();
     int done;
-    if (!fn_800C5AC0(0, &done)) {
+    if (!writeSaveSlot(0, &done)) {
         g_frontendPage = g_createFailedPage;
     } else if (done) {
         g_frontendPage = g_saveSlotsPage;
@@ -1271,7 +1286,7 @@ void easySaving()
     startSlotLevel(1, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007AB08
@@ -1282,7 +1297,7 @@ void normalSaving()
     startSlotLevel(1, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007ABA8
@@ -1293,7 +1308,7 @@ void hardSaving()
     startSlotLevel(1, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007AC48
@@ -1304,7 +1319,7 @@ void easyNoSave()
     startSlotLevel(0, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007ACE8
@@ -1315,7 +1330,7 @@ void normalNoSave()
     startSlotLevel(0, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007AD88
@@ -1326,7 +1341,7 @@ void hardNoSave()
     startSlotLevel(0, g_slotChosen);
     static LevelRequest start;
     start.mLevel.set("levels/village/intro");
-    g_sim->requests->mLevelRequest = (int)&start;
+    g_sim->requests->mLevelRequest = &start;
 }
 
 // 0x8007AE28
@@ -1415,7 +1430,8 @@ void reloadFrontendTextures()  // reloads the textures
     }
 }
 
-void fn_80072400()  // builds the pages
+// 0x80072400
+void buildPages()  // builds the pages
 {
     // NON-MATCHING: the original calls
     // __14Class_800709CCPCcRC15Struct_80078F5CPFv_vPFP14Class_800709CCi_vi where ours inlines it;
@@ -1426,13 +1442,13 @@ void fn_80072400()  // builds the pages
         return;
     }
     g_frontendSetUp = 1;
-    ConfigTable ui("uiSettings");
-    g_selectButtonX = (int)ui.getFloat("backAlonePosX", g_selectButtonX);
-    g_selectButtonY = (int)ui.getFloat("backAlonePosY", g_selectButtonY);
-    g_backButtonX = (int)ui.getFloat("backRightPosX", g_backButtonX);
-    g_backButtonY = (int)ui.getFloat("backRightPosY", g_backButtonY);
-    g_selectButtonBackX = (int)ui.getFloat("selectLeftPosX", g_selectButtonBackX);
-    g_selectButtonBackY = (int)ui.getFloat("selectLeftPosY", g_selectButtonBackY);
+    ConfigTable uiTable("uiSettings");
+    g_selectButtonX = (int)uiTable.getFloat("backAlonePosX", g_selectButtonX);
+    g_selectButtonY = (int)uiTable.getFloat("backAlonePosY", g_selectButtonY);
+    g_backButtonX = (int)uiTable.getFloat("backRightPosX", g_backButtonX);
+    g_backButtonY = (int)uiTable.getFloat("backRightPosY", g_backButtonY);
+    g_selectButtonBackX = (int)uiTable.getFloat("selectLeftPosX", g_selectButtonBackX);
+    g_selectButtonBackY = (int)uiTable.getFloat("selectLeftPosY", g_selectButtonBackY);
     g_mainPage = addFrontendPage();
     g_saveSlotsPage = addFrontendPage();
     g_loadSlotsPage = addFrontendPage();
@@ -1707,33 +1723,33 @@ void fn_80072400()  // builds the pages
     page->setTitle("saving_wait");
     page->setTitleAt(ScreenPoint(0.0f, 30.0f));
     page->mBackPage = g_saveSlotsPage;
-    page->unk4 = updateSaving;
+    page->mRunner = updateSaving;
     {
-        FrontendAnimation* p = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
-        p->mPosition = ScreenPoint(-20.0f, -145.0f);
-        page->addItem(p);
+        FrontendAnimation* made = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
+        made->mPosition = ScreenPoint(-20.0f, -145.0f);
+        page->addItem(made);
     }
 
     page = &g_frontendPages[g_formattingLoadPage];
     page->setTitle("formatting_wait");
     page->setTitleAt(ScreenPoint(0.0f, 30.0f));
     page->mBackPage = g_mainPage;
-    page->unk4 = updateFormatLoading;
+    page->mRunner = updateFormatLoading;
     {
-        FrontendAnimation* p = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
-        p->mPosition = ScreenPoint(-20.0f, -140.0f);
-        page->addItem(p);
+        FrontendAnimation* made = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
+        made->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(made);
     }
 
     page = &g_frontendPages[g_formattingSavePage];
     page->setTitle("formatting_wait");
     page->setTitleAt(ScreenPoint(0.0f, 30.0f));
     page->mBackPage = g_mainPage;
-    page->unk4 = updateFormatSaving;
+    page->mRunner = updateFormatSaving;
     {
-        FrontendAnimation* p = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
-        p->mPosition = ScreenPoint(-20.0f, -140.0f);
-        page->addItem(p);
+        FrontendAnimation* made = new FrontendAnimation("frontend/progress/jack_load_00", 15, 5);
+        made->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(made);
     }
 
     page = &g_frontendPages[g_formatFailedLoadPage];
@@ -1761,9 +1777,9 @@ void fn_80072400()  // builds the pages
     page->spreadItems(-230.0f, -115.0f, -160.0f);
     page->select(-1);
     {
-        FrontendAnimation* p = new FrontendAnimation("frontend/progress/jack_save_00", 15, 5);
-        p->mPosition = ScreenPoint(90.0f, -120.0f);
-        page->addDecoration(p);
+        FrontendAnimation* made = new FrontendAnimation("frontend/progress/jack_save_00", 15, 5);
+        made->mPosition = ScreenPoint(90.0f, -120.0f);
+        page->addDecoration(made);
     }
     page->mBackPage = g_mainPage;
 
@@ -1785,48 +1801,49 @@ void fn_80072400()  // builds the pages
     page->select(-1);
     g_frontendPage = g_mainPage;
     page->mBackPage = g_noPage;
-    (g_frontendPages[g_noPage]).unk4 = noUpdate;
+    (g_frontendPages[g_noPage]).mRunner = noUpdate;
 }
 
-void fn_80078424()  // draws the safe areas
+// 0x80078424
+void drawFrontEndSafeAreas()  // draws the safe areas
 {
     // NON-MATCHING: 30 of 142 instructions differ, starting before the call to setImmediateMaterial.
     if (g_tvSafeTitle.getValue()) {
-        Size2D s = getScreenSize();
-        float h = s.mHeight * 0.5;
-        float hi = h * 0.8f;
-        float w = s.mWidth * 0.5;
-        float wi = w * 0.8f;
+        Size2D size = getScreenSize();
+        float halfHeight = size.mHeight * 0.5;
+        float high = halfHeight * 0.8f;
+        float halfWidth = size.mWidth * 0.5;
+        float innerHalfWidth = halfWidth * 0.8f;
         setImmediateMaterial(Vec4(1.0f, 0.0f, 0.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        addRect(-w, -h, w + w, h - hi);
-        addRect(-w, hi, w + w, h - hi);
-        addRect(-w, -hi, w - wi, hi + hi);
-        addRect(wi, -hi, w - wi, hi + hi);
+        addRect(-halfWidth, -halfHeight, halfWidth + halfWidth, halfHeight - high);
+        addRect(-halfWidth, high, halfWidth + halfWidth, halfHeight - high);
+        addRect(-halfWidth, -high, halfWidth - innerHalfWidth, high + high);
+        addRect(innerHalfWidth, -high, halfWidth - innerHalfWidth, high + high);
     }
     if (g_tvSafeAction.getValue()) {
-        Size2D s = getScreenSize();
-        float h = s.mHeight * 0.5;
-        float hi = h * 0.9f;
-        float w = s.mWidth * 0.5;
-        float wi = w * 0.9f;
+        Size2D size = getScreenSize();
+        float halfHeight = size.mHeight * 0.5;
+        float high = halfHeight * 0.9f;
+        float halfWidth = size.mWidth * 0.5;
+        float innerHalfWidth = halfWidth * 0.9f;
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 0.5f), 0, 0.0f, 0xC0000, 0);
-        addRect(-w, -h, w + w, h - hi);
-        addRect(-w, hi, w + w, h - hi);
-        addRect(-w, -hi, w - wi, hi + hi);
-        addRect(wi, -hi, w - wi, hi + hi);
+        addRect(-halfWidth, -halfHeight, halfWidth + halfWidth, halfHeight - high);
+        addRect(-halfWidth, high, halfWidth + halfWidth, halfHeight - high);
+        addRect(-halfWidth, -high, halfWidth - innerHalfWidth, high + high);
+        addRect(innerHalfWidth, -high, halfWidth - innerHalfWidth, high + high);
     }
 }
 
 // 0x8007AF7C
 void drawFrontend()  // draws the menu
 {
-    fn_80078424();
+    drawFrontEndSafeAreas();
     g_frontendPulse = (float)g_frontendFrame / ((float)g_frontendPulsePeriod * 0.5f);
     if (1.0f < g_frontendPulse) {
         g_frontendPulse = 2.0f - g_frontendPulse;
     }
     g_frontendFrame = (g_frontendFrame + 1) % g_frontendPulsePeriod;
-    g_frontendPages[g_frontendPage].fn_800716B4();
+    g_frontendPages[g_frontendPage].drawPage();
 }
 
 // 0x8007865C
@@ -1889,13 +1906,14 @@ void FrontendPage::pressRight()
     }
 }
 
-int fn_80078834()  // moves through the menu with the pad
+// 0x80078834
+int updateFrontEnd()  // moves through the menu with the pad
 {
     // NON-MATCHING: the original calls FrontendPage::selectPrevious where ours inlines it; ours
     // calls findSoundResource, playSoundOnce where the original inlines it; the original's stack frame is
     // 0x8 bytes smaller; an if/else is laid out the other way round; 132 of 284 instructions differ
     // (ours has 40 more), starting before the call to getPad.
-    float t = 0.05f;
+    float repeatTime = 0.05f;
     int moved = 0;
     PadState* pad = getPad(g_playerPad);
     FrontendPage* page = &g_frontendPages[g_frontendPage];
@@ -1906,35 +1924,35 @@ int fn_80078834()  // moves through the menu with the pad
     for (it = page->mDecorations.begin(); it != page->mDecorations.end(); it++) {
         (*it)->onFrame();
     }
-    if (page->unk4 ? page->unk4(page) : 0) {
+    if (page->mRunner ? page->mRunner(page) : 0) {
         g_frontendPage = page->mBackPage;
     }
-    if (page->unk4) {
+    if (page->mRunner) {
         return moved;
     }
-    if (fn_80078834_inline(pad, 0)) {
+    if (pressedButton(pad, 0)) {
         page->choose();
-    } else if (fn_80078834_inline(pad, 1)) {
+    } else if (pressedButton(pad, 1)) {
         page->goBack();
     } else {
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
-            PadAxis& s = pad->mAxes[i];
+            PadAxis& stick = pad->mAxes[i];
             if (pushed[i]) {
-                if (s.mX >= -t && s.mX <= t && s.mY >= (-t) && s.mY <= t) {
+                if (stick.mX >= -repeatTime && stick.mX <= repeatTime && stick.mY >= (-repeatTime) && stick.mY <= repeatTime) {
                 pushed[i] = 0;
             }
             } else {
-                if (s.mX < -t) {
+                if (stick.mX < -repeatTime) {
                     pushed[i] = 1;
                     page->pressLeft();
-                } else if (s.mX > t) {
+                } else if (stick.mX > repeatTime) {
                     pushed[i] = 1;
                     page->pressRight();
-                } else if (s.mY < -t) {
+                } else if (stick.mY < -repeatTime) {
                     pushed[i] = 1;
                     page->selectNext();
-                } else if (s.mY > t) {
+                } else if (stick.mY > repeatTime) {
                     pushed[i] = 1;
                     page->selectPrevious();
                 } else {
@@ -1948,7 +1966,8 @@ int fn_80078834()  // moves through the menu with the pad
     return 1;
 }
 
-void fn_80078C04()  // back to the main page
+// 0x80078C04
+void returnToMainPage()  // back to the main page
 {
     // NON-MATCHING: 29 of 86 instructions differ (ours has 5 more).
     int i = g_mainPage;
@@ -1960,31 +1979,31 @@ void fn_80078C04()  // back to the main page
 // 0x8007B264
 inline void formatText40(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x28, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x28, fmt, args);
+    va_end(args);
     buf[0x27] = 0;
 }
 
 #include "elem/unk_static48.h"
 
 // The resource lookups' copies (the calls go to the first ones)
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
-inline void* findSoundResource(const char* name, ResourceSet* a)
+inline void* findSoundResource(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), set);
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
-inline void* findFont(const char* name, ResourceSet* a)
+inline void* findFont(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), set);
 }
 
 #include "elem/unk_static88.h"

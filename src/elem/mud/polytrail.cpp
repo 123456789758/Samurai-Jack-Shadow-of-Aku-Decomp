@@ -54,7 +54,7 @@ class GameShader {
 public:
     GameShader();
     ~GameShader() {}
-    void fn_80103ECC(const MeshBatch* batch, int pass);  // draws
+    void drawBatch(const MeshBatch* batch, int pass);  // draws
     void setDef(const void* shader, Renderable* renderable);  // sets it up
 
     /* 0x000 */ char unk0[0x100];
@@ -167,11 +167,11 @@ public:
     PolyTrail();
     virtual ~PolyTrail();
     virtual void update();
-    virtual void fn_80133920(int what, const void* arg);  // draws it
+    virtual void drawBasic(int what, const void* arg);  // draws it
 
-    void fn_8012A224();  // trims it
-    void fn_8012A388(const Vec& first, const Vec& second, float time);  // adds a point
-    void fn_8012B4C8();  // adds this frame's points
+    void trim();  // trims it
+    void addPoint(const Vec& first, const Vec& second, float time);  // adds a point
+    void addFramePoints();  // adds this frame's points
     void setCells(const CellList& cells);
     // 0x8012D294
     void setWidth(float width) { mHalfWidth = width * 0.5f; }
@@ -216,9 +216,10 @@ public:
     /* 0x240 */ GameShader mShader;
 };
 
+// 0x80129D5C
 PolyTrail::PolyTrail()
     : mMatrix(g_identity), mInverse(g_identity), mFollowedMatrix(g_identity),
-      mPoints(g_sim->unkBC ? (VAllocator*)g_sim->unkBC : 0), mHalfWidth(0.5f), mMaxLength(0.0f), mMaxAge(1.0f),
+      mPoints(g_sim->mEffectAllocator ? (VAllocator*)g_sim->mEffectAllocator : 0), mHalfWidth(0.5f), mMaxLength(0.0f), mMaxAge(1.0f),
       mStartColor(1.0f, 1.0f, 1.0f), mEndColor(1.0f, 1.0f, 1.0f), mMinStep(0.001f), mTextureAxis(6), mSubdivisions(0), mFacesCamera(0), mStartFrame(0)
 {
     // NON-MATCHING: 72 of 211 instructions differ, starting before the call to __14Class_801049C8.
@@ -233,18 +234,20 @@ PolyTrail::PolyTrail()
     }
 }
 
+// 0x8012A0A8
 PolyTrail::~PolyTrail()
 {
     // NON-MATCHING: 10 of 95 instructions differ (ours has 1 fewer), starting before the call to
     // CellPortalGraph::removeRenderable.
-    SimRenderer* r = g_sim->renderer;
-    for (const CellId* p = mCells.mData; p != mCells.mEnd; p++) {
-        CellId c = *p;
-        ((CellPortalGraph*)r->cellGraph)->removeRenderable(this, &c);
+    SimRenderer* renderer = g_sim->renderer;
+    for (const CellId* it = mCells.mData; it != mCells.mEnd; it++) {
+        CellId cell = *it;
+        ((CellPortalGraph*)renderer->cellGraph)->removeRenderable(this, &cell);
     }
 }
 
-void PolyTrail::fn_8012A224()
+// 0x8012A224
+void PolyTrail::trim()
 {
     // NON-MATCHING: 36 of 89 instructions differ (ours has 1 fewer).
     if (mMaxLength > 0.0f && mPoints.size() &&
@@ -263,197 +266,200 @@ void PolyTrail::fn_8012A224()
 }
 
 // The distance between two points
-static inline float pointDistance(const Vec& a, const Vec& b)
+static inline float pointDistance(const Vec& left, const Vec& right)
 {
-    float x = a.mX - b.mX;
-    float y = a.mY - b.mY;
-    float z = a.mZ - b.mZ;
-    return fastSqrt(x * x + y * y + z * z);
+    float deltaX = left.mX - right.mX;
+    float deltaY = left.mY - right.mY;
+    float deltaZ = left.mZ - right.mZ;
+    return fastSqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
 }
 
-void PolyTrail::fn_8012A388(const Vec& a, const Vec& b, float t)
+// 0x8012A388
+void PolyTrail::addPoint(const Vec& end0, const Vec& end1, float time)
 {
     // NON-MATCHING: 13 of 289 instructions differ, starting before the call to nextPowerOfTwo.
-    TrailPoint p;
-    p.mEnds[0] = a;
-    p.mEnds[1] = b;
-    p.mTime = t;
-    p.mLength = 0.0f;
+    TrailPoint point;
+    point.mEnds[0] = end0;
+    point.mEnds[1] = end1;
+    point.mTime = time;
+    point.mLength = 0.0f;
     if (mPoints.size()) {
-        const TrailPoint& f = mPoints.front();
-        float d = (pointDistance(p.mEnds[0], f.mEnds[0]) + pointDistance(p.mEnds[1], f.mEnds[1])) * 0.5f;
-        if (d < mMinStep) {
+        const TrailPoint& first = mPoints.front();
+        float step = (pointDistance(point.mEnds[0], first.mEnds[0]) + pointDistance(point.mEnds[1], first.mEnds[1])) * 0.5f;
+        if (step < mMinStep) {
             return;
         }
-        p.mLength = f.mLength - d;
+        point.mLength = first.mLength - step;
     }
     if (mPoints.size() > 119) {
         mPoints.popBack();
     }
-    mPoints.pushFront(p);
+    mPoints.pushFront(point);
 }
 
 // This file's vector arithmetic (jackmain/vecops.h has the game's copies)
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline Vec operator-(const Vec& a, const Vec& b)
+static inline Vec operator-(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
+    return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-static inline float fn_8012A80C_inline(const Vec& a, const Vec& b)
+static inline float dotOf(const Vec& left, const Vec& right)
 {
-    return a.mZ * b.mZ + a.mX * b.mX + a.mY * b.mY;
+    return left.mZ * right.mZ + left.mX * right.mX + left.mY * right.mY;
 }
 
-static inline Vec fn_8012A80C_inline2(const Vec& a, const Vec& b)
+static inline Vec crossOf(const Vec& left, const Vec& right)
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - a.mY * b.mX);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ, left.mX * right.mY - left.mY * right.mX);
 }
 
-static inline Vec fn_8012A80C_inline3(const Vec& v)  // normalized
+static inline Vec normalizedOf(const Vec& vec)  // normalized
 {
-    float l = fn_8012A80C_inline(v, v);
-    if (0.0f == l) {
-        return v;
+    float lengthSq = dotOf(vec, vec);
+    if (0.0f == lengthSq) {
+        return vec;
     }
-    float k = fastRsqrt(l);
-    return Vec(v.mX * k, v.mY * k, v.mZ * k);
+    float scale = fastRsqrt(lengthSq);
+    return Vec(vec.mX * scale, vec.mY * scale, vec.mZ * scale);
 }
 
-static inline Vec fn_8012A80C_inline4(const Vec& a, const Vec& b, float t)  // from a to b
+static inline Vec lerpVec(const Vec& from, const Vec& to, float frac)  // from a to b
 {
-    return a + (b - a) * t;
+    return from + (to - from) * frac;
 }
 
-static inline Vec fn_8012A80C_inline5(const Vec& v, const Vec& n)  // v without its part along n
+static inline Vec withoutAlong(const Vec& vec, const Vec& normal)  // v without its part along n
 {
-    float k = fn_8012A80C_inline(v, n) / fn_8012A80C_inline(n, n);
-    return Vec(v.mX - n.mX * k, v.mY - n.mY * k, v.mZ - n.mZ * k);
+    float scale = dotOf(vec, normal) / dotOf(normal, normal);
+    return Vec(vec.mX - normal.mX * scale, vec.mY - normal.mY * scale, vec.mZ - normal.mZ * scale);
 }
 
-static inline Vec fn_8012A80C_inline6(const Vec& p, const Vec& c, const Vec& n)  // p - c without its part along n
+static inline Vec offsetWithoutAlong(const Vec& point, const Vec& center, const Vec& normal)  // p - c without its part along n
 {
-    float k = (((p.mY - c.mY) * n.mY) + ((p.mX - c.mX) * n.mX) + (p.mZ - c.mZ) * n.mZ) / fn_8012A80C_inline(n, n);
-    return Vec(p.mX - c.mX - k * n.mX, p.mY - c.mY - k * n.mY, p.mZ - c.mZ - n.mZ * k);
+    float scale = (((point.mY - center.mY) * normal.mY) + ((point.mX - center.mX) * normal.mX) + (point.mZ - center.mZ) * normal.mZ) / dotOf(normal, normal);
+    return Vec(point.mX - center.mX - scale * normal.mX, point.mY - center.mY - scale * normal.mY, point.mZ - center.mZ - normal.mZ * scale);
 }
 
 // The plane halfway between two points, facing from y to x
-static inline void fn_8012A80C_inline7(Plane& p, const Vec& x, const Vec& y)
+static inline void halfwayPlane(Plane& plane, const Vec& from, const Vec& to)
 {
-    Vec mid = (x + y) * 0.5f;
-    Vec nrm = (x - y).normalized();
-    p.mNormal.mX = nrm.mX;
-    p.mNormal.mY = nrm.mY;
-    p.mNormal.mZ = nrm.mZ;
-    p.mDistance = -fn_8012A80C_inline(nrm, mid);
+    Vec mid = (from + to) * 0.5f;
+    Vec nrm = (from - to).normalized();
+    plane.mNormal.mX = nrm.mX;
+    plane.mNormal.mY = nrm.mY;
+    plane.mNormal.mZ = nrm.mZ;
+    plane.mDistance = -dotOf(nrm, mid);
 }
 
-static inline Vec fn_8012A80C_inline9(const Vec& u, float len, const Vec& r)  // u * len - r
+static inline Vec scaledMinus(const Vec& dir, float len, const Vec& sub)  // u * len - r
 {
-    return Vec(u.mX * len - r.mX, u.mY * len - r.mY, u.mZ * len - r.mZ);
+    return Vec(dir.mX * len - sub.mX, dir.mY * len - sub.mY, dir.mZ * len - sub.mZ);
 }
 
+// 0x8012A80C
 // A point between two: the ends turn around the axis the segments turn around
-static void fn_8012A80C(float t, const Vec* a, const Vec* b, Vec* out)
+static void midPoint(float frac, const Vec* first, const Vec* second, Vec* out)
 {
     // NON-MATCHING: scheduling, and the second end's locals sit 0x10 lower than the original's
-    Vec ea = a[1] - a[0];
-    Vec eb = b[1] - b[0];
-    Vec n = fn_8012A80C_inline2(ea, eb);
-    if (fn_8012A80C_inline(n, n) < 0.01f) {
-        out[0] = fn_8012A80C_inline4(a[0], b[0], t);
-        out[1] = fn_8012A80C_inline4(a[1], b[1], t);
+    Vec firstEdge = first[1] - first[0];
+    Vec secondEdge = second[1] - second[0];
+    Vec normal = crossOf(firstEdge, secondEdge);
+    if (dotOf(normal, normal) < 0.01f) {
+        out[0] = lerpVec(first[0], second[0], frac);
+        out[1] = lerpVec(first[1], second[1], frac);
         return;
     }
     // the segments' ends in the plane through the origin across n
-    Vec pa[2];
-    Vec pb[2];
-    pa[0] = fn_8012A80C_inline5(a[0], n);
-    pa[1] = fn_8012A80C_inline5(a[1], n);
-    pb[0] = fn_8012A80C_inline5(b[0], n);
-    pb[1] = fn_8012A80C_inline5(b[1], n);
-    Plane p0;
-    fn_8012A80C_inline7(p0, pa[0], pb[0]);
-    Plane p1;
-    fn_8012A80C_inline7(p1, pa[1], pb[1]);
-    Vec c;
-    Vec d;
-    if (!intersectPlanes(p0, p1, *(PlaneVec*)&c, *(PlaneVec*)&d)) {
+    Vec firstFlat[2];
+    Vec secondFlat[2];
+    firstFlat[0] = withoutAlong(first[0], normal);
+    firstFlat[1] = withoutAlong(first[1], normal);
+    secondFlat[0] = withoutAlong(second[0], normal);
+    secondFlat[1] = withoutAlong(second[1], normal);
+    Plane plane0;
+    halfwayPlane(plane0, firstFlat[0], secondFlat[0]);
+    Plane plane1;
+    halfwayPlane(plane1, firstFlat[1], secondFlat[1]);
+    Vec axisPoint;
+    Vec axisDir;
+    if (!intersectPlanes(plane0, plane1, *(PlaneVec*)&axisPoint, *(PlaneVec*)&axisDir)) {
         // moves the second ends sideways and tries again, with the same planes
-        pb[1] += fn_8012A80C_inline2(n, pb[1] - pb[0]);
-        pa[1] += fn_8012A80C_inline2(n, pa[1] - pa[0]);
-        if (!intersectPlanes(p0, p1, *(PlaneVec*)&c, *(PlaneVec*)&d)) {
-            out[0] = fn_8012A80C_inline4(a[0], b[0], t);
-            out[1] = fn_8012A80C_inline4(a[1], b[1], t);
+        secondFlat[1] += crossOf(normal, secondFlat[1] - secondFlat[0]);
+        firstFlat[1] += crossOf(normal, firstFlat[1] - firstFlat[0]);
+        if (!intersectPlanes(plane0, plane1, *(PlaneVec*)&axisPoint, *(PlaneVec*)&axisDir)) {
+            out[0] = lerpVec(first[0], second[0], frac);
+            out[1] = lerpVec(first[1], second[1], frac);
             return;
         }
     }
-    Vec ra0 = fn_8012A80C_inline6(a[0], c, n);
-    Vec rb0 = fn_8012A80C_inline6(b[0], c, n);
-    Vec r0 = fn_8012A80C_inline4(ra0, rb0, t);
-    Vec s0 = fn_8012A80C_inline9(r0.normalized(), fastSqrt(fn_8012A80C_inline(ra0, ra0)), r0);
-    const Vec lin0 = fn_8012A80C_inline4(a[0], b[0], t);
-    out[0] = lin0 + s0;
-    Vec ra1 = fn_8012A80C_inline6(a[1], c, n);
-    Vec rb1 = fn_8012A80C_inline6(b[1], c, n);
-    Vec r1 = fn_8012A80C_inline4(ra1, rb1, t);
-    Vec s1 = fn_8012A80C_inline9(r1.normalized(), fastSqrt(fn_8012A80C_inline(ra1, ra1)), r1);
-    Vec lin1 = fn_8012A80C_inline4(a[1], b[1], t);
-    out[1] = lin1 + s1;
+    Vec firstRad0 = offsetWithoutAlong(first[0], axisPoint, normal);
+    Vec secondRad0 = offsetWithoutAlong(second[0], axisPoint, normal);
+    Vec radial0 = lerpVec(firstRad0, secondRad0, frac);
+    Vec shift0 = scaledMinus(radial0.normalized(), fastSqrt(dotOf(firstRad0, firstRad0)), radial0);
+    const Vec lin0 = lerpVec(first[0], second[0], frac);
+    out[0] = lin0 + shift0;
+    Vec firstRad1 = offsetWithoutAlong(first[1], axisPoint, normal);
+    Vec secondRad1 = offsetWithoutAlong(second[1], axisPoint, normal);
+    Vec radial1 = lerpVec(firstRad1, secondRad1, frac);
+    Vec shift1 = scaledMinus(radial1.normalized(), fastSqrt(dotOf(firstRad1, firstRad1)), radial1);
+    Vec lin1 = lerpVec(first[1], second[1], frac);
+    out[1] = lin1 + shift1;
 }
 
 // A point transformed by m
-static inline Vec fn_8012B4C8_inline(const Mat& m, const Vec& v)
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
 }
 
 // n, at most hi and at least 0
-static inline int fn_8012B4C8_inline2(int n, int hi)
+static inline int clampCount(int count, int high)
 {
-    int r;
-    if (n > 0) {
-        r = hi;
-        if (r > n) {
-            r = n;
+    int result;
+    if (count > 0) {
+        result = high;
+        if (result > count) {
+            result = count;
         }
     } else {
-        r = 0;
+        result = 0;
     }
-    return r;
+    return result;
 }
 
-void PolyTrail::fn_8012B4C8()
+// 0x8012B4C8
+void PolyTrail::addFramePoints()
 {
     // NON-MATCHING: 29 of 258 instructions differ (ours has 2 fewer), starting before the call to
-    // fn_8012A80C.
-    Vec cur[2] = {fn_8012B4C8_inline(mFollowedMatrix, Vec(0.0f, 0.0f, -mHalfWidth)), fn_8012B4C8_inline(mFollowedMatrix, Vec(0.0f, 0.0f, mHalfWidth))};
+    // midPoint.
+    Vec cur[2] = {transformedPoint(mFollowedMatrix, Vec(0.0f, 0.0f, -mHalfWidth)), transformedPoint(mFollowedMatrix, Vec(0.0f, 0.0f, mHalfWidth))};
     float now = (float)(getManager()->mFrame - mStartFrame) * getManager()->mScaledFrameTime;
     AABox box(*(AABox*)this);
-    int n = (int)floor(mSubdivisions * getManager()->mScaledFrameTime * 60.0f + 0.5);
-    n = fn_8012B4C8_inline2(n, mSubdivisions);
-    if (mPoints.size() && n > 0) {
-        float t0 = mPoints.front().mTime;
+    int count = (int)floor(mSubdivisions * getManager()->mScaledFrameTime * 60.0f + 0.5);
+    count = clampCount(count, mSubdivisions);
+    if (mPoints.size() && count > 0) {
+        float lastTime = mPoints.front().mTime;
         Vec last[2] = {mPoints.front().mEnds[0], mPoints.front().mEnds[1]};
-        Vec p[2];
-        for (int i = 0; n > i;) {
+        Vec mid[2];
+        for (int i = 0; count > i;) {
             i++;
-            float t = (float)i / ((float)n + 1.0f);
-            fn_8012A80C(t, last, cur, p);
-            fn_8012A388(p[0], p[1], t * (now - t0) + t0);
-            box.fn_8017EA60(fn_8012B4C8_inline(mMatrix, p[0]));
-            box.fn_8017EA60(fn_8012B4C8_inline(mMatrix, p[1]));
+            float frac = (float)i / ((float)count + 1.0f);
+            midPoint(frac, last, cur, mid);
+            addPoint(mid[0], mid[1], frac * (now - lastTime) + lastTime);
+            box.addPoint(transformedPoint(mMatrix, mid[0]));
+            box.addPoint(transformedPoint(mMatrix, mid[1]));
         }
     }
-    fn_8012A388(cur[0], cur[1], now);
-    box.fn_8017EA60(fn_8012B4C8_inline(mMatrix, cur[0]));
-    box.fn_8017EA60(fn_8012B4C8_inline(mMatrix, cur[1]));
+    addPoint(cur[0], cur[1], now);
+    box.addPoint(transformedPoint(mMatrix, cur[0]));
+    box.addPoint(transformedPoint(mMatrix, cur[1]));
     ((BoxTreeLeaf*)this)->setBounds(box);
 }
 
@@ -476,46 +482,47 @@ void PolyTrail::setCells(const CellList& cells)
 }
 
 // A color component
-static inline unsigned long fn_8012B9B8_inline(float c)
+static inline unsigned long colorComp(float value)
 {
-    int i = (int)floor(c * 256.0f);
-    int r;
+    int i = (int)floor(value * 256.0f);
+    int result;
     if (i > 0) {
-        r = 0xFF;  // compared from a register in the original
-        if (r > i) {
-            r = i;
+        result = 0xFF;  // compared from a register in the original
+        if (result > i) {
+            result = i;
         }
     } else {
-        r = 0;
+        result = 0;
     }
-    return r;
+    return result;
 }
 
 // A color as a vector and an alpha
-static inline Vec4 Vec4Of(const Vec& c, float a)
+static inline Vec4 Vec4Of(const Vec& color, float alpha)
 {
-    return Vec4(c.mX, c.mY, c.mZ, a);
+    return Vec4(color.mX, color.mY, color.mZ, alpha);
 }
 
 // Packs a color into RGBA8
-static inline unsigned long fn_80133920_inline(const Vec4& c)
+static inline unsigned long packRGBA8(const Vec4& color)
 {
-    return fn_8012B9B8_inline(c.mX) << 24 | fn_8012B9B8_inline(c.mY) << 16 | fn_8012B9B8_inline(c.mZ) << 8 |
-           fn_8012B9B8_inline(c.mW);
+    return colorComp(color.mX) << 24 | colorComp(color.mY) << 16 | colorComp(color.mZ) << 8 |
+           colorComp(color.mW);
 }
 
 
 // Whether a shader's description moves
-static inline int fn_80133920_inline2(const GameShader& s)
+static inline int shaderMoves(const GameShader& shader)
 {
-    return s.mDef && *s.mDef;
+    return shader.mDef && *shader.mDef;
 }
 
-void PolyTrail::fn_80133920(int what, const void* arg)
+// 0x8012B9B8
+void PolyTrail::drawBasic(int what, const void* arg)
 {
     // NON-MATCHING: 322 of 536 instructions differ (ours has 5 fewer), starting before the call to
-    // PolyTrail::fn_8012A224.
-    fn_8012A224();
+    // PolyTrail::trim.
+    trim();
     if (!s_showPolytrails.getValue()) {
         s_vertices.resize(0);
         s_indices.resize(0);
@@ -526,84 +533,84 @@ void PolyTrail::fn_80133920(int what, const void* arg)
         return;
     }
     int axis = mTextureAxis;
-    float s0 = ((float*)&mPoints.front())[axis];
-    float k = ((float*)&mPoints.back())[axis] - s0;
-    if (k != 0.0f) {
-        k = 1.0f / k;
+    float start = ((float*)&mPoints.front())[axis];
+    float scale = ((float*)&mPoints.back())[axis] - start;
+    if (scale != 0.0f) {
+        scale = 1.0f / scale;
     } else {
-        k = 1.0f;
+        scale = 1.0f;
     }
     unsigned int last = count - 1;
-    int j = (count << 1) - 2;
-    for (int i = last; i >= 0; i--, j -= 2) {
-        const TrailPoint& p = mPoints.at(i);
-        float u = (((const float*)&p)[axis] - s0) * k;
+    int vertex = (count << 1) - 2;
+    for (int i = last; i >= 0; i--, vertex -= 2) {
+        const TrailPoint& point = mPoints.at(i);
+        float texU = (((const float*)&point)[axis] - start) * scale;
         unsigned long rgba;
         {
-            Vec col = mStartColor + (mEndColor - mStartColor) * u;
-            rgba = fn_80133920_inline(Vec4(col, 1.0f));
+            Vec col = mStartColor + (mEndColor - mStartColor) * texU;
+            rgba = packRGBA8(Vec4(col, 1.0f));
         }
-        int ni = i + 1;
-        if (ni > last) {
-            ni = last;
+        int nextIndex = i + 1;
+        if (nextIndex > last) {
+            nextIndex = last;
         }
-        int pi = i - 1;
-        if (pi < 0) {
-            pi = 0;
+        int prevIndex = i - 1;
+        if (prevIndex < 0) {
+            prevIndex = 0;
         }
-        const TrailPoint& next = mPoints.at(ni);
-        const TrailPoint& prev = mPoints.at(pi);
-        Vec a = next.mEnds[0] + next.mEnds[1];
-        Vec b = prev.mEnds[0] + prev.mEnds[1];
-        Vec along = a - b;
-        Vec across = p.mEnds[1] - p.mEnds[0];
-        TrailVertex* v = &s_vertices[j];
+        const TrailPoint& next = mPoints.at(nextIndex);
+        const TrailPoint& prev = mPoints.at(prevIndex);
+        Vec nextSum = next.mEnds[0] + next.mEnds[1];
+        Vec prevSum = prev.mEnds[0] + prev.mEnds[1];
+        Vec along = nextSum - prevSum;
+        Vec across = point.mEnds[1] - point.mEnds[0];
+        TrailVertex* verts = &s_vertices[vertex];
         if (mFacesCamera) {
-            Vec mid = (p.mEnds[0] + p.mEnds[1]) * 0.5f;
+            Vec mid = (point.mEnds[0] + point.mEnds[1]) * 0.5f;
             Vec eye = mid - g_eye;
             float half = fastSqrt(across.lengthSquared()) * 0.5f;
-            across = fn_8012A80C_inline2(eye, along);
-            float l = across.lengthSquared();
-            if (l != 0.0f) {
-                across *= half * fastRsqrt(l);
+            across = crossOf(eye, along);
+            float acrossSq = across.lengthSquared();
+            if (acrossSq != 0.0f) {
+                across *= half * fastRsqrt(acrossSq);
             }
-            v[0].mPosition = mid - across;
-            v[1].mPosition = mid + across;
+            verts[0].mPosition = mid - across;
+            verts[1].mPosition = mid + across;
         } else {
-            v[0].mPosition = p.mEnds[0];
-            v[1].mPosition = p.mEnds[1];
+            verts[0].mPosition = point.mEnds[0];
+            verts[1].mPosition = point.mEnds[1];
         }
-        Vec nrm = fn_8012A80C_inline2(across, along);
-        float nl = nrm.lengthSquared();
-        if (nl != 0.0f) {
-            nrm *= fastRsqrt(nl);
+        Vec nrm = crossOf(across, along);
+        float normalSq = nrm.lengthSquared();
+        if (normalSq != 0.0f) {
+            nrm *= fastRsqrt(normalSq);
         }
-        v[0].mNormal = nrm;
-        v[0].mColor = rgba;
-        v[0].mU0 = u;
-        v[0].mV0 = 0.0f;
-        v[0].mU1 = u;
-        v[0].mV1 = 0.0f;
-        v[1].mNormal = nrm;
-        v[1].mColor = rgba;
-        v[1].mU0 = u;
-        v[1].mV0 = 1.0f;
-        v[1].mU1 = u;
-        v[1].mV1 = 1.0f;
+        verts[0].mNormal = nrm;
+        verts[0].mColor = rgba;
+        verts[0].mU0 = texU;
+        verts[0].mV0 = 0.0f;
+        verts[0].mU1 = texU;
+        verts[0].mV1 = 0.0f;
+        verts[1].mNormal = nrm;
+        verts[1].mColor = rgba;
+        verts[1].mU0 = texU;
+        verts[1].mV0 = 1.0f;
+        verts[1].mU1 = texU;
+        verts[1].mV1 = 1.0f;
     }
     setModelMatrix(mMatrix, 0);
-    MeshBatch d;
-    d.mFlags = 4;
-    d.mVertexCount = count * 2;
-    d.mVertexFormat = 0;
-    d.mPrimitive = 5;
-    d.mIndices = &s_indices[0];
-    d.mVertices = &s_vertices[0];
-    d.mIndexCount = count * 2;
-    if (fn_80133920_inline2(mShader)) {
+    MeshBatch batch;
+    batch.mFlags = 4;
+    batch.mVertexCount = count * 2;
+    batch.mVertexFormat = 0;
+    batch.mPrimitive = 5;
+    batch.mIndices = &s_indices[0];
+    batch.mVertices = &s_vertices[0];
+    batch.mIndexCount = count * 2;
+    if (shaderMoves(mShader)) {
         mShader.mSetUp = 0;
     }
-    mShader.fn_80103ECC(&d, fn_80133748());
+    mShader.drawBatch(&batch, needsClipping());
 }
 
 // 0x8012D310
@@ -646,10 +653,10 @@ void PolyTrail::updateBounds()
     AABox box;
     int count = mPoints.size();
     for (int i = 0; i < count; i++) {
-        box.fn_8017EA60(mPoints.at(i).mEnds[0]);
-        box.fn_8017EA60(mPoints.at(i).mEnds[1]);
+        box.addPoint(mPoints.at(i).mEnds[0]);
+        box.addPoint(mPoints.at(i).mEnds[1]);
     }
-    box.fn_8017EBC0(mMatrix, box);
+    box.transformBy(mMatrix, box);
     ((BoxTreeLeaf*)this)->setBounds(box);
 }
 
@@ -659,7 +666,7 @@ void PolyTrail::updateBounds()
 void PolyTrail::update()
 {
     scheduleNextFrame(this);
-    fn_8012A224();
+    trim();
     updateBounds();
     if (mPoints.size()) {
         float start = mPoints.front().mLength;

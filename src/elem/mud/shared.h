@@ -30,6 +30,6 @@ public:
 
 SharedVar* findSharedVar(const char* name);  // made if it doesn't exist yet
 void addListener(SharedVar* var, SharedVarListener* listener);
-void fn_80140F24(SharedVar* var, SharedVarListener* listener);  // removes a listener
+void removeListener(SharedVar* var, SharedVarListener* listener);  // removes a listener
 
 #endif

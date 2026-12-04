@@ -135,6 +135,7 @@ void BoxTree::insertLeaf(BoxTreeLeaf* leaf)
     }
 }
 
+// 0x8017D3F8
 BoxTree::BoxTree()
 {
     // NON-MATCHING: the code matches, but it is small enough to be inlinable (62 RTL insns, the limit
@@ -177,13 +178,13 @@ void BoxTree::collectInOrientedBox(const OrientedBox& box, BoxTreeLeafVector& ou
         BoxTreeBranch* branch = (BoxTreeBranch*)node;
         BoxTreeNode* second = branch->mChildren[1];
         BoxTreeNode* first = branch->mChildren[0];
-        if (box.fn_8017FBE4(second->getBounds())) {
-            if (box.fn_8017FBE4(first->getBounds())) {
+        if (box.overlapsAABox(second->getBounds())) {
+            if (box.overlapsAABox(first->getBounds())) {
                 collectInOrientedBox(box, out, first);
             }
             node = second;
         } else {
-            if (!box.fn_8017FBE4(first->getBounds())) {
+            if (!box.overlapsAABox(first->getBounds())) {
                 return;
             }
             node = first;
@@ -233,7 +234,7 @@ unsigned long BoxTree::findInBox(const AABox& box, BoxTreeLeafVector& out)
 unsigned long BoxTree::findInOrientedBox(const OrientedBox& box, BoxTreeLeafVector& out)
 {
     out.clear();
-    if (box.fn_8017FBE4(getRoot()->getBounds())) {
+    if (box.overlapsAABox(getRoot()->getBounds())) {
         collectInOrientedBox(box, out, getRoot());
     }
     return out.size();

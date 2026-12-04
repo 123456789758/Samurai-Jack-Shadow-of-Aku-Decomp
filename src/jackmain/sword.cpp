@@ -1,8 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/sword.cpp"
 // The file name is made up (the original's isn't known).
 // Jack's sword: its effect (in the hand or in the sheath), its trail and its element's effect
-// (fire, crystal, ice, electric). The names are made up, and the unmatched functions keep their
-// address names.
+// (fire, crystal, ice, electric). The names are made up.
 // NON-MATCHING: the unit's .data also holds about 45 KB of unreferenced vertex data after the trail
 // table (8026252C-8026D7A8), not reproduced here.
 #include "elem/macros.h"
@@ -66,9 +65,9 @@ public:
     virtual void detachRenderable(Renderable* r);
     virtual void update();
     void moveEffect();  // moves the sword's effect
-    void fn_8008ACAC();  // shows the trail
-    void fn_8008AF00();  // shows the element's effect
-    void fn_8008B188();  // hides it
+    void startTrail();  // shows the trail
+    void showElementEffect();  // shows the element's effect
+    void hideElementEffect();  // hides it
     void pickElement(int element);
     void hideTrail();  // hides the trail
     void unsheathe();  // draws the sword
@@ -83,15 +82,16 @@ public:
     /* 0x54 */ int mUpgrade;
 };
 
-Sword::Sword(Critter* c)
-    : Task(c->Task::mManager, 8), mDrawn(0), mCritter(c)
+// 0x8008A768
+Sword::Sword(Critter* critter)
+    : Task(critter->Task::mManager, 8), mDrawn(0), mCritter(critter)
 {
     // NON-MATCHING: 53 of 127 instructions differ (ours has 1 fewer), starting before the call to
     // getThingCell.
     mUpgrade = 0;
     mElement = 0;
     CellList cells(getThingCell(mCritter.operator->()));
-    mSwordEffect.fn_800FE22C("characters/jack3/fx/fx_sword", &cells, 8, this, 0,
+    mSwordEffect.startNamed("characters/jack3/fx/fx_sword", &cells, 8, this, 0,
                       mCritter->Task::mManager, 8);
     start();
 }
@@ -141,7 +141,8 @@ void Sword::moveEffect()
     }
 }
 
-void Sword::fn_8008ACAC()
+// 0x8008ACAC
+void Sword::startTrail()
 {
     // NON-MATCHING: 28 of 149 instructions differ (ours has 2 fewer), starting before the call to
     // getThingCell.
@@ -151,37 +152,39 @@ void Sword::fn_8008ACAC()
     if (mElement == 0) {
         const char* name = g_swordUpgradeTrails[mUpgrade];
         CellList cells(getThingCell(mCritter.operator->()));
-        mTrail.fn_800FE2E8(name, &cells, 0, mCritter.operator->(), 0, -1);
+        mTrail.startNamedSim(name, &cells, 0, mCritter.operator->(), 0, -1);
     } else {
         const char* name = g_swordTrails[mElement];
         CellList cells(getThingCell(mCritter.operator->()));
-        mTrail.fn_800FE2E8(name, &cells, 0, mCritter.operator->(), 0, -1);
+        mTrail.startNamedSim(name, &cells, 0, mCritter.operator->(), 0, -1);
     }
 }
 
-void Sword::fn_8008AF00()
+// 0x8008AF00
+void Sword::showElementEffect()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 27 of 162 instructions differ
     // (ours has 2 fewer), starting before the call to EffectHandle::isEmpty.
     if (!mCritter.operator->() || !mElementEffect.isEmpty()) {
         return;
     }
-    Critter* p = (Critter*)g_sim->playerCritter;
+    Critter* player = (Critter*)g_sim->playerCritter;
     if (strlen(g_swordElementEffects[mElement]) != 0) {
         mSwordEffect.stop(1);
         mSwordEffect.release();
         const char* name = g_swordElementEffects[mElement];
-        CellList cells(getThingCell(p));
-        mElementEffect.fn_800FE22C(name, &cells, 0, p, 0, getGameScheduler(), 9);
+        CellList cells(getThingCell(player));
+        mElementEffect.startNamed(name, &cells, 0, player, 0, getGameScheduler(), 9);
     } else {
         if (mElement == 0 && mSwordEffect.isEmpty()) {
-            CellList cells(getThingCell(p));
-            mSwordEffect.fn_800FE22C("characters/jack3/fx/fx_sword", &cells, 8, this, 0, getGameScheduler(), 8);
+            CellList cells(getThingCell(player));
+            mSwordEffect.startNamed("characters/jack3/fx/fx_sword", &cells, 8, this, 0, getGameScheduler(), 8);
         }
     }
 }
 
-void Sword::fn_8008B188()
+// 0x8008B188
+void Sword::hideElementEffect()
 {
     // NON-MATCHING: 21 of 80 instructions differ, starting before the call to getThingCell.
     if (!mCritter.operator->() || mElementEffect.isEmpty()) {
@@ -190,7 +193,7 @@ void Sword::fn_8008B188()
     mElementEffect.stop(1);
     mElementEffect.release();
     CellList cells(getThingCell((Critter*)g_sim->playerCritter));
-    mSwordEffect.fn_800FE2E8("characters/jack3/fx/fx_sword", &cells, 8, this, 0, -1);
+    mSwordEffect.startNamedSim("characters/jack3/fx/fx_sword", &cells, 8, this, 0, -1);
 }
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -223,7 +226,7 @@ void Sword::pickElement(int element)
         }
         mElement = element;
         if (mDrawn) {
-            fn_8008AF00();
+            showElementEffect();
         }
     }
 }
@@ -237,7 +240,7 @@ void Sword::hideTrail()
 // 0x8008B730
 void Sword::unsheathe()
 {
-    fn_8008AF00();
+    showElementEffect();
     mDrawn = 1;
 }
 
@@ -245,7 +248,7 @@ void Sword::unsheathe()
 void Sword::sheathe()
 {
     mDrawn = 0;
-    fn_8008B188();
+    hideElementEffect();
 }
 
 // 0x8008B78C

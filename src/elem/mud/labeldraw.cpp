@@ -18,7 +18,7 @@ extern Vec g_eye;  // the camera's position
 
 void setModelMatrix(const Mat& m, int a);
 void invertMatrix(const Mat& in, Mat& out);  // inverse
-Font* fn_8014BDB0();              // the default font
+Font* getDefaultFont();              // the default font
 void selectFont(Font* f, const void* color);  // sets the colour
 void flushImmediate();
 
@@ -35,7 +35,7 @@ void drawLabels()
 {
     std::vector<Label>& list = getLabels();
     if (!s_fontLoaded) {
-        s_labelFont = fn_8014BDB0();
+        s_labelFont = getDefaultFont();
         s_fontLoaded = 1;
     }
     if (s_labelFont) {

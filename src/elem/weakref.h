@@ -20,9 +20,9 @@ public:
         mList = 0;
         mNext = 0;
     }
-    WeakRef(T* p)  // converts p inside, after "this" is known
+    WeakRef(T* target)  // converts target inside, after "this" is known
     {
-        RefList* list = p;
+        RefList* list = target;
         if (list) {
             mList = list;
             mNext = list->mFirst;
@@ -65,7 +65,7 @@ public:
         if (mList) {
             RefLink** link = (RefLink**)mList;
             while (*link != this) {
-                link = &(*link)->unk4;
+                link = &(*link)->mNext;
             }
             *link = mNext;
         }

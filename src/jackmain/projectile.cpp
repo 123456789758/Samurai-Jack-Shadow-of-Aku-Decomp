@@ -1,9 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/projectile.cpp"
 // The file name is made up (the original's isn't known).
 // Projectiles (shuriken, arrows, the enemies' shots): a transform node that carries the effect and
-// a task that moves it, homes in on a target, and hits characters or walls. The names are made up,
-// and the unmatched functions keep their address names.
-// NON-MATCHING: 5 of 37 functions still differ (each has a note). Also, fn_v02 and fn_800C2528 come
+// a task that moves it, homes in on a target, and hits characters or walls. The names are made up.
+// NON-MATCHING: 5 of 37 functions still differ (each has a note). Also, fn_v02 and wallBlast come
 // out deferred, so the timeout inlines the latter.
 #include "elem/macros.h"
 #include <new>
@@ -33,7 +32,7 @@ extern "C" void PSMTX44Identity(float m[4][4]);
 void makeTranslation(Mat& m, const Vec& t);  // elem/bent/vecmath.cpp
 Quat rotationFromDirection(const Vec& dir, float roll);
 float randomFloat(float lo, float hi);
-unsigned long fn_8014949C(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out);
+unsigned long findThingsInSphere(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out);
 TaskManager* getMainScheduler();  // the game's scheduler (jackmain/game.cpp)
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -45,42 +44,47 @@ ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-class Sword;
-extern Sword* g_sword;  // its element is at 0x50
+// The sword (jackmain/sword.cpp; only the field this file reads)
+class Sword {
+public:
+    /* 0x00 */ char unk0[0x50];  // its bases (EffectHost, Task) and first fields
+    /* 0x50 */ int mElement;
+};
+extern Sword* g_sword;
 
 // A hit message (type 3)
 struct HitMessage {
-    HitMessage(Critter* from, const Vec& p, float amount, int kind, int a, int b)
-        : unk0(3), unk4(from), unk8(p), unk14(amount), unk18(kind), unk1C(a), unk20(b)
+    HitMessage(Critter* from, const Vec& point, float knockback, int damage, int damageType, const char* weapon)
+        : mType(3), mFrom(from), mPoint(point), mKnockback(knockback), mDamage(damage), mDamageType(damageType), mWeapon(weapon)
     {
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
-    /* 0x08 */ Vec unk8;
-    /* 0x14 */ float unk14;
-    /* 0x18 */ int unk18;  // damage
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
+    /* 0x08 */ Vec mPoint;
+    /* 0x14 */ float mKnockback;
+    /* 0x18 */ int mDamage;  // damage
+    /* 0x1C */ int mDamageType;
+    /* 0x20 */ const char* mWeapon;  // the attack's name ("arrow", "double_jump_attack"), or 0
 };
 
 // A message with only a type and a sender (0x2A: knocked down)
 struct SenderMessage {
     SenderMessage(int type, Critter* from)
     {
-        unk0 = type;
-        unk4 = from;
+        mType = type;
+        mFrom = from;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
 };
 
 // 0x800C2FE0
 Projectile* fireProjectile(const ProjectileDesc* desc, Critter* owner,
-                            const CellPosition* at, const Vec* vel, const Vec* from, int valueB, float radius)
+                            const CellPosition* at, const Vec* vel, const Vec* accel, int fixed, float radius)
 {
-    return new Projectile(desc, owner, at, vel, from, valueB, radius);
+    return new Projectile(desc, owner, at, vel, accel, fixed, radius);
 }
 
 // 0x800C3050
@@ -106,10 +110,10 @@ int Projectile::homeIn(Critter* critter)
 
 // 0x800C1388
 Projectile::Projectile(const ProjectileDesc* desc, Critter* owner,
-                               const CellPosition* at, const Vec* vel, const Vec* from, int valueB, float radius)
-    : Task(getMainScheduler(), 5), unk20(*desc), mShooter(owner), mAt(*at), mVelocity(*vel), mAcceleration(*from), mHoming(0)
+                               const CellPosition* at, const Vec* vel, const Vec* accel, int fixed, float radius)
+    : Task(getMainScheduler(), 5), mDesc(*desc), mShooter(owner), mAt(*at), mVelocity(*vel), mAcceleration(*accel), mHoming(0)
 {
-    unkAC = valueB;
+    mFixed = fixed;
     mTimesOut = 0;
     mRadius = radius;
     mTimeLeft = 0.0f;
@@ -130,7 +134,8 @@ void Projectile::fn_v02(CellList& out)
     out = cells;
 }
 
-void Projectile::fn_800C1644(const char* fx, unsigned long flags, int frames)
+// 0x800C1644
+void Projectile::launch(const char* effect, unsigned long flags, int frames)
 {
     // NON-MATCHING: the list's storage address is computed into r30 directly in the original
     // (ours copies it from r11 after the constructor's store)
@@ -138,34 +143,35 @@ void Projectile::fn_800C1644(const char* fx, unsigned long flags, int frames)
     if (frames) {
         mTimeLeft = frames * (1.0f / 60.0f);
     }
-    Mat m;
-    makeMatrix(m);
+    Mat matrix;
+    makeMatrix(matrix);
     {
-        EffectHandle* e = getEffect();
+        EffectHandle* handle = getEffect();
         CellId id;
         CellList cells;
         id.set(mAt.mCell);
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        e->fn_800FE22C(fx, &cells, flags, this, &m, getMainScheduler(), 5);
+        handle->startNamed(effect, &cells, flags, this, &matrix, getMainScheduler(), 5);
     }
     scheduleNextFrame(this);
 }
 
-int Projectile::fn_800C17CC(float r)
+// 0x800C17CC
+int Projectile::findTarget(float radius)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 35 of 132 instructions differ (ours
     // has 12 fewer), starting before the call to __14Class_80191A44Ul.
     BoxTreeLeafVector found(0);
-    int n = fn_8014949C((BoxTree*)g_sim->things, mAt.mPosition, r, found);
-    if (n) {
-        for (int i = 0; i < n; i++) {
-            Critter* c = (Critter*)found[i];
-            if (c->asCritter() && c != mShooter.operator->()) {
+    int count = findThingsInSphere((BoxTree*)g_sim->things, mAt.mPosition, radius, found);
+    if (count) {
+        for (int i = 0; i < count; i++) {
+            Critter* critter = (Critter*)found[i];
+            if (critter->asCritter() && critter != mShooter.operator->()) {
                 mHoming = 1;
-                mHomingTarget = c;
-                mTargetPoint = c->mPosition;
+                mHomingTarget = critter;
+                mTargetPoint = critter->mPosition;
                 return 1;
             }
         }
@@ -174,11 +180,11 @@ int Projectile::fn_800C17CC(float r)
     return 0;
 }
 
-static inline Vec fn_800C19DC_inline(const Quat& q, const Vec& v)  // rotates v
+static inline Vec rotateByQuat(const Quat& rot, const Vec& vec)  // rotates v
 {
-    Vec r;
-    q.rotate(v, r);
-    return r;
+    Vec result;
+    rot.rotate(vec, result);
+    return result;
 }
 
 // 0x800C19DC
@@ -193,119 +199,120 @@ void Projectile::turnToTarget()
     delta = mTargetPoint - mAt.mPosition;
     Vec normal;
     Quat rot = (const Quat&)delta;
-    normal = fn_800C19DC_inline(rot, delta);
-    fn_vecops_inline2(normal, 1.0f);
+    normal = rotateByQuat(rot, delta);
+    scaleToLength(normal, 1.0f);
     mVelocity += normal;
-    fn_vecops_inline2(mVelocity, speed);
+    scaleToLength(mVelocity, speed);
 }
 
-static inline float fn_800C1C2C_inline(float x, float lo, float hi)  // clamp
+static inline float clampValue(float value, float low, float high)  // clamp
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
 // A camera shake (message 0x17)
 struct ShakeMessage {
-    ShakeMessage(float s)
+    ShakeMessage(float amount)
     {
-        unk0 = 0x17;
-        unk4 = 0;
+        mType = 0x17;
+        mArg = 0;
         mFrames = 0x3C;
-        unkC = s;
+        mAmount = amount;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
+    /* 0x00 */ int mType;
+    /* 0x04 */ int mArg;
     /* 0x08 */ int mFrames;
-    /* 0x0C */ float unkC;
+    /* 0x0C */ float mAmount;
 };
 
 // What a hit tells something that isn't a character
 struct TouchMessage {
-    TouchMessage(int type, Thing* by, const Vec& at) : unk0(type), unk4(by), unk8(at) {}
+    TouchMessage(int type, Thing* from, const Vec& at) : mType(type), mFrom(from), mPoint(at) {}
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Thing* unk4;
-    /* 0x08 */ Vec unk8;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Thing* mFrom;
+    /* 0x08 */ Vec mPoint;
 };
 
 // Sword element (message 0x21)
 struct ElementMessage {
-    ElementMessage(int type, int a, int element) : unk0(type), unk4(a), unk8(element) {}
+    ElementMessage(int type, int arg, int element) : mType(type), mArg(arg), mElement(element) {}
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
+    /* 0x00 */ int mType;
+    /* 0x04 */ int mArg;
+    /* 0x08 */ int mElement;
 };
 
-int Projectile::fn_800C1C2C(SweepHit* hit)
+// 0x800C1C2C
+int Projectile::onHit(SweepHit* hit)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 185 of 575 instructions differ
     // (ours has 8 fewer), starting before the call to CameraStack::top.
     Thing* thing = hit->mThing;
     if (mShake > 0.0f) {
-        float t;
+        float distSq;
         {
             Thing* cam = (Thing*)g_sim->cameraStack->top();
-            Vec d = cam->getCenter() - mAt.mPosition;
-            float l = fn_vecops_inline(d, d);
-            t = fn_800C1C2C_inline(l, 0.0f, 625.0f);
+            Vec toCamera = cam->getCenter() - mAt.mPosition;
+            float lengthSq = dotProduct(toCamera, toCamera);
+            distSq = clampValue(lengthSq, 0.0f, 625.0f);
         }
-        float s = 1.0f - t / 625.0f;
+        float shake = 1.0f - distSq / 625.0f;
         Thing* cam2 = (Thing*)g_sim->cameraStack->top();
-        cam2->handleMessage(tempPtr(ShakeMessage(s * mShake)));
+        cam2->handleMessage(tempPtr(ShakeMessage(shake * mShake)));
     }
-    Critter* c = (Critter*)thing->asCritter();
-    if (c) {
-        if (c == mShooter.operator->()) {
+    Critter* critter = (Critter*)thing->asCritter();
+    if (critter) {
+        if (critter == mShooter.operator->()) {
             return 0;
         }
-        float damage = unk20.mDamage;
-        if (c->mFlags & 0x1000000) {
-            if (unk20.mKnockDown) {
+        float damage = mDesc.mDamage;
+        if (critter->mFlags & 0x1000000) {
+            if (mDesc.mKnockDown) {
                 ((Critter*)g_sim->playerCritter)->handleMessage(tempPtr(SenderMessage(0x2A, mShooter.operator->())));
             }
             bool back = false;
-            if (((Critter*)g_sim->playerCritter)->fn_8006B860()) {
+            if (((Critter*)g_sim->playerCritter)->isBlocking()) {
                 mVelocity = -mVelocity + Vec(randomFloat(-1.0f, 1.0f), randomFloat(-1.0f, 1.0f), randomFloat(-1.0f, 1.0f));
-                float f = 10.0f;
+                float factor = 10.0f;
                 if (mShooter.operator->()) {
-                    f = mShooter->unk264;
+                    factor = mShooter->mDeflectionMultiplier;
                 }
-                unk20.mDamage = (int)(unk20.mDamage * f);
+                mDesc.mDamage = (int)(mDesc.mDamage * factor);
                 mShooter.attach((Critter*)g_sim->playerCritter);
                 back = true;
             } else {
                 playHitEffect();
             }
-            HitMessage m(mShooter.operator->(), hit->mPoint, unk20.mForce, (int)damage, 0x20, 0);
-            ((Critter*)g_sim->playerCritter)->handleMessage(&m);
-            if (unk20.mTellsPlayer) {
+            HitMessage msg(mShooter.operator->(), hit->mPoint, mDesc.mForce, (int)damage, 0x20, 0);
+            ((Critter*)g_sim->playerCritter)->handleMessage(&msg);
+            if (mDesc.mTellsPlayer) {
                 ((Critter*)g_sim->playerCritter)->handleMessage(tempPtr(SenderMessage(0x2B, 0)));
             }
             if (back) {
                 return 0;
             }
-        } else if (!c->mSpecies->mFriendly) {
-            if (c->mSpecies->mCanDeflect && c->fn_8006B860()) {
+        } else if (!critter->mSpecies->mFriendly) {
+            if (critter->mSpecies->mCanDeflect && critter->isBlocking()) {
                 mVelocity = -mVelocity * 0.25f + Vec(randomFloat(-50.0f, 50.0f), randomFloat(-50.0f, 50.0f), randomFloat(-50.0f, 50.0f));
-                mShooter = c;
-                HitMessage m(mShooter.operator->(), hit->mPoint, unk20.mForce, 0, 0x20, 0);
-                c->handleMessage(&m);
+                mShooter = critter;
+                HitMessage msg(mShooter.operator->(), hit->mPoint, mDesc.mForce, 0, 0x20, 0);
+                critter->handleMessage(&msg);
                 return 0;
             }
             playHitEffect();
-            if (unk20.mKind) {
-                if (strcmp(unk20.mKind, "star") && strcmp(unk20.mKind, "arrow")) {
+            if (mDesc.mKind) {
+                if (strcmp(mDesc.mKind, "star") && strcmp(mDesc.mKind, "arrow")) {
                     ((Critter*)g_sim->playerCritter)
-                        ->handleMessage(tempPtr(ElementMessage(0x21, 0, *(int*)((char*)g_sword + 0x50))));
+                        ->handleMessage(tempPtr(ElementMessage(0x21, 0, g_sword->mElement)));
                 }
-                HitMessage m(mShooter.operator->(), hit->mPoint, unk20.mForce, (int)damage,
-                                      *(int*)((char*)g_sword + 0x50) + 0x20, (int)unk20.mKind);
-                c->handleMessage(&m);
+                HitMessage msg(mShooter.operator->(), hit->mPoint, mDesc.mForce, (int)damage,
+                                      g_sword->mElement + 0x20, mDesc.mKind);
+                critter->handleMessage(&msg);
             } else {
-                HitMessage m(mShooter.operator->(), hit->mPoint, unk20.mForce, (int)damage, 0x20, 0);
-                c->handleMessage(&m);
+                HitMessage msg(mShooter.operator->(), hit->mPoint, mDesc.mForce, (int)damage, 0x20, 0);
+                critter->handleMessage(&msg);
             }
         }
     } else {
@@ -313,30 +320,31 @@ int Projectile::fn_800C1C2C(SweepHit* hit)
             hit->mThing->handleMessage(tempPtr(TouchMessage(3, hit->mThing, hit->mPoint)));
         }
         if (hit->mNormal.mZ <= 0.8f) {
-            fn_800C2528(hit->mNormal);
+            wallBlast(hit->mNormal);
         } else {
             floorBlast();
         }
     }
-    if (!unkAC) {
+    if (!mFixed) {
         destroy();
     }
     return 1;
 }
 
-void Projectile::fn_800C2528(const Vec& n)
+// 0x800C2528
+void Projectile::wallBlast(const Vec& normal)
 {
     // NON-MATCHING: 30 of 62 instructions differ, starting before the call to __14Class_800FE1A0.
-    EffectHandle e;
-    Mat m;
-    PSMTX44Identity(m.mValues);
-    if (n.mX == 0.0f && n.mY == 0.0f && n.mZ == 0.0f) {
-        makeMatrix(m);
+    EffectHandle effect;
+    Mat matrix;
+    PSMTX44Identity(matrix.mValues);
+    if (normal.mX == 0.0f && normal.mY == 0.0f && normal.mZ == 0.0f) {
+        makeMatrix(matrix);
     } else {
-        rotationFromDirection(n, 0.0f).toRotation(m);
+        rotationFromDirection(normal, 0.0f).toRotation(matrix);
     }
-    if (unk20.mWallBlast) {
-        DamageZone::fn_8006F780(unk20.mWallBlast, &mAt, mShooter.operator->(), 0, m, unk20.mDamage, unk20.mForce, 1.0f, 1.0f)->fn_8006EC50();
+    if (mDesc.mWallBlast) {
+        DamageZone::make(mDesc.mWallBlast, &mAt, mShooter.operator->(), 0, matrix, mDesc.mDamage, mDesc.mForce, 1.0f, 1.0f)->activate();
     }
 }
 
@@ -346,32 +354,33 @@ void Projectile::playHitEffect()
     EffectHandle effect;
     Mat matrix;
     makeMatrix(matrix);
-    const char* fx = unk20.mTargetHitEffect;
+    const char* effectName = mDesc.mTargetHitEffect;
     CellId id;
     id.set(mAt.mCell);
     CellList cells;
     if (id.isValid()) {
         cells.pushBack(id);
     }
-    effect.fn_800FE22C(fx, &cells, 3, 0, &matrix, getMainScheduler(), 5);
+    effect.startNamed(effectName, &cells, 3, 0, &matrix, getMainScheduler(), 5);
 }
 
 // 0x800C2730
-void Projectile::fn_800C2730()
+void Projectile::explode()
 {
     EffectHandle effect;
     Mat matrix;
     makeMatrix(matrix);
-    const char* fx = unk20.unk10;
+    const char* effectName = mDesc.mExplosion;
     CellId id;
     id.set(mAt.mCell);
     CellList cells;
     if (id.isValid()) {
         cells.pushBack(id);
     }
-    effect.fn_800FE22C(fx, &cells, 3, 0, &matrix, getMainScheduler(), 5);
+    effect.startNamed(effectName, &cells, 3, 0, &matrix, getMainScheduler(), 5);
 }
 
+// 0x800C2840
 void Projectile::update()
 {
     // NON-MATCHING: 25 of 186 instructions differ (ours has 6 fewer), starting before the call to
@@ -396,17 +405,17 @@ void Projectile::update()
     mVelocity += mAcceleration * getManager()->mScaledFrameTime;
     Vec to = mAt.mPosition + mVelocity * getManager()->mScaledFrameTime;
     SweepHit hit;
-    int r;
-    if (!unkAC) {
-        r = fn_80149624((BoxTree*)g_sim->things, mShooter.operator->(), mAt.mPosition, to, 0.0f, mRadius, mRadius, 0x10, &hit);
+    int hitSomething;
+    if (!mFixed) {
+        hitSomething = sweepTree((BoxTree*)g_sim->things, mShooter.operator->(), mAt.mPosition, to, 0.0f, mRadius, mRadius, 0x10, &hit);
         mAt.mPosition = to;
         moveEffect();
     } else {
-        r = fn_80149624((BoxTree*)g_sim->things, mShooter.operator->(), mAt.mPosition, to, 0.0f, 2.0f, 2.0f, 0x10, &hit);
+        hitSomething = sweepTree((BoxTree*)g_sim->things, mShooter.operator->(), mAt.mPosition, to, 0.0f, 2.0f, 2.0f, 0x10, &hit);
     }
-    if (r) {
+    if (hitSomething) {
         mAt.mPosition = hit.mPoint;
-        if (fn_800C1C2C(&hit)) {
+        if (onHit(&hit)) {
             return;
         }
     }
@@ -417,7 +426,7 @@ void Projectile::update()
 void Projectile::timedOut()
 {
     printf("Timed out.\n");
-    fn_800C2528(Vec(0.0f, 0.0f, 0.0f));
+    wallBlast(Vec(0.0f, 0.0f, 0.0f));
     destroy();
 }
 
@@ -427,8 +436,8 @@ void Projectile::floorBlast()
     EffectHandle effect;
     Mat matrix;
     makeTranslation(matrix, mAt.mPosition);
-    if (unk20.mFloorBlast) {
-        DamageZone::fn_8006F780(unk20.mFloorBlast, &mAt, mShooter.operator->(), 0, g_identity, unk20.mDamage, unk20.mForce, 1.0f, 1.0f)->fn_8006EC50();
+    if (mDesc.mFloorBlast) {
+        DamageZone::make(mDesc.mFloorBlast, &mAt, mShooter.operator->(), 0, g_identity, mDesc.mDamage, mDesc.mForce, 1.0f, 1.0f)->activate();
     }
 }
 

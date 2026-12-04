@@ -605,7 +605,9 @@ namespace stlport = _STLP_STD;
 # else
 #  define _STLP_HEADER_TYPENAME typename
 # endif
-# ifndef _STLP_NO_MEMBER_TEMPLATE_KEYWORD
+/* Samurai Jack decomp: clang (clangd, include/clangd/prodg_compat.h) needs the keyword even when
+   it parses as GCC 2.95 */
+# if !defined (_STLP_NO_MEMBER_TEMPLATE_KEYWORD) || defined (__clang__)
 #   define _STLP_TEMPLATE template
 # else
 #   define _STLP_TEMPLATE

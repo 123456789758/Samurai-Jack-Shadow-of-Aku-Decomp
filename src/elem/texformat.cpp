@@ -11,13 +11,13 @@ ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 // The static initializer ends with an empty counted loop of 10 and the file has no storage for
 // it: ten objects of a size-0 class with an empty constructor.
-struct Struct_801647CC {
-    Struct_801647CC() {}
+struct SizelessObject {
+    SizelessObject() {}
 
     /* 0x00 */ char unk0[0];
 };
 
-static Struct_801647CC lbl_801647CC[10];
+static SizelessObject lbl_801647CC[10];
 
 struct DrawStats;
 extern DrawStats g_drawStats;

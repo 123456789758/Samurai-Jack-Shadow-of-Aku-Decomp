@@ -2,39 +2,42 @@
 // The file name is made up (the original's isn't known).
 // The sound buses (game/soundbus.h): a master bus with four under it, made when first asked
 // for, and the volume controls that add their offsets to a bus. No <new> (no "bad_alloc"). The
-// names are made up, and the unmatched functions keep their address names.
+// names are made up.
 // NON-MATCHING: 3 of 18 functions still differ (each has a note).
 #include "game/soundbus.h"
 
 SoundBus* g_soundBuses[5];  // the master bus, then the four under it
 
 // Makes the buses when they're first asked for
-static inline SoundBus** fn_800F0344_inline()
+static inline SoundBus** makeBuses()
 {
     if (!g_soundBuses[0]) {
-        SoundBus* b = new SoundBus[5];
-        g_soundBuses[0] = b;
+        SoundBus* buses = new SoundBus[5];
+        g_soundBuses[0] = buses;
         // NON-MATCHING: our first loop pass replaces `i` by a pointer compare (biv elimination);
         // the original keeps it and reverses it in the second pass (`li r30, 4` ... `subic.`).
         for (int i = 1; i < 5; i++) {
-            g_soundBuses[i] = b + i;
+            g_soundBuses[i] = buses + i;
             g_soundBuses[i]->setParent(g_soundBuses[0]);
         }
     }
     return g_soundBuses;
 }
 
-SoundBus* fn_800F0344()
+// 0x800F0344
+SoundBus* getMasterBus()
 {
-    return fn_800F0344_inline()[0];
+    return makeBuses()[0];
 }
 
-SoundBus* fn_800F03EC(int bus)
+// 0x800F03EC
+SoundBus* getSoundBus(int bus)
 {
-    SoundBus** subs = fn_800F0344_inline() + 1;
+    SoundBus** subs = makeBuses() + 1;
     return subs[bus];
 }
 
+// 0x800F04A4
 SoundBus::SoundBus(SoundBus* parent)
 {
     // NON-MATCHING: sched1 moves the return copy `r3 = this` up between the stores (it has a
@@ -145,25 +148,25 @@ void VolumeControl::setBus(SoundBus* bus)
 }
 
 // A value clamped to a range
-static inline float fn_800F06C8_inline(float v, float lo, float hi)
+static inline float clampValue(float value, float low, float high)
 {
-    float r;
-    if (v > lo) {
-        if (v < hi) {
-            r = v;
+    float result;
+    if (value > low) {
+        if (value < high) {
+            result = value;
         } else {
-            r = hi;
+            result = high;
         }
     } else {
-        r = lo;
+        result = low;
     }
-    return r;
+    return result;
 }
 
 // 0x800F06C8
 void VolumeControl::setVolume(float value)
 {
-    float cosine = fn_800F06C8_inline(value, -1000.0f, 1000.0f);
+    float cosine = clampValue(value, -1000.0f, 1000.0f);
     if (cosine != mVolume) {
         if (mBus) {
             mBus->addVolume(cosine - mVolume);

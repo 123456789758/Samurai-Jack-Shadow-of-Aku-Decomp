@@ -10,9 +10,9 @@ struct MD5Context {
     /* 0x18 */ unsigned char mBlock[64];
 };
 
-void fn_8018AC40(MD5Context* context, const void* data, unsigned long size);
-void fn_8018AE10(MD5Context* context, unsigned char* digest);
-void fn_8018AFC4(unsigned long* state, const unsigned long* block);
+void md5Update(MD5Context* context, const void* data, unsigned long size);
+void md5Final(MD5Context* context, unsigned char* digest);
+void md5Transform(unsigned long* state, const unsigned long* block);
 int digestsEqual(const void* first, const void* second);
 int digestLess(const void* first, const void* second);
 void byteReverse(unsigned char* buf, unsigned long words);

@@ -3,8 +3,8 @@
 // The file name is made up (the original's isn't known).
 // A character's gun (game/gun.cpp): a task with the gun's model attached to the
 // character's "m_gun" bone, its muzzle and charge effects, and a timer between shots. Its type
-// (GunType) is looked up by name; the type's factory makes it. The names are made up, and the
-// unmatched functions keep their address names.
+// (GunType) is looked up by name; the type's factory makes it. The names are made up; the functions
+// whose purpose is unknown keep their address names.
 #include <memory>
 #include "elem/bent/taskmanager.h"
 #include "elem/bent/vecmath.h"
@@ -48,7 +48,7 @@ struct GunType {
 
 void registerGunFactory(const char* name, Gun* (*fn)(GunType* p, Critter* c));
 void deleteGunTypes();  // deletes the types
-void fn_800E9D84();  // reads the types
+void readGunTypes();  // reads the types
 GunType* findGunType(const char* name);  // a type by name
 int getGunTypeCount();  // how many there are
 GunType* getGunType(int i);
@@ -58,15 +58,15 @@ public:
     virtual ~Gun();
     virtual void update();
     virtual void fire();  // fires
-    virtual void fn_800E8DC4();
+    virtual void fireFixed();
     // 0x800E933C
     Critter* getOwner() { return mOwner.get(); }
     // 0x800E9354
-    GunType* getType() { return unk18; }
+    GunType* getType() { return mType; }
     // 0x800E935C
     AttachedEffect* getModel() { return mModel.get(); }
     // 0x800E9364
-    void fn_800E9364(float value) { unk2C = value; }
+    void setElevation(float value) { mElevation = value; }
     // 0x800E936C
     void setProjectileVelocity(const Vec& vel) { mProjectileVelocity = vel; }
     // 0x800E938C
@@ -74,48 +74,48 @@ public:
     // 0x800E9398
     void setHoming() { mHoming = 1; }  // homes in on the player
     // 0x800E93A4
-    void fn_800E93A4(int value) { unk44 = value; }
+    void setFires(int value) { mFires = value; }
     // 0x800E93AC
-    virtual void fn_800E93AC() {}
+    virtual void onFired() {}  // after firing
     // 0x800E93B0
-    void fn_800E93B0()  // fires
+    void fire2()  // fires
     {
         fire();
-        fn_800E93AC();
+        onFired();
     }
     // 0x800E9408
-    void fn_800E9408(const CellPosition* at)  // fires from there
+    void fireAt(const CellPosition* at)  // fires from there
     {
         fireFrom(at);
-        fn_800E93AC();
+        onFired();
     }
     // 0x800E944C
-    void fn_800E944C()
+    void fireFixed2()
     {
-        fn_800E8DC4();
-        fn_800E93AC();
+        fireFixed();
+        onFired();
     }
-    static Gun* makeGun(const char* name, Critter* c);  // makes one by type name
-    Gun(GunType* p, Critter* c);
+    static Gun* makeGun(const char* name, Critter* critter);  // makes one by type name
+    Gun(GunType* type, Critter* critter);
     void startProjectile(Projectile* proj);
-    int fn_800E9674();  // restarts the timer if it isn't running
+    int restartTimer();  // restarts the timer if it isn't running
 
     void attachModel();
     void toBarrelBone(int barrel);
-    void makeProjectile(const Vec* v, const Vec* a, int b, const CellPosition* at);
+    void makeProjectile(const Vec* vel, const Vec* accel, int fixed, const CellPosition* at);
     void playMuzzleEffect();  // the muzzle effect
     void windUp();
     void fireFrom(const CellPosition* at);
 
-    /* 0x18 */ GunType* unk18;
+    /* 0x18 */ GunType* mType;
     /* 0x1C */ WeakRef<Critter> mOwner;
     /* 0x24 */ std::auto_ptr<AttachedEffect> mModel;
     /* 0x28 */ std::auto_ptr<AttachedEffect> mChargeEffect;
-    /* 0x2C */ float unk2C;
+    /* 0x2C */ float mElevation;  // the shots' upward speed
     /* 0x30 */ Vec mProjectileVelocity;
     /* 0x3C */ int mLobbed;
     /* 0x40 */ int mHoming;
-    /* 0x44 */ int unk44;
+    /* 0x44 */ int mFires;  // what it fires (a name)
     /* 0x48 */ FrameTimer mRefireTimer;  // between shots
     /* 0x6C */ std::auto_ptr<AttachedEffect> mMuzzleEffect;
 };

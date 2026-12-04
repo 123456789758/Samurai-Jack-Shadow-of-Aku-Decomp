@@ -29,48 +29,50 @@ inline const Glyph& Font::findGlyph(int code)
     return s_noGlyph;
 }
 
-float Font::fn_800FFE88(const int* s)
+// 0x800FFE88
+float Font::getWideTextWidth(const int* text)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 29 of 58 instructions differ
     // (ours has 3 more).
-    float w = 0.0f;
-    for (int c = *s++; c; c = *s++) {
-        w += findGlyph(c).mAdvance;
+    float width = 0.0f;
+    for (int chr = *text++; chr; chr = *text++) {
+        width += findGlyph(chr).mAdvance;
     }
-    return w;
+    return width;
 }
 
-float Font::fn_800FFF64(const int* s, int n)
+// 0x800FFF64
+float Font::getWideTextWidthN(const int* text, int count)
 {
-    float w = 0.0f;
-    while (n-- > 0) {
-        w += findGlyph(*s++).mAdvance;
+    float width = 0.0f;
+    while (count-- > 0) {
+        width += findGlyph(*text++).mAdvance;
     }
-    return w;
+    return width;
 }
 
 #include "elem/mud/material.h"  // TexCoordPair
 
-void addQuad(const Vec& p0, const TexCoordPair& t0, const Vec& p1, const TexCoordPair& t1,
-                 const Vec& p2, const TexCoordPair& t2, const Vec& p3, const TexCoordPair& t3);
+void addQuad(const Vec& point0, const TexCoordPair& uv0, const Vec& point1, const TexCoordPair& uv1,
+                 const Vec& point2, const TexCoordPair& uv2, const Vec& point3, const TexCoordPair& uv3);
 
 // 0x80100058
 // Draws a glyph at pos, with right and up as the axes of one texel
 void drawGlyph(const Glyph& glyph, const Vec& pos, const Vec& up, const Vec& right)
 {
-    float x0 = glyph.mX;
-    float y0 = glyph.mY;
-    float x1 = glyph.mX + glyph.mWidth;
-    float y1 = glyph.mY + glyph.mHeight;
-    Vec p0 = pos + right * x0 + up * y0;
-    Vec p1 = pos + right * x1 + up * y0;
-    Vec p2 = pos + right * x1 + up * y1;
-    Vec p3 = pos + right * x0 + up * y1;
-    TexCoordPair t0(glyph.mU0, glyph.mV0);
-    TexCoordPair t1(glyph.mU1, glyph.mV0);
-    TexCoordPair t2(glyph.mU1, glyph.mV1);
-    TexCoordPair t3(glyph.mU0, glyph.mV1);
-    addQuad(p0, t0, p1, t1, p2, t2, p3, t3);
+    float leftX = glyph.mX;
+    float bottomY = glyph.mY;
+    float rightX = glyph.mX + glyph.mWidth;
+    float topY = glyph.mY + glyph.mHeight;
+    Vec corner0 = pos + right * leftX + up * bottomY;
+    Vec corner1 = pos + right * rightX + up * bottomY;
+    Vec corner2 = pos + right * rightX + up * topY;
+    Vec corner3 = pos + right * leftX + up * topY;
+    TexCoordPair uv0(glyph.mU0, glyph.mV0);
+    TexCoordPair uv1(glyph.mU1, glyph.mV0);
+    TexCoordPair uv2(glyph.mU1, glyph.mV1);
+    TexCoordPair uv3(glyph.mU0, glyph.mV1);
+    addQuad(corner0, uv0, corner1, uv1, corner2, uv2, corner3, uv3);
 }
 
 // A self-relative pointer

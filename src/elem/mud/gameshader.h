@@ -22,7 +22,7 @@ void preRotate(Mat& matrix, const Vec& axis, float angle);
 void scaleRows(Mat& matrix, const Vec& scale);
 int matricesEqual(const Mat& first, const Mat& second);
 
-void fn_80166508(const MeshBatch* batch);  // draws it
+void drawMesh(const MeshBatch* batch);  // elem/rancid/gamecube/rancid.cpp
 void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix
 void* getScreenTexture();
 void* getDistortionTexture();          // the screen texture, for distortion
@@ -48,7 +48,7 @@ extern SettingHandle g_forceFallback;  // render/shadows/force fallback mode
 
 class GameShader {
 public:
-    static void advanceTime(float dt);
+    static void advanceTime(float timeStep);
     static float getTime();
     GameShader();
     void setAlpha(float alpha);
@@ -68,47 +68,47 @@ public:
     int isTranslucent();  // sets it up first
     static void queueShadow(Shadow* shadow, MeshBatch* mesh);  // for this frame's shadow pass
     void fn_80104FA4();
-    void fn_80104FA8(MeshBatch* m);  // queues the shadows that need a pass of their own
+    void queueShadowPasses(MeshBatch* mesh);  // the shadows that need a pass of their own
     void resetSetup();
     bool sameDef(const MaterialDef* def);  // compares its stored layers too
     void checkMoving();  // whether a layer scrolls or turns
     static void* findSurface(void* fileSet, const char* name);
 
     void updateColors();  // the TEV colors from the description's
-    void fn_80100640(int stage, const MaterialLayer* l);  // sets up a stage for a layer
-    void fn_80100964();  // types 10, 11
-    void setupType18();  // 18
-    void setupType12();  // 12
-    void fn_80100F44();  // 21, 22
-    void fn_80101124(int a);  // 0, 1, 4
-    void fn_801013BC();  // 6
-    void fn_80101684();  // 8
-    void fn_80101914();  // 20
-    void fn_80101B40();  // 14
-    void fn_80101D94();  // 15
-    void fn_80102070();  // 19
-    void fn_801024E4();  // 23, 25
-    void fn_801027CC();  // 17
-    void fn_80102C7C();  // 3
-    void fn_80102ED4();  // 24
-    void fn_801030D4();  // 13
-    void fn_80103334();  // 9
-    void fn_80103608(const Vec4& c);  // a plain color
+    void setupStage(int stage, const MaterialLayer* layer);
+    void setupType10();  // and 11
+    void setupType18();
+    void setupType12();
+    void setupType21();  // and 22
+    void setupType0(int type1);  // and 1, 4
+    void setupType6();
+    void setupType8();
+    void setupType20();
+    void setupType14();
+    void setupType15();
+    void setupType19();
+    void setupType23();  // and 25
+    void setupType17();
+    void setupType3();
+    void setupType24();
+    void setupType13();
+    void setupType9();
+    void setupPlainColor(const Vec4& color);  // the shadow casters' grey
     void setUp();  // if it isn't already
-    static void fn_80103A90();  // starts a frame
-    static void fn_80103B38();  // draws the shadows
-    void fn_80103CE0(MeshBatch* m, int a);
-    void fn_80103ECC(MeshBatch* m, int a);  // draws m
-    void fn_8010406C(MeshBatch* m, int a);  // draws m again
+    static void beginFrame();
+    static void drawShadows();  // the shadows queued for a pass of their own
+    void drawType21(MeshBatch* mesh, int clip);  // without its shadows, then with them
+    void drawBatch(MeshBatch* mesh, int clip);
+    void drawBatchAgain(MeshBatch* mesh, int clip);  // set up already
     void setDef(MaterialDef* def, Renderable* renderable);  // and the renderable's lights and shadows
-    void fn_8010432C();  // adds the shadows' stages
+    void addShadowStages();  // for the shadows that fit
 
     /* 0x000 */ Mat mTexMatrices[4];
     /* 0x100 */ MaterialDef* mDef;
     /* 0x104 */ float mAlpha;
     /* 0x108 */ float mFade;
     /* 0x10C */ int mSetUp;
-    /* 0x110 */ int unk110;
+    /* 0x110 */ int mPlainColor;  // set up as a plain colour (setupPlainColor)
     /* 0x114 */ int unk114;
     /* 0x118 */ InPlaceVector<Shadow*, 10> mShadows;  // the renderable's
     /* 0x144 */ int unk144;

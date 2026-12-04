@@ -3,8 +3,7 @@
 // The file name is made up (the original's isn't known).
 // Jack's armor (jackmain/JackArmor.cpp): an armor type (bamboo, rock, leather, urban; -1 none) worn
 // at a level of 3 down to 1, losing a level after a number of hits. The names are made up, except
-// the parameter names armorType and typeInfo (from its asserts); the unmatched functions keep their
-// address names.
+// the parameter names armorType and typeInfo (from its asserts).
 #include "elem/mud/effecthandle.h"
 #include "elem/weakref.h"
 #include "elem/renderthing.h"
@@ -29,10 +28,10 @@ public:
         : mTypeInfo(0), mArmorType(-1), mLevel(0), mHits(0), mPlayer(player), mCooldown(player->getManager(), 5)
     {
     }
-    void fn_80088784(int armorType);  // puts it on (-1: takes it off)
-    void fn_800889CC(int level);
+    void putOn(int armorType);  // puts it on (-1: takes it off)
+    void setLevel(int level);
     int takeHit(int damage);  // takes a hit: the damage that gets through
-    void fn_80088D94();  // hides the bones under the armor
+    void applyToPlayer();  // hides the bones under the armor
     void showBones();  // shows them again
     void loseLevel();  // loses a level
     int getHits();  // hits taken at this level

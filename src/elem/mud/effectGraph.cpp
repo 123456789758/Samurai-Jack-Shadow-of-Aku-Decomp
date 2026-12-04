@@ -47,8 +47,9 @@ EffectGraph::~EffectGraph()
 {
 }
 
+// 0x80156F3C
 int EffectGraph::initEffect(void* res, const CellList* cells, EffectHost* parent,
-                                void* scene, const Mat* m)
+                                void* scene, const Mat* matrix)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 26 of 116 instructions differ (ours
     // has 4 fewer), starting before the call to Transform::reset.
@@ -60,8 +61,8 @@ int EffectGraph::initEffect(void* res, const CellList* cells, EffectHost* parent
         if (init((const NodeGraphDef*)res, 0, *cells, (int)parent, (NodeAllocator*)scene)) {
             collectNodes();
             findBones();
-            if (m) {
-                setMatrix(*m);
+            if (matrix) {
+                setMatrix(*matrix);
             }
             if (Task::mNext) {
                 unlink();
@@ -74,19 +75,20 @@ int EffectGraph::initEffect(void* res, const CellList* cells, EffectHost* parent
     return 0;
 }
 
-void EffectGraph::fn_8015710C(const CellList& cells)
+// 0x8015710C
+void EffectGraph::moveToCells(const CellList& cells)
 {
-    // NON-MATCHING: small enough to be inlined into fn_801574F0 here; the original calls it.
+    // NON-MATCHING: small enough to be inlined into followParent here; the original calls it.
     bool same = false;
     if (currentCells.mEnd - currentCells.mData == cells.mEnd - cells.mData) {
-        const CellId* a = cells.mData;
-        const CellId* b = currentCells.mData;
-        for (; a != cells.mEnd; a++, b++) {
-            if (a->mIndex != b->mIndex) {
+        const CellId* newCell = cells.mData;
+        const CellId* oldCell = currentCells.mData;
+        for (; newCell != cells.mEnd; newCell++, oldCell++) {
+            if (newCell->mIndex != oldCell->mIndex) {
                 break;
             }
         }
-        same = a == cells.mEnd;
+        same = newCell == cells.mEnd;
     }
     if (!same) {
         currentCells = cells;
@@ -119,52 +121,53 @@ void EffectGraph::collectNodes()
             Node* control = (Node*)node->asEffectControl();
             if (control) {
                 // the assert's condition text names the field (an ELEM_ASSERT_MSG on one line)
-                if (controlNode && fn_801967E8("!controlNode", "Multiple effectControls found", __FILE__, 180) == 1) OSPanic(__FILE__, 180, "");
+                if (controlNode && assertFailed("!controlNode", "Multiple effectControls found", __FILE__, 180) == 1) OSPanic(__FILE__, 180, "");
                 controlNode = control;
             }
         }
     }
 }
 
-void EffectGraph::fn_801574F0()
+// 0x801574F0
+void EffectGraph::followParent()
 {
-    // NON-MATCHING: the original calls EffectGraph::fn_8015710C where ours inlines it; ours
+    // NON-MATCHING: the original calls EffectGraph::moveToCells where ours inlines it; ours
     // calls NodeGraph::setCells where the original inlines it; the original's stack frame
     // is 0x8 bytes smaller; 125 of 224 instructions differ (ours has 44 more), starting before the
-    // call to EffectGraph::fn_8015710C.
-    EffectHost* p = (EffectHost*)parentRef.mList;
-    if (!p) {
+    // call to EffectGraph::moveToCells.
+    EffectHost* parent = (EffectHost*)parentRef.mList;
+    if (!parent) {
         return;
     }
     CellList cells(currentCells);
-    p->fn_v02(cells);
-    fn_8015710C(cells);
-    Mat m = transform.mMatrix;
-    p->getMatrix(m);
+    parent->fn_v02(cells);
+    moveToCells(cells);
+    Mat matrix = transform.mMatrix;
+    parent->getMatrix(matrix);
     if (parentBone) {
-        BoneInfo b;
-        p->getBone(parentBone, &b);
-        if (b.mHasMatrix) {
-            PSMTX44Concat(b.mMatrix.mValues, m.mValues, m.mValues);
+        BoneInfo bone;
+        parent->getBone(parentBone, &bone);
+        if (bone.mHasMatrix) {
+            PSMTX44Concat(bone.mMatrix.mValues, matrix.mValues, matrix.mValues);
         }
     }
-    transform.setMatrix(m);
-    for (BoneFollower* e = boneFollowers.begin(); e != boneFollowers.end(); e++) {
-        BoneInfo b;
-        b.mValid = 0;
-        b.mHasMatrix = 0;
-        p->getBone(e->mBone, &b);
-        e->mNode->restoreBone(&b);
+    transform.setMatrix(matrix);
+    for (BoneFollower* follower = boneFollowers.begin(); follower != boneFollowers.end(); follower++) {
+        BoneInfo bone;
+        bone.mValid = 0;
+        bone.mHasMatrix = 0;
+        parent->getBone(follower->mBone, &bone);
+        follower->mNode->restoreBone(&bone);
     }
     if (controlNode) {
-        float v[10];
-        float* a = controlNode->mAttributes + 4;
+        float values[10];
+        float* attrs = controlNode->mAttributes + 4;
         for (int i = 0; i < 10; i++) {
-            v[i] = a[i];
+            values[i] = attrs[i];
         }
-        p->getControls(v);
-        for (int j = 0; j < 10; j++) {
-            controlNode->setAttribute(j + 4, v[j]);
+        parent->getControls(values);
+        for (int control = 0; control < 10; control++) {
+            controlNode->setAttribute(control + 4, values[control]);
         }
     }
 }
@@ -208,7 +211,7 @@ void EffectGraph::update()
             clearFlags(4);
             stop(0);
         }
-        fn_801574F0();
+        followParent();
         NodeGraph::update();
     }
 }

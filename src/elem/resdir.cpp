@@ -2,7 +2,7 @@
 // The file name is made up (the original's isn't known).
 // Lookups in resource directories ('minf'): by name (linear or binary search) and by type. Offsets
 // in the directories are self-relative; 1 means none. The names are made up. The functions read
-// the headers through casts of the data: the address arithmetic's grouping is the original's.
+// the headers through their structs.
 #include "elem/macros.h"
 #include <new>
 #include <string.h>
@@ -31,13 +31,33 @@ struct RelativeTable {
     /* 0x4 */ int mOffset;  // the table (self-relative)
 };
 
+// An entry of the sorted directories
+struct ListEntry {
+    /* 0x0 */ int mName;  // self-relative
+    /* 0x4 */ int unk4;
+    /* 0x8 */ int mType;  // or the id (findInDirectoryById)
+};
+
+// A list of sorted entries
+struct ResourceList {
+    /* 0x0 */ char unk0[0x8];
+    /* 0x8 */ RelativeTable mEntries;  // ListEntry
+};
+
+// A directory
+struct ResourceDirectory {
+    /* 0x0 */ int unk0;
+    /* 0x4 */ RelativeTable mEntries;  // the entries' offsets (each self-relative)
+};
+
 // 0x80170590
 // A directory of offsets to entries that start with their name's offset
 void* findInDirectory(char* data, const char* name)
 {
-    int count = *(int*)(data + 4);
+    const ResourceDirectory* dir = (const ResourceDirectory*)data;
+    int count = dir->mEntries.mCount;
     for (int i = 0; i < count; i++) {
-        const RelativeTable* header = (const RelativeTable*)(data + 4);
+        const RelativeTable* header = &dir->mEntries;
         const int* table = header->begin();
         const int* entry = (const int*)((const char*)&table[i] + table[i]);
         if (strcmp(name, relative(entry)) == 0) {
@@ -50,12 +70,13 @@ void* findInDirectory(char* data, const char* name)
 // 0x80170688
 void* findInDirectoryById(char* data, int id)
 {
-    int count = *(int*)(data + 4);
+    const ResourceDirectory* dir = (const ResourceDirectory*)data;
+    int count = dir->mEntries.mCount;
     for (int i = 0; i < count; i++) {
-        int* table = (int*)(data + (*(int*)(data + 8) + 8));
+        const int* table = dir->mEntries.begin();
         int off = table[i];
         char* entry = (char*)&table[i] + off;
-        if (*(int*)(entry + 8) == id) {
+        if (((const ListEntry*)entry)->mType == id) {
             if (off == 1) {
                 return 0;
             }
@@ -65,31 +86,24 @@ void* findInDirectoryById(char* data, int id)
     return 0;
 }
 
-// An entry of the sorted directories
-struct ListEntry {
-    /* 0x0 */ int mName;  // self-relative
-    /* 0x4 */ int unk4;
-    /* 0x8 */ int mType;
-};
-
 // 0x801706EC
 // A sorted array of entries
 void* findSorted(int* data, const char* name)
 {
     const RelativeTable* header = (const RelativeTable*)data;
-    int lo = 0;
-    int hi = header->mCount;
-    while (lo < hi) {
-        int mid = (lo + hi) >> 1;
+    int low = 0;
+    int high = header->mCount;
+    while (low < high) {
+        int mid = (low + high) >> 1;
         const ListEntry* entries = (const ListEntry*)header->begin();
         int order = strcmp(name, (const char*)&entries[mid] + entries[mid].mName);
         if (order == 0) {
             return (void*)&((const ListEntry*)header->begin())[mid];
         }
         if (order > 0) {
-            lo = mid + 1;
+            low = mid + 1;
         } else {
-            hi = mid;
+            high = mid;
         }
     }
     return 0;
@@ -99,20 +113,21 @@ void* findSorted(int* data, const char* name)
 // The same, 8 bytes into a list
 void* findInList(char* data, const char* name)
 {
-    int lo = 0;
-    int hi = *(int*)(data + 8);
-    while (lo < hi) {
-        const RelativeTable* header = (const RelativeTable*)(data + 8);
-        int mid = (lo + hi) >> 1;
+    const ResourceList* list = (const ResourceList*)data;
+    int low = 0;
+    int high = list->mEntries.mCount;
+    while (low < high) {
+        const RelativeTable* header = &list->mEntries;
+        int mid = (low + high) >> 1;
         const ListEntry* entries = (const ListEntry*)header->begin();
         int order = strcmp(name, (const char*)&entries[mid] + entries[mid].mName);
         if (order == 0) {
             return (void*)&((const ListEntry*)header->begin())[mid];
         }
         if (order > 0) {
-            lo = mid + 1;
+            low = mid + 1;
         } else {
-            hi = mid;
+            high = mid;
         }
     }
     return 0;
@@ -122,15 +137,14 @@ void* findInList(char* data, const char* name)
 // The next entry of a type after from (or the first)
 void* findNextOfType(char* data, int type, char* from)
 {
+    const ResourceList* list = (const ResourceList*)data;
     const ListEntry* entry = (const ListEntry*)from;
     if (!entry) {
-        entry = (const ListEntry*)((const RelativeTable*)(data + 8))->begin();
+        entry = (const ListEntry*)list->mEntries.begin();
     } else {
         entry++;
     }
-    const ListEntry* end =
-        (const ListEntry*)((const RelativeTable*)(data + 8))->begin() +
-        *(int*)(data + 8);
+    const ListEntry* end = (const ListEntry*)list->mEntries.begin() + list->mEntries.mCount;
     for (; entry != end; entry++) {
         if (entry->mType == type) {
             return (void*)entry;

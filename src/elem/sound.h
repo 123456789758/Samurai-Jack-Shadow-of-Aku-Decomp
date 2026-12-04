@@ -32,7 +32,7 @@ public:
     virtual ~Sound() {}
     virtual void setEnvelope(float fadeIn, float attack, float sustain, float fadeOut) = 0;
     virtual SoundEnvelope getEnvelope() = 0;
-    virtual void setVolume(float db) = 0;
+    virtual void setVolume(float decibels) = 0;
     virtual float getVolume() = 0;
     virtual void setPitch(float pitch) = 0;
     virtual void setPan(float pan) = 0;

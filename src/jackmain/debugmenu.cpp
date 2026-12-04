@@ -3,8 +3,8 @@
 // The debug menu (teleport, cheats, sound test, settings, mission numbers, the level's node graph,
 // ...) and the pad sequences that turn cheats on. The menu looks more or less identical to the one
 // in Azurik: Rise of Perathia, Adrenium Games' previous game. The release can't open it (see
-// CheatWatcher::fn_80064494). The names are made up, and the unmatched functions keep their
-// address names.
+// CheatWatcher::checkMenuButton). The names are made up; the functions whose purpose is unknown keep
+// their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -48,8 +48,8 @@ ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 class ResourceSet;
 struct SoundData;
 class SoundBus;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
-void* findSoundResource(const char* name, ResourceSet* a);  // a 'wave' resource
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
+void* findSoundResource(const char* name, ResourceSet* set);  // a 'wave' resource
 int playSoundOnce(const SoundData* d, unsigned long flags, SoundBus* c, const Vec& p);  // plays it
 unsigned long strlcpy(char* dst, const char* src, unsigned long size);
 unsigned long strlcat(char* dst, const char* src, unsigned long size);
@@ -135,13 +135,13 @@ class CheatWatcher {
 public:
     CheatWatcher();
     ~CheatWatcher();
-    void update(int a, float dt);
+    void update(int arg, float timeStep);
     void activateCheat(unsigned int cheat, int a);  // turns a cheat on (a is unused)
-    void readPad(int a, float dt);
+    void readPad(int arg, float timeStep);
     void drawMenu();
     bool isMenuOpen();
     int isActive();
-    void fn_80064494(int a, float dt);
+    void checkMenuButton(int arg, float timeStep);
 
     /* 0x00 */ int mStep;    // the step of the sequence
     /* 0x04 */ int mSequence;
@@ -192,25 +192,25 @@ public:
         if (open) {
             fn_v08();
         } else {
-            fn_80063594();
+            onLeave();
         }
         return open;
     }
     virtual void fn_v08() = 0;  // fills it
     // 0x80063594
-    virtual void fn_80063594() { clearItems(); }
+    virtual void onLeave() { clearItems(); }
 };
 
 static void teleportToNode(MenuItem* item, int data);
 static void closeRootPage(MenuItem* item, int data);
-static void fn_80064360(MenuItem* item, int data);
-static void fn_80064C2C(MenuItem* item, int data);
+static void debugMemoryReport(MenuItem* item, int data);
+static void debugToggleGodMode(MenuItem* item, int data);
 static void debugFullHealth(MenuItem* item, int data);
 static void debugFullHonor(MenuItem* item, int data);
 static void debugToggle(MenuItem* item, int data);
-static void fn_80064D78(MenuItem* item, int data);
-static void fn_80064E5C(MenuItem* item, int data);
-static void fn_80064F40(MenuItem* item, int data);
+static void toggleInfiniteShurikens(MenuItem* item, int data);
+static void toggleInfiniteArrows(MenuItem* item, int data);
+static void toggleUnattendedLotus(MenuItem* item, int data);
 static void debugAddKey(MenuItem* item, int data);
 static void completeGame(MenuItem* item, int data);
 static void restartLevel(MenuItem* item, int data);
@@ -313,6 +313,7 @@ RelicMenu::~RelicMenu()
 class CheatMenu : public DebugSubmenu {
 public:
     virtual ~CheatMenu();
+    // 0x80063730
     virtual void fn_v08()
     {
         // NON-MATCHING: register allocation (this, the buffer and the item in r31, r28 and r30
@@ -322,7 +323,7 @@ public:
         buf += g_godMode ? "on" : "off";
         it->setName(buf.mText);
         it->mData = 0;
-        it->mCallback = (MenuCallback)fn_80064C2C;
+        it->mCallback = (MenuCallback)debugToggleGodMode;
         addItem(it);
         it = new MenuItem;
         it->setName("Full Health");
@@ -339,7 +340,7 @@ public:
         buf = "Infinite Shurikens : ";
         buf += g_infiniteShurikens ? "on" : "off";
         it->setName(buf.mText);
-        it->mCallback = (MenuCallback)fn_80064D78;
+        it->mCallback = (MenuCallback)toggleInfiniteShurikens;
         it->mData = 0;
         addItem(it);
         it = new MenuItem;
@@ -347,7 +348,7 @@ public:
         buf = "Infinite Arrows : ";
         buf += g_infiniteArrows ? "on" : "off";
         it->setName(buf.mText);
-        it->mCallback = (MenuCallback)fn_80064E5C;
+        it->mCallback = (MenuCallback)toggleInfiniteArrows;
         it->mData = 0;
         addItem(it);
         it = new MenuItem;
@@ -355,7 +356,7 @@ public:
         buf += g_unattendedLotus ? "on" : "off";
         it->setName(buf.mText);
         it->mData = 0;
-        it->mCallback = (MenuCallback)fn_80064F40;
+        it->mCallback = (MenuCallback)toggleUnattendedLotus;
         addItem(it);
         it = new MenuItem;
         it->setName("Sword : Default");
@@ -427,9 +428,9 @@ public:
         it->mData = 0;
         it->mCallback = (MenuCallback)debugAddKey;
         addItem(it);
-        RelicMenu* r = new RelicMenu;
-        r->setName("Relic Powerups...");
-        addItem(r);
+        RelicMenu* relics = new RelicMenu;
+        relics->setName("Relic Powerups...");
+        addItem(relics);
         it = new MenuItem;
         it->setName("Complete Game (unlock)");
         it->mData = 0;
@@ -470,7 +471,7 @@ class SoundTestMenu : public DebugSubmenu {
 public:
     virtual ~SoundTestMenu();
     // 0x80063E94
-    static void fn_80063E94(MenuItem* item, int data)
+    static void playSoundItem(MenuItem* item, int data)
     {
         void* src = findSoundResource(item->mName.mText, 0);
         if (src) {
@@ -488,7 +489,7 @@ public:
         for (const char** str = g_testSounds; *str; str++) {
             MenuItem* it = new MenuItem;
             it->setName(*str);
-            it->mCallback = (MenuCallback)fn_80063E94;
+            it->mCallback = (MenuCallback)playSoundItem;
             it->mData = 0;
             addItem(it);
         }
@@ -535,7 +536,7 @@ public:
     // 0x80064118
     virtual void fn_v08()
     {
-        g_pMissionTracker->fn_80095DE4();
+        g_pMissionTracker->formatDebugLines();
         for (int i = -1; i < 0x4B; i++) {
             MenuItem* it = new MenuItem;
             it->setName(g_pMissionTracker->getDebugLine(i));
@@ -606,7 +607,7 @@ DebugRootPage::DebugRootPage(CheatWatcher* cheatWatcher, int arg) : CheatPage(ch
     MenuItem* it4 = new MenuItem;
     it4->setName("Memory allocation report");
     it4->mData = 0;
-    it4->mCallback = (MenuCallback)fn_80064360;
+    it4->mCallback = (MenuCallback)debugMemoryReport;
     addItem(it4);
     WhereAmIMenu* it5 = new WhereAmIMenu;
     it5->setName("Where Am I? ...");
@@ -624,7 +625,7 @@ int padMatchesStep(CheatWatcher* cheatWatcher, PadState* pad, unsigned long mask
     //! @bug: the loop tests 12 buttons, but a pad has 9: isDown(9) to isDown(11) read past
     //! mButtons into mPrevButtons, so no step matches on a frame right after A, B or X was down.
     //! Every cheat has a step after one of those buttons, and it must come on the next frame (see
-    //! Game::fn_80080304 in jackmain/game.cpp), so none of them can be entered.
+    //! Game::runFrame in jackmain/game.cpp), so none of them can be entered.
     for (unsigned long bit = 1; bit <= 0x800; bit <<= 1, i++) {
         if (pad->isDown(i)) {
             if (!(mask & bit)) {
@@ -677,7 +678,7 @@ int padMatchesStep(CheatWatcher* cheatWatcher, PadState* pad, unsigned long mask
 }
 
 // Whether a button went down this frame
-static inline int fn_80062B34_inline(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     if (pad->isDown(i) && !pad->mLocked[i]) {
         pad->mLocked[i] = 1;
@@ -687,20 +688,20 @@ static inline int fn_80062B34_inline(PadState* pad, int i)
 }
 
 // 0x80062B34
-void CheatWatcher::update(int arg, float dt)
+void CheatWatcher::update(int arg, float timeStep)
 {
     switch (mMenuState) {
     case 0:
-        readPad(arg, dt);
-        fn_80064494(arg, dt);
+        readPad(arg, timeStep);
+        checkMenuButton(arg, timeStep);
         return;
     case 1: {
-        if (fn_80062B34_inline(getPad(g_playerPad), 7)) {
+        if (pressedButton(getPad(g_playerPad), 7)) {
             mDebugCamera->leaveStack();
             mDebugCamera = 0;
             mMenuState = 0;
         }
-        fn_80064494(arg, dt);
+        checkMenuButton(arg, timeStep);
         return;
     }
     case 2: {
@@ -712,7 +713,7 @@ void CheatWatcher::update(int arg, float dt)
             mMenuState = mDebugCamera != 0;
             return;
         }
-        mPages->update(dt);
+        mPages->update(timeStep);
         return;
     }
     case 3:
@@ -774,10 +775,10 @@ void CheatWatcher::activateCheat(unsigned int cheat, int arg)
 }
 
 // 0x80062E3C
-void CheatWatcher::readPad(int arg, float dt)
+void CheatWatcher::readPad(int arg, float timeStep)
 {
     PadState* pad = getPad(g_playerPad);
-    mSinceStep += dt;
+    mSinceStep += timeStep;
     if (mSinceStep > g_cheatStepTime) {
         mStep = 0;
         mSinceStep = 0.0f;
@@ -815,7 +816,8 @@ static void closeRootPage(MenuItem* item, int data)
 }
 
 // 0x80064360
-static void fn_80064360(MenuItem* item, int data)
+// Empty in this build: the report's code was compiled out
+static void debugMemoryReport(MenuItem* item, int data)
 {
 }
 
@@ -865,7 +867,7 @@ int CheatWatcher::isActive()
 // 0x80064494
 // Empty in the release, and nothing else opens the menu (sets mMenuState to 1 or 2) or builds a
 // DebugRootPage: probably where the debug build checked for the button that opens it.
-void CheatWatcher::fn_80064494(int arg, float dt)
+void CheatWatcher::checkMenuButton(int arg, float timeStep)
 {
 }
 
@@ -881,7 +883,9 @@ static void teleportToNode(MenuItem* item, int data)
     }
 }
 
-static void fn_80064C2C(MenuItem* item, int data)
+// 0x80064C2C
+// Toggles god mode and shows the new state in the item's name
+static void debugToggleGodMode(MenuItem* item, int data)
 {
     // NON-MATCHING: the original has `addi r3, r1, 0x8` where ours has `mr r3, r31` near the call
     // to strlcat.
@@ -905,12 +909,12 @@ static void debugFullHonor(MenuItem* item, int data)
 
 // A debug message to the player: an item's name, and the flag it toggles
 struct DebugToggleMessage {
-    DebugToggleMessage(int type, MenuItem* item, int* v) : unk0(type), unk4(0), unk8(item), unkC(v) {}
+    DebugToggleMessage(int type, MenuItem* item, int* flag) : mType(type), mArg(0), mItem(item), mFlag(flag) {}
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ MenuItem* unk8;
-    /* 0x0C */ int* unkC;
+    /* 0x00 */ int mType;
+    /* 0x04 */ int mArg;
+    /* 0x08 */ MenuItem* mItem;
+    /* 0x0C */ int* mFlag;  // the cheat flag it toggles
 };
 
 // 0x80064D1C
@@ -920,7 +924,7 @@ static void debugToggle(MenuItem* item, int data)
 }
 
 // 0x80064D78
-static void fn_80064D78(MenuItem* item, int data)
+static void toggleInfiniteShurikens(MenuItem* item, int data)
 {
     g_infiniteShurikens ^= 1;
     ((Critter*)g_sim->playerCritter)->handleMessage(tempPtr(DebugToggleMessage(0x10, item, &g_infiniteShurikens)));
@@ -930,7 +934,7 @@ static void fn_80064D78(MenuItem* item, int data)
 }
 
 // 0x80064E5C
-static void fn_80064E5C(MenuItem* item, int data)
+static void toggleInfiniteArrows(MenuItem* item, int data)
 {
     g_infiniteArrows ^= 1;
     ((Critter*)g_sim->playerCritter)->handleMessage(tempPtr(DebugToggleMessage(0x10, item, &g_infiniteArrows)));
@@ -940,7 +944,7 @@ static void fn_80064E5C(MenuItem* item, int data)
 }
 
 // 0x80064F40
-static void fn_80064F40(MenuItem* item, int data)
+static void toggleUnattendedLotus(MenuItem* item, int data)
 {
     g_godMode = g_unattendedLotus = g_unattendedLotus ^ 1;
     ((Critter*)g_sim->playerCritter)->handleMessage(tempPtr(DebugToggleMessage(0x10, item, &g_unattendedLotus)));
@@ -971,7 +975,7 @@ static void completeGame(MenuItem* item, int data)
     load.unk0.mText[0] = 0;
     load.mLevel = "roll_credits";
     load.mStartNode = "startspot";
-    g_sim->requests->mLevelRequest = (int)&load;
+    g_sim->requests->mLevelRequest = &load;
     MenuPage* root = item->getRootPage();
     root->mStack->closePage(root);
 }
@@ -984,7 +988,7 @@ static void restartLevel(MenuItem* item, int data)
     load.unk0.mText[0] = 0;
     load.mLevel = g_sim->name;
     load.mStartNode = "startspot";
-    g_sim->requests->mLevelRequest = (int)&load;
+    g_sim->requests->mLevelRequest = &load;
     MenuPage* root = item->getRootPage();
     root->mStack->closePage(root);
 }
@@ -992,10 +996,10 @@ static void restartLevel(MenuItem* item, int data)
 // 0x8006523C
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     buf[0x4F] = 0;
 }
 
@@ -1015,8 +1019,8 @@ static void stepSetting(MenuItem* item, int data)
 }
 
 // 0x8006538C
-// This file's copy of the 'wave' helper (the calls go to jackmain/aimonsters.cpp's)
-void* fn_8006538C(const char* name, ResourceSet* files)
+// This file's copy of the 'wave' helper, unused (the calls go to jackmain/aimonsters.cpp's)
+void* findSoundResourceUnused(const char* name, ResourceSet* files)
 {
     return findResource(name, FOURCC('w', 'a', 'v', 'e'), files);
 }

@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/elem/mud/angles.cpp"
 // The file name is made up (the original's isn't known).
-// Heading/pitch angles of a direction (elem/mud/angles.h), and an abstract class that weak
-// references can point to.
+// Heading/pitch angles of a direction (elem/mud/angles.h), and the base of what makes
+// characters at points (the critter generators of jackmain/pignodes.cpp).
 #include <new>
 #include <math.h>
 #include "elem/bent/vecmath.h"
@@ -49,16 +49,17 @@ Vec directionFromAngles(float heading, float pitch)
     return Vec(dirX * horizontal, dirY * horizontal, dirZ);
 }
 
+// What made a character; the character keeps a weak reference to it (its list comes first)
 class GeneratorOwner : public RefList {
 public:
     GeneratorOwner();
     virtual ~GeneratorOwner();
-    virtual Vec fn_v01(const Vec& p) = 0;
-    virtual void fn_v02() = 0;
-    virtual void fn_800FCE6C();
-    virtual void fn_800FCE70(const Vec& point, Vec& out, float m[4][4]);  // fn_v01, and an identity
-    virtual int fn_800FCEE4();
-    virtual const char* fn_800FCEEC();
+    virtual Vec getSpawnPoint(int i) = 0;
+    virtual void critterRemoved(int i) = 0;  // its character i was removed
+    virtual void critterGone(int i);  // its character i is gone for good
+    virtual void getRespawnPlace(int i, Vec& pos, float matrix[4][4]);
+    virtual int respawns();  // whether its characters are made again
+    virtual const char* getOwnerName();
 };
 
 // 0x800FCE04
@@ -73,25 +74,25 @@ GeneratorOwner::~GeneratorOwner()
 }
 
 // 0x800FCE6C
-void GeneratorOwner::fn_800FCE6C()
+void GeneratorOwner::critterGone(int i)
 {
 }
 
 // 0x800FCE70
-void GeneratorOwner::fn_800FCE70(const Vec& point, Vec& out, float matrix[4][4])
+void GeneratorOwner::getRespawnPlace(int i, Vec& pos, float matrix[4][4])
 {
-    out = fn_v01(point);
+    pos = getSpawnPoint(i);
     PSMTX44Identity(matrix);
 }
 
 // 0x800FCEE4
-int GeneratorOwner::fn_800FCEE4()
+int GeneratorOwner::respawns()
 {
     return 0;
 }
 
 // 0x800FCEEC
-const char* GeneratorOwner::fn_800FCEEC()
+const char* GeneratorOwner::getOwnerName()
 {
     return "";
 }

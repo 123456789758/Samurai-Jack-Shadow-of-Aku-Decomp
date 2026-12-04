@@ -68,6 +68,17 @@ OSThread* __gUnkThread1 AT_ADDRESS(OS_BASE_CACHED | 0x00D8);
 int __gUnknown800030C0[2] AT_ADDRESS(OS_BASE_CACHED | 0x30C0);
 u8 __gUnknown800030E3 AT_ADDRESS(OS_BASE_CACHED | 0x30E3);
 #else
+// (clangd: declarations only; the MWCC build places them at their addresses)
+extern u32 __OSPhysicalMemSize;
+extern volatile int __OSTVMode;
+extern OSThreadQueue __OSActiveThreadQueue;
+extern OSThread* __OSCurrentThread;
+extern u32 __OSSimulatedMemSize;
+extern volatile u16 __OSDeviceCode;
+extern u16 __OSWirelessPadFixMode;
+extern OSThread* __gUnkThread1;
+extern int __gUnknown800030C0[2];
+extern u8 __gUnknown800030E3;
 #define __OSBusClock  (*(u32 *)(OS_BASE_CACHED | 0x00F8))
 #define __OSCoreClock (*(u32 *)(OS_BASE_CACHED | 0x00FC))
 #endif

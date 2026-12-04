@@ -63,7 +63,7 @@ public:
     virtual int findFollower();
     virtual void buildMatrix(void* out);
     virtual Vec getScaleVector() const;
-    virtual int fn_800FD490();
+    virtual int getFollowedNode();
     virtual void getWorldMatrix(Mat& out);
     virtual void getParentScale(Vec& out);
     virtual void getCameraPosition(Vec& out);
@@ -76,7 +76,7 @@ public:
     void restoreBone(const BoneInfo* in);  // restores it
     void setLocalMatrix(const Mat& matrix);
     void setAbsoluteMatrix(const Mat& matrix);  // and marks it absolute
-    void fn_8011BD8C();  // updates its transform
+    void updateWorldMatrix();  // updates its transform
 
     /* 0x74 */ int mHasLocalMatrix;  // its local matrix is set
     /* 0x78 */ int mHasInputs;  // its position, rotation or scale has inputs
@@ -333,14 +333,19 @@ public:
     /* 0x24 */ RumbleSource mRumble;
 };
 
+// An entry of the sim's list of active paths (Sim::mActivePaths): the player is pulled towards
+// its position (jackmain/playercontroller.cpp)
+struct ActivePath : public CircularNode {
+    /* 0x08 */ Vec mPosition;
+};
+
 // A puppet master ("puppetMaster"): on the sim's list while it is on
 class PuppetMasterNode : public LocatorNode {
 public:
     // 0x8011B95C: the implicit destructor
     virtual void updateNode(unsigned long flags);
 
-    /* 0x24 */ CircularNode mSimLink;
-    /* 0x2C */ Vec mPosition;
+    /* 0x24 */ ActivePath mPath;
 };
 
 Vec pointThroughMatrix(const Mat& matrix, const Vec& point);

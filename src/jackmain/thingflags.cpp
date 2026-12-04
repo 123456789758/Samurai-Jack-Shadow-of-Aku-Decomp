@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/thingflags.cpp"
 // The file name is made up (the original's isn't known).
 // The names of the bits of the things in a level (the "critter", "item", ... flags). A file without
-// <new>: its .rodata starts with its own strings. The names are made up, and the unmatched
-// functions keep their address names.
+// <new>: its .rodata starts with its own strings. The names are made up; the functions whose
+// purpose is unknown keep their address names.
 
 void addCollisionGroup(const char* name, unsigned long bits);  // names some bits (elem/mud/collisiongroups.cpp)
 

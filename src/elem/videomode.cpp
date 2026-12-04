@@ -50,7 +50,8 @@ struct VideoMode {
     /* 0x30 */ int unk30;
 };
 
-int fn_8015D6A8(VideoMode* video, int mode)
+// 0x8015D6A8
+int setVideoMode(VideoMode* video, int mode)
 {
     // NON-MATCHING: the original copies the mode pointer into another register for the
     // progressive scan test (register allocation)

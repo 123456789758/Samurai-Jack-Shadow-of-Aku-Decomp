@@ -1,16 +1,16 @@
 #ifndef JACKMAIN_PAUSEMENU_H
 #define JACKMAIN_PAUSEMENU_H
 // The file name is made up (the original's isn't known).
-// The pause menu (jackmain/pausemenu.cpp). The names are made up, and the unmatched functions keep
-// their address names.
+// The pause menu (jackmain/pausemenu.cpp). The names are made up; the functions whose purpose is
+// unknown keep their address names.
 #include "jackmain/gamemenu.h"
 
 class PauseMenu : public GameMenu {
 public:
     PauseMenu();
     void reloadMenuTextures();  // reloads the textures
-    void fn_8009786C();  // opens it
-    int fn_800985BC();  // moves through it with the pad
+    void open();  // opens it
+    int handlePad();  // moves through it with the pad
     void close();  // closes it
     void draw();
     void backToMain();  // back to the main page

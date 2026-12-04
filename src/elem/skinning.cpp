@@ -30,34 +30,34 @@ void skinIndexedLerp(void* palette, int count, void* src, void* indices, void* w
 
 // The GX state cache (elem/immediate.cpp and others)
 struct GXTevStageState {
-    /* 0x00 */ unsigned long unk0;
+    /* 0x00 */ unsigned long mColorOp;
     /* 0x04 */ char unk4[0x10];
-    /* 0x14 */ unsigned long unk14;
+    /* 0x14 */ unsigned long mColorInput0;
     /* 0x18 */ char unk18[0xC];
-    /* 0x24 */ unsigned long unk24;
+    /* 0x24 */ unsigned long mAlphaOp;
     /* 0x28 */ char unk28[0x10];
-    /* 0x38 */ unsigned long unk38;
+    /* 0x38 */ unsigned long mAlphaInput0;
     /* 0x3C */ char unk3C[0xC];
-    /* 0x48 */ unsigned long unk48;
+    /* 0x48 */ unsigned long mOrder;
     /* 0x4C */ char unk4C[0x8];
 };
 struct GXTexGenState {
-    /* 0x00 */ unsigned long unk0;
+    /* 0x00 */ unsigned long mFunction;
     /* 0x04 */ char unk4[0x10];
 };
 struct GXTevColorState {
-    /* 0x00 */ unsigned short unk0;
+    /* 0x00 */ unsigned short mColor0;
     /* 0x02 */ char unk2[0x6];
 };
 struct GXChannelState {
     /* 0x00 */ char unk0[0x4];
-    /* 0x04 */ unsigned char unk4;
-    /* 0x05 */ unsigned char unk5;
+    /* 0x04 */ unsigned char mAmbientStale;
+    /* 0x05 */ unsigned char mMaterialStale;
     /* 0x06 */ char unk6[0x4];
-    /* 0x0A */ unsigned char unkA;
+    /* 0x0A */ unsigned char mEnabled;
     /* 0x0B */ char unkB[0x15];
 };
-struct Struct_803B8DD0 {
+struct LoadedMatrix {
     /* 0x00 */ unsigned long unk0;
     /* 0x04 */ char unk4[0xC];
 };
@@ -82,15 +82,16 @@ extern GXTexGenState g_texGenStates[8];
 extern GXTevColorState g_tevColorStates[4];
 extern GXChannelState g_channelStates[9];
 extern unsigned long g_loadedLights[256][16];
-extern Struct_803B8DD0 g_loadedPosMatrices[30];
-extern Struct_803B8DD0 g_loadedNrmMatrices[30];
+extern LoadedMatrix g_loadedPosMatrices[30];
+extern LoadedMatrix g_loadedNrmMatrices[30];
 extern VertexFormatCache g_vertexFormatStates[8][26];
 
-void fn_8016AD5C()
+// 0x8016AD5C
+void resetGXCache()
 {
     // NON-MATCHING: 16 of 105 instructions differ (ours has 1 fewer).
     int i;
-    int j;
+    int word;
     g_vertexDesc = 0;
     g_currentMatrix = 0xFFFFFFFF;
     g_clipMode = 0xFFFFFFFF;
@@ -100,30 +101,30 @@ void fn_8016AD5C()
     g_zCompare = 0xFF;
     g_tevStageCount = 0xFF;
     for (i = 0; i < 16; i++) {
-        g_tevStageStates[i].unk0 = 0xFFFFFFFF;
-        g_tevStageStates[i].unk14 = 0xFFFFFFFF;
-        g_tevStageStates[i].unk24 = 0xFFFFFFFF;
-        g_tevStageStates[i].unk38 = 0xFFFFFFFF;
-        g_tevStageStates[i].unk48 = 0xFFFFFFFF;
+        g_tevStageStates[i].mColorOp = 0xFFFFFFFF;
+        g_tevStageStates[i].mColorInput0 = 0xFFFFFFFF;
+        g_tevStageStates[i].mAlphaOp = 0xFFFFFFFF;
+        g_tevStageStates[i].mAlphaInput0 = 0xFFFFFFFF;
+        g_tevStageStates[i].mOrder = 0xFFFFFFFF;
     }
     g_texGenCount = 0xFF;
     for (i = 0; i < 8; i++) {
-        g_texGenStates[i].unk0 = 0xFFFFFFFF;
+        g_texGenStates[i].mFunction = 0xFFFFFFFF;
     }
     for (i = 0; i < 4; i++) {
-        g_tevColorStates[i].unk0 = 0xFFFF;
+        g_tevColorStates[i].mColor0 = 0xFFFF;
     }
     g_channelCount = 0xFF;
     for (i = 0; i < 9; i++) {
-        GXChannelState* e = &g_channelStates[i];
-        e->unk4 = 1;
-        e->unk5 = 1;
-        e->unkA = 0xFF;
+        GXChannelState* channel = &g_channelStates[i];
+        channel->mAmbientStale = 1;
+        channel->mMaterialStale = 1;
+        channel->mEnabled = 0xFF;
     }
     for (i = 0; i < 256; i++) {
-        unsigned long* p = g_loadedLights[i];
-        for (j = 0; j < 16; j++) {
-            p[j] = 0xFFFFFFFF;
+        unsigned long* light = g_loadedLights[i];
+        for (word = 0; word < 16; word++) {
+            light[word] = 0xFFFFFFFF;
         }
     }
     for (i = 0; i < 30; i++) {
@@ -133,58 +134,58 @@ void fn_8016AD5C()
         g_loadedNrmMatrices[i].unk0 = 0xFFFFFFFF;
     }
     for (i = 0; i < 8; i++) {
-        VertexFormatCache* r = g_vertexFormatStates[i];
-        for (j = 0; j < 26; j++) {
-            r[j].unk8 = 0xFF;
+        VertexFormatCache* format = g_vertexFormatStates[i];
+        for (word = 0; word < 26; word++) {
+            format[word].unk8 = 0xFF;
         }
     }
 }
 
 // The GQR setters: the load and store halves, each (scale, type), packed as the register wants.
 // The asm returns by itself; the compiler's own blr after it has a symbol of its own.
-// 0x8016AF00
+// 0x8016AF00 (the compiler's blr after the asm: 0x8016AF20)
 void setGQR0(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR0, %0\n\tblr\n\t.globl fn_8016AF20\n\t.type fn_8016AF20, @function\n\t.size fn_8016AF20, 4\nfn_8016AF20:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AF24
+// 0x8016AF24 (the compiler's blr after the asm: 0x8016AF44)
 void setGQR1(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR1, %0\n\tblr\n\t.globl fn_8016AF44\n\t.type fn_8016AF44, @function\n\t.size fn_8016AF44, 4\nfn_8016AF44:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AF48
+// 0x8016AF48 (the compiler's blr after the asm: 0x8016AF68)
 void setGQR2(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR2, %0\n\tblr\n\t.globl fn_8016AF68\n\t.type fn_8016AF68, @function\n\t.size fn_8016AF68, 4\nfn_8016AF68:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AF6C
+// 0x8016AF6C (the compiler's blr after the asm: 0x8016AF8C)
 void setGQR3(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR3, %0\n\tblr\n\t.globl fn_8016AF8C\n\t.type fn_8016AF8C, @function\n\t.size fn_8016AF8C, 4\nfn_8016AF8C:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AF90
+// 0x8016AF90 (the compiler's blr after the asm: 0x8016AFB0)
 void setGQR4(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR4, %0\n\tblr\n\t.globl fn_8016AFB0\n\t.type fn_8016AFB0, @function\n\t.size fn_8016AFB0, 4\nfn_8016AFB0:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AFB4
+// 0x8016AFB4 (the compiler's blr after the asm: 0x8016AFD4)
 void setGQR5(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR5, %0\n\tblr\n\t.globl fn_8016AFD4\n\t.type fn_8016AFD4, @function\n\t.size fn_8016AFD4, 4\nfn_8016AFD4:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AFD8
+// 0x8016AFD8 (the compiler's blr after the asm: 0x8016AFF8)
 void setGQR6(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR6, %0\n\tblr\n\t.globl fn_8016AFF8\n\t.type fn_8016AFF8, @function\n\t.size fn_8016AFF8, 4\nfn_8016AFF8:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
 }
 
-// 0x8016AFFC
+// 0x8016AFFC (the compiler's blr after the asm: 0x8016B01C)
 void setGQR7(int loadScale, int loadType, int storeScale, int storeType)
 {
     asm volatile("mtspr GQR7, %0\n\tblr\n\t.globl fn_8016B01C\n\t.type fn_8016B01C, @function\n\t.size fn_8016B01C, 4\nfn_8016B01C:" : : "r"((loadScale * 0x100 + loadType) << 16 | storeScale * 0x100 + storeType));
@@ -195,8 +196,8 @@ struct Mtx34 {
 };
 
 // A group of vertices on one matrix
-struct Struct_8016B020_G1 {
-    /* 0x00 */ Mtx34 unk0;
+struct SkinJob1 {
+    /* 0x00 */ Mtx34 mTransform;
     /* 0x30 */ void* mIn;  // positions and normals in
     /* 0x34 */ void* mOut;
     /* 0x38 */ unsigned short mMatrix;
@@ -205,39 +206,39 @@ struct Struct_8016B020_G1 {
 };
 
 // on two matrices with weights
-struct Struct_8016B020_G2 {
-    /* 0x00 */ Mtx34 unk0;
-    /* 0x30 */ Mtx34 unk30;
+struct SkinJob2 {
+    /* 0x00 */ Mtx34 mTransform1;
+    /* 0x30 */ Mtx34 mTransform2;
     /* 0x60 */ void* mIn;
     /* 0x64 */ void* mWeights;
     /* 0x68 */ void* mOut;
-    /* 0x6C */ unsigned short unk6C;
-    /* 0x6E */ unsigned short unk6E;
-    /* 0x70 */ unsigned short unk70;
-    /* 0x72 */ unsigned char unk72;
+    /* 0x6C */ unsigned short mMatrixIndex1;
+    /* 0x6E */ unsigned short mMatrixIndex2;
+    /* 0x70 */ unsigned short mVertexCount;
+    /* 0x72 */ unsigned char mCacheOffset;
 };
 
 // on several matrices, summed into the output by index
-struct Struct_8016B020_G3 {
-    /* 0x00 */ Mtx34 unk0;
-    /* 0x30 */ void* unk30;
-    /* 0x34 */ void* unk34;
-    /* 0x38 */ void* unk38;
-    /* 0x3C */ void* unk3C;
-    /* 0x40 */ unsigned short unk40;
-    /* 0x42 */ unsigned short unk42;
+struct SkinJobSummed {
+    /* 0x00 */ Mtx34 mTransform;
+    /* 0x30 */ void* mSource;
+    /* 0x34 */ void* mSource2;
+    /* 0x38 */ void* mDest;
+    /* 0x3C */ void* mSource3;
+    /* 0x40 */ unsigned short mMatrixIndex;
+    /* 0x42 */ unsigned short mVertexCount;
 };
 
-struct Struct_8016B020 {
+struct SkinState {
     /* 0x00 */ unsigned short mSingleMatrixCount;  // number of single-matrix groups
-    /* 0x02 */ unsigned short unk2;
-    /* 0x04 */ unsigned short unk4;
+    /* 0x02 */ unsigned short mGroup2Count;
+    /* 0x04 */ unsigned short mSummedCount;
     /* 0x06 */ unsigned char mFixedPointScale;  // the fixed-point scale of the positions
-    /* 0x08 */ Struct_8016B020_G1* unk8;
-    /* 0x0C */ Struct_8016B020_G2* unkC;
-    /* 0x10 */ Struct_8016B020_G3* unk10;
+    /* 0x08 */ SkinJob1* mGroup1Jobs;
+    /* 0x0C */ SkinJob2* mGroup2Jobs;
+    /* 0x10 */ SkinJobSummed* mSummedJobs;
     /* 0x14 */ void* mSummedOutput;
-    /* 0x18 */ unsigned long unk18;
+    /* 0x18 */ unsigned long mSummedSize;
     /* 0x1C */ char unk1C[0x8];
     /* 0x24 */ float mBlendPrevious;  // blends with the previous positions when positive
 };
@@ -248,152 +249,153 @@ extern char* g_transformBuffers[2][3];
 void zeroBlocks(void* dst, unsigned long size);
 
 // Transforms a group in the locked cache buffer b and stores it back to dst
-static inline void fn_8016B020_inline(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n)
+static inline void skinGroup1(SkinJob1* job, unsigned char buffer, void* dst, unsigned long size)
 {
-    skinOneMatrix(g, g_lockedBuffers[b] + g->mBufferOffset, g_lockedBuffers[b] + g->mBufferOffset, g->mVertexCount);
-    LCStoreData(dst, g_lockedBuffers[b], n);
+    skinOneMatrix(job, g_lockedBuffers[buffer] + job->mBufferOffset, g_lockedBuffers[buffer] + job->mBufferOffset, job->mVertexCount);
+    LCStoreData(dst, g_lockedBuffers[buffer], size);
 }
 
-static inline void fn_8016B020_inline2(Struct_8016B020_G1* g, unsigned char b, void* dst, unsigned long n,
-                                       const float* k)
+static inline void skinGroup1Lerp(SkinJob1* job, unsigned char buffer, void* dst, unsigned long size,
+                                       const float* blend)
 {
-    skinOneMatrixLerp(g, g_lockedBuffers[b] + g->mBufferOffset, g_lockedBuffers[b] + g->mBufferOffset, g->mVertexCount, k);
-    LCStoreData(dst, g_lockedBuffers[b], n);
+    skinOneMatrixLerp(job, g_lockedBuffers[buffer] + job->mBufferOffset, g_lockedBuffers[buffer] + job->mBufferOffset, job->mVertexCount, blend);
+    LCStoreData(dst, g_lockedBuffers[buffer], size);
 }
 
-static inline void fn_8016B020_inline3(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n)
+static inline void skinGroup2(SkinJob2* job, unsigned char buffer, void* dst, unsigned long size)
 {
-    skinTwoMatrices(g, &g->unk30, g_lockedBuffers[b + 1], g_lockedBuffers[b] + g->unk72, g_lockedBuffers[b] + g->unk72,
-                g->unk70);
-    LCStoreBlocks(dst, g_lockedBuffers[b], n);
+    skinTwoMatrices(job, &job->mTransform2, g_lockedBuffers[buffer + 1], g_lockedBuffers[buffer] + job->mCacheOffset, g_lockedBuffers[buffer] + job->mCacheOffset,
+                job->mVertexCount);
+    LCStoreBlocks(dst, g_lockedBuffers[buffer], size);
 }
 
-static inline void fn_8016B020_inline4(Struct_8016B020_G2* g, unsigned char b, void* dst, unsigned long n,
-                                       const float* k)
+static inline void skinGroup2Lerp(SkinJob2* job, unsigned char buffer, void* dst, unsigned long size,
+                                       const float* blend)
 {
-    skinTwoMatricesLerp(g, &g->unk30, g_lockedBuffers[b + 1], g_lockedBuffers[b] + g->unk72, g_lockedBuffers[b] + g->unk72,
-                g->unk70, k);
-    LCStoreBlocks(dst, g_lockedBuffers[b], n);
+    skinTwoMatricesLerp(job, &job->mTransform2, g_lockedBuffers[buffer + 1], g_lockedBuffers[buffer] + job->mCacheOffset, g_lockedBuffers[buffer] + job->mCacheOffset,
+                job->mVertexCount, blend);
+    LCStoreBlocks(dst, g_lockedBuffers[buffer], size);
 }
 
 // Loads a group's positions, weights and indices into the locked cache buffers b
-static inline void fn_8016B020_inline5(int b, void* p, void* w, void* idx, unsigned long n)
+static inline void loadGroup(int buffer, void* positions, void* weights, void* indices, unsigned long count)
 {
-    LCLoadBlocks(g_transformBuffers[b][0], p, (n * 0xC + 0x1F) >> 5);
-    LCLoadBlocks(g_transformBuffers[b][1], w, (n + 0xF) >> 4);
-    LCLoadBlocks(g_transformBuffers[b][2], idx, (n + 0x1F) >> 5);
+    LCLoadBlocks(g_transformBuffers[buffer][0], positions, (count * 0xC + 0x1F) >> 5);
+    LCLoadBlocks(g_transformBuffers[buffer][1], weights, (count + 0xF) >> 4);
+    LCLoadBlocks(g_transformBuffers[buffer][2], indices, (count + 0x1F) >> 5);
 }
 
-void fn_8016B020(void* palette, void* skin)
+// 0x8016B020
+void skinVertices(void* palette, void* skin)
 {
     // NON-MATCHING: 193 of 616 instructions differ, starting before the call to setGQR7.
-    Mtx34* m = (Mtx34*)palette;
-    Struct_8016B020* s = (Struct_8016B020*)skin;
+    Mtx34* matrices = (Mtx34*)palette;
+    SkinState* state = (SkinState*)skin;
     int blend = 0;
-    if (s->mBlendPrevious > 0.0f) {
+    if (state->mBlendPrevious > 0.0f) {
         blend = 1;
     }
     unsigned short sizes[4];
-    setGQR7(s->mFixedPointScale, 7, s->mFixedPointScale, 7);
-    if (s->mSingleMatrixCount) {
+    setGQR7(state->mFixedPointScale, 7, state->mFixedPointScale, 7);
+    if (state->mSingleMatrixCount) {
         unsigned int i = 0;
-        Struct_8016B020_G1* g = s->unk8;
-        unsigned long n = g->mBufferOffset + g->mVertexCount * 0xC;
-        LCLoadData(g_lockedBuffers[0], g->mIn, n);
-        sizes[0] = n;
-        for (; i < (unsigned int)(s->mSingleMatrixCount - 1); i++) {
-            Struct_8016B020_G1* next = s->unk8 + i + 1;
-            n = next->mBufferOffset + next->mVertexCount * 0xC;
-            int b = ((i + 1) & 1) * 2;
-            LCLoadData(g_lockedBuffers[b], next->mIn, n);
-            sizes[(i + 1) & 1] = n;
-            g = &s->unk8[i];
-            g->unk0 = m[g->mMatrix];
+        SkinJob1* job = state->mGroup1Jobs;
+        unsigned long size = job->mBufferOffset + job->mVertexCount * 0xC;
+        LCLoadData(g_lockedBuffers[0], job->mIn, size);
+        sizes[0] = size;
+        for (; i < (unsigned int)(state->mSingleMatrixCount - 1); i++) {
+            SkinJob1* next = state->mGroup1Jobs + i + 1;
+            size = next->mBufferOffset + next->mVertexCount * 0xC;
+            int buffer = ((i + 1) & 1) * 2;
+            LCLoadData(g_lockedBuffers[buffer], next->mIn, size);
+            sizes[(i + 1) & 1] = size;
+            job = &state->mGroup1Jobs[i];
+            job->mTransform = matrices[job->mMatrix];
             LCQueueWait(1);
             if (blend) {
-                fn_8016B020_inline2(g, (i & 1) * 2, g->mOut, sizes[i & 1], &s->mBlendPrevious);
+                skinGroup1Lerp(job, (i & 1) * 2, job->mOut, sizes[i & 1], &state->mBlendPrevious);
             } else {
-                fn_8016B020_inline(g, (i & 1) * 2, g->mOut, sizes[i & 1]);
+                skinGroup1(job, (i & 1) * 2, job->mOut, sizes[i & 1]);
             }
         }
-        g = &s->unk8[i];
-        g->unk0 = m[g->mMatrix];
+        job = &state->mGroup1Jobs[i];
+        job->mTransform = matrices[job->mMatrix];
         if (blend) {
-            fn_8016B020_inline2(g, (i & 1) * 2, g->mOut, sizes[i & 1], &s->mBlendPrevious);
+            skinGroup1Lerp(job, (i & 1) * 2, job->mOut, sizes[i & 1], &state->mBlendPrevious);
         } else {
-            fn_8016B020_inline(g, (i & 1) * 2, g->mOut, sizes[i & 1]);
+            skinGroup1(job, (i & 1) * 2, job->mOut, sizes[i & 1]);
         }
     }
-    if (s->unk2) {
+    if (state->mGroup2Count) {
         unsigned int i = 0;
-        Struct_8016B020_G2* g = s->unkC;
-        unsigned long n = (g->unk72 + g->unk70 * 0xC + 0x1FU) >> 5;
-        LCLoadBlocks(g_lockedBuffers[0], g->mIn, n);
-        sizes[0] = n;
-        LCLoadBlocks(g_lockedBuffers[1], s->unkC->mWeights, (s->unkC->unk70 * 2 + 0x1FU) >> 5);
-        for (; (unsigned int)(s->unk2 - 1) > i; i++) {
-            int b = ((i + 1) & 1) * 2;
-            g = &s->unkC[i];
-            Struct_8016B020_G2* next = g + 1;
-            n = (next->unk72 + next->unk70 * 0xC + 0x1FU) >> 5;
-            LCLoadBlocks(g_lockedBuffers[b], next->mIn, n);
-            sizes[(i + 1) & 1] = n;
-            next = s->unkC + i + 1;
-            LCLoadBlocks(g_lockedBuffers[b + 1], next->mWeights, (next->unk70 * 2 + 0x1FU) >> 5);
-            g->unk0 = m[g->unk6C];
-            g->unk30 = m[g->unk6E];
+        SkinJob2* job = state->mGroup2Jobs;
+        unsigned long size = (job->mCacheOffset + job->mVertexCount * 0xC + 0x1FU) >> 5;
+        LCLoadBlocks(g_lockedBuffers[0], job->mIn, size);
+        sizes[0] = size;
+        LCLoadBlocks(g_lockedBuffers[1], state->mGroup2Jobs->mWeights, (state->mGroup2Jobs->mVertexCount * 2 + 0x1FU) >> 5);
+        for (; (unsigned int)(state->mGroup2Count - 1) > i; i++) {
+            int buffer = ((i + 1) & 1) * 2;
+            job = &state->mGroup2Jobs[i];
+            SkinJob2* next = job + 1;
+            size = (next->mCacheOffset + next->mVertexCount * 0xC + 0x1FU) >> 5;
+            LCLoadBlocks(g_lockedBuffers[buffer], next->mIn, size);
+            sizes[(i + 1) & 1] = size;
+            next = state->mGroup2Jobs + i + 1;
+            LCLoadBlocks(g_lockedBuffers[buffer + 1], next->mWeights, (next->mVertexCount * 2 + 0x1FU) >> 5);
+            job->mTransform1 = matrices[job->mMatrixIndex1];
+            job->mTransform2 = matrices[job->mMatrixIndex2];
             LCQueueWait(2);
             if (blend) {
-                fn_8016B020_inline4(g, (i & 1) * 2, g->mOut, sizes[i & 1], &s->mBlendPrevious);
+                skinGroup2Lerp(job, (i & 1) * 2, job->mOut, sizes[i & 1], &state->mBlendPrevious);
             } else {
-                fn_8016B020_inline3(g, (i & 1) * 2, g->mOut, sizes[i & 1]);
+                skinGroup2(job, (i & 1) * 2, job->mOut, sizes[i & 1]);
             }
         }
-        g = &s->unkC[i];
-        g->unk0 = m[g->unk6C];
-        g->unk30 = m[g->unk6E];
+        job = &state->mGroup2Jobs[i];
+        job->mTransform1 = matrices[job->mMatrixIndex1];
+        job->mTransform2 = matrices[job->mMatrixIndex2];
         LCQueueWait(0);
         if (blend) {
-            fn_8016B020_inline4(g, (i & 1) * 2, g->mOut, sizes[i & 1], &s->mBlendPrevious);
+            skinGroup2Lerp(job, (i & 1) * 2, job->mOut, sizes[i & 1], &state->mBlendPrevious);
         } else {
-            fn_8016B020_inline3(g, (i & 1) * 2, g->mOut, sizes[i & 1]);
+            skinGroup2(job, (i & 1) * 2, job->mOut, sizes[i & 1]);
         }
     }
-    if (s->unk4) {
-        if (s->unk18) {
-            zeroBlocks(s->mSummedOutput, s->unk18 + 0x1F);
+    if (state->mSummedCount) {
+        if (state->mSummedSize) {
+            zeroBlocks(state->mSummedOutput, state->mSummedSize + 0x1F);
         }
         unsigned int i = 0;
-        Struct_8016B020_G3* g = s->unk10;
-        unsigned long n = g->unk42;
-        fn_8016B020_inline5(0, g->unk30, g->unk34, g->unk3C, n);
+        SkinJobSummed* job = state->mSummedJobs;
+        unsigned long size = job->mVertexCount;
+        loadGroup(0, job->mSource, job->mSource2, job->mSource3, size);
         LCQueueWait(0);
-        for (; (unsigned int)(s->unk4 - 1) > i; i++) {
-            int b = (i + 1) & 1;
-            Struct_8016B020_G3* next = (s->unk10 + i + 1);
-            n = next->unk42;
-            fn_8016B020_inline5(b, next->unk30, next->unk34, next->unk3C, n);
-            g = &s->unk10[i];
-            g->unk0 = m[g->unk40];
+        for (; (unsigned int)(state->mSummedCount - 1) > i; i++) {
+            int buffer = (i + 1) & 1;
+            SkinJobSummed* next = (state->mSummedJobs + i + 1);
+            size = next->mVertexCount;
+            loadGroup(buffer, next->mSource, next->mSource2, next->mSource3, size);
+            job = &state->mSummedJobs[i];
+            job->mTransform = matrices[job->mMatrixIndex];
             LCQueueWait(1);
             if (blend) {
-                skinIndexedLerp(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
-                            g_transformBuffers[i & 1][2], &s->mBlendPrevious);
+                skinIndexedLerp(job, job->mVertexCount, g_transformBuffers[i & 1][0], job->mDest, g_transformBuffers[i & 1][1],
+                            g_transformBuffers[i & 1][2], &state->mBlendPrevious);
             } else {
-                skinIndexed(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+                skinIndexed(job, job->mVertexCount, g_transformBuffers[i & 1][0], job->mDest, g_transformBuffers[i & 1][1],
                             g_transformBuffers[i & 1][2]);
             }
         }
-        g = &s->unk10[i];
-        g->unk0 = m[g->unk40];
+        job = &state->mSummedJobs[i];
+        job->mTransform = matrices[job->mMatrixIndex];
         if (blend) {
-            skinIndexedLerp(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
-                        g_transformBuffers[i & 1][2], &s->mBlendPrevious);
+            skinIndexedLerp(job, job->mVertexCount, g_transformBuffers[i & 1][0], job->mDest, g_transformBuffers[i & 1][1],
+                        g_transformBuffers[i & 1][2], &state->mBlendPrevious);
         } else {
-            skinIndexed(g, g->unk42, g_transformBuffers[i & 1][0], g->unk38, g_transformBuffers[i & 1][1],
+            skinIndexed(job, job->mVertexCount, g_transformBuffers[i & 1][0], job->mDest, g_transformBuffers[i & 1][1],
                         g_transformBuffers[i & 1][2]);
         }
-        DCStoreRange(s->mSummedOutput, s->unk18 + 0x1F);
+        DCStoreRange(state->mSummedOutput, state->mSummedSize + 0x1F);
     }
 }
 
@@ -423,7 +425,7 @@ void initLockedCache()
     setGQR6(8, 4, 8, 4);
 }
 
-// 0x8016BA64
+// 0x8016BA64 (the compiler's blr after the asm: 0x8016BA80)
 // Clears size bytes (whole cache blocks); like the GQR setters, the asm returns by itself (its loop branch
 // is encoded: SN's assembler would leave a relocation on `bdnz+ .L_8016BA70`)
 void zeroBlocks(void* dst, unsigned long size)

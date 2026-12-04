@@ -22,10 +22,11 @@ public:
 
 class AudioDucker : public Task {
 public:
+    // 0x80153A78: the implicit destructor
     // 0x80153AC8
     AudioDucker()
-        : Task(getTaskManager(), 5), mAttenuation(0.0f), mActivateRate(-200.0f), mDeactivateRate(20.0f), mBus(fn_800F03EC(1)),
-          mVolume(fn_800F0344()), mInvertedVolume(mBus)
+        : Task(getTaskManager(), 5), mAttenuation(0.0f), mActivateRate(-200.0f), mDeactivateRate(20.0f), mBus(getSoundBus(1)),
+          mVolume(getMasterBus()), mInvertedVolume(mBus)
     {
     }
     virtual void update();
@@ -53,33 +54,34 @@ public:
 
 static AudioDucker s_ducker;
 
+// 0x801536A0
 void AudioDucker::update()
 {
     // NON-MATCHING: the original tests n >= target (n <= target) and jumps over one shared
     // n = target (cross-jumped); a goto to `v = n` after a single clamp gives that (98.7%), the
     // early-return min/max inlines don't
     float target = mBus->getPlaying() ? mAttenuation : 0.0f;
-    float v = mVolume.getVolume();
-    float dt = mLastUpdate.elapsed();
+    float volume = mVolume.getVolume();
+    float timeStep = mLastUpdate.elapsed();
     mLastUpdate.reset();
-    if (v != target) {
-        if (target < v) {
-            float n = mActivateRate * dt + v;
-            if (n < target) {
-                n = target;
+    if (volume != target) {
+        if (target < volume) {
+            float next = mActivateRate * timeStep + volume;
+            if (next < target) {
+                next = target;
             }
-            v = n;
+            volume = next;
         } else {
-            float n = mDeactivateRate * dt + v;
-            if (n > target) {
-                n = target;
+            float next = mDeactivateRate * timeStep + volume;
+            if (next > target) {
+                next = target;
             }
-            v = n;
+            volume = next;
         }
-        mVolume.setVolume(v);
-        mInvertedVolume.setVolume(-v);
+        mVolume.setVolume(volume);
+        mInvertedVolume.setVolume(-volume);
     }
-    if (v != target || mAttenuation != 0.0f) {
+    if (volume != target || mAttenuation != 0.0f) {
         mFrame = mManager->mFrame + 1;
         linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }

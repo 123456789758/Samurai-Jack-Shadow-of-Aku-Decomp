@@ -2,8 +2,7 @@
 // The file name is made up (the original's isn't known).
 // A timer task that keeps whether the player can see a character (a sweep between them, within 25
 // units), and whether it is in view. The tasks spread themselves over the frames: each waits as
-// many frames as there are of them. The names are made up, and the unmatched functions keep their
-// address names.
+// many frames as there are of them. The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -32,78 +31,81 @@ ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-void queueLine(const Vec& a, const Vec& b, const Vec4& color, int c);  // a debug line
+void queueLine(const Vec& from, const Vec& to, const Vec4& color, int frames);  // a debug line
 const PlaneSet* getClipPlanes();  // the view's planes
 extern Vec4 g_redF;
 
 unsigned long g_visibilityTaskCount = 0;  // the number of tasks
+// Unreferenced
 int lbl_803BE5B8 = 0;
 int lbl_803BE5BC = 0;
 int lbl_803BE5C0 = 0;
 int lbl_803BE5C4 = 0xB1BA;
 
 // Links a task into the bucket of the frame in delay frames (Task::schedule)
-static inline void fn_800654EC_inline(Task* t, unsigned long delay)
+static inline void scheduleTask(Task* task, unsigned long delay)
 {
-    TaskManager* mgr = t->mManager;
+    TaskManager* mgr = task->mManager;
     int frame = mgr->mFrame + delay;
-    t->mFrame = frame;
+    task->mFrame = frame;
     if (delay == 0) {
         if (mgr->mRunningPriority < 0) {
-            t->linkBefore(mgr->mFrameLists + (frame & 63));
+            task->linkBefore(mgr->mFrameLists + (frame & 63));
         } else {
-            t->linkBefore(mgr->mPriorityLists + t->mPriority);
+            task->linkBefore(mgr->mPriorityLists + task->mPriority);
         }
     } else if (delay < 64) {
-        t->linkBefore(mgr->mFrameLists + (frame & 63));
+        task->linkBefore(mgr->mFrameLists + (frame & 63));
     } else {
-        t->linkBefore(&mgr->mLaterList);
+        task->linkBefore(&mgr->mLaterList);
     }
 }
 
 class VisibilityCheck : public Task {
 public:
-    VisibilityCheck(Critter* c);
+    VisibilityCheck(Critter* critter);
     virtual ~VisibilityCheck();
     virtual void update();
-    int fn_80065604();   // whether something is between it and the player
+    int isBlocked();  // something is between it and the player (or the player is over 25 away)
     bool isInView();
-    int fn_80065C74();   // the player can see it
+    int canPlayerSee();
 
-    /* 0x18 */ int unk18;
+    // (0x00 Task)
+    /* 0x18 */ int mVisible;  // the player can see it
     /* 0x1C */ WeakRef<Critter> mCritter;  // the character
 };
 
 // 0x800654EC
 VisibilityCheck::VisibilityCheck(Critter* critter)
-    : Task(critter->Task::mManager, 6), unk18(0), mCritter(critter)
+    : Task(critter->Task::mManager, 6), mVisible(0), mCritter(critter)
 {
-    fn_800654EC_inline(this, ++g_visibilityTaskCount);
+    scheduleTask(this, ++g_visibilityTaskCount);
 }
 
-int VisibilityCheck::fn_80065604()
+// 0x80065604
+int VisibilityCheck::isBlocked()
 {
     // NON-MATCHING: the original jumps to the body on `ble` and sets 0 in the fall-through
     // (`li r3, 0`), where this hoists the 0 and tests `cror` + `bns`; an early `return 0` on
     // `> 625.0f` gives that branch but changes the register allocation
-    Vec p = ((Critter*)g_sim->playerCritter)->mPosition;
-    Vec o = mCritter->mPosition;
+    Vec player = ((Critter*)g_sim->playerCritter)->mPosition;
+    Vec pos = mCritter->mPosition;
     SweepHit hit;
-    Vec d = p - o;
-    int r = 0;
-    if (fn_vecops_inline(d, d) <= 625.0f) {
-        queueLine(p, o, g_redF, 1);
-        r = fn_80149624((BoxTree*)g_sim->things, mCritter.get(), p, o, 0.0f, 0.0f, 0.0f, 0x40, &hit);
+    Vec delta = player - pos;
+    int blocked = 0;
+    if (dotProduct(delta, delta) <= 625.0f) {
+        queueLine(player, pos, g_redF, 1);
+        blocked = sweepTree((BoxTree*)g_sim->things, mCritter.get(), player, pos, 0.0f, 0.0f, 0.0f, 0x40, &hit);
     }
-    return r;
+    return blocked;
 }
 
 // 0x80065778
 void VisibilityCheck::update()
 {
     if (mCritter.get() != g_sim->playerCritter && !mCritter->mSpecies->mFriendly) {
-        unk18 = fn_80065604() ^ 1;
-        fn_800654EC_inline(this, g_visibilityTaskCount);
+        mVisible = isBlocked() ^ 1;
+        scheduleTask(this, g_visibilityTaskCount);
     }
 }
 
@@ -125,9 +127,9 @@ bool VisibilityCheck::isInView()
 }
 
 // 0x80065C74
-int VisibilityCheck::fn_80065C74()
+int VisibilityCheck::canPlayerSee()
 {
-    return unk18;
+    return mVisible;
 }
 
 #include "elem/unk_static48.h"

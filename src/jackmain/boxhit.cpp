@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/boxhit.cpp"
 // The file name is made up (the original's isn't known).
 // Hits what a moving box touches: a hit message to everything it overlaps, unless something is in
-// the way. Nothing calls it. The names are made up, and the unmatched functions keep their address
-// names.
+// the way. Nothing calls it. The names are made up; the functions whose purpose is unknown keep
+// their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -60,21 +60,21 @@ struct BoxHit {
 
 // A hit message
 struct BoxHitMessage {
-    BoxHitMessage(Thing* from, const Vec& p) : unk0(3), unk4(from), unk8(p)
+    BoxHitMessage(Thing* from, const Vec& point) : mType(3), mFrom(from), mPoint(point)
     {
-        
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Thing* unk4;
-    /* 0x08 */ Vec unk8;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Thing* mFrom;
+    /* 0x08 */ Vec mPoint;
 };
 
-void fn_8006C418(const MovingBox* b, const BoxHitter* s)
+// 0x8006C418
+void fn_8006C418(const MovingBox* moving, const BoxHitter* hitter)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 83 of 170 instructions differ
     // (ours has 3 fewer), starting before the call to AABox::makeEmpty.
-    Thing* self = s->unk4;
+    Thing* self = hitter->unk4;
     int sight;
     if (self) {
         sight = self->asCritter();
@@ -83,25 +83,25 @@ void fn_8006C418(const MovingBox* b, const BoxHitter* s)
     }
     BoxHit hit;
     AABox box;
-    b->unk80.fn_8017EBC0(b->unk0[0], box);
+    moving->unk80.transformBy(moving->unk0[0], box);
     BoxTreeLeafVector found(0);
-    unsigned long n = findThingsInBox((BoxTree*)g_sim->things, box, found);
-    if (!n) {
+    unsigned long count = findThingsInBox((BoxTree*)g_sim->things, box, found);
+    if (!count) {
         return;
     }
-    for (unsigned long i = 0; n > i; i++) {
-        Thing* o = (Thing*)(SweepHit*)found.begin()[i];
-        if (o == self || !o->testBox((void*)&b->unk80, b->unk0, 0x8000, &hit)) {
+    for (unsigned long i = 0; count > i; i++) {
+        Thing* thing = (Thing*)(SweepHit*)found.begin()[i];
+        if (thing == self || !thing->testBox((void*)&moving->unk80, moving->unk0, 0x8000, &hit)) {
             continue;
         }
-        if (sight && o->asCritter()) {
-            SweepHit h;
-            if (fn_80149624((BoxTree*)g_sim->things, self, self->mPosition, hit.unk0, 0.0f, 0.1f, 0.1f, 0x3010, &h)) {
+        if (sight && thing->asCritter()) {
+            SweepHit sweepHit;
+            if (sweepTree((BoxTree*)g_sim->things, self, self->mPosition, hit.unk0, 0.0f, 0.1f, 0.1f, 0x3010, &sweepHit)) {
                 continue;
             }
         }
-        BoxHitMessage msg(s->unk4, hit.unk0);
-        o->handleMessage(&msg);
+        BoxHitMessage msg(hitter->unk4, hit.unk0);
+        thing->handleMessage(&msg);
     }
 }
 

@@ -18,7 +18,7 @@ struct RandomRange {
     // second word comes first)
     RandomRange() {}
     RandomRange(float a, float b) : mMin(a), mMax(b) {}
-    RandomRange(const RandomRange& o) : mMin(o.mMin), mMax(o.mMax) {}
+    RandomRange(const RandomRange& other) : mMin(other.mMin), mMax(other.mMax) {}
 
     /* 0x00 */ float mMin;
     /* 0x04 */ float mMax;
@@ -43,10 +43,12 @@ struct EmissionRate {
 class PointEmitter : public ParticleComponent {
 public:
     // 0x80124E4C: the implicit destructor
+    // 0x80124E80
     PointEmitter() : mRate(100.0f, 0.0f), mOffset(0.0f, 0.0f, 0.0f), mVelocity(0.0f, 0.0f, 0.0f),
                        mVelocityVariation(0.0f, 0.0f, 0.0f), mSizeRange(1.0f, 1.0f), mLastSystem(0), mInheritedVelocity(0.0f)
     {
     }
+    // 0x80124F28
     void fn_80124F28(float rate)
     {
         // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
@@ -102,11 +104,13 @@ public:
 class BodyEmitter : public ParticleComponent {
 public:
     // 0x80124FCC: the implicit destructor
+    // 0x80125000
     BodyEmitter(EmitterSkeleton* body)
         : mNextBone(0), mRate(100.0f, 0.0f), mOffset(0.0f, 0.0f, 0.0f), mVelocity(0.0f, 0.0f, 0.0f),
           mVelocityVariation(0.0f, 0.0f, 0.0f), mSizeRange(1.0f, 1.0f), mLastSystem(0), mInheritedVelocity(0.0f), mSkeleton(body)
     {
     }
+    // 0x801250B4
     void fn_801250B4(float rate)
     {
         // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
@@ -150,6 +154,7 @@ public:
 class BurstEmitter : public ParticleComponent {
 public:
     // 0x80125158: the implicit destructor
+    // 0x8012518C
     BurstEmitter()
         : mRate(15.0f, 0.0f), mSpacing(0.01f), mMaxParticles(100), mVelocity(0.0f, 0.0f, 0.0f),
           mVelocityVariation(0.0f, 0.0f, 0.0f), mTargets(0), mTargetCount(0), mTargetCapacity(0)
@@ -169,6 +174,7 @@ public:
         mBranches.mMin = 2.0f;
         mBranches.mMax = 5.0f;
     }
+    // 0x80125274
     void fn_80125274(float rate)
     {
         // NON-MATCHING: the original tests rate >= 0 in the bso form (cror + bso) and keeps rate in
@@ -221,11 +227,11 @@ public:
     virtual void emit(void* range, void* system);
     int reserveTargets(int n);                // makes room for n targets
     void addTarget(ParticleTransform* t);
-    bool fn_80121594(float carry, ParticleRange* r, int* budget, const Vec& from,
-                     ParticleTransform** targets, int n, int segments);
-    Vec fn_80121F50(int i, int n, const Vec& a, const Vec& b);  // a point of a line
-    bool fn_80122240(ParticleRange* r, int* budget, const Vec& p0, const Vec& t0, const Vec& p1,
-                     const Vec& t1, float* carry);  // emits along a curve
+    bool emitBranchingLine(float carry, ParticleRange* particles, int* budget, const Vec& from,
+                           ParticleTransform** targets, int count, int segments);
+    Vec linePoint(int i, int count, const Vec& from, const Vec& to);  // a point of a line
+    bool emitHermiteLine(ParticleRange* particles, int* budget, const Vec& from, const Vec& fromTangent,
+                         const Vec& to, const Vec& toTangent, float* carry);  // emits along a curve
 
     /* 0x98 */ EmissionRate mRate;  // lines per second
     /* 0xA0 */ float mSpacing;   // the distance between particles
@@ -424,9 +430,9 @@ public:
 
 // 0x80125988
 // Advances a rate's fraction (nothing uses it)
-inline int advanceRate(float* rate, float dt)
+inline int advanceRate(float* rate, float timeStep)
 {
-    rate[1] = rate[0] * dt + rate[1];
+    rate[1] = rate[0] * timeStep + rate[1];
     int count = (int)floor(rate[1]);
     rate[1] -= count;
     return count;

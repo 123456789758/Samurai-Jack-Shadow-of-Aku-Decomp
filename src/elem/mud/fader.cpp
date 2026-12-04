@@ -70,11 +70,12 @@ TaskFader::~TaskFader()
 {
 }
 
-void TaskFader::fadeIn(float seconds, const LabelColor& c)
+// 0x800FE884
+void TaskFader::fadeIn(float seconds, const LabelColor& color)
 {
     // NON-MATCHING: 34 of 61 instructions differ.
     mTargetAlpha = 0.0f;
-    mColor = c;
+    mColor = color;
     unscheduleInline(this);
     if (seconds > 0.0f) {
         mColor.mAlpha = 1.0f;
@@ -85,11 +86,12 @@ void TaskFader::fadeIn(float seconds, const LabelColor& c)
     }
 }
 
-void TaskFader::fadeOut(float seconds, const LabelColor& c)
+// 0x800FE978
+void TaskFader::fadeOut(float seconds, const LabelColor& color)
 {
     // NON-MATCHING: 33 of 61 instructions differ.
     mTargetAlpha = 1.0f;
-    mColor = c;
+    mColor = color;
     unscheduleInline(this);
     if (seconds > 0.0f) {
         mColor.mAlpha = 0.0f;
@@ -123,12 +125,13 @@ float TaskFader::getAttenuation()
     return scaleAdd(0.0f, -100.0f, mColor.mAlpha);
 }
 
+// 0x800FEAA8
 void TaskFader::update()
 {
     // NON-MATCHING: ours turns a branch into fsel; 14 of 54 instructions differ (ours has 3 fewer).
-    float a = mColor.mAlpha + mStep;
-    if (a > 0.0f) {
-        mColor.mAlpha = (a < 1.0f ? a : 1.0f);
+    float alpha = mColor.mAlpha + mStep;
+    if (alpha > 0.0f) {
+        mColor.mAlpha = (alpha < 1.0f ? alpha : 1.0f);
     } else {
         mColor.mAlpha = 0.0f;
     }

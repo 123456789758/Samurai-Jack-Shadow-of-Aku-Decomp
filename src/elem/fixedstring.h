@@ -36,7 +36,8 @@ public:
         }
         return *this;
     }
-    // 0x8008D2AC (FixedString<64>), 0x800EFDA0 (FixedString<100>): the first copies
+    // 0x8008D2AC (FixedString<64>), 0x800EFDA0 (FixedString<100>), 0x80116A50 (FixedString<32>): the
+    // first copies
     void format(const char* fmt, ...)
     {
         va_list args;

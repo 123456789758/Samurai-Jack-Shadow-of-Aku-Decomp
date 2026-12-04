@@ -51,7 +51,7 @@ void setPaletteProductMirrored(int index, const float bind[4][4], const float ma
 }
 
 // 0x8015EB6C
-void fn_8015EB6C(int count)  // the joint count (unused)
+void beginPalette(int count)  // the joint count (unused)
 {
 }
 
@@ -71,7 +71,7 @@ void setPaletteProduct(int index, const float bind[4][4], const float matrix[4][
 }
 
 // 0x8015EBE8
-void fn_8015EBE8()
+void endPalette()
 {
 }
 

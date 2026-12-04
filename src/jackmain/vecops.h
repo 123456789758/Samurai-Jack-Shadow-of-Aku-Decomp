@@ -2,7 +2,7 @@
 #define JACKMAIN_VECOPS_H
 // The file name is made up (the original's isn't known).
 // Vector arithmetic the game files use (the engine files define their own copies; += and -= are Vec
-// members). The names are made up, and the unmatched functions keep their address names.
+// members). The names are made up.
 #include "elem/bent/vecmath.h"
 
 static inline Vec operator+(const Vec& a, const Vec& b)
@@ -22,46 +22,47 @@ static inline Vec operator/(const Vec& a, float s)
     return a * (1.0f / s);
 }
 
-static inline float fn_vecops_inline(const Vec& a, const Vec& b)  // dot
+static inline float dotProduct(const Vec& left, const Vec& right)
 {
-    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
+    return left.mX * right.mX + left.mY * right.mY + left.mZ * right.mZ;
 }
 
-static inline float fn_vecops_inline5(float x)  // reciprocal square root
+// The reciprocal square root: the estimate and one Newton step
+static inline float rsqrtNewton(float value)
 {
-    float e;
-    asm("frsqrte %0,%1" : "=f"(e) : "f"(x));
-    e = -(e * e * x - g_floatThree) * (e * g_floatHalf);
-    return e;
+    float est;
+    asm("frsqrte %0,%1" : "=f"(est) : "f"(value));
+    est = -(est * est * value - g_floatThree) * (est * g_floatHalf);
+    return est;
 }
 
-static inline void fn_vecops_inline2(Vec& v, float len)  // scales it to that length
+static inline void scaleToLength(Vec& vec, float len)
 {
-    float l = v.lengthSquared();
-    if (l != 0.0f) {
-        v *= len * fn_vecops_inline5(l);
+    float lenSq = vec.lengthSquared();
+    if (lenSq != 0.0f) {
+        vec *= len * rsqrtNewton(lenSq);
     }
 }
 
-static inline void fn_vecops_inline6(Vec& v)  // normalizes it (the engine's reciprocal square root)
+static inline void normalizeVec(Vec& vec)  // with the engine's reciprocal square root
 {
-    float l = v.lengthSquared();
-    if (l != 0.0f) {
-        v *= fastRsqrt(l);
+    float lenSq = vec.lengthSquared();
+    if (lenSq != 0.0f) {
+        vec *= fastRsqrt(lenSq);
     }
 }
 
-static inline float fn_vecops_inline3(const Vec& a, const Vec& b)  // distance
+static inline float distanceBetween(const Vec& left, const Vec& right)
 {
-    float x = a.mX - b.mX;
-    float y = a.mY - b.mY;
-    float z = a.mZ - b.mZ;
-    return fastSqrt(x * x + y * y + z * z);
+    float deltaX = left.mX - right.mX;
+    float deltaY = left.mY - right.mY;
+    float deltaZ = left.mZ - right.mZ;
+    return fastSqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
 }
 
-static inline Vec fn_vecops_inline4(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& left, const Vec& right)
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - a.mY * b.mX);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ, left.mX * right.mY - left.mY * right.mX);
 }
 
 #endif

@@ -39,7 +39,7 @@ public:
     virtual void pause() = 0;
     virtual void resume() = 0;
     virtual int isPaused() = 0;
-    virtual void setVolume(float db) = 0;
+    virtual void setVolume(float decibels) = 0;
     virtual void setPan(float pan) = 0;
     virtual void setChannelVolumes(float left, float right) = 0;
     virtual void setPitch(float pitch) = 0;
@@ -64,9 +64,9 @@ public:
     /* 0x00 */ long long mStart;
 };
 
-static inline float clampValue(float value, float lo, float hi)
+static inline float clampValue(float value, float low, float high)
 {
-    return value > lo ? (value < hi ? value : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
 // A sound instance. Its settings are passed on to its channel in the next update, those changed
@@ -91,9 +91,9 @@ public:
         return mEnvelope;
     }
     // 0x801449D4
-    virtual void setVolume(float db)
+    virtual void setVolume(float decibels)
     {
-        mVolume = clampValue(db, -100.0f, 0.0f);
+        mVolume = clampValue(decibels, -100.0f, 0.0f);
         mFlags |= 2;
     }
     // 0x80144A10
@@ -110,6 +110,7 @@ public:
         mPan = clampValue(pan, -1.0f, 1.0f);
         mFlags |= 0x10;
     }
+    // 0x80144A68
     virtual void setFalloffStart(float distance)
     {
         // NON-MATCHING: the original tests distance >= 0 (cror, bso) and keeps it in f1 (see
@@ -120,6 +121,7 @@ public:
         mFalloffStart = distance;
         mFlags |= 0x20;
     }
+    // 0x80144A94
     virtual void setFalloffEnd(float distance)
     {
         // NON-MATCHING: the original tests distance >= 0 (cror, bso) and keeps it in f1 (see
@@ -181,8 +183,8 @@ public:
     // 0x80144BEC
     virtual void releaseWhenDone() { mFlags |= 0x40000; }
 
-    void update(float dt);
-    void updateFade(float dt);  // fades in or out with the distance
+    void update(float timeStep);
+    void updateFade(float timeStep);  // fades in or out with the distance
     int init(const SoundData* data, SoundBus* bus, int loop, int is3D);
     int isInRange();
     void releaseChannel();
@@ -279,9 +281,9 @@ SoundInstanceUpdater::SoundInstanceUpdater() : Task(getTaskManager(), 0x11) {}
 // 0x80144CC0
 VolumeControls::VolumeControls()
 {
-    mMaster.setBus(fn_800F0344());
+    mMaster.setBus(getMasterBus());
     for (int i = 0; i < ARRAY_SIZE(mControls); i++) {
-        mControls[i].setBus(fn_800F03EC(i));
+        mControls[i].setBus(getSoundBus(i));
     }
 }
 
@@ -368,7 +370,7 @@ void SoundPool::release(SoundInstance* sound)
 void SoundInstanceUpdater::update()
 {
     float time = mClock.elapsed();
-    float dt = time - mLastTime;
+    float timeStep = time - mLastTime;
     mLastTime = time;
     g_startedSoundCount = 0;
     ListIterator it;
@@ -376,7 +378,7 @@ void SoundInstanceUpdater::update()
     for (it = g_soundPool.mPlaying.begin(); it != g_soundPool.mPlaying.end();) {
         next = it;
         ++next;
-        static_cast<SoundInstance&>(*it).update(dt);
+        static_cast<SoundInstance&>(*it).update(timeStep);
         it = next;
     }
     if (g_soundPool.mPlaying.begin() == g_soundPool.mPlaying.end()) {
@@ -433,21 +435,21 @@ int isPlayingFrom(const void* start, unsigned long size)
 // 0x801438F0
 int SoundMemoryListener::canBeReady(StagedObject* obj)
 {
-    int ok = 1;
+    int ready = 1;
     ListIterator it;
     for (it = g_soundPool.mPlaying.begin(); it != g_soundPool.mPlaying.end(); ++it) {
         const char* data = (const char*)static_cast<SoundInstance&>(*it).mData;
         if (data >= (const char*)obj->getData() &&
             data < (const char*)obj->getData() + obj->getSize()) {
             if (static_cast<SoundInstance&>(*it).isPlaying()) {
-                ok = 0;
+                ready = 0;
                 SoundEnvelope envelope = static_cast<SoundInstance&>(*it).getEnvelope();
                 static_cast<SoundInstance&>(*it).setEnvelope(envelope.mFadeIn, envelope.mAttack, envelope.mSustain, 0.0f);
                 static_cast<SoundInstance&>(*it).stop();
             }
         }
     }
-    return ok;
+    return ready;
 }
 
 // 0x80143A28
@@ -468,13 +470,13 @@ SoundPool::~SoundPool()
 }
 
 // 0x80143BA0
-void SoundInstance::update(float dt)
+void SoundInstance::update(float timeStep)
 {
     if (mFlags & 0x2000) {
         mFlags &= ~0x12000;
     }
     if (mDelay >= 0.0f && !isPaused()) {
-        mDelay -= dt;
+        mDelay -= timeStep;
         if (mDelay <= 0.0f) {
             mDelay = -1.0f;
             mFlags |= 0x1000;
@@ -522,7 +524,7 @@ void SoundInstance::update(float dt)
                     goto start;
                 }
                 if (is3D()) {
-                    updateFade(dt);
+                    updateFade(timeStep);
                 }
                 if (mFlags & 0x1F7) {
                     if (mFlags & 0x1) {
@@ -616,16 +618,16 @@ void SoundInstance::update(float dt)
 }
 
 // 0x80144430
-void SoundInstance::updateFade(float dt)
+void SoundInstance::updateFade(float timeStep)
 {
     int audible;
     if (is3D()) {
         const Vec& listener = getListenerPosition();
         const Vec& pos = mPosition;
-        float dx = pos.mX - listener.mX;
-        float dy = pos.mY - listener.mY;
-        float dz = pos.mZ - listener.mZ;
-        audible = (dx * dx + dy * dy + dz * dz) < (mFalloffEnd * mFalloffEnd);
+        float deltaX = pos.mX - listener.mX;
+        float deltaY = pos.mY - listener.mY;
+        float deltaZ = pos.mZ - listener.mZ;
+        audible = (deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ) < (mFalloffEnd * mFalloffEnd);
     } else {
         audible = 1;
     }
@@ -634,7 +636,7 @@ void SoundInstance::updateFade(float dt)
             if (mFadeInTime <= 0.01f) {
                 mFade = 1.0f;
             } else {
-                mFade += 1.0f / mFadeInTime * dt;
+                mFade += 1.0f / mFadeInTime * timeStep;
                 if (mFade >= 1.0f) {
                     mFade = 1.0f;
                 }
@@ -646,7 +648,7 @@ void SoundInstance::updateFade(float dt)
             if (mFadeOutTime <= 0.01f) {
                 mFade = 0.0f;
             } else {
-                mFade -= 1.0f / mFadeOutTime * dt;
+                mFade -= 1.0f / mFadeOutTime * timeStep;
                 if (mFade <= 0.0f) {
                     mFade = 0.0f;
                 }
@@ -663,7 +665,7 @@ Sound* createSound(const SoundData* data, unsigned long flags, SoundBus* bus)
         return 0;
     }
     if (!bus) {
-        bus = fn_800F03EC(flags & 0xF);
+        bus = getSoundBus(flags & 0xF);
     }
     int is3D = (flags >> 5) & 1;
     int loop = (flags >> 4) & 1;
@@ -722,10 +724,10 @@ int SoundInstance::isInRange()
     if (is3D()) {
         const Vec& listener = getListenerPosition();
         const Vec& pos = mPosition;
-        float dx = pos.mX - listener.mX;
-        float dy = pos.mY - listener.mY;
-        float dz = pos.mZ - listener.mZ;
-        return (dx * dx + dy * dy + dz * dz) < (mFalloffEnd * mFalloffEnd);
+        float deltaX = pos.mX - listener.mX;
+        float deltaY = pos.mY - listener.mY;
+        float deltaZ = pos.mZ - listener.mZ;
+        return (deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ) < (mFalloffEnd * mFalloffEnd);
     }
     return 1;
 }

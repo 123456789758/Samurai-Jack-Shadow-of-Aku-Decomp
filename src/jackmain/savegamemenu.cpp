@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/savegamemenu.cpp"
 // The save menu: the "save?" questions and the memory card problems (no card, no space, format,
 // broken or corrupt card, ...), one page each, with the same picture items as the card menu
-// (jackmain/cardmenu.cpp). The names are made up, and the unmatched functions keep their address
-// names.
+// (jackmain/cardmenu.cpp). The names are made up; the functions whose purpose is unknown keep their
+// address names.
 // NON-MATCHING: 4 of 36 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -44,19 +44,19 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
-void* findTexture(const char* name, ResourceSet* a);  // a texture
-void* findFont(const char* name, ResourceSet* a);  // a font
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
+void* findTexture(const char* name, ResourceSet* set);  // a texture
+void* findFont(const char* name, ResourceSet* set);  // a font
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
 void flushImmediate();  // draws the batch
-void fn_80169674();
-void fn_80169414();
+void freeTextureObjects();
+void beginRenderFrame();
 void setClearColor(const Vec4& color, int a);
-void fn_8016569C(int a);  // ends the frame
+void endFrame(int a);  // ends the frame
 extern Vec4 g_blackF;  // the background color
 void requestLevel(const char* level, const char* spot);  // goes there (jackmain/game.cpp)
-void fn_800CB1C0(const char* msg);  // shows a message (jackmain/gameflow.cpp)
+void drawFrontendMessage(const char* msg);  // shows a message (jackmain/gameflow.cpp)
 extern int g_playerPad;
 extern void* g_selectionTexture;   // jackmain/cardmenu.cpp
 extern int g_cardMenuChoice;     // what was chosen (jackmain/cardmenu.cpp)
@@ -68,18 +68,18 @@ extern int g_saveStartFrame;     // the frame of the last save
 class SequencePicture : public GameMenuItem {
 public:
     SequencePicture(const char* name, int frames, int rate);
-    virtual void fn_800616B8();
+    virtual void drawItem();
     virtual void onFrame();
 
-    /* 0x10 */ int unk10;
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ char unk1C[0x50];
-    /* 0x6C */ char unk6C[0x50];
-    /* 0xBC */ void* unkBC;
+    /* 0x10 */ int mPictureCount;
+    /* 0x14 */ int mFramesShown;
+    /* 0x18 */ int mFramesPerPicture;
+    /* 0x1C */ char mName[0x50];
+    /* 0x6C */ char mCurrentFile[0x50];
+    /* 0xBC */ void* mTexture;
 };
 
-// A request to go somewhere (the sim's unkDC->unk10, as in jackmain/game.cpp)
+// A request to go somewhere (the sim requests' mLevelRequest, as in jackmain/game.cpp)
 struct GotoRequest {
     /* 0x000 */ char mMovie[0x104];  // a movie or what to do
     /* 0x104 */ char mLevel[0x104];
@@ -101,7 +101,7 @@ inline void formatText(char* buf, const char* fmt, ...);
 class SaveMenuItem : public GameMenuItem {
 public:
     SaveMenuItem(const char* name, const ScreenPoint& size, void (*fn)(SaveMenu*), SaveMenu* arg);
-    virtual void fn_800616B8();
+    virtual void drawItem();
     // 0x800C9500
     virtual void onLeft() {}
     // 0x800C9504
@@ -109,69 +109,71 @@ public:
     virtual void reloadTextures();
     virtual void onChoose();
 
-    /* 0x010 */ void (*unk10)(SaveMenu*);  // called when it is chosen
+    /* 0x010 */ void (*mCallback)(SaveMenu*);  // called when it is chosen
     /* 0x014 */ void* mDark;
     /* 0x018 */ void* mBright;
-    /* 0x01C */ char unk1C[0x100];
-    /* 0x11C */ char unk11C[0x100];
+    /* 0x01C */ char mDarkName[0x100];
+    /* 0x11C */ char mBrightName[0x100];
     /* 0x21C */ SaveMenu* mArg;  // the callback's argument
     /* 0x220 */ float mSize;
-    /* 0x224 */ float unk224;
+    /* 0x224 */ float mHeight;
 };
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     buf[0xFF] = 0;
 }
 
+// 0x800C95BC
 inline SaveMenuItem::SaveMenuItem(const char* name, const ScreenPoint& size, void (*fn)(SaveMenu*),
                                       SaveMenu* arg)
 {
     // NON-MATCHING: register allocation differs near the call to formatText.
-    unk1C[0] = 0;
-    unk11C[0] = 0;
-    unk10 = fn;
+    mDarkName[0] = 0;
+    mBrightName[0] = 0;
+    mCallback = fn;
     mArg = arg;
-    mSize = size.unk0;
-    unk224 = size.unk4;
-    formatText(unk1C, "loading/cardmenu/%s_dark.tif", name);
-    formatText(unk11C, "loading/cardmenu/%s_bright.tif", name);
-    mDark = findTexture(unk1C, 0);
-    mBright = findTexture(unk11C, 0);
+    mSize = size.mX;
+    mHeight = size.mY;
+    formatText(mDarkName, "loading/cardmenu/%s_dark.tif", name);
+    formatText(mBrightName, "loading/cardmenu/%s_bright.tif", name);
+    mDark = findTexture(mDarkName, 0);
+    mBright = findTexture(mBrightName, 0);
 }
 
 // 0x800C9684
 inline void SaveMenuItem::reloadTextures()
 {
-    mDark = findTexture(unk1C, 0);
-    mBright = findTexture(unk11C, 0);
+    mDark = findTexture(mDarkName, 0);
+    mBright = findTexture(mBrightName, 0);
 }
 
 // 0x800C96CC
 inline void SaveMenuItem::onChoose()
 {
-    if (unk10) {
-        unk10(mArg);
+    if (mCallback) {
+        mCallback(mArg);
     }
 }
 
-void SaveMenuItem::fn_800616B8()
+// 0x800C7038
+void SaveMenuItem::drawItem()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
     // call to setImmediateMaterial.
     if (mSelected) {
         const ScreenPoint& at = mPosition;
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize, unk224);
+        addRect(at.mX, at.mY, mSize, mHeight);
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_saveMenuPulse), mBright, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, mSize, unk224);
+        addRect(at.mX, at.mY, mSize, mHeight);
     } else {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
-        addRect(mPosition.unk0, mPosition.unk4, mSize, unk224);
+        addRect(mPosition.mX, mPosition.mY, mSize, mHeight);
     }
 }
 
@@ -182,7 +184,7 @@ void SaveMenu::save(int check)
         m_page = 13;
         return;
     }
-    int result = fn_800C3FA0(0);
+    int result = checkCardsForSaving(0);
     GotoRequest* req = (GotoRequest*)g_sim->requests->mLevelRequest;
     const char* spot;
     const char* level;
@@ -393,7 +395,7 @@ void SaveMenu::reloadMenuTextures()
 void SaveMenu::close()
 {
     flushImmediate();
-    fn_80169674();
+    freeTextureObjects();
     GotoRequest* req = (GotoRequest*)g_sim->requests->mLevelRequest;
     if (req) {
         g_sim->requests->mLevelRequest = 0;
@@ -401,7 +403,8 @@ void SaveMenu::close()
     }
 }
 
-void SaveMenu::fn_800C7334(int fromMenu)
+// 0x800C7334
+void SaveMenu::open(int fromMenu)
 {
     // NON-MATCHING: 763 of 1638 instructions differ (ours has 6 fewer), starting before the call to
     // findTexture.
@@ -424,12 +427,12 @@ void SaveMenu::fn_800C7334(int fromMenu)
         level = "frontend_menu";
     }
     bool hub = false;
-    int n = strlen(level);
-    if (n > 3) {
-        hub = !strcmp(level + n - 3, "hub");
+    int length = strlen(level);
+    if (length > 3) {
+        hub = !strcmp(level + length - 3, "hub");
     }
-    n = strlen(cur);
-    if (n > 3 && !strcmp(cur + n - 3, "hub")) {
+    length = strlen(cur);
+    if (length > 3 && !strcmp(cur + length - 3, "hub")) {
         hub = !hub;
     }
     if (!strcmp(cur, "levels/frontend_level")) {
@@ -468,9 +471,9 @@ void SaveMenu::fn_800C7334(int fromMenu)
     page = getPage(3);
     page->setTitle("saving_wait");
     {
-        SequencePicture* a = new SequencePicture("loading/jack_load_00", 15, 5);
-        a->mPosition = ScreenPoint(-20.0f, -140.0f);
-        page->addItem(a);
+        SequencePicture* anim = new SequencePicture("loading/jack_load_00", 15, 5);
+        anim->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(anim);
         page->setTitleAt(ScreenPoint(0.0f, 50.0f));
     }
     page->mBackPage = 2;
@@ -592,9 +595,9 @@ void SaveMenu::fn_800C7334(int fromMenu)
     page = getPage(16);
     page->setTitle("formatting_wait");
     {
-        SequencePicture* a = new SequencePicture("loading/jack_load_00", 15, 5);
-        a->mPosition = ScreenPoint(-20.0f, -140.0f);
-        page->addItem(a);
+        SequencePicture* anim = new SequencePicture("loading/jack_load_00", 15, 5);
+        anim->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(anim);
         page->setTitleAt(ScreenPoint(0.0f, 50.0f));
     }
     page->mBackPage = 2;
@@ -607,10 +610,10 @@ void SaveMenu::draw()
 {
     ELEM_ASSERT(933, m_bAlreadyInitted);
     if (m_controllerPulled) {
-        fn_800CB1C0("pulled_controller");
+        drawFrontendMessage("pulled_controller");
         return;
     }
-    fn_80169414();
+    beginRenderFrame();
     setClearColor(g_blackF, 3);
     g_saveMenuPulse = (float)g_saveMenuFrame / ((float)g_saveMenuPulsePeriod * 0.5f);
     if (1.0f < g_saveMenuPulse) {
@@ -618,14 +621,14 @@ void SaveMenu::draw()
     }
     g_saveMenuFrame = (g_saveMenuFrame + 1) % g_saveMenuPulsePeriod;
     if (m_page != 2) {
-        getPage(m_page)->fn_80092894();
+        getPage(m_page)->drawPage();
     }
     flushImmediate();
-    fn_8016569C(1);
+    endFrame(1);
 }
 
 // Whether a button went down this frame
-static inline int fn_800C8E20_inline(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     if (pad->isDown(i) && !pad->mLocked[i]) {
         pad->mLocked[i] = 1;
@@ -634,48 +637,49 @@ static inline int fn_800C8E20_inline(PadState* pad, int i)
     return 0;
 }
 
-int SaveMenu::fn_800C8E20()
+// 0x800C8E20
+int SaveMenu::isFinished()
 {
     // NON-MATCHING: 37 of 175 instructions differ, starting before the call to getPad.
     static int pushed[3];
     if (m_page == 2) {
         return 1;
     }
-    float t = 0.05f;
+    float deadZone = 0.05f;
     PadState* pad = getPad(g_playerPad);
     if (!pad->mConnected) {
         m_controllerPulled = 1;
     }
     if (m_controllerPulled) {
         for (int i = 0; i < 4; i++) {
-            if (fn_800C8E20_inline(getPad(i), 7)) {
+            if (pressedButton(getPad(i), 7)) {
                 g_playerPad = i;
                 m_controllerPulled = 0;
             }
         }
     }
     GameMenuPage* page = getPage(m_page);
-    if (fn_800C8E20_inline(pad, 0)) {
+    if (pressedButton(pad, 0)) {
         pauseChoose(page);
-    } else if (fn_800C8E20_inline(pad, 1)) {
+    } else if (pressedButton(pad, 1)) {
         pauseBack(page);
     } else {
         for (int i = 0; i < 3; i++) {
             if (pushed[i]) {
-                if (pad->mAxes[i].mX >= -t && pad->mAxes[i].mX <= t && pad->mAxes[i].mY >= -t && pad->mAxes[i].mY <= t) {
+                if (pad->mAxes[i].mX >= -deadZone && pad->mAxes[i].mX <= deadZone && pad->mAxes[i].mY >= -deadZone && pad->mAxes[i].mY <= deadZone) {
                 pushed[i] = 0;
             }
             } else {
-                if (pad->mAxes[i].mX < -t) {
+                if (pad->mAxes[i].mX < -deadZone) {
                     pushed[i] = 1;
                     pauseLeft(page);
-                } else if (pad->mAxes[i].mX > t) {
+                } else if (pad->mAxes[i].mX > deadZone) {
                     pushed[i] = 1;
                     pauseRight(page);
-                } else if (pad->mAxes[i].mY < -t) {
+                } else if (pad->mAxes[i].mY < -deadZone) {
                     pushed[i] = 1;
                     pauseDown(page);
-                } else if (pad->mAxes[i].mY > t) {
+                } else if (pad->mAxes[i].mY > deadZone) {
                     pushed[i] = 1;
                     pauseUp(page);
                 }
@@ -688,14 +692,14 @@ int SaveMenu::fn_800C8E20()
     return 0;
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
-inline void* findFont(const char* name, ResourceSet* a)
+inline void* findFont(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), set);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

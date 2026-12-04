@@ -38,13 +38,13 @@ struct ByMaterial {
 class Renderer {
 public:
     Renderer();
-    void fn_80133D28(unsigned long mask, DrawList& items);  // draws the items with a flag in mask
+    void drawList(unsigned long mask, DrawList& items);  // draws the items with a flag in mask
     void initializeRenderer(const RenderLevelDef* level, void* arg);  // real (__FUNCTION__)
-    void fn_801341B4(DrawItem* begin, DrawItem* end);  // sorts around floors
+    void sortItems(DrawItem* begin, DrawItem* end);  // sorts around floors
     void renderFrame();
     void gatherVisible(void* arg);  // into mOpaque and mTransparent
-    void drawSkyContents(void* sky, const Vec* eye);
-    void fn_801348B0();  // draws the sky
+    void drawSkyContents(struct LevelCell* sky, const Vec* eye);
+    void drawSky();  // draws the sky
     void shutdown();
     void fn_80135FF8();
     void sortByDepth(DrawList& items);
@@ -72,8 +72,8 @@ public:
     /* 0xA4 */ DrawList mTransparent;
 };
 
-void fn_800F6EF4(void* scene, int flags);  // deletes it
-void fn_800F7428(void* scene);
+void deleteGraph(void* scene, int flags);  // deletes it
+void findCellLights(void* scene);
 void* findResource(void* fileSet, unsigned long type, const char* name);
 
 // 0x80135F48
@@ -86,7 +86,7 @@ inline void Renderer::shutdown()
     }
     mSectorCount = 0;
     if (mCellGraph) {
-        fn_800F6EF4(mCellGraph, 3);
+        deleteGraph(mCellGraph, 3);
     }
     mCellGraph = 0;
 }
@@ -94,7 +94,7 @@ inline void Renderer::shutdown()
 // 0x80135FF8
 inline void Renderer::fn_80135FF8()
 {
-    fn_800F7428(mCellGraph);
+    findCellLights(mCellGraph);
 }
 
 extern SettingHandle g_oldStyleSorting;  // "renderer/old style sorting"
@@ -104,7 +104,7 @@ extern SettingHandle g_oldStyleSorting;  // "renderer/old style sorting"
 inline void Renderer::sortByDepth(DrawList& items)
 {
     if (!g_oldStyleSorting.getValue()) {
-        fn_801341B4(items.begin(), items.end());
+        sortItems(items.begin(), items.end());
     } else {
         std::sort(items.begin(), items.end(), FartherFirst());
     }

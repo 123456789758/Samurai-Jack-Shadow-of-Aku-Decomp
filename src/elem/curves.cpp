@@ -3,7 +3,7 @@
 // Animation curves: keys (time, value, tangents) interpolated as Hermite curves (an infinite
 // out-tangent makes a step), with what happens before the first key and after the last one
 // (constant, linear, cycle, cycle with offset, oscillate); and the index of a resource file. The
-// names are made up; the unmatched samplers and their helpers keep their address names.
+// names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string.h>
@@ -42,99 +42,100 @@ struct Curve {
     /* 0x4 */ CurveKeys mKeys;
 };
 
-static inline int fn_8016EB18_inline2(float f)  // finite
+static inline int isFinite(float value)  // finite
 {
-    if ((int)((*(unsigned long*)&f & 0x7F800000) + 0x80800000) >= 0) {
+    if ((int)((*(unsigned long*)&value & 0x7F800000) + 0x80800000) >= 0) {
         return 0;
     }
     return 1;
 }
 
 // a Hermite curve between two keys
-static inline float fn_8016EB18_inline3(const CurveKeys& k, int i, float t)
+static inline float hermite(const CurveKeys& keys, int i, float time)
 {
-    if (k[i].mOutTangent > 3.4028235e38f) {
-        return k[i].mValue;
+    if (keys[i].mOutTangent > 3.4028235e38f) {
+        return keys[i].mValue;
     }
-    float dt = k[i + 1].mTime - k[i].mTime;
-    const float m0 = dt * k[i].mOutTangent;
-    float m1 = k[i + 1].mInTangent * dt;
-    float s = (t - k[i].mTime) / dt;
-    float d = k[i].mValue - k[i + 1].mValue;
-    float m = m0;
-    if (fn_8016EB18_inline2(m1)) {
-        m = m0 + m1;
+    float span = keys[i + 1].mTime - keys[i].mTime;
+    const float outSlope = span * keys[i].mOutTangent;
+    float inSlope = keys[i + 1].mInTangent * span;
+    float frac = (time - keys[i].mTime) / span;
+    float rise = keys[i].mValue - keys[i + 1].mValue;
+    float slopes = outSlope;
+    if (isFinite(inSlope)) {
+        slopes = outSlope + inSlope;
     }
-    return (((d + d + m) * s + ((d * -3.0f - m) - m0)) * s + m0) * s + k[i].mValue;
+    return (((rise + rise + slopes) * frac + ((rise * -3.0f - slopes) - outSlope)) * frac + outSlope) * frac + keys[i].mValue;
 }
 
 // the key before t
-static inline int fn_8016EB18_inline4(const CurveKeys& k, int n, float t)
+static inline int keyBefore(const CurveKeys& keys, int count, float time)
 {
-    int lo = 0;
-    int hi = n - 2;
-    for (; lo < hi; ) {
-        int mid = (lo + hi + 1) >> 1;
-        if (t >= k[mid].mTime) {
-            lo = mid;
+    int low = 0;
+    int high = count - 2;
+    for (; low < high; ) {
+        int mid = (low + high + 1) >> 1;
+        if (time >= keys[mid].mTime) {
+            low = mid;
         } else {
-            hi = mid - 1;
+            high = mid - 1;
         }
     }
-    return lo;
+    return low;
 }
 
-float fn_8016EB18(float t, const Curve* c, int* hint)
+// 0x8016EB18
+float sampleHermite(float time, const Curve* curve, int* hint)
 {
     // NON-MATCHING: 130 of 316 instructions differ (ours has 1 more), starting before the call to
     // fmodf.
-    if (c->mStatic) {
-        return c->mKeys.mValue;
+    if (curve->mStatic) {
+        return curve->mKeys.mValue;
     }
-    int n = c->mKeys.mCount;
-    float t0 = c->mKeys[0].mTime;
-    float t1 = c->mKeys[n - 1].mTime;
+    int count = curve->mKeys.mCount;
+    float start = curve->mKeys[0].mTime;
+    float end = curve->mKeys[count - 1].mTime;
     float offset = 0.0f;
-    if (t <= t0) {
-        switch (c->mPreInfinity) {
+    if (time <= start) {
+        switch (curve->mPreInfinity) {
         case 0:
-            return c->mKeys[0].mValue;
+            return curve->mKeys[0].mValue;
         case 1:
-            return (t - t0) * c->mKeys[0].mInTangent + c->mKeys[0].mValue;
+            return (time - start) * curve->mKeys[0].mInTangent + curve->mKeys[0].mValue;
         case 2: {
-            float r = t1 - t0;
-            float f = fmodf(t - t0, r);
-            if (f < 0.0f) {
-                f += r;
+            float span = end - start;
+            float phase = fmodf(time - start, span);
+            if (phase < 0.0f) {
+                phase += span;
             }
-            t = f + t0;
+            time = phase + start;
             break;
         }
         case 3: {
-            float r = t1 - t0;
-            float f = fmodf(t - t0, r);
-            if (0.0f > f) {
-                f += r;
+            float span = end - start;
+            float phase = fmodf(time - start, span);
+            if (0.0f > phase) {
+                phase += span;
             }
-            float u = f + t0;
-            offset = ((t - u) / r) * (c->mKeys[n - 1].mValue - c->mKeys[0].mValue);
-            t = u;
+            float wrapped = phase + start;
+            offset = ((time - wrapped) / span) * (curve->mKeys[count - 1].mValue - curve->mKeys[0].mValue);
+            time = wrapped;
             break;
         }
         case 4: {
-            float r = t1 - t0;
-            float r2 = r + r;
-            float f = fmodf(t - t0, r2);
-            if (f < 0.0f) {
-                f += r2;
+            float span = end - start;
+            float span2 = span + span;
+            float phase = fmodf(time - start, span2);
+            if (phase < 0.0f) {
+                phase += span2;
             }
-            if (f == r) {
-                return c->mKeys[n - 1].mValue;
+            if (phase == span) {
+                return curve->mKeys[count - 1].mValue;
             }
-            if (f < r) {
-                t = t0 + f;
+            if (phase < span) {
+                time = start + phase;
             } else {
-                t = t0 + r2 - f;
+                time = start + span2 - phase;
             }
             break;
         }
@@ -142,51 +143,51 @@ float fn_8016EB18(float t, const Curve* c, int* hint)
             return 0.0f;
         }
     }
-    if (t >= t1) {
-        switch (c->mPostInfinity) {
+    if (time >= end) {
+        switch (curve->mPostInfinity) {
         case 0:
-            return c->mKeys[n - 1].mValue;
+            return curve->mKeys[count - 1].mValue;
         case 1: {
-            float m = c->mKeys[n - 1].mOutTangent;
-            if (!fn_8016EB18_inline2(m)) {
-                m = 0.0f;
+            float slope = curve->mKeys[count - 1].mOutTangent;
+            if (!isFinite(slope)) {
+                slope = 0.0f;
             }
-            return (t - t1) * m + c->mKeys[n - 1].mValue;
+            return (time - end) * slope + curve->mKeys[count - 1].mValue;
         }
         case 2: {
-            float r = t1 - t0;
-            float f = fmodf(t - t0, r);
-            if (f < 0.0f) {
-                f += r;
+            float span = end - start;
+            float phase = fmodf(time - start, span);
+            if (phase < 0.0f) {
+                phase += span;
             }
-            t = f + t0;
+            time = phase + start;
             break;
         }
         case 3: {
-            float r = t1 - t0;
-            float f = fmodf(t - t0, r);
-            if (f < 0.0f) {
-                f += r;
+            float span = end - start;
+            float phase = fmodf(time - start, span);
+            if (phase < 0.0f) {
+                phase += span;
             }
-            float u = f + t0;
-            offset = (t - u) / r * (c->mKeys[n - 1].mValue - c->mKeys[0].mValue);
-            t = u;
+            float wrapped = phase + start;
+            offset = (time - wrapped) / span * (curve->mKeys[count - 1].mValue - curve->mKeys[0].mValue);
+            time = wrapped;
             break;
         }
         case 4: {
-            float r = t1 - t0;
-            float r2 = r + r;
-            float f = fmodf(t - t0, r2);
-            if (f < 0.0f) {
-                f += r2;
+            float span = end - start;
+            float span2 = span + span;
+            float phase = fmodf(time - start, span2);
+            if (phase < 0.0f) {
+                phase += span2;
             }
-            if (r == f) {
-                return c->mKeys[n - 1].mValue;
+            if (span == phase) {
+                return curve->mKeys[count - 1].mValue;
             }
-            if (r > f) {
-                t = t0 + f;
+            if (span > phase) {
+                time = start + phase;
             } else {
-                t = t0 + r2 - f;
+                time = start + span2 - phase;
             }
             break;
         }
@@ -195,48 +196,50 @@ float fn_8016EB18(float t, const Curve* c, int* hint)
         }
     }
     int i = *hint;
-    if (i < 0 || i + 1 >= n || t < c->mKeys[i].mTime || t >= c->mKeys[i + 1].mTime) {
-        if (i + 2 >= n || t < c->mKeys[i + 1].mTime || t >= c->mKeys[i + 2].mTime) {
-            i = fn_8016EB18_inline4(c->mKeys, n, t);
+    if (i < 0 || i + 1 >= count || time < curve->mKeys[i].mTime || time >= curve->mKeys[i + 1].mTime) {
+        if (i + 2 >= count || time < curve->mKeys[i + 1].mTime || time >= curve->mKeys[i + 2].mTime) {
+            i = keyBefore(curve->mKeys, count, time);
         } else {
             i++;
         }
         *hint = i;
     }
-    return fn_8016EB18_inline3(c->mKeys, i, t) + offset;
+    return hermite(curve->mKeys, i, time) + offset;
 }
 
-float fn_8016F004(float t, const Curve* c, int* hint)
+// 0x8016F004
+float sampleLinear(float time, const Curve* curve, int* hint)
 {
     // NON-MATCHING: 38 of 106 instructions differ (ours has 1 more).
-    int n = c->mKeys.mCount;
-    if (t == c->mKeys[n - 1].mTime) {
-        return c->mKeys[n - 1].mValue;
+    int count = curve->mKeys.mCount;
+    if (time == curve->mKeys[count - 1].mTime) {
+        return curve->mKeys[count - 1].mValue;
     }
     int i = *hint;
-    if (t >= c->mKeys[i + 1].mTime || t < c->mKeys[i].mTime) {
-        if ((i + 2) == n || t < c->mKeys[i + 1].mTime || t >= c->mKeys[i + 2].mTime) {
-            i = fn_8016EB18_inline4(c->mKeys, n, t);
+    if (time >= curve->mKeys[i + 1].mTime || time < curve->mKeys[i].mTime) {
+        if ((i + 2) == count || time < curve->mKeys[i + 1].mTime || time >= curve->mKeys[i + 2].mTime) {
+            i = keyBefore(curve->mKeys, count, time);
         } else {
             i++;
         }
         *hint = i;
     }
-    return fn_8016EB18_inline3(c->mKeys, i, t);
+    return hermite(curve->mKeys, i, time);
 }
 
-float fn_8016F1A8(float t, const Curve* c)
+// 0x8016F1A8
+float sampleCurve2(float time, const Curve* curve)
 {
     // NON-MATCHING: 34 of 81 instructions differ.
-    if (c->mStatic) {
-        return c->mKeys.mValue;
+    if (curve->mStatic) {
+        return curve->mKeys.mValue;
     }
-    int n = c->mKeys.mCount;
-    if (t == c->mKeys[n - 1].mTime) {
-        return c->mKeys[n - 1].mValue;
+    int count = curve->mKeys.mCount;
+    if (time == curve->mKeys[count - 1].mTime) {
+        return curve->mKeys[count - 1].mValue;
     }
-    int i = fn_8016EB18_inline4(c->mKeys, n, t);
-    return fn_8016EB18_inline3(c->mKeys, i, t);
+    int i = keyBefore(curve->mKeys, count, time);
+    return hermite(curve->mKeys, i, time);
 }
 
 // 0x8016F2EC
@@ -288,18 +291,18 @@ struct ResourceIndex {
 // A binary search
 void* findIndexEntry(const ResourceIndex* index, const char* name)
 {
-    int lo = 0;
-    int hi = index->mCount;
-    while (lo < hi) {
-        int mid = (lo + hi) >> 1;
+    int low = 0;
+    int high = index->mCount;
+    while (low < high) {
+        int mid = (low + high) >> 1;
         int order = strcmp(name, (*index)[mid].getName());
         if (order == 0) {
             return (void*)&(*index)[mid];
         }
         if (order > 0) {
-            lo = mid + 1;
+            low = mid + 1;
         } else {
-            hi = mid;
+            high = mid;
         }
     }
     return 0;

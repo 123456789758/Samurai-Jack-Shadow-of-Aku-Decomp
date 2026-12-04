@@ -83,14 +83,14 @@ void unlinkNode(CircularNode* node)
 // 0 if the box is completely behind one of the planes
 int isBoxVisible(const PlaneSet* planes, const Box* box)
 {
-    const Vec3& lo = box->mMin;
-    const Vec3& hi = box->mMax;
+    const Vec3& low = box->mMin;
+    const Vec3& high = box->mMax;
     for (int i = 0; i < planes->mCount; i++) {
         const Plane& plane = planes->mPlanes[i];
         Vec3 corner;
-        corner[0] = plane.mNormal[0] < 0.0f ? lo[0] : hi[0];
-        corner[1] = plane.mNormal[1] < 0.0f ? lo[1] : hi[1];
-        corner[2] = plane.mNormal[2] < 0.0f ? lo[2] : hi[2];
+        corner[0] = plane.mNormal[0] < 0.0f ? low[0] : high[0];
+        corner[1] = plane.mNormal[1] < 0.0f ? low[1] : high[1];
+        corner[2] = plane.mNormal[2] < 0.0f ? low[2] : high[2];
         Vec3 normal = plane.mNormal;
         if (dot(normal, corner) + plane.mDistance < 0.0f) {
             return 0;
@@ -107,22 +107,22 @@ int isBoxFullyInside(const PlaneSet* planes, const Box* box)
         const Plane& plane = planes->mPlanes[i];
         Vec3 corner;
         const Vec3& max = box->mMax;
-        Vec3 lo = box->mMin;
-        Vec3 hi = max;
+        Vec3 low = box->mMin;
+        Vec3 high = max;
         if (plane.mNormal[0] > 0.0f) {
-            corner[0] = lo[0];
+            corner[0] = low[0];
         } else {
-            corner[0] = hi[0];
+            corner[0] = high[0];
         }
         if (plane.mNormal[1] > 0.0f) {
-            corner[1] = lo[1];
+            corner[1] = low[1];
         } else {
-            corner[1] = hi[1];
+            corner[1] = high[1];
         }
         if (plane.mNormal[2] > 0.0f) {
-            corner[2] = lo[2];
+            corner[2] = low[2];
         } else {
-            corner[2] = hi[2];
+            corner[2] = high[2];
         }
         Vec3 normal = plane.mNormal;
         if (dot(normal, corner) + plane.mDistance < 0.0f) {

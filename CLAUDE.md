@@ -157,7 +157,7 @@ so look at the data sections). What blocked the files linked so far:
   definition order gives both.
 - Files that include the node graph header have an unreferenced `"NULL"` right after
   `bad_alloc`: an unused inline function returning a string literal emits it
-  (`fn_nodegraph_inline` in `src/elem/mud/nodegraph.h`). Copies of `__node_alloc`'s
+  (`NodeGraph::getNodeName` in `src/elem/mud/nodegraph.h`, "NULL" for no node). Copies of `__node_alloc`'s
   `_S_chunk_alloc`/`_M_allocate` (without `_M_deallocate`) in files without containers come from
   an unused inline calling `__node_alloc::allocate` (`src/elem/unk_nodealloc.h`); it often goes
   with the 48 zero bytes of `unk_static48.h`, but adding it there breaks matched bent files.
@@ -258,7 +258,7 @@ so look at the data sections). What blocked the files linked so far:
   new local (jackmain/aimonsters.cpp writes nearly all of its vector maths this way).
 - Two 0x40-byte block copies after `PSMTX44Concat` (into a temporary, then into the local) are a
   concat inline returning `Mat` by value, assigned to a `Mat` declared earlier
-  (`Mat m; ... m = fn_8001C964_inline2(s, t);`, jackmain/aicombat.cpp).
+  (`Mat m; ... m = matProduct(s, t);`, jackmain/aicombat.cpp).
 - A message handler or hit callback whose plain path the original places after the special
   one was written `if (special) {...} else {...}`, not as an early return. That is GCC's block
   order, not the condition's (aicombat.cpp's hit handlers and its block/stagger tests).
@@ -294,7 +294,9 @@ so look at the data sections). What blocked the files linked so far:
   copies the loop's first test above it (game/animplayer.cpp's channel search, 69% to 91%).
 - A function returning a struct by value that stores each field straight into the caller's
   result as it computes it (through the return-slot pointer, no local and no block copy at the
-  end) was written with the GNU named return value, `T f(args) return r { r.x = ...; }`
+  end) was written with the GNU named return value, `T f(args) return r { r.x = ...; }`, spelled
+  with `NAMED_RETURN(r)`, `NAMED_RETURN_DECL(T, r)` and `NAMED_RETURN_END(r)` (`elem/macros.h`) so that
+  clangd can parse it
   (jackmain/hudmeters.cpp's bar layout, 64% to 100%; the text template `drawText<T>`).
   Most `T r; ...; return r;` functions are not that: try it per function.
 - A `memset(p, 0, sizeof(T))` behind placement new's null test in a construct loop is an element
@@ -385,7 +387,7 @@ so look at the data sections). What blocked the files linked so far:
   screen point `ScreenPoint`) lives in memory: results stored to the stack and reloaded
   later are such locals (`Size2D box(w, h); ... box.unk4 = lines * lh;`), and an
   offset that is first a constructed local, then reassigned (`off = ScreenPoint(0, 34)`,
-  word copies), with `at = unk4 + off; at.unk0 += ...` (the menu items' `fn_800616B8` in
+  word copies), with `at = unk4 + off; at.unk0 += ...` (the menu items' `drawItem` in
   frontend.cpp and pausemenu.cpp, 76% to 99%; the debug menu frame in elem/mud/menus.cpp).
 - A function returning a 16-byte struct built in a local that starts as `(0, 0, 0)` and `-1`
   and gets a `u16` stored as a word at `+0xC` returns a position-and-cell struct with a default
@@ -713,7 +715,7 @@ so look at the data sections). What blocked the files linked so far:
 - A call whose argument moves come out in another order than the callee's declared parameters
   (`mr r4` before `fmr f1` for a `(float, int)` callee) can mean the callee takes them in that
   order, even when the callee's own prologue copies the float first: jackmain/debugmenu.cpp's
-  `readPad`/`fn_80064494` are `(int, float)` (rename their symbols). Not the varargs format
+  `readPad`/`checkMenuButton` are `(int, float)` (rename their symbols). Not the varargs format
   calls (`formatText`'s `mr r3` last stays unsolved).
 - A `return` block that two later paths jump to (cross-jumped into the first copy, which keeps
   its own `mr r3, r29; b end` instead of being folded into a conditional branch) was one block
@@ -876,7 +878,7 @@ so look at the data sections). What blocked the files linked so far:
   remains: `bns`), and `if (c) { x = a; goto l; } x = b;` into `x = a; if (c) goto l; x = b;`
   (jump-if-true: `bso`). Both match the same insn shape (an inline's early return is that goto)
   and the first is tried first; it is skipped when the test reads `x`, or `x = b` has REG_NOTES.
-  The `bso` form of system.cpp's `fn_801991F8` is still unmatched. A float min/max
+  The `bso` form of system.cpp's `rescaleStick` is still unmatched. A float min/max
   written `if (a <= b) b = a; return b;` keeps its branch: the jump around `b = a` is on the
   reversed test, which get_condition can't reverse back for floats, so no `fsel` (the interval
   min/max of box.cpp, 67% to 97%; the interpreter's FUNC_MIN/MAX). It leaves `b` as
@@ -973,7 +975,7 @@ so look at the data sections). What blocked the files linked so far:
   units with several `__static_initialization_and_destruction_0` give false hits.
 - An argument computed after a call in a later argument (the rate reloaded after the virtual
   `fn_v01`) means that call's by-value result was a named local first
-  (`CellPosition p = path->fn_8009F438(i); ai->runTo(rate, 1.0f, p.mPosition, 0);`).
+  (`CellPosition p = path->getPathPoint(i); ai->runTo(rate, 1.0f, p.mPosition, 0);`).
 - A function in the deferred block whose RTL is far over `8 * (8 + args)` was declared `inline`
   (the limit is then 10000 + 8 per argument): jackmain/airegistry.cpp's `ignoreAllMessages`. In an
   `-O2` file everything after the static initializer was `inline` (only inline functions are
@@ -1202,10 +1204,10 @@ registers and locals.
   (`stfs 0xc(r1)`) was the result of an inline returning it by value: a constructor or copy
   constructor called on the frame base keeps its `this` in a register (integrate.c substitutes a
   constant address only for an offset from the frame), a return slot doesn't. Found so far: a
-  character's position `fn_800BE6BC_inline(c)` (`return c->unk7C;`, the sound starts of
-  playercontroller.cpp), a bone's position `fn_8000EBC8_inline(c, a)` (the hit handlers, which read
-  the call's result through `r.fn_80086B44_inline()`, a `const Vec&` accessor), a matrix's
-  translation (`fn_8014A37C_inline`, talkingmodel.cpp, game/animplayer.cpp), the Euler
+  character's position `positionOf(c)` (`return c->unk7C;`, the sound starts of
+  playercontroller.cpp), a bone's position `bonePos(c, a)` (the hit handlers, which read
+  the call's result through `r.getPosition()`, a `const Vec&` accessor), a matrix's
+  translation (`positionOf`, talkingmodel.cpp, game/animplayer.cpp), the Euler
   quaternion's three axis rotations (rotations.cpp), a white `Vec4` (hudmeters.cpp) and a
   locator's world position (ailocator.cpp). `build/matchkit/fbscan.py` lists the unmatched
   functions that still show it (writes `build/matchkit/fbscan.txt`).
@@ -1222,7 +1224,7 @@ registers and locals.
   it loads the call's earlier arguments (the speed `c->unk134->unk110`) had the point in a named
   local first: `Vec to = c->unk7C + d; ai->walkTo(speed, 0.2f, to, 0);`. The operand
   order shows in the `fadds` (two behaviours matched). A returned path point passed on with no
-  copy was bound to a reference (`const CellPosition& pt = path->fn_8009F438(i);`, then
+  copy was bound to a reference (`const CellPosition& pt = path->getPathPoint(i);`, then
   `pt.mPosition`), and an angle test with a `fabs f1, f1` after the call is `fabsf(angle) < 1.6`
   (the drafts had left the `fabs` out).
 - Matrix rows copied with float stores through the destination row's address (`addi r8, r3,
@@ -1371,7 +1373,7 @@ registers and locals.
     camera's handlers `(const ThingState&, float, PadState*)`. Moving it needs every
     declaration and call changed and the symbol renamed. A callee's wrong parameter order also
     shows in its callers, as register allocation of their argument copies and a callee-saved
-    register for a value that isn't live across the call: the sweep `fn_80149624` is `(tree,
+    register for a value that isn't live across the call: the sweep `sweepTree` is `(tree,
     self, from, to, t, r, h, mask, hit)` (its prologue copies r3-r6, then f2/f3, r7/r8, f1), and
     its one-line wrappers in three files matched only once it was reordered (as did
     aicontroller.cpp's `sweepCritter(c, r, from, to, hit, mask)`).
@@ -1383,7 +1385,7 @@ registers and locals.
     (elem/twig/Resource.cpp's `getResourceSpec`).
   - A virtual call at a vtable offset past the base class's entries (`lwz r0, 0xbc(r9)` where
     ours calls the sim object's position at 0x44) goes to a subclass's own virtual: the
-    camera stack's top is a `Camera` and its position is `fn_800F59E4()`
+    camera stack's top is a `Camera` and its position is `getEye()`
     (nodes.cpp). Entry k sits at `8k + 0xC` (delta at `8k + 8`).
   - Field loads of a vector subtraction's second operand done in the other order
     (`lfs 0x8(r10)` before `lfs 0x7c(r30)`) went through a reference:
@@ -1468,7 +1470,7 @@ registers and locals.
     original keeps the struct's address in a register and reads the field at `+8` from it took
     the struct by reference (`fn(Struct& c)`, `c.unk8`); and a compound assignment whose result
     the original puts in a new register (`fsubs f0, f13, f0` where ours overwrites `f13`) was a
-    new variable (`float g = f - (...)`; ui.cpp's counter fades, `fn_800E0E98_inline`).
+    new variable (`float g = f - (...)`; ui.cpp's counter fades, `counterAlpha`).
   - Store orders the adjacent-move hill climb can't reach: invert our scheduler's mapping (write
     down where each source store lands in ours, then place the target's order through the same
     mapping), then climb from there (sound.cpp's `init`: the original stores in
@@ -1503,7 +1505,7 @@ registers and locals.
     Inlines whose `this` is such a member read its fields at an offset from it: an accessor that
     passes its fields to another inline as arguments loads them first, while one that reads
     them itself loads them after its test (ResourceFile.cpp's buffer position).
-  - A hand-written assert (`if (!c && fn_801967E8(...) == 1) OSPanic(...)`) can differ from
+  - A hand-written assert (`if (!c && assertFailed(...) == 1) OSPanic(...)`) can differ from
     `ELEM_ASSERT`'s `do { ... } while (0)` in register allocation (rancid.cpp's scratch memory).
   - A static initializer that calls a setup function after constructing globals is a static
     object whose constructor calls it, with the zero-length-array member so it takes no storage
@@ -1617,7 +1619,7 @@ registers and locals.
   projectile.cpp, damagezone.cpp's hit and knockback).
 - A vector copied out of a struct returned by value, with the source read through an address
   register (`addi r9, r1, 0x18`, `lfs 0x8(r9)`) and the destination frame-relative, was bound
-  to a reference first: `const WeaponBone& r = c->unk288->fn_80087250(a); Vec pos =
+  to a reference first: `const WeaponBone& r = c->unk288->getWeaponBone(a); Vec pos =
   r.unk0;` (aicombat.cpp's hit handlers; only where it scores better).
 - A box centre computed as a sum stored to a frame temporary and then scaled into the return
   slot with the sum's values forwarded was `Vec s = b.unk0 + b.unkC; return Vec(s.unk0 * 0.5f,
@@ -1666,7 +1668,7 @@ registers and locals.
   A value inserted that way but kept in a register until just before the insert was copied
   into a local of its own first (`int v = total;`, pignodes.cpp).
 - The player read again at each use in one expression (`lwz r9, g_sim`, `lwz 0xc8(r9)`
-  twice) was `fn_8000E4D0_inline()` written at each use, not a `p` local (the coin drops of
+  twice) was `getPlayer()` written at each use, not a `p` local (the coin drops of
   aienemies.cpp and aicontroller.cpp, with `getInt("coinHonor", 2)` and a signed
   count).
 - Behaviour updates on a step counter: `beq` runs (`cmpwi 0; beq; cmpwi 1; beq; b`) are a
@@ -1718,12 +1720,12 @@ registers and locals.
   `ble`, `cmpwi`, `bgt`, `li r0, 0x2c`, one store) is jump.c's second transform: nested `if`s
   with the inner arm jumping past the default (`if (a > 0x70) { if (a < 0x74) { unk14 = 0x2C;
   goto counted; } } unk14 = 0x2A; counted:`). `a > K && a < L` folds into a range test.
-- The game's vector scaling (`fn_vecops_inline2` in jackmain/vecops.h) has its own reciprocal
+- The game's vector scaling (`scaleToLength` in jackmain/vecops.h) has its own reciprocal
   square root, which computes `e * 0.5` after the Newton step and keeps the result in `e`'s
   register (`e = -(e * e * x - k) * (e * h); return e;`), and multiplies `len * rsqrt`: GCC puts
   a constant `len` second, so constant call sites show `r * len` and others `len * r`. That raised
   75 functions and lowered 4 slightly.
-- The sphere query `fn_8014949C` is `(tree, const Vec& p, float r, out)`: its callers set r4,
+- The sphere query `findThingsInSphere` is `(tree, const Vec& p, float r, out)`: its callers set r4,
   then f1, then r5 (critter.cpp's message broadcast to 100%). `build/matchkit/argscan.py`
   (writes `argscan.txt`) lists the callees whose int/float argument setup comes out in another
   order than the original's at unmatched calls; only consistent mismatches across sites point
@@ -1732,7 +1734,7 @@ registers and locals.
   frame-relative (`lwz r9, 0xc(r1)`) where ours goes through the constructor's `this` register
   (`lwz r9, 0x4(r7)`) was passed by value to an inline that does the assignment: the menus'
   item placement is `static inline void f(GameMenuItem* it, ScreenPoint p) { it->unk4 =
-  p; }` called with `Struct_8009314C(x, y)` (four layout loops of frontend.cpp and
+  p; }` called with `ScreenPoint(x, y)` (four layout loops of frontend.cpp and
   gamemenu.cpp to 100%). The cardmenu item's constructor and the page title setter
   `setTitleAt` take the point by value too (`G15Struct_80078F5C` in the mangled names; the
   callers that inline the constructor read the temporary frame-relative). The box grow of
@@ -1752,7 +1754,7 @@ registers and locals.
   load moves before the random call).
 - An inline's first argument whose address the original computes into a saved register before
   a call in its second argument (`addi r30, r29, 0x7c` ahead of the virtual `fn_v01`) was a
-  reference local: `const Vec& cp = c->unk7C; fn_vecops_inline3(cp, path->fn_v01(0).unk0)`
+  reference local: `const Vec& cp = c->unk7C; distanceBetween(cp, path->fn_v01(0).unk0)`
   (aifactory.cpp's `VillagerRunTask`, with `h[2] = h[2] + 0.75` for its height: to 100%).
 - A call result's temporary whose slot the next local does not reuse (the cell list at `0x168`
   above the `Quat` at `0x158`) was a named local, `Quat q = c->getRotation(); q.toTransform(pos,
@@ -1788,7 +1790,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   `r3` tells which pointer is the parameter (MD5's byte reversal in md5.cpp writes
   through the parameter and reads through a copy).
 - Making a loop's code smaller can make its function inlinable, which defers it and reorders
-  the file (the same `+ i` form that matched `findTerrainChunks` moved `fn_8016D080` to the deferred
+  the file (the same `+ i` form that matched `findTerrainChunks` moved `findChunks` to the deferred
   block): rescore the whole unit after a loop change.
 - GCSE runs before the loop pass. If the body computes `i - 1` (a clamped previous index), GCSE
   turns the loop's `i--` into a copy of it, and loop.c no longer sees `i` as an induction
@@ -1860,9 +1862,9 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   emitted too, like `StrafeTask`'s at `80049AD0`). Updates start other tasks through these
   helpers: inlined if the helper comes earlier in the source, a `bl` if later. The deferred
   implicit destructors give the order of the class definitions (jackmain/aicontroller.cpp).
-- The turning helpers `turnTowards`/`fn_8003F4E4`/`turnToHeading` return the `Quat` by value.
+- The turning helpers `turnTowards`/`turnAndPitchTowards`/`turnToHeading` return the `Quat` by value.
   A turn whose rate (`ai->unk28->unk134->unk120`) is loaded after the rotation call and the
-  direction went through the AI controller's inline `fn_80044144_inline`/`_inline2`/`_inline3`
+  direction went through the AI controller's inline `turnAtSpeed`/`_inline2`/`_inline3`
   (`jackmain/aicontroller.h`): the argument order alone shows it, and inside a header inline
   the call stays a `bl` in aicontroller.cpp, which defines the helper early.
 - A task class without a user constructor whose members have constructors (two
@@ -1879,7 +1881,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   copy of that vtable.
 - Most jackmain files have the bone names "m_root" ... "m_waterSurface" in `.rodata` after the
   node graph's "NULL" and eight unreferenced pointers to them first in their `.sdata`: eight
-  file-scope `static const char*` in a widely included header (`lbl_80065CA8_0`..`7` in
+  file-scope `static const char*` in a widely included header (`s_rootBone` ... `s_waterSurfaceBone` in
   `jackmain/critter.h`). The detected jackmain `.sdata` splits are shifted by that table:
   each range starts 0x20 bytes after the file's own table, which sits at the end of the previous
   unit's range (cardmenu.cpp's real `.sdata` is `803BE510`-`803BE54C`). Fix them per unit when
@@ -1923,7 +1925,7 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
 - `InPlaceVector`'s assignment is an uninitialized copy of the source's elements into its own
   storage, with the end pointer stored once at the end (no element-by-element overwrite, no
   destroy loop). That is what every `fn_v02` cell override assigns with; the change raised all of
-  them (effectGraph's `fn_8015710C` now gets inlined into `fn_801574F0`, which the original
+  them (effectGraph's `moveToCells` now gets inlined into `followParent`, which the original
   doesn't). Its copy loop is `new (p++) T(*q++)` in a `while` (the source pointer only advances
   past placement new's null test), and its copy constructor is the same loop with no `unk8(begin())`, and its erase is `std::copy(last, end, first)`. The cell lists
   (`CellList`) hold the cell id `CellId` (`elem/mud/cellid.h`), not
@@ -1934,13 +1936,13 @@ function (`-dL` can be any dump flags; dumps go to `build/matchkit/tmp/rtl`).
   storage's address is known: the constructor is `unk8(begin())`. With `unk8(unk0)` the store's
   value and address both come from the inlined `this`, integrate.c's `subst_constants` can't make
   `frame+N` the stored value, so it cancels the whole insn's substitution and the store stays
-  register-based; CSE then can't connect it to the push's frame-based reload); a list built for one call (`fx.fn_800FE2E8(name, &cells, ...)`) sits
+  register-based; CSE then can't connect it to the push's frame-based reload); a list built for one call (`fx.startNamedSim(name, &cells, ...)`) sits
   in its own block, so it dies right after the call, and is usually declared after the id
   (`CellId id = getThingCell(c); CellList cells;`): constructed before that
   call, its end pointer is reloaded and the push keeps its null test (23 places). The no-cell id `g_noCell` is declared in
   that header before the struct is complete: the original reaches it with `lis`/`addi` everywhere.
   With 24 symbols renamed (`..._Vec2Z15Struct_800FB90Ci4`), about 110 functions improved (JackArmor's
-  `fn_800889CC` from 12% to 90%). Placement new of an `unsigned short` into the struct list still
+  `setLevel` from 12% to 90%). Placement new of an `unsigned short` into the struct list still
   compiles silently, so search for it after such a type change.
 - The screen size `Size2D` (`elem/screen.h`, shared now) has a user-written copy
   constructor: callers of a function returning a plain struct get a `crclr` before the `bl` (the

@@ -33,7 +33,7 @@ void GXSetChanCtrl(int chan, unsigned char enable, int amb, int mat, unsigned lo
 }
 
 void frustum2(Mat& m, float l, float r, float b, float t, float n, float f);  // a perspective
-void fn_80195838(Mat& m, float l, float r, float b, float t, float n, float f);  // an orthographic
+void makeOrtho(Mat& matrix, float left, float right, float bottom, float top, float nearZ, float farZ);  // an orthographic
 void transformPoint4(const Mat& m, const Vec& p, Vec4& out);
 void multiplyColumn(const Mat& m, const Vec4& v, Vec4& out);
 
@@ -51,7 +51,7 @@ struct ClipPlanes {
 };
 
 // A light (elem/light.cpp)
-struct Struct_8016A194 {
+struct LightParams {
     /* 0x00 */ int mType;  // 0 ambient, 1 point, 2 directional
     /* 0x04 */ float mColor[4];
     /* 0x14 */ float mPosOrDir[3];
@@ -68,7 +68,7 @@ ClipPlanes g_clipPlanes;
 ClipPlanes g_viewClipPlanes;  // the same, in view space
 Vec4 g_ambientColor;
 GXLightObj g_lightObjects[8];
-Struct_8016A194* g_drawLights[8];
+LightParams* g_drawLights[8];
 extern GXLightObj g_loadedLights[8];
 extern unsigned char g_channelCount;  // number of channels
 // white and black, and a frame rate that game/animplayer.cpp reads
@@ -78,7 +78,7 @@ extern const unsigned long g_whiteColor = 0xFFFFFF00;
 extern const unsigned long g_blackColor = 0;
 extern const float g_frameRate = 60.0f;
 
-static inline void fn_801697F4_inline(Vec4& p, float x, float y, float z, float w)
+static inline void setVec4(Vec4& p, float x, float y, float z, float w)
 {
     p.mX = x;
     p.mY = y;
@@ -88,20 +88,21 @@ static inline void fn_801697F4_inline(Vec4& p, float x, float y, float z, float 
 
 void updateViewClipPlanes();
 
-static inline void fn_801697F4_inline4(const Mat& m, int type)  // loads a copy of the projection, transposed
+static inline void loadProjection(const Mat& m, int type)  // loads a copy of the projection, transposed
 {
     Mat p = m;
     PSMTX44Transpose(p.mValues, p.mValues);
     GXSetProjection(p.mValues, type);
 }
 
-void fn_801697F4(float l, float r, float b, float t, float n, float f)
+// 0x801697F4
+void setFrustum(float l, float r, float b, float t, float n, float f)
 {
     // NON-MATCHING: 59 of 235 instructions differ, starting before the call to frustum2.
     Mat m;
     frustum2(m, l, r, b, t, n, f);
     g_projection = m;
-    fn_801697F4_inline4(g_projection, 0);
+    loadProjection(g_projection, 0);
     ClipPlanes& c = g_clipPlanes;
     c.mCount = 0;
     c.addPlane(Vec4(0.0f, 0.0f, -1.0f, 0.0f));
@@ -119,10 +120,11 @@ void fn_801697F4(float l, float r, float b, float t, float n, float f)
     }
 }
 
-void fn_80169BA0(float l, float r, float b, float t, float n, float f)
+// 0x80169BA0
+void setOrtho(float l, float r, float b, float t, float n, float f)
 {
     Mat& p = g_projection;
-    fn_80195838(p, l, r, b, t, n, f);
+    makeOrtho(p, l, r, b, t, n, f);
     PSMTX44Transpose(p.mValues, p.mValues);
     GXSetProjection(p.mValues, 1);
     g_clipPlanes.mCount = 0;
@@ -158,7 +160,7 @@ void setCamera(const Quat& rotation, const Vec& pos)
     updateViewClipPlanes();
 }
 
-static inline Vec4 fn_8016A0B0_inline(const Mat& m, const Vec4& p)
+static inline Vec4 columnProduct(const Mat& m, const Vec4& p)
 {
     Vec4 v;
     multiplyColumn(m, p, v);
@@ -171,7 +173,7 @@ void updateViewClipPlanes()
     g_viewClipPlanes.mCount = 0;
     for (int i = 0; i < g_clipPlanes.mCount; i++) {
         Vec4 plane;
-        plane = fn_8016A0B0_inline(g_view, g_clipPlanes.mPlanes[i]);
+        plane = columnProduct(g_view, g_clipPlanes.mPlanes[i]);
         g_viewClipPlanes.addPlane(plane);
     }
 }
@@ -192,7 +194,7 @@ struct GXChannelState {  // a color channel
 };
 extern GXChannelState g_channelStates[9];
 
-static inline void fn_8016A194_inline3(int chan, GXColor c)  // ambient color
+static inline void gxAmbient(int chan, GXColor c)  // ambient color
 {
     if (g_channelStates[chan].mAmbient.r != c.r || g_channelStates[chan].mAmbient.g != c.g || g_channelStates[chan].mAmbient.b != c.b || g_channelStates[chan].mAmbient.a != c.a || 0 != g_channelStates[chan].mAmbientStale) {
         g_channelStates[chan].mAmbientStale = 0;
@@ -201,7 +203,7 @@ static inline void fn_8016A194_inline3(int chan, GXColor c)  // ambient color
     }
 }
 
-static inline void fn_8016A194_inline4(int chan, GXColor c)  // material color
+static inline void gxMatColor(int chan, GXColor c)  // material color
 {
     if (g_channelStates[chan].mMaterial.r != c.r || g_channelStates[chan].mMaterial.g != c.g || g_channelStates[chan].mMaterial.b != c.b || g_channelStates[chan].mMaterial.a != c.a || 0 != g_channelStates[chan].mMaterialStale) {
         g_channelStates[chan].mMaterialStale = 0;
@@ -210,7 +212,7 @@ static inline void fn_8016A194_inline4(int chan, GXColor c)  // material color
     }
 }
 
-static inline void fn_8016A194_inline5(int chan, int amb, unsigned long mask)  // a lit channel
+static inline void gxLitChannel(int chan, int amb, unsigned long mask)  // a lit channel
 {
     if (g_channelStates[chan].mEnabled != 1 || g_channelStates[chan].mAmbientSource != amb || g_channelStates[chan].mMaterialSource != 0 || g_channelStates[chan].mLights != mask || 2 != g_channelStates[chan].mDiffuseFunction || 1 != g_channelStates[chan].mAttenuationFunction) {
         (*(g_channelStates + chan)).mAttenuationFunction = 1;
@@ -223,7 +225,7 @@ static inline void fn_8016A194_inline5(int chan, int amb, unsigned long mask)  /
     }
 }
 
-static inline unsigned char fn_8016A194_inline(float c)  // a color component as a byte
+static inline unsigned char colorByte(float c)  // a color component as a byte
 {
     int i = (int)floor(c * 256.0f);
     int r;
@@ -237,29 +239,30 @@ static inline unsigned char fn_8016A194_inline(float c)  // a color component as
 }
 
 // A color as bytes
-static inline GXColor fn_8016A194_inline6(Vec4 v)
+static inline GXColor toGXColor(Vec4 v)
 {
     GXColor c;
-    c.r = fn_8016A194_inline(v.mX);
-    c.g = fn_8016A194_inline(v.mY);
-    c.b = fn_8016A194_inline(v.mZ);
-    c.a = fn_8016A194_inline(v.mW);
+    c.r = colorByte(v.mX);
+    c.g = colorByte(v.mY);
+    c.b = colorByte(v.mZ);
+    c.a = colorByte(v.mW);
     return c;
 }
 
-static inline Vec4 fn_8016A194_inline7(const Vec4& a, const Vec4& b)  // component products
+static inline Vec4 componentProduct(const Vec4& a, const Vec4& b)  // component products
 {
     return Vec4(a.mX * b.mX, a.mY * b.mY, a.mZ * b.mZ, a.mW * b.mW);
 }
 
-static inline Vec fn_8016A194_inline8(const Mat& m, const Vec& p)  // a point transformed
+static inline Vec transformedPoint(const Mat& m, const Vec& p)  // a point transformed
 {
     Vec w;
     transformPoint(m, p, w);
     return w;
 }
 
-Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale, const Vec4& ambScale,
+// 0x8016A194
+Vec4* computeLighting(Vec4* out, int n, LightParams** lights, const Vec4& scale, const Vec4& ambScale,
                   const Vec4& ambAdd, int vtxColor)
 {
     // NON-MATCHING: ours calls memcmp where the original inlines it; the original's stack frame is
@@ -270,12 +273,12 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
         GXSetNumChans(1);
     }
     unsigned long mask = 0;
-    fn_801697F4_inline(g_ambientColor, 0.0f, 0.0f, 0.0f, 0.0f);
+    setVec4(g_ambientColor, 0.0f, 0.0f, 0.0f, 0.0f);
     for (int i = 0; i < n; i++) {
-        Struct_8016A194* l = lights[i];
+        LightParams* l = lights[i];
         g_drawLights[i] = l;
         GXLightObj* o = &g_lightObjects[i];
-        GXInitLightColor(o, fn_8016A194_inline6(fn_8016A194_inline7(*(const Vec4*)l->mColor, scale)));
+        GXInitLightColor(o, toGXColor(componentProduct(*(const Vec4*)l->mColor, scale)));
         Vec p(l->mPosOrDir[0], l->mPosOrDir[1], l->mPosOrDir[2]);
         if (l->mType == 0) {
             g_ambientColor.mX += l->mColor[0];
@@ -292,11 +295,11 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
                 p.mY = p.mY * k;
                 p.mZ = p.mZ * k;
             }
-            p = fn_8016A194_inline8(g_view, p);
+            p = transformedPoint(g_view, p);
             GXInitLightPos(o, p.mX, p.mY, p.mZ);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
         } else {
-            p = fn_8016A194_inline8(g_view, p);
+            p = transformedPoint(g_view, p);
             GXInitLightPos(o, p.mX, p.mY, p.mZ);
             GXInitLightAttn(o, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, l->mAttenuation[2]);
         }
@@ -314,9 +317,9 @@ Vec4* fn_8016A194(Vec4* out, int n, Struct_8016A194** lights, const Vec4& scale,
     g_ambientColor.mY += ambAdd.mY;
     g_ambientColor.mZ += ambAdd.mZ;
     g_ambientColor.mW = 1.0f;
-    fn_8016A194_inline4(4, *(GXColor*)&g_whiteColor);
-    fn_8016A194_inline3(4, *(GXColor*)&g_blackColor);
-    fn_8016A194_inline5(4, vtxColor != 0, mask);
+    gxMatColor(4, *(GXColor*)&g_whiteColor);
+    gxAmbient(4, *(GXColor*)&g_blackColor);
+    gxLitChannel(4, vtxColor != 0, mask);
     *out = g_ambientColor;
     return out;
 }
@@ -346,7 +349,7 @@ void setProjection(const Mat& matrix, int ortho)
 }
 
 // 0x8016ABFC
-void fn_8016ABFC(float unused, const Vec& value)
+void setWorldOffset(float unused, const Vec& value)
 {
     g_worldOffset = value;
 }
@@ -363,7 +366,7 @@ void setPerspective(float fovX, float fovY, float aspect, float zNear, float zFa
     } else {
         tanY = tanX / aspect;
     }
-    fn_801697F4(-tanX, tanX, -tanY, tanY, zNear, zFar);
+    setFrustum(-tanX, tanX, -tanY, tanY, zNear, zFar);
 }
 
 // 0x8016ACE0
@@ -380,7 +383,7 @@ ClipPlanes* getViewClipPlanes()
 
 // 0x8016ACF8
 // The same as getViewClipPlanes
-ClipPlanes* fn_8016ACF8()
+ClipPlanes* getViewFrustum()
 {
     return &g_viewClipPlanes;
 }

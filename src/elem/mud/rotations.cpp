@@ -69,18 +69,19 @@ static inline Quat rotationFromDirectionInline(const Vec& dir, float roll)
     return rotationFromAngles(getHeading(dir), getPitch(dir), roll);
 }
 
+// 0x800FC738
 // Looks along dir with up as the Z axis
-Quat fn_800FC738(const Vec& dir, const Vec& up)
+Quat lookAlong(const Vec& dir, const Vec& up)
 {
     // NON-MATCHING: 7 of 163 instructions differ (ours has 1 fewer), starting before the call to
     // getHeading.
-    float t = (up.mX * dir.mX + up.mY * dir.mY + up.mZ * dir.mZ) / dir.lengthSquared();
-    Vec u;
-    u.mX = up.mX - dir.mX * t;
-    u.mY = up.mY - dir.mY * t;
-    u.mZ = up.mZ - dir.mZ * t;
-    Quat q = rotationFromDirectionInline(dir, 0.0f);
-    return turnZAxisTowards(q, u);
+    float along = (up.mX * dir.mX + up.mY * dir.mY + up.mZ * dir.mZ) / dir.lengthSquared();
+    Vec upPerp;
+    upPerp.mX = up.mX - dir.mX * along;
+    upPerp.mY = up.mY - dir.mY * along;
+    upPerp.mZ = up.mZ - dir.mZ * along;
+    Quat rot = rotationFromDirectionInline(dir, 0.0f);
+    return turnZAxisTowards(rot, upPerp);
 }
 
 // 0x800FC9C4

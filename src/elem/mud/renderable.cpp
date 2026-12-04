@@ -27,24 +27,25 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 extern SettingHandle g_singleShadow;  // "render/shadows/single shadow" (elem/mud/cellportalgraph.cpp)
 
 // Takes the renderable out of all the shadows on it
-static inline void fn_80132524_inline(Renderable* r)
+static inline void leaveAllShadows(Renderable* renderable)
 {
-    InPlaceVector<Shadow*, 10> cells(r->mShadows);
-    r->mShadows.erase(r->mShadows.mData, r->mShadows.mEnd);
-    for (Shadow** p = cells.mData; p != cells.mEnd; p++) {
-        Shadow* c = *p;
-        std::vector<Renderable*>::iterator it = std::find(c->mReceivers.begin(), c->mReceivers.end(), r);
-        if (it != c->mReceivers.end()) {
-            r->leaveShadow(c);
-            c->mReceivers.erase(it);
+    InPlaceVector<Shadow*, 10> cells(renderable->mShadows);
+    renderable->mShadows.erase(renderable->mShadows.mData, renderable->mShadows.mEnd);
+    for (Shadow** shadowIt = cells.mData; shadowIt != cells.mEnd; shadowIt++) {
+        Shadow* shadow = *shadowIt;
+        std::vector<Renderable*>::iterator it = std::find(shadow->mReceivers.begin(), shadow->mReceivers.end(), renderable);
+        if (it != shadow->mReceivers.end()) {
+            renderable->leaveShadow(shadow);
+            shadow->mReceivers.erase(it);
         }
     }
 }
 
+// 0x80132524
 Renderable::~Renderable()
 {
     // NON-MATCHING: 19 of 144 instructions differ, starting before the call to memmove.
-    fn_80132524_inline(this);
+    leaveAllShadows(this);
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
@@ -57,70 +58,72 @@ static inline Vec operator*(float s, const Vec& v)
     return Vec(v.mX * s, v.mY * s, v.mZ * s);
 }
 
-void Renderable::fn_80132764(Light* l)
+// 0x80132764
+void Renderable::addLight(Light* light)
 {
     // NON-MATCHING: 36 of 108 instructions differ (ours has 1 fewer), starting before the call to
     // find.
-    if (!l || 0 == (l->mFlags & 1)) {
+    if (!light || 0 == (light->mFlags & 1)) {
         return;
     }
-    if (isReflection() ? l->mFlags & 8 : l->mFlags & 4) {
+    if (isReflection() ? light->mFlags & 8 : light->mFlags & 4) {
         return;
     }
     __typeof__(mAddedLights)& v = mAddedLights;
-    Light** p = std::find(v.mData, v.mEnd, l);
-    if (p == v.mEnd) {
+    Light** found = std::find(v.mData, v.mEnd, light);
+    if (found == v.mEnd) {
         return;
     }
     unsigned long max = 5;
     if (v.size() < max) {
-        v.pushBackAtSize(l);
+        v.pushBackAtSize(light);
     } else {
-        Vec c = 0.5f * (mCachedBounds.mMin + mCachedBounds.mMax);
-        float d = getLightIntensity(l, c);
-        float m = 3.4028235e38f;
-        for (p = v.mData; p != v.mEnd; p++) {
-            if (getLightIntensity(*p, c) < m) {
-                m = getLightIntensity(*p, c);
+        Vec center = 0.5f * (mCachedBounds.mMin + mCachedBounds.mMax);
+        float intensity = getLightIntensity(light, center);
+        float weakest = 3.4028235e38f;
+        for (found = v.mData; found != v.mEnd; found++) {
+            if (getLightIntensity(*found, center) < weakest) {
+                weakest = getLightIntensity(*found, center);
             }
         }
-        if (m < d) {
-            *p = l;
+        if (weakest < intensity) {
+            *found = light;
         }
     }
 }
 
-void Renderable::fn_80132914(LevelCell** zones)
+// 0x80132914
+void Renderable::findShadows(LevelCell** zones)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 119 of 264 instructions differ
     // (ours has 5 fewer), starting before the call to memmove.
     if (isReflection()) {
         return;
     }
-    int n = getZones(zones);
-    if (n < 2) {
-        n = 1;
+    int count = getZones(zones);
+    if (count < 2) {
+        count = 1;
     }
     if (mShadows.size() != 0) {
-        fn_80132524_inline(this);
+        leaveAllShadows(this);
     }
     if (!receivesShadows()) {
         return;
     }
-    for (unsigned int i = 0; i < n; i++) {
-        LevelCell* z = zones[i];
-        for (Shadow** p = z->mShadows.begin(); p != z->mShadows.end(); p++) {
-            Shadow* c = *p;
-            if (c->mBounds.overlaps(*fn_v19())) {
+    for (unsigned int i = 0; i < count; i++) {
+        LevelCell* zone = zones[i];
+        for (Shadow** shadowIt = zone->mShadows.begin(); shadowIt != zone->mShadows.end(); shadowIt++) {
+            Shadow* shadow = *shadowIt;
+            if (shadow->mBounds.overlaps(*getRenderBounds())) {
                 if (g_singleShadow.getValue()) {
                     break;
                 }
-                if (c->mRenderQuad == 0) {
-                    Renderable* o = c->mCaster;
+                if (shadow->mRenderQuad == 0) {
+                    Renderable* caster = shadow->mCaster;
                     Renderable* self = this;
-                    if (!o || (this != o && !o->fn_80133868(this))) {
-                        self->enterShadow(c);
-                        c->mReceivers.push_back(self);
+                    if (!caster || (this != caster && !caster->castsNoShadowOn(this))) {
+                        self->enterShadow(shadow);
+                        shadow->mReceivers.push_back(self);
                     }
                 }
             }
@@ -202,42 +205,43 @@ void Renderable::considerLight(Light* light, const Vec& point, int first, int ma
     }
 }
 
-void Renderable::fn_80132DD8(LevelCell** zones)
+// 0x80132DD8
+void Renderable::findLights(LevelCell** zones)
 {
     // NON-MATCHING: 63 of 271 instructions differ (ours has 1 fewer), starting before the call to
     // overlapsSphere.
-    int n = getZones(zones);
-    if (n < 2) {
-        n = 1;
+    int count = getZones(zones);
+    if (count < 2) {
+        count = 1;
     }
     int old = mLightCount;
     Light* prev[6];
     std::copy(mLights, mLights + old, prev);
     mLightCount = 0;
     AABox box(mCachedBounds);
-    Vec c = (box.mMin + box.mMax) * 0.5f;
+    Vec center = (box.mMin + box.mMax) * 0.5f;
     int reflection = isReflection();
-    float w[6];
-    for (int i = 0; i < n; i++) {
-        LevelCell* z = zones[i];
-        int nl = z->mLights.size();
-        for (int j = 0; j < nl; j++) {
-            Light* l = z->mLights[j];
-            if (l && (l->mFlags & 1) != 0 && !(reflection ? l->mFlags & 8 : l->mFlags & 4)) {
-                Vec4 s(l->mBounds);
-                if (box.overlapsSphere(*(const Vec*)&s, s.mW)) {
-                    considerLight(l, c, 0, 4, w);
+    float weights[6];
+    for (int i = 0; i < count; i++) {
+        LevelCell* zone = zones[i];
+        int lightCount = zone->mLights.size();
+        for (int lightIndex = 0; lightIndex < lightCount; lightIndex++) {
+            Light* light = zone->mLights[lightIndex];
+            if (light && (light->mFlags & 1) != 0 && !(reflection ? light->mFlags & 8 : light->mFlags & 4)) {
+                Vec4 sphere(light->mBounds);
+                if (box.overlapsSphere(*(const Vec*)&sphere, sphere.mW)) {
+                    considerLight(light, center, 0, 4, weights);
                 }
             }
         }
     }
     for (int i = 0; i < countHardwareLights(); i++) {
-        Light* l = getHardwareLight(i);
-        if (l && (l->mFlags & 1) && !(reflection ? l->mFlags & 8 : l->mFlags & 4)) {
-            Vec4 s(l->mBounds);
-            if (box.overlapsSphere(*(const Vec*)&s, s.mW)) {
-                Vec q = box.closestPoint(l->mPosition);
-                considerLight(l, q, 4, 5, w);
+        Light* light = getHardwareLight(i);
+        if (light && (light->mFlags & 1) && !(reflection ? light->mFlags & 8 : light->mFlags & 4)) {
+            Vec4 sphere(light->mBounds);
+            if (box.overlapsSphere(*(const Vec*)&sphere, sphere.mW)) {
+                Vec closest = box.closestPoint(light->mPosition);
+                considerLight(light, closest, 4, 5, weights);
             }
         }
     }

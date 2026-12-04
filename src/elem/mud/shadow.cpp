@@ -18,7 +18,7 @@ ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 
 extern "C" void PSMTX44Concat(const float first[4][4], const float second[4][4], float product[4][4]);
-void fn_801949D4(Mat& matrix, const Vec& eye, const Vec& at, const Vec& up);  // look at
+void makeLookAt(Mat& matrix, const Vec& eye, const Vec& target, const Vec& up);  // look at
 void ortho2(Mat& matrix, float width, float height, float zNear, float zFar);
 void invertMatrix(const Mat& in, Mat& out);
 void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix
@@ -27,18 +27,18 @@ void setProjection(const Mat& projection, int mode);
 struct TextureData;  // a render texture (elem/rancid/gamecube/rancid.cpp)
 int beginRenderTarget(TextureData* tex);  // starts rendering into it
 void endRenderTarget();  // done rendering
-void* fn_80166F34(int width, int height, int format);  // a render texture (really (unsigned short, unsigned short, int): the conversions cost 3 functions)
+void* newTexture(int width, int height, int format);  // a render texture (really (unsigned short, unsigned short, int): the conversions cost 3 functions)
 void deleteRenderTarget(TextureData* tex);
 extern Mat g_view;
 extern Mat g_projection;
 extern SettingHandle g_renderShadows;  // "render/shadows/render shadows" (gameshader.cpp)
 extern const int g_shadowTextureSize;
 
-void fn_80166508(const MeshBatch* batch);
+void drawMesh(const MeshBatch* batch);
 
 // A vertex of the quad
-struct Struct_8035B5FC {
-    Struct_8035B5FC() {}
+struct ShadowQuadVertex {
+    ShadowQuadVertex() {}
 
     /* 0x00 */ Vec unk0;
     /* 0x0C */ char unkC[0xC];
@@ -50,13 +50,13 @@ struct ShadowSettings {
     ShadowSettings() : mFixedDir(1.0f, 1.0f, 5.0f) {}
 
     /* 0x00 */ Vec mFixedDir;  // the fixed shadows' direction
-    /* 0x0C */ Struct_8035B5FC unkC[4];
+    /* 0x0C */ ShadowQuadVertex unkC[4];
 };
 
 SettingHandle g_renderCharacterShadows("render/shadows/render character shadows", 1, 0, 2, 0);
 // A matrix given by its elements
-struct Struct_8035AEA8 : public Mat {
-    Struct_8035AEA8(float a00, float a01, float a02, float a03, float a10, float a11, float a12, float a13,
+struct ElementMatrix : public Mat {
+    ElementMatrix(float a00, float a01, float a02, float a03, float a10, float a11, float a12, float a13,
                     float a20, float a21, float a22, float a23, float a30, float a31, float a32, float a33)
     {
         mValues[0][0] = a00;
@@ -79,8 +79,8 @@ struct Struct_8035AEA8 : public Mat {
 };
 
 // to texture space: x and y scaled by a half (y flipped) and moved by a half
-Struct_8035AEA8 g_toTextureSpace(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
-Struct_8035AEA8 g_fixedToTextureSpace(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
+ElementMatrix g_toTextureSpace(0.5f, 0.0f, 0.0f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
+ElementMatrix g_fixedToTextureSpace(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0.0f, 1.0f);
 SettingHandle g_shadowDirectionX("render/shadows/direction X", 31, -100, 100, 0);
 SettingHandle g_shadowDirectionY("render/shadows/direction Y", 11, -100, 100, 0);
 SettingHandle g_shadowDirectionZ("render/shadows/direction Z", 50, 0, 100, 0);
@@ -90,7 +90,7 @@ Vec g_unitBoxMin(-0.5f, -0.5f, -0.5f);  // a unit box around the origin
 Vec g_unitBoxMax(0.5f, 0.5f, 0.5f);
 RenderMaterial lbl_8035AFFC;
 RenderMaterial g_shadowMaterial;
-Struct_8035B5FC g_quadVertices[4];
+ShadowQuadVertex g_quadVertices[4];
 SettingHandle g_renderQuadShadows("render/shadows/render quad shadows", 1, 0, 2, 0);
 // the quad's indices: in .data (not const) and addressed with lis/addi, so bigger than 8 bytes
 // (-G8 puts smaller objects in .sdata); six, like gameshader.cpp's triangle pair before it?
@@ -99,28 +99,29 @@ unsigned short g_quadIndices[6] = {0, 1, 2, 3};
 static const int s_shadowBlendModes[4] = {10, 0, 4, 5};
 static const int s_shadowCombineModes[4] = {2, 23, 10, 3};
 
-static inline Vec fn_8013864C_inline()  // the direction setting
+static inline Vec directionSetting()  // the direction setting
 {
     return Vec((float)g_shadowDirectionX.getValue(), (float)g_shadowDirectionY.getValue(),
                (float)g_shadowDirectionZ.getValue());
 }
 
-static inline void fn_8013864C_inline2(AABox& b, float r, float h)  // grows the bounds
+static inline void growBounds(AABox& box, float radius, float height)  // grows the bounds
 {
-    if (b.isEmpty() == 0) {
-        Vec v(r, r, h);
-        b.mMin -= v;
-        b.mMax += v;
+    if (box.isEmpty() == 0) {
+        Vec extent(radius, radius, height);
+        box.mMin -= extent;
+        box.mMax += extent;
     }
 }
 
-static inline Vec fn_8013864C_inline3(const AABox& b)  // the center
+static inline Vec centerOf(const AABox& box)  // the center
 {
-    return Vec((b.mMin.mX + b.mMax.mX) * 0.5f, (b.mMax.mY + b.mMin.mY) * 0.5f,
-               (b.mMin.mZ + b.mMax.mZ) * 0.5f);
+    return Vec((box.mMin.mX + box.mMax.mX) * 0.5f, (box.mMax.mY + box.mMin.mY) * 0.5f,
+               (box.mMin.mZ + box.mMax.mZ) * 0.5f);
 }
 
-void Shadow::fn_8013864C()
+// 0x8013864C
+void Shadow::setUpProjection()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; an if/else is laid out the
     // other way round; 153 of 264 instructions differ (ours has 12 fewer), starting before the call
@@ -128,43 +129,44 @@ void Shadow::fn_8013864C()
     Vec up(0.0f, 0.0f, 1.0f);
     if (mFixed == 0) {
         mBounds = mCaster->mCachedBounds;
-        fn_8013864C_inline2(mBounds, 0.0f, 2.0f);
+        growBounds(mBounds, 0.0f, 2.0f);
         mDirty = 1;
-        Vec d = fn_8013864C_inline();
+        Vec dir = directionSetting();
         if (mFixedTexture) {
-            d = g_shadowSettings.mFixedDir;
+            dir = g_shadowSettings.mFixedDir;
         }
-        float l = d.lengthSquared();
-        if (l != 0.0f) {
-            d *= fastRsqrt(l);
+        float lengthSq = dir.lengthSquared();
+        if (lengthSq != 0.0f) {
+            dir *= fastRsqrt(lengthSq);
         }
-        d = d * (3.0f * mRadius);
-        Vec c = fn_8013864C_inline3(mBounds);
+        dir = dir * (3.0f * mRadius);
+        Vec center = centerOf(mBounds);
         if (mFixedTexture) {
-            Vec a = mCaster->getRotation().getYAxis();
-            up.mX = -a.mX;
-            up.mY = -a.mY;
-            up.mZ = a.mZ;
+            Vec yAxis = mCaster->getRotation().getYAxis();
+            up.mX = -yAxis.mX;
+            up.mY = -yAxis.mY;
+            up.mZ = yAxis.mZ;
         }
-        Vec eye(c.mX + d.mX, c.mY + d.mY, c.mZ + d.mZ);
-        fn_801949D4(mView, eye, c, up);
+        Vec eye(center.mX + dir.mX, center.mY + dir.mY, center.mZ + dir.mZ);
+        makeLookAt(mView, eye, center, up);
         float depth = mDepth;
         if (depth == 0.0f) {
             depth = mRadius / 3.0f;
         }
-        float l2 = d.lengthSquared();
-        ortho2(mProjection, mRadius, mRadius, fastSqrt(l2) + depth - 5.0f, fastSqrt(l2) + depth);
+        float distSq = dir.lengthSquared();
+        ortho2(mProjection, mRadius, mRadius, fastSqrt(distSq) + depth - 5.0f, fastSqrt(distSq) + depth);
     }
 }
 
-Vec4 Shadow::fn_80138A6C() const
+// 0x80138A6C
+Vec4 Shadow::getPlane() const
 {
     // NON-MATCHING: 53 of 152 instructions differ (ours has 6 fewer).
-    Vec4 r;
-    Vec d = fn_8013864C_inline();
-    float l = d.lengthSquared();
-    if (l != 0.0f) {
-        d *= fastRsqrt(l);
+    Vec4 plane;
+    Vec dir = directionSetting();
+    float lengthSq = dir.lengthSquared();
+    if (lengthSq != 0.0f) {
+        dir *= fastRsqrt(lengthSq);
     }
     float depth;
     if (mDepth != 0.0f) {
@@ -173,11 +175,11 @@ Vec4 Shadow::fn_80138A6C() const
         depth = -mRadius * 0.25f;
     }
     Vec off(0.0f, 0.0f, depth);
-    Vec c = (mBounds.mMin + mBounds.mMax) * 0.5f + off;
-    Vec n = -d;
-    Vec m = n.normalized();
-    r.set(m.mX, m.mY, m.mZ, -(m.mY * c.mY + m.mX * c.mX + c.mZ * m.mZ));
-    return r;
+    Vec center = (mBounds.mMin + mBounds.mMax) * 0.5f + off;
+    Vec back = -dir;
+    Vec normal = back.normalized();
+    plane.set(normal.mX, normal.mY, normal.mZ, -(normal.mY * center.mY + normal.mX * center.mX + center.mZ * normal.mZ));
+    return plane;
 }
 
 static inline Mat operator*(const Mat& left, const Mat& right)
@@ -198,7 +200,8 @@ void Shadow::computeTextureMatrix(Mat& out)
     }
 }
 
-int Shadow::fn_80138ED8()
+// 0x80138ED8
+int Shadow::renderCaster()
 {
     // NON-MATCHING: only offsets or constants differ near the call to endRenderTarget; the original has
     // `li r5, 0x0` where ours has `li r4, 0x800`; the original has `li r4, 0x800` where ours has
@@ -210,20 +213,20 @@ int Shadow::fn_80138ED8()
         if (!beginRenderTarget((TextureData*)mTexture)) {
             return 0;
         }
-        Mat v = g_view;
-        Mat p = g_projection;
+        Mat view = g_view;
+        Mat projection = g_projection;
         setViewMatrix(mView);
         setProjection(mProjection, 1);
-        mCaster->fn_80133924(0x800, 0);
+        mCaster->drawWith(0x800, 0);
         endRenderTarget();
-        setViewMatrix(v);
-        setProjection(p, 0);
+        setViewMatrix(view);
+        setProjection(projection, 0);
     }
     return 1;
 }
 
 // Shadow::hasFixedTexture (it has a fixed texture), inlined
-static inline int fn_8013864C_inline(const Shadow* shadow)
+static inline int directionSetting(const Shadow* shadow)
 {
     return shadow->mFixedTexture != 0;
 }
@@ -232,7 +235,7 @@ static inline int fn_8013864C_inline(const Shadow* shadow)
 // Frees the render texture
 Shadow::~Shadow()
 {
-    if (mOn && !fn_8013864C_inline(this) && mTexture) {
+    if (mOn && !directionSetting(this) && mTexture) {
         deleteRenderTarget((TextureData*)mTexture);
     }
 }
@@ -242,7 +245,7 @@ Shadow::~Shadow()
 void Shadow::setFixed(const Mat& matrix, void* texture, float opacity, int blendType, int unused)
 {
     AABox box(-0.5f, 0.5f);
-    box.fn_8017EBC0(matrix, mBounds);
+    box.transformBy(matrix, mBounds);
     mView = matrix;
     invertMatrix(mView, mView);
     mProjection = mView * g_fixedToTextureSpace;
@@ -252,33 +255,35 @@ void Shadow::setFixed(const Mat& matrix, void* texture, float opacity, int blend
     mMaxDistance = 100000.0f;
     mFixed = 1;
     mOn = 1;
-    if (!fn_8013864C_inline(this)) {
-        mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
+    if (!directionSetting(this)) {
+        mTexture = newTexture(mTextureSize, mTextureSize, 0);
     }
     mDirty = 1;
 }
 
-int Shadow::fn_8013935C(const Vec& eye, float& dist)
+// 0x8013935C
+int Shadow::isCloseEnough(const Vec& eye, float& dist)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 97 of 131 instructions differ.
-    if (!g_renderCharacterShadows.getValue() && !fn_8013864C_inline(this)) {
+    if (!g_renderCharacterShadows.getValue() && !directionSetting(this)) {
         return 0;
     }
     if (!mFixed && mCaster) {
-        mBounds = *mCaster->fn_v19();
-        fn_8013864C_inline2(mBounds, 0.0f, 2.0f);
+        mBounds = *mCaster->getRenderBounds();
+        growBounds(mBounds, 0.0f, 2.0f);
     }
-    const Vec& c = fn_8013864C_inline3(mBounds);
-    Vec d(eye.mX - c.mX, eye.mY - c.mY, eye.mZ - c.mZ);
-    float l = fastSqrt(d.lengthSquared());
-    dist = l;
-    if (!(mMaxDistance >= l)) {
+    const Vec& center = centerOf(mBounds);
+    Vec delta(eye.mX - center.mX, eye.mY - center.mY, eye.mZ - center.mZ);
+    float length = fastSqrt(delta.lengthSquared());
+    dist = length;
+    if (!(mMaxDistance >= length)) {
         return 0;
     }
     return 1;
 }
 
-void Shadow::fn_80133920(int what, const void* arg)
+// 0x80139568
+void Shadow::drawBasic(int what, const void* arg)
 {
     // NON-MATCHING: 88 of 185 instructions differ (ours has 4 fewer), starting before the call to
     // RenderMaterial::setMaterialColor.
@@ -291,38 +296,38 @@ void Shadow::fn_80133920(int what, const void* arg)
         g_quadVertices[0].mColor = -1;
         g_quadVertices[1].mColor = -1;
         g_quadVertices[2].mColor = -1;
-        float a = mOpacity;
-        float k = 1.0f;
-        RenderMaterial& s = g_shadowMaterial;
-        if (!fn_8013864C_inline(this)) {
-            s.mBlendMode = 1;
+        float opacity = mOpacity;
+        float scale = 1.0f;
+        RenderMaterial& material = g_shadowMaterial;
+        if (!directionSetting(this)) {
+            material.mBlendMode = 1;
         } else {
-            s.mBlendMode = s_shadowBlendModes[mBlendType];
+            material.mBlendMode = s_shadowBlendModes[mBlendType];
         }
-        if (s.mBlendMode == 1) {
-            s.mColorOps[0].mKind = 3;
-            a = 1.0f;
-            k = (1.0f - mOpacity) * 0.5f;
+        if (material.mBlendMode == 1) {
+            material.mColorOps[0].mKind = 3;
+            opacity = 1.0f;
+            scale = (1.0f - mOpacity) * 0.5f;
         } else {
-            s.mColorOps[0].mKind = 0x16;
+            material.mColorOps[0].mKind = 0x16;
         }
-        s.mAlphaOps[0].mKind = 1;
-        s.mAlphaOps[0].mInputA = 3;
-        s.mAlphaOps[0].mInputB = 4;
-        s.mColorOps[0].mInputA = 3;
-        s.mColorOps[0].mInputB = 4;
-        s.setMaterialColor(Vec4(k, k, k, a));
-        s.setOpCount(1);
-        s.mStageCount = 1;
-        s.mStages[0].mFrame = 0.0f;
-        s.mFlagBits.mDepthEqual = 0;
-        s.mFlagBits.mDepthGreaterEqual = 0;
-        s.mFlagBits.mDepthLessEqual = 0;
-        s.mFlagBits.mDepthAlways = 0;
-        s.mFlagBits.mDepthLessEqual = 1;
-        s.mFlagBits.mDepthUpdate = 0;
-        s.mFlagBits.mLit = 0;
-        s.mFlagBits.b8 = 1;
+        material.mAlphaOps[0].mKind = 1;
+        material.mAlphaOps[0].mInputA = 3;
+        material.mAlphaOps[0].mInputB = 4;
+        material.mColorOps[0].mInputA = 3;
+        material.mColorOps[0].mInputB = 4;
+        material.setMaterialColor(Vec4(scale, scale, scale, opacity));
+        material.setOpCount(1);
+        material.mStageCount = 1;
+        material.mStages[0].mFrame = 0.0f;
+        material.mFlagBits.mDepthEqual = 0;
+        material.mFlagBits.mDepthGreaterEqual = 0;
+        material.mFlagBits.mDepthLessEqual = 0;
+        material.mFlagBits.mDepthAlways = 0;
+        material.mFlagBits.mDepthLessEqual = 1;
+        material.mFlagBits.mDepthUpdate = 0;
+        material.mFlagBits.mLit = 0;
+        material.mFlagBits.b8 = 1;
         computeTextureMatrix(mTextureMatrix);
         void* tex;
         if (mOn && !mFixedTexture) {
@@ -330,24 +335,24 @@ void Shadow::fn_80133920(int what, const void* arg)
         } else {
             tex = mFixedTexture;
         }
-        s.mStages[0].mMatrix = &mTextureMatrix;
-        s.setStage(0, tex, 7, 0x10C0000);
+        material.mStages[0].mMatrix = &mTextureMatrix;
+        material.setStage(0, tex, 7, 0x10C0000);
         setModelMatrix(g_identity, 0);
-        MeshBatch p;
-        p.mFlags = 4;
-        p.mVertexCount = 4;
-        p.mVertexFormat = 0;
-        p.mPrimitive = 5;
-        p.mIndices = g_quadIndices;
-        p.mVertices = g_quadVertices;
-        p.mIndexCount = 4;
-        s.fn_801614FC(0);
-        fn_80166508(&p);
+        MeshBatch batch;
+        batch.mFlags = 4;
+        batch.mVertexCount = 4;
+        batch.mVertexFormat = 0;
+        batch.mPrimitive = 5;
+        batch.mIndices = g_quadIndices;
+        batch.mVertices = g_quadVertices;
+        batch.mIndexCount = 4;
+        material.apply(0);
+        drawMesh(&batch);
     }
 }
 
 // 0x80139D68
-const AABox* Shadow::fn_v19()
+const AABox* Shadow::getRenderBounds()
 {
     return &mBounds;
 }
@@ -432,7 +437,7 @@ float Shadow::getOpacity()
 void Shadow::fallOn(Renderable* receiver)
 {
     Renderable* caster = mCaster;
-    if (!caster || (receiver != caster && !caster->fn_80133868(receiver))) {
+    if (!caster || (receiver != caster && !caster->castsNoShadowOn(receiver))) {
         receiver->enterShadow(this);
         mReceivers.push_back(receiver);
     }
@@ -513,7 +518,7 @@ void Shadow::setup(Renderable* caster, void* texture, float maxDistance, float r
 void Shadow::allocTexture()
 {
     if (mOn && !hasFixedTexture()) {
-        mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
+        mTexture = newTexture(mTextureSize, mTextureSize, 0);
     }
 }
 
@@ -527,28 +532,28 @@ int Shadow::prepare(int frame)
     }
     if (mRenderFrame != frame) {
         if (mRenderFrame == -1 && mOn && !hasFixedTexture()) {
-            mTexture = fn_80166F34(mTextureSize, mTextureSize, 0);
+            mTexture = newTexture(mTextureSize, mTextureSize, 0);
         }
         mRenderFrame = frame;
     } else {
         return 1;
     }
-    int ok = 1;
+    int ready = 1;
     if (mOn) {
-        fn_8013864C();
-        ok = fn_80138ED8();
+        setUpProjection();
+        ready = renderCaster();
     }
-    return ok;
+    return ready;
 }
 
 // 0x8013A318
-int Shadow::fn_8013A318()
+int Shadow::getBlendMode()
 {
     return hasFixedTexture() ? s_shadowBlendModes[mBlendType] : 1;
 }
 
 // 0x8013A354
-int Shadow::fn_8013A354()
+int Shadow::getCombineMode()
 {
     return hasFixedTexture() ? s_shadowCombineModes[mBlendType] : 1;
 }

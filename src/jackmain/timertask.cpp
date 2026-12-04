@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/timertask.cpp"
 // The file name is made up (the original's isn't known).
-// The timer (jackmain/timertask.h). The names are made up, and the unmatched functions keep
-// their address names.
+// The timer (jackmain/timertask.h). The names are made up.
 #include <new>
 #include "elem/bent/taskmanager.h"
 #include "jackmain/timertask.h"

@@ -120,7 +120,7 @@ public:
     void addItem(MenuItem* item);
     MenuItem* addTextItem(const char* fmt, ...);  // a new item named with the formatted text
     MenuItem* setName(const char* fmt, ...);
-    int fn_8010AAE8(const float* pos, const struct MenuStyle* style, int skip, int n);  // draws
+    int drawItems(const float* pos, const struct MenuStyle* style, int skip, int count);  // draws
     MenuItem* getParent() const;
     int getItemCount() const;
     MenuItem* getItem(int index) const;
@@ -181,7 +181,7 @@ struct MenuStyle {
 
 class MenuStack;
 
-// What a page's pad handler gets each frame (MenuPage::fn_8010B454)
+// What a page's pad handler gets each frame (MenuPage::handlePad)
 struct MenuPadInput {
     /* 0x00 */ float mFrameTime;
     /* 0x04 */ float mStickX;
@@ -205,9 +205,9 @@ public:
     // 0x800634D8 (the first copy)
     virtual int isSelectable() { return 0; }
 
-    void fn_8010AEF4();            // draws it
-    void fn_8010B454(float dt);    // reads the pad
-    void fn_8010B9C8(int n);       // moves the selection
+    void drawPage();            // draws it
+    void handlePad(float timeStep);    // reads the pad
+    void moveSelection(int n);       // moves the selection
     void scrollTo(MenuItem* item);  // shows the item's line when it is next drawn
     void setTitle(const char* title);
     void setPadHandler(MenuPadHandler handler, int data);
@@ -236,7 +236,7 @@ public:
     // 0x8006487C: the implicit destructor
     void openPage(CountedRef<MenuPage> page);
     void closePage(CountedRef<MenuPage> page);
-    void update(float dt);
+    void update(float timeStep);
     void draw();
     void closeTop();
 

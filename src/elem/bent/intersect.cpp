@@ -145,19 +145,19 @@ static inline void storeParams(float* params, float param0, float param1)
 // 0x80187F40
 // The squared distance from a point to a triangle, and the closest point's parameters along the
 // two edges from v0 (Eberly's region test)
-float pointTriangleDistSq(const Vec& point, const Vec& v0, const Vec& v1, const Vec& v2, float* params)
+float pointTriangleDistSq(const Vec& point, const Vec& vert0, const Vec& vert1, const Vec& vert2, float* params)
 {
     Vec diff;
-    Vec e0;
-    Vec e1;
-    e0 = v1 - v0;
-    e1 = v2 - v0;
-    diff = v0 - point;
-    float len0Sq = dotProduct(e0, e0);
-    float dot01 = dotProduct(e0, e1);
-    float len1Sq = dotProduct(e1, e1);
-    float dot0 = dotProduct(e0, diff);
-    float dot1 = dotProduct(e1, diff);
+    Vec edge0;
+    Vec edge1;
+    edge0 = vert1 - vert0;
+    edge1 = vert2 - vert0;
+    diff = vert0 - point;
+    float len0Sq = dotProduct(edge0, edge0);
+    float dot01 = dotProduct(edge0, edge1);
+    float len1Sq = dotProduct(edge1, edge1);
+    float dot0 = dotProduct(edge0, diff);
+    float dot1 = dotProduct(edge1, diff);
     float diffSq = dotProduct(diff, diff);
     float det = absValue(len0Sq * len1Sq - dot01 * dot01);
     float param0 = dot01 * dot1 - len1Sq * dot0;
@@ -441,16 +441,17 @@ float boxPlaneSide(const Vec4& plane, const AABox& box)
     return 0.0f;
 }
 
+// 0x8018A1D8
 // Ray against a sphere: the first crossing ahead. NON-MATCHING: 9 of 31 instructions differ (ours
 // has 1 more), starting before the call to raySphere.
-int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out)
+int rayVsSphere(float radius, const Vec& origin, const Vec& dir, const Vec& center, float* out)
 {
-    float t[2];
-    if (raySphere(r, o, d, c, t)) {
-        float x = t[0];
-        if (x >= 0.0f || (x = t[1], x >= 0.0f)) {
+    float times[2];
+    if (raySphere(radius, origin, dir, center, times)) {
+        float hitTime = times[0];
+        if (hitTime >= 0.0f || (hitTime = times[1], hitTime >= 0.0f)) {
             if (out != 0) {
-                *out = x;
+                *out = hitTime;
             }
             return 1;
         }
@@ -475,69 +476,71 @@ int rayCylinderSegment(float radius, const Vec& origin, const Vec& dir, const Ve
     return 0;
 }
 
+// 0x80188AC8
 // Moving sphere against a moving upright capsule. NON-MATCHING: 50 of 240 instructions differ (ours
-// has 1 fewer), starting before the call to fn_80188E88.
-int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
+// has 1 fewer), starting before the call to sweepSpheres.
+int sphereVsCapsule(float radiusA, float heightA, float radiusB, float heightB, const Vec& fromA, const Vec& toA, const Vec& fromB, const Vec& toB,
                 Contact* out)
 {
-    float h = (h0 - r0) + (h1 - r1);
-    if (h <= 0.0f) {
-        return fn_80188E88(r0, r1, a0, a1, b0, b1, out);
+    float reach = (heightA - radiusA) + (heightB - radiusB);
+    if (reach <= 0.0f) {
+        return sweepSpheres(radiusA, radiusB, fromA, toA, fromB, toB, out);
     }
-    Vec rel = (a1 - a0) - (b1 - b0);
-    Vec base(b0.mX, b0.mY, b0.mZ - h);
-    float tt;
-    if (rayCylinderSegment(r0 + r1, a0, rel, base, Vec(0.0f, 0.0f, h + h), &tt, 0)) {
-        Vec p(rel.mX * tt + a0.mX, rel.mY * tt + a0.mY, rel.mZ * tt + a0.mZ);
-        Vec n = b0 - p;
-        n.mZ = 0.0f;
-        out->mTime = tt;
-        out->mNormal = n.normalized();
-        out->mPoint = p - out->mNormal * r0;
+    Vec rel = (toA - fromA) - (toB - fromB);
+    Vec base(fromB.mX, fromB.mY, fromB.mZ - reach);
+    float hitTime;
+    if (rayCylinderSegment(radiusA + radiusB, fromA, rel, base, Vec(0.0f, 0.0f, reach + reach), &hitTime, 0)) {
+        Vec point(rel.mX * hitTime + fromA.mX, rel.mY * hitTime + fromA.mY, rel.mZ * hitTime + fromA.mZ);
+        Vec normal = fromB - point;
+        normal.mZ = 0.0f;
+        out->mTime = hitTime;
+        out->mNormal = normal.normalized();
+        out->mPoint = point - out->mNormal * radiusA;
         out->mDepth = 0.0f;
         return 1;
     }
-    if (!fn_80188E88(r0, r1, a0, a0 + rel, base, base, out)) {
-        Vec top(b0.mX, b0.mY, b0.mZ + h);
-        return fn_80188E88(r0, r1, a0, a0 + rel, top, top, out) != 0;
+    if (!sweepSpheres(radiusA, radiusB, fromA, fromA + rel, base, base, out)) {
+        Vec top(fromB.mX, fromB.mY, fromB.mZ + reach);
+        return sweepSpheres(radiusA, radiusB, fromA, fromA + rel, top, top, out) != 0;
     }
     return 1;
 }
+// 0x80188E88
 // NON-MATCHING: two moving spheres: the first contact
-int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Contact* out)
+int sweepSpheres(float radiusA, float radiusB, const Vec& fromA, const Vec& toA, const Vec& fromB, const Vec& toB, Contact* out)
 {
-    float rr = r0 + r1;
-    Vec v = (a1 - a0) - (b1 - b0);
-    float a = dotProduct(v, v);
-    Vec m = a0 - b0;
-    float c = dotProduct(m, m);
-    float b = dotProduct(v, m);
-    if (c < rr * rr && b <= 0.0f) {
-        if (c > 0.00001f) {
-            out->mNormal = m.normalized();
+    float reach = radiusA + radiusB;
+    Vec relVel = (toA - fromA) - (toB - fromB);
+    float quadA = dotProduct(relVel, relVel);
+    Vec offset = fromA - fromB;
+    float quadC = dotProduct(offset, offset);
+    float quadB = dotProduct(relVel, offset);
+    if (quadC < reach * reach && quadB <= 0.0f) {
+        if (quadC > 0.00001f) {
+            out->mNormal = offset.normalized();
         } else {
             out->mNormal.set(0.0f, 0.0f, 1.0f);
         }
-        float f = r0 / rr;
-        out->mPoint = a0 + (b0 - a0) * f;
-        float dist = fastSqrt(c);
+        float frac = radiusA / reach;
+        out->mPoint = fromA + (fromB - fromA) * frac;
+        float dist = fastSqrt(quadC);
         out->mTime = 0.0f;
-        out->mDepth = rr - dist;
+        out->mDepth = reach - dist;
         return 1;
     }
-    float disc = b * b - a * (c - rr * rr);
+    float disc = quadB * quadB - quadA * (quadC - reach * reach);
     if (disc <= 0.0f) {
         return 0;
     }
-    float t = (-b - fastSqrt(disc)) / a;
-    if (t >= 0.0f && t < 1.0f) {
-        Vec pa = a0 + (a1 - a0) * t;
-        Vec pb = b0 + (b1 - b0) * t;
-        out->mNormal = (pa - pb).normalized();
-        float f = r0 / rr;
+    float hitTime = (-quadB - fastSqrt(disc)) / quadA;
+    if (hitTime >= 0.0f && hitTime < 1.0f) {
+        Vec pointA = fromA + (toA - fromA) * hitTime;
+        Vec pointB = fromB + (toB - fromB) * hitTime;
+        out->mNormal = (pointA - pointB).normalized();
+        float frac = radiusA / reach;
         out->mDepth = 0.0f;
-        out->mTime = t;
-        out->mPoint = ((pb - pa) * f) + pa;
+        out->mTime = hitTime;
+        out->mPoint = ((pointB - pointA) * frac) + pointA;
         return 1;
     }
     return 0;
@@ -563,142 +566,143 @@ int spheresMeet(float radius0, float radius1, const Vec& from0, const Vec& to0, 
     return time0 <= 1.0f && time1 >= 0.0f;
 }
 
+// 0x80189508
 // A sphere moving along d against a triangle. NON-MATCHING: a float test the original has in the
 // bso form (cror + bso; unsolved, see CLAUDE.md); the original's stack frame is 0x10 bytes smaller;
 // 566 of 827 instructions differ (ours has 7 more).
-int fn_80189508(float r, float tmax, const Triangle& tri, const Vec& o, const Vec& d, Contact* out)
+int sphereVsTriangle(float radius, float tmax, const Triangle& tri, const Vec& origin, const Vec& dir, Contact* out)
 {
-    const Vec* v = tri.mVertices;
-    Vec n = crossProduct(v[1] - v[0], v[2] - v[1]).normalized();
-    Vec q = (o - v[0]) + d;
-    if (dotProduct(q, n) >= r) {
+    const Vec* verts = tri.mVertices;
+    Vec normal = crossProduct(verts[1] - verts[0], verts[2] - verts[1]).normalized();
+    Vec moved = (origin - verts[0]) + dir;
+    if (dotProduct(moved, normal) >= radius) {
         return 0;
     }
-    float dn = dotProduct(d, n);
-    if (dn >= 0.0f) {
+    float approach = dotProduct(dir, normal);
+    if (approach >= 0.0f) {
         return 0;
     }
-    if (r == 0.0f) {
-        float t;
-        if (tmax != 0.0f && rayTriangleFront(o, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
-            out->mNormal = n;
-            out->mPoint = o + d * t;
-            if (t < 0.0f) {
-                t = 0.0f;
+    if (radius == 0.0f) {
+        float hitTime;
+        if (tmax != 0.0f && rayTriangleFront(origin, dir, tri, &hitTime, 0) && hitTime >= 0.0f && hitTime < tmax) {
+            out->mNormal = normal;
+            out->mPoint = origin + dir * hitTime;
+            if (hitTime < 0.0f) {
+                hitTime = 0.0f;
             }
             out->mDepth = 0.0f;
-            out->mTime = t;
+            out->mTime = hitTime;
             return 1;
         }
         return 0;
     }
-    float rr = r + 0.001f;
+    float reach = radius + 0.001f;
     float dsq;
-    float st[2];
-    if (dotProduct(o - v[0], n) < rr && (dsq = pointTriangleDistSq(o, v[0], v[1], v[2], st), dsq < (rr * rr))) {
+    float bary[2];
+    if (dotProduct(origin - verts[0], normal) < reach && (dsq = pointTriangleDistSq(origin, verts[0], verts[1], verts[2], bary), dsq < (reach * reach))) {
         // already touching it
-        Vec cp = ((v[2] - v[0]) * st[1]) + (v[0] + (v[1] - v[0]) * st[0]);
-        Vec m = o - cp;
-        if (dotProduct(d, m) > 0.0f) {
+        Vec closest = ((verts[2] - verts[0]) * bary[1]) + (verts[0] + (verts[1] - verts[0]) * bary[0]);
+        Vec offset = origin - closest;
+        if (dotProduct(dir, offset) > 0.0f) {
             return 0;
         }
-        float l = dotProduct(m, m);
-        out->mPoint = cp;
-        if (l > 0.0f) {
-            m = m.normalized();
+        float lengthSq = dotProduct(offset, offset);
+        out->mPoint = closest;
+        if (lengthSq > 0.0f) {
+            offset = offset.normalized();
         } else {
-            m.mY = n.mY;
-            m.mZ = n.mZ;
-            m.mX = n.mX;
+            offset.mY = normal.mY;
+            offset.mZ = normal.mZ;
+            offset.mX = normal.mX;
         }
         float dist = fastSqrt(dsq);
-        out->mNormal = m;
+        out->mNormal = offset;
         out->mTime = 0.0f;
-        float depth = rr - dist;
+        float depth = reach - dist;
         if (depth < 0.0f) {
             depth = 0.0f;
         }
         out->mDepth = depth;
         return 1;
     }
-    if (dn == 0.0f || tmax == 0.0f) {
+    if (approach == 0.0f || tmax == 0.0f) {
         return 0;
     }
-    Vec off = n * r;
-    float t;
-    if (rayTriangleFront(o - off, d, tri, &t, 0) && t >= 0.0f && t < tmax) {
-        out->mNormal = n;
-        out->mPoint = (d * t - off) + o;
-        if (t < 0.0f) {
-            t = 0.0f;
+    Vec off = normal * radius;
+    float hitTime;
+    if (rayTriangleFront(origin - off, dir, tri, &hitTime, 0) && hitTime >= 0.0f && hitTime < tmax) {
+        out->mNormal = normal;
+        out->mPoint = (dir * hitTime - off) + origin;
+        if (hitTime < 0.0f) {
+            hitTime = 0.0f;
         }
         out->mDepth = 0.0f;
-        out->mTime = t;
+        out->mTime = hitTime;
         return 1;
     }
     // the vertices
     int any = 0;
-    Vec hp(0.0f, 0.0f, 0.0f);
-    Vec hn;
-    float a = dotProduct(d, d);
+    Vec hitPoint(0.0f, 0.0f, 0.0f);
+    Vec hitNormal;
+    float quadA = dotProduct(dir, dir);
     int i;
     for (i = 0; i < 3; i++) {
-        Vec m = o - v[i];
-        float c = dotProduct(m, m) - r * r;
-        float b = dotProduct(d, m);
-        float disc = b * b - a * c;
+        Vec offset = origin - verts[i];
+        float quadC = dotProduct(offset, offset) - radius * radius;
+        float quadB = dotProduct(dir, offset);
+        float disc = quadB * quadB - quadA * quadC;
         if (disc > 0.0f) {
-            float tt;
-            if (b < 0.0f) {
-                tt = c / (-b + fastSqrt(disc));
+            float time;
+            if (quadB < 0.0f) {
+                time = quadC / (-quadB + fastSqrt(disc));
             } else {
-                tt = (-b - fastSqrt(disc)) / a;
+                time = (-quadB - fastSqrt(disc)) / quadA;
             }
-            if (tt >= 0.0f && tt < tmax) {
-                hp = v[i];
+            if (time >= 0.0f && time < tmax) {
+                hitPoint = verts[i];
                 any = 1;
-                hn = (m + d * tt).normalized();
-                tmax = tt;
+                hitNormal = (offset + dir * time).normalized();
+                tmax = time;
             }
         }
     }
     // the edges
-    int j = 2;
+    int prev = 2;
     for (i = 0; i < 3; i++) {
-        Vec m = o - v[i];
-        Vec e = v[j] - v[i];
-        float de = dotProduct(d, e);
-        float ee = dotProduct(e, e);
-        float me = dotProduct(m, e);
-        float aa = a * ee - de * de;
-        float cc = (dotProduct(m, m) * ee - me * me) - r * r * ee;
-        float bb = (ee + ee) * dotProduct(m, d) - (me + me) * de;
-        float disc = bb * bb - aa * 4.0f * cc;
+        Vec offset = origin - verts[i];
+        Vec edge = verts[prev] - verts[i];
+        float dirDotEdge = dotProduct(dir, edge);
+        float edgeSq = dotProduct(edge, edge);
+        float offDotEdge = dotProduct(offset, edge);
+        float edgeA = quadA * edgeSq - dirDotEdge * dirDotEdge;
+        float edgeC = (dotProduct(offset, offset) * edgeSq - offDotEdge * offDotEdge) - radius * radius * edgeSq;
+        float edgeB = (edgeSq + edgeSq) * dotProduct(offset, dir) - (offDotEdge + offDotEdge) * dirDotEdge;
+        float disc = edgeB * edgeB - edgeA * 4.0f * edgeC;
         if (disc > 0.0f) {
-            float tt;
-            if (bb < 0.0f) {
-                tt = (cc + cc) / (-bb + fastSqrt(disc));
+            float time;
+            if (edgeB < 0.0f) {
+                time = (edgeC + edgeC) / (-edgeB + fastSqrt(disc));
             } else {
-                tt = (-bb - fastSqrt(disc)) / (aa + aa);
+                time = (-edgeB - fastSqrt(disc)) / (edgeA + edgeA);
             }
-            if (tt >= 0.0f && tt < tmax) {
-                float s = (tt * de + me) / ee;
-                if (s > 0.0f && s < 1.0f) {
+            if (time >= 0.0f && time < tmax) {
+                float along = (time * dirDotEdge + offDotEdge) / edgeSq;
+                if (along > 0.0f && along < 1.0f) {
                     any = 1;
-                    hp = v[i] + e * s;
-                    hn = ((d * tt - e * s) + m).normalized();
-                    tmax = tt;
+                    hitPoint = verts[i] + edge * along;
+                    hitNormal = ((dir * time - edge * along) + offset).normalized();
+                    tmax = time;
                 }
             }
         }
-        j = i;
+        prev = i;
     }
     if (any == 0) {
         return 0;
     }
-    if (dotProduct(hn, d) < 0.0f) {
-        out->mPoint = hp;
-        out->mNormal = hn;
+    if (dotProduct(hitNormal, dir) < 0.0f) {
+        out->mPoint = hitPoint;
+        out->mNormal = hitNormal;
         out->mDepth = 0.0f;
         out->mTime = tmax;
         return any;

@@ -44,7 +44,7 @@ struct PlatformDesc {
     /* 0x00 */ const char* mName;  // the surface's
     /* 0x04 */ PlatformListener* mListener;
     /* 0x08 */ int mPartCount;
-    /* 0x0C */ const void* mParts;  // the sectors (0x44 bytes each)
+    /* 0x0C */ const SectorDef* mParts;  // its sectors
     /* 0x10 */ unsigned long mCollideMask;  // what it collides with
     /* 0x14 */ const Terrain* mMesh;  // the collision mesh
     /* 0x18 */ int mInInstance;
@@ -52,9 +52,9 @@ struct PlatformDesc {
 };
 
 // Something that keeps lists of renderables (a cell of the level)
-class Class_8012653C_Zone : public RefList {
+class CellZone : public RefList {
 public:
-    virtual ~Class_8012653C_Zone();
+    virtual ~CellZone();
     virtual void fn_v01();
     virtual void fn_v02();
     virtual void fn_v03();
@@ -69,7 +69,7 @@ public:
 };
 
 // A reference to a list's owner that unlinks itself
-typedef WeakRef<Class_8012653C_Zone> ZoneRef;
+typedef WeakRef<CellZone> ZoneRef;
 
 class Platform;
 typedef Platform* (*PlatformCreator)(const PlatformDesc* desc);
@@ -90,8 +90,8 @@ public:
     virtual int testBox(void* box, const Mat* matrices, unsigned long mask, void* hit);
     virtual void handleMessage(const void* message);  // passed to the listener
     virtual void setDrawZone(RefList* zone);  // the zone its sectors are drawn in
-    virtual void fn_80128440(float value);  // the platform node's attribute 9
-    virtual void fn_80128220(float x, float y, float z, float w);  // empty
+    virtual void setAlphaLevel(float value);  // the platform node's attribute 9
+    virtual void fn_80128220(float valueX, float valueY, float valueZ, float valueW);  // empty
     virtual void setSurface(const SurfaceInfo* surface);
     virtual SurfaceInfo getSurface() const;
     virtual int receivesShadows();
@@ -104,10 +104,10 @@ public:
     inline float getTurnSpeed() const;
     void setMatrix(const Mat& matrix);
     void remapPointers(const std::map<const void*, void*>& remap, int unused);
-    void fn_80128408(float value);  // the platform node's attribute 25
-    void fn_801284C0(float scale);
+    void setAttribute25(float value);  // the platform node's attribute 25
+    void setFadeLevel(float scale);
     void setCells(const void* cells);  // a CellList
-    void fn_8012891C();
+    void markReflections();
 
     // (0x00 Thing)
     /* 0x090 */ MatrixPair mTransform;
@@ -141,7 +141,7 @@ inline VAllocator* Platform::getAllocator() const
 }
 
 // 0x80128220
-inline void Platform::fn_80128220(float x, float y, float z, float w) {}
+inline void Platform::fn_80128220(float valueX, float valueY, float valueZ, float valueW) {}
 
 // 0x80128224
 inline Quat Platform::getRotation() const
@@ -178,7 +178,7 @@ inline float Platform::getTurnSpeed() const
 // 0x8008D8CC (Shrine)
 // Allocates a T from an allocator (first copy in jackmain/gameplatforms.cpp)
 template <class T, class A>
-T* fn_8008D688(VAllocator* allocator, const A* arg)
+T* allocThing(VAllocator* allocator, const A* arg)
 {
     void* block = allocator->allocate(sizeof(T));
     if (block) {

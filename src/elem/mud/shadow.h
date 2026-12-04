@@ -13,15 +13,15 @@ class Shadow : public Renderable {
 public:
     Shadow();
     virtual ~Shadow();
-    virtual void fn_80133920(int what, const void* arg);  // draws it as a quad
-    virtual const AABox* fn_v19();
+    virtual void drawBasic(int what, const void* arg);  // draws it as a quad
+    virtual const AABox* getRenderBounds();
 
-    void fn_8013864C();  // sets up the projection
-    Vec4 fn_80138A6C() const;  // the plane it falls on
+    void setUpProjection();  // sets up the projection
+    Vec4 getPlane() const;  // the plane it falls on
     void computeTextureMatrix(Mat& out);  // the texture matrix
-    int fn_80138ED8();  // renders the caster into the texture
+    int renderCaster();  // renders the caster into the texture
     void setFixed(const Mat& matrix, void* texture, float opacity, int blendType, int unused);
-    int fn_8013935C(const Vec& eye, float& dist);  // close enough to draw
+    int isCloseEnough(const Vec& eye, float& dist);  // close enough to draw
     void resetFlags();
     int getRenderFrame();
     void setDirty();
@@ -46,8 +46,8 @@ public:
     void setup(Renderable* caster, void* texture, float maxDistance, float radius, float depth);  // turns it on
     void allocTexture();
     int prepare(int frame);  // renders it, once a frame
-    int fn_8013A318();  // by the blend type
-    int fn_8013A354();  // by the blend type
+    int getBlendMode();  // by the blend type
+    int getCombineMode();  // by the blend type
     int renderQuad() const { return mRenderQuad; }  // real (assert, gameshader.cpp)
 
     // (0x00 Renderable)
@@ -78,6 +78,7 @@ public:
 
 extern const int g_shadowTextureSize;  // elem/mud/nodes.cpp
 
+// 0x80139D7C
 // Inline in the header: the character constructor inlines it (jackmain/critter.cpp)
 inline Shadow::Shadow() : mNextDrawn(0), mDrawReceivers(0)
 {

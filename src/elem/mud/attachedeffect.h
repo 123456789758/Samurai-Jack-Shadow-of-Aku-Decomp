@@ -48,13 +48,14 @@ public:
 
 class AttachedEffect : public EffectHost {
 public:
+    // 0x801088B0: the implicit destructor
     AttachedEffect();
     virtual void getMatrix(Mat& matrix);  // the parent's bone's
     virtual void fn_v02(CellList& out);  // the cells
     virtual int findBone(const char* name);  // the graph's transform nodes are its bones
     virtual void getBone(int bone, BoneInfo* out);
 
-    void fn_80107F98(const char* name, const CellPosition* at, unsigned long flags);  // places it
+    void placeInWorld(const char* name, const CellPosition* at, unsigned long flags);  // places it
     void attach(const char* name, EffectHost* parent, const char* bone, unsigned long flags);
     CellPosition getNodePosition(const char* name);  // a transform node's position, and its cell
     bool isFinished();

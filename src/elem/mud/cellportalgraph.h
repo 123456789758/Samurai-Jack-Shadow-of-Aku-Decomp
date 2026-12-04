@@ -61,6 +61,7 @@ struct Polygon {
 // A portal, drawn as a fog surface when it is far enough (or an antiportal, flag 0x80)
 class Portal : public Renderable {
 public:
+    // 0x800FB5A8: the implicit destructor
     // 0x800FB5C8
     Portal() : mPortalFlags(0) { mRenderFlags = 0x1004; }
     // 0x800FB628
@@ -70,9 +71,9 @@ public:
     // 0x800FB640
     unsigned long isAlwaysDrawn() { return mPortalFlags & 0x10; }
     // 0x800FB64C
-    unsigned long fn_800FB64C() { return mPortalFlags & 0x20; }  // fog towards mFront
+    unsigned long fogsFront() { return mPortalFlags & 0x20; }  // fog towards mFront
     // 0x800FB658
-    unsigned long fn_800FB658() { return mPortalFlags & 0x40; }  // fog towards mBack
+    unsigned long fogsBack() { return mPortalFlags & 0x40; }  // fog towards mBack
     // 0x800FB664
     unsigned long isOpen() { return (mPortalFlags ^ 0x200) >> 9 & 1; }
     // 0x800FB674
@@ -101,7 +102,7 @@ public:
     // 0x800FB6D4
     void setEyeDistance(float distance) { mEyeDistance = distance; }
     // 0x800FB6DC
-    virtual const AABox* fn_v19() { return &mBounds; }
+    virtual const AABox* getRenderBounds() { return &mBounds; }
     // 0x800FB6E4
     LevelCell* getCellBehind() { return mBack; }
     // 0x800FB6EC
@@ -114,10 +115,10 @@ public:
         }
         return mFront;
     }
-    virtual void fn_80133920(int what, const void* arg);  // draws it
+    virtual void drawBasic(int what, const void* arg);  // draws it
 
-    void fn_800F68DC(const PortalRecord* record, LevelCell* cells);  // sets it up
-    int fn_800F8FC0(const Vec& from, const Vec& to, LevelCell** cell, Vec* hit, float* t);  // a segment through it
+    void setUp(const PortalRecord* record, LevelCell* cells);  // sets it up
+    int crossSegment(const Vec& from, const Vec& to, LevelCell** cell, Vec* hit, float* t);  // a segment through it
 
     // (0x00 Renderable)
     /* 0x098 */ Polygon mPolygon;
@@ -138,13 +139,13 @@ public:
     CellPortalGraph();
     ~CellPortalGraph();
     void initializeGraph(const RenderLevelDef* level, int n);
-    void fn_800F7428(const RenderLevelDef* level);  // the cells' lights
-    void fn_800F760C(LevelCell* cell, const PlaneSet* frustum);  // what is visible in a cell
-    void fn_800F7F28(LevelCell* cell, Portal* portal, const PlaneSet* frustum);  // the sides the eye sees
+    void findCellLights(const RenderLevelDef* level);  // the cells' lights
+    void findVisible(LevelCell* cell, const PlaneSet* frustum);  // what is visible in a cell
+    void findVisibleSides(LevelCell* cell, Portal* portal, const PlaneSet* frustum);  // the sides the eye sees
     void lookThrough(LevelCell* cell, Portal* portal, const PlaneSet* frustum, int side);
-    int fn_800F8230(Portal* portal, const PlaneSet* in, PlaneSet* out, int side);  // the frustum through it
-    void fn_800F85D0(const Plane& plane, const Polygon* in, Polygon* out);  // clips a polygon
-    void fn_800F8804(Portal* portal);  // draws it as fog
+    int frustumThrough(Portal* portal, const PlaneSet* in, PlaneSet* out, int side);  // the frustum through it
+    void clipPolygon(const Plane& plane, const Polygon* in, Polygon* out);  // clips a polygon
+    void drawFog(Portal* portal);  // draws it as fog
     void drawShadow(Renderable* shadow, float distance);  // with the transparent items
     void gatherVisible(int frame, const Vec* eye, const PlaneSet* frustum,
                      LevelCell* cell, DrawList* opaque, DrawList* transparent);

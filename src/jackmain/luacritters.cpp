@@ -1,8 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/luacritters.cpp"
 // The file name is made up (the original's isn't known).
 // The scripts' character functions: find_critter, find_player, make_critter, delete_critter,
-// warp_critter, tell_critter. Characters are passed to scripts by id. The names are made up, and
-// the unmatched functions keep their address names.
+// warp_critter, tell_critter. Characters are passed to scripts by id. The names are made up.
 // NON-MATCHING: 2 of 11 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -24,19 +23,22 @@
 #include "jackmain/critter.h"
 #include "elem/unk_basicstring.h"
 
-CellList fn_80107BB0(Node* n);  // its cells
+CellList getNodeCells(Node* n);  // its cells
 Quat getFollowedRotation(FollowerNode* n);  // a locator's rotation
-LevelCell* fn_80143410(Sim* sim, const CellId* id);  // a cell by id
+LevelCell* getCellZone(Sim* sim, const CellId* id);  // a cell by id
 
 // What tell_critter sends
 struct TellCritterMessage {
-    TellCritterMessage(const char* s) {
-        unk0 = 0x27;
-        unk4 = 0;
-        unk8 = s;}
-    /* 0x00 */ int unk0;  // 0x27: a script message
-    /* 0x04 */ int unk4;
-    /* 0x08 */ const char* unk8;
+    TellCritterMessage(const char* text)
+    {
+        mType = 0x27;
+        mArg = 0;
+        mText = text;
+    }
+
+    /* 0x00 */ int mType;  // 0x27: a script message
+    /* 0x04 */ int mArg;
+    /* 0x08 */ const char* mText;
 };
 
 // 0x80091388
@@ -48,7 +50,7 @@ static int luaDeleteCritter(lua_State* L)
     }
     Critter* critter = Critter::findById((int)lua_tonumber(L, 1));
     if (critter) {
-        critter->fn_v22(0);
+        critter->despawn(0);
     }
     return 0;
 }
@@ -86,8 +88,9 @@ static int luaFindPlayer(lua_State* L)
     return 0;
 }
 
+// 0x80090AA4
 // make_critter(species, locator): makes a character at a locator and returns its id
-static int fn_80090AA4(lua_State* L)
+static int luaMakeCritter(lua_State* L)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 53 of 181 instructions differ
     // (ours has 4 fewer), starting before the call to lua_tostring.
@@ -96,53 +99,54 @@ static int fn_80090AA4(lua_State* L)
     if (!species) {
         return luaL_error(L, "invalid species - name must be a string");
     }
-    Species* p = loadSpecies(species);
-    if (!p) {
+    Species* spec = loadSpecies(species);
+    if (!spec) {
         return luaL_error(L, "invalid species '%s'", species);
     }
     if (!loc) {
         return luaL_error(L, "invalid locator - name must be a string");
     }
-    Node* n = (Node*)g_sim->levelGraph->findFollower(loc);
-    if (!n) {
+    Node* node = (Node*)g_sim->levelGraph->findFollower(loc);
+    if (!node) {
         return luaL_error(L, "locator '%s' not found", loc);
     }
-    FollowerNode* l = (FollowerNode*)n->asLocator();
-    if (!l) {
+    FollowerNode* locator = (FollowerNode*)node->asLocator();
+    if (!locator) {
         return luaL_error(L, "node '%s' is not a locator", 0);
     }
-    CritterDesc d;
-    d.mSpecies = p;
+    CritterDesc desc;
+    desc.mSpecies = spec;
     {
-        CellList cells = fn_80107BB0(l);
+        CellList cells = getNodeCells(locator);
         CellId id;
         if (cells.mData == cells.mEnd) {
             id = g_noCell;
         } else {
             id = cells.mData[0];
         }
-        d.mCell = fn_80143410(g_sim, &id);
+        desc.mCell = getCellZone(g_sim, &id);
     }
-    const Mat& m = l->getFollowedMatrix();
-    const float* at = &l->mAttributes[1];
+    const Mat& matrix = locator->getFollowedMatrix();
+    const float* at = &locator->mAttributes[1];
     Vec pos;
     Vec local(at[0], at[1], at[2]);
-    transformPoint(m, local, pos);
-    d.mPosition = pos;
-    d.mRotation = getFollowedRotation(l);
-    d.unk38 = 0;
-    d.unk40 = 0;
-    d.unk44 = 0;
-    Critter* c = d.make(0);
-    if (c) {
-        lua_pushnumber(L, (float)c->mCritterId);
+    transformPoint(matrix, local, pos);
+    desc.mPosition = pos;
+    desc.mRotation = getFollowedRotation(locator);
+    desc.mNoEffects = 0;
+    desc.mSpawnEffect = 0;
+    desc.mForceSpawn = 0;
+    Critter* critter = desc.make(0);
+    if (critter) {
+        lua_pushnumber(L, (float)critter->mCritterId);
         return 1;
     }
     return 0;
 }
 
+// 0x80090D78
 // warp_critter(id, locator)
-static int fn_80090D78(lua_State* L)
+static int luaWarpCritter(lua_State* L)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 58 of 123 instructions differ
     // (ours has 4 fewer), starting before the call to luaL_checktype.
@@ -150,29 +154,29 @@ static int fn_80090D78(lua_State* L)
     luaL_checktype(L, 2, LUA_TSTRING);
     int i = (int)lua_tonumber(L, 1);
     const char* loc = lua_tostring(L, 2);
-    Critter* c = Critter::findById(i);
-    if (c) {
-        Node* n = (Node*)g_sim->levelGraph->findFollower(loc);
-        if (!n) {
+    Critter* critter = Critter::findById(i);
+    if (critter) {
+        Node* node = (Node*)g_sim->levelGraph->findFollower(loc);
+        if (!node) {
             luaL_argerror(L, 2, "locator does not exist");
         }
-        FollowerNode* l = (FollowerNode*)n->asLocator();
-        if (!l) {
+        FollowerNode* locator = (FollowerNode*)node->asLocator();
+        if (!locator) {
             luaL_argerror(L, 2, "node is not a locator");
         }
         LevelCell* cell;
         {
-            CellList cells = fn_80107BB0(l);
+            CellList cells = getNodeCells(locator);
             CellId id = cells.mEnd == cells.mData ? g_noCell : cells.mData[0];
-            cell = fn_80143410(g_sim, &id);
+            cell = getCellZone(g_sim, &id);
         }
-        const Mat& m = l->getFollowedMatrix();
-        const float* at = &l->mAttributes[1];
+        const Mat& matrix = locator->getFollowedMatrix();
+        const float* at = &locator->mAttributes[1];
         Vec pos;
         Vec local(at[0], at[1], at[2]);
-        transformPoint(m, local, pos);
-        Quat q = getFollowedRotation(l);
-        c->fn_800684C4(pos, q, cell);
+        transformPoint(matrix, local, pos);
+        Quat rot = getFollowedRotation(locator);
+        critter->placeAt(pos, rot, cell);
     }
     return 0;
 }
@@ -202,9 +206,9 @@ void registerCritterFunctions()
 {
     lua_register(g_luaState, "find_critter", luaFindCritter);
     lua_register(g_luaState, "find_player", luaFindPlayer);
-    lua_register(g_luaState, "make_critter", fn_80090AA4);
+    lua_register(g_luaState, "make_critter", luaMakeCritter);
     lua_register(g_luaState, "delete_critter", luaDeleteCritter);
-    lua_register(g_luaState, "warp_critter", fn_80090D78);
+    lua_register(g_luaState, "warp_critter", luaWarpCritter);
     lua_register(g_luaState, "tell_critter", luaTellCritter);
 }
 

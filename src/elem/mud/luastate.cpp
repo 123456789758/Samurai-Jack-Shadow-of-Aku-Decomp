@@ -16,13 +16,13 @@ ELEM_RESTYPE(FOURCC('l', 'u', 'a', '!'), 0, 4);
 lua_State* g_luaState;
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 void registerGameState(lua_State* L);
 void registerOptions(lua_State* L);
 void registerSoundFunctions(lua_State* L);
 
 int registerEngineFunctions(lua_State* L);
-static unsigned long* findScript(const char* name, ResourceSet* a);
+static unsigned long* findScript(const char* name, ResourceSet* set);
 
 // 0x80108BE8
 void createLuaState()

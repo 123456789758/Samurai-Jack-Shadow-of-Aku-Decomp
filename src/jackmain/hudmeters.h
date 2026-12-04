@@ -2,7 +2,7 @@
 #define JACKMAIN_HUDMETERS_H
 // The file name is made up (the original's isn't known).
 // The HUD's health and honor meters (jackmain/hudmeters.cpp), made by the HUD of jackmain/ui.h.
-// The names are made up, and the unmatched functions keep their address names.
+// The names are made up; the functions whose purpose is unknown keep their address names.
 #include "elem/mud/configtable.h"
 
 // A picture of the HUD
@@ -19,17 +19,17 @@ struct HudPicture {
 
 class HudMeters {
 public:
-    HudMeters(ConfigTable& t);
+    HudMeters(ConfigTable& table);
     virtual ~HudMeters();
-    void fn_80087E38(float t, const HudPicture& p);  // draws a bar, t full
-    void fn_80087F9C(const HudPicture& p);  // draws the lights
-    void fn_800880C0();  // draws it
+    void drawBar(float fill, const HudPicture& picture);  // draws a bar, fill full
+    void drawLights(const HudPicture& picture);  // draws the lights
+    void drawMeters();  // draws it
     void drawPicture(const HudPicture& p);
     void fn_8008865C();
     void fn_80088660();
     int fn_80088664();
     void fn_8008866C();
-    void fn_8008868C();  // draws the front
+    void drawFront();  // draws the front
 
     /* 0x00 */ HudPicture mBack;
     /* 0x18 */ HudPicture mHealthBar;
@@ -44,8 +44,8 @@ public:
     /* 0x78 */ float mHonorMin;  // honor: least
     /* 0x7C */ float mHonorMax;  // most
     /* 0x80 */ float mHonor;  // current
-    /* 0x84 */ float unk84;
-    /* 0x88 */ int unk88;
+    /* 0x84 */ float mLightLevel;
+    /* 0x88 */ int mLightMax;
 };
 
 #endif

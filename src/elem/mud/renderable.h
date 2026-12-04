@@ -11,6 +11,7 @@
 #include "elem/light.h"
 
 class Renderable;
+struct DrawItem;  // elem/mud/renderlists.h
 
 
 // A shadow (elem/mud/shadow.h): renderables keep the shadows that fall on them
@@ -34,7 +35,8 @@ public:
     // 0x80133740
     void setShadow(int value) { mShadow = value; }
     // 0x80133748
-    int fn_80133748()
+    // Whether it crosses the view's edge (the cell graph sets it each frame)
+    int needsClipping()
     {
         if (mRenderFlags & 0x1000000) {
             return 1;
@@ -42,7 +44,7 @@ public:
         return 0;
     }
     // 0x80133760
-    void fn_80133760(int on)
+    void setNeedsClipping(int on)
     {
         if (on) {
             mRenderFlags |= 0x1000000;
@@ -55,17 +57,18 @@ public:
     // 0x80133798
     void clearChanged() { mRenderFlags &= ~2; }
     // 0x801337A8
-    void fn_801337A8(float value)
+    // How far it has faded in or out by distance (1: fully there)
+    void setDistanceFade(float value)
     {
-        if (unk74_r != value) {
-            unk74_r = value;
+        if (mDistanceFade != value) {
+            mDistanceFade = value;
             mRenderFlags |= 2;
         }
     }
     // 0x801337C8
-    float fn_801337C8() { return unk74_r; }
+    float getDistanceFade() { return mDistanceFade; }
     // 0x801337D0
-    void storeBounds() { mCachedBounds = *fn_v19(); }
+    void storeBounds() { mCachedBounds = *getRenderBounds(); }
     // 0x80133844
     const AABox* getCachedBounds() { return &mCachedBounds; }
     // 0x8013384C
@@ -73,22 +76,23 @@ public:
     // 0x80133858
     virtual int getZones(LevelCell**& zones) { return 0; }  // and how many
     // 0x80133860
-    virtual void fn_80133860(float value) {}  // the platform node's attribute 9
+    virtual void setAlphaLevel(float value) {}  // the sectors' material alpha
     // 0x80133864
-    virtual void fn_80133864(float scale) {}  // the platform node's world scale
+    virtual void setFadeLevel(float scale) {}  // the sectors' fade (the characters' opacity)
     // 0x80133868
-    virtual int fn_80133868(Renderable* receiver) { return 0; }  // nonzero: its shadow skips it
+    virtual int castsNoShadowOn(Renderable* receiver) { return 0; }
     // 0x80133870
-    unsigned long fn_80133870() { return mRenderFlags; }
+    unsigned long getRenderFlags() { return mRenderFlags; }
     // 0x80133878
-    unsigned long fn_80133878()
+    // Whether it moved since the last call (its cell entry then gets its new bounds)
+    unsigned long takeMoved()
     {
         unsigned long flags = mRenderFlags;
         mRenderFlags = flags & ~0x10000;
         return flags & 0x10000;
     }
     // 0x80133890
-    void fn_80133890() { mRenderFlags |= 0x10000; }
+    void markMoved() { mRenderFlags |= 0x10000; }
     // 0x801338A0
     virtual Light** getLights() { return mLights; }
     // 0x801338A8
@@ -101,28 +105,29 @@ public:
     // 0x801338C4
     virtual int fn_801338C4() { return 0; }
     // 0x801338CC
-    virtual int fn_801338CC() { return 1; }
+    virtual int getRenderType() { return 1; }  // 0 world geometry, 1 a character, 2 particles
     // 0x801338D4
-    virtual float fn_801338D4() { return 0.0f; }
+    virtual float getDepthBias() { return 0.0f; }  // added to its distance for sorting
     // 0x801338E0
-    virtual int fn_801338E0() { return -1; }
+    virtual int getMaterial() { return -1; }  // what the draw lists sort by
     // 0x801338E8
-    virtual void selectDetail(const float* view) {}  // picks the detail level
+    virtual void selectDetail(const DrawItem* item) {}  // picks the detail level (by its depth)
     // 0x801338EC
-    virtual void fn_801338EC(int what, const void* arg) { fn_80133920(what, arg); }
+    // Draws it in one of the renderer's passes (its flags have the pass's bit); arg: its draw list item
+    virtual void drawItem(int what, const void* arg) { drawBasic(what, arg); }
     // 0x80133920
-    virtual void fn_80133920(int what, const void* arg) {}
+    virtual void drawBasic(int what, const void* arg) {}
     // 0x80133924
-    virtual void fn_80133924(int what, void* arg) {}
-    virtual const AABox* fn_v19() = 0;  // its bounds
-    virtual void fn_80132DD8(LevelCell** zones);  // gathers the lights
+    virtual void drawWith(int what, void* arg) {}  // what 0x800: into a shadow's texture
+    virtual const AABox* getRenderBounds() = 0;  // its bounds
+    virtual void findLights(LevelCell** zones);
     // 0x80133928
     virtual int isReflection() { return 0; }
     // 0x80133930
     virtual int receivesShadows() { return 0; }
 
-    void fn_80132764(Light* light);  // adds a light
-    void fn_80132914(LevelCell** zones);  // finds the shadows on it
+    void addLight(Light* light);
+    void findShadows(LevelCell** zones);
     void leaveShadow(Shadow* shadow);
     void removeLight(Light* light);
     void enterShadow(Shadow* shadow);
@@ -137,8 +142,8 @@ public:
     /* 0x50 */ InPlaceVector<Light*, 6> mAddedLights;
     /* 0x6C */ int unk6C;
     /* 0x70 */ int mShadow;
-    /* 0x74 */ float unk74_r;
-    /* 0x78 */ unsigned long mRenderFlags;  // 2: changed, 0x10000, 0x1000000
+    /* 0x74 */ float mDistanceFade;
+    /* 0x78 */ unsigned long mRenderFlags;  // 1 opaque, 2 changed, 4 transparent, 0x10000 moved, 0x1000000 needs clipping
     /* 0x7C */ AABox mCachedBounds;
     /* 0x94 vtable */
 };

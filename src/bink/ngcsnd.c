@@ -1,5 +1,4 @@
 // Bink's GameCube sound backend, Samurai Jack's version.
-//
 // This build's backend differs from the one in Night of 100 Frights (mitsevox/n100f's ngcsnd.c):
 // it keeps a ring buffer of the decoded samples in main memory and streams it to ARAM in chunks
 // with ARQ (the first transfer's callback starts the voices), Lock hands out a staging buffer that

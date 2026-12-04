@@ -34,9 +34,9 @@ SettingHandle g_noParticles("no particles [on load]", 0, 0, 2, 0);  // main() se
 class ParticleSystem : public ParticleTransform {
 public:
     void simulate();
-    void fn_80130F34(AABox& bounds);
+    void getBounds(AABox& bounds);
     void emit();
-    void fn_80132380();
+    void drawParticles();
 
     /* 0x94 */ TaskManager* mManager;
 };
@@ -50,14 +50,14 @@ public:
     virtual ~ParticleThing();
     virtual void update();
     virtual Quat getRotation() const;
-    virtual int fn_801338CC();
-    virtual float fn_801338D4();
-    virtual void fn_801338EC(int what, const void* arg);
-    virtual const AABox* fn_v19();
+    virtual int getRenderType();
+    virtual float getDepthBias();
+    virtual void drawItem(int what, const void* arg);
+    virtual const AABox* getRenderBounds();
 
-    void fn_8011F664(float t);
-    void fn_8011F76C(float t);
-    void fn_8011F874(const CellList& cells);
+    void setEmitInterval(float t);
+    void setSimulateInterval(float t);
+    void moveToCells(const CellList& cells);
     void fn_8011FCB8(float v);
     void setDrawDistance(float v);
     ParticleSystem* getSystem();
@@ -79,24 +79,25 @@ public:
 };
 
 // Task::schedule, inlined
-static inline void scheduleTask(Task* t, int delay)
+static inline void scheduleTask(Task* task, int delay)
 {
-    TaskManager* mgr = t->mManager;
+    TaskManager* mgr = task->mManager;
     int frame = mgr->mFrame + delay;
-    t->mFrame = frame;
+    task->mFrame = frame;
     if (delay == 0) {
         if (0 > mgr->mRunningPriority) {
-            t->linkBefore(mgr->mFrameLists + (frame & 63));
+            task->linkBefore(mgr->mFrameLists + (frame & 63));
         } else {
-            t->linkBefore(mgr->mPriorityLists + t->mPriority);
+            task->linkBefore(mgr->mPriorityLists + task->mPriority);
         }
     } else if ((unsigned long)delay < 64) {
-        t->linkBefore(mgr->mFrameLists + (frame & 63));
+        task->linkBefore(mgr->mFrameLists + (frame & 63));
     } else {
-        t->linkBefore(&mgr->mLaterList);
+        task->linkBefore(&mgr->mLaterList);
     }
 }
 
+// 0x8011F1C0
 ParticleThing::ParticleThing(ParticleSystem* psystem)
     : mSystem(psystem), mEmitInterval(1.0f / 60.0f), mSimulateInterval(1.0f / 15.0f), unk13C(0.0f), mDrawDistance(3.4028235e38f)
 {
@@ -110,25 +111,26 @@ ParticleThing::ParticleThing(ParticleSystem* psystem)
     mEmitTimer = mEmitInterval;
     mSimulateTimer = mSimulateInterval;
     mLastFrame = Task::mManager->mFrame;
-    float t = mEmitTimer;
-    if (mSimulateTimer < t) {
-        t = mSimulateTimer;
+    float timer = mEmitTimer;
+    if (mSimulateTimer < timer) {
+        timer = mSimulateTimer;
     }
-    int delay = (int)(t * 60.0f);
+    int delay = (int)(timer * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
     scheduleTask(this, delay);
 }
 
+// 0x8011F39C
 ParticleThing::~ParticleThing()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 27 of 72 instructions differ
     // (ours has 1 more), starting before the call to CellPortalGraph::removeRenderable.
     void* cells = g_sim->renderer->cellGraph;
-    for (CellId* p = mCells.mData; p != mCells.mEnd; p++) {
-        CellId c = *p;
-        ((CellPortalGraph*)cells)->removeRenderable(this, &c);
+    for (CellId* it = mCells.mData; it != mCells.mEnd; it++) {
+        CellId cell = *it;
+        ((CellPortalGraph*)cells)->removeRenderable(this, &cell);
     }
     if (mSystem) {
         delete mSystem;
@@ -136,6 +138,7 @@ ParticleThing::~ParticleThing()
     mCells.mEnd = mCells.mData;
 }
 
+// 0x8011F4B8
 void ParticleThing::update()
 {
     // NON-MATCHING: the original calls ParticleSystem::emit, ParticleSystem::update
@@ -149,9 +152,9 @@ void ParticleThing::update()
     }
     int last = mLastFrame;
     mLastFrame = Task::mManager->mFrame;
-    float dt = (float)(mLastFrame - last) * Task::mManager->mScaledFrameTime;
-    mEmitTimer -= dt;
-    mSimulateTimer -= dt;
+    float timeStep = (float)(mLastFrame - last) * Task::mManager->mScaledFrameTime;
+    mEmitTimer -= timeStep;
+    mSimulateTimer -= timeStep;
     if (mEmitTimer <= 0.00001f) {
         mEmitTimer = mEmitInterval;
         mSystem->emit();
@@ -161,23 +164,24 @@ void ParticleThing::update()
         mSystem->simulate();
     }
     updateBounds();
-    float t = mEmitTimer;
-    if (t > mSimulateTimer) {
-        t = mSimulateTimer;
+    float timer = mEmitTimer;
+    if (timer > mSimulateTimer) {
+        timer = mSimulateTimer;
     }
-    int delay = (int)(t * 60.0f);
+    int delay = (int)(timer * 60.0f);
     if (delay < 1) {
         delay = 1;
     }
     scheduleTask(this, delay);
 }
 
-void ParticleThing::fn_8011F664(float t)
+// 0x8011F664
+void ParticleThing::setEmitInterval(float interval)
 {
     // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
-    mEmitInterval = t;
-    if (mEmitTimer > t) {
-        mEmitTimer = t;
+    mEmitInterval = interval;
+    if (mEmitTimer > interval) {
+        mEmitTimer = interval;
     }
     unsigned int delay = (int)(mEmitInterval * 60.0f);
     if (delay < 1) {
@@ -188,12 +192,13 @@ void ParticleThing::fn_8011F664(float t)
     }
 }
 
-void ParticleThing::fn_8011F76C(float t)
+// 0x8011F76C
+void ParticleThing::setSimulateInterval(float interval)
 {
     // NON-MATCHING: 18 of 66 instructions differ (ours has 5 fewer).
-    mSimulateInterval = t;
-    if (mSimulateTimer > t) {
-        mSimulateTimer = t;
+    mSimulateInterval = interval;
+    if (mSimulateTimer > interval) {
+        mSimulateTimer = interval;
     }
     unsigned int delay = (int)(mSimulateInterval * 60.0f);
     if (delay < 1) {
@@ -204,31 +209,32 @@ void ParticleThing::fn_8011F76C(float t)
     }
 }
 
-void ParticleThing::fn_8011F874(const CellList& cells)
+// 0x8011F874
+void ParticleThing::moveToCells(const CellList& cells)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 30 of 58 instructions differ
     // (ours has 3 fewer), starting before the call to CellPortalGraph::removeRenderable.
-    SimRenderer* r = g_sim->renderer;
-    CellId* p;
-    for (p = mCells.mData; p != mCells.mEnd; p++) {
-        CellId c = *p;
-        ((CellPortalGraph*)r->cellGraph)->removeRenderable(this, &c);
+    SimRenderer* renderer = g_sim->renderer;
+    CellId* it;
+    for (it = mCells.mData; it != mCells.mEnd; it++) {
+        CellId cell = *it;
+        ((CellPortalGraph*)renderer->cellGraph)->removeRenderable(this, &cell);
     }
     mCells = cells;
-    for (p = mCells.mData; p != mCells.mEnd; p++) {
-        CellId c = *p;
-        ((CellPortalGraph*)r->cellGraph)->addRenderable(this, &c);
+    for (it = mCells.mData; it != mCells.mEnd; it++) {
+        CellId cell = *it;
+        ((CellPortalGraph*)renderer->cellGraph)->addRenderable(this, &cell);
     }
 }
 
 // 0x8011FCA8
-int ParticleThing::fn_801338CC()
+int ParticleThing::getRenderType()
 {
     return 2;
 }
 
 // 0x8011FCB0
-float ParticleThing::fn_801338D4()
+float ParticleThing::getDepthBias()
 {
     return unk13C;
 }
@@ -258,30 +264,30 @@ const ParticleSystem* ParticleThing::getSystem() const
 }
 
 // 0x8011FCD8
-const AABox* ParticleThing::fn_v19()
+const AABox* ParticleThing::getRenderBounds()
 {
     return &mBounds;
 }
 
 // 0x8011FCE0
-void ParticleThing::fn_801338EC(int what, const void* arg)
+void ParticleThing::drawItem(int what, const void* arg)
 {
-    if (what == 4 && *(const float*)((const char*)arg + 8) <= mDrawDistance) {
-        mSystem->fn_80132380();
+    if (what == 4 && ((const DrawItem*)arg)->mDepth <= mDrawDistance) {
+        mSystem->drawParticles();
     }
 }
 
 // 0x8011FD20
 void ParticleThing::updateBounds()
 {
-    mSystem->fn_80130F34(mBounds);
+    mSystem->getBounds(mBounds);
 }
 
 // 0x8011FD4C
 void ParticleThing::setMatrix(const Mat& matrix)
 {
     mSystem->setMatrix(matrix);
-    mSystem->fn_80130F34(mBounds);
+    mSystem->getBounds(mBounds);
 }
 
 // 0x8011FD88

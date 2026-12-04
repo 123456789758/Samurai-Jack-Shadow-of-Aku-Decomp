@@ -27,12 +27,12 @@ public:
     int contains(const Vec& point) const;
     int containsBox(const AABox& other) const;
     int overlaps(const AABox& other) const;
-    int fn_8017E950(const Vec& c, float r, Vec* out) const;  // overlaps the sphere
-    void fn_8017EA60(const Vec& p);                          // grows it to take in the point
-    void fn_8017EB0C(const AABox& a, const AABox& b);        // the union
-    void fn_8017EBC0(const Mat& m, AABox& out) const;        // the bounds of the transformed box
+    int sphereContact(const Vec& center, float radius, Vec* out) const;  // overlaps the sphere
+    void addPoint(const Vec& point);                          // grows it to take in the point
+    void setUnion(const AABox& first, const AABox& second);        // the union
+    void transformBy(const Mat& matrix, AABox& out) const;        // the bounds of the transformed box
     Vec closestPoint(const Vec& point) const;
-    Vec fn_8017EF0C(int i) const;  // corner i, or the center
+    Vec cornerOrCenter(int i) const;  // corner i, or the center
     int overlapsSphere(const Vec& center, float radius) const;
     float distance(const Vec& point) const;
     Vec randomPoint() const;
@@ -76,12 +76,12 @@ public:
 class OrientedBox {
 public:
     OrientedBox& setBounds(const Vec& min, const Vec& max);
-    OrientedBox& fn_8017F14C(const Vec& a, const Vec& b, float r, float r2);  // a capsule's bounds
-    int fn_8017F4C8(const Vec& p) const;                // contains the point
-    int fn_8017F5A8(const OrientedBox& b) const;        // overlaps
-    int fn_8017FBE4(const AABox& b) const;              // overlaps
-    int fn_80180214(const ShortBoxPair& b) const;       // which of the boxes it overlaps
-    Vec fn_80180468(int i) const;                       // corner i
+    OrientedBox& fromCapsule(const Vec& from, const Vec& to, float radius, float endRadius);  // a capsule's bounds
+    int containsPoint(const Vec& p) const;                // contains the point
+    int overlapsBox(const OrientedBox& b) const;        // overlaps
+    int overlapsAABox(const AABox& b) const;              // overlaps
+    int whichOverlaps(const ShortBoxPair& b) const;       // which of the boxes it overlaps
+    Vec cornerOf(int i) const;                       // corner i
     Vec randomPoint() const;
 
     /* 0x00 */ Mat mTransform;  // the axes in the rows, the center in the last one

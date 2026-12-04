@@ -31,8 +31,8 @@ class GameShader {  // a shader
 public:
     GameShader();
     ~GameShader() {}
-    void fn_80103ECC(const MeshBatch* batch, int pass);  // sets it up and draws
-    void fn_8010406C(const MeshBatch* batch, int pass);  // draws, already set up
+    void drawBatch(const MeshBatch* batch, int pass);  // sets it up and draws
+    void drawBatchAgain(const MeshBatch* batch, int pass);  // draws, already set up
 
     /* 0x000 */ char unk0[0x100];
     /* 0x100 */ int* mDef;
@@ -47,7 +47,7 @@ void setDef(GameShader* shader, unsigned long mesh, Renderable* renderable);
 void setAlpha(GameShader* shader, float value);
 void setFade(GameShader* shader, float value);
 int isTranslucent(GameShader* shader);
-void fn_80103608(GameShader* shader, const Vec4& color);
+void setupPlainColor(GameShader* shader, const Vec4& color);
 
 extern unsigned long g_renderFrame;  // the frame
 extern int g_sameMaterial;  // the item being drawn has the previous one's material (Renderer.cpp)
@@ -80,10 +80,16 @@ static inline const void* relPointerOrNull(const int* ptr)
     return *ptr == 1 ? 0 : relPointer(ptr);
 }
 
+// The first element of a self-relative array
+static inline const char* elements(const SectorArray& array)
+{
+    return (const char*)&array.mOffset + array.mOffset;
+}
+
 // 0x801362A4
 bool ShaderKey::equals(const ShaderKey& other) const
 {
-    if (mMesh != other.mMesh) {
+    if (mMaterial != other.mMaterial) {
         return false;
     }
     if (mLightCount != other.mLightCount) {
@@ -116,9 +122,9 @@ bool ShaderKey::equals(const ShaderKey& other) const
 // Among those for the key's mesh
 ShaderKey* ShaderCache::findShader(const ShaderKey& key)
 {
-    mLast = mKeys.find(key.mMesh);
+    mLast = mKeys.find(key.mMaterial);
     if (mLast != mKeys.end()) {
-        while (mLast != mKeys.end() && (*mLast).first == key.mMesh) {
+        while (mLast != mKeys.end() && (*mLast).first == key.mMaterial) {
             if ((*mLast).second->equals(key)) {
                 return (*mLast).second;
             }
@@ -136,7 +142,7 @@ ShaderKey* ShaderCache::addShader(const ShaderKey& key)
     added->mDrawFrame = 0;
     added->mSetupFrame = 0;
     added->mRefCount = 1;
-    mKeys.insert(Map_801362A4::value_type(key.mMesh, added));
+    mKeys.insert(Map_801362A4::value_type(key.mMaterial, added));
     return added;
 }
 
@@ -159,9 +165,9 @@ static inline void releaseShader(ShaderKey* key)
     if (--key->mRefCount != 0) {
         return;
     }
-    cache.mLast = cache.mKeys.find(key->mMesh);
+    cache.mLast = cache.mKeys.find(key->mMaterial);
     if (cache.mLast != cache.mKeys.end()) {
-        while (cache.mLast != cache.mKeys.end() && (*cache.mLast).first == key->mMesh) {
+        while (cache.mLast != cache.mKeys.end() && (*cache.mLast).first == key->mMaterial) {
             if ((*cache.mLast).second->equals(*key)) {
                 delete key;
                 cache.mKeys.erase(cache.mLast);
@@ -172,82 +178,74 @@ static inline void releaseShader(ShaderKey* key)
     }
 }
 
-// A sector's data: its kind, bounds, zones and detail levels (self-relative arrays)
-struct Struct_801366E4_Arr {
-    /* 0x00 */ int mCount;
-    /* 0x04 */ int mOffset;
-    const void* fn_801366E4_inline() const { return (const char*)&mOffset + mOffset; }
-};
-struct Struct_801366E4_Rec {  // a detail level: its data (self-relative) and distance
-    /* 0x00 */ int unk0;
-    /* 0x04 */ float unk4;
-};
-struct Struct_801366E4 {
-    /* 0x00 */ int unk0;
-    /* 0x04 */ AABox unk4;
-    /* 0x1C */ Struct_801366E4_Arr mZoneIds;
-    /* 0x24 */ char unk24[0x18];
-    /* 0x3C */ Struct_801366E4_Arr mDetailLevels;
+// The renderer (elem/mud/Renderer.h; including that header changes this file's object, so only
+// the field used here)
+class Renderer {
+public:
+    /* 0x00 */ char unk0[0x60];
+    /* 0x60 */ CellPortalGraph* mCellGraph;
 };
 
-void Sector::fn_801366E4(const void* data, Renderer* r, int zones)
+// 0x801366E4
+void Sector::setUp(const void* data, Renderer* renderer, int zones)
 {
     // NON-MATCHING: 10 of 132 instructions differ, starting before the call to
     // CellPortalGraph::getCell.
-    const Struct_801366E4* d = (const Struct_801366E4*)data;
+    const SectorDef* def = (const SectorDef*)data;
     mIsReflection = 0;
-    unk74_r = 1.0f;
+    mDistanceFade = 1.0f;
     PSMTX44Identity(mMatrix.mValues);
-    unkF4 = unkF0 = 1.0f;
-    mLocalBounds = d->unk4;
+    mFadeLevel = mAlphaLevel = 1.0f;
+    mLocalBounds = def->mBounds;
     mBoundsValid = 0;
     mRenderFlags = 2;
-    mSectorFlags = d->unk0;
+    mSectorFlags = def->mFlags;
     unkF8 = 0.0f;
     mLightCount = 0;
     mShaderKey = 0;
     if (zones) {
-        for (int i = 0; i < d->mZoneIds.mCount; i++) {
-            const unsigned short* idx = (const unsigned short*)d->mZoneIds.fn_801366E4_inline();
-            LevelCell* z = (*(CellPortalGraph**)((char*)r + 0x60))->getCell(idx[i]);  // the renderer's scene
-            z->addRenderable(this);
-            mZones.pushBackAtSize(z);
+        for (int i = 0; i < def->mZoneIds.mCount; i++) {
+            const unsigned short* idx = (const unsigned short*)elements(def->mZoneIds);
+            LevelCell* cell = renderer->mCellGraph->getCell(idx[i]);
+            cell->addRenderable(this);
+            mZones.pushBackAtSize(cell);
         }
     }
-    int n = d->mDetailLevels.mCount;
-    if (n > 4) {
-        n = 4;
+    int count = def->mDetailLevels.mCount;
+    if (count > 4) {
+        count = 4;
     }
-    for (int i = 0; i < n; i++) {
-        const Struct_801366E4_Rec& rc = ((const Struct_801366E4_Rec*)d->mDetailLevels.fn_801366E4_inline())[i];
-        const int* rec = (const int*)((const char*)&rc + rc.unk0);
-        DetailLevel l;
-        l.mData = rec;
-        l.mMesh = relPointerOrNull(rec + 1);
-        l.mMaxDistance = ((const Struct_801366E4_Rec*)d->mDetailLevels.fn_801366E4_inline())[i].unk4;
-        mLevels.pushBackAtSize(l);
+    for (int i = 0; i < count; i++) {
+        const DetailLevelDef& record = ((const DetailLevelDef*)elements(def->mDetailLevels))[i];
+        const DetailLevelData* rec = (const DetailLevelData*)((const char*)&record + record.mData);
+        DetailLevel level;
+        level.mData = rec;
+        level.mMaterial = relPointerOrNull(&rec->mMaterial);
+        level.mMaxDistance = ((const DetailLevelDef*)elements(def->mDetailLevels))[i].mMaxDistance;
+        mLevels.pushBackAtSize(level);
     }
 }
 
 // 0x801368F4
 Sector::~Sector()
 {
-    fn_80136B88(0, 0);
+    setZones(0, 0);
     releaseShader(mShaderKey);
 }
 
-void Sector::fn_80136B88(LevelCell** zones, int n)
+// 0x80136B88
+void Sector::setZones(LevelCell** zones, int count)
 {
     // NON-MATCHING: the original calls LevelCell::removeRenderable where ours inlines it;
     // ours calls removeRenderable where the original inlines it; the original's stack frame is 0x8 bytes
     // larger; 47 of 94 instructions differ (ours has 5 fewer), starting before the call to
     // LevelCell::removeRenderable.
-    if (n > 7) {
-        n = 7;
+    if (count > 7) {
+        count = 7;
     }
-    if ((int)mZones.size() == n) {
+    if ((int)mZones.size() == count) {
         int i = 0;
-        if (n == 0) {
+        if (count == 0) {
             return;
         }
         for (;;) {
@@ -255,7 +253,7 @@ void Sector::fn_80136B88(LevelCell** zones, int n)
                 break;
             }
             i++;
-            if (i == n) {
+            if (i == count) {
                 return;
             }
         }
@@ -266,139 +264,132 @@ void Sector::fn_80136B88(LevelCell** zones, int n)
             mZones.erase(mZones.mEnd - 1, mZones.mEnd);
         }
     }
-    for (int i = 0; i < n; i++) {
-        LevelCell* z = *zones++;
-        if (z) {
-            z->addRenderable(this);
-            mZones.pushBack(z);
+    for (int i = 0; i < count; i++) {
+        LevelCell* zone = *zones++;
+        if (zone) {
+            zone->addRenderable(this);
+            mZones.pushBack(zone);
         }
     }
 }
 
-void Sector::selectDetail(const float* view)
+// 0x80136D00
+void Sector::selectDetail(const DrawItem* item)
 {
     // NON-MATCHING: the original calls GameShader::setDef, GameShader::setAlpha,
     // GameShader::setFade where ours inlines it; ours calls setDef, setAlpha,
     // setFade where the original inlines it; the original's stack frame is 0x8 bytes smaller;
     // 88 of 324 instructions differ, starting before the call to memset.
     mRenderFlags &= ~0x200D;
-    if (unkF0 * unkF4 <= 0.0f) {
+    if (mAlphaLevel * mFadeLevel <= 0.0f) {
         mDrawnLevel = 0;
         return;
     }
     int i = 0;
     mDrawnLevel = 0;
-    int n = mLevels.size();
+    int count = mLevels.size();
     // A goto loop: the original's loop isn't one to the loop optimizer (n - 1 is recomputed
     // inside it, i * 12 isn't strength-reduced); every for/while form gets both
     goto test;
 next:
     i++;
 test:
-    if (!(view[2] <= mLevels.begin()[i].mMaxDistance) && i < n - 1) {
+    if (!(item->mDepth <= mLevels.begin()[i].mMaxDistance) && i < count - 1) {
         goto next;
     }
-    if (i == n - 1 && view[2] > mLevels.begin()[i].mMaxDistance + 15.0f) {
+    if (i == count - 1 && item->mDepth > mLevels.begin()[i].mMaxDistance + 15.0f) {
         return;
     }
-    DetailLevel* l = &mLevels.begin()[i];
-    mDrawnLevel = (const char*)l->mData;
-    if (mDrawnLevel && ((const int*)mDrawnLevel)[4] == 0) {
+    DetailLevel* level = &mLevels.begin()[i];
+    mDrawnLevel = level->mData;
+    if (mDrawnLevel && mDrawnLevel->mVertexCount == 0) {
         mDrawnLevel = 0;
         return;
     }
-    ShaderKey k;
-    k.mShadows = mShadows;
-    k.mLightCount = getLightCount();
-    for (int j = 0; j < k.mLightCount; j++) {
-        k.mLights[j] = getLights()[j];
+    ShaderKey key;
+    key.mShadows = mShadows;
+    key.mLightCount = getLightCount();
+    for (int light = 0; light < key.mLightCount; light++) {
+        key.mLights[light] = getLights()[light];
     }
-    k.unk48 = unk74_r;
-    k.unk4C = unkF0;
-    k.unk50 = unkF4;
-    k.mMesh = (unsigned long)l->mMesh;
-    if (!mShaderKey || !mShaderKey->equals(k)) {
-        ShaderKey* f = g_shaderCache.findShader(k);
-        if (mShaderKey != f) {
+    key.unk48 = mDistanceFade;
+    key.unk4C = mAlphaLevel;
+    key.unk50 = mFadeLevel;
+    key.mMaterial = (unsigned long)level->mMaterial;
+    if (!mShaderKey || !mShaderKey->equals(key)) {
+        ShaderKey* found = g_shaderCache.findShader(key);
+        if (mShaderKey != found) {
             releaseShader(mShaderKey);
-            if (f) {
-                f->mRefCount++;
+            if (found) {
+                found->mRefCount++;
             }
         }
-        if (!f) {
-            f = g_shaderCache.addShader(k);
+        if (!found) {
+            found = g_shaderCache.addShader(key);
         }
-        mShaderKey = f;
+        mShaderKey = found;
     }
     if (mShaderKey->mSetupFrame != g_renderFrame) {
         mShaderKey->mSetupFrame = g_renderFrame;
-        setDef(mShaderKey->mShader, k.mMesh, this);
-        setAlpha(mShaderKey->mShader, unkF0);
-        setFade(mShaderKey->mShader, unkF4 * unk74_r);
+        setDef(mShaderKey->mShader, key.mMaterial, this);
+        setAlpha(mShaderKey->mShader, mAlphaLevel);
+        setFade(mShaderKey->mShader, mFadeLevel * mDistanceFade);
     }
-    if (unkF4 < 1.0f || isTranslucent(mShaderKey->mShader)) {
+    if (mFadeLevel < 1.0f || isTranslucent(mShaderKey->mShader)) {
         mRenderFlags |= 0x2006;
     } else {
         mRenderFlags |= 0xB;
     }
-    const int* r = (const int*)mDrawnLevel;
+    const DetailLevelData* drawn = mDrawnLevel;
     __typeof__(mBatch)& ref = mBatch;
     ref.mFlags = 2;
-    ref.mIndexCount = r[2];
-    ref.mVertexCount = r[4];
+    ref.mIndexCount = drawn->mIndices.mCount;
+    ref.mVertexCount = drawn->mVertexCount;
     ref.mPrimitive = 5;
-    ref.mVertexFormat = r[5];
-    ref.mIndices = (const char*)&r[3] + r[3];
-    ref.mVertices = relPointerOrNull(r + 6);
-    ref.mLevelData = (const float*)(mDrawnLevel + 0x24);
-    bool b = false;
-    int* p = mShaderKey->mShader->mDef;
-    if (p && *p) {
-        b = true;
+    ref.mVertexFormat = drawn->mVertexFormat;
+    ref.mIndices = (const char*)&drawn->mIndices.mOffset + drawn->mIndices.mOffset;
+    ref.mVertices = relPointerOrNull(&drawn->mVertices);
+    ref.mLevelData = mDrawnLevel->mBatchData;
+    bool changed = false;
+    int* shaderDef = mShaderKey->mShader->mDef;
+    if (shaderDef && *shaderDef) {
+        changed = true;
     }
-    if (!b) {
+    if (!changed) {
         mRenderFlags &= ~2;
     }
 }
 
-// A self-relative array: its number, then where it is
-struct Struct_801338EC_Arr {
-    const char* fn_801338EC_inline() const { return (const char*)&unk4 + unk4; }
-
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-};
-
 // 0x80137210
 // Draws the current detail level (0x800: the shadow pass); with the shaders reused, a shader
 // already set up this frame for the previous item's material only draws
-void Sector::fn_801338EC(int what, const void* arg)
+void Sector::drawItem(int what, const void* arg)
 {
     if (mDrawnLevel) {
         setModelMatrix(mMatrix, 0);
         mBatch.mMatrices = &mMatrix;
-        mBatch.mLevelData = (const float*)(mDrawnLevel + 0x24);
+        mBatch.mLevelData = mDrawnLevel->mBatchData;
         if (what == 0x800) {
-            fn_80103608(mShaderKey->mShader, Vec4(0.6f, 0.6f, 0.6f, 0.6f));
-            const int* level = (const int*)mDrawnLevel;
+            setupPlainColor(mShaderKey->mShader, Vec4(0.6f, 0.6f, 0.6f, 0.6f));
+            const DetailLevelData* level = mDrawnLevel;
             MeshBatch batch;
             batch.mFlags = 2;
-            const Struct_801338EC_Arr& indices = *(const Struct_801338EC_Arr*)(level + 2);
-            batch.mIndexCount = indices.unk0;
-            batch.mVertexCount = level[4];
-            batch.mVertexFormat = level[5];
+            const SectorArray& indices = level->mIndices;
+            batch.mIndexCount = indices.mCount;
+            batch.mVertexCount = level->mVertexCount;
+            batch.mVertexFormat = level->mVertexFormat;
             batch.mPrimitive = 5;
-            batch.mIndices = indices.fn_801338EC_inline();
-            batch.mVertices = relPointerOrNull(level + 6);
-            batch.mLevelData = (const float*)(mDrawnLevel + 0x24);
-            mShaderKey->mShader->fn_80103ECC(&batch, 0);
+            batch.mIndices = elements(indices);
+            batch.mVertices = relPointerOrNull(&level->mVertices);
+            batch.mLevelData = mDrawnLevel->mBatchData;
+            mShaderKey->mShader->drawBatch(&batch, 0);
             mShaderKey->mShader->mSetUp = 0;
         } else {
             if (!g_reuseShaders.getValue() || mShaderKey->mDrawFrame != g_renderFrame || !g_sameMaterial) {
-                mShaderKey->mShader->fn_80103ECC(&mBatch, 1);
+                mShaderKey->mShader->drawBatch(&mBatch, 1);
                 mShaderKey->mDrawFrame = g_renderFrame;
             } else {
-                mShaderKey->mShader->fn_8010406C(&mBatch, 1);
+                mShaderKey->mShader->drawBatchAgain(&mBatch, 1);
             }
         }
     }
@@ -409,7 +400,7 @@ void Sector::remapPointers(const std::map<const void*, void*>& remap)
 {
     int count = mLevels.size();
     for (int i = 0; i < count; i++) {
-        mLevels[i].mMesh = (void*)remapPointer(remap, relPointerOrNull((const int*)mLevels[i].mData + 1));
+        mLevels[i].mMaterial = (void*)remapPointer(remap, relPointerOrNull(&mLevels[i].mData->mMaterial));
     }
 }
 
@@ -417,7 +408,7 @@ void Sector::remapPointers(const std::map<const void*, void*>& remap)
 // Not drawn until it has a detail level
 Sector::Sector()
 {
-    unkF0 = unkF4 = unkF8 = 0.0f;
+    mAlphaLevel = mFadeLevel = unkF8 = 0.0f;
     mSectorFlags = 0;
     mBoundsValid = 0;
     mIsReflection = 0;
@@ -427,15 +418,16 @@ Sector::Sector()
     memset(&mBatch, 0, sizeof(mBatch));
 }
 
-void Sector::fn_80133924(int what, void* arg)
+// 0x801383A0
+void Sector::drawWith(int what, void* arg)
 {
     if (what != 0x800) {
         setModelMatrix(mMatrix, 0);
-        int s = 0;
+        int stage = 0;
         if (mRenderFlags & 0x1000000) {
-            s = 1;
+            stage = 1;
         }
-        ((GameShader*)arg)->fn_80103ECC(&mBatch, s);
+        ((GameShader*)arg)->drawBatch(&mBatch, stage);
     }
 }
 
@@ -451,19 +443,19 @@ int Sector::getZones(LevelCell**& zones)
 }
 
 // 0x80138434
-void Sector::fn_80133860(float value)
+void Sector::setAlphaLevel(float value)
 {
-    if (unkF0 != value) {
-        unkF0 = value;
+    if (mAlphaLevel != value) {
+        mAlphaLevel = value;
         mRenderFlags |= 2;
     }
 }
 
 // 0x80138454
-void Sector::fn_80133864(float scale)
+void Sector::setFadeLevel(float scale)
 {
-    if (unkF4 != scale) {
-        unkF4 = scale;
+    if (mFadeLevel != scale) {
+        mFadeLevel = scale;
         mRenderFlags |= 2;
     }
 }

@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/overlays.cpp"
 // The file name is made up (the original's isn't known).
-// The sim's overlays (jackmain/overlays.h). The names are made up, and the unmatched functions
-// keep their address names.
+// The sim's overlays (jackmain/overlays.h). The names are made up.
 // NON-MATCHING: 1 of 30 functions still differ (each has a note). Also, the original has a small
 // function at 800D6238 that frees a string's buffer and returns 1, not reproduced.
 #include "elem/macros.h"
@@ -33,7 +32,7 @@ ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 TaskManager* getEffectScheduler();  // the second scheduler (jackmain/game.cpp)
 
-typedef std::map<std::string, HelpText*> Map_800D46E4;
+typedef std::map<std::string, HelpText*> OverlayMap;
 
 // 0x800D46E4
 GameOverlays::GameOverlays() : Task(getEffectScheduler(), 3)
@@ -41,41 +40,42 @@ GameOverlays::GameOverlays() : Task(getEffectScheduler(), 3)
     mRunning = 0;
 }
 
-void GameOverlays::fn_800D4790(const char* name, Func_800D4790 done)
+// 0x800D4790
+void GameOverlays::startByName(const char* name, OverlayDoneCallback done)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; an if/else is laid out the
     // other way round; 48 of 196 instructions differ (ours has 1 more), starting before the call to
     // __builtin_new.
-    HelpText* o = new HelpText;
+    HelpText* overlay = new HelpText;
     if (mRunning) {
         return;
     }
     mDoneCallback = done;
     if (done) {
-        o->mHasCallback = 1;
+        overlay->mHasCallback = 1;
     }
-    if (o->load(name)) {
-        if (unk1C.find(name) == unk1C.end()) {
-            unk1C.insert(std::make_pair(std::string(name), o));
+    if (overlay->load(name)) {
+        if (mOverlays.find(name) == mOverlays.end()) {
+            mOverlays.insert(std::make_pair(std::string(name), overlay));
             scheduleNextFrameIfIdle(this);
         }
         mRunning = 1;
     } else {
         mRunning = 0;
-        delete o;
+        delete overlay;
     }
 }
 
 // 0x800D4A9C
 void GameOverlays::stopOverlay(const char* name)
 {
-    Map_800D46E4::iterator it = unk1C.find(name);
-    if (it != unk1C.end()) {
+    OverlayMap::iterator it = mOverlays.find(name);
+    if (it != mOverlays.end()) {
         if ((*it).second) {
             delete (*it).second;
             (*it).second = 0;
         }
-        unk1C.erase(it);
+        mOverlays.erase(it);
         mRunning = 0;
     }
 }
@@ -83,26 +83,26 @@ void GameOverlays::stopOverlay(const char* name)
 // 0x800D4CC8
 void GameOverlays::stopAll()
 {
-    Map_800D46E4::iterator it;
-    for (it = unk1C.begin(); it != unk1C.end(); ++it) {
+    OverlayMap::iterator it;
+    for (it = mOverlays.begin(); it != mOverlays.end(); ++it) {
         if ((*it).second) {
             delete (*it).second;
             (*it).second = 0;
         }
     }
-    unk1C.clear();
+    mOverlays.clear();
     mRunning = 0;
 }
 
 // 0x800D4DA8
 void GameOverlays::update()
 {
-    Map_800D46E4::iterator it;
-    for (it = unk1C.begin(); it != unk1C.end(); ++it) {
+    OverlayMap::iterator it;
+    for (it = mOverlays.begin(); it != mOverlays.end(); ++it) {
         HelpText* helpText = (*it).second;
         if (helpText) {
             if (!helpText->mDone) {
-                helpText->fn_800D7FE8();
+                helpText->updateText();
             } else {
                 int arg = helpText->mEndedWithA;
                 if (mDoneCallback) {
@@ -117,15 +117,15 @@ void GameOverlays::update()
     int done;
     do {
         done = 1;
-        for (it = unk1C.begin(); it != unk1C.end(); ++it) {
+        for (it = mOverlays.begin(); it != mOverlays.end(); ++it) {
             if (!(*it).second) {
-                unk1C.erase(it);
+                mOverlays.erase(it);
                 done = 0;
                 break;
             }
         }
     } while (!done);
-    if (unk1C.size()) {
+    if (mOverlays.size()) {
         scheduleNextFrame(this);
     }
 }
@@ -133,7 +133,7 @@ void GameOverlays::update()
 // 0x800D61C8
 void GameOverlays::startOverlay(const char* name)
 {
-    fn_800D4790(name, 0);
+    startByName(name, 0);
 }
 
 // 0x800D61EC
@@ -155,19 +155,19 @@ GameOverlays* getOverlays()
 }
 
 // Unreferenced: destroys a string
-int destroyString(std::string* s)
+int destroyString(std::string* str)
 {
-    s->~basic_string();
+    str->~basic_string();
     return 1;
 }
 
 // 0x800D6288
 void GameOverlays::draw()
 {
-    Map_800D46E4::iterator it;
-    for (it = unk1C.begin(); it != unk1C.end(); ++it) {
+    OverlayMap::iterator it;
+    for (it = mOverlays.begin(); it != mOverlays.end(); ++it) {
         if ((*it).second) {
-            (*it).second->fn_800D838C();
+            (*it).second->drawHelp();
         }
     }
 }

@@ -30,7 +30,7 @@ class ResourceSet;
 void* findResource(const char* name, unsigned long type, ResourceSet* fileSet);  // a resource
 inline void* findSound(const char* name, ResourceSet* fileSet);  // a sound (defined at the end)
 void formatFilePath(char* buf, const char* fmt, ...);
-CellList fn_80107BB0(Node* node);  // the node's cells
+CellList getNodeCells(Node* node);  // the node's cells
 
 // The talking model (elem/mud/talkingmodel.cpp), as far as this file uses it: its virtual
 // destructor is reached through the base at 0x58 (the renderable), whose vtable pointer is at
@@ -135,7 +135,7 @@ void BodyNode::updateNode(unsigned long flags)
         return;
     }
     if (flags & 0x40000000) {
-        mTalkingModel->setPlacement(getFollowedMatrix(), fn_80107BB0(this));
+        mTalkingModel->setPlacement(getFollowedMatrix(), getNodeCells(this));
     }
     if (flags & 0x11) {
         int active = 0;

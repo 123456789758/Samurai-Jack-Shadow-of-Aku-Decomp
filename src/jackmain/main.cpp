@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/main.cpp"
 // The file name is made up (the original's isn't known).
 // The game's main(): the command line, startup, and the frame loop (one or two 60 Hz steps per
-// drawn frame). The names are made up, and the unmatched functions keep their address names.
+// drawn frame). The names are made up; the functions whose purpose is unknown keep their address
+// names.
 // NON-MATCHING: 2 of 7 functions still differ (each has a note), and the unit's .sbss has 0x1C
 // unreferenced bytes (803BFD7C-803BFD88, 803BFD90-803BFDA0).
 #include "elem/macros.h"
@@ -37,22 +38,22 @@ extern "C" int strcasecmp(const char* a, const char* b);
 // The video mode (elem/videomode.cpp) and what the renderer is started with
 struct VideoMode;
 struct DisplayState;
-struct Struct_80091784_Video {
+struct VideoSetup {
     /* 0x00 */ char mMode[0x34];  // a VideoMode
     /* 0x34 */ int unk34;
     /* 0x38 */ int unk38;
     /* 0x3C */ int unk3C;
     /* 0x40 */ int unk40;
 };
-int fn_8015D6A8(VideoMode* v, int mode);
+int setVideoMode(VideoMode* v, int mode);
 int setVideoProgressive(VideoMode* video, int progressive);
 int setVideoLetterboxed(VideoMode* video, int letterboxed);
 int setVideoWidth(VideoMode* video, int width);
 int setVideoHeight(VideoMode* video, int height);
-void fn_80164F74(float gamma, const DisplayState* mode);  // starts the renderer
+void setDisplayMode(float gamma, const DisplayState* mode);  // starts the renderer
 
 void checkReset();  // resets the console when the reset button goes up (jackmain/game.cpp)
-void fn_80081C6C();  // the disc error messages (jackmain/game.cpp)
+void showDiscErrors();  // the disc error messages (jackmain/game.cpp)
 void platformInit(int* argc, char*** argv);  // platform startup
 struct ResourceSpec;
 ResourceSpec* getResourceSpecAt(int i);  // a resource type's version
@@ -64,14 +65,14 @@ void setWaitCallback(void (*f)());
 void initSound();  // starts the sound
 void initStreaming();  // and the music
 void fn_8006C36C();
-int fn_801692B4();  // the game is over
-int fn_800C9D00(float dt, long long now);  // runs a step
+int isGameOver();  // the game is over
+int runIntroStep(float timeStep, long long now);  // runs a step
 namespace streaming {
 int queueLength();  // whether the music is still playing
 }
-int fn_801463C0(const char* name);
+int startStream(const char* name);
 void playMusic(float t);
-void fn_800CB620(float dt, long long now);  // draws a frame
+void drawStep(float timeStep, long long now);  // draws a frame
 void finishFrame();
 
 extern int g_menuChooseButton;  // the menus' choose button
@@ -92,8 +93,9 @@ int lbl_803BE968 = 600;
 int lbl_803BE96C = 1;
 float g_leftoverTime = 0.0f;  // the time left over from the last frame
 
+// 0x8009166C
 // How many steps to run this frame
-int fn_8009166C()
+int stepsThisFrame()
 {
     // NON-MATCHING: ours turns a branch into fsel; 11 of 70 instructions differ (ours has 3 fewer),
     // starting before the call to Stopwatch::elapsed.
@@ -101,24 +103,25 @@ int fn_8009166C()
         return 1;
     }
     static Stopwatch last;
-    float dt = last.elapsed() + g_leftoverTime;
+    float elapsed = last.elapsed() + g_leftoverTime;
     last.reset();
-    int f = (int)floor(dt * 60.0f);
-    int n = f > 1 ? (f < 2 ? f : 2) : 1;
-    g_leftoverTime = dt - (float)n * (1.0f / 60.0f);
+    int frames = (int)floor(elapsed * 60.0f);
+    int steps = frames > 1 ? (frames < 2 ? frames : 2) : 1;
+    g_leftoverTime = elapsed - (float)steps * (1.0f / 60.0f);
     g_leftoverTime = -(1.0f / 60.0f) < g_leftoverTime
                        ? (g_leftoverTime < 1.0f / 60.0f ? g_leftoverTime : 1.0f / 60.0f)
                        : -(1.0f / 60.0f);
-    return n;
+    return steps;
 }
 
-static void fn_80092424(const char* msg);
+static void resetOnError(const char* msg);
 
 // Two strings the original has unreferenced in .rodata among main's: "english" right after "jack3"
 // (a default language?) and "Update" before the frame loop's strings (a compiled-out timer?). This
 // empty inline stands in for whatever took them.
-static inline void fn_8009166C_note(const char* s) {}
+static inline void mainNote(const char* text) {}
 
+// 0x80091784
 int main(int argc, char** argv)
 {
     // NON-MATCHING: the original calls OSGetTime where ours inlines it; the original's stack frame
@@ -126,7 +129,7 @@ int main(int argc, char** argv)
     // call to __main.
     int nosound = 0;
     int i = 1;
-    setFatalErrorHandler(fn_80092424);
+    setFatalErrorHandler(resetOnError);
     int level = 0;
     g_menuBackButton = 1;
     g_menuChooseButton = 0;
@@ -136,47 +139,47 @@ int main(int argc, char** argv)
     checkReset();
     g_gameArgs.mRoot = "d:\\";
     g_gameArgs.mPlayerSpecies = "jack3";
-    fn_8009166C_note("english");
+    mainNote("english");
     g_gameArgs.mLevel = 0;
     g_gameArgs.mLocation = 0;
     initScratchHeap(new char[0x10000], 0x10000);
-    Struct_80091784_Video v;
-    v.unk3C = 1;
+    VideoSetup video;
+    video.unk3C = 1;
     g_refreshRate = 60;
-    v.unk34 = 0;
-    v.unk38 = 0;
-    v.unk40 = 0;
-    VideoMode* mode = (VideoMode*)v.mMode;
-    fn_8015D6A8(mode, 0);
+    video.unk34 = 0;
+    video.unk38 = 0;
+    video.unk40 = 0;
+    VideoMode* mode = (VideoMode*)video.mMode;
+    setVideoMode(mode, 0);
     for (; argc > i; i++) {
-        const char* a = argv[i];
-        if (!strcasecmp(a, "-nosound")) {
+        const char* arg = argv[i];
+        if (!strcasecmp(arg, "-nosound")) {
             nosound = 1;
-        } else if (!strcasecmp(a, "-nomusic")) {
-        } else if (!strcasecmp(a, "-jacktoon")) {
+        } else if (!strcasecmp(arg, "-nomusic")) {
+        } else if (!strcasecmp(arg, "-jacktoon")) {
             g_gameArgs.mPlayerSpecies = "jack3toon";
-        } else if (!strcasecmp(a, "-jack3")) {
+        } else if (!strcasecmp(arg, "-jack3")) {
             g_gameArgs.mPlayerSpecies = "jack3";
-        } else if (!strcasecmp(a, "-jack2")) {
+        } else if (!strcasecmp(arg, "-jack2")) {
             g_gameArgs.mPlayerSpecies = "jack2";
-        } else if (!strcasecmp(a, "-jack1")) {
+        } else if (!strcasecmp(arg, "-jack1")) {
             g_gameArgs.mPlayerSpecies = "jack";
-        } else if (!strcasecmp(a, "-noparticles")) {
+        } else if (!strcasecmp(arg, "-noparticles")) {
             g_noParticles.mSetting->setValue(1);
-        } else if (!strcasecmp(a, "-clock1")) {
+        } else if (!strcasecmp(arg, "-clock1")) {
             g_slowMotion.mSetting->setValue(1);
-        } else if (!strcasecmp(a, "-clock2")) {
+        } else if (!strcasecmp(arg, "-clock2")) {
             g_slowMotion.mSetting->setValue(2);
-        } else if (!strcasecmp(a, "-particlerunup")) {
+        } else if (!strcasecmp(arg, "-particlerunup")) {
             if (++i < argc) {
                 g_maxUndrawnFrames = atoi(argv[i]);
             }
-        } else if (!strcasecmp(a, "-farclip")) {
+        } else if (!strcasecmp(arg, "-farclip")) {
             if (++i < argc) {
                 g_farPlane = atof(argv[i]);
                 g_commandLineFlag = 1;
             }
-        } else if (!strcasecmp(a, "-winxy")) {
+        } else if (!strcasecmp(arg, "-winxy")) {
             if (i + 1 < argc) {
                 setVideoWidth(mode, atoi(argv[i + 1]));
             }
@@ -184,68 +187,68 @@ int main(int argc, char** argv)
             if (i < argc) {
                 setVideoHeight(mode, atoi(argv[i]));
             }
-        } else if (!strcasecmp(a, "-ntsc")) {
-            fn_8015D6A8(mode, 1);
-        } else if (!strcasecmp(a, "-ntscj")) {
-            fn_8015D6A8(mode, 2);
-        } else if (!strcasecmp(a, "-pal")) {
-            fn_8015D6A8(mode, 3);
-        } else if (!strcasecmp(a, "-pal60")) {
-            fn_8015D6A8(mode, 4);
-        } else if (!strcasecmp(a, "-mpal")) {
-            fn_8015D6A8(mode, 5);
-        } else if (!strcasecmp(a, "-eurgb60")) {
-            fn_8015D6A8(mode, 6);
-        } else if (!strcasecmp(a, "-480i")) {
-            fn_8015D6A8(mode, 7);
-        } else if (!strcasecmp(a, "-480p")) {
-            fn_8015D6A8(mode, 8);
-        } else if (!strcasecmp(a, "-720p")) {
-            fn_8015D6A8(mode, 9);
-        } else if (!strcasecmp(a, "-1080i")) {
-            fn_8015D6A8(mode, 10);
-        } else if (!strcasecmp(a, "-anamorphic")) {
+        } else if (!strcasecmp(arg, "-ntsc")) {
+            setVideoMode(mode, 1);
+        } else if (!strcasecmp(arg, "-ntscj")) {
+            setVideoMode(mode, 2);
+        } else if (!strcasecmp(arg, "-pal")) {
+            setVideoMode(mode, 3);
+        } else if (!strcasecmp(arg, "-pal60")) {
+            setVideoMode(mode, 4);
+        } else if (!strcasecmp(arg, "-mpal")) {
+            setVideoMode(mode, 5);
+        } else if (!strcasecmp(arg, "-eurgb60")) {
+            setVideoMode(mode, 6);
+        } else if (!strcasecmp(arg, "-480i")) {
+            setVideoMode(mode, 7);
+        } else if (!strcasecmp(arg, "-480p")) {
+            setVideoMode(mode, 8);
+        } else if (!strcasecmp(arg, "-720p")) {
+            setVideoMode(mode, 9);
+        } else if (!strcasecmp(arg, "-1080i")) {
+            setVideoMode(mode, 10);
+        } else if (!strcasecmp(arg, "-anamorphic")) {
             setVideoProgressive(mode, 1);
-        } else if (!strcasecmp(a, "-nonanamorphic")) {
+        } else if (!strcasecmp(arg, "-nonanamorphic")) {
             setVideoProgressive(mode, 0);
-        } else if (!strcasecmp(a, "-letterbox")) {
+        } else if (!strcasecmp(arg, "-letterbox")) {
             setVideoLetterboxed(mode, 1);
-        } else if (!strcasecmp(a, "-nonletterbox")) {
+        } else if (!strcasecmp(arg, "-nonletterbox")) {
             setVideoLetterboxed(mode, 0);
-        } else if (!strcasecmp(a, "-full")) {
+        } else if (!strcasecmp(arg, "-full")) {
             if (setVideoProgressive(mode, 0)) {
                 setVideoLetterboxed(mode, 0);
             }
-        } else if (!strcasecmp(a, "-player")) {
+        } else if (!strcasecmp(arg, "-player")) {
             if (++i < argc) {
                 g_gameArgs.mPlayerSpecies = argv[i];
             }
-        } else if (!strcasecmp(a, "-loc")) {
+        } else if (!strcasecmp(arg, "-loc")) {
             if (++i < argc) {
                 g_gameArgs.mLocation = argv[i];
             }
-        } else if (!strcasecmp(a, "-movie")) {
-        } else if (!strcasecmp(a, "-language")) {
+        } else if (!strcasecmp(arg, "-movie")) {
+        } else if (!strcasecmp(arg, "-language")) {
             i++;
-        } else if (!strcasecmp(a, "-clean")) {
-        } else if (!strcasecmp(a, "-nocritters")) {
+        } else if (!strcasecmp(arg, "-clean")) {
+        } else if (!strcasecmp(arg, "-nocritters")) {
             g_noCrittersOnLoad.mSetting->setValue(1);
-        } else if (!strcasecmp(a, "-nobudget")) {
+        } else if (!strcasecmp(arg, "-nobudget")) {
             g_renderBudgetCheck.mSetting->setValue(0);
-        } else if (!strcasecmp(a, "-dumpversions")) {
+        } else if (!strcasecmp(arg, "-dumpversions")) {
             versions = 1;
         } else {
-            if (*a == '-') {
+            if (*arg == '-') {
                 exit(1);
             }
             if (!level) {
                 level = 1;
-                g_gameArgs.mLevel = a;
+                g_gameArgs.mLevel = arg;
             }
         }
     }
     if (versions) {
-        for (int k = 0; getResourceSpecAt(k); k++) {
+        for (int spec = 0; getResourceSpecAt(spec); spec++) {
         }
         exit(0);
     }
@@ -254,16 +257,16 @@ int main(int argc, char** argv)
     }
     OSGetTime();
     createDefaultPool(0xD80000, 60);
-    v.unk34 = 1;
-    v.unk38 = 1;
+    video.unk34 = 1;
+    video.unk38 = 1;
     setVideoLetterboxed(mode, 0);
     setVideoProgressive(mode, 0);
-    fn_80164F74(1.0f, (const DisplayState*)&v);
+    setDisplayMode(1.0f, (const DisplayState*)&video);
     checkReset();
     initPads();
     checkReset();
     setupCollisionGroups();
-    setWaitCallback(fn_80081C6C);
+    setWaitCallback(showDiscErrors);
     checkReset();
     if (!nosound) {
         initSound();
@@ -272,24 +275,24 @@ int main(int argc, char** argv)
     checkReset();
     fn_8006C36C();
     checkReset();
-    while (!fn_801692B4()) {
-        TaskManager* m = getTaskManager();
-        m->advance(m->mFrame + 1, 1.0f);
-        int n = fn_8009166C();
-        int steps = n;
+    while (!isGameOver()) {
+        TaskManager* manager = getTaskManager();
+        manager->advance(manager->mFrame + 1, 1.0f);
+        int stepCount = stepsThisFrame();
+        int steps = stepCount;
         if (g_slowMotion.getValue()) {
             steps = 1;
         }
         long long now = OSGetTime();
         int quit = 0;
-        float t = 0.0f;
-        fn_8009166C_note("Update");
-        for (int k = 0; k < steps; k++) {
-            if (fn_800C9D00(1.0f / 60.0f, now)) {
+        float time = 0.0f;
+        mainNote("Update");
+        for (int spec = 0; spec < steps; spec++) {
+            if (runIntroStep(1.0f / 60.0f, now)) {
                 quit = 1;
                 break;
             }
-            t += 1.0 / 60.0f;
+            time += 1.0 / 60.0f;
         }
         checkReset();
         if (quit) {
@@ -298,7 +301,7 @@ int main(int argc, char** argv)
         if (!streaming::queueLength()) {
             char name[256];
             strlcpy(name, "music/music", 0x100);
-            fn_801463C0(name);
+            startStream(name);
         } else {
             playMusic(0.0f);
         }
@@ -312,8 +315,8 @@ int main(int argc, char** argv)
                 nosound = 0;
             }
         }
-        fn_800CB620(t, OSGetTime());
-        g_fps = 60.0f / (float)n;
+        drawStep(time, OSGetTime());
+        g_fps = 60.0f / (float)stepCount;
     }
     finishFrame();
     return 0;
@@ -333,7 +336,7 @@ SettingHandle g_slowMotion("slow motion", 0, 0, 3, 0);
 SettingHandle g_renderBudgetCheck("render budget check", 0, 0, 2, 0);
 
 // 0x80092424
-static void fn_80092424(const char* msg)
+static void resetOnError(const char* msg)
 {
     OSResetSystem(1, 0, 0);
 }

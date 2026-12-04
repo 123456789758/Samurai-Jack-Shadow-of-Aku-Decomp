@@ -95,7 +95,7 @@ struct AramBlock {
 AramBlock* allocAram(unsigned long size);
 void freeAramBlock(AramBlock* b);
 void copyToAram(unsigned long aram, const void* src, unsigned long size, void (*cb)(void* arg), void* arg);
-extern "C" unsigned long fn_8013C260(unsigned long x, unsigned long a);
+extern "C" unsigned long roundUpUnsigned(unsigned long x, unsigned long a);
 extern "C" int roundUp(int x, int align);
 void startUpload(unsigned long pos, int size, const char* src, int left, int channels, int sampleSize);
 void isUploadDone();
@@ -258,16 +258,16 @@ void updateMusicVolume()
             AXSetVoiceMix(s_channels[0].mVoice, &mix);
         }
     } else {
-        AXPBVE ve;
+        AXPBVE volume;
         if (s_channels[0].mVoice) {
-            ve.currentVolume = s_leftVolume.mCurrent;
-            ve.currentDelta = s_leftVolume.step() / 160;
-            AXSetVoiceVe(s_channels[0].mVoice, &ve);
+            volume.currentVolume = s_leftVolume.mCurrent;
+            volume.currentDelta = s_leftVolume.step() / 160;
+            AXSetVoiceVe(s_channels[0].mVoice, &volume);
         }
         if (s_channels[1].mVoice) {
-            ve.currentVolume = s_rightVolume.mCurrent;
-            ve.currentDelta = s_rightVolume.step() / 160;
-            AXSetVoiceVe(s_channels[1].mVoice, &ve);
+            volume.currentVolume = s_rightVolume.mCurrent;
+            volume.currentDelta = s_rightVolume.step() / 160;
+            AXSetVoiceVe(s_channels[1].mVoice, &volume);
         }
     }
 }
@@ -314,7 +314,7 @@ int getMusicPositions(unsigned long* play, unsigned long* write)
         }
         *play = offset * s_nChannels;
         if (s_channels[0].mVoice->unk146 != 0) {
-            *write = fn_8013C260((offset + (s_bytesPerSecond + 29) / 30) % s_bufferSize, 0x20) * s_nChannels;
+            *write = roundUpUnsigned((offset + (s_bytesPerSecond + 29) / 30) % s_bufferSize, 0x20) * s_nChannels;
         } else {
             *write = offset * s_nChannels;
         }
@@ -380,10 +380,10 @@ AXVPB* acquireStreamVoice(AramBlock* block, int channel)
     AXSetVoiceSrc(voice, &src);
     AXSetVoiceAdpcm(voice, &s_adpcm[channel]);
     AXSetVoiceType(voice, 1);
-    AXPBVE ve;
-    ve.currentVolume = 0x8000;
-    ve.currentDelta = 0;
-    AXSetVoiceVe(voice, &ve);
+    AXPBVE volume;
+    volume.currentVolume = 0x8000;
+    volume.currentDelta = 0;
+    AXSetVoiceVe(voice, &volume);
     AXPBMIX mix;
     memset(&mix, 0, sizeof(mix));
     if (s_nChannels == 1) {
@@ -436,12 +436,12 @@ void startMusicVoices()
         mix.vR = s_rightVolume.mCurrent;
         AXSetVoiceMix(s_channels[0].mVoice, &mix);
     } else {
-        AXPBVE ve;
-        ve.currentVolume = s_leftVolume.mCurrent;
-        ve.currentDelta = 0;
-        AXSetVoiceVe(s_channels[0].mVoice, &ve);
-        ve.currentVolume = s_rightVolume.mCurrent;
-        AXSetVoiceVe(s_channels[1].mVoice, &ve);
+        AXPBVE volume;
+        volume.currentVolume = s_leftVolume.mCurrent;
+        volume.currentDelta = 0;
+        AXSetVoiceVe(s_channels[0].mVoice, &volume);
+        volume.currentVolume = s_rightVolume.mCurrent;
+        AXSetVoiceVe(s_channels[1].mVoice, &volume);
     }
     for (int i = 0; i < s_nChannels; i++) {
         AXSetVoiceState(s_channels[i].mVoice, 1);

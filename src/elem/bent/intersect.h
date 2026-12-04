@@ -43,12 +43,12 @@ int rayCylinder(float radius, const Vec& origin, const Vec& dir, const Vec& base
                 float* heights);
 float boxPlaneDistance(const Vec4& plane, const AABox& box);
 float boxPlaneSide(const Vec4& plane, const AABox& box);
-int fn_80188AC8(float r0, float h0, float r1, float h1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1,
+int sphereVsCapsule(float radiusA, float heightA, float radiusB, float heightB, const Vec& fromA, const Vec& toA, const Vec& fromB, const Vec& toB,
                 Contact* out);
-int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Contact* out);
+int sweepSpheres(float radiusA, float radiusB, const Vec& fromA, const Vec& toA, const Vec& fromB, const Vec& toB, Contact* out);
 int spheresMeet(float radius0, float radius1, const Vec& from0, const Vec& to0, const Vec& from1, const Vec& to1);
-int fn_80189508(float r, float tmax, const Triangle& tri, const Vec& o, const Vec& d, Contact* out);
-int fn_8018A1D8(float r, const Vec& o, const Vec& d, const Vec& c, float* out);
+int sphereVsTriangle(float radius, float tmax, const Triangle& tri, const Vec& origin, const Vec& dir, Contact* out);
+int rayVsSphere(float radius, const Vec& origin, const Vec& dir, const Vec& center, float* out);
 int rayCylinderSegment(float radius, const Vec& origin, const Vec& dir, const Vec& base, const Vec& axis, float* time,
                        float* height);
 

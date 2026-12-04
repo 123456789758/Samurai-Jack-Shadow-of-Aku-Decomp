@@ -147,7 +147,7 @@ void addDagPage(NodePage* page)
     MenuItem* menu = newSubmenu(1);
     Transform* transform = node->mTransform;
     if (transform) {
-        Node* followed = (Node*)transform->fn_800FD490();
+        Node* followed = (Node*)transform->getFollowedNode();
         Node* parent = followed ? (Node*)followed->asTransformNode() : 0;
         if (!parent) {
             menu->setName("Parent: <root>");
@@ -221,12 +221,13 @@ void addLevelSwitchPage(NodePage* page)
     addHeading(page, "To Location: %s", node->getTargetLocation() ? node->getTargetLocation() : "<none>");
 }
 
+// 0x8011551C
 void fn_8011551C(NodePage* page)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 273 of 664 instructions differ
     // (ours has 1 fewer), starting before the call to MenuItem::addTextItem.
-    Node* n = page->node;
-    const NodeDef* nodeDef = n->mDef;
+    Node* node = page->node;
+    const NodeDef* nodeDef = node->mDef;
     const ExpressionNodeDef* def = (const ExpressionNodeDef*)nodeDef;
     const ExpressionDebug* dbg = (const ExpressionDebug*)relativeOrNull(&def->mDebugInfo);
     const ProgramHeader* prog = (const ProgramHeader*)def->mProgram.begin();
@@ -240,47 +241,47 @@ void fn_8011551C(NodePage* page)
         }
     }
 
-    int nc = prog->getConstantCount();
-    it = page->addTextItem("Constants : %d", nc);
+    int constCount = prog->getConstantCount();
+    it = page->addTextItem("Constants : %d", constCount);
     setColors(it, 1);
-    const float* c = prog->getConstants();
-    int d = digitCount(nc);
-    for (i = 0; i < nc; i++) {
-        it->addTextItem("%-*d : %f", d, i, c[i]);
+    const float* consts = prog->getConstants();
+    int digits = digitCount(constCount);
+    for (i = 0; i < constCount; i++) {
+        it->addTextItem("%-*d : %f", digits, i, consts[i]);
     }
 
-    int nv = prog->getVariableCount();
-    it = page->addTextItem("Variables : %d", nv);
+    int varCount = prog->getVariableCount();
+    it = page->addTextItem("Variables : %d", varCount);
     setColors(it, 1);
-    const float* vars = ((ExpressionNode*)n)->mVariables;
+    const float* vars = ((ExpressionNode*)node)->mVariables;
     if (dbg) {
-        int w = 0;
-        for (int index = 0; index < nv; index++) {
+        int width = 0;
+        for (int index = 0; index < varCount; index++) {
             int len = strlen(relative(dbg->mVariableNames.begin() + index));
-            w = w < len ? len : w;
+            width = width < len ? len : width;
         }
-        for (i = 0; i < nv; i++) {
-            it->addTextItem("%-*s : %f", w, relative(dbg->mVariableNames.begin() + i),
+        for (i = 0; i < varCount; i++) {
+            it->addTextItem("%-*s : %f", width, relative(dbg->mVariableNames.begin() + i),
                             vars[i]);
         }
     } else {
-        d = digitCount(nv);
-        for (i = 0; i < nv; i++) {
-            it->addTextItem("$var%-*d : %f", d, i, vars[i]);
+        digits = digitCount(varCount);
+        for (i = 0; i < varCount; i++) {
+            it->addTextItem("$var%-*d : %f", digits, i, vars[i]);
         }
     }
 
     const unsigned char* code = prog->getCode();
     int len = def->mProgram.mCount - (int)((const char*)code - (const char*)prog);
     std::map<int, int> labels;
-    for (int pc = 0; pc < len;) {
-        int op = code[pc++];
-        if (op < 2) {
-        } else if (op <= 7) {
-            pc++;
-        } else if (op <= 10) {
-            labels[pc + (signed char)code[pc]] = -1;
-            pc++;
+    for (int codePos = 0; codePos < len;) {
+        int opcode = code[codePos++];
+        if (opcode < 2) {
+        } else if (opcode <= 7) {
+            codePos++;
+        } else if (opcode <= 10) {
+            labels[codePos + (signed char)code[codePos]] = -1;
+            codePos++;
         }
     }
     i = 0;
@@ -290,82 +291,82 @@ void fn_8011551C(NodePage* page)
 
     it = page->addTextItem("Code : %d bytes", len);
     setColors(it, 1);
-    for (int pc = 0; pc < len;) {
-        std::map<int, int>::iterator l = labels.find(pc);
+    for (int codePos = 0; codePos < len;) {
+        std::map<int, int>::iterator l = labels.find(codePos);
         if (l != labels.end()) {
-            MenuItem* li = it->addTextItem("_label_%d:", l->second);
-            setColors(li, 7);
+            MenuItem* label = it->addTextItem("_label_%d:", l->second);
+            setColors(label, 7);
         }
-        unsigned char op = code[pc];
-        int a = pc + 1;
-        switch (op) {
+        unsigned char opcode = code[codePos];
+        int argPos = codePos + 1;
+        switch (opcode) {
         case 2: {
-            unsigned char k = code[a];
-            pc += 2;
-            it->addTextItem("[%2d] %s %d (%f)", 2, getOpcodeName(2), k, c[k]);
+            unsigned char arg = code[argPos];
+            codePos += 2;
+            it->addTextItem("[%2d] %s %d (%f)", 2, getOpcodeName(2), arg, consts[arg]);
             break;
         }
         case 3: {
-            unsigned k = code[a];
-            pc += 2;
+            unsigned arg = code[argPos];
+            codePos += 2;
             FixedString<0x20> name;
-            name.format("input[%d]", k);
+            name.format("input[%d]", arg);
             FixedString<0x40> desc;
-            for (const MenuNodeLink* lk = (const MenuNodeLink*)relativeOrNull(&nodeDef->mInputs); lk;
-                 lk = (const MenuNodeLink*)relativeOrNull(&lk->mNext)) {
-                if (lk->mTarget != -1 && !strcmp(name.mText, n->getAttributeName(lk->mTarget))) {
-                    Node* o = n->mGraph->getNode(lk->mSourceNode);
-                    desc.format("%s.%s", o->getName(),
-                                     lk->mSource == -1 ? "<special>" : o->getAttributeName(lk->mSource));
+            for (const MenuNodeLink* link = (const MenuNodeLink*)relativeOrNull(&nodeDef->mInputs); link;
+                 link = (const MenuNodeLink*)relativeOrNull(&link->mNext)) {
+                if (link->mTarget != -1 && !strcmp(name.mText, node->getAttributeName(link->mTarget))) {
+                    Node* source = node->mGraph->getNode(link->mSourceNode);
+                    desc.format("%s.%s", source->getName(),
+                                     link->mSource == -1 ? "<special>" : source->getAttributeName(link->mSource));
                     break;
                 }
             }
-            it->addTextItem("[%2d] %s %d (%s)", op, getOpcodeName(3), k, desc.mText[0] ? desc.mText : "<unknown>");
+            it->addTextItem("[%2d] %s %d (%s)", opcode, getOpcodeName(3), arg, desc.mText[0] ? desc.mText : "<unknown>");
             break;
         }
         case 4:
         case 6: {
-            unsigned k = code[a];
-            pc += 2;
+            unsigned arg = code[argPos];
+            codePos += 2;
             FixedString<0x40> desc;
             FixedString<0x20> name;
-            name.format("output[%d]", k);
-            for (int j = 0; j < nodeDef->mOutputCount; j++) {
-                const MenuNodeLink* lk = (const MenuNodeLink*)relativeOrNull(&nodeDef->mOutputs) + j;
-                if (lk->mSource != -1 && !strcmp(name.mText, n->getAttributeName(lk->mSource))) {
-                    Node* o = n->mGraph->getNode(lk->mTargetNode);
-                    desc.format("%s.%s", o->getName(),
-                                     lk->mTarget == -1 ? "<special>" : o->getAttributeName(lk->mTarget));
+            name.format("output[%d]", arg);
+            for (int output = 0; output < nodeDef->mOutputCount; output++) {
+                const MenuNodeLink* link = (const MenuNodeLink*)relativeOrNull(&nodeDef->mOutputs) + output;
+                if (link->mSource != -1 && !strcmp(name.mText, node->getAttributeName(link->mSource))) {
+                    Node* source = node->mGraph->getNode(link->mTargetNode);
+                    desc.format("%s.%s", source->getName(),
+                                     link->mTarget == -1 ? "<special>" : source->getAttributeName(link->mTarget));
                     break;
                 }
             }
-            it->addTextItem("[%2d] %s %d (%s)", op, getOpcodeName(op), k, desc.mText[0] ? desc.mText : "<unknown>");
+            it->addTextItem("[%2d] %s %d (%s)", opcode, getOpcodeName(opcode), arg, desc.mText[0] ? desc.mText : "<unknown>");
             break;
         }
         case 5:
         case 7: {
-            unsigned k = code[a];
-            pc += 2;
+            unsigned arg = code[argPos];
+            codePos += 2;
             if (dbg) {
-                it->addTextItem("[%2d] %s %d (%s)", op, getOpcodeName(op), k,
-                                relative(dbg->mVariableNames.begin() + k));
+                it->addTextItem("[%2d] %s %d (%s)", opcode, getOpcodeName(opcode), arg,
+                                relative(dbg->mVariableNames.begin() + arg));
             } else {
-                it->addTextItem("[%2d] %s %d ($var%d)", op, getOpcodeName(op), k, k);
+                it->addTextItem("[%2d] %s %d ($var%d)", opcode, getOpcodeName(opcode), arg, arg);
             }
             break;
         }
         case 8:
         case 9:
         case 10: {
-            pc += 2;
-            int off = code[a];
-            int target = a + off;
-            it->addTextItem("[%2d] %s %d (_label_%d)", op, getOpcodeName(op), off, labels[target]);
+            codePos += 2;
+            int off = code[argPos];
+            int target = argPos + off;
+            it->addTextItem("[%2d] %s %d (_label_%d)", opcode, getOpcodeName(opcode), off, labels[target]);
             break;
         }
         default:
-            pc = a;
-            it->addTextItem("[%2d] %s", op, getOpcodeName(op));
+            codePos = argPos;
+            it->addTextItem("[%2d] %s", opcode, getOpcodeName(opcode));
             break;
         }
     }

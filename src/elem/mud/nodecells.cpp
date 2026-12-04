@@ -7,6 +7,7 @@
 #include "elem/mud/inplacevector.h"
 #include "elem/bent/quat.h"
 #include "elem/twig/restype.h"
+#include "elem/mud/effectGraph.h"
 
 ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
 ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
@@ -17,25 +18,27 @@ ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
-// What the graph's asEffectGraph returns
-struct Struct_80107BB0 {
-    /* 0x00 */ char unk0[0x58];
-    /* 0x58 */ CellList unk58;
+// A located node's data: the cells it is in (after the follower node's NodeDef)
+struct LocatedNodeDef {
+    /* 0x00 */ char unk0[0x20];  // the NodeDef (elem/mud/nodegraph.h)
+    /* 0x20 */ int mCellCount;
+    /* 0x24 */ int mCells;  // self-relative: CellId[mCellCount]
 };
 
-CellList fn_80107BB0(Node* n)
+// 0x80107BB0
+CellList getNodeCells(Node* node)
 {
     // NON-MATCHING: 87 of 170 instructions differ (ours has 16 fewer).
-    CellList v;
-    Struct_80107BB0* s = (Struct_80107BB0*)n->mGraph->asEffectGraph();
-    if (s) {
-        v = CellList(s->unk58);
+    CellList cells;
+    EffectGraph* effect = (EffectGraph*)node->mGraph->asEffectGraph();
+    if (effect) {
+        cells = CellList(effect->currentCells);
     } else {
-        char* t = (char*)n->mDef;
-        const CellId* b = (const CellId*)(t + 0x24 + *(int*)(t + 0x24));
-        v.assign(b, b + *(int*)(t + 0x20));
+        const LocatedNodeDef* def = (const LocatedNodeDef*)node->mDef;
+        const CellId* defCells = (const CellId*)((const char*)&def->mCells + def->mCells);
+        cells.assign(defCells, defCells + def->mCellCount);
     }
-    return v;
+    return cells;
 }
 
 // 0x80107F2C

@@ -41,7 +41,7 @@ class ParticleRange : public CircularNode {
 public:
     ParticleRange();
     ~ParticleRange();
-    void fn_80130518(int n, Particle*& begin, Particle*& end);  // allocates n more
+    void allocate(int count, Particle*& begin, Particle*& end);  // allocates count more
     void clear();
     void setMax(int max);
 
@@ -57,10 +57,10 @@ class ParticlePool {
 public:
     ParticlePool(unsigned long size);
     ~ParticlePool();
-    void fn_801306A4(ParticleRange* h, int n);  // sets the capacity of a range
-    void fn_80130A00();  // shrinks the ranges
-    void fn_80130ADC();  // compacts the ranges
-    void advance(float dt);
+    void setRangeCapacity(ParticleRange* range, int count);  // sets the capacity of a range
+    void shrinkRanges();  // shrinks the ranges
+    void compactRanges();  // compacts the ranges
+    void advance(float timeStep);
 
     /* 0x00 */ Particle* mStorage;
     /* 0x04 */ Particle* mStorageEnd;
@@ -82,8 +82,8 @@ public:
     void setRenderer(ParticleRenderer* renderer);
     void simulate();  // the components kill and move the particles
     void emit();  // the components emit
-    void fn_80132380();  // draws
-    void fn_80130F34(AABox& out);  // bounds
+    void drawParticles();  // draws
+    void getBounds(AABox& out);  // bounds
     float timeSinceEmission();  // since the last emit
     float timeSinceSimulation();  // since the last simulate
     // 0x80131CCC
@@ -132,9 +132,9 @@ static inline ParticlePool& getPool()
 }
 
 // 0x80131D28
-inline void advancePool(float dt)
+inline void advancePool(float timeStep)
 {
-    getPool().advance(dt);
+    getPool().advance(timeStep);
 }
 
 // 0x80131D94
@@ -153,7 +153,7 @@ inline ParticleRange::~ParticleRange()
     if (!empty()) {
         ParticlePool& pool = getPool();
         g_totalCapacity -= mStorageEnd - mBegin;
-        pool.fn_801306A4(this, 0);
+        pool.setRangeCapacity(this, 0);
         g_totalCapacity += mStorageEnd - mBegin;
     }
 }
@@ -188,9 +188,9 @@ inline ParticlePool::ParticlePool(unsigned long size) : mStorage(0), mStorageEnd
 }
 
 // Takes the first range off the list, or 0
-static inline ParticleRange* popRange(CircularNode* l)
+static inline ParticleRange* popRange(CircularNode* list)
 {
-    CircularNode* node = l->next;
+    CircularNode* node = list->next;
     if (node->empty()) {
         return 0;
     }
@@ -216,17 +216,17 @@ inline ParticlePool::~ParticlePool()
 }
 
 // 0x80132020
-inline void ParticlePool::advance(float dt)
+inline void ParticlePool::advance(float timeStep)
 {
-    mSinceShrink += dt;
+    mSinceShrink += timeStep;
     if (mSinceShrink >= g_shrinkInterval) {
         mSinceShrink = 0.0f;
-        fn_80130A00();
+        shrinkRanges();
     }
-    mSinceCompaction += dt;
+    mSinceCompaction += timeStep;
     if (mSinceCompaction >= g_compactionInterval) {
         mSinceCompaction = 0.0f;
-        fn_80130ADC();
+        compactRanges();
     }
 }
 

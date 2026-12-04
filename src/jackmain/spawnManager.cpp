@@ -2,7 +2,7 @@
 // The spawn manager (jackmain/spawnManager.h): characters are queued (the critter generators of
 // jackmain/pignodes.cpp) and made nearest first, as long as fewer than maxSurroundingCritter are
 // around or a queued one is nearer than the farthest one it made (which then goes). The names are
-// made up, and the unmatched functions keep their address names.
+// made up; the functions whose purpose is unknown keep their address names.
 // NON-MATCHING: 11 of 32 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -39,19 +39,19 @@ extern int g_maxSurrounding;  // maxSurroundingCritter (jackmain/playercontrolle
 
 SpawnManager* g_spawnManager = 0;
 
-static inline float fn_800CD51C_inline(const Vec& a, const Vec& b)  // distance
+static inline float distanceOf(const Vec& left, const Vec& right)  // distance
 {
-    float x = a.mX - b.mX;
-    float y = a.mY - b.mY;
-    float z = a.mZ - b.mZ;
-    return fastSqrt(x * x + y * y + z * z);
+    float deltaX = left.mX - right.mX;
+    float deltaY = left.mY - right.mY;
+    float deltaZ = left.mZ - right.mZ;
+    return fastSqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
 }
 
 // 0x800CD51C
 bool nearerToPlayer(Critter* critter, Critter* critter2)  // a is nearer to the player
 {
     const Vec& pos = ((Thing*)g_sim->playerCritter)->mPosition;
-    return fn_800CD51C_inline(critter->mPosition, pos) < fn_800CD51C_inline(critter2->mPosition, pos);
+    return distanceOf(critter->mPosition, pos) < distanceOf(critter2->mPosition, pos);
 }
 
 // 0x800CD5D4
@@ -110,7 +110,7 @@ void SpawnManager::critterGone(Critter* deadCritter)
 bool descNearerToPlayer(const CritterDesc& desc, const CritterDesc& desc2)  // a is nearer to the player
 {
     const Vec& pos = ((Thing*)g_sim->playerCritter)->mPosition;
-    return fn_800CD51C_inline(desc.mPosition, pos) < fn_800CD51C_inline(desc2.mPosition, pos);
+    return distanceOf(desc.mPosition, pos) < distanceOf(desc2.mPosition, pos);
 }
 
 // 0x800D1218
@@ -125,20 +125,21 @@ void SpawnManager::sortMade()
     std::sort(mMade.begin(), mMade.end(), nearerToPlayer);
 }
 
+// 0x800CE00C
 Critter* SpawnManager::fn_800CE00C()
 {
     // NON-MATCHING: 84 of 342 instructions differ (ours has 20 more), starting before the call to
     // CritterDesc::make.
-    int ok = 0;
+    int found = 0;
     if (mQueue.empty()) {
         return 0;
     }
-    Critter* crit = mQueue.begin()->make(&ok);
+    Critter* crit = mQueue.begin()->make(&found);
     ELEM_ASSERT(133, crit);
     if (!crit) {
         return 0;
     }
-    crit->unk220 = 100.0f;
+    crit->mLeashDistance = 100.0f;
     mMadeCount++;
     mQueue.erase(mQueue.begin());
     if (mMadeCount > g_maxSurrounding) {
@@ -171,10 +172,10 @@ void SpawnManager::update()
         mFarthest = 0;
     }
     if (mNearestQueued) {
-        queued = fn_800CD51C_inline(mNearestQueued->mPosition, pos) + 0.5f;
+        queued = distanceOf(mNearestQueued->mPosition, pos) + 0.5f;
     }
     if (mFarthest) {
-        farthest = fn_800CD51C_inline(mFarthest->mPosition, pos);
+        farthest = distanceOf(mFarthest->mPosition, pos);
     }
     while (farthest > queued || mMadeCount < g_maxSurrounding) {
         if (!fn_800CE00C()) {
@@ -191,12 +192,12 @@ void SpawnManager::update()
             mFarthest = 0;
         }
         if (mNearestQueued) {
-            queued = fn_800CD51C_inline(mNearestQueued->mPosition, pos) + 1.0f;
+            queued = distanceOf(mNearestQueued->mPosition, pos) + 1.0f;
         } else {
             queued = 100.0f;
         }
         if (mFarthest) {
-            farthest = fn_800CD51C_inline(mFarthest->mPosition, pos);
+            farthest = distanceOf(mFarthest->mPosition, pos);
         } else {
             farthest = 100.0f;
         }

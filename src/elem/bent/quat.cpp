@@ -202,19 +202,20 @@ void Quat::toMatrix(Mat& out) const
     out.mValues[3][3] = 1.0f;
 }
 
+// 0x8018DCDC
 // One axis of the rotation
-Vec Quat::fn_8018DCDC(int i) const
+Vec Quat::axisOf(int i) const
 {
     // NON-MATCHING: register allocation and the order of the table loads
-    int k = s_prevAxis[i];
-    int j = s_nextAxis[i];
-    Vec v;
-    float k2 = (*this)[k] + (*this)[k];
-    float j2 = (*this)[j] + (*this)[j];
-    (&v.mX)[i] = 1.0f - ((k2 * (*this)[k]) + (j2 * (*this)[j]));
-    (*((&v.mX) + j)) = mW * k2 + j2 * (*this)[i];
-    (&v.mX)[k] = (*this)[i] * k2 - j2 * mW;
-    return v;
+    int prev = s_prevAxis[i];
+    int next = s_nextAxis[i];
+    Vec axis;
+    float prev2 = (*this)[prev] + (*this)[prev];
+    float next2 = (*this)[next] + (*this)[next];
+    (&axis.mX)[i] = 1.0f - ((prev2 * (*this)[prev]) + (next2 * (*this)[next]));
+    (*((&axis.mX) + next)) = mW * prev2 + next2 * (*this)[i];
+    (&axis.mX)[prev] = (*this)[i] * prev2 - next2 * mW;
+    return axis;
 }
 
 static inline float clampBetween(float value, float low, float high)
@@ -287,27 +288,29 @@ static inline Quat halfwayRotation(const Vec& first, const Vec& second)
     return result;
 }
 
+// 0x8018DF30
 // Interpolates the swing (the rotation of an axis) and the twist about it separately
-Quat fn_8018DF30(const Quat& a, const Quat& b, int axis, float t)
+Quat interpolateSwingTwist(const Quat& from, const Quat& to, int axis, float frac)
 {
     // NON-MATCHING: register allocation: the stack slot of the first normalized axis is kept in a register
-    Vec va = a.fn_8018DCDC(axis);
-    Vec vb = b.fn_8018DCDC(axis);
-    Quat r = halfwayRotation(va, vb);
-    Quat twist = (a * r).inverse() * b;
-    return twist.scaleAngle(t) * a * r.scaleAngle(t);
+    Vec fromAxis = from.axisOf(axis);
+    Vec toAxis = to.axisOf(axis);
+    Quat swing = halfwayRotation(fromAxis, toAxis);
+    Quat twist = (from * swing).inverse() * to;
+    return twist.scaleAngle(frac) * from * swing.scaleAngle(frac);
 }
 
-Quat fn_8018E230(const Quat& a, const Quat& b, const Vec& v, float t)
+// 0x8018E230
+Quat interpolateSwingTwistAbout(const Quat& from, const Quat& to, const Vec& axis, float frac)
 {
-    // NON-MATCHING: as fn_8018DF30
-    Vec va;
-    a.rotate(v, va);
-    Vec vb;
-    b.rotate(v, vb);
-    Quat r = halfwayRotation(va, vb);
-    Quat twist = (a * r).inverse() * b;
-    return twist.scaleAngle(t) * a * r.scaleAngle(t);
+    // NON-MATCHING: as interpolateSwingTwist
+    Vec fromAxis;
+    from.rotate(axis, fromAxis);
+    Vec toAxis;
+    to.rotate(axis, toAxis);
+    Quat swing = halfwayRotation(fromAxis, toAxis);
+    Quat twist = (from * swing).inverse() * to;
+    return twist.scaleAngle(frac) * from * swing.scaleAngle(frac);
 }
 
 // second, or its negation if that is closer to first
@@ -319,52 +322,54 @@ static inline Quat sameHemisphere(const Quat& first, const Quat& second)
     return Quat(-second.mX, -second.mY, -second.mZ, -second.mW);
 }
 
+// 0x8018E558
 // Normalized linear interpolation
-Quat fn_8018E558(const Quat& a, const Quat& b, float t)
+Quat nlerp(const Quat& from, const Quat& to, float frac)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 63 of 103 instructions differ
     // (ours has 9 fewer).
-    Quat c = sameHemisphere(a, b);
-    Quat d(c.mX - a.mX, c.mY - a.mY, c.mZ - a.mZ, c.mW - a.mW);
-    Quat s(d.mX * t, d.mY * t, d.mZ * t, d.mW * t);
-    Quat q(s.mX + a.mX, a.mY + s.mY, s.mZ + a.mZ, a.mW + s.mW);
-    float n = fastRsqrt(q.lengthSquared());
-    if (q.mW < 0.0f) {
-        n = -n;
+    Quat near = sameHemisphere(from, to);
+    Quat delta(near.mX - from.mX, near.mY - from.mY, near.mZ - from.mZ, near.mW - from.mW);
+    Quat step(delta.mX * frac, delta.mY * frac, delta.mZ * frac, delta.mW * frac);
+    Quat result(step.mX + from.mX, from.mY + step.mY, step.mZ + from.mZ, from.mW + step.mW);
+    float norm = fastRsqrt(result.lengthSquared());
+    if (result.mW < 0.0f) {
+        norm = -norm;
     }
-    return Quat(q.mX * n, q.mY * n, q.mZ * n, q.mW * n);
+    return Quat(result.mX * norm, result.mY * norm, result.mZ * norm, result.mW * norm);
 }
 
+// 0x8018E6F4
 // Spherical linear interpolation
-Quat fn_8018E6F4(const Quat& a, const Quat& b, float t)
+Quat slerp(const Quat& from, const Quat& to, float frac)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x10 bytes larger; 98 of 142 instructions differ
     // (ours has 5 fewer), starting before the call to acosf.
-    Quat p = a;
-    Quat q = b;
-    float c = (p.mW * q.mW) + ((p.mY * q.mY) + (p.mX * q.mX) + p.mZ * q.mZ);
-    if (c < 0.0f) {
-        p = Quat(-p.mX, -p.mY, -p.mZ, -p.mW);
-        c = -c;
+    Quat start = from;
+    Quat end = to;
+    float cosine = (start.mW * end.mW) + ((start.mY * end.mY) + (start.mX * end.mX) + start.mZ * end.mZ);
+    if (cosine < 0.0f) {
+        start = Quat(-start.mX, -start.mY, -start.mZ, -start.mW);
+        cosine = -cosine;
     }
-    if (c > 1.0f) {
-        c = 1.0f;
+    if (cosine > 1.0f) {
+        cosine = 1.0f;
     }
-    float s = squareRoot(1.0f - c * c);
-    float o = acosf(c);
-    if (s < 0.001f) {
-        return q;
+    float sine = squareRoot(1.0f - cosine * cosine);
+    float angle = acosf(cosine);
+    if (sine < 0.001f) {
+        return end;
     }
-    float r = 1.0f / s;
-    float sa = sinf((1.0f - t) * o) * r;
-    float sb = sinf(t * o) * r;
-    Quat pa(p.mX * sa, p.mY * sa, p.mZ * sa, p.mW * sa);
-    Quat qb(q.mX * sb, q.mY * sb, q.mZ * sb, q.mW * sb);
-    return Quat(pa.mX + qb.mX, pa.mY + qb.mY, pa.mZ + qb.mZ, pa.mW + qb.mW);
+    float invSine = 1.0f / sine;
+    float startWeight = sinf((1.0f - frac) * angle) * invSine;
+    float endWeight = sinf(frac * angle) * invSine;
+    Quat startPart(start.mX * startWeight, start.mY * startWeight, start.mZ * startWeight, start.mW * startWeight);
+    Quat endPart(end.mX * endWeight, end.mY * endWeight, end.mZ * endWeight, end.mW * endWeight);
+    return Quat(startPart.mX + endPart.mX, startPart.mY + endPart.mY, startPart.mZ + endPart.mZ, startPart.mW + endPart.mW);
 }
 
-inline void Quat::toRotationInline(Mat& m) const
+inline void Quat::toRotationInline(Mat& matrix) const
 {
     float x2 = mX + mX;
     float y2 = mY + mY;
@@ -378,15 +383,15 @@ inline void Quat::toRotationInline(Mat& m) const
     float yy = y2 * mY;
     float yz = z2 * mY;
     float zz = z2 * mZ;
-    m.mValues[0][0] = 1.0f - (yy + zz);
-    m.mValues[0][1] = xy + wz;
-    m.mValues[0][2] = xz - wy;
-    m.mValues[1][0] = xy - wz;
-    m.mValues[1][1] = 1.0f - (xx + zz);
-    m.mValues[1][2] = yz + wx;
-    m.mValues[2][0] = xz + wy;
-    m.mValues[2][1] = yz - wx;
-    m.mValues[2][2] = 1.0f - (xx + yy);
+    matrix.mValues[0][0] = 1.0f - (yy + zz);
+    matrix.mValues[0][1] = xy + wz;
+    matrix.mValues[0][2] = xz - wy;
+    matrix.mValues[1][0] = xy - wz;
+    matrix.mValues[1][1] = 1.0f - (xx + zz);
+    matrix.mValues[1][2] = yz + wx;
+    matrix.mValues[2][0] = xz + wy;
+    matrix.mValues[2][1] = yz - wx;
+    matrix.mValues[2][2] = 1.0f - (xx + yy);
 }
 
 static inline Vec rotated(const Mat& matrix, const Vec& in)
@@ -404,62 +409,64 @@ void Quat::rotate(const Vec& in, Vec& out) const
     out = rotated(matrix, in);
 }
 
+// 0x8018EA34
 // Packed as the index of the largest component (2 bits) and the other three (10 bits each)
-unsigned long Quat::fn_8018EA34() const
+unsigned long Quat::packQuat() const
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 38 of 107 instructions differ
     // (ours has 7 fewer), starting before the call to floor.
-    int a = 0;
-    int b = 1;
-    int c = 2;
+    int idx0 = 0;
+    int idx1 = 1;
+    int idx2 = 2;
     int big = 3;
     if (fabsf(mX) > fabsf(mW)) {
         big = 0;
-        a = 1;
-        b = 2;
-        c = 3;
+        idx0 = 1;
+        idx1 = 2;
+        idx2 = 3;
     }
     if (fabsf(mY) > fabsf((*this)[big])) {
-        a = 0;
+        idx0 = 0;
         big = 1;
-        b = 2;
-        c = 3;
+        idx1 = 2;
+        idx2 = 3;
     }
     if (fabsf(mZ) > fabsf((*this)[big])) {
-        a = 0;
-        b = 1;
+        idx0 = 0;
+        idx1 = 1;
         big = 2;
-        c = 3;
+        idx2 = 3;
     }
-    float s = 1.0f / (*this)[big];
-    Quat q(mX * s, mY * s, mZ * s, mW * s);
-    int pa = (int)floor(q[a] * 511.0f + 0.5) + 511;
-    int pb = (int)floor(q[b] * 511.0f + 0.5) + 511;
-    int pc = (int)floor(q[c] * 511.0f + 0.5) + 511;
-    return (big << 30) | (pa << 20) | (pb << 10) | pc;
+    float scale = 1.0f / (*this)[big];
+    Quat scaled(mX * scale, mY * scale, mZ * scale, mW * scale);
+    int packed0 = (int)floor(scaled[idx0] * 511.0f + 0.5) + 511;
+    int packed1 = (int)floor(scaled[idx1] * 511.0f + 0.5) + 511;
+    int packed2 = (int)floor(scaled[idx2] * 511.0f + 0.5) + 511;
+    return (big << 30) | (packed0 << 20) | (packed1 << 10) | packed2;
 }
 
-void Quat::fn_8018EBE0(unsigned long packed)
+// 0x8018EBE0
+void Quat::unpackQuat(unsigned long packed)
 {
     // NON-MATCHING: 50 of 95 instructions differ.
     int big = packed >> 30;
-    int a = big > 0 ? 0 : 1;
-    int b = big > 1 ? 1 : 2;
-    int c = big > 2 ? 2 : 3;
-    Quat q;
-    q[a] = (float)(int)(((packed >> 20) & 0x3FF) - 511);
-    q[b] = (float)(int)(((packed >> 10) & 0x3FF) - 511);
-    q[c] = (float)(int)((packed & 0x3FF) - 511);
-    q[big] = 511.0f;
-    float n = fastRsqrt(q.lengthSquared());
-    if (q.mW < 0.0f) {
-        n = -n;
+    int idx0 = big > 0 ? 0 : 1;
+    int idx1 = big > 1 ? 1 : 2;
+    int idx2 = big > 2 ? 2 : 3;
+    Quat result;
+    result[idx0] = (float)(int)(((packed >> 20) & 0x3FF) - 511);
+    result[idx1] = (float)(int)(((packed >> 10) & 0x3FF) - 511);
+    result[idx2] = (float)(int)((packed & 0x3FF) - 511);
+    result[big] = 511.0f;
+    float norm = fastRsqrt(result.lengthSquared());
+    if (result.mW < 0.0f) {
+        norm = -norm;
     }
-    q.mX *= n;
-    q.mY *= n;
-    q.mZ *= n;
-    q.mW *= n;
-    *this = q;
+    result.mX *= norm;
+    result.mY *= norm;
+    result.mZ *= norm;
+    result.mW *= norm;
+    *this = result;
 }
 
 // 0x8018ED5C
@@ -641,23 +648,24 @@ void invertMatrix(const Mat& in, Mat& out)
     }
 }
 
+// 0x8018F5CC
 // Inverse of an affine matrix
-void fn_8018F5CC(const Mat& m, Mat& out)
+void invertAffine(const Mat& matrix, Mat& out)
 {
     // NON-MATCHING: register allocation (the same instructions; the original also computes m20 * m31
     // before m10 * m31)
-    float m00 = m.mValues[0][0];
-    float m01 = m.mValues[0][1];
-    float m02 = m.mValues[0][2];
-    float m10 = m.mValues[1][0];
-    float m11 = m.mValues[1][1];
-    float m12 = m.mValues[1][2];
-    float m20 = m.mValues[2][0];
-    float m21 = m.mValues[2][1];
-    float m22 = m.mValues[2][2];
-    float m30 = m.mValues[3][0];
-    float m31 = m.mValues[3][1];
-    float m32 = m.mValues[3][2];
+    float m00 = matrix.mValues[0][0];
+    float m01 = matrix.mValues[0][1];
+    float m02 = matrix.mValues[0][2];
+    float m10 = matrix.mValues[1][0];
+    float m11 = matrix.mValues[1][1];
+    float m12 = matrix.mValues[1][2];
+    float m20 = matrix.mValues[2][0];
+    float m21 = matrix.mValues[2][1];
+    float m22 = matrix.mValues[2][2];
+    float m30 = matrix.mValues[3][0];
+    float m31 = matrix.mValues[3][1];
+    float m32 = matrix.mValues[3][2];
     float c00 = m22 * m11 - m21 * m12;
     float c01 = m02 * m21 - m22 * m01;
     float c02 = m01 * m12 - m02 * m11;

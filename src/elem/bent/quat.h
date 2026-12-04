@@ -61,11 +61,11 @@ public:
     void setFromMatrix(const Mat& rotation);
     void setFromScaledMatrix(const Mat& rotation);
     void toMatrix(Mat& out) const;
-    Vec fn_8018DCDC(int axis) const;  // one axis of the rotation
+    Vec axisOf(int axis) const;  // one axis of the rotation
     Quat scaleAngle(float factor) const;
     void rotate(const Vec& in, Vec& out) const;
-    unsigned long fn_8018EA34() const;  // packed into 32 bits
-    void fn_8018EBE0(unsigned long packed);  // unpacked
+    unsigned long packQuat() const;  // packed into 32 bits
+    void unpackQuat(unsigned long packed);  // unpacked
     void toRotation(Mat& out) const;
     inline void toRotationInline(Mat& out) const;
     void toTransform(const Vec& position, Mat& out) const;

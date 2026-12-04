@@ -79,15 +79,15 @@ std::string formatStringV(const char* fmt, va_list args)
 }
 
 // The extra local keeps toLowerCase/toUpperCase large enough not to be deferred
-static inline char lowerChar(char ch)
+static inline char lowerChar(char chr)
 {
-    char result = _tolower(ch);
+    char result = _tolower(chr);
     return result;
 }
 
-static inline char upperChar(char ch)
+static inline char upperChar(char chr)
 {
-    char result = _toupper(ch);
+    char result = _toupper(chr);
     return result;
 }
 

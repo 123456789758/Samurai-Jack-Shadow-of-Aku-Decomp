@@ -309,8 +309,8 @@ int MountedOperation::run()
 static int matchesPattern(const char* name, const char* pattern)
 {
     for (;;) {
-        char ch = *pattern++;
-        switch (ch) {
+        char wanted = *pattern++;
+        switch (wanted) {
         case 0:
             return *name == 0;
         case '?':
@@ -327,7 +327,7 @@ static int matchesPattern(const char* name, const char* pattern)
             } while (*name++);
             return 0;
         default:
-            if (*name++ != ch) {
+            if (*name++ != wanted) {
                 return 0;
             }
             break;
@@ -335,16 +335,17 @@ static int matchesPattern(const char* name, const char* pattern)
     }
 }
 
+// 0x8014CA14
 int FindOperation::runChecked()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 26 of 186 instructions differ
     // (ours has 1 fewer), starting before the call to CARDGetStatus.
     for (int i = 0; i < 127; i++) {
-        CARDStat st;
-        switch (CARDGetStatus(slot, i, &st)) {
+        CARDStat stat;
+        switch (CARDGetStatus(slot, i, &stat)) {
         case 0:
-            if (matchesPattern(st.fileName, mPattern.mText)) {
-                mOut->push_back(CardFileName(st.fileName));
+            if (matchesPattern(stat.fileName, mPattern.mText)) {
+                mOut->push_back(CardFileName(stat.fileName));
             }
             break;
         case -4:
@@ -362,10 +363,10 @@ static inline void nameDigest(int index, unsigned char* digest)
 {
     MD5Context context;
     md5Init(&context);
-    fn_8018AC40(&context, &index, 4);
+    md5Update(&context, &index, 4);
     long long time = OSGetTime();
-    fn_8018AC40(&context, &time, 8);
-    fn_8018AE10(&context, digest);
+    md5Update(&context, &time, 8);
+    md5Final(&context, digest);
 }
 
 // 0x8014CCFC
@@ -387,41 +388,42 @@ void makeFileName(const char* prefix, int index, char* out)
         count = 0x10;
     }
     for (int i = 0; i < count; i++) {
-        int ch = digest[i] % 92 + 0x20;
-        if (ch == '*') {
-            ch = '~';
-        } else if (ch == '/') {
-            ch = '}';
-        } else if (ch == '?') {
-            ch = '|';
+        int letter = digest[i] % 92 + 0x20;
+        if (letter == '*') {
+            letter = '~';
+        } else if (letter == '/') {
+            letter = '}';
+        } else if (letter == '?') {
+            letter = '|';
         }
-        out[len + i] = ch;
+        out[len + i] = letter;
     }
     out[len + count] = 0;
 }
 
+// 0x8014CE30
 int NewNameOperation::runChecked()
 {
     // NON-MATCHING: largely different code; the original calls makeFileName where ours inlines it;
-    // ours calls OSGetTime, fn_8018AC40, fn_8018AE10 where the original inlines it; the original's
+    // ours calls OSGetTime, md5Update, md5Final where the original inlines it; the original's
     // stack frame is 0x68 bytes smaller; an if/else is laid out the other way round; 99 of 124
     // instructions differ (ours has 56 more), starting before the call to makeFileName.
     for (int i = 0; i < 10; i++) {
-        CardFileName n;
-        makeFileName(mPrefix.mText, i, n.mText);
-        CARDFileInfo f;
-        long r = CARDOpen(slot, n.mText, &f);
-        if (r == -3) {
+        CardFileName name;
+        makeFileName(mPrefix.mText, i, name.mText);
+        CARDFileInfo file;
+        long result = CARDOpen(slot, name.mText, &file);
+        if (result == -3) {
             return 1;
         }
-        if (r == -4) {
-            *mOut = n;
+        if (result == -4) {
+            *mOut = name;
             return 11;
         }
-        if (r != 0) {
+        if (result != 0) {
             return 12;
         }
-        CARDClose(&f);
+        CARDClose(&file);
     }
     return 5;
 }
@@ -475,32 +477,33 @@ static inline int isPictureOf(const SaveTexture* texture, unsigned long size)
     return 0;
 }
 
+// 0x8014D0E8
 // The size of a save's file, and where its data go
-static int fn_8014D0E8(const SaveDesc* d, unsigned long* off1, unsigned long* off2)
+static int getSaveLayout(const SaveDesc* desc, unsigned long* off1, unsigned long* off2)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 43 of 84 instructions differ (ours
     // has 12 more), starting before the call to roundUp.
-    unsigned long n = 0x50;
-    const SavePictures& pic = d->mPictures;
+    unsigned long size = 0x50;
+    const SavePictures& pic = desc->mPictures;
     if (isPictureOf(pic.mBanner, 0x600020)) {
-        n = 0xE50;
+        size = 0xE50;
     }
     if (isPictureOf(pic.mIcon, 0x200020)) {
         long frames = pic.mIcon->mFrames;
         if (frames > 8) {
             frames = 8;
         }
-        n += 0x200 + frames * 0x400;
+        size += 0x200 + frames * 0x400;
     }
-    n = roundUp(n, 0x200);
+    size = roundUp(size, 0x200);
     if (off1) {
-        *off1 = n;
+        *off1 = size;
     }
-    n = roundUp(d->mDataSize + n + 0x10, 0x200);
+    size = roundUp(desc->mDataSize + size + 0x10, 0x200);
     if (off2) {
-        *off2 = n;
+        *off2 = size;
     }
-    return roundUp(d->mExtraSize + n + 0x10, 0x2000);
+    return roundUp(desc->mExtraSize + size + 0x10, 0x2000);
 }
 
 // 0x8014F164
@@ -534,7 +537,7 @@ void CardWriter::align(long align)
 // 0x8014F27C
 void CardWriter::write(const void* data, unsigned long size)
 {
-    fn_8018AC40(&mDigest, data, size);
+    md5Update(&mDigest, data, size);
     while (size) {
         unsigned long avail = mBufferEnd - mCursor;
         if (avail) {
@@ -561,7 +564,7 @@ void CardWriter::resetDigest()
 // 0x8014F330
 void CardWriter::getDigest(unsigned char* digest)
 {
-    fn_8018AE10(&mDigest, digest);
+    md5Final(&mDigest, digest);
 }
 
 // 0x8014F354
@@ -591,31 +594,32 @@ static inline const void* relativeOrNull(const int* ptr)
     return 1 == (*ptr) ? 0 : (const char*)ptr + *ptr;
 }
 
+// 0x8014D208
 // Writes a save's banner and icons, and fills in their part of its status
-static void fn_8014D208(const SavePictures* pic, CardWriter* w, CARDStat* st)
+static void writeBannerAndIcons(const SavePictures* pic, CardWriter* writer, CARDStat* stat)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 122 of 297 instructions differ
-    // (ours has 1 fewer), starting before the call to fn_8018AC40.
-    st->iconAddr = w->tell();
-    const SaveTexture* b = pic->mBanner;
-    if (b) {
-        if (!isPictureOf(b, 0x600020)) {
-            st->bannerFormat &= ~3;
+    // (ours has 1 fewer), starting before the call to md5Update.
+    stat->iconAddr = writer->tell();
+    const SaveTexture* banner = pic->mBanner;
+    if (banner) {
+        if (!isPictureOf(banner, 0x600020)) {
+            stat->bannerFormat &= ~3;
         } else {
-            st->bannerFormat = (st->bannerFormat & ~3) | 1;
-            w->write(relativeOrNull(&b->mPixels), 0xC00);
-            w->write(relativeOrNull((const int*)((const char*)&b->mPalette + b->mPalette)), 0x200);
+            stat->bannerFormat = (stat->bannerFormat & ~3) | 1;
+            writer->write(relativeOrNull(&banner->mPixels[0]), 0xC00);
+            writer->write(relativeOrNull((const int*)((const char*)&banner->mPalette + banner->mPalette)), 0x200);
         }
     }
-    const SaveTexture* t = pic->mIcon;
-    if (!isPictureOf(t, 0x200020)) {
+    const SaveTexture* icon = pic->mIcon;
+    if (!isPictureOf(icon, 0x200020)) {
         for (int i = 0; i < 8; i++) {
-            short m = ~(3 << (i << 1));
-            st->iconFormat &= m;
-            st->iconSpeed &= m;
+            short mask = ~(3 << (i << 1));
+            stat->iconFormat &= mask;
+            stat->iconSpeed &= mask;
         }
     } else {
-        long frames = t->mFrames;
+        long frames = icon->mFrames;
         if (frames > 8) {
             frames = 8;
         }
@@ -623,46 +627,47 @@ static void fn_8014D208(const SavePictures* pic, CardWriter* w, CARDStat* st)
         for (i = 0; i < (int)frames; i++) {
             switch (pic->mIconSpeeds[i]) {
             case 2:
-                st->iconSpeed = (st->iconSpeed & ~(3 << i * 2)) | (1 << i * 2);
+                stat->iconSpeed = (stat->iconSpeed & ~(3 << i * 2)) | (1 << i * 2);
                 break;
             case 1:
-                st->iconSpeed = (st->iconSpeed & ~(3 << i * 2)) | (2 << i * 2);
+                stat->iconSpeed = (stat->iconSpeed & ~(3 << i * 2)) | (2 << i * 2);
                 break;
             default:
-                st->iconSpeed |= 3 << i * 2;
+                stat->iconSpeed |= 3 << i * 2;
                 break;
             }
-            st->iconFormat = (1 << i * 2) | (st->iconFormat & ~(3 << i * 2));
-            w->write(relativeOrNull((const int*)((const int*)((const char*)t + 0x14 + i * t->unkA * t->unkB * 4))), 0x400);
+            stat->iconFormat = (1 << i * 2) | (stat->iconFormat & ~(3 << i * 2));
+            writer->write(relativeOrNull(&icon->mPixels[i * icon->unkA * icon->mMipLevels]), 0x400);
         }
         for (; i < 8; i++) {
-            st->iconSpeed &= ~(3 << i * 2);
-            st->iconFormat &= ~(3 << i * 2);
+            stat->iconSpeed &= ~(3 << i * 2);
+            stat->iconFormat &= ~(3 << i * 2);
         }
-        w->write(relativeOrNull((const int*)((const char*)&t->mPalette + t->mPalette)), 0x200);
+        writer->write(relativeOrNull((const int*)((const char*)&icon->mPalette + icon->mPalette)), 0x200);
     }
     if (pic->mIconBounces) {
-        st->bannerFormat |= 4;
+        stat->bannerFormat |= 4;
     } else {
-        st->bannerFormat &= ~4;
+        stat->bannerFormat &= ~4;
     }
 }
 
+// 0x8014D6AC
 int WriteOperation::runChecked()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 46 of 427 instructions differ (ours
     // has 1 more), starting before the call to md5Init.
     unsigned long off1;
     unsigned long off2;
-    unsigned long size = fn_8014D0E8(&mSave, &off1, &off2);
-    CARDFileInfo f;
-    long r = CARDOpen(slot, mFileName.mText, &f);
-    switch (r) {
+    unsigned long size = getSaveLayout(&mSave, &off1, &off2);
+    CARDFileInfo file;
+    long result = CARDOpen(slot, mFileName.mText, &file);
+    switch (result) {
     case -3:
         return 1;
     case -4:
-        r = CARDCreate(slot, mFileName.mText, size, &f);
-        switch (r) {
+        result = CARDCreate(slot, mFileName.mText, size, &file);
+        switch (result) {
         case -5:
             return 2;
         case -3:
@@ -681,70 +686,70 @@ int WriteOperation::runChecked()
     default:
         return 12;
     }
-    CARDStat st;
-    r = CARDGetStatus(slot, f.fileNo, &st);
-    if (r == -3) {
-        CARDClose(&f);
+    CARDStat stat;
+    result = CARDGetStatus(slot, file.fileNo, &stat);
+    if (result == -3) {
+        CARDClose(&file);
         return 1;
     }
-    if (r != 0) {
-        CARDClose(&f);
+    if (result != 0) {
+        CARDClose(&file);
         return 12;
     }
-    if (st.length < size) {
-        CARDClose(&f);
+    if (stat.length < size) {
+        CARDClose(&file);
         return 6;
     }
-    CardWriter w(&f, s_fileBuffer, sizeof(s_fileBuffer));
-    SaveHeader h;
-    h.mDataSize = mSave.mDataSize;
-    h.mDataOffset = off1;
-    h.mExtraSize = mSave.mExtraSize;
-    h.mExtraOffset = off2;
-    h.mNames[0] = mSave.mGameName;
-    h.mNames[1] = mSave.mComment;
-    w.write(&h, sizeof(h));
-    fn_8014D208(&mSave.mPictures, &w, &st);
-    w.align(0x200);
-    unsigned char d[16];
-    w.resetDigest();
-    w.write(mSave.mData, mSave.mDataSize);
-    w.getDigest(d);
-    w.write(d, sizeof(d));
-    w.align(0x200);
-    w.resetDigest();
+    CardWriter writer(&file, s_fileBuffer, sizeof(s_fileBuffer));
+    SaveHeader header;
+    header.mDataSize = mSave.mDataSize;
+    header.mDataOffset = off1;
+    header.mExtraSize = mSave.mExtraSize;
+    header.mExtraOffset = off2;
+    header.mNames[0] = mSave.mGameName;
+    header.mNames[1] = mSave.mComment;
+    writer.write(&header, sizeof(header));
+    writeBannerAndIcons(&mSave.mPictures, &writer, &stat);
+    writer.align(0x200);
+    unsigned char digest[16];
+    writer.resetDigest();
+    writer.write(mSave.mData, mSave.mDataSize);
+    writer.getDigest(digest);
+    writer.write(digest, sizeof(digest));
+    writer.align(0x200);
+    writer.resetDigest();
     if (mSave.mExtraSize) {
-        w.write(mSave.mExtraData, mSave.mExtraSize);
+        writer.write(mSave.mExtraData, mSave.mExtraSize);
     }
-    w.getDigest(d);
-    w.write(d, sizeof(d));
-    w.flush();
-    if (w.mResult != 11) {
-        CARDClose(&f);
-        return w.mResult;
+    writer.getDigest(digest);
+    writer.write(digest, sizeof(digest));
+    writer.flush();
+    if (writer.mResult != 11) {
+        CARDClose(&file);
+        return writer.mResult;
     }
-    st.commentAddr = 0x10;
-    r = CARDSetStatus(slot, f.fileNo, &st);
-    if (r == -3) {
-        CARDClose(&f);
+    stat.commentAddr = 0x10;
+    result = CARDSetStatus(slot, file.fileNo, &stat);
+    if (result == -3) {
+        CARDClose(&file);
         return 1;
     }
-    if (r == -5) {
-        CARDClose(&f);
+    if (result == -5) {
+        CARDClose(&file);
         return 2;
     }
-    if (r != 0) {
-        CARDClose(&f);
+    if (result != 0) {
+        CARDClose(&file);
         return 12;
     }
-    r = CARDClose(&f);
-    if (r == -3) {
+    result = CARDClose(&file);
+    if (result == -3) {
         return 1;
     }
-    if (r != 0) {
+    if (result != 0) {
         return 12;
     }
-    return w.mResult;
+    return writer.mResult;
 }
 
 // 0x8014F3F8
@@ -765,7 +770,7 @@ void CardReader::seek(long offset)
 // 0x8014F488
 void CardReader::getDigest(unsigned char* digest)
 {
-    fn_8018AE10(&mDigest, digest);
+    md5Final(&mDigest, digest);
 }
 
 // 0x8014DD54
@@ -781,7 +786,7 @@ void CardReader::read(void* out, unsigned long size)
             if (chunk > (long)size) {
                 chunk = size;
             }
-            fn_8018AC40(&mDigest, mCursor, chunk);
+            md5Update(&mDigest, mCursor, chunk);
             if (dst) {
                 memcpy(dst, mCursor, chunk);
                 dst = (char*)dst + chunk;
@@ -817,12 +822,13 @@ void CardReader::read(void* out, unsigned long size)
     }
 }
 
+// 0x8014DE78
 int ReadOperation::runChecked()
 {
     // NON-MATCHING: the original has `lwz r0, 0x100(r1)` where ours has `lwz r3, 0x100(r1)`; the
     // original has an extra `mr r3, r0` near the call to digestsEqual.
-    CARDFileInfo f;
-    switch (CARDOpen(slot, mFileName.mText, &f)) {
+    CARDFileInfo file;
+    switch (CARDOpen(slot, mFileName.mText, &file)) {
     case -4:
         return 5;
     case -6:
@@ -834,40 +840,40 @@ int ReadOperation::runChecked()
     default:
         return 12;
     }
-    CARDStat st;
-    long r = CARDGetStatus(slot, f.fileNo, &st);
-    if (r == -3) {
-        CARDClose(&f);
+    CARDStat stat;
+    long result = CARDGetStatus(slot, file.fileNo, &stat);
+    if (result == -3) {
+        CARDClose(&file);
         return 1;
     }
-    if (r != 0) {
-        CARDClose(&f);
+    if (result != 0) {
+        CARDClose(&file);
         return 12;
     }
-    CardReader rd(&f, st.length, s_fileBuffer, sizeof(s_fileBuffer));
-    SaveHeader h;
-    rd.read(&h, sizeof(h));
-    if (mSize != (mExtra ? h.mExtraSize : h.mDataSize)) {
-        CARDClose(&f);
+    CardReader reader(&file, stat.length, s_fileBuffer, sizeof(s_fileBuffer));
+    SaveHeader header;
+    reader.read(&header, sizeof(header));
+    if (mSize != (mExtra ? header.mExtraSize : header.mDataSize)) {
+        CARDClose(&file);
         return 9;
     }
-    rd.seek(mExtra ? h.mExtraOffset : h.mDataOffset);
-    rd.read(mBuffer, mSize);
-    unsigned char d[16];
-    unsigned char e[16];
-    rd.getDigest(d);
-    rd.read(e, sizeof(e));
-    long c = CARDClose(&f);
-    if (c == -3) {
+    reader.seek(mExtra ? header.mExtraOffset : header.mDataOffset);
+    reader.read(mBuffer, mSize);
+    unsigned char digest[16];
+    unsigned char stored[16];
+    reader.getDigest(digest);
+    reader.read(stored, sizeof(stored));
+    long closed = CARDClose(&file);
+    if (closed == -3) {
         return 1;
     }
-    if (c != 0) {
+    if (closed != 0) {
         return 12;
     }
-    if (rd.mResult != 11) {
-        return rd.mResult;
+    if (reader.mResult != 11) {
+        return reader.mResult;
     }
-    return digestsEqual(d, e) == 1 ? 11 : 8;
+    return digestsEqual(digest, stored) == 1 ? 11 : 8;
 }
 
 void* cardThread(void* param);
@@ -900,15 +906,15 @@ void checkRoom(mc::Slot slot, int count, const SaveDesc* saves, int* out)
 {
     ELEM_ASSERT(1208, s_operation == __null);
     ELEM_ASSERT(1209, slot == mc::SLOT_A || slot == mc::SLOT_B);
-    static RoomOperation op;
-    op.mBytes = 0;
-    op.slot = slot;
-    op.mFiles = count;
+    static RoomOperation operation;
+    operation.mBytes = 0;
+    operation.slot = slot;
+    operation.mFiles = count;
     for (int i = 0; i < count; i++) {
-        op.mBytes += fn_8014D0E8(&saves[i], 0, 0);
+        operation.mBytes += getSaveLayout(&saves[i], 0, 0);
     }
-    op.mOut = out;
-    op.start();
+    operation.mOut = out;
+    operation.start();
 }
 
 void findFiles(mc::Slot slot, const char* pattern, std::vector<CardFileName>* out)
@@ -916,11 +922,11 @@ void findFiles(mc::Slot slot, const char* pattern, std::vector<CardFileName>* ou
     ELEM_ASSERT(1224, s_operation == __null);
     ELEM_ASSERT(1225, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1226, (int)strlen(pattern) <= MAX_FILENAME_LENGTH);
-    static FindOperation op;
-    op.slot = slot;
-    op.mPattern.set(pattern);
-    op.mOut = out;
-    op.start();
+    static FindOperation operation;
+    operation.slot = slot;
+    operation.mPattern.set(pattern);
+    operation.mOut = out;
+    operation.start();
 }
 
 // 0x8014E464
@@ -929,11 +935,11 @@ void makeNewFileName(mc::Slot slot, const char* prefix, CardFileName* out)
     ELEM_ASSERT(1238, s_operation == __null);
     ELEM_ASSERT(1239, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1240, (int)strlen(prefix) <= MAX_FILENAME_LENGTH);
-    static NewNameOperation op;
-    op.slot = slot;
-    op.mPrefix.set(prefix);
-    op.mOut = out;
-    op.start();
+    static NewNameOperation operation;
+    operation.slot = slot;
+    operation.mPrefix.set(prefix);
+    operation.mOut = out;
+    operation.start();
 }
 
 // 0x8014E5D4
@@ -942,11 +948,11 @@ void readSaveInfo(mc::Slot slot, const char* filename, SaveInfo* out)
     ELEM_ASSERT(1255, s_operation == __null);
     ELEM_ASSERT(1256, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1257, (int)strlen(filename) <= MAX_FILENAME_LENGTH);
-    static ReadInfoOperation op;
-    op.slot = slot;
-    op.mFileName.set(filename);
-    op.mOut = out;
-    op.start();
+    static ReadInfoOperation operation;
+    operation.slot = slot;
+    operation.mFileName.set(filename);
+    operation.mOut = out;
+    operation.start();
 }
 
 // 0x8014E744
@@ -955,11 +961,11 @@ void writeSave(mc::Slot slot, const char* filename, const SaveDesc* save)
     ELEM_ASSERT(1270, s_operation == __null);
     ELEM_ASSERT(1271, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1272, (int)strlen(filename) <= MAX_FILENAME_LENGTH);
-    static WriteOperation op;
-    op.slot = slot;
-    op.mFileName.set(filename);
-    op.mSave = *save;
-    op.start();
+    static WriteOperation operation;
+    operation.slot = slot;
+    operation.mFileName.set(filename);
+    operation.mSave = *save;
+    operation.start();
 }
 
 // 0x8014E910
@@ -968,13 +974,13 @@ void readSave(mc::Slot slot, const char* filename, void* buf, unsigned long size
     ELEM_ASSERT(1284, s_operation == __null);
     ELEM_ASSERT(1285, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1286, (int)strlen(filename) <= MAX_FILENAME_LENGTH);
-    static ReadOperation op;
-    op.slot = slot;
-    op.mFileName.set(filename);
-    op.mBuffer = buf;
-    op.mSize = size;
-    op.mExtra = extra;
-    op.start();
+    static ReadOperation operation;
+    operation.slot = slot;
+    operation.mFileName.set(filename);
+    operation.mBuffer = buf;
+    operation.mSize = size;
+    operation.mExtra = extra;
+    operation.start();
 }
 
 // 0x8014EA94
@@ -983,10 +989,10 @@ void deleteSave(mc::Slot slot, const char* filename)
     ELEM_ASSERT(1300, s_operation == __null);
     ELEM_ASSERT(1301, slot == mc::SLOT_A || slot == mc::SLOT_B);
     ELEM_ASSERT(1302, (int)strlen(filename) <= MAX_FILENAME_LENGTH);
-    static DeleteOperation op;
-    op.slot = slot;
-    op.mFileName.set(filename);
-    op.start();
+    static DeleteOperation operation;
+    operation.slot = slot;
+    operation.mFileName.set(filename);
+    operation.start();
 }
 
 // 0x8014EE58
@@ -1109,10 +1115,10 @@ void probeCard(mc::Slot slot, int* out)
 {
     ELEM_ASSERT(1170, s_operation == __null);
     ELEM_ASSERT(1171, slot == mc::SLOT_A || slot == mc::SLOT_B);
-    static ProbeOperation op;
-    op.slot = slot;
-    op.mOut = out;
-    op.start();
+    static ProbeOperation operation;
+    operation.slot = slot;
+    operation.mOut = out;
+    operation.start();
 }
 
 // 0x8014F6AC
@@ -1120,9 +1126,9 @@ void formatCard(mc::Slot slot)
 {
     ELEM_ASSERT(1181, s_operation == __null);
     ELEM_ASSERT(1182, slot == mc::SLOT_A || slot == mc::SLOT_B);
-    static FormatOperation op;
-    op.slot = slot;
-    op.start();
+    static FormatOperation operation;
+    operation.slot = slot;
+    operation.start();
 }
 
 // 0x8014F78C
@@ -1130,17 +1136,17 @@ void getFreeBlocks(mc::Slot slot, int* out)
 {
     ELEM_ASSERT(1191, s_operation == __null);
     ELEM_ASSERT(1192, slot == mc::SLOT_A || slot == mc::SLOT_B);
-    static FreeBlocksOperation op;
-    op.slot = slot;
-    op.mOut = out;
-    op.start();
+    static FreeBlocksOperation operation;
+    operation.slot = slot;
+    operation.mOut = out;
+    operation.start();
 }
 
 // 0x8014F880
 // The blocks a save needs
 int getSaveBlocks(const SaveDesc* save)
 {
-    return fn_8014D0E8(save, 0, 0) / 0x2000;
+    return getSaveLayout(save, 0, 0) / 0x2000;
 }
 
 // 0x8014F8B8

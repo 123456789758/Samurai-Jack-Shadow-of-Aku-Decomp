@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/game/aicookie.cpp"
 // The file name is made up (the original's isn't known).
-// The AI cookies (game/aicookie.h). The names are made up, and the unmatched functions keep
-// their address names.
+// The AI cookies (game/aicookie.h). The names are made up; the functions whose purpose is unknown
+// keep their address names.
 // NON-MATCHING: 2 of 23 functions still differ (each has a note).
 #include <new>
 #include <set>
@@ -10,27 +10,28 @@
 #include "game/aicookie.h"
 
 extern "C" int strcasecmp(const char* a, const char* b);
-extern "C" int strncasecmp(const char* a, const char* b, unsigned int n);
+extern "C" int strncasecmp(const char* a, const char* b, size_t n);
 
 // 0x800EB5EC
-void deleteCookieSet(Set_800EC88C* set_800EC88C)
+void deleteCookieSet(AICookieSet* set)
 {
-    delete set_800EC88C;
+    delete set;
 }
 
 // 0x800EB670
-void removeCookie(Set_800EC88C* set_800EC88C, AICookie* aICookie)
+void removeCookie(AICookieSet* set, AICookie* cookie)
 {
-    set_800EC88C->erase(aICookie);
-    delete aICookie;
+    set->erase(cookie);
+    delete cookie;
 }
 
-int fn_800EB83C(Set_800EC88C* s, int flags, ScratchVector<AICookie*>& out)
+// 0x800EB83C
+int fn_800EB83C(AICookieSet* set, int flags, ScratchVector<AICookie*>& out)
 {
     // NON-MATCHING: 18 of 110 instructions differ (ours has 1 fewer), starting before the call to
     // ScratchBlock::resizeBytes.
     out.clear();
-    for (Set_800EC88C::iterator it = s->begin(); it != s->end(); ++it) {
+    for (AICookieSet::iterator it = set->begin(); it != set->end(); ++it) {
         if ((*it)->mFlags == flags) {
             out.push_back(*it);
         }
@@ -38,7 +39,8 @@ int fn_800EB83C(Set_800EC88C* s, int flags, ScratchVector<AICookie*>& out)
     return out.size();
 }
 
-int fn_800EB9F4(const char* names)
+// 0x800EB9F4
+int parseFlags(const char* names)
 {
     // NON-MATCHING: largely different code; 60 of 74 instructions differ (ours has 2 fewer),
     // starting before the call to strlcpy.
@@ -69,9 +71,9 @@ int fn_800EB9F4(const char* names)
 static int s_cookiePrefixLength = strlen("AICookie/");
 
 // 0x800EC7F0
-void moveCookie(AICookie* aICookie, const Vec& pos)
+void moveCookie(AICookie* cookie, const Vec& pos)
 {
-    aICookie->setBounds(AABox(pos, pos));
+    cookie->setBounds(AABox(pos, pos));
 }
 
 // 0x800EC844
@@ -86,25 +88,25 @@ int isCookieName(const char* name)
 }
 
 // 0x800EC88C
-Set_800EC88C* newCookieSet()
+AICookieSet* newCookieSet()
 {
-    return new Set_800EC88C;
+    return new AICookieSet;
 }
 
 // 0x800EC8B4
-AICookie* addCookie(Set_800EC88C* set_800EC88C, const char* name, int data)
+AICookie* addCookie(AICookieSet* set, const char* name, int data)
 {
-    AICookie* aICookie = new AICookie;
-    aICookie->mFlags = fn_800EB9F4(name + s_cookiePrefixLength);
-    aICookie->mSource = data;
-    set_800EC88C->insert(aICookie);
-    return aICookie;
+    AICookie* cookie = new AICookie;
+    cookie->mFlags = parseFlags(name + s_cookiePrefixLength);
+    cookie->mSource = data;
+    set->insert(cookie);
+    return cookie;
 }
 
 // 0x800EC954
-int findCookies(Set_800EC88C* set_800EC88C, const char* names, ScratchVector<AICookie*>& out)
+int findCookies(AICookieSet* set, const char* names, ScratchVector<AICookie*>& out)
 {
-    return fn_800EB83C(set_800EC88C, fn_800EB9F4(names), out);
+    return fn_800EB83C(set, parseFlags(names), out);
 }
 
 #include "elem/unk_static88.h"

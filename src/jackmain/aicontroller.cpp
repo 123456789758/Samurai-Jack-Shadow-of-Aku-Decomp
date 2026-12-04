@@ -3,8 +3,8 @@
 // The enemies' AI controller (CritterAI) and its basic behaviour tasks: waiting, turning, walking,
 // running and flying to a point, following paths, shooting, guarding, patrolling, snipers, the
 // zombies' paths and the rescue and menu behaviours, with the factories and the default message
-// handler registered by name. The names are made up, and the unmatched functions keep their address
-// names.
+// handler registered by name. The names are made up; the functions whose purpose is unknown keep
+// their address names.
 #include "elem/macros.h"
 #include <new>
 #include "elem/fixedstring.h"
@@ -54,10 +54,10 @@ class ResourceSet;
 int randomInt(int lo, int hi);             // random in [lo, hi)
 unsigned long randomInt(unsigned long n);  // random in [0, n)
 CellId getThingCell(Thing* o);  // its cell
-inline void* findNodeResource(const char* name, ResourceSet* a);  // a 'node' resource
-int fn_8001DB2C(float r, Critter* c, const char* bone, int a);  // jackmain/aicombat.cpp
+inline void* findNodeResource(const char* name, ResourceSet* set);  // a 'node' resource
+int playerInBoneAngle(float r, Critter* c, const char* bone, int a);  // jackmain/aicombat.cpp
 void scaleRows(Mat& m, float s);  // scale (elem/bent/vecmath.cpp)
-int getSpeciesDamage(Species* p);  // its damage (jackmain/species.cpp)
+int getSpeciesDamage(Species* species);  // its damage (jackmain/species.cpp)
 extern Mat g_identity;
 unsigned long strlcpy(char* dst, const char* src, unsigned long size);
 extern "C" void PSMTX44Identity(float m[4][4]);
@@ -92,13 +92,13 @@ public:
 
     void windUp();
 
-    /* 0x18 */ GunType* unk18;
+    /* 0x18 */ GunType* mType;
     /* 0x1C */ char unk1C[0x8];
-    /* 0x24 */ AttachedEffect* unk24;
+    /* 0x24 */ AttachedEffect* mModel;
     /* 0x28 */ char unk28[0x8];
     /* 0x30 */ Vec mProjectileVelocity;
     /* 0x3C */ int mLobbed;
-    /* 0x40 */ int unk40;
+    /* 0x40 */ int mHoming;
 };
 
 // A pickup's description (jackmain/pignodes.cpp)
@@ -106,15 +106,15 @@ struct PickupDesc {
     PickupDesc();
     ~PickupDesc();
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
+    /* 0x00 */ int mOwner;
+    /* 0x04 */ int mOwnerIndex;
+    /* 0x08 */ int mTellOwner;
     /* 0x0C */ const char* mKind;
     /* 0x10 */ char unk10[0x4];
-    /* 0x14 */ void* unk14;  // its cell
+    /* 0x14 */ void* mZone;  // its cell
     /* 0x18 */ char unk18[0x4];
-    /* 0x1C */ Vec unk1C;
-    /* 0x28 */ Quat unk28;
+    /* 0x1C */ Vec mPosition;
+    /* 0x28 */ Quat mRotation;
 };
 
 const char* findPickupKindName(const char* name);  // a pickup kind's name, if there is one (jackmain/pickup.cpp)
@@ -137,37 +137,39 @@ void defaultMessageHandler(CritterAI* ai, const int* msg)
     switch (msg[0]) {
     case 0x1D:
         if (critter->mSpecies->mCanGuard) {
-            critter->fn_8006B858(1);
+            critter->setBlocking(1);
         }
         break;
     case 0x1E:
         if (critter->mSpecies->mCanGuard) {
-            critter->fn_8006B858(0);
+            critter->setBlocking(0);
         }
         break;
     case 3: {
         const HitMessage* hit = (const HitMessage*)msg;
-        if (critter->unk1B8 == 0) {
-            critter->takeDamage((int)critter->adjustDamage((float)hit->mKind, hit->unk1C));
-            critter->setKnockback(hit->mDamage);
+        if (critter->mInvulnerable == 0) {
+            critter->takeDamage((int)critter->adjustDamage((float)hit->mDamage, hit->mDamageType));
+            critter->setKnockback(hit->mKnockback);
         } else {
-            critter->setKnockback(hit->mDamage * 0.25f);
+            critter->setKnockback(hit->mKnockback * 0.25f);
         }
         makeOuch(ai, 0);
         break;
     }
-    case 0x28:
-        critter->setKnockback(*(const float*)&msg[2]);
-        startPushedBack(ai, (Critter*)msg[3]);
+    case 0x28: {
+        const PushMessage* pushMsg = (const PushMessage*)msg;
+        critter->setKnockback(pushMsg->mKnockback);
+        startPushedBack(ai, pushMsg->mFrom);
         break;
+    }
     }
 }
 
 // Turns from a rotation towards a direction, at most rate degrees per second; says whether it
 // got there
-static inline float fn_8003F3B0_inline(float x, float lo, float hi)  // clamp
+static inline float clampValue(float value, float low, float high)  // clamp
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
 // 0x8003F3B0
@@ -181,26 +183,27 @@ Quat turnTowards(float rate, const Quat& from, const Vec& dir, int* done)
     float cur = getHeading(rot);
     float dist = wrapValue(want - cur, -3.1415927f, 3.1415927f);
     *done = fabsf(dist) <= step;
-    return rotationFromAngles(cur + fn_8003F3B0_inline(dist, -step, step), 0.0f, 0.0f);
+    return rotationFromAngles(cur + clampValue(dist, -step, step), 0.0f, 0.0f);
 }
 
+// 0x8003F4E4
 // The same, turning and pitching
-Quat fn_8003F4E4(float rate, const Quat& from, const Vec& dir, int* done)
+Quat turnAndPitchTowards(float rate, const Quat& from, const Vec& dir, int* done)
 {
     // NON-MATCHING: register allocation: the original copies the pitch difference into a
     // register of its own (`fmr f11, f1`) before the clamps and swaps the saved registers of
     // the result slot and `done`
     float step = rate * (g_sim->scheduler->mScaledFrameTime * 0.017453292f);
-    float h = getHeading(dir);
-    float ch = getHeading(from);
-    float dh = wrapValue(h - ch, -3.1415927f, 3.1415927f);
-    float p = getPitch(dir);
-    float cp = getPitch(from);
-    float dp = wrapValue(p - cp, -3.1415927f, 3.1415927f);
-    *done = fabsf(dh) <= step && fabsf(dp) <= step;
-    float th = fn_8003F3B0_inline(dh, -step, step);
-    float tp = fn_8003F3B0_inline(dp, -step, step);
-    return rotationFromAngles(ch + th, cp + tp, 0.0f);
+    float heading = getHeading(dir);
+    float curHeading = getHeading(from);
+    float headingDiff = wrapValue(heading - curHeading, -3.1415927f, 3.1415927f);
+    float pitch = getPitch(dir);
+    float curPitch = getPitch(from);
+    float pitchDiff = wrapValue(pitch - curPitch, -3.1415927f, 3.1415927f);
+    *done = fabsf(headingDiff) <= step && fabsf(pitchDiff) <= step;
+    float headingTurn = clampValue(headingDiff, -step, step);
+    float pitchTurn = clampValue(pitchDiff, -step, step);
+    return rotationFromAngles(curHeading + headingTurn, curPitch + pitchTurn, 0.0f);
 }
 
 // 0x800475E0
@@ -227,14 +230,14 @@ Quat turnToHeading(float heading, float rate, const Quat& from, int* done)
 int sweepCritter(Critter* critter, float radius, const Vec& from, const Vec& to, SweepHit* hit,
                 unsigned long mask)
 {
-    return fn_80149624((BoxTree*)g_sim->things, critter, from, to, 0.0f, radius, radius, mask, hit);
+    return sweepTree((BoxTree*)g_sim->things, critter, from, to, 0.0f, radius, radius, mask, hit);
 }
 
 // 0x80047740
 // Sweeps a sphere from one point to another
 int sweepSphere(const Vec& from, float radius, const Vec& to, SweepHit* hit)
 {
-    return fn_80149624((BoxTree*)g_sim->things, 0, from, to, 0.0f, radius, radius, 0x2010, hit);
+    return sweepTree((BoxTree*)g_sim->things, 0, from, to, 0.0f, radius, radius, 0x2010, hit);
 }
 
 // 0x80047790
@@ -261,8 +264,8 @@ void CritterAI::waitUntilGrounded()
 int WaitGroundedTask::step()
 {
     CritterAI* ai = mAI;
-    ai->fn_80005318(ai->mCritter->getRotation());
-    if (!(ai->getGround() || ai->unk7C)) {
+    ai->fall(ai->mCritter->getRotation());
+    if (!(ai->getGround() || ai->mFloating)) {
         return 3;
     }
     return 1;
@@ -274,22 +277,22 @@ public:
     // 0x800478AC: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
+    /* 0x14 */ int mAnim;
+    /* 0x18 */ int mNoWait;
 };
 
 // 0x8003F694
 int GroundedAnimTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk18 == 0) {
+    if (mNoWait == 0) {
         ai->waitUntilGrounded();
     }
     Critter* critter = mAI->mCritter;
-    if (critter->mSpecies->mAnims[unk14] != 0) {
-        critter->playAnim(unk14, 2);
+    if (critter->mSpecies->mAnims[mAnim] != 0) {
+        critter->playAnim(mAnim, 2);
     } else {
-        critter->playAnim(ai->fn_80005A98(1, 0), 2);
+        critter->playAnim(ai->pickAnimVariant(1, 0), 2);
     }
     return 1;
 }
@@ -298,17 +301,17 @@ int GroundedAnimTask::step()
 void CritterAI::playAnimAndWait(int anim)
 {
     GroundedAnimTask* task = new GroundedAnimTask;
-    task->unk14 = anim;
-    task->unk18 = 0;
+    task->mAnim = anim;
+    task->mNoWait = 0;
     addTask(task);
 }
 
 // 0x80047944
-void CritterAI::fn_80047944()
+void CritterAI::playIdleAndWait()
 {
     GroundedAnimTask* task = new GroundedAnimTask;
-    task->unk14 = fn_80005A98(1, 0);
-    task->unk18 = 0;
+    task->mAnim = pickAnimVariant(1, 0);
+    task->mNoWait = 0;
     addTask(task);
 }
 
@@ -316,17 +319,17 @@ void CritterAI::fn_80047944()
 void CritterAI::fn_800479B8()
 {
     GroundedAnimTask* task = new GroundedAnimTask;
-    task->unk14 = fn_80005A98(1, 0);
-    task->unk18 = 0;
+    task->mAnim = pickAnimVariant(1, 0);
+    task->mNoWait = 0;
     addTask(task);
 }
 
 // 0x80047A2C
-void CritterAI::fn_80047A2C(int now)
+void CritterAI::playIdle(int now)
 {
     GroundedAnimTask* task = new GroundedAnimTask;
-    task->unk14 = fn_80005A98(1, 0);
-    task->unk18 = now;
+    task->mAnim = pickAnimVariant(1, 0);
+    task->mNoWait = now;
     addTask(task);
 }
 
@@ -336,32 +339,32 @@ public:
     // 0x80047AA4: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mIdleAnim;
     /* 0x1C */ float mRescueValue;  // the value that means it
-    /* 0x20 */ SharedVarHandle unk20;
+    /* 0x20 */ SharedVarHandle mRescueNode;
 };
 
 // 0x8003F754
 int WaitRescueTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk14 == 0) {
+    if (mPhase == 0) {
         ai->mCritter->playAnim(mIdleAnim, 2);
         ai->waitUntilGrounded();
-        unk14++;
+        mPhase++;
         return 0;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->wait(randomInt(0, 10), 0);
-        unk14++;
+        mPhase++;
         return 0;
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->wait(randomInt(0, 60), 0);
-        unk14++;
+        mPhase++;
         return 0;
     }
-    if (unk14 == 3 && unk20.get() == mRescueValue) {
-        mAI->mCritter->playAnim(ai->fn_80005A98(0xA5, 0), 2);
+    if (mPhase == 3 && mRescueNode.get() == mRescueValue) {
+        mAI->mCritter->playAnim(ai->pickAnimVariant(0xA5, 0), 2);
         return 1;
     }
     return 3;
@@ -371,10 +374,10 @@ int WaitRescueTask::step()
 void makeRescueMe(CritterAI* ai, const char* arg)
 {
     WaitRescueTask* task = new WaitRescueTask;
-    task->unk14 = 0;
-    task->mIdleAnim = ai->fn_80005A98(1, 0);
+    task->mPhase = 0;
+    task->mIdleAnim = ai->pickAnimVariant(1, 0);
     task->mRescueValue = atof(arg);
-    task->unk20.bind("rescuenode", 0.0f);
+    task->mRescueNode.bind("rescuenode", 0.0f);
     ai->addTask(task);
 }
 
@@ -385,15 +388,15 @@ public:
     virtual int step();
     virtual void onSuspend();
 
-    /* 0x14 */ float unk14;
-    /* 0x18 */ int unk18;
+    /* 0x14 */ float mTimeLeft;
+    /* 0x18 */ int mTellMission;
 };
 
 // 0x80047BAC
 void WaitSecondsTask::onSuspend()
 {
-    if (unk18) {
-        sendStackEvent(mStack, (int)"WaitSecondMission");
+    if (mTellMission) {
+        sendStackEvent(mStack, "WaitSecondMission");
     }
 }
 
@@ -401,16 +404,16 @@ void WaitSecondsTask::onSuspend()
 void CritterAI::waitSeconds(float secs, int tell)
 {
     WaitSecondsTask* task = new WaitSecondsTask;
-    task->unk14 = secs;
-    task->unk18 = tell;
+    task->mTimeLeft = secs;
+    task->mTellMission = tell;
     addTask(task);
 }
 
 // 0x80047C58
 int WaitSecondsTask::step()
 {
-    if (unk14 > 0.0f) {
-        unk14 -= mAI->Task::mManager->mScaledFrameTime;
+    if (mTimeLeft > 0.0f) {
+        mTimeLeft -= mAI->Task::mManager->mScaledFrameTime;
         return 3;
     }
     return 1;
@@ -423,15 +426,15 @@ public:
     virtual int step();
     virtual void onSuspend();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
+    /* 0x14 */ int mFramesLeft;
+    /* 0x18 */ int mTellMission;
 };
 
 // 0x80047CC4
 void WaitFramesTask::onSuspend()
 {
-    if (unk18) {
-        sendStackEvent(mStack, (int)"WaitMission");
+    if (mTellMission) {
+        sendStackEvent(mStack, "WaitMission");
     }
 }
 
@@ -439,16 +442,16 @@ void WaitFramesTask::onSuspend()
 void CritterAI::wait(int frames, int tell)
 {
     WaitFramesTask* task = new WaitFramesTask;
-    task->unk14 = frames;
-    task->unk18 = tell;
+    task->mFramesLeft = frames;
+    task->mTellMission = tell;
     addTask(task);
 }
 
 // 0x80047D68
 int WaitFramesTask::step()
 {
-    if (unk14 >= 1) {
-        unk14--;
+    if (mFramesLeft >= 1) {
+        mFramesLeft--;
         return 3;
     }
     return 1;
@@ -460,22 +463,22 @@ public:
     // 0x80047D90: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mFramesLeft;
 };
 
 // 0x80047DC0
-void CritterAI::waitRandom(int lo, int hi)
+void CritterAI::waitRandom(int low, int high)
 {
     WaitRandomTask* task = new WaitRandomTask;
-    task->unk14 = randomInt(lo, hi);
+    task->mFramesLeft = randomInt(low, high);
     addTask(task);
 }
 
 // 0x80047E34
 int WaitRandomTask::step()
 {
-    if (unk14 >= 1) {
-        unk14--;
+    if (mFramesLeft >= 1) {
+        mFramesLeft--;
         return 3;
     }
     return 1;
@@ -487,26 +490,27 @@ public:
     // 0x80047E5C: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ float unk14;
+    /* 0x14 */ float mRadius;
 };
 
+// 0x8003F868
 int WaitPlayerAwayTask::step()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 7 of 76 instructions differ (ours has 1 fewer), starting before the call to
     // __builtin_new.
     CritterAI* ai = mAI;
-    Critter* p = fn_8000E4D0_inline();
-    float d = fn_vecops_inline3(ai->mCritter->mPosition, p->mPosition);
-    if (d <= unk14) {
+    Critter* player = getPlayer();
+    float dist = distanceBetween(ai->mCritter->mPosition, player->mPosition);
+    if (dist <= mRadius) {
         return 1;
     }
-    float t = d / (p->mSpecies->mRunSpeed + 10.0f);
-    if (t < 0.1f) {
-        t = 0.1f;
+    float time = dist / (player->mSpecies->mRunSpeed + 10.0f);
+    if (time < 0.1f) {
+        time = 0.1f;
     }
-    t *= 60.0f;
-    ai->wait((int)t, 0);
+    time *= 60.0f;
+    ai->wait((int)time, 0);
     return 0;
 }
 
@@ -514,7 +518,7 @@ int WaitPlayerAwayTask::step()
 void CritterAI::waitPlayerAway(float radius)
 {
     WaitPlayerAwayTask* task = new WaitPlayerAwayTask;
-    task->unk14 = radius;
+    task->mRadius = radius;
     addTask(task);
 }
 
@@ -524,27 +528,28 @@ public:
     // 0x80047EF8: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ Vec unk14;
-    /* 0x20 */ float unk20;
+    /* 0x14 */ Vec mPoint;
+    /* 0x20 */ float mRadius;
 };
 
+// 0x8003F998
 int WaitPlayerAwayFromTask::step()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original has an extra `cror un, eq, gt`; the original has `bso 0x7e8` where
     // ours has `bge fn_801849B8__14Class_8003F998+0xb8` near the call to __builtin_new.
-    Critter* p = fn_8000E4D0_inline();
-    float d = fn_vecops_inline3(unk14, p->mPosition);
-    if (d <= unk20) {
+    Critter* player = getPlayer();
+    float dist = distanceBetween(mPoint, player->mPosition);
+    if (dist <= mRadius) {
         return 1;
     }
-    float t = d / (p->mSpecies->mRunSpeed + 10.0f);
-    if (t < 0.1f) {
-        t = 0.1f;
+    float time = dist / (player->mSpecies->mRunSpeed + 10.0f);
+    if (time < 0.1f) {
+        time = 0.1f;
     }
     CritterAI* ai = mAI;
-    t *= 60.0f;
-    ai->wait((int)t, 0);
+    time *= 60.0f;
+    ai->wait((int)time, 0);
     return 0;
 }
 
@@ -552,8 +557,8 @@ int WaitPlayerAwayFromTask::step()
 void CritterAI::waitPlayerAwayFrom(float radius, const Vec& pos)
 {
     WaitPlayerAwayFromTask* task = new WaitPlayerAwayFromTask;
-    task->unk14 = pos;
-    task->unk20 = radius;
+    task->mPoint = pos;
+    task->mRadius = radius;
     addTask(task);
 }
 
@@ -563,15 +568,15 @@ public:
     // 0x80047FB4: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ float unk14;
+    /* 0x14 */ float mRadius;
 };
 
 // 0x8003FAC4
 int WaitWhilePlayerNearTask::step()
 {
     CritterAI* ai = mAI;
-    float dist = fn_vecops_inline3(ai->mCritter->mPosition, fn_8000E4D0_inline()->mPosition);
-    if (dist > unk14) {
+    float dist = distanceBetween(ai->mCritter->mPosition, getPlayer()->mPosition);
+    if (dist > mRadius) {
         return 1;
     }
     ai->wait(60, 0);
@@ -582,7 +587,7 @@ int WaitWhilePlayerNearTask::step()
 void CritterAI::waitWhilePlayerNear(float radius)
 {
     WaitWhilePlayerNearTask* task = new WaitWhilePlayerNearTask;
-    task->unk14 = radius;
+    task->mRadius = radius;
     addTask(task);
 }
 
@@ -592,7 +597,7 @@ public:
     // 0x80048050: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
 // 0x8003FBAC
@@ -600,7 +605,7 @@ int WalkHomeTask::step()
 {
     CritterAI* ai = mAI;
     Critter* critter = ai->mCritter;
-    switch (unk14) {
+    switch (mPhase) {
     case 0: {
         critter->playAnim(0x28, 2);
         HomePoint* homePoint = (HomePoint*)critter->mOwner.mList;
@@ -609,7 +614,7 @@ int WalkHomeTask::step()
         }
         Vec pos = homePoint->fn_v01(0);
         ai->runTo(critter->mSpecies->mWalkSpeed, 0.5f, pos, 0);
-        unk14++;
+        mPhase++;
         return 0;
     }
     case 1:
@@ -623,7 +628,7 @@ int WalkHomeTask::step()
 void CritterAI::walkHome()
 {
     WalkHomeTask* task = new WalkHomeTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     addTask(task);
 }
 
@@ -633,89 +638,90 @@ public:
     // 0x800480E0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mAnim;
     /* 0x1C */ int mGun;  // which gun
 };
 
+// 0x8003FC88
 int ShootAtPlayerTask::step()
 {
     // NON-MATCHING: the sweep call's arguments are set in another order (the original sets the
     // radius before r5 and r6).
     int gun = 0;
-    Critter* c = mAI->mCritter;
-    if (unk14 == 0) {
-        mAI->facePoint(Vec(fn_8000E4D0_inline()->mPosition));
-        unk14 = 1;
+    Critter* critter = mAI->mCritter;
+    if (mPhase == 0) {
+        mAI->facePoint(Vec(getPlayer()->mPosition));
+        mPhase = 1;
         return 3;
     }
-    if (unk14 == 1) {
+    if (mPhase == 1) {
         switch (mGun) {
         case 1:
-            unk14 = 3;
+            mPhase = 3;
             break;
         case 3:
             gun = 1;
-            if (c->mGuns[1].get()) {
-                unk14 = 2;
+            if (critter->mGuns[1].get()) {
+                mPhase = 2;
             } else {
-                unk14 = 3;
+                mPhase = 3;
             }
             break;
         case 4:
             gun = 2;
-            if (c->mGuns[2].get()) {
-                unk14 = 2;
+            if (critter->mGuns[2].get()) {
+                mPhase = 2;
             } else {
-                unk14 = 3;
+                mPhase = 3;
             }
             break;
         case 5:
             gun = 3;
-            if (c->mGuns[3].get()) {
-                unk14 = 2;
+            if (critter->mGuns[3].get()) {
+                mPhase = 2;
             } else {
-                unk14 = 3;
+                mPhase = 3;
             }
             break;
         case 6:
             gun = 4;
-            if (c->mGuns[4].get()) {
-                unk14 = 2;
+            if (critter->mGuns[4].get()) {
+                mPhase = 2;
             } else {
-                unk14 = 3;
+                mPhase = 3;
             }
             break;
         case 2:
         default:
-            unk14 = mAI->mCritter->mGuns[0].get() ? 2 : 3;
+            mPhase = mAI->mCritter->mGuns[0].get() ? 2 : 3;
             break;
         }
     }
-    if (unk14 == 2) {
+    if (mPhase == 2) {
         SweepHit hit;
-        CellPosition from = c->mGuns[gun]->unk24->getNodePosition("m_muzzle");
-        Vec to = fn_8000E4D0_inline()->mPosition;
-        if (fn_80149624((BoxTree*)g_sim->things, c, from.mPosition, to, 0.0f, 0.01f, 0.01f, 0x10, &hit) &&
-            hit.mThing == fn_8000E4D0_inline()) {
-            if (fn_8001DB2C(100.0f, c, "m_gun", 0)) {
-                mAI->fn_80049944(fn_8000E4D0_inline(), mAnim, 4, gun, 0, 0);
+        CellPosition from = critter->mGuns[gun]->mModel->getNodePosition("m_muzzle");
+        Vec to = getPlayer()->mPosition;
+        if (sweepTree((BoxTree*)g_sim->things, critter, from.mPosition, to, 0.0f, 0.01f, 0.01f, 0x10, &hit) &&
+            hit.mThing == getPlayer()) {
+            if (playerInBoneAngle(100.0f, critter, "m_gun", 0)) {
+                mAI->shootTarget(getPlayer(), mAnim, 4, gun, 0, 0);
             }
-            c->unk1B8 = 0;
-            unk14 = 4;
+            critter->mInvulnerable = 0;
+            mPhase = 4;
             return 0;
         }
         return 1;
     }
-    if (unk14 == 3) {
+    if (mPhase == 3) {
         mAI->punch(mAnim, 4);
-        c->unk1B8 = 0;
-        unk14 = 4;
+        critter->mInvulnerable = 0;
+        mPhase = 4;
         return 3;
     }
-    if (unk14 == 4) {
+    if (mPhase == 4) {
         mAI->waitAnim();
-        unk14++;
+        mPhase++;
         return 0;
     }
     return 1;
@@ -725,7 +731,7 @@ int ShootAtPlayerTask::step()
 void CritterAI::shootAtPlayer(int anim, int gun)
 {
     ShootAtPlayerTask* task = new ShootAtPlayerTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mAnim = anim;
     task->mGun = gun;
     addTask(task);
@@ -737,31 +743,31 @@ public:
     // 0x80048180: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ float unk18;
-    /* 0x1C */ int unk1C;
+    /* 0x14 */ int mPhase;
+    /* 0x18 */ float mRadius;
+    /* 0x1C */ int mAnim;
 };
 
 // 0x8003FF64
 int ShootNowAndThenTask::step()
 {
     CritterAI* ai = mAI;
-    switch (unk14) {
+    switch (mPhase) {
     case 0:
-        ai->waitPlayerAway(unk18);
-        unk14++;
+        ai->waitPlayerAway(mRadius);
+        mPhase++;
         return 0;
     case 1:
         ai->shootAtPlayer(0x7B, 0);
-        unk14++;
+        mPhase++;
         return 0;
     case 2:
-        ai->playAnimAndWait(unk1C);
-        unk14++;
+        ai->playAnimAndWait(mAnim);
+        mPhase++;
         return 0;
     case 3:
         ai->wait(randomInt(60, 180), 0);
-        unk14 = 0;
+        mPhase = 0;
         return 0;
     }
     return 3;
@@ -771,9 +777,9 @@ int ShootNowAndThenTask::step()
 void CritterAI::startShootNowAndThen(float radius, int anim)
 {
     ShootNowAndThenTask* task = new ShootNowAndThenTask;
-    task->unk14 = 0;
-    task->unk18 = radius;
-    task->unk1C = anim;
+    task->mPhase = 0;
+    task->mRadius = radius;
+    task->mAnim = anim;
     addTask(task);
 }
 
@@ -783,87 +789,88 @@ public:
     // 0x80048228: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ float unk18;
-    /* 0x1C */ float unk1C;
+    /* 0x14 */ int mPhase;
+    /* 0x18 */ float mNear;
+    /* 0x1C */ float mFar;
 };
 
+// 0x800400F4
 int GuardSpotTask::step()
 {
     // NON-MATCHING: the original calls BehaviorScheduler::dropOthers where ours inlines it; 9 of 281
     // instructions differ (ours has 1 fewer), starting before the call to
     // BehaviorScheduler::dropOthers.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    float d;
-    switch (unk14) {
+    Critter* critter = ai->mCritter;
+    float dist;
+    switch (mPhase) {
     case 0:
-        ai->fn_80047944();
-        unk14++;
+        ai->playIdleAndWait();
+        mPhase++;
         return 3;
     case 1:
-        ai->fn_80044144(0.0f, 0.0f, 0);
-        unk14++;
+        ai->facePlayerAhead(0.0f, 0.0f, 0);
+        mPhase++;
         return 2;
     case 2:
         ai->wait(randomInt(0, 12), 0);
-        unk14++;
+        mPhase++;
         return 0;
     case 3:
         ai->dropOthers();
-        d = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
-        if (d <= unk18) {
-            unk14 = 5;
+        dist = distanceBetween(getPlayer()->mPosition, critter->mPosition);
+        if (dist <= mNear) {
+            mPhase = 5;
             break;
         }
-        if (d > unk18) {
-            unk14++;
+        if (dist > mNear) {
+            mPhase++;
         }
         break;
     case 4:
-        ai->startShootNowAndThen(unk1C, 0x91);
-        unk14++;
+        ai->startShootNowAndThen(mFar, 0x91);
+        mPhase++;
         return 2;
     case 5:
-        unk14 = 6;
+        mPhase = 6;
     case 6:
-        if (c->mAnim == 0x7B) {
+        if (critter->mAnim == 0x7B) {
             return 3;
         }
-        unk14++;
+        mPhase++;
         break;
     case 7:
-        d = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
-        if (d <= unk18) {
-            unk14 = 8;
+        dist = distanceBetween(getPlayer()->mPosition, critter->mPosition);
+        if (dist <= mNear) {
+            mPhase = 8;
             break;
         }
-        if (d > unk18) {
-            unk14 = 6;
+        if (dist > mNear) {
+            mPhase = 6;
         }
         break;
     case 8:
         ai->dropOthers();
         ai->startRunAtPlayer(2.0f, 0x28, 1);
-        unk14++;
+        mPhase++;
         return 2;
     case 9:
-        d = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
-        if (d < 2.0f) {
-            unk14++;
+        dist = distanceBetween(getPlayer()->mPosition, critter->mPosition);
+        if (dist < 2.0f) {
+            mPhase++;
             ai->dropOthers();
-        } else if (d > unk18) {
-            unk14 = 0;
+        } else if (dist > mNear) {
+            mPhase = 0;
             ai->dropOthers();
         }
         break;
     case 10:
-        ai->shootAtPlayer(ai->fn_80005A98(0x84, 0), 1);
-        unk14++;
+        ai->shootAtPlayer(ai->pickAnimVariant(0x84, 0), 1);
+        mPhase++;
         return 3;
     case 11:
         ai->waitAnim();
-        unk14 = 0;
+        mPhase = 0;
         return 0;
     }
     return 3;
@@ -873,9 +880,9 @@ int GuardSpotTask::step()
 void CritterAI::guardSpot(float near, float far)
 {
     GuardSpotTask* task = new GuardSpotTask;
-    task->unk14 = 0;
-    task->unk18 = near;
-    task->unk1C = far;
+    task->mPhase = 0;
+    task->mNear = near;
+    task->mFar = far;
     addTask(task);
 }
 
@@ -885,30 +892,30 @@ public:
     // 0x800482D8: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ float unk18;
+    /* 0x14 */ int mPhase;
+    /* 0x18 */ float mRadius;
 };
 
 // 0x80040558
 int SniperTask::step()
 {
     CritterAI* ai = mAI;
-    switch (unk14) {
+    switch (mPhase) {
     case 0:
-        ai->fn_80047944();
-        unk14++;
+        ai->playIdleAndWait();
+        mPhase++;
         return 0;
     case 1:
-        ai->shootNowAndThen(unk18);
-        unk14++;
+        ai->shootNowAndThen(mRadius);
+        mPhase++;
         return 2;
     case 2:
-        ai->waitWhilePlayerNear(unk18);
-        unk14++;
+        ai->waitWhilePlayerNear(mRadius);
+        mPhase++;
         return 0;
     case 3:
         ai->dropOthers();
-        unk14 = 0;
+        mPhase = 0;
         return 3;
     }
     return 3;
@@ -918,11 +925,11 @@ int SniperTask::step()
 void makeSniper(CritterAI* ai, const char* arg)
 {
     SniperTask* task = new SniperTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     if (strlen(arg) != 0) {
-        task->unk18 = atof(arg);
+        task->mRadius = atof(arg);
     } else {
-        task->unk18 = 10.0f;
+        task->mRadius = 10.0f;
     }
     ai->addTask(task);
 }
@@ -934,59 +941,60 @@ public:
     virtual int step();
     virtual void onResume();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mDirection;  // 1 towards the player, -1 away
     /* 0x1C */ int mFramesLeft;  // optional
-    /* 0x20 */ float unk20;
-    /* 0x24 */ float unk24;
+    /* 0x20 */ float mNear;
+    /* 0x24 */ float mSpeed;
     /* 0x28 */ int mAnim;
 };
 
+// 0x80040688
 int RunAtPlayerTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 133 of 353 instructions
     // differ (ours has 10 fewer), starting before the call to Critter::playAnim.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    HomePoint* h = (HomePoint*)c->mOwner.mList;
-    if (!h) {
+    Critter* critter = ai->mCritter;
+    HomePoint* home = (HomePoint*)critter->mOwner.mList;
+    if (!home) {
         return 1;
     }
-    const Vec& cp = c->mPosition;
-    if (fn_vecops_inline3(cp, h->fn_v01(0)) > c->unk220) {
-        Critter* p = fn_8000E4D0_inline();
-        const Vec& pp = p->mPosition;
-        if (fn_vecops_inline3(pp, ((HomePoint*)c->mOwner.mList)->fn_v01(0)) > c->unk220) {
-            c->playAnim(2, 2);
-            unk14 = 0;
+    const Vec& pos = critter->mPosition;
+    if (distanceBetween(pos, home->fn_v01(0)) > critter->mLeashDistance) {
+        Critter* player = getPlayer();
+        const Vec& playerPos = player->mPosition;
+        if (distanceBetween(playerPos, ((HomePoint*)critter->mOwner.mList)->fn_v01(0)) > critter->mLeashDistance) {
+            critter->playAnim(2, 2);
+            mPhase = 0;
             return 3;
         }
     }
-    if (unk14 == 0) {
-        c->playAnim(mAnim, 2);
-        unk14++;
+    if (mPhase == 0) {
+        critter->playAnim(mAnim, 2);
+        mPhase++;
     }
-    if (unk14 == 1) {
-        Critter* me = mAI->mCritter;
-        Vec d = fn_8000E4D0_inline()->mPosition - me->mPosition;
-        if (fastSqrt(d.lengthSquared()) > unk20) {
-            if (c->mAnim == 0x28) {
-                fn_vecops_inline2(d, mAI->mCritter->mSpecies->mWalkSpeed);
-                c->mAnimPlayer->setSpeed(c->mSpecies->mWalkAnimSpeed);
+    if (mPhase == 1) {
+        Critter* self = mAI->mCritter;
+        Vec delta = getPlayer()->mPosition - self->mPosition;
+        if (fastSqrt(delta.lengthSquared()) > mNear) {
+            if (critter->mAnim == 0x28) {
+                scaleToLength(delta, mAI->mCritter->mSpecies->mWalkSpeed);
+                critter->mAnimPlayer->setSpeed(critter->mSpecies->mWalkAnimSpeed);
             } else {
-                fn_vecops_inline2(d, mAI->mCritter->mSpecies->mRunSpeed);
-                c->mAnimPlayer->setSpeed(c->mSpecies->mRunAnimSpeed);
+                scaleToLength(delta, mAI->mCritter->mSpecies->mRunSpeed);
+                critter->mAnimPlayer->setSpeed(critter->mSpecies->mRunAnimSpeed);
             }
-            if (0.0f < unk24) {
-                fn_vecops_inline2(d, unk24);
+            if (0.0f < mSpeed) {
+                scaleToLength(delta, mSpeed);
             }
-            d *= (float)mDirection;
+            delta *= (float)mDirection;
             int done;
-            const Quat& q = mAI->fn_80044144_inline(mAI->mCritter->getRotation(), d, &done);
-            Vec v = c->localToWorld(Vec(0.0f, 1.0f, 0.0f)) - c->mPosition;
-            fn_vecops_inline2(v, c->mSpecies->mRunSpeed);
-            ai->CritterController::mVelocity = v;
-            ai->moveWithGravity(q, v, 1, 0);
+            const Quat& rot = mAI->turnAtSpeed(mAI->mCritter->getRotation(), delta, &done);
+            Vec forward = critter->localToWorld(Vec(0.0f, 1.0f, 0.0f)) - critter->mPosition;
+            scaleToLength(forward, critter->mSpecies->mRunSpeed);
+            ai->CritterController::mVelocity = forward;
+            ai->moveWithGravity(rot, forward, 1, 0);
         }
         if (0 < mFramesLeft && --mFramesLeft < 1) {
             return 1;
@@ -1005,12 +1013,12 @@ void RunAtPlayerTask::onResume()
 void CritterAI::startRunAtPlayer(float near, int anim, int dir)
 {
     RunAtPlayerTask* task = new RunAtPlayerTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mFramesLeft = 0;
     task->mDirection = dir;
     task->mAnim = anim;
-    task->unk20 = near;
-    task->unk24 = 0.0f;
+    task->mNear = near;
+    task->mSpeed = 0.0f;
     addTask(task);
 }
 
@@ -1018,12 +1026,12 @@ void CritterAI::startRunAtPlayer(float near, int anim, int dir)
 void CritterAI::runAtPlayer(int frames, int anim, float near, int dir, float speed)
 {
     RunAtPlayerTask* task = new RunAtPlayerTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mFramesLeft = frames;
     task->mDirection = dir;
     task->mAnim = anim;
-    task->unk20 = near;
-    task->unk24 = speed;
+    task->mNear = near;
+    task->mSpeed = speed;
     addTask(task);
 }
 
@@ -1033,49 +1041,50 @@ public:
     // 0x80048520: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mMoveMode;  // how it moves
     /* 0x1C */ int unk1C;
 };
 
+// 0x80040C0C
 int MeleeTask::step()
 {
     // NON-MATCHING: ours calls CritterAI::addTask where the original inlines it; the
     // original's stack frame is 0x18 bytes smaller; 81 of 211 instructions differ (ours has 2
     // more), starting before the call to __builtin_new.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    float reach = c->mSpecies->mAttackRadius;
-    if (unk14 == 0) {
+    Critter* critter = ai->mCritter;
+    float reach = critter->mSpecies->mAttackRadius;
+    if (mPhase == 0) {
         int anim = mMoveMode;
-        if (anim == 0x28 && fn_vecops_inline3(c->mPosition, fn_8000E4D0_inline()->mPosition) > 10.0f) {
+        if (anim == 0x28 && distanceBetween(critter->mPosition, getPlayer()->mPosition) > 10.0f) {
             ai->runAtPlayer(0, 0x2A, 2.0f, 1, 0.0f);
         } else {
             ai->runAtPlayer(0, anim, 2.0f, 1, 0.0f);
         }
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->waitPlayerAway(reach);
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->dropOthers();
-        ai->shootAtPlayer(ai->fn_80005A98(0x84, 0), 1);
-    } else if (unk14 == 3) {
+        ai->shootAtPlayer(ai->pickAnimVariant(0x84, 0), 1);
+    } else if (mPhase == 3) {
         ai->playAnimAndWait(0x91);
-    } else if (unk14 == 4) {
-        unk14 = 5;
+    } else if (mPhase == 4) {
+        mPhase = 5;
         return 0;
-    } else if (unk14 == 5) {
-        if (!(fn_vecops_inline3(c->mPosition, fn_8000E4D0_inline()->mPosition) > reach)) {
-            unk14 = 2;
+    } else if (mPhase == 5) {
+        if (!(distanceBetween(critter->mPosition, getPlayer()->mPosition) > reach)) {
+            mPhase = 2;
         } else {
-            unk14 = 0;
+            mPhase = 0;
         }
         return 3;
     } else {
         return 1;
     }
-    unk14++;
+    mPhase++;
     return 3;
 }
 
@@ -1083,7 +1092,7 @@ int MeleeTask::step()
 void CritterAI::fightInMelee(int anim, int arg)
 {
     MeleeTask* task = new MeleeTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mMoveMode = anim;
     task->unk1C = arg;
     addTask(task);
@@ -1095,7 +1104,7 @@ public:
     // 0x800485C0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
 // 0x80040F50
@@ -1103,25 +1112,25 @@ int ChaseAndAttackTask::step()
 {
     CritterAI* ai = mAI;
     static RunAtPlayerTask* run = new RunAtPlayerTask;
-    if (unk14 == 0) {
-        run->unk14 = 0;
+    if (mPhase == 0) {
+        run->mPhase = 0;
         run->mDirection = 1;
         ai->addTask(run);
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->waitPlayerAway(20.0f);
-        if (fn_vecops_inline3(mAI->mCritter->mPosition, fn_8000E4D0_inline()->mPosition) > 10.0f) {
+        if (distanceBetween(mAI->mCritter->mPosition, getPlayer()->mPosition) > 10.0f) {
             run->mDirection = 1;
-            unk14++;
+            mPhase++;
         } else {
             run->mDirection = -1;
         }
         return 3;
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->suspendOthers();
         ai->shootAtPlayer(0x86, 0);
-        unk14 = 1;
+        mPhase = 1;
         return 0;
     }
     return 1;
@@ -1131,7 +1140,7 @@ int ChaseAndAttackTask::step()
 void CritterAI::chaseAndAttack()
 {
     ChaseAndAttackTask* task = new ChaseAndAttackTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     addTask(task);
 }
 
@@ -1149,9 +1158,9 @@ public:
     /* 0x28 */ int mFollowsPlayer;    // follows the player as it moves
 };
 
-static inline void fn_80041150_inline(float& v, float lo, float hi)  // clamps in place
+static inline void clampInPlace(float& value, float low, float high)  // clamps in place
 {
-    v = v > lo ? (v < hi ? v : hi) : lo;
+    value = value > low ? (value < high ? value : high) : low;
 }
 
 // 0x80041150
@@ -1170,11 +1179,11 @@ int CirclePlayerTask::step()
     } else if (mAngle < 0.0f) {
         mAngle = 360.0f;
     }
-    fn_80041150_inline(off[2], 0.0f, 2.0f);
+    clampInPlace(off[2], 0.0f, 2.0f);
     if (mFollowsPlayer == 0) {
-        Vec to = fn_8000E4D0_inline()->mPosition;
+        Vec to = getPlayer()->mPosition;
         to = to + off;
-        ai->fn_8004A098(critter->mSpecies->mWalkSpeed, 1.0f, to, 0);
+        ai->flyTo(critter->mSpecies->mWalkSpeed, 1.0f, to, 0);
     } else {
         ai->flyNextToPlayer(critter->mSpecies->mWalkSpeed, 0.5f, off);
     }
@@ -1207,30 +1216,31 @@ public:
     /* 0x28 */ float mDistLeft;  // squared
 };
 
+// 0x8004139C
 int FlyNextToPlayerTask::step()
 {
-    // NON-MATCHING: 80 of 210 instructions differ, starting before the call to fn_80149624.
-    Critter* c = mAI->mCritter;
-    Species* params = c->mSpecies;
-    Vec p = fn_8000E4D0_inline()->mPosition;
-    Vec t = mOffset;
-    t += p;
-    int anim = fn_8000E4D0_inline()->mAnim;
+    // NON-MATCHING: 80 of 210 instructions differ, starting before the call to sweepTree.
+    Critter* critter = mAI->mCritter;
+    Species* params = critter->mSpecies;
+    Vec playerPos = getPlayer()->mPosition;
+    Vec target = mOffset;
+    target += playerPos;
+    int anim = getPlayer()->mAnim;
     if ((unsigned int)(anim - 0x58) <= 8 || (unsigned int)(anim - 0x47) <= 5) {
         SweepHit hit;
-        if (fn_80149624((BoxTree*)g_sim->things, 0, Vec(p.mX, p.mY, p.mZ - 1.75), Vec(p.mX, p.mY, p.mZ - 10.0), 0.0f, 2.5f, 2.5f, 0x10, &hit)) {
-            t.mZ = hit.mPoint.mZ + mOffset.mZ + 0.5f;
+        if (sweepTree((BoxTree*)g_sim->things, 0, Vec(playerPos.mX, playerPos.mY, playerPos.mZ - 1.75), Vec(playerPos.mX, playerPos.mY, playerPos.mZ - 10.0), 0.0f, 2.5f, 2.5f, 0x10, &hit)) {
+            target.mZ = hit.mPoint.mZ + mOffset.mZ + 0.5f;
         }
     }
-    Vec d = t - c->mPosition;
-    float l = d.lengthSquared();
-    if (!(l > mDistLeft || (mDistLeft = l, !(l > mNearEnough)))) {
-        float v = fastSqrt(fn_8000E4D0_inline()->getVelocity().lengthSquared());
-        fn_vecops_inline2(d, (mSpeed + v) * g_sim->scheduler->mScaledFrameTime);
+    Vec delta = target - critter->mPosition;
+    float distSq = delta.lengthSquared();
+    if (!(distSq > mDistLeft || (mDistLeft = distSq, !(distSq > mNearEnough)))) {
+        float playerSpeed = fastSqrt(getPlayer()->getVelocity().lengthSquared());
+        scaleToLength(delta, (mSpeed + playerSpeed) * g_sim->scheduler->mScaledFrameTime);
         int done;
-        Quat cur = c->getRotation();
-        Quat q = fn_8003F4E4(params->mTurnSpeed, cur, d, &done);
-        c->fn_800683D4(g_sim->scheduler->mScaledFrameTime, c->mPosition + d, q);
+        Quat cur = critter->getRotation();
+        Quat rot = turnAndPitchTowards(params->mTurnSpeed, cur, delta, &done);
+        critter->moveTo(g_sim->scheduler->mScaledFrameTime, critter->mPosition + delta, rot);
         return 3;
     }
     return 1;
@@ -1260,13 +1270,13 @@ public:
 };
 
 // 0x800488B8
-void CritterAI::fadeBetween(float rate, float hi, float lo)
+void CritterAI::fadeBetween(float rate, float high, float low)
 {
     FadeBetweenTask* task = new FadeBetweenTask;
     task->unk18 = 0;
     task->mRate = rate;
-    task->mMost = hi;
-    task->mLeast = lo;
+    task->mMost = high;
+    task->mLeast = low;
     addTask(task);
 }
 
@@ -1297,7 +1307,7 @@ public:
 
     /* 0x14 */ float mRate;  // per second
     /* 0x18 */ int unk18;
-    /* 0x1C */ float unk1C;
+    /* 0x1C */ float mTarget;
 };
 
 // 0x800489D8
@@ -1306,7 +1316,7 @@ void CritterAI::fadeIn(float rate, float to)
     FadeInToTask* task = new FadeInToTask;
     task->unk18 = 0;
     task->mRate = rate;
-    task->unk1C = to;
+    task->mTarget = to;
     addTask(task);
 }
 
@@ -1315,8 +1325,8 @@ int FadeInToTask::step()
 {
     Critter* critter = mAI->mCritter;
     float valueA = critter->mOpacity + mRate / 60.0f;
-    if (valueA > unk1C) {
-        critter->mOpacity = unk1C;
+    if (valueA > mTarget) {
+        critter->mOpacity = mTarget;
         return 1;
     }
     critter->mOpacity = valueA;
@@ -1331,7 +1341,7 @@ public:
 
     /* 0x14 */ float mRate;  // per second
     /* 0x18 */ int unk18;
-    /* 0x1C */ float unk1C;
+    /* 0x1C */ float mTarget;
 };
 
 // 0x80048ACC
@@ -1340,7 +1350,7 @@ void CritterAI::fadeOut(float rate, float to)
     FadeOutToTask* task = new FadeOutToTask;
     task->unk18 = 0;
     task->mRate = rate;
-    task->unk1C = to;
+    task->mTarget = to;
     addTask(task);
 }
 
@@ -1349,8 +1359,8 @@ int FadeOutToTask::step()
 {
     Critter* critter = mAI->mCritter;
     float valueA = critter->mOpacity - mRate / 60.0f;
-    if (valueA < unk1C) {
-        critter->mOpacity = unk1C;
+    if (valueA < mTarget) {
+        critter->mOpacity = mTarget;
         return 1;
     }
     critter->mOpacity = valueA;
@@ -1361,14 +1371,14 @@ int FadeOutToTask::step()
 struct BiteMessage {
     BiteMessage(Critter* from, int damage)
     {
-        unk0 = 0x23;
-        unk4 = from;
-        unk8 = damage;
+        mType = 0x23;
+        mFrom = from;
+        mDamage = damage;
     }
 
-    /* 0x00 */ int unk0;
-    /* 0x04 */ Critter* unk4;
-    /* 0x08 */ int unk8;
+    /* 0x00 */ int mType;
+    /* 0x04 */ Critter* mFrom;
+    /* 0x08 */ int mDamage;
 };
 
 // Pounces through the player to the other side, biting it on the way
@@ -1377,44 +1387,45 @@ public:
     // 0x80048B90: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ Vec mTarget;    // where it lands
     /* 0x24 */ float mScale;
 };
 
+// 0x800418D8
 int PounceTask::step()
 {
     // NON-MATCHING: 41 of 229 instructions differ (ours has 1 more), starting before the call to
     // Critter::playAnim.
-    Critter* c = mAI->mCritter;
-    Species* params = c->mSpecies;
-    switch (unk14) {
+    Critter* critter = mAI->mCritter;
+    Species* params = critter->mSpecies;
+    switch (mPhase) {
     case 0:
-        c->playAnim(0x2A, 2);
-        unk14++;
+        critter->playAnim(0x2A, 2);
+        mPhase++;
         return 3;
     case 1: {
-        Critter* p = fn_8000E4D0_inline();
-        float left = fn_vecops_inline3(c->mPosition, mTarget);
-        float dp = fn_vecops_inline3(p->mPosition, c->mPosition);
+        Critter* player = getPlayer();
+        float left = distanceBetween(critter->mPosition, mTarget);
+        float playerDist = distanceBetween(player->mPosition, critter->mPosition);
         if (left > 1.65) {
-            Vec d = mTarget - c->mPosition;
-            fn_vecops_inline2(d, params->mRunSpeed * mAI->getManager()->mScaledFrameTime);
+            Vec delta = mTarget - critter->mPosition;
+            scaleToLength(delta, params->mRunSpeed * mAI->getManager()->mScaledFrameTime);
             int done;
-            Quat q = fn_8003F4E4(params->mTurnSpeed, c->getRotation(), d, &done);
-            c->fn_800683D4(c->getManager()->mScaledFrameTime, c->mPosition + d, q);
+            Quat rot = turnAndPitchTowards(params->mTurnSpeed, critter->getRotation(), delta, &done);
+            critter->moveTo(critter->getManager()->mScaledFrameTime, critter->mPosition + delta, rot);
         } else {
             return 1;
         }
-        if (dp <= fn_8000E4D0_inline()->getRadius() + c->getRadius() + 0.3f) {
-            c->mOpacity = 0.0f;
-            c->setScale(0.0f);
-            int anim = fn_8000E4D0_inline()->mAnim;
-            if (anim != 0x57 && anim != 0x63 && fn_8000E4D0_inline()->unk1B8 == 0) {
-                fn_8000E4D0_inline()->handleMessage(tempPtr(BiteMessage(c, getSpeciesDamage(c->mSpecies))));
-                c->fn_800683D4(c->getManager()->mScaledFrameTime, mTarget, c->getRotation());
-                c->setScale(mScale);
-                c->mOpacity = 1.0f;
+        if (playerDist <= getPlayer()->getRadius() + critter->getRadius() + 0.3f) {
+            critter->mOpacity = 0.0f;
+            critter->setScale(0.0f);
+            int anim = getPlayer()->mAnim;
+            if (anim != 0x57 && anim != 0x63 && getPlayer()->mInvulnerable == 0) {
+                getPlayer()->handleMessage(tempPtr(BiteMessage(critter, getSpeciesDamage(critter->mSpecies))));
+                critter->moveTo(critter->getManager()->mScaledFrameTime, mTarget, critter->getRotation());
+                critter->setScale(mScale);
+                critter->mOpacity = 1.0f;
             }
         }
     }
@@ -1422,21 +1433,22 @@ int PounceTask::step()
     return 3;
 }
 
-void CritterAI::fn_800416E4(int jitter)
+// 0x800416E4
+void CritterAI::pounce(int jitter)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 47 of 125 instructions differ
     // (ours has 4 fewer), starting before the call to __builtin_new.
-    PounceTask* t = new PounceTask;
-    Vec d = mCritter->mPosition - fn_8000E4D0_inline()->mPosition;
+    PounceTask* task = new PounceTask;
+    Vec away = mCritter->mPosition - getPlayer()->mPosition;
     if (jitter) {
-        d.mX += randomInt(-20, 20) / 6.0f;
-        d.mY += randomInt(-20, 20) / 6.0f;
-        d.mZ += randomInt(0, 30) / 12.0f;
+        away.mX += randomInt(-20, 20) / 6.0f;
+        away.mY += randomInt(-20, 20) / 6.0f;
+        away.mZ += randomInt(0, 30) / 12.0f;
     }
-    t->mTarget = fn_8000E4D0_inline()->mPosition - d;
-    t->unk14 = 0;
-    t->mScale = mCritter->mScale;
-    addTask(t);
+    task->mTarget = getPlayer()->mPosition - away;
+    task->mPhase = 0;
+    task->mScale = mCritter->mScale;
+    addTask(task);
 }
 
 // "guard": idles, and fights the player when it comes near
@@ -1445,7 +1457,7 @@ public:
     // 0x80048BC0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ float mNear;  // how near
 };
 
@@ -1453,25 +1465,25 @@ public:
 int GuardBehaviorTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk14 == 0) {
-        ai->fn_80047944();
-        unk14++;
+    if (mPhase == 0) {
+        ai->playIdleAndWait();
+        mPhase++;
         return 0;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->waitPlayerAway(mNear);
-        unk14++;
+        mPhase++;
         return 0;
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->fightInMelee(0x28, 0x86);
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 3) {
+    } else if (mPhase == 3) {
         ai->waitWhilePlayerNear(mNear + 5.0f);
-        unk14 = 4;
+        mPhase = 4;
         return 0;
-    } else if (unk14 == 4) {
+    } else if (mPhase == 4) {
         ai->dropOthers();
-        unk14 = 0;
+        mPhase = 0;
         return 0;
     } else {
         return 3;
@@ -1482,7 +1494,7 @@ int GuardBehaviorTask::step()
 void makeGuard(CritterAI* ai, const char* arg)
 {
     GuardBehaviorTask* task = new GuardBehaviorTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     if (strlen(arg) != 0) {
         task->mNear = atof(arg);
     } else {
@@ -1497,32 +1509,32 @@ public:
     // 0x80048C80: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
 // 0x80041E28
 int SniperFleeTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk14 == 0) {
-        ai->fn_80047944();
-        unk14++;
+    if (mPhase == 0) {
+        ai->playIdleAndWait();
+        mPhase++;
         return 0;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->waitPlayerAway(20.0f);
-        unk14++;
+        mPhase++;
         return 0;
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->chaseAndAttack();
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 3) {
+    } else if (mPhase == 3) {
         ai->waitWhilePlayerNear(25.0f);
-        unk14 = 4;
+        mPhase = 4;
         return 0;
-    } else if (unk14 == 4) {
+    } else if (mPhase == 4) {
         ai->dropOthers();
-        unk14 = 0;
+        mPhase = 0;
         return 0;
     } else {
         return 3;
@@ -1533,7 +1545,7 @@ int SniperFleeTask::step()
 void makeSniperFlee(CritterAI* ai, const char* arg)
 {
     SniperFleeTask* task = new SniperFleeTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
@@ -1543,7 +1555,7 @@ public:
     // 0x80048D10: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ Path* mPath;
 };
 
@@ -1551,26 +1563,26 @@ public:
 int PatrolTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk14 == 0) {
+    if (mPhase == 0) {
         ai->patrolPath(mPath);
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 1) {
+    } else if (mPhase == 1) {
         ai->waitPlayerAway(20.0f);
-        unk14++;
+        mPhase++;
         return 0;
-    } else if (unk14 == 2) {
+    } else if (mPhase == 2) {
         ai->suspendOthers();
         ai->fightInMelee(0x28, 0x86);
-        unk14++;
+        mPhase++;
         return 2;
-    } else if (unk14 == 3) {
+    } else if (mPhase == 3) {
         ai->waitWhilePlayerNear(25.0f);
-        unk14 = 4;
+        mPhase = 4;
         return 0;
-    } else if (unk14 == 4) {
+    } else if (mPhase == 4) {
         ai->dropOthers();
-        unk14 = 0;
+        mPhase = 0;
         return 0;
     } else {
         return 3;
@@ -1581,38 +1593,39 @@ int PatrolTask::step()
 void makePatrol(CritterAI* ai, const char* arg)
 {
     PatrolTask* task = new PatrolTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mPath = findPath(arg);
     ai->addTask(task);
 }
 
+// 0x80042154
 // Whether the character's fist went through the player this frame
-int fn_80042154(CritterAI* ai)
+int fistHitsPlayer(CritterAI* ai)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 72 of 161 instructions differ (ours
     // has 15 fewer), starting before the call to AnimPlayer::getTime.
     SweepHit hit;
-    Critter* c = ai->mCritter;
-    AnimPlayer* a = c->mAnimPlayer;
-    int anim = c->mResource;
-    float t = a->getTime() - 0.016666668f;
-    if (t < 0.0f) {
-        t = 0.0f;
+    Critter* critter = ai->mCritter;
+    AnimPlayer* animPlayer = critter->mAnimPlayer;
+    int anim = critter->mResource;
+    float time = animPlayer->getTime() - 0.016666668f;
+    if (time < 0.0f) {
+        time = 0.0f;
     }
-    Vec was = a->fn_800F0F28(t, "m_fist", anim);
-    Vec now = a->fn_800F0F28(a->getTime(), "m_fist", anim);
-    Mat m;
-    c->getTransform(m);
+    Vec was = animPlayer->getBonePositionAt(time, "m_fist", anim);
+    Vec now = animPlayer->getBonePositionAt(animPlayer->getTime(), "m_fist", anim);
+    Mat matrix;
+    critter->getTransform(matrix);
     Vec to;
     Vec from;
-    transformPoint(m, now, to);
-    transformPoint(m, was, from);
+    transformPoint(matrix, now, to);
+    transformPoint(matrix, was, from);
     if (from.mZ != 0.0f) {
         if (!(from == to) &&
-            fn_80149624((BoxTree*)g_sim->things, c, from, to, 0.0f, 0.2f, 0.2f, 0x10, &hit)) {
-            Critter* p = fn_8000E4D0_inline();
-            if (fn_vecops_inline3(p->mPosition, to) < p->getRadius() ||
-                hit.mThing->asCritter() == (int)fn_8000E4D0_inline()) {
+            sweepTree((BoxTree*)g_sim->things, critter, from, to, 0.0f, 0.2f, 0.2f, 0x10, &hit)) {
+            Critter* player = getPlayer();
+            if (distanceBetween(player->mPosition, to) < player->getRadius() ||
+                hit.mThing->asCritter() == (int)getPlayer()) {
                 return 1;
             }
         }
@@ -1626,7 +1639,7 @@ public:
     // 0x80048DB0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mAnimMode;
     /* 0x1C */ int mAnim;
 };
@@ -1634,25 +1647,25 @@ public:
 // 0x800423D8
 int PunchTask::step()
 {
-    if (fn_8000E4D0_inline()->unk1B8) {
-        unk14 = 2;
+    if (getPlayer()->mInvulnerable) {
+        mPhase = 2;
     }
     SweepHit hit;
     Critter* critter = mAI->mCritter;
-    if (fn_80149624((BoxTree*)g_sim->things, critter, critter->mPosition, fn_8000E4D0_inline()->mPosition, 0.0f, 0.15f, 0.15f, 0x10, &hit) &&
-        hit.mThing != fn_8000E4D0_inline()) {
-        unk14 = 2;
+    if (sweepTree((BoxTree*)g_sim->things, critter, critter->mPosition, getPlayer()->mPosition, 0.0f, 0.15f, 0.15f, 0x10, &hit) &&
+        hit.mThing != getPlayer()) {
+        mPhase = 2;
     }
-    if (unk14 == 0) {
+    if (mPhase == 0) {
         mAI->mCritter->playAnim(mAnim, mAnimMode);
-        unk14 = 1;
+        mPhase = 1;
     }
-    if (unk14 == 1) {
-        if (fn_80042154(mAI)) {
-            Critter* me = mAI->mCritter;
-            int damage = getSpeciesDamage(me->mSpecies);
-            fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(me, me->getCenter(), 0.0f, damage, -1, 0)));
-            unk14++;
+    if (mPhase == 1) {
+        if (fistHitsPlayer(mAI)) {
+            Critter* self = mAI->mCritter;
+            int damage = getSpeciesDamage(self->mSpecies);
+            getPlayer()->handleMessage(tempPtr(HitMessage(self, self->getCenter(), 0.0f, damage, -1, 0)));
+            mPhase++;
             return 3;
         }
         if (mAI->mCritter->mAnimPlayer->getProgress() < 1.0f || (mAnimMode & 2)) {
@@ -1666,7 +1679,7 @@ int PunchTask::step()
 void CritterAI::punch(int anim, int mode)
 {
     PunchTask* task = new PunchTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mAnim = anim;
     task->mAnimMode = mode;
     addTask(task);
@@ -1679,44 +1692,45 @@ public:
     virtual int step();
     virtual void onResume();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ float mNear;  // how near
 };
 
+// 0x800425EC
 int SporeTask::step()
 {
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    switch (unk14) {
+    Critter* critter = ai->mCritter;
+    switch (mPhase) {
     case 0:
         ai->waitUntilGrounded();
-        unk14++;
+        mPhase++;
         return 0;
     case 1:
-        c->playAnim(2, 2);
+        critter->playAnim(2, 2);
         ai->waitPlayerAway(mNear);
-        unk14++;
+        mPhase++;
         return 0;
     case 2:
-        c->playAnim(0x7B, 4);
-        unk14++;
+        critter->playAnim(0x7B, 4);
+        mPhase++;
         return 0;
     case 3: {
-        int frame = c->mSpecies->mChargeLengths[0];
-        if (!(frame && c->mAnimPlayer->getTime() * 60.0f < (float)frame)) {
-            unk14++;
+        int frame = critter->mSpecies->mChargeLengths[0];
+        if (!(frame && critter->mAnimPlayer->getTime() * 60.0f < (float)frame)) {
+            mPhase++;
             char name[256];
-            sprintf(name, "characters/%s/fx/fx_gas_new", (const char*)c->mSpecies);
-            CellPosition at = c->mGuns[0]->unk24->getNodePosition("m_muzzle");
-            DamageZone::fn_8006F780(name, &at, c, 0, g_identity, 10.0f, 0.1f, 1.0f, 1.0f)->fn_8006EC50();
+            sprintf(name, "characters/%s/fx/fx_gas_new", critter->mSpecies->mName);
+            CellPosition at = critter->mGuns[0]->mModel->getNodePosition("m_muzzle");
+            DamageZone::make(name, &at, critter, 0, g_identity, 10.0f, 0.1f, 1.0f, 1.0f)->activate();
             return 3;
         }
         return 3;
     }
     case 4:
-        if (ai->fn_800063C4()) {
+        if (ai->isAnimDone()) {
             ai->wait(60, 0);
-            unk14 = 1;
+            mPhase = 1;
             return 0;
         }
         return 3;
@@ -1726,7 +1740,7 @@ int SporeTask::step()
     default:
         return 3;
     }
-    unk14++;
+    mPhase++;
     return 0;
 }
 
@@ -1734,7 +1748,7 @@ int SporeTask::step()
 void SporeTask::onResume()
 {
     if (mAI->mCritter->mAIState) {
-        unk14 = 5;
+        mPhase = 5;
     }
 }
 
@@ -1742,7 +1756,7 @@ void SporeTask::onResume()
 void makeSpore(CritterAI* ai, const char* arg)
 {
     SporeTask* task = new SporeTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     if (strlen(arg) != 0) {
         task->mNear = atof(arg);
     } else {
@@ -1760,21 +1774,21 @@ public:
 
     /* 0x14 */ int unk14;
     /* 0x18 */ int unk18;
-    /* 0x1C */ int unk1C;
+    /* 0x1C */ int mPhase;
 };
 
 // 0x8004284C
 int SlaveDriverWhipTask::step()
 {
     CritterAI* ai = mAI;
-    switch (unk1C) {
+    switch (mPhase) {
     case 0:
         ai->playAnimAndWait(0x86);
-        unk1C = 1;
+        mPhase = 1;
         return 0;
     case 1:
         ai->waitPlayerAway(20.0f);
-        unk1C++;
+        mPhase++;
         return 0;
     case 2:
         ai->fightInMelee(0x28, 0x86);
@@ -1788,7 +1802,7 @@ void makeSlaveDriverWhip(CritterAI* ai, const char* arg)
 {
     SlaveDriverWhipTask* task = new SlaveDriverWhipTask;
     task->unk14 = 1;
-    task->unk1C = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
@@ -1799,16 +1813,17 @@ public:
     // 0x80048FD4: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mTargetPoint;               // the point it goes to
     /* 0x1C */ Path* mLeftPath;   // left
     /* 0x20 */ Path* mRightPath;   // right
     /* 0x24 */ Path* mCenterPath;   // center
     /* 0x28 */ Path* mNearestPath;   // the nearest one
     /* 0x2C */ Path* mPath;   // the one it is on
-    /* 0x30 */ SharedVarHandle unk30;
+    /* 0x30 */ SharedVarHandle mZombieNode;
 };
 
+// 0x8004299C
 int ZombieTask::step()
 {
     // NON-MATCHING: the original calls turnTowards (cases 5 and 9), which our draft inlines (see
@@ -1816,79 +1831,79 @@ int ZombieTask::step()
     // variables assigned in the cases, and the loop's constants are hoisted above it
     CritterAI* ai = mAI;
     int done = 0;
-    Vec d = ai->mCritter->mPosition;
-    Vec b;
-    Vec a;
-    Quat q;
+    Vec pos = ai->mCritter->mPosition;
+    Vec back;
+    Vec ahead;
+    Quat rot;
     for (;;) {
-        switch (unk14) {
+        switch (mPhase) {
         case 0:
             mAI->mCritter->playAnim(0x2A, 2);
-            unk14 = 2;
+            mPhase = 2;
             break;
         case 2:
-            a = mPath->fn_8009F438(mTargetPoint).mPosition;
-            b = mNearestPath->fn_8009F438(mTargetPoint).mPosition;
-            b.mY = (b.mY + a.mY) * 0.5f;
-            b.mX -= 7.0f;
-            mAI->runTo(10.0f, 1.0f, b, 0);
-            unk14 = 7;
+            ahead = mPath->getPathPoint(mTargetPoint).mPosition;
+            back = mNearestPath->getPathPoint(mTargetPoint).mPosition;
+            back.mY = (back.mY + ahead.mY) * 0.5f;
+            back.mX -= 7.0f;
+            mAI->runTo(10.0f, 1.0f, back, 0);
+            mPhase = 7;
             mPath = mNearestPath;
             return 0;
         case 3:
-            mAI->runTo(10.0f, 2.0f, mNearestPath->fn_8009F438(mTargetPoint).mPosition, 1);
-            unk14++;
+            mAI->runTo(10.0f, 2.0f, mNearestPath->getPathPoint(mTargetPoint).mPosition, 1);
+            mPhase++;
             return 0;
         case 4:
             mAI->mCritter->playAnim(2, 2);
-            unk14++;
+            mPhase++;
             break;
         case 5: {
-            Critter* c = mAI->mCritter;
-            d = fn_8000E4D0_inline()->mPosition - c->mPosition;
-            d[2] = 0.0f;
-            q = turnTowards(1000.0f, mAI->mCritter->getRotation(), d, &done);
-            ai->fn_80005318(q);
-            unk14++;
-            if (unk30.get() != 0.0f) {
-                unk14 = 8;
+            Critter* critter = mAI->mCritter;
+            pos = getPlayer()->mPosition - critter->mPosition;
+            pos[2] = 0.0f;
+            rot = turnTowards(1000.0f, mAI->mCritter->getRotation(), pos, &done);
+            ai->fall(rot);
+            mPhase++;
+            if (mZombieNode.get() != 0.0f) {
+                mPhase = 8;
             }
             return 3;
         }
         case 6:
         case 7: {
-            float l = fn_vecops_inline3(mLeftPath->fn_8009F438(9).mPosition, fn_8000E4D0_inline()->mPosition);
-            float m = fn_vecops_inline3(mCenterPath->fn_8009F438(9).mPosition, fn_8000E4D0_inline()->mPosition);
-            float r = fn_vecops_inline3(mRightPath->fn_8009F438(9).mPosition, fn_8000E4D0_inline()->mPosition);
+            float leftDist = distanceBetween(mLeftPath->getPathPoint(9).mPosition, getPlayer()->mPosition);
+            float centerDist = distanceBetween(mCenterPath->getPathPoint(9).mPosition, getPlayer()->mPosition);
+            float rightDist = distanceBetween(mRightPath->getPathPoint(9).mPosition, getPlayer()->mPosition);
             mNearestPath = mCenterPath;
-            if (l < m) {
+            if (leftDist < centerDist) {
                 mNearestPath = mLeftPath;
             }
-            if (r < l && r < m) {
+            if (rightDist < leftDist && rightDist < centerDist) {
                 mNearestPath = mRightPath;
             }
-            if (unk14 == 7) {
-                unk14 = 3;
+            if (mPhase == 7) {
+                mPhase = 3;
                 mPath = mNearestPath;
                 return 3;
             }
-            unk14 = 5;
+            mPhase = 5;
             if (mPath != mNearestPath) {
-                unk14 = 0;
+                mPhase = 0;
             }
             return 3;
         }
         case 8:
             ai->wait(randomInt(0, 60), 0);
-            unk14 = 9;
+            mPhase = 9;
             return 0;
         case 9: {
-            d.mX = randomInt(-10, 10);
-            d.mY = randomInt(-10, 10);
-            d[2] = 0.0f;
-            q = turnTowards(10000.0f, mAI->mCritter->getRotation(), d, &done);
-            ai->fn_80005318(q);
-            mAI->mCritter->playAnim(ai->fn_80005A98(0xA5, 0), 2);
+            pos.mX = randomInt(-10, 10);
+            pos.mY = randomInt(-10, 10);
+            pos[2] = 0.0f;
+            rot = turnTowards(10000.0f, mAI->mCritter->getRotation(), pos, &done);
+            ai->fall(rot);
+            mAI->mCritter->playAnim(ai->pickAnimVariant(0xA5, 0), 2);
             return 1;
         }
         }
@@ -1899,13 +1914,13 @@ int ZombieTask::step()
 void makeZombie(CritterAI* ai, const char* arg)
 {
     ZombieTask* task = new ZombieTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mLeftPath = findPath("zombiepathleft");
     task->mCenterPath = findPath("zombiepathcenter");
     task->mRightPath = findPath("zombiepathright");
     task->mPath = task->mNearestPath = task->mCenterPath;
     task->mTargetPoint = atoi(arg);
-    task->unk30.bind("zombienode", 0.0f);
+    task->mZombieNode.bind("zombienode", 0.0f);
     ai->addTask(task);
 }
 
@@ -1915,7 +1930,7 @@ public:
     // 0x800490D4: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
 // 0x80043040
@@ -1923,34 +1938,34 @@ int SniperEjectTask::step()
 {
     CritterAI* ai = mAI;
     Critter* critter = ai->mCritter;
-    switch (unk14) {
+    switch (mPhase) {
     case 0:
         ai->playAnimAndWait(2);
-        unk14 = 1;
+        mPhase = 1;
         return 0;
     case 1:
         ai->waitPlayerAway(20.0f);
-        unk14 = 3;
+        mPhase = 3;
         return 0;
     case 3: {
         PickupDesc drop;
         drop.mKind = findPickupKindName("honor_coin");
-        drop.unk0 = (int)critter->mOwner.mList;
-        drop.unk4 = critter->mOwnerIndex;
-        drop.unk1C = critter->getCenter();
-        drop.unk28 = critter->getRotation();
-        drop.unk14 = critter->mZone;
+        drop.mOwner = (int)critter->mOwner.mList;
+        drop.mOwnerIndex = critter->mOwnerIndex;
+        drop.mPosition = critter->getCenter();
+        drop.mRotation = critter->getRotation();
+        drop.mZone = critter->mZone;
         ConfigTable cfg("controlSettings");
         int per = cfg.getInt("coinHonor", 2);
         int count = critter->mSpecies->mPickupCount;
-        int need = (int)ceilf((fn_8000E4D0_inline()->getMaxHonor() - fn_8000E4D0_inline()->mHonor) / (float)per);
+        int need = (int)ceilf((getPlayer()->getMaxHonor() - getPlayer()->mHonor) / (float)per);
         if (need < count) {
             count = need;
         }
         for (int i = 0; i < count; i++) {
             new Pickup(drop, 0);
         }
-        critter->fn_v22(0);
+        critter->despawn(0);
         return 1;
     }
     }
@@ -1961,7 +1976,7 @@ int SniperEjectTask::step()
 void makeSniperEject(CritterAI* ai, const char* arg)
 {
     SniperEjectTask* task = new SniperEjectTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
@@ -1971,11 +1986,11 @@ public:
     // 0x80049164: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ const char* mBone;  // the first effect's bone
     /* 0x1C */ const char* mBone2;  // the second effect's bone
-    /* 0x20 */ EffectHandle unk20;
-    /* 0x2C */ EffectHandle unk2C;
+    /* 0x20 */ EffectHandle mEffect;
+    /* 0x2C */ EffectHandle mEffect2;
     /* 0x38 */ int unk38;
     /* 0x3C */ int mFramesLeft;
     /* 0x40 */ int mStartHealth;  // the character's health when it started
@@ -1988,49 +2003,50 @@ int PlayEffectsTask::step()
     Mat matrix;
     char unused[0x60];  // the original's frame has 0x60 bytes of locals after m that no instruction uses
     critter->getTransform(matrix);
-    if (unk14 == 0) {
+    if (mPhase == 0) {
         if (mBone2) {
-            unk2C.setParentBone(mBone2);
+            mEffect2.setParentBone(mBone2);
         }
         if (mBone) {
-            unk20.setParentBone(mBone);
+            mEffect.setParentBone(mBone);
         }
     }
     if (--mFramesLeft < 0 || (critter->mFlags & 4)) {
-        unk14 = 2;
+        mPhase = 2;
     }
-    if (unk14 == 2) {
-        unk20.stop(0);
-        unk2C.stop(0);
+    if (mPhase == 2) {
+        mEffect.stop(0);
+        mEffect2.stop(0);
         return 1;
     }
     return 3;
 }
 
-void CritterAI::fn_800432F8(Critter* c, const char* fx, const char* fx2, const char* bone,
-                                 const char* bone2, int a, int frames)
+// 0x800432F8
+void CritterAI::playEffects(Critter* critter, const char* effect, const char* effect2, const char* bone,
+                                 const char* bone2, int arg, int frames)
 {
     // NON-MATCHING: r29 and r30 swapped between the second effect and the cell list's end
-    PlayEffectsTask* t = new PlayEffectsTask;
-    t->unk14 = 0;
-    Mat m;
-    Mat* pm = &m;
-    PSMTX44Identity(pm->mValues);
-    t->mBone = bone;
-    t->mBone2 = bone2;
-    if (fx) {
-        CellList cells(getThingCell(c));
-        t->unk20.fn_800FE2E8(fx, &cells, 4, static_cast<EffectHost*>(c), pm, -1);
+    PlayEffectsTask* task = new PlayEffectsTask;
+    task->mPhase = 0;
+    Mat matrix;
+    Mat* matrixPtr = &matrix;
+    PSMTX44Identity(matrixPtr->mValues);
+    task->mBone = bone;
+    task->mBone2 = bone2;
+    if (effect) {
+        CellList cells(getThingCell(critter));
+        task->mEffect.startNamedSim(effect, &cells, 4, static_cast<EffectHost*>(critter), matrixPtr, -1);
     }
-    if (fx2) {
-        EffectHandle& e = t->unk2C;
-        CellList cells(getThingCell(c));
-        e.fn_800FE2E8(fx2, &cells, 4, static_cast<EffectHost*>(c), &m, -1);
+    if (effect2) {
+        EffectHandle& effectRef = task->mEffect2;
+        CellList cells(getThingCell(critter));
+        effectRef.startNamedSim(effect2, &cells, 4, static_cast<EffectHost*>(critter), &matrix, -1);
     }
-    t->unk38 = a;
-    t->mFramesLeft = frames;
-    t->mStartHealth = c->mHealth;
-    addTask(t);
+    task->unk38 = arg;
+    task->mFramesLeft = frames;
+    task->mStartHealth = critter->mHealth;
+    addTask(task);
 }
 
 // "menu_idle": idles, and now and then plays a fidget
@@ -2039,7 +2055,7 @@ public:
     // 0x800491C0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mFidgetFrames;  // frames between fidgets, at least
 };
 
@@ -2048,23 +2064,23 @@ int MenuIdleTask::step()
 {
     CritterAI* ai = mAI;
     Critter* critter = ai->mCritter;
-    switch (unk14) {
+    switch (mPhase) {
     case 0:
-        unk14 = 1;
+        mPhase = 1;
     case 1:
-        ai->fn_80047A2C(1);
-        unk14++;
+        ai->playIdle(1);
+        mPhase++;
         return 3;
     case 2:
         ai->wait(randomInt(mFidgetFrames, mFidgetFrames * 2), 0);
-        unk14++;
+        mPhase++;
         return 0;
     case 3:
-        critter->playAnim(ai->fn_80005A98(0xC, 0), 4);
-        unk14++;
+        critter->playAnim(ai->pickAnimVariant(0xC, 0), 4);
+        mPhase++;
     case 4:
         if (critter->mAnimPlayer->getProgress() == 1.0f) {
-            unk14 = 1;
+            mPhase = 1;
         }
         return 3;
     }
@@ -2080,19 +2096,20 @@ void makeMenuIdle(CritterAI* ai, const char* arg)
     } else {
         task->mFidgetFrames = 300;
     }
-    task->unk14 = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
+// 0x800437A0
 // "follow": "<path> [glued]": walks a path round and round, shooting now and then if it has a gun
-void fn_800437A0(CritterAI* ai, const char* arg)
+void makeFollow(CritterAI* ai, const char* arg)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 37 of 80 instructions differ,
     // starting before the call to strlcpy.
     Path* path;
     FixedString<0x104> name(arg);
-    char* sp = strchr(name.mText, ' ');
-    FixedString<0x104> rest(sp);
+    char* space = strchr(name.mText, ' ');
+    FixedString<0x104> rest(space);
     FixedString<0x104> opt;
     if (strlen(rest.mText) != 0) {
         strlcpy(opt.mText, rest.mText + 1, 0x104);
@@ -2121,28 +2138,28 @@ public:
     virtual int step();
 
     /* 0x14 */ int mTargetPoint;  // the point it goes to
-    /* 0x18 */ Path* unk18;
+    /* 0x18 */ Path* mPath;
 };
 
 // 0x800438E0
 int PatrolPathTask::step()
 {
     for (;;) {
-        switch (unk10) {
+        switch (mStep) {
         case 0:
             mAI->mCritter->playAnim(0x28, 2);
-            unk10 = 1;
+            mStep = 1;
             continue;
         case 1: {
             CritterAI* ai = mAI;
-            CellPosition point = unk18->fn_8009F438(mTargetPoint);
+            CellPosition point = mPath->getPathPoint(mTargetPoint);
             ai->runTo(mAI->mCritter->mSpecies->mWalkSpeed, 1.0f, point.mPosition, 0);
-            unk10 = 2;
+            mStep = 2;
             return 0;
         }
         case 2: {
-            int count = unk18->getPointCount();
-            unk10 = 1;
+            int count = mPath->getPointCount();
+            mStep = 1;
             mTargetPoint = (mTargetPoint + 1) % count;
             continue;
         }
@@ -2158,7 +2175,7 @@ void CritterAI::patrolPath(Path* path)
     if (path) {
         PatrolPathTask* task = new PatrolPathTask;
         task->mTargetPoint = 0;
-        task->unk18 = path;
+        task->mPath = path;
         addTask(task);
     }
 }
@@ -2170,29 +2187,29 @@ public:
     virtual int step();
 
     /* 0x14 */ int mTargetPoint;  // the point it goes to
-    /* 0x18 */ int unk18;
-    /* 0x1C */ Path* unk1C;
+    /* 0x18 */ int mPhase;
+    /* 0x1C */ Path* mPath;
 };
 
 // 0x800439EC
 int FlyPathTask::step()
 {
     for (;;) {
-        switch (unk18) {
+        switch (mPhase) {
         case 0:
             mAI->mCritter->playAnim(0x28, 2);
-            unk18 = 1;
+            mPhase = 1;
             continue;
         case 1: {
             CritterAI* ai = mAI;
-            CellPosition point = unk1C->fn_8009F438(mTargetPoint);
+            CellPosition point = mPath->getPathPoint(mTargetPoint);
             ai->walkTo(mAI->mCritter->mSpecies->mWalkSpeed, 1.0f, point.mPosition, 0);
-            unk18 = 2;
+            mPhase = 2;
             return 0;
         }
         case 2: {
-            int count = unk1C->getPointCount();
-            unk18 = 1;
+            int count = mPath->getPointCount();
+            mPhase = 1;
             mTargetPoint = (mTargetPoint + 1) % count;
             continue;
         }
@@ -2206,9 +2223,9 @@ int FlyPathTask::step()
 void makeFly(CritterAI* ai, const char* arg)
 {
     FlyPathTask* task = new FlyPathTask;
-    task->unk18 = 0;
-    task->unk1C = findPath(arg);
-    if (task->unk1C) {
+    task->mPhase = 0;
+    task->mPath = findPath(arg);
+    if (task->mPath) {
         ai->addTask(task);
     }
 }
@@ -2220,31 +2237,31 @@ public:
     virtual int step();
 
     /* 0x14 */ int mTargetPoint;  // the point it goes to
-    /* 0x18 */ Path* unk18;
+    /* 0x18 */ Path* mPath;
 };
 
 // 0x80043AF8
 int WalkPathTask::step()
 {
     for (;;) {
-        switch (unk10) {
+        switch (mStep) {
         case 0:
             mAI->mCritter->playAnim(0x28, 2);
-            unk10 = 1;
+            mStep = 1;
             break;
         case 1: {
             CritterAI* ai = mAI;
-            CellPosition point = unk18->fn_8009F438(mTargetPoint);
+            CellPosition point = mPath->getPathPoint(mTargetPoint);
             ai->runTo(mAI->mCritter->mSpecies->mWalkSpeed, 1.0f, point.mPosition, 0);
-            unk10 = 2;
+            mStep = 2;
             return 0;
         }
         case 2: {
-            if (mTargetPoint == unk18->getPointCount() - 1) {
+            if (mTargetPoint == mPath->getPointCount() - 1) {
                 return 1;
             }
-            int count = unk18->getPointCount();
-            unk10 = 0;
+            int count = mPath->getPointCount();
+            mStep = 0;
             mTargetPoint = (mTargetPoint + 1) % count;
             break;
         }
@@ -2257,7 +2274,7 @@ void CritterAI::walkPath(Path* path)
 {
     WalkPathTask* task = new WalkPathTask;
     task->mTargetPoint = 0;
-    task->unk18 = path;
+    task->mPath = path;
     addTask(task);
 }
 
@@ -2269,35 +2286,36 @@ public:
     virtual void onSuspend();
     virtual void onResume();
 
-    /* 0x14 */ Vec unk14;
+    /* 0x14 */ Vec mTarget;
     /* 0x20 */ float mSpeed;
     /* 0x24 */ float mNearEnough;  // squared
-    /* 0x28 */ int unk28;
+    /* 0x28 */ int mGiveUp;
     /* 0x2C */ int mAnimBefore;
 };
 
 static int s_framesNotNearer = 0;  // frames without getting nearer
 
+// 0x80043C38
 int RunToTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 70 of 108 instructions differ
     // (ours has 2 fewer), starting before the call to turnTowards.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    Species* params = c->mSpecies;
-    Vec d = unk14 - c->mPosition;
-    d[2] = 0.0f;
-    float l = d.mX * d.mX + d.mY * d.mY + 0.0f;
-    if (l > mNearEnough) {
+    Critter* critter = ai->mCritter;
+    Species* params = critter->mSpecies;
+    Vec delta = mTarget - critter->mPosition;
+    delta[2] = 0.0f;
+    float distSq = delta.mX * delta.mX + delta.mY * delta.mY + 0.0f;
+    if (distSq > mNearEnough) {
         int done;
-        Quat q = mAI->fn_80044144_inline(c->getRotation(), d, &done);
-        float s = c->mScale * mSpeed;
-        Vec v = q.getYAxis() * s;
-        ai->moveWithGravity(q, v, 1, 0);
-        if (unk28) {
-            float dy = unk14.mY - c->mPosition.mY;
-            float dx = unk14.mX - c->mPosition.mX;
-            if (dx * dx + dy * dy + 0.0f >= l && 5 < ++s_framesNotNearer) {
+        Quat rot = mAI->turnAtSpeed(critter->getRotation(), delta, &done);
+        float speed = critter->mScale * mSpeed;
+        Vec move = rot.getYAxis() * speed;
+        ai->moveWithGravity(rot, move, 1, 0);
+        if (mGiveUp) {
+            float deltaY = mTarget.mY - critter->mPosition.mY;
+            float deltaX = mTarget.mX - critter->mPosition.mX;
+            if (deltaX * deltaX + deltaY * deltaY + 0.0f >= distSq && 5 < ++s_framesNotNearer) {
                 return 4;
             }
         }
@@ -2322,10 +2340,10 @@ void RunToTask::onResume()
 void CritterAI::runTo(float speed, float near, const Vec& to, int give_up)
 {
     RunToTask* task = new RunToTask;
-    task->unk14 = to;
+    task->mTarget = to;
     task->mSpeed = speed;
     task->mNearEnough = near;
-    task->unk28 = give_up;
+    task->mGiveUp = give_up;
     addTask(task);
 }
 
@@ -2335,9 +2353,9 @@ public:
     // 0x80049574: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ Path* unk1C;
+    /* 0x14 */ int mPhase;
+    /* 0x18 */ int mGlued;
+    /* 0x1C */ Path* mPath;
 };
 
 // 0x80043DE8
@@ -2345,33 +2363,33 @@ int FlyAndShootTask::step()
 {
     CritterAI* ai = mAI;
     for (;;) {
-        switch (unk10) {
+        switch (mStep) {
         case 0:
-            if (unk1C) {
-                ai->patrolPath(unk1C);
+            if (mPath) {
+                ai->patrolPath(mPath);
             }
             ai->split(this);
             ai->answerRescueCalls();
             ai->split(this);
-            unk10 = 1;
+            mStep = 1;
             break;
         case 1:
             ai->waitPlayerAway(15.0f);
-            unk10 = 2;
+            mStep = 2;
             return 0;
         case 2:
             if (randomInt(100) >= 51) {
                 ai->suspendOthers();
                 ai->shootAtPlayer(0x86, 0);
-                unk10 = 3;
+                mStep = 3;
                 return 0;
             }
             mAI->wait(60, 0);
             return 0;
         case 3: {
-            CritterAI* me = mAI;
-            me->wait(me->mCritter->mGuns[0]->unk18->mRefireDelay, 0);
-            unk10 = 1;
+            CritterAI* self = mAI;
+            self->wait(self->mCritter->mGuns[0]->mType->mRefireDelay, 0);
+            mStep = 1;
             return 0;
         }
         }
@@ -2382,9 +2400,9 @@ int FlyAndShootTask::step()
 void CritterAI::flyAndShoot(Path* path, int glued)
 {
     FlyAndShootTask* task = new FlyAndShootTask;
-    task->unk18 = glued;
-    task->unk1C = path;
-    task->unk14 = 0;
+    task->mGlued = glued;
+    task->mPath = path;
+    task->mPhase = 0;
     addTask(task);
 }
 
@@ -2394,25 +2412,26 @@ public:
     // 0x80049614: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ Vec unk14;
+    /* 0x14 */ Vec mPoint;
 };
 
+// 0x80044000
 int FacePointTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 42 of 84 instructions differ
-    // (ours has 3 more), starting before the call to fn_8003F4E4.
-    Critter* c = mAI->mCritter;
-    Species* params = c->mSpecies;
-    Vec d = unk14 - c->mPosition;
-    d[2] = 0.0f;
+    // (ours has 3 more), starting before the call to turnAndPitchTowards.
+    Critter* critter = mAI->mCritter;
+    Species* params = critter->mSpecies;
+    Vec delta = mPoint - critter->mPosition;
+    delta[2] = 0.0f;
     int done = 1;
-    Quat q;
-    if ((d.mY * d.mY) + (d.mX * d.mX) + 0.0f > 0.01f) {
-        q = fn_8003F4E4(params->mTurnSpeed, c->getRotation(), d, &done);
+    Quat rot;
+    if ((delta.mY * delta.mY) + (delta.mX * delta.mX) + 0.0f > 0.01f) {
+        rot = turnAndPitchTowards(params->mTurnSpeed, critter->getRotation(), delta, &done);
     } else {
-        q = c->getRotation();
+        rot = critter->getRotation();
     }
-    mAI->fn_80005318(q);
+    mAI->fall(rot);
     if (done != 0) {
         return 1;
     }
@@ -2423,7 +2442,7 @@ int FacePointTask::step()
 void CritterAI::facePoint(const Vec& pos)
 {
     FacePointTask* task = new FacePointTask;
-    task->unk14 = pos;
+    task->mPoint = pos;
     addTask(task);
 }
 
@@ -2433,7 +2452,7 @@ public:
     // 0x800496C0: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ Vec unk14;
+    /* 0x14 */ Vec mPoint;
     /* 0x20 */ int mCounted;    // counts the frames
     /* 0x24 */ int mFramesLeft;
     /* 0x28 */ char unk28[0x4];
@@ -2443,12 +2462,12 @@ public:
 };
 
 // 0x80044144
-void CritterAI::fn_80044144(float rate, float ahead, int count)
+void CritterAI::facePlayerAhead(float rate, float ahead, int count)
 {
     FacePlayerTask* const task = new FacePlayerTask;
-    const Vec& pos = fn_8000E4D0_inline()->mPosition;
-    Vec at = pos + fn_8000E4D0_inline()->getVelocity() * ahead;
-    task->unk14 = at;
+    const Vec& pos = getPlayer()->mPosition;
+    Vec at = pos + getPlayer()->getVelocity() * ahead;
+    task->mPoint = at;
     task->mCounted = count;
     task->mFramesLeft = 0;
     task->mPitchToo = 0;
@@ -2457,6 +2476,7 @@ void CritterAI::fn_80044144(float rate, float ahead, int count)
     addTask(task);
 }
 
+// 0x80044260
 int FacePlayerTask::step()
 {
     // NON-MATCHING: largely different code; the original calls turnTowards where ours inlines it;
@@ -2464,21 +2484,21 @@ int FacePlayerTask::step()
     // stack frame is 0x48 bytes smaller; an if/else is laid out the other way round; 136 of 215
     // instructions differ (ours has 53 more), starting before the call to turnTowards.
     int done = 1;
-    Critter* c = mAI->mCritter;
-    Vec d = unk14 - c->mPosition;
+    Critter* critter = mAI->mCritter;
+    Vec delta = mPoint - critter->mPosition;
     if (mPitchToo == 0) {
-        d[2] = 0.0f;
+        delta[2] = 0.0f;
     }
-    Quat q;
-    if (d.lengthSquared() > 0.01f) {
+    Quat rot;
+    if (delta.lengthSquared() > 0.01f) {
         if (mTurnSpeed == 0.0f) {
-            mTurnSpeed = c->mSpecies->mTurnSpeed;
+            mTurnSpeed = critter->mSpecies->mTurnSpeed;
         }
-        q = mPitchToo != 0 ? fn_8003F4E4(mTurnSpeed, c->getRotation(), d, &done) : turnTowards(mTurnSpeed, c->getRotation(), d, &done);
+        rot = mPitchToo != 0 ? turnAndPitchTowards(mTurnSpeed, critter->getRotation(), delta, &done) : turnTowards(mTurnSpeed, critter->getRotation(), delta, &done);
     } else {
-        q = c->getRotation();
+        rot = critter->getRotation();
     }
-    mAI->fn_80005318(q);
+    mAI->fall(rot);
     if (done) {
         if (mCounted) {
             if (mFramesLeft < 1) {
@@ -2487,8 +2507,8 @@ int FacePlayerTask::step()
             mFramesLeft--;
         }
         float ahead = mLookAhead;
-        Critter* p = fn_8000E4D0_inline();
-        unk14 = p->mPosition + p->getVelocity() * ahead;
+        Critter* player = getPlayer();
+        mPoint = player->mPosition + player->getVelocity() * ahead;
     }
     return 3;
 }
@@ -2497,7 +2517,7 @@ int FacePlayerTask::step()
 void CritterAI::facePlayer(float rate, int frames)
 {
     FacePlayerTask* task = new FacePlayerTask;
-    task->unk14 = fn_8000E4D0_inline()->mPosition;
+    task->mPoint = getPlayer()->mPosition;
     task->mCounted = 1;
     task->mFramesLeft = frames;
     task->mPitchToo = 0;
@@ -2506,10 +2526,10 @@ void CritterAI::facePlayer(float rate, int frames)
 }
 
 // 0x80049798
-void CritterAI::fn_80049798(float rate, int frames)
+void CritterAI::facePlayerAndPitch(float rate, int frames)
 {
     FacePlayerTask* task = new FacePlayerTask;
-    task->unk14 = fn_8000E4D0_inline()->mPosition;
+    task->mPoint = getPlayer()->mPosition;
     task->mFramesLeft = frames;
     task->mCounted = 1;
     task->mPitchToo = 1;
@@ -2523,26 +2543,27 @@ public:
     // 0x80049840: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ int mGun;  // which gun
 };
 
+// 0x800444E8
 int WindUpGunTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 50 of 73 instructions differ
     // (ours has 3 fewer), starting before the call to Gun::windUp.
-    Critter* c = mAI->mCritter;
-    if (unk14 == 0 && c->mGuns[mGun].get() && c->mSpecies->mChargeLengths[mGun]) {
-        c->mGuns[mGun]->windUp();
-        unk14++;
+    Critter* critter = mAI->mCritter;
+    if (mPhase == 0 && critter->mGuns[mGun].get() && critter->mSpecies->mChargeLengths[mGun]) {
+        critter->mGuns[mGun]->windUp();
+        mPhase++;
     }
-    if (unk14 == 1 && c->mGuns[mGun].get()) {
-        int frame = c->mSpecies->mChargeLengths[mGun];
+    if (mPhase == 1 && critter->mGuns[mGun].get()) {
+        int frame = critter->mSpecies->mChargeLengths[mGun];
         if (frame) {
-            if ((float)frame > c->mAnimPlayer->getTime() * 60.0f) {
+            if ((float)frame > critter->mAnimPlayer->getTime() * 60.0f) {
                 return 3;
             }
-            unk14++;
+            mPhase++;
         }
     }
     return 1;
@@ -2552,7 +2573,7 @@ int WindUpGunTask::step()
 void CritterAI::windUpGun(int gun)
 {
     WindUpGunTask* task = new WindUpGunTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mGun = gun;
     addTask(task);
 }
@@ -2564,7 +2585,7 @@ public:
     virtual int step();
 
     /* 0x14 */ WeakRef<Critter> mTarget;
-    /* 0x1C */ int unk1C;
+    /* 0x1C */ int mPhase;
     /* 0x20 */ int mLobs;  // lobs it
     /* 0x24 */ int unk24;
     /* 0x28 */ int mGun;  // which gun
@@ -2573,85 +2594,86 @@ public:
     /* 0x34 */ Vec mShotVelocity;
 };
 
+// 0x8004460C
 int ShootTargetTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x40 bytes larger; an if/else is laid out the
     // other way round; 200 of 472 instructions differ (ours has 5 fewer), starting before the call
     // to Critter::playAnim.
-    Critter* c = mAI->mCritter;
-    if (unk1C == 0) {
-        c->playAnim(mAnim, mMode);
-        if (c->mGuns[mGun].get()) {
-            c->mGuns[mGun]->windUp();
+    Critter* critter = mAI->mCritter;
+    if (mPhase == 0) {
+        critter->playAnim(mAnim, mMode);
+        if (critter->mGuns[mGun].get()) {
+            critter->mGuns[mGun]->windUp();
         }
-        unk1C++;
+        mPhase++;
     }
-    if (unk1C == 1) {
+    if (mPhase == 1) {
         if (mTarget.get()) {
             CritterAI* ai = mAI;
             int done = 0;
-            Vec d = mTarget->mPosition - c->mPosition;
-            d[2] = 0.0f;
-            Quat q = ai->fn_80044144_inline2(c->getRotation(), d, &done);
-            c->fn_800683D4(ai->Task::mManager->mScaledFrameTime, c->mPosition, q);
+            Vec delta = mTarget->mPosition - critter->mPosition;
+            delta[2] = 0.0f;
+            Quat rot = ai->turnAndPitchAtSpeed(critter->getRotation(), delta, &done);
+            critter->moveTo(ai->Task::mManager->mScaledFrameTime, critter->mPosition, rot);
         }
-        if (c->mGuns[mGun].get()) {
-            unsigned int frame = c->mSpecies->mChargeLengths[mGun];
-            if (frame && c->mAnimPlayer->getTime() * 60.0f < (float)frame) {
+        if (critter->mGuns[mGun].get()) {
+            unsigned int frame = critter->mSpecies->mChargeLengths[mGun];
+            if (frame && critter->mAnimPlayer->getTime() * 60.0f < (float)frame) {
                 return 3;
             }
         }
-        unk1C++;
+        mPhase++;
         return 3;
     }
-    if (unk1C == 2 && c->mGuns[mGun].get()) {
-        Gun* gun = c->mGuns[mGun].get();
-        CellPosition m = gun->unk24->getNodePosition("m_muzzle");
+    if (mPhase == 2 && critter->mGuns[mGun].get()) {
+        Gun* gun = critter->mGuns[mGun].get();
+        CellPosition muzzle = gun->mModel->getNodePosition("m_muzzle");
         Critter* target = mTarget.get();
         if (target) {
             if (mLobs != 0) {
-            Vec w = c->localToWorld(Vec(0.0f, 30.0f, 60.0f));
-            mShotVelocity = w - m.mPosition;
-            float r = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
-            float h = m.mPosition.mZ - c->mPosition.mZ;
-            float v = fastSqrt(fabsf(r - (h + h)) * 50.0f / 0.809f);
-            fn_vecops_inline2(mShotVelocity, v);
+            Vec aimPoint = critter->localToWorld(Vec(0.0f, 30.0f, 60.0f));
+            mShotVelocity = aimPoint - muzzle.mPosition;
+            float dist = distanceBetween(getPlayer()->mPosition, critter->mPosition);
+            float height = muzzle.mPosition.mZ - critter->mPosition.mZ;
+            float speed = fastSqrt(fabsf(dist - (height + height)) * 50.0f / 0.809f);
+            scaleToLength(mShotVelocity, speed);
         } else {
-            mShotVelocity = target->mPosition - m.mPosition;
-            fn_vecops_inline2(mShotVelocity, c->mGuns[mGun]->unk18->mSpeed);
+            mShotVelocity = target->mPosition - muzzle.mPosition;
+            scaleToLength(mShotVelocity, critter->mGuns[mGun]->mType->mSpeed);
         }
         } else {
-            Vec l = c->worldToLocal(m.mPosition);
-            Vec w = c->localToWorld(Vec(l.mX, 30.0f, l.mZ));
-            mShotVelocity = w - m.mPosition;
-            float r = fn_vecops_inline3(fn_8000E4D0_inline()->mPosition, c->mPosition);
-            fn_vecops_inline2(mShotVelocity, r);
-            mShotVelocity.mZ = fn_8000E4D0_inline()->mPosition.mZ - c->mPosition.mZ;
-            fn_vecops_inline2(mShotVelocity, c->mGuns[mGun]->unk18->mSpeed);
+            Vec local = critter->worldToLocal(muzzle.mPosition);
+            Vec aimPoint = critter->localToWorld(Vec(local.mX, 30.0f, local.mZ));
+            mShotVelocity = aimPoint - muzzle.mPosition;
+            float dist = distanceBetween(getPlayer()->mPosition, critter->mPosition);
+            scaleToLength(mShotVelocity, dist);
+            mShotVelocity.mZ = getPlayer()->mPosition.mZ - critter->mPosition.mZ;
+            scaleToLength(mShotVelocity, critter->mGuns[mGun]->mType->mSpeed);
         }
-        Gun* g = c->mGuns[mGun].get();
-        g->mProjectileVelocity = Vec(mShotVelocity);
+        Gun* weapon = critter->mGuns[mGun].get();
+        weapon->mProjectileVelocity = Vec(mShotVelocity);
         if (mLobs) {
-            c->mGuns[mGun]->mLobbed = 1;
+            critter->mGuns[mGun]->mLobbed = 1;
         }
         if (unk24) {
-            c->mGuns[mGun]->unk40 = 1;
+            critter->mGuns[mGun]->mHoming = 1;
         }
-        g = c->mGuns[mGun].get();
-        g->fn_v03();
-        g->fn_v05();
+        weapon = critter->mGuns[mGun].get();
+        weapon->fn_v03();
+        weapon->fn_v05();
     }
     mAI->waitAnim();
     return 1;
 }
 
 // 0x80049944
-void CritterAI::fn_80049944(Critter* target, int anim, int mode, int gun, int lob, int arg)
+void CritterAI::shootTarget(Critter* target, int anim, int mode, int gun, int lob, int arg)
 {
     ShootTargetTask* task = new ShootTargetTask;
     task->mTarget.attach(target);
     task->mLobs = lob;
-    task->unk1C = 0;
+    task->mPhase = 0;
     task->unk24 = arg;
     task->mGun = gun;
     task->mAnim = anim;
@@ -2664,109 +2686,110 @@ class StrafeTask : public AITask {
 public:
     // 0x80049A48: the implicit destructor
     // 0x80049AD0
-    StrafeTask(CritterAI* ai) : unk3C(ai->Task::mManager, 5) {}
+    StrafeTask(CritterAI* ai) : mTimer(ai->Task::mManager, 5) {}
     virtual int step();
 
     /* 0x14 */ WeakRef<Critter> mTarget;
-    /* 0x1C */ int unk1C;
+    /* 0x1C */ int mPhase;
     /* 0x20 */ int mGun;    // which gun
     /* 0x24 */ float mSweep;  // how far it sweeps, and which way
     /* 0x28 */ float mSwept;  // how far it has swept
     /* 0x2C */ float mShotsPerSecond;
     /* 0x30 */ float mDuration;  // how long it strafes
     /* 0x34 */ ScreenPoint mAim;  // on the ground (a two-float struct: the rotation assigns it whole)
-    /* 0x3C */ FrameTimer unk3C;
+    /* 0x3C */ FrameTimer mTimer;
 };
 
+// 0x80044D6C
 int StrafeTask::step()
 {
     // NON-MATCHING: 59 of 342 instructions differ (ours has 5 fewer), starting before the call to
-    // CritterAI::fn_80044144.
+    // CritterAI::facePlayerAhead.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    FrameTimer& t = unk3C;
-    if (t.mState == 3 || c->mAnim == 0x70) {
+    Critter* critter = ai->mCritter;
+    FrameTimer& timer = mTimer;
+    if (timer.mState == 3 || critter->mAnim == 0x70) {
         return 1;
     }
-    switch (unk1C) {
+    switch (mPhase) {
     case 0: {
-        CellPosition m = c->mGuns[mGun]->unk24->getNodePosition("m_muzzle");
-        Vec d = Vec(fn_8000E4D0_inline()->mPosition) - m.mPosition;
-        d[2] = fn_8003F3B0_inline(d[2], -2.0f, 2.0f);
-        unk1C = 1;
-        mAim.unk0 = d.mX;
-        mAim.unk4 = d.mY;
+        CellPosition muzzle = critter->mGuns[mGun]->mModel->getNodePosition("m_muzzle");
+        Vec delta = Vec(getPlayer()->mPosition) - muzzle.mPosition;
+        delta[2] = clampValue(delta[2], -2.0f, 2.0f);
+        mPhase = 1;
+        mAim.mX = delta.mX;
+        mAim.mY = delta.mY;
         break;
     }
     case 1:
-        ai->fn_80044144(0.0f, 0.0f, 1);
-        unk1C = 2;
+        ai->facePlayerAhead(0.0f, 0.0f, 1);
+        mPhase = 2;
         return 0;
     case 2:
-        t.stopTimer();
-        t.startTimer(mDuration);
-        c->playAnim(0x7C, 2);
-        unk1C = 3;
+        timer.stopTimer();
+        timer.startTimer(mDuration);
+        critter->playAnim(0x7C, 2);
+        mPhase = 3;
         break;
     case 3:
         ai->windUpGun(0);
-        unk1C = 4;
+        mPhase = 4;
         return 0;
     case 4: {
-        Gun* gun = c->mGuns[mGun].get();
+        Gun* gun = critter->mGuns[mGun].get();
         if (gun) {
-            CellPosition m = gun->unk24->getNodePosition("m_muzzle");
-            Vec d = fn_8000E4D0_inline()->mPosition - m.mPosition;
-            d[2] = fn_8003F3B0_inline(d[2], -2.0f, 2.0f);
-            Vec v(mAim.unk0, mAim.unk4, d.mZ);
-            fn_vecops_inline6(v);
-            fn_vecops_inline2(v, c->mGuns[mGun]->unk18->mSpeed);
-            Gun* g = c->mGuns[mGun].get();
-            g->mProjectileVelocity = Vec(v);
-            g->fn_v03();
-            g->fn_v05();
+            CellPosition muzzle = gun->mModel->getNodePosition("m_muzzle");
+            Vec delta = getPlayer()->mPosition - muzzle.mPosition;
+            delta[2] = clampValue(delta[2], -2.0f, 2.0f);
+            Vec aim(mAim.mX, mAim.mY, delta.mZ);
+            normalizeVec(aim);
+            scaleToLength(aim, critter->mGuns[mGun]->mType->mSpeed);
+            Gun* weapon = critter->mGuns[mGun].get();
+            weapon->mProjectileVelocity = Vec(aim);
+            weapon->fn_v03();
+            weapon->fn_v05();
         }
-        float r;
+        float angle;
         if (mSweep > 0.0f) {
-            r = c->mSpecies->mTurnSpeed * 0.01667f;
+            angle = critter->mSpecies->mTurnSpeed * 0.01667f;
         } else {
-            r = -c->mSpecies->mTurnSpeed * 0.01667f;
+            angle = -critter->mSpecies->mTurnSpeed * 0.01667f;
         }
-        mSwept += r;
+        mSwept += angle;
         if (mSweep > 0.0f && mSwept > mSweep) {
             mSweep = -mSweep;
         }
         if (mSweep < 0.0f && mSwept < mSweep) {
             mSweep = -mSweep;
         }
-        r *= 0.017453292f;
-        float s = sinf(r);
-        float co = cosf(r);
-        float x = mAim.unk0;
-        mAim = ScreenPoint(co * x - s * mAim.unk4, s * x + co * mAim.unk4);
-        unk1C = 5;
+        angle *= 0.017453292f;
+        float sine = sinf(angle);
+        float cosine = cosf(angle);
+        float aimX = mAim.mX;
+        mAim = ScreenPoint(cosine * aimX - sine * mAim.mY, sine * aimX + cosine * mAim.mY);
+        mPhase = 5;
         return 3;
     }
     case 5:
         ai->waitSeconds(1.0f / mShotsPerSecond, 0);
-        unk1C = 3;
+        mPhase = 3;
         return 0;
     }
     return 0;
 }
 
 // 0x80049B38
-void CritterAI::fn_80049B38(float rate, float time, float sweep, Critter* target, int gun)
+void CritterAI::strafe(float rate, float time, float sweep, Critter* target, int gun)
 {
     StrafeTask* task = new StrafeTask(this);
     task->mTarget.attach(target);
-    task->unk1C = 0;
+    task->mPhase = 0;
     task->mShotsPerSecond = rate;
     task->mSweep = -sweep;
     task->mSwept = 0.0f;
     task->mGun = gun;
     task->mDuration = time;
-    task->unk3C.startTimer(time);
+    task->mTimer.startTimer(time);
     addTask(task);
 }
 
@@ -2777,16 +2800,16 @@ public:
     virtual int step();
 
     /* 0x14 */ WeakRef<Critter> unk14;
-    /* 0x1C */ int unk1C;
+    /* 0x1C */ int mPhase;
 };
 
 // 0x800452C4
 int ShootAirTask::step()
 {
-    if (unk1C == 0) {
+    if (mPhase == 0) {
         mAI->mCritter->playAnim(0x7B, 4);
         mAI->wait(0x55, 0);
-        unk1C++;
+        mPhase++;
         return 0;
     }
     Gun* gun = mAI->mCritter->mGuns[0].get();
@@ -2802,7 +2825,7 @@ int ShootAirTask::step()
 void CritterAI::shootAir()
 {
     ShootAirTask* task = new ShootAirTask;
-    task->unk1C = 0;
+    task->mPhase = 0;
     addTask(task);
 }
 
@@ -2822,7 +2845,7 @@ void CritterAI::waitAnim()
 // 0x80049DE0
 int WaitAnimTask::step()
 {
-    if (mAI->fn_800063C4()) {
+    if (mAI->isAnimDone()) {
         return 1;
     }
     return 3;
@@ -2834,7 +2857,7 @@ public:
     // 0x80049E14: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ float unk14;
+    /* 0x14 */ float mTime;
     /* 0x18 */ int mFrames;
 };
 
@@ -2842,7 +2865,7 @@ public:
 void CritterAI::waitFramesLoop(float time, int frames)
 {
     WaitFramesLoopTask* task = new WaitFramesLoopTask;
-    task->unk14 = time;
+    task->mTime = time;
     task->mFrames = frames;
     addTask(task);
 }
@@ -2852,13 +2875,13 @@ int WaitFramesLoopTask::step()
 {
     CritterAI* ai = mAI;
     for (;;) {
-        switch (unk10) {
+        switch (mStep) {
         case 0:
-            unk10 = 1;
+            mStep = 1;
             continue;
         case 1:
             ai->wait(mFrames, 0);
-            unk10 = 0;
+            mStep = 0;
             return 0;
         }
     }
@@ -2872,30 +2895,31 @@ public:
     virtual void onSuspend();
     virtual void onResume();
 
-    /* 0x14 */ Vec unk14;
+    /* 0x14 */ Vec mTarget;
     /* 0x20 */ float mSpeed;
     /* 0x24 */ float mNearEnough;  // squared
     /* 0x28 */ int mAnimBefore;
     /* 0x2C */ int mStopsWhenStuck;    // stops when it can't move
 };
 
+// 0x800453EC
 int WalkToPointTask::step()
 {
     // NON-MATCHING: 48 of 97 instructions differ (ours has 1 more), starting before the call to
     // turnTowards.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    Species* params = c->mSpecies;
-    Vec d = unk14 - c->mPosition;
-    float l = d.lengthSquared();
-    if (l > mNearEnough) {
-        if (l != 0.0f) {
-            d *= mSpeed * fastRsqrt(l);
+    Critter* critter = ai->mCritter;
+    Species* params = critter->mSpecies;
+    Vec delta = mTarget - critter->mPosition;
+    float distSq = delta.lengthSquared();
+    if (distSq > mNearEnough) {
+        if (distSq != 0.0f) {
+            delta *= mSpeed * fastRsqrt(distSq);
         }
         int done;
-        Quat q = mAI->fn_80044144_inline(c->getRotation(), d, &done);
-        ai->CritterController::mVelocity = d;
-        if (!(ai->fn_80005404(g_sim->scheduler->mScaledFrameTime, q, d, 1, 0) || mStopsWhenStuck == 0)) {
+        Quat rot = mAI->turnAtSpeed(critter->getRotation(), delta, &done);
+        ai->CritterController::mVelocity = delta;
+        if (!(ai->moveCritter(g_sim->scheduler->mScaledFrameTime, rot, delta, 1, 0) || mStopsWhenStuck == 0)) {
             return 1;
         }
         return 3;
@@ -2919,7 +2943,7 @@ void WalkToPointTask::onResume()
 void CritterAI::walkTo(float speed, float near, const Vec& to, int stop)
 {
     WalkToPointTask* task = new WalkToPointTask;
-    task->unk14 = to;
+    task->mTarget = to;
     task->mSpeed = speed;
     task->mNearEnough = near;
     task->mStopsWhenStuck = stop;
@@ -2932,51 +2956,53 @@ public:
     // 0x8004A068: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ Vec unk14;
+    /* 0x14 */ Vec mTarget;
     /* 0x20 */ float mSpeed;
     /* 0x24 */ float mNearEnough;  // squared
-    /* 0x28 */ float unk28;
+    /* 0x28 */ float mStartDistSq;
     /* 0x2C */ Vec mFrameStep;
     /* 0x38 */ float mDistLeft;  // squared
     /* 0x3C */ int mKeepsLevel;
 };
 
+// 0x8004556C
 int FlyToPointTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; an if/else is laid out the
     // other way round; 35 of 145 instructions differ (ours has 5 more), starting before the call to
     // turnTowards.
-    Critter* c = mAI->mCritter;
-    Species* params = c->mSpecies;
-    mFrameStep = unk14 - c->mPosition;
+    Critter* critter = mAI->mCritter;
+    Species* params = critter->mSpecies;
+    mFrameStep = mTarget - critter->mPosition;
     mDistLeft = mFrameStep.lengthSquared();
     if (mDistLeft > mNearEnough) {
-        fn_vecops_inline2(mFrameStep, mSpeed * g_sim->scheduler->mScaledFrameTime);
+        scaleToLength(mFrameStep, mSpeed * g_sim->scheduler->mScaledFrameTime);
         int done;
-        Quat q;
+        Quat rot;
         if (!mKeepsLevel) {
-            q = fn_8003F4E4(params->mTurnSpeed, c->getRotation(), mFrameStep, &done);
+            rot = turnAndPitchTowards(params->mTurnSpeed, critter->getRotation(), mFrameStep, &done);
         } else {
-            q = mAI->fn_80044144_inline(c->getRotation(), mFrameStep, &done);
+            rot = mAI->turnAtSpeed(critter->getRotation(), mFrameStep, &done);
         }
-        c->fn_800683D4(g_sim->scheduler->mScaledFrameTime, c->mPosition + mFrameStep, q);
+        critter->moveTo(g_sim->scheduler->mScaledFrameTime, critter->mPosition + mFrameStep, rot);
         return 3;
     }
     return 1;
 }
 
-void CritterAI::fn_8004A098(float speed, float near, const Vec& to, int level)
+// 0x8004A098
+void CritterAI::flyTo(float speed, float near, const Vec& to, int level)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 39 of 68 instructions differ
     // (ours has 3 fewer), starting before the call to __builtin_new.
-    FlyToPointTask* t = new FlyToPointTask;
-    t->unk14 = to;
-    t->mSpeed = speed;
-    t->mNearEnough = near;
-    t->mDistLeft = 0.0f;
-    t->mKeepsLevel = level;
-    t->unk28 = (to - mCritter->mPosition).lengthSquared();
-    addTask(t);
+    FlyToPointTask* task = new FlyToPointTask;
+    task->mTarget = to;
+    task->mSpeed = speed;
+    task->mNearEnough = near;
+    task->mDistLeft = 0.0f;
+    task->mKeepsLevel = level;
+    task->mStartDistSq = (to - mCritter->mPosition).lengthSquared();
+    addTask(task);
 }
 
 // Plays an animation, moving the character by the animation's own motion
@@ -2991,36 +3017,37 @@ public:
     /* 0x1C */ float mDistance;  // how far it moves, scaled
 };
 
+// 0x8004579C
 int RootMotionTask::step()
 {
     // NON-MATCHING: as aifactory.cpp's DroneFallTask, the velocity copy and two saved registers
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    if (unk10 == 0) {
-        c->playAnim(mAnim, mMode);
-        unk10 = 1;
+    Critter* critter = ai->mCritter;
+    if (mStep == 0) {
+        critter->playAnim(mAnim, mMode);
+        mStep = 1;
     }
-    if (!(ai->fn_800063C4() == 0 && unk10 < 2)) {
+    if (!(ai->isAnimDone() == 0 && mStep < 2)) {
         return 1;
     }
-    Vec mv;
-    Vec pos = c->mPosition;
+    Vec move;
+    Vec pos = critter->mPosition;
     Quat turn;
-    c->mAnimPlayer->fn_800F109C(g_sim->scheduler->mScaledFrameTime, &mv, &turn, 0);
-    Vec v = mv * 60.0f * mDistance;
-    turn *= c->getRotation();
-    Mat m;
-    turn.toMatrix(m);
-    transformPoint(m, v, v);
-    ai->CritterController::mVelocity = v;
-    ai->fn_80005404(g_sim->scheduler->mScaledFrameTime, turn, v, 1, 0);
+    critter->mAnimPlayer->getRootMotion(g_sim->scheduler->mScaledFrameTime, &move, &turn, 0);
+    Vec velocity = move * 60.0f * mDistance;
+    turn *= critter->getRotation();
+    Mat matrix;
+    turn.toMatrix(matrix);
+    transformPoint(matrix, velocity, velocity);
+    ai->CritterController::mVelocity = velocity;
+    ai->moveCritter(g_sim->scheduler->mScaledFrameTime, turn, velocity, 1, 0);
     return 3;
 }
 
 // 0x8004A1D8
 void RootMotionTask::onResume()
 {
-    unk10 = 2;
+    mStep = 2;
 }
 
 // 0x8004A1E4
@@ -3039,39 +3066,40 @@ public:
     // 0x8004A260: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
     /* 0x18 */ Critter* mWho;
 };
 
+// 0x80045930
 int PushedBackTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 62 of 218 instructions differ
-    // (ours has 1 more), starting before the call to MovementController::fn_80005A98.
+    // (ours has 1 more), starting before the call to MovementController::pickAnimVariant.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    if (unk14 == 0) {
-        c->playAnim(ai->fn_80005A98(0x70, 0), 4);
-        unk14++;
-        if (c->mKnockback != 0.0f) {
-            Vec d = mWho->mPosition - c->mPosition;
-            d[2] = 0.0f;
-            fn_vecops_inline2(d, c->mSpecies->mKnockback * c->mKnockback);
+    Critter* critter = ai->mCritter;
+    if (mPhase == 0) {
+        critter->playAnim(ai->pickAnimVariant(0x70, 0), 4);
+        mPhase++;
+        if (critter->mKnockback != 0.0f) {
+            Vec delta = mWho->mPosition - critter->mPosition;
+            delta[2] = 0.0f;
+            scaleToLength(delta, critter->mSpecies->mKnockback * critter->mKnockback);
             SweepHit hit;
             {
-                Vec to = c->mPosition - d;
-                float r = c->getRadius();
-                if (fn_80149624((BoxTree*)g_sim->things, 0, c->mPosition, to, 0.0f, r, r, 0x2010, &hit)) {
-                    float l = fn_vecops_inline3(c->mPosition, hit.mPoint);
-                    if (l < c->mKnockback * c->mSpecies->mKnockback) {
-                        fn_vecops_inline2(d, l);
+                Vec to = critter->mPosition - delta;
+                float radius = critter->getRadius();
+                if (sweepTree((BoxTree*)g_sim->things, 0, critter->mPosition, to, 0.0f, radius, radius, 0x2010, &hit)) {
+                    float dist = distanceBetween(critter->mPosition, hit.mPoint);
+                    if (dist < critter->mKnockback * critter->mSpecies->mKnockback) {
+                        scaleToLength(delta, dist);
                     }
                 }
             }
-            Vec to = c->mPosition - d;
-            c->fn_800683D4(0.0f, to, c->getRotation());
-            ai->fn_80005318(c->getRotation());
+            Vec to = critter->mPosition - delta;
+            critter->moveTo(0.0f, to, critter->getRotation());
+            ai->fall(critter->getRotation());
         }
-    } else if (unk14 == 1 && ai->fn_800063C4()) {
+    } else if (mPhase == 1 && ai->isAnimDone()) {
         return 1;
     }
     return 3;
@@ -3081,7 +3109,7 @@ int PushedBackTask::step()
 void startPushedBack(CritterAI* ai, Critter* from)
 {
     PushedBackTask* task = new PushedBackTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     task->mWho = from;
     ai->addTask(task);
 }
@@ -3092,59 +3120,60 @@ public:
     // 0x8004A2F8: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
+// 0x80045C94
 int OuchTask::step()
 {
     // NON-MATCHING: 41 of 258 instructions differ (ours has 1 more), starting before the call to
     // CritterAI::startBreakApart.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    switch (unk14) {
+    Critter* critter = ai->mCritter;
+    switch (mPhase) {
     case 0:
-        if (c->unk1B8 == 0) {
-            if (c->mHealth == 0 && !(c->mFlags & 0x1000000)) {
+        if (critter->mInvulnerable == 0) {
+            if (critter->mHealth == 0 && !(critter->mFlags & 0x1000000)) {
                 ai->startBreakApart();
                 return 1;
             }
-            c->playAnim(ai->fn_80005A98(0x70, 0), 4);
-            unk14++;
+            critter->playAnim(ai->pickAnimVariant(0x70, 0), 4);
+            mPhase++;
         } else {
-            if (c->mAnim != 0x53) {
+            if (critter->mAnim != 0x53) {
                 return 1;
             }
-            c->playAnim(0xAC, 4);
-            unk14++;
+            critter->playAnim(0xAC, 4);
+            mPhase++;
         }
     case 1:
-        if (c->mKnockback != 0.0f) {
-            Critter* p = fn_8000E4D0_inline();
-            Vec d = p->mPosition - c->mPosition;
-            d[2] = 0.0f;
-            fn_vecops_inline2(d, c->mSpecies->mKnockback * c->mKnockback);
+        if (critter->mKnockback != 0.0f) {
+            Critter* player = getPlayer();
+            Vec delta = player->mPosition - critter->mPosition;
+            delta[2] = 0.0f;
+            scaleToLength(delta, critter->mSpecies->mKnockback * critter->mKnockback);
             SweepHit hit;
             {
-                Vec to = c->mPosition - d;
-                float r = c->getRadius();
-                if (fn_80149624((BoxTree*)g_sim->things, c, c->mPosition, to, 0.0f, r, r, 0x10, &hit)) {
-                    float l = fn_vecops_inline3(c->mPosition, hit.mPoint);
-                    if (l < c->mKnockback * c->mSpecies->mKnockback) {
-                        fn_vecops_inline2(d, l);
+                Vec to = critter->mPosition - delta;
+                float radius = critter->getRadius();
+                if (sweepTree((BoxTree*)g_sim->things, critter, critter->mPosition, to, 0.0f, radius, radius, 0x10, &hit)) {
+                    float dist = distanceBetween(critter->mPosition, hit.mPoint);
+                    if (dist < critter->mKnockback * critter->mSpecies->mKnockback) {
+                        scaleToLength(delta, dist);
                     }
                 }
             }
-            Vec to = c->mPosition - d;
-            c->fn_800683D4(0.0f, to, c->getRotation());
-            ai->fn_80005318(c->getRotation());
-            unk14++;
+            Vec to = critter->mPosition - delta;
+            critter->moveTo(0.0f, to, critter->getRotation());
+            ai->fall(critter->getRotation());
+            mPhase++;
             return 3;
         }
-        c->mFlashTime = 0x14;
-        unk14 = 2;
+        critter->mFlashTime = 0x14;
+        mPhase = 2;
     case 2:
-        if (mAI->fn_800063C4()) {
-            unk14++;
+        if (mAI->isAnimDone()) {
+            mPhase++;
         }
         return 3;
     case 3:
@@ -3157,7 +3186,7 @@ int OuchTask::step()
 void makeOuch(CritterAI* ai, const char* arg)
 {
     OuchTask* task = new OuchTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
@@ -3181,7 +3210,7 @@ void CritterAI::stopBlocking(int arg)
 // 0x8004A41C
 int StopBlockingTask::step()
 {
-    mAI->mCritter->unk1B8 = 0;
+    mAI->mCritter->mInvulnerable = 0;
     return 1;
 }
 
@@ -3194,9 +3223,9 @@ public:
     /* 0x014 */ Vec unk14[4];
     /* 0x044 */ char unk44[0x20C];
     /* 0x250 */ int mFramesLeft;
-    /* 0x254 */ EffectHandle unk254;
-    /* 0x260 */ float unk260;
-    /* 0x264 */ int unk264;
+    /* 0x254 */ EffectHandle mEffect;
+    /* 0x260 */ float mFadeStep;
+    /* 0x264 */ int mPhase;
 };
 
 // 0x80046098
@@ -3204,56 +3233,57 @@ void CritterAI::startBreakApart()
 {
     BreakApartTask* task = new BreakApartTask;
     float valueA = mCritter->mOpacity / 60.0f;
-    task->unk264 = 0;
+    task->mPhase = 0;
     task->mFramesLeft = 1;
-    task->unk260 = valueA * 0.75f;
+    task->mFadeStep = valueA * 0.75f;
     addTask(task);
 }
 
+// 0x8004613C
 int BreakApartTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 90 of 322 instructions differ
     // (ours has 2 more), starting before the call to sprintf.
-    Critter* c = mAI->mCritter;
-    if (unk264 == 0) {
-        Vec pos = c->mPosition;
+    Critter* critter = mAI->mCritter;
+    if (mPhase == 0) {
+        Vec pos = critter->mPosition;
         char name[256];
-        sprintf(name, "characters/%s/fx/fx_break", (const char*)c->mSpecies);
-        Mat m;
+        sprintf(name, "characters/%s/fx/fx_break", critter->mSpecies->mName);
+        Mat matrix;
         if (findNodeResource(name, 0)) {
-            pos.mZ -= c->getRadius() * c->mSpecies->mCollisionAspectRatio;
-            c->getRotation().toTransform(pos, m);
-            scaleRows(m, c->mSpecies->mDefaultScale);
-            CellList cells(getThingCell(c));
-            unk254.fn_800FE2E8(name, &cells, 0, 0, &m, -1);
+            pos.mZ -= critter->getRadius() * critter->mSpecies->mCollisionAspectRatio;
+            critter->getRotation().toTransform(pos, matrix);
+            scaleRows(matrix, critter->mSpecies->mDefaultScale);
+            CellList cells(getThingCell(critter));
+            mEffect.startNamedSim(name, &cells, 0, 0, &matrix, -1);
         } else {
-            c->getRotation().toTransform(pos, m);
-            CellList cells(getThingCell(c));
-            unk254.fn_800FE2E8("fx/fx_explode1", &cells, 0, 0, &m, -1);
+            critter->getRotation().toTransform(pos, matrix);
+            CellList cells(getThingCell(critter));
+            mEffect.startNamedSim("fx/fx_explode1", &cells, 0, 0, &matrix, -1);
         }
-        c->setGun(0, 0);
-        unk264++;
+        critter->setGun(0, 0);
+        mPhase++;
     }
     if (--mFramesLeft < 1) {
         if (randomInt(1, 1)) {
             PickupDesc drop;
-            drop.mKind = findPickupKindName(c->mSpecies->mPickupType);
+            drop.mKind = findPickupKindName(critter->mSpecies->mPickupType);
             if (drop.mKind) {
-                drop.unk0 = (int)c->mOwner.mList;
-                drop.unk4 = c->mOwnerIndex;
-                drop.unk1C = c->getCenter();
-                drop.unk28 = c->getRotation();
-                drop.unk8 = 0;
-                drop.unk14 = c->mZone;
+                drop.mOwner = (int)critter->mOwner.mList;
+                drop.mOwnerIndex = critter->mOwnerIndex;
+                drop.mPosition = critter->getCenter();
+                drop.mRotation = critter->getRotation();
+                drop.mTellOwner = 0;
+                drop.mZone = critter->mZone;
                 if (strcmp(drop.mKind, "honor_coin") == 0) {
                     ConfigTable cfg("controlSettings");
                     int per = cfg.getInt("coinHonor", 2);
-                    int n = c->mSpecies->mPickupCount;
-                    int need = (int)ceilf((fn_8000E4D0_inline()->getMaxHonor() - fn_8000E4D0_inline()->mHonor) / (float)per);
-                    if (need < n) {
-                        n = need;
+                    int count = critter->mSpecies->mPickupCount;
+                    int need = (int)ceilf((getPlayer()->getMaxHonor() - getPlayer()->mHonor) / (float)per);
+                    if (need < count) {
+                        count = need;
                     }
-                    for (int i = 0; i < n; i++) {
+                    for (int i = 0; i < count; i++) {
                         new Pickup(drop, 0);
                     }
                 } else {
@@ -3261,120 +3291,127 @@ int BreakApartTask::step()
                 }
             }
         }
-        c->fn_v22(0);
+        critter->despawn(0);
     }
     return 3;
 }
 
+// The rez/derez effect's material (nothing in the game uses it; a copy of the inline in
+// jackmain/aimonsters.cpp): a material description
+// (elem/mud/material.h's MaterialDef) after 0x14 bytes, declared again here with copies of the
+// self-relative pointer and the coordinate pair (material.h's are written differently and don't
+// give this code).
+
 // A pointer stored as an offset from itself (1 for none)
 struct RezPtr {
-    RezPtr(const char* p)
+    RezPtr(const char* target)
     {
-        if (p) {
-            unk0 = p - (const char*)this;
+        if (target) {
+            mOffset = target - (const char*)this;
         } else {
-            unk0 = 1;
+            mOffset = 1;
         }
     }
-    const char* fn_8004663C_inline_rel() const { return (const char*)this + unk0; }
-    const char* fn_8004663C_inline() const
+    const char* get() const { return (const char*)this + mOffset; }
+    const char* getOrNull() const
     {
-        return unk0 == 1 ? 0 : fn_8004663C_inline_rel();
+        return mOffset == 1 ? 0 : get();
     }
-    RezPtr& operator=(const RezPtr& o)
+    RezPtr& operator=(const RezPtr& other)
     {
-        const char* p = o.fn_8004663C_inline();
-        if (p) {
-            unk0 = p - (const char*)this;
+        const char* target = other.getOrNull();
+        if (target) {
+            mOffset = target - (const char*)this;
         } else {
-            unk0 = 1;
+            mOffset = 1;
         }
         return *this;
     }
 
-    /* 0x00 */ int unk0;
+    /* 0x00 */ int mOffset;
 };
 
-// A pair of floats copied whole
+// A pair of floats copied whole (a texture coordinate pair)
 struct RezPair {
     RezPair() {}
-    RezPair(float x, float y) : unk0(x), unk4(y) {}
-    RezPair(const RezPair& o) : unk0(o.unk0), unk4(o.unk4) {}
+    RezPair(float u, float v) : mU(u), mV(v) {}
+    RezPair(const RezPair& other) : mU(other.mU), mV(other.mV) {}
 
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
+    /* 0x00 */ float mU;
+    /* 0x04 */ float mV;
 };
 
-// The rez/derez effect's noise
-struct RezNoise {
-    /* 0x00 */ int unk0;
-    /* 0x04 */ RezPtr mNoiseTexture;
-    /* 0x08 */ float unk8;
-    /* 0x0C */ float unkC;
-    /* 0x10 */ int unk10;
-    /* 0x14 */ int unk14;
-    /* 0x18 */ float unk18;
-    /* 0x1C */ float unk1C;
-    /* 0x20 */ RezPair unk20;
-    /* 0x28 */ RezPair unk28;
+// Its texture layer (MaterialLayer)
+struct RezLayer {
+    /* 0x00 */ int mByName;
+    /* 0x04 */ RezPtr mTexture;  // the noise texture
+    /* 0x08 */ float mFrameSpeed;
+    /* 0x0C */ float mFrame;
+    /* 0x10 */ int mCoordMode;
+    /* 0x14 */ int mFlags;
+    /* 0x18 */ float mScale;
+    /* 0x1C */ float mRotation;
+    /* 0x20 */ RezPair mOffset;
+    /* 0x28 */ RezPair mScroll;
     /* 0x30 */ char unk30[0x4];
-    /* 0x34 */ int unk34;
+    /* 0x34 */ int mMatrixMode;
 };
 
-// Settings with their defaults (nothing in the game uses this)
-struct RezSettings {
-    void fn_8004663C();
+struct RezMaterial {
+    void setDefaults();
 
     /* 0x00 */ char unk0[0x14];
-    /* 0x14 */ int unk14;
-    /* 0x18 */ int unk18;
-    /* 0x1C */ Vec unk1C;
-    /* 0x28 */ Vec unk28;
-    /* 0x34 */ Vec unk34;
-    /* 0x40 */ Vec unk40;
-    /* 0x4C */ float unk4C;
-    /* 0x50 */ int unk50;
-    /* 0x54 */ float unk54;
-    /* 0x58 */ int unk58;
-    /* 0x5C */ float unk5C;
-    /* 0x60 */ int unk60;
-    /* 0x64 */ int unk64;
-    /* 0x68 */ int unk68;
-    /* 0x6C */ RezNoise unk6C;
+    // (MaterialDef from here)
+    /* 0x14 */ int mMoves;
+    /* 0x18 */ int mType;
+    /* 0x1C */ Vec mSecondColor;
+    /* 0x28 */ Vec mFirstColor;
+    /* 0x34 */ Vec mColor3;  // MaterialColors::unk18
+    /* 0x40 */ Vec mThirdColor;
+    /* 0x4C */ float mColorValue;  // MaterialColors::unk30
+    /* 0x50 */ int mFlags;
+    /* 0x54 */ float mAlpha;
+    /* 0x58 */ int unk58;  // MaterialDef::unk44
+    /* 0x5C */ float unk5C;  // MaterialDef::unk48
+    /* 0x60 */ int mOpaqueMode;
+    /* 0x64 */ int mBlendMode;
+    /* 0x68 */ int mLayerCount;
+    /* 0x6C */ RezLayer mLayer;
 };
 
 extern Vec g_whiteF;
 extern Vec g_blackF;
 
-void RezSettings::fn_8004663C()
+// 0x8004663C
+void RezMaterial::setDefaults()
 {
-    unk18 = 0;
-    unk14 = 1;
-    unk1C = Vec(*(const Vec*)&g_whiteF);
-    unk40 = Vec(*(const Vec*)&g_blackF);
-    unk28 = unk40;
-    unk34 = unk28;
-    unk4C = 0.0f;
+    mType = 0;
+    mMoves = 1;
+    mSecondColor = Vec(*(const Vec*)&g_whiteF);
+    mThirdColor = Vec(*(const Vec*)&g_blackF);
+    mFirstColor = mThirdColor;
+    mColor3 = mFirstColor;
+    mColorValue = 0.0f;
     unk5C = 0.5f;
     unk58 = 5;
-    unk64 = 500;
-    unk50 = 0;
-    unk54 = 1.0f;
-    unk60 = 0;
-    unk68 = 1;
-    RezNoise& n = unk6C;
-    n.unk18 = 1.0f;
-    n.unkC = 0.0f;
-    n.unk8 = 0.0f;
-    n.unk1C = 0.0f;
-    n.unk20 = n.unk28 = RezPair(0.0f, 0.0f);
-    n.unk34 = 0;
-    n.unk14 = 0;
-    n.unk10 = 0;
-    n.unkC = 0.0f;
-    n.unk8 = 30.0f;
-    n.unk0 = 1;
-    n.mNoiseTexture = RezPtr("interface/rez_derez/noise_000.tif");
+    mBlendMode = 500;
+    mFlags = 0;
+    mAlpha = 1.0f;
+    mOpaqueMode = 0;
+    mLayerCount = 1;
+    RezLayer& layer = mLayer;
+    layer.mScale = 1.0f;
+    layer.mFrame = 0.0f;
+    layer.mFrameSpeed = 0.0f;
+    layer.mRotation = 0.0f;
+    layer.mOffset = layer.mScroll = RezPair(0.0f, 0.0f);
+    layer.mMatrixMode = 0;
+    layer.mFlags = 0;
+    layer.mCoordMode = 0;
+    layer.mFrame = 0.0f;
+    layer.mFrameSpeed = 30.0f;
+    layer.mByName = 1;
+    layer.mTexture = RezPtr("interface/rez_derez/noise_000.tif");
 }
 
 // Waits for a rescue call with an id near the character
@@ -3394,12 +3431,12 @@ void CritterAI::waitRescueCall(int id)
     addTask(task);
 }
 
-static inline float fn_8004A518_inline(const Vec& a, const Vec& b)  // squared distance
+static inline float squaredDistance(const Vec& from, const Vec& to)  // squared distance
 {
-    float x = a.mX - b.mX;
-    float y = a.mY - b.mY;
-    float z = a.mZ - b.mZ;
-    return x * x + y * y + z * z;
+    float deltaX = from.mX - to.mX;
+    float deltaY = from.mY - to.mY;
+    float deltaZ = from.mZ - to.mZ;
+    return deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
 }
 
 // 0x8004A518
@@ -3410,12 +3447,12 @@ int WaitRescueCallTask::step()
     Critter* critter = mAI->mCritter;
     float radius = 1.0f;
     CallBoard& callBoard = g_callBoard;
-    if (callBoard.unk18.begin() == callBoard.unk18.end()) {
+    if (callBoard.mCalls.begin() == callBoard.mCalls.end()) {
         return 3;
     }
     RescueCall* call;
     while ((call = g_callBoard.nextCall()) != 0) {
-        if (call->unk0 == mId && fn_8004A518_inline(call->mPoint, critter->mPosition) < radius) {
+        if (call->mId == mId && squaredDistance(call->mPoint, critter->mPosition) < radius) {
             return 1;
         }
     }
@@ -3435,6 +3472,7 @@ void CritterAI::answerRescue()
     addTask(new AnswerRescueTask);
 }
 
+// 0x800467F0
 int AnswerRescueTask::step()
 {
     // NON-MATCHING: 109 of 171 instructions differ (ours has 6 fewer), starting before the call to
@@ -3446,16 +3484,16 @@ int AnswerRescueTask::step()
     if (mAI == call->mCaller) {
         return 1;
     }
-    Critter* c = mAI->mCritter;
-    Critter* p = fn_8000E4D0_inline();
+    Critter* critter = mAI->mCritter;
+    Critter* player = getPlayer();
     int sees = 0;
-    float dx = c->mPosition.mX - p->mPosition.mX;
-    float dz = c->mPosition.mZ - p->mPosition.mZ;
-    float dy = c->mPosition.mY - p->mPosition.mY;
-    Vec f = fn_8000E4D0_inline()->getRotation().getXAxis();
-    if ((dx * f.mX) + (dz * f.mZ) + f.mY * dy <= 0.0f) {
-        Vec b = -fn_8000E4D0_inline()->getRotation().getXAxis();
-        if (b.mZ * dz + b.mX * dx + dy * b.mY <= 0.0f) {
+    float deltaX = critter->mPosition.mX - player->mPosition.mX;
+    float deltaZ = critter->mPosition.mZ - player->mPosition.mZ;
+    float deltaY = critter->mPosition.mY - player->mPosition.mY;
+    Vec side = getPlayer()->getRotation().getXAxis();
+    if ((deltaX * side.mX) + (deltaZ * side.mZ) + side.mY * deltaY <= 0.0f) {
+        Vec otherSide = -getPlayer()->getRotation().getXAxis();
+        if (otherSide.mZ * deltaZ + otherSide.mX * deltaX + deltaY * otherSide.mY <= 0.0f) {
             goto done;
         }
     }
@@ -3488,6 +3526,7 @@ void CritterAI::callForRescue()
     addTask(new CallForRescueTask);
 }
 
+// 0x80046A9C
 int CallForRescueTask::step()
 {
     // NON-MATCHING: the original calls CritterAI::startBreakApart where ours inlines it; ours
@@ -3495,52 +3534,53 @@ int CallForRescueTask::step()
     // original's stack frame is 0x10 bytes larger; 72 of 150 instructions differ (ours has 21
     // more), starting before the call to Critter::takeDamage.
     CritterAI* ai = mAI;
-    Critter* c = ai->mCritter;
-    if (unk10 == 0) {
-        if (c->unk1B8 == 0) {
-            c->unk1B8 = 1;
-            c->takeDamage(1);
-            if (c->mHealth == 0 && !(c->mFlags & 0x1000000)) {
+    Critter* critter = ai->mCritter;
+    if (mStep == 0) {
+        if (critter->mInvulnerable == 0) {
+            critter->mInvulnerable = 1;
+            critter->takeDamage(1);
+            if (critter->mHealth == 0 && !(critter->mFlags & 0x1000000)) {
                 ai->startBreakApart();
                 return 0;
             }
             g_callBoard.fn_8008F984(ai);
             g_callBoard.fn_8008FDA0(ai);
-            c->playAnim(0x71, 4);
+            critter->playAnim(0x71, 4);
             ai->waitAnim();
-            unk10++;
+            mStep++;
             return 0;
         }
     } else {
-        if (unk10 != 1) {
+        if (mStep != 1) {
             return 1;
         }
         ai->stopBlocking(0);
         ai->wait(0x1E, 0);
         ai->split(this);
-        ai->fn_80046CA0();
-        ai->facePoint(fn_8000E4D0_inline()->mPosition);
+        ai->sidestep();
+        ai->facePoint(getPlayer()->mPosition);
     }
     return 1;
 }
 
+// 0x80046CA0
 // Sidesteps, left or right, if there is room
-void CritterAI::fn_80046CA0()
+void CritterAI::sidestep()
 {
     // NON-MATCHING: 48 of 157 instructions differ (ours has 11 fewer), starting before the call to
     // randomInt.
-    Critter* c = mCritter;
-    Vec p = c->mPosition;
+    Critter* critter = mCritter;
+    Vec pos = critter->mPosition;
     Vec off;
     if (randomInt(1) != 0) {
-        off = -c->getRotation().getXAxis() * 1.5f;
+        off = -critter->getRotation().getXAxis() * 1.5f;
     } else {
-        off = c->getRotation().getXAxis() * 1.5f;
+        off = critter->getRotation().getXAxis() * 1.5f;
     }
-    Vec to = off + p;
-    if (isClear(c, to)) {
-        c->playAnim(0x2A, 2);
-        runTo(c->mSpecies->mRunSpeed, 1.0f, to, 0);
+    Vec to = off + pos;
+    if (isClear(critter, to)) {
+        critter->playAnim(0x2A, 2);
+        runTo(critter->mSpecies->mRunSpeed, 1.0f, to, 0);
     }
 }
 
@@ -3553,7 +3593,7 @@ int isClear(Critter* critter, const Vec& pos)
     from[2] += 3.0f;
     to[2] -= 3.0f;
     SweepHit hit;
-    return fn_80149624((BoxTree*)g_sim->things, critter, from, to, 0.0f, 0.0f, 0.0f, 0x10, &hit) ^ 1;
+    return sweepTree((BoxTree*)g_sim->things, critter, from, to, 0.0f, 0.0f, 0.0f, 0x10, &hit) ^ 1;
 }
 
 // Answers rescue calls
@@ -3585,23 +3625,23 @@ public:
     // 0x8004A828: the implicit destructor
     virtual int step();
 
-    /* 0x14 */ int unk14;
+    /* 0x14 */ int mPhase;
 };
 
 // 0x80046FEC
 int PullRopeTask::step()
 {
     CritterAI* ai = mAI;
-    if (unk14 == 0) {
+    if (mPhase == 0) {
         ai->mCritter->playAnim(0x28, 2);
-        unk14 = 1;
+        mPhase = 1;
     }
-    if (unk14 == 1) {
+    if (mPhase == 1) {
         if (!ai->moveWithGravity(mAI->mCritter->getRotation(), Vec(0.0f, 0.0f, 0.0f), 1, 0)) {
             s_ropeStillFrames++;
         }
         if (100 < s_ropeStillFrames) {
-            unk14 = 2;
+            mPhase = 2;
         }
         return 3;
     }
@@ -3612,7 +3652,7 @@ int PullRopeTask::step()
 void makePullRope(CritterAI* ai, const char* arg)
 {
     PullRopeTask* task = new PullRopeTask;
-    task->unk14 = 0;
+    task->mPhase = 0;
     ai->addTask(task);
 }
 
@@ -3624,7 +3664,7 @@ JACK_BEHAVIOUR("snipereject", makeSniperEject);
 JACK_BEHAVIOUR("spore", makeSpore);
 JACK_BEHAVIOUR("rescueme", makeRescueMe);
 JACK_BEHAVIOUR("menu_idle", makeMenuIdle);
-JACK_BEHAVIOUR("follow", fn_800437A0);
+JACK_BEHAVIOUR("follow", makeFollow);
 JACK_BEHAVIOUR("fly", makeFly);
 JACK_BEHAVIOUR("chaseplayer", makeGuard);
 JACK_BEHAVIOUR("chaseplayer2", makeGuard);
@@ -3638,11 +3678,11 @@ JACK_BEHAVIOUR("message", defaultMessageHandler);
 CallBoard g_callBoard;  // the rescue calls
 
 // The resource lookups' copies (the calls go to the first ones)
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
-inline void* findNodeResource(const char* name, ResourceSet* a)
+inline void* findNodeResource(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('n', 'o', 'd', 'e'), a);
+    return findResource(name, FOURCC('n', 'o', 'd', 'e'), set);
 }
 
 #include "elem/unk_static88.h"

@@ -9,7 +9,7 @@
 struct CellPosition {
     CellPosition() : mPosition(0.0f, 0.0f, 0.0f), mCell(0xFFFFFFFF) {}
     CellPosition(const Vec& p, unsigned long cell) : mPosition(p), mCell(cell) {}
-    CellPosition(const Vec& p, const CellId& c) : mPosition(p), mCell(c.mIndex) {}
+    CellPosition(const Vec& pos, const CellId& cell) : mPosition(pos), mCell(cell.mIndex) {}
 
     /* 0x00 */ Vec mPosition;
     /* 0x0C */ unsigned long mCell;  // 0xFFFFFFFF: none

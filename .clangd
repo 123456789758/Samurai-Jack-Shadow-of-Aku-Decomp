@@ -1,0 +1,13 @@
+# clangd, the editor's code analysis. Each file's flags come from compile_commands.json, which
+# tools/project.py writes (python configure.py); include/clangd/ has the headers it force-includes
+# so that clang parses ProDG (GCC 2.95) and CodeWarrior code.
+Diagnostics:
+  # The include order is part of matching: headers are included for what they emit
+  UnusedIncludes: None
+  MissingIncludes: None
+---
+# The Dolphin SDK is built with CodeWarrior, whose whole-function asm blocks clang can't parse
+If:
+  PathMatch: src/dolphin/.*
+Diagnostics:
+  Suppress: "*"

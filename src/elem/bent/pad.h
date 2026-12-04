@@ -121,7 +121,7 @@ PadState* getPad(int pad);
 // elem/bent/gamecube/system.cpp
 void updatePadLocks();
 void resetPad(PadState* state);
-void fn_801991F8(PadAxis* out, const PadAxis* in, float lo, float hi);
+void rescaleStick(PadAxis* out, const PadAxis* in, float lo, float hi);
 void savePrevButtons();
 
 #endif

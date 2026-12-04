@@ -20,9 +20,9 @@ extern const Color8 g_orange;
 extern const Color8 g_darkGray;
 extern const Color8 g_lightGray;
 
-static inline float clampValue(float x, float lo, float hi)
+static inline float clampValue(float value, float low, float high)
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
 class ColorF {

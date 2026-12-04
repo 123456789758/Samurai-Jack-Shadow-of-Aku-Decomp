@@ -2,8 +2,7 @@
 #define JACKMAIN_PICKUP_H
 // The file name is made up (the original's isn't known).
 // The pickups (jackmain/pickup.cpp): honor, armor, stars, arrows, sushi, relics, scrolls, keys,
-// checkpoints and map tablets. The names are made up, and the unmatched functions keep their
-// address names.
+// checkpoints and map tablets. The names are made up.
 #include "elem/thing.h"
 #include "elem/mud/effecthandle.h"
 #include "elem/weakref.h"
@@ -24,12 +23,12 @@ struct PickupDesc {
     PickupDesc();
     ~PickupDesc();
 
-    /* 0x00 */ PickupOwner* unk0;
+    /* 0x00 */ PickupOwner* mOwner;
     /* 0x04 */ int mOwnerIndex;  // its id with the owner
     /* 0x08 */ int mTellOwner;  // tells the owner
     /* 0x0C */ const char* mKind;
-    /* 0x10 */ int unk10;
-    /* 0x14 */ int unk14;
+    /* 0x10 */ int mSpotName;  // the generator's spot (a const char*)
+    /* 0x14 */ int mZone;
     /* 0x18 */ short mCell;
     /* 0x1C */ Vec mPosition;
     /* 0x28 */ Quat mRotation;
@@ -49,7 +48,7 @@ public:
     /* 0x9C */ int mTellOwner;  // tells the owner
     /* 0xA0 */ int mLocked;  // can't be taken (yet)
     /* 0xA4 */ int mKind;
-    /* 0xA8 */ int unkA8;
+    /* 0xA8 */ int mSpotName;
     /* 0xAC */ EffectHandle mEffect;
     /* 0xB8 */ EffectHandle mBurst;  // the burst when it's taken
     /* 0xC4 */ char unkC4[0x4];  // the original's size is 0xC8 (see Thing)

@@ -378,6 +378,46 @@ cflags_game_O2 = ["-O2" if flag == "-O3" else flag for flag in cflags_game]
 # Game files that include binary data extracted from main.dol (config.yml's `extract`).
 cflags_extracted = [f"-I build/{config.version}/include"]
 
+# clangd (the editor's code analysis, compile_commands.json): the template translates MWCC flags
+# only, so the ProDG units also get flags that make clang parse them as GCC 2.95, and the MWCC
+# units CodeWarrior's __declspec, intrinsics and recursive include directory. The force-included
+# headers are in include/clangd/. They are set on each object after config.libs.
+clang_flags_prodg = [
+    "-U__GNUC__",
+    "-D__GNUC__=2",
+    "-U__GNUC_MINOR__",
+    "-D__GNUC_MINOR__=95",
+    "-fno-exceptions",
+    "-include",
+    "include/clangd/prodg_compat.h",
+    # jackmain/weapontracker.cpp reads past a temporary on purpose (the original does)
+    "-Wno-address-of-temporary",
+    # Code that GCC 2.95 builds without a warning: the libraries' style (STLport, libgcc2, newlib,
+    # fdlibm) and what the matched code reproduces (bare-blr functions that return r3 as it is, the
+    # fixed strings' null test of an array)
+    "-Wno-dangling-else",
+    "-Wno-return-type",
+    "-Wno-deprecated-non-prototype",
+    "-Wno-comment",
+    "-Wno-pointer-bool-conversion",
+    "-Wno-nontrivial-memcall",
+    "-Wno-pointer-sign",
+    "-Wno-parentheses",
+    "-Wno-visibility",
+    "-Wno-delete-abstract-non-virtual-dtor",
+    "-Wno-unused-volatile-lvalue",
+    "-Wno-invalid-noreturn",
+    "-Wno-extra-tokens",
+    "-Wno-literal-range",
+]
+clang_flags_mwcc = [
+    "-fdeclspec",
+    "-include",
+    "include/clangd/mwcc_compat.h",
+    # "-ir src/dolphin" (private headers, any subdirectory)
+    *(f"-I{p.as_posix()}" for p in [Path("src/dolphin"), *sorted(Path("src/dolphin").rglob("*"))] if p.is_dir()),
+]
+
 
 # libm: newlib 1.8.2 fdlibm compiled as C. SN's copy sizes the static arrays (keeping them in
 # .sdata2), and its linker keeps the unused static scalar constants, so each file owns all its data.
@@ -1048,6 +1088,18 @@ config.libs = [
         ],
     ),
 ]
+
+
+# Set the clangd flags above on each object (an object's empty default overrides a library's
+# extra_clang_flags)
+for lib in config.libs:
+    for obj in lib["objects"]:
+        mw_version = obj.options["mw_version"] or lib.get("mw_version") or ""
+        if str(mw_version).startswith("ProDG/"):
+            language = "-std=gnu++98" if obj.name.endswith(".cpp") else "-std=gnu89"
+            obj.options["extra_clang_flags"] = [*clang_flags_prodg, language]
+        else:
+            obj.options["extra_clang_flags"] = clang_flags_mwcc
 
 
 # Optional callback to adjust link order. This can be used to add, remove, or reorder objects.

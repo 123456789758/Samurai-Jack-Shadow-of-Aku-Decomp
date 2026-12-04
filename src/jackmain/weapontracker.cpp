@@ -1,8 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/weapontracker.cpp"
 // The file name is made up (the original's isn't known).
 // A weapon's hit detection (WeaponTracker, jackmain/critter.h): spheres around named bones of
-// the character, swept from their last positions each frame. The names are made up, and the
-// unmatched functions keep their address names.
+// the character, swept from their last positions each frame. The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -40,25 +39,26 @@ WeaponTracker::~WeaponTracker()
     forget(-1);
 }
 
-int WeaponTracker::fn_80086D70(int i, int again)
+// 0x80086D70
+int WeaponTracker::sweepBone(int i, int again)
 {
     // NON-MATCHING: 29 of 275 instructions differ (ours has 2 more), starting before the call to
-    // fn_80149624.
+    // sweepTree.
     if (i == -1) {
-        int r = 0;
-        for (int j = 0; j < 21; j++) {
-            if (fn_80086D70(j, again)) {
-                r = 1;
+        int hitAny = 0;
+        for (int bone = 0; bone < ARRAY_SIZE(mHits); bone++) {
+            if (sweepBone(bone, again)) {
+                hitAny = 1;
             }
         }
-        return r;
+        return hitAny;
     }
-    WeaponBone p = fn_80087250(i);
-    if (p.mRadius == 0.0f) {
+    WeaponBone weapon = getWeaponBone(i);
+    if (weapon.mRadius == 0.0f) {
         return 0;
     }
     Vec last = mLastPositions[i];
-    Vec cur = p.mPosition;
+    Vec cur = weapon.mPosition;
     if (mStale[i]) {
         last = cur;
         mStale[i] = 0;
@@ -69,9 +69,9 @@ int WeaponTracker::fn_80086D70(int i, int again)
     }
     if (moved) {
         SweepHit hit;
-        Vec a = last;
-        Vec b = cur;
-        if (fn_80149624((BoxTree*)g_sim->things, mCritter.operator->(), a, b, 0.0f, p.mRadius, p.mRadius, 0x10, &hit)
+        Vec from = last;
+        Vec to = cur;
+        if (sweepTree((BoxTree*)g_sim->things, mCritter.operator->(), from, to, 0.0f, weapon.mRadius, weapon.mRadius, 0x10, &hit)
             && (again || !hasHit(i, hit.mThing))) {
             if (mHitCallback) {
                 mHitCallback(mCritter.operator->(), i, &hit);
@@ -88,8 +88,8 @@ int WeaponTracker::fn_80086D70(int i, int again)
 void WeaponTracker::forget(int i)
 {
     if (i == -1) {
-        for (int j = 0; j < 21; j++) {
-            forget(j);
+        for (int bone = 0; bone < ARRAY_SIZE(mHits); bone++) {
+            forget(bone);
         }
     } else {
         mHits[i].clear();
@@ -97,28 +97,31 @@ void WeaponTracker::forget(int i)
     }
 }
 
-WeaponBone WeaponTracker::fn_80087250(int i) return r
+// 0x80087250
+WeaponBone WeaponTracker::getWeaponBone(int i) NAMED_RETURN(result)
 {
+    NAMED_RETURN_DECL(WeaponBone, result)
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger and it copies the position
     // field by field where ours copies words (ours has 8 fewer instructions).
     if (mBoneNames[i].empty()) {
-        r.mPosition.mZ = 0.0f;
-        r.mRadius = 0.0f;
-        r.mPosition.mX = 0.0f;
-        r.mPosition.mY = 0.0f;
+        result.mPosition.mZ = 0.0f;
+        result.mRadius = 0.0f;
+        result.mPosition.mX = 0.0f;
+        result.mPosition.mY = 0.0f;
     } else {
         int bone = mCritter->findBone(mBoneNames[i].c_str());
-        BoneInfo b;
-        mCritter->getBone(bone, &b);
-        Mat m;
-        mCritter->getMatrix(m);
-        PSMTX44Concat(&b.mMatrix, &m, &m);
-        Vec o(0.0f, 0.0f, 0.0f);
-        Vec p;
-        transformPoint(m, o, p);
-        r.mPosition = p;
-        r.mRadius = b.mRadius;
+        BoneInfo info;
+        mCritter->getBone(bone, &info);
+        Mat matrix;
+        mCritter->getMatrix(matrix);
+        PSMTX44Concat(&info.mMatrix, &matrix, &matrix);
+        Vec origin(0.0f, 0.0f, 0.0f);
+        Vec pos;
+        transformPoint(matrix, origin, pos);
+        result.mPosition = pos;
+        result.mRadius = info.mRadius;
     }
+    NAMED_RETURN_END(result)
 }
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -141,13 +144,13 @@ float WeaponTracker::getBoneRadius(int i)
 {
     //! @bug: reads one float past the end of the 0x10-byte result: it returns whatever is on
     //! the stack there, not the bone's weight
-    return (&fn_80087250(i).mPosition.mX)[4];
+    return (&getWeaponBone(i).mPosition.mX)[4];
 }
 
 // 0x8008773C
 Vec WeaponTracker::getBonePosition(int i)
 {
-    return fn_80087250(i).mPosition;
+    return getWeaponBone(i).mPosition;
 }
 
 // 0x800877A0
@@ -162,25 +165,26 @@ int WeaponTracker::isBone(int i)
     return i >= 0 && i < 21;
 }
 
-int WeaponTracker::fn_800879EC(float r, const Vec& from, const Vec& to, SweepHit* hit, unsigned long mask)
+// 0x800879EC
+int WeaponTracker::sweepBones(float radius, const Vec& from, const Vec& to, SweepHit* hit, unsigned long mask)
 {
-    // NON-MATCHING: register allocation differs near the call to fn_80149624.
-    return fn_80149624((BoxTree*)g_sim->things, mCritter.operator->(), from, to, 0.0f, r, r, mask, hit);
+    // NON-MATCHING: register allocation differs near the call to sweepTree.
+    return sweepTree((BoxTree*)g_sim->things, mCritter.operator->(), from, to, 0.0f, radius, radius, mask, hit);
 }
 
 // 0x80087A4C
 int WeaponTracker::hasHit(int i, Thing* target)
 {
-    int j;
+    int bone;
     if (i == -1) {
-        for (j = 0; j < 21; j++) {
-            if (hasHit(j, target)) {
+        for (bone = 0; bone < ARRAY_SIZE(mHits); bone++) {
+            if (hasHit(bone, target)) {
                 return 1;
             }
         }
     } else {
-        for (j = 0; j < mHits[i].size(); j++) {
-            if (mHits[i][j].mThing == target) {
+        for (bone = 0; bone < mHits[i].size(); bone++) {
+            if (mHits[i][bone].mThing == target) {
                 return 1;
             }
         }
@@ -192,11 +196,11 @@ int WeaponTracker::hasHit(int i, Thing* target)
 void WeaponTracker::drawBone(int i)
 {
     if (i == -1) {
-        for (int j = 0; j < 21; j++) {
-            drawBone(j);
+        for (int bone = 0; bone < ARRAY_SIZE(mHits); bone++) {
+            drawBone(bone);
         }
     } else {
-        WeaponBone weaponBone = fn_80087250(i);
+        WeaponBone weaponBone = getWeaponBone(i);
         if (weaponBone.mRadius > 0.0f) {
             queueSphere(weaponBone.mRadius, weaponBone.mPosition, g_redF);
         }

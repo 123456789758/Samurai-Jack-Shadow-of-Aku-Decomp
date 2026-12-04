@@ -17,15 +17,27 @@
 
 ELEM_RESTYPE(FOURCC('i', 'n', 'd', 'x'), 4, 8);
 
-void* allocAram();  // audio memory
-struct AramBlock;
+// A block of audio memory (elem/aram.cpp has the struct)
+struct AramBlock {
+    /* 0x00 */ char unk0[0x14];
+    /* 0x14 */ unsigned long mAddress;  // its ARAM address
+};
+
+// A resource type (elem/twig/Resource.cpp)
+struct ResourceSpec {
+    /* 0x0 */ unsigned long typecode;
+    /* 0x4 */ int version;
+    /* 0x8 */ int alignment;
+};
+
+AramBlock* allocAram();  // audio memory
 void freeAramBlock(AramBlock* b);  // elem/mud/gamecube/streaming-lowlevel.cpp
 void copyToAramAndWait(unsigned long dst, const void* src, unsigned long size);  // copies to audio memory
 void checkReset();
 int diskGetStatus();
 void waitForFrame();
-void* findResourceSpec(unsigned long tag);  // a resource type
-extern "C" unsigned long fn_8013C260(unsigned long value, unsigned long align);  // rounds up
+ResourceSpec* findResourceSpec(unsigned long tag);
+extern "C" unsigned long roundUpUnsigned(unsigned long value, unsigned long align);  // rounds up
 extern "C" int roundUp(int value, int align);
 
 class ResourceFile;
@@ -116,10 +128,25 @@ struct MetaData {
     /* 0x04 */ int mOffset;
 };
 
+// A type of resource in a file
+struct ResourceFileType {
+    /* 0x0 */ unsigned long mTag;
+    /* 0x4 */ unsigned short mVersion;
+    /* 0x6 */ unsigned short mAlignment;
+};
+
 // The header of a resource file
 struct ResourceFileHeader {
     /* 0x00 */ unsigned long mMagic;  // 'res\n'
-    /* 0x04 */ unsigned long mVersion;  // the version (7.0) and the architecture (3: GameCube)
+    /* 0x04 */ union {
+        unsigned long mWord;  // checked as a whole (7.0, any architecture)
+        struct {
+            unsigned char mMajor;
+            unsigned char mMinor;
+            unsigned char mArch;  // 3: GameCube
+            unsigned char unk3;
+        } mParts;
+    } mVersion;
     /* 0x08 */ int mDataOffset;
     /* 0x0C */ unsigned long mDataSize;
     /* 0x10 */ int mAudioOffset;  // offset of the audio data
@@ -128,7 +155,7 @@ struct ResourceFileHeader {
     /* 0x1C */ int mMetaOffset;  // offset of the meta data
     /* 0x20 */ unsigned long mMetaSize;  // meta data size
     /* 0x24 */ unsigned long mTypeCount;  // types
-    /* 0x28 */ unsigned long mTypes[1][2];  // each type's tag, then its version and alignment
+    /* 0x28 */ ResourceFileType mTypes[1];  // mTypeCount of them
 };
 
 class ResourceFileBase {
@@ -210,7 +237,7 @@ public:
     /* 0x12C */ BlockPos mData;
     /* 0x134 */ BlockPos mResources;
     /* 0x13C */ BlockPos mMetaData;
-    /* 0x144 */ void* mAudio;  // in audio memory
+    /* 0x144 */ AramBlock* mAudio;  // in audio memory
     /* 0x148 */ int mAudioSize;
     /* 0x14C */ int mAudioOffset;  // in the file, when it is streamed
     /* 0x150 */ int mFile;  // -1: closed
@@ -274,6 +301,7 @@ static inline void loadNext()
     }
 }
 
+// 0x8013A414
 ResourceFile::~ResourceFile()
 {
     // NON-MATCHING: 7 of 62 instructions differ, starting before the call to memFreeAligned.
@@ -286,10 +314,11 @@ ResourceFile::~ResourceFile()
         delete mBlock;
     }
     if (mAudio) {
-        freeAramBlock((AramBlock*)mAudio);
+        freeAramBlock(mAudio);
     }
 }
 
+// 0x8013A50C
 void ResourceFile::release()
 {
     // NON-MATCHING: 25 of 99 instructions differ (ours has 3 fewer), starting before the call to
@@ -306,9 +335,9 @@ void ResourceFile::release()
         break;
     case 2: {
         for (int i = 0; i < ((MetaData*)mMetaData.get())->mCount; i++) {
-            MetaResource* e = &((MetaData*)mMetaData.get())->begin()[i];
+            MetaResource* entry = &((MetaData*)mMetaData.get())->begin()[i];
             extern void notifyUnloaded(unsigned long type, void* data, unsigned long size);
-            notifyUnloaded(e->mType, mData.get() + e->mOffset, e->mSize);
+            notifyUnloaded(entry->mType, mData.get() + entry->mOffset, entry->mSize);
         }
         mBlock->request(2);
         break;
@@ -396,31 +425,32 @@ void ResourceFile::onOpened(int file)
     }
 }
 
-void ResourceFile::onHeaderRead(int n)
+// 0x8013A978
+void ResourceFile::onHeaderRead(int bytesRead)
 {
     // NON-MATCHING: 57 of 172 instructions differ (ours has 5 fewer), starting before the call to
     // memAllocAligned.
-    if (n != 0x1000) {
+    if (bytesRead != 0x1000) {
         fail("premature EOF while reading header");
     }
-    int data = fn_8013C260(g_currentHeader->mDataSize, 0x20);
-    int size = data + fn_8013C260(g_currentHeader->mMetaSize, 0x800);
+    int data = roundUpUnsigned(g_currentHeader->mDataSize, 0x20);
+    int size = data + roundUpUnsigned(g_currentHeader->mMetaSize, 0x800);
     mPoolBlock = 0;
-    char* p;
+    char* area;
     if (mPool) {
         if (mFromEnd) {
-        p = mPool->takeFromEnd(size);
-    } else {
-        mPoolBlock = mPool->allocate(size);
-        p = 0;
-        if (mPoolBlock) {
-            p = (char*)mPoolBlock->mData;
+            area = mPool->takeFromEnd(size);
+        } else {
+            mPoolBlock = mPool->allocate(size);
+            area = 0;
+            if (mPoolBlock) {
+                area = (char*)mPoolBlock->mData;
+            }
         }
-    }
     } else {
-        p = (char*)memAllocAligned(0x20, size);
+        area = (char*)memAllocAligned(0x20, size);
     }
-    if (!p) {
+    if (!area) {
         fail("couldn't allocate data area");
     }
     mDataSize = size;
@@ -434,13 +464,13 @@ void ResourceFile::onHeaderRead(int n)
     if (mPoolBlock) {
         mBlock = mPoolBlock;
     } else {
-        mBlock = new StagedObject(p, size);
+        mBlock = new StagedObject(area, size);
     }
-    mData = BlockPos(mPoolBlock, p);
-    mResources = BlockPos(mPoolBlock, p + g_currentHeader->mResourcesOffset);
-    mMetaData = BlockPos(mPoolBlock, p + data);
+    mData = BlockPos(mPoolBlock, area);
+    mResources = BlockPos(mPoolBlock, area + g_currentHeader->mResourcesOffset);
+    mMetaData = BlockPos(mPoolBlock, area + data);
     diskRead(mFile, g_currentHeader->mDataOffset, mData.get(),
-                fn_8013C260(g_currentHeader->mDataSize, 0x800), new ResultCallback(this, &ResourceFile::onDataRead));
+        roundUpUnsigned(g_currentHeader->mDataSize, 0x800), new ResultCallback(this, &ResourceFile::onDataRead));
 }
 
 // 0x8013AC28
@@ -474,30 +504,32 @@ void ResourceFile::onAuxRead(int size)
     }
 }
 
-void fn_8013B368(const char* name, const ResourceFileHeader* h);
-void fn_8013B500(const ResourceFileHeader* h, int* meta, char* data, int audio);
+void checkHeader(const char* name, const ResourceFileHeader* h);
+void linkResources(const ResourceFileHeader* h, int* meta, char* data, int audio);
 void notifyLoaded(unsigned long type, void* data, unsigned long size);
 
-void ResourceFile::onLoaded(int n)
+// 0x8013AD54
+void ResourceFile::onLoaded(int bytesRead)
 {
     // NON-MATCHING: 37 of 103 instructions differ (ours has 5 fewer), starting before the call to
-    // fn_8013B500.
+    // linkResources.
     mState = 2;
     mBlock->release();
-    fn_8013B368(mName.mText, g_currentHeader);
+    checkHeader(mName.mText, g_currentHeader);
     int audio = 0;
     if (mAudio) {
-        audio = ((int*)mAudio)[5];
+        audio = mAudio->mAddress;
     }
-    fn_8013B500(g_currentHeader, (int*)mMetaData.get(), mData.get(), audio);
+    linkResources(g_currentHeader, (int*)mMetaData.get(), mData.get(), audio);
     int i;
     for (i = 0; i < ((MetaData*)mMetaData.get())->mCount; i++) {
-        MetaResource* e = &((MetaData*)mMetaData.get())->begin()[i];
-        notifyLoaded(e->mType, mData.get() + e->mOffset, e->mSize);
+        MetaResource* entry = &((MetaData*)mMetaData.get())->begin()[i];
+        notifyLoaded(entry->mType, mData.get() + entry->mOffset, entry->mSize);
     }
     loadNext();
 }
 
+// 0x8013AEF0
 void ResourceFile::getUsage(FileUsage* out)
 {
     // NON-MATCHING: 10 of 112 instructions differ (ours has 1 fewer), starting before the call to
@@ -507,19 +539,19 @@ void ResourceFile::getUsage(FileUsage* out)
         if (getState() == 2) {
             out->mDataSize = mDataSize;
             out->mAudioSize = mAudioSize;
-            for (MetaResource* e = ((MetaData*)mMetaData.get())->begin();
-                 e != ((MetaData*)mMetaData.get())->end(); e++) {
-                TypeUsage* t = out->getType(e->mType, 1);
-                if (e->mOffset & 1) {
-                    t->mAuxCount++;
-                    t->mAuxSize += e->mSize;
+            for (MetaResource* entry = ((MetaData*)mMetaData.get())->begin();
+                 entry != ((MetaData*)mMetaData.get())->end(); entry++) {
+                TypeUsage* type = out->getType(entry->mType, 1);
+                if (entry->mOffset & 1) {
+                    type->mAuxCount++;
+                    type->mAuxSize += entry->mSize;
                     out->mAuxCount++;
-                    out->mAuxSize += e->mSize;
+                    out->mAuxSize += entry->mSize;
                 } else {
-                    t->mCount++;
-                    t->mSize += e->mSize;
+                    type->mCount++;
+                    type->mSize += entry->mSize;
                     out->mCount++;
-                    out->mSize += e->mSize;
+                    out->mSize += entry->mSize;
                 }
             }
         }
@@ -541,11 +573,12 @@ void ResultCallback::onDone(int result)
     delete this;
 }
 
+// 0x8013B86C
 char* ResourceFile::getData()
 {
     if (getState() == 2) {
-        int ok = mBlock->mState != 3;
-        if (ok) {
+        int ready = mBlock->mState != 3;
+        if (ready) {
             return mResources.get();
         }
     }
@@ -594,7 +627,7 @@ void ResourceFile::startAuxRead()
     }
     g_auxReadOffset = g_currentHeader->mAudioOffset;
     g_auxRemaining = g_currentHeader->mAudioSize;
-    g_auxDest = ((int*)mAudio)[5];
+    g_auxDest = mAudio->mAddress;
     readAuxChunk();
 }
 
@@ -609,12 +642,13 @@ void ResourceFile::readAuxChunk()
                 new ResultCallback(this, &ResourceFile::onAuxRead));
 }
 
+// 0x8013BB2C
 void ResourceFile::readMetaData()
 {
     // NON-MATCHING: 10 of 44 instructions differ (ours has 1 fewer), starting before the call to
-    // fn_8013C260.
+    // roundUpUnsigned.
     diskRead(mFile, g_currentHeader->mMetaOffset, mMetaData.get(),
-                fn_8013C260(g_currentHeader->mMetaSize, 0x800), new ResultCallback(this, &ResourceFile::onMetaRead));
+                roundUpUnsigned(g_currentHeader->mMetaSize, 0x800), new ResultCallback(this, &ResourceFile::onMetaRead));
 }
 
 // 0x8013BBDC
@@ -684,17 +718,18 @@ TypeUsage* FileUsage::getType(unsigned long type, int make)
     return entry;
 }
 
-void fn_8013B368(const char* name, const ResourceFileHeader* h)
+// 0x8013B368
+void checkHeader(const char* name, const ResourceFileHeader* header)
 {
     // NON-MATCHING: 8 of 102 instructions differ, starting before the call to fatalError.
-    if (h->mMagic != 0x7265730A) {
+    if (header->mMagic != 0x7265730A) {
         fatalError("Resource file \"%s\" appears to be corrupted", name);
     }
-    if ((h->mVersion & 0xFFFF0000) != 0x07000000) {
+    if ((header->mVersion.mWord & 0xFFFF0000) != 0x07000000) {
         fatalError("Mismatched resource file version in \"%s\", expected %d.%d but found %d.%d", name, 7, 0,
-                    ((const unsigned char*)h)[4], ((const unsigned char*)h)[5]);
+                    header->mVersion.mParts.mMajor, header->mVersion.mParts.mMinor);
     }
-    unsigned int arch = ((const unsigned char*)h)[6];
+    unsigned int arch = header->mVersion.mParts.mArch;
     if (arch != 3) {
         const char* names[4] = {"XBox", "PC", "PS2", "GameCube"};
         if (arch < 4) {
@@ -702,39 +737,42 @@ void fn_8013B368(const char* name, const ResourceFileHeader* h)
         }
         fatalError("Resource file \"%s\" is for a bogus architecture (%d)", name, arch);
     }
-    for (unsigned int i = 0; i < h->mTypeCount; i++) {
-        const unsigned long* t = h->mTypes[i];
-        unsigned long* r = (unsigned long*)findResourceSpec(t[0]);
-        if (r) {
-            if (((const unsigned short*)t)[2] != r[1]) {
-                fatalError("Mismatched resource versions for '%.4s' in \"%s\": expected %d but found %d", t, name);
+    for (unsigned int i = 0; i < header->mTypeCount; i++) {
+        const ResourceFileType* type = &header->mTypes[i];
+        ResourceSpec* spec = findResourceSpec(type->mTag);
+        if (spec) {
+            //! @bug: these two messages print the expected and found values (%d %d) without
+            //! passing them
+            if (type->mVersion != spec->version) {
+                fatalError("Mismatched resource versions for '%.4s' in \"%s\": expected %d but found %d", type, name);
             }
-            if (((const unsigned short*)t)[3] != r[2]) {
-                fatalError("Mismatched resource alignments for '%.4s' in \"%s\": expected %d but found %d", t, name);
+            if (type->mAlignment != spec->alignment) {
+                fatalError("Mismatched resource alignments for '%.4s' in \"%s\": expected %d but found %d", type, name);
             }
         } else {
-            registerResourceSpec(t[0], ((const unsigned short*)t)[2], ((const unsigned short*)t)[3]);
+            registerResourceSpec(type->mTag, type->mVersion, type->mAlignment);
         }
     }
 }
 
-void fn_8013B500(const ResourceFileHeader* h, int* meta, char* data, int audio)
+// 0x8013B500
+void linkResources(const ResourceFileHeader* header, int* meta, char* data, int audio)
 {
     // NON-MATCHING: the original keeps data and audio in saved registers and computes the word's
     // address for cases 0 and 2 before the sign test (`add r10, r8, r11`); ours indexes it
-    MetaData* m = (MetaData*)meta;
-    for (int i = 0; i < m->mCount; i++) {
-        MetaResource* e = &m->begin()[i];
-        if (e->mFixups.mCount) {
-            if (e->mOffset & 1) {
+    MetaData* metaData = (MetaData*)meta;
+    for (int i = 0; i < metaData->mCount; i++) {
+        MetaResource* entry = &metaData->begin()[i];
+        if (entry->mFixups.mCount) {
+            if (entry->mOffset & 1) {
                 fatalError("Can't resolve fixups in the auxilary resource section.");
             }
-            char* base = data + e->mOffset;
-            for (int j = 0; j < e->mFixups.mCount; j++) {
-                const long x = e->mFixups.offsets()[j];
-                unsigned long off = x & 0x7FFFFFFC;
-                if ((int)x < 0) {
-                    switch (x & 3) {
+            char* base = data + entry->mOffset;
+            for (int fixup = 0; fixup < entry->mFixups.mCount; fixup++) {
+                const long word = entry->mFixups.offsets()[fixup];
+                unsigned long off = word & 0x7FFFFFFC;
+                if ((int)word < 0) {
+                    switch (word & 3) {
                     case 0:
                     case 2:
                         *(int*)(base + off) += (int)data;
@@ -746,7 +784,7 @@ void fn_8013B500(const ResourceFileHeader* h, int* meta, char* data, int audio)
                         fatalError("Can't handle extern fixups yet.");
                     }
                 } else {
-                    switch (x & 3) {
+                    switch (word & 3) {
                     case 0:
                         break;
                     case 2:
@@ -878,7 +916,7 @@ void notifyUnloaded(unsigned long type, void* data, unsigned long size)
 }
 
 // 0x8013C260
-extern "C" unsigned long fn_8013C260(unsigned long value, unsigned long align)
+extern "C" unsigned long roundUpUnsigned(unsigned long value, unsigned long align)
 {
     return (value + align - 1) & -align;
 }

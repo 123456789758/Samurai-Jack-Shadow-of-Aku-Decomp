@@ -65,7 +65,7 @@ void resumeStack(BehaviorStack* stack)
 }
 
 // 0x80184F74
-extern "C" int sendStackEvent(BehaviorStack* node, int msg)
+extern "C" int sendStackEvent(BehaviorStack* node, const char* msg)
 {
     return node->dispatchEvent(msg);
 }
@@ -164,112 +164,115 @@ extern const signed char g_orderParity[6] = {1, 1, 1, -1, -1, -1};
 extern const int lbl_803C2CEC = 0;  // unreferenced
 
 // Wraps an angle into [lo, hi)
-static inline float fn_80185370_inline(float a, float lo, float hi)
+static inline float wrapAngle(float angle, float low, float high)
 {
-    float r = fmodf(a - lo, hi - lo);
-    if (0.0f > r) {
-        r += hi - lo;
+    float wrapped = fmodf(angle - low, high - low);
+    if (0.0f > wrapped) {
+        wrapped += high - low;
     }
-    return r + lo;
+    return wrapped + low;
 }
 
-static inline float fn_80185370_inline2(float x, float lo, float hi)  // clamp
+static inline float clampValue(float value, float low, float high)  // clamp
 {
-    return x > lo ? (x < hi ? x : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
+// 0x80185370
 // The other Euler angles giving the same rotation
-Vec fn_80185370(const Vec& e, int order)
+Vec otherEuler(const Vec& angles, int order)
 {
     // NON-MATCHING: register allocation (the original keeps z and y in f30/f31 and the bounds in f28/f29)
-    const int* o = s_orderAxes[order];
-    float r[3];
-    float x = e[o[0]] + 3.1415927f;
-    float z = e[o[2]] + 3.1415927f;
-    float y = 3.1415927f - e[o[1]];
-    r[o[0]] = fn_80185370_inline(x, -3.1415927f, 3.1415927f);
-    r[o[1]] = fn_80185370_inline(y, -3.1415927f, 3.1415927f);
-    r[o[2]] = fn_80185370_inline(z, -3.1415927f, 3.1415927f);
-    return Vec(*(const Vec*)r);
+    const int* axes = s_orderAxes[order];
+    float result[3];
+    float first = angles[axes[0]] + 3.1415927f;
+    float third = angles[axes[2]] + 3.1415927f;
+    float second = 3.1415927f - angles[axes[1]];
+    result[axes[0]] = wrapAngle(first, -3.1415927f, 3.1415927f);
+    result[axes[1]] = wrapAngle(second, -3.1415927f, 3.1415927f);
+    result[axes[2]] = wrapAngle(third, -3.1415927f, 3.1415927f);
+    return Vec(*(const Vec*)result);
 }
 
 // whether two angles are within tol
-static inline int fn_801854B4_inline(float a, float b, float tol)
+static inline int anglesClose(float left, float right, float tol)
 {
-    return absValue(a - b) <= tol;
+    return absValue(left - right) <= tol;
 }
 
+// 0x801854B4
 // Whether two sets of Euler angles give the same rotation
-int fn_801854B4(const Vec& a, const Vec& b, int order, float tol)
+int sameRotation(const Vec& left, const Vec& right, int order, float tol)
 {
     // NON-MATCHING: the original copies each of the six wrapped angles into a second register
     // (six more saved FPRs) and has 0x30 more bytes of frame (six 8-byte inline frames?)
-    const int* o = s_orderAxes[order];
-    const float* pa = &a.mX;
-    const float* pb = &b.mX;
-    float a0 = fn_80185370_inline(pa[o[0]], -3.1415927f, 3.1415927f);
-    float a1 = fn_80185370_inline(pa[o[1]], -3.1415927f, 3.1415927f);
-    float a2 = fn_80185370_inline(pa[o[2]], -3.1415927f, 3.1415927f);
-    float b0 = fn_80185370_inline(pb[o[0]], -3.1415927f, 3.1415927f);
-    float b1 = fn_80185370_inline(pb[o[1]], -3.1415927f, 3.1415927f);
-    float b2 = fn_80185370_inline(pb[o[2]], -3.1415927f, 3.1415927f);
-    float g = (float)g_orderParity[order] * 3.1415927f * 0.5f;
-    if (fn_801854B4_inline(a1, -g, tol) && fn_801854B4_inline(b1, -g, tol)) {
-        return absValue(fn_80185370_inline((a0 + a2) - (b0 + b2), -3.1415927f, 3.1415927f)) <= tol;
+    const int* axes = s_orderAxes[order];
+    const float* leftAngles = &left.mX;
+    const float* rightAngles = &right.mX;
+    float a0 = wrapAngle(leftAngles[axes[0]], -3.1415927f, 3.1415927f);
+    float a1 = wrapAngle(leftAngles[axes[1]], -3.1415927f, 3.1415927f);
+    float a2 = wrapAngle(leftAngles[axes[2]], -3.1415927f, 3.1415927f);
+    float b0 = wrapAngle(rightAngles[axes[0]], -3.1415927f, 3.1415927f);
+    float b1 = wrapAngle(rightAngles[axes[1]], -3.1415927f, 3.1415927f);
+    float b2 = wrapAngle(rightAngles[axes[2]], -3.1415927f, 3.1415927f);
+    float gimbal = (float)g_orderParity[order] * 3.1415927f * 0.5f;
+    if (anglesClose(a1, -gimbal, tol) && anglesClose(b1, -gimbal, tol)) {
+        return absValue(wrapAngle((a0 + a2) - (b0 + b2), -3.1415927f, 3.1415927f)) <= tol;
     }
-    if (fn_801854B4_inline(a1, g, tol) && fn_801854B4_inline(b1, g, tol)) {
-        return absValue(fn_80185370_inline((a0 - a2) - (b0 - b2), -3.1415927f, 3.1415927f)) <= tol;
+    if (anglesClose(a1, gimbal, tol) && anglesClose(b1, gimbal, tol)) {
+        return absValue(wrapAngle((a0 - a2) - (b0 - b2), -3.1415927f, 3.1415927f)) <= tol;
     }
     if (absValue(a1) > 1.5707964f) {
         // the wrapped angles are dropped (only fmodf's calls remain in the game's code)
         a2 += 3.1415927f;
-        fn_80185370_inline(a2, -3.1415927f, 3.1415927f);
+        wrapAngle(a2, -3.1415927f, 3.1415927f);
         a1 = 3.1415927f - a1;
-        fn_80185370_inline(a1, -3.1415927f, 3.1415927f);
+        wrapAngle(a1, -3.1415927f, 3.1415927f);
         a0 += 3.1415927f;
-        fn_80185370_inline(a0, -3.1415927f, 3.1415927f);
+        wrapAngle(a0, -3.1415927f, 3.1415927f);
     }
     if (absValue(b1) > 1.5707964f) {
         // the wrapped angles are dropped (only fmodf's calls remain in the game's code)
         b2 += 3.1415927f;
-        fn_80185370_inline(b2, -3.1415927f, 3.1415927f);
+        wrapAngle(b2, -3.1415927f, 3.1415927f);
         b1 = 3.1415927f - b1;
-        fn_80185370_inline(b1, -3.1415927f, 3.1415927f);
+        wrapAngle(b1, -3.1415927f, 3.1415927f);
         b0 += 3.1415927f;
-        fn_80185370_inline(b0, -3.1415927f, 3.1415927f);
+        wrapAngle(b0, -3.1415927f, 3.1415927f);
     }
-    return fn_801854B4_inline(a2, b2, tol) && fn_801854B4_inline(a0, b0, tol) && fn_801854B4_inline(a1, b1, tol);
+    return anglesClose(a2, b2, tol) && anglesClose(a0, b0, tol) && anglesClose(a1, b1, tol);
 }
 
+// 0x801858FC
 // The set of Euler angles for e closest to ref, each within pi of it. NON-MATCHING: a float test
 // the original has in the bso form (cror + bso; unsolved, see CLAUDE.md); 78 of 126 instructions
-// differ (ours has 4 fewer), starting before the call to fn_80185370.
-Vec fn_801858FC(const Vec& ref, const Vec& e, int order)
+// differ (ours has 4 fewer), starting before the call to otherEuler.
+Vec closestEuler(const Vec& ref, const Vec& angles, int order)
 {
-    Vec alt = fn_80185370(e, order);
+    Vec alt = otherEuler(angles, order);
     int i;
-    float d0 = 0.0f;
+    float farthest = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = absValue(fn_80185370_inline(e[i] - ref[i], -3.1415927f, 3.1415927f));
-        if (d0 < d) {
-            d0 = d;
+        float diff = absValue(wrapAngle(angles[i] - ref[i], -3.1415927f, 3.1415927f));
+        if (farthest < diff) {
+            farthest = diff;
         }
     }
-    float d1 = 0.0f;
+    float altFarthest = 0.0f;
     for (i = 0; i < 3; i++) {
-        float d = absValue(fn_80185370_inline(alt[i] - ref[i], -3.1415927f, 3.1415927f));
-        if (d1 < d) {
-            d1 = d;
+        float diff = absValue(wrapAngle(alt[i] - ref[i], -3.1415927f, 3.1415927f));
+        if (altFarthest < diff) {
+            altFarthest = diff;
         }
     }
-    if (d0 < d1) {
-        alt = e;
+    if (farthest < altFarthest) {
+        alt = angles;
     }
-    Vec r = alt;
+    Vec result = alt;
     for (i = 0; i < 3; i++) {
-        r[i] = fn_80185370_inline(r[i], ref[i] - 3.1415927f, ref[i] + 3.1415927f);
+        result[i] = wrapAngle(result[i], ref[i] - 3.1415927f, ref[i] + 3.1415927f);
     }
-    return r;
+    return result;
 }
 
 static inline float& elementRef(Mat& matrix, int row, int column)
@@ -375,13 +378,14 @@ void eulerToMatrixPair(const Vec& angles, int order, Mat* out)
     out[1].mValues[3][3] = 1.0f;
 }
 
+// 0x80185EF4
 // Quaternion from Euler angles
-Vec4 fn_80185EF4(const Vec& e, int order)
+Vec4 rotationFromEuler(const Vec& angles, int order)
 {
     // NON-MATCHING: case 4's products are scheduled differently
-    float hx = e.mX * 0.5f;
-    float hy = e.mY * 0.5f;
-    float hz = e.mZ * 0.5f;
+    float hx = angles.mX * 0.5f;
+    float hy = angles.mY * 0.5f;
+    float hz = angles.mZ * 0.5f;
     float sx = sinf(hx);
     float cx = cosf(hx);
     float sy = sinf(hy);
@@ -405,266 +409,271 @@ Vec4 fn_80185EF4(const Vec& e, int order)
     return Vec4(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
+// 0x801861F0
 // Euler angles from a rotation matrix
-Vec& fn_801861F0(Vec& e, const Mat& m, int order)
+Vec& eulerFromMatrix(Vec& angles, const Mat& matrix, int order)
 {
     // NON-MATCHING: the stores to r[k] and r[j] have their address operands the other way round
-    int j = s_orderAxes[order][1];
-    int i = s_orderAxes[order][0];
-    int k = s_orderAxes[order][2];
-    float* r = &e.mX;
-    float s = g_orderParity[order];
-    if (m.getRow(j)[k] != 0.0f || m.getRow(k)[k] != 0.0f) {
-        r[k] = atan2f(s * m.getRow(i)[j], m.getRow(i)[i]);
-        r[j] = asinf(fn_80185370_inline2(-s * m.getRow(i)[k], -1.0f, 1.0f));
-        r[i] = atan2f(s * m.getRow(j)[k], m.getRow(k)[k]);
+    int axisJ = s_orderAxes[order][1];
+    int axisI = s_orderAxes[order][0];
+    int axisK = s_orderAxes[order][2];
+    float* out = &angles.mX;
+    float parity = g_orderParity[order];
+    if (matrix.getRow(axisJ)[axisK] != 0.0f || matrix.getRow(axisK)[axisK] != 0.0f) {
+        out[axisK] = atan2f(parity * matrix.getRow(axisI)[axisJ], matrix.getRow(axisI)[axisI]);
+        out[axisJ] = asinf(clampValue(-parity * matrix.getRow(axisI)[axisK], -1.0f, 1.0f));
+        out[axisI] = atan2f(parity * matrix.getRow(axisJ)[axisK], matrix.getRow(axisK)[axisK]);
     } else {
-        s = -s;
-        r[k] = atan2f(s * m.getRow(j)[i], m.getRow(j)[j]);
-        r[j] = asinf(fn_80185370_inline2(s * m.getRow(i)[k], -1.0f, 1.0f));
-        r[i] = 0.0f;
+        parity = -parity;
+        out[axisK] = atan2f(parity * matrix.getRow(axisJ)[axisI], matrix.getRow(axisJ)[axisJ]);
+        out[axisJ] = asinf(clampValue(parity * matrix.getRow(axisI)[axisK], -1.0f, 1.0f));
+        out[axisI] = 0.0f;
     }
-    return e;
+    return angles;
 }
 
+// 0x80186538
 // Euler angles from a quaternion. NON-MATCHING: the original's stack frame is 0x10 bytes smaller;
 // 85 of 132 instructions differ (ours has 2 more), starting before the call to asinf.
-Vec& fn_80186538(Vec& e, const Vec4& q, int order)
+Vec& eulerFromRotation(Vec& angles, const Vec4& rot, int order)
 {
-    int i = s_orderAxes[order][0];
-    int j = s_orderAxes[order][1];
-    int k = s_orderAxes[order][2];
-    float* r = &e.mX;
-    float s = g_orderParity[order];
-    float qj = q[j];
-    float w = s * q.mW;
-    float qk = q[k];
-    float qi = q[i];
-    float t = qi * qk - w * qj;
-    float t2 = t + t;
-    if (absValue(t2) <= 0.9999) {
-        float c = qi * qi + qj * qj;
-        float d = qk * qk + qj * qj;
-        float f = qj * qk + w * qi;
-        float g = qi * qj + w * qk;
-        r[j] = asinf(fn_80185370_inline2(-s * t2, -1.0f, 1.0f));
-        r[k] = atan2f(s * (g + g), 1.0f - (d + d));
-        r[i] = atan2f(s * (f + f), 1.0f - (c + c));
+    int axisI = s_orderAxes[order][0];
+    int axisJ = s_orderAxes[order][1];
+    int axisK = s_orderAxes[order][2];
+    float* out = &angles.mX;
+    float parity = g_orderParity[order];
+    float qj = rot[axisJ];
+    float qw = parity * rot.mW;
+    float qk = rot[axisK];
+    float qi = rot[axisI];
+    float sinTerm = qi * qk - qw * qj;
+    float sinTerm2 = sinTerm + sinTerm;
+    if (absValue(sinTerm2) <= 0.9999) {
+        float termI = qi * qi + qj * qj;
+        float termK = qk * qk + qj * qj;
+        float termXI = qj * qk + qw * qi;
+        float termXK = qi * qj + qw * qk;
+        out[axisJ] = asinf(clampValue(-parity * sinTerm2, -1.0f, 1.0f));
+        out[axisK] = atan2f(parity * (termXK + termXK), 1.0f - (termK + termK));
+        out[axisI] = atan2f(parity * (termXI + termXI), 1.0f - (termI + termI));
     } else {
-        float a = qj * qi - w * qk;
-        float b = qk * qk + qi * qi;
-        s = -s;
-        r[k] = atan2f(s * (a + a), 1.0f - (b + b));
-        r[j] = asinf(fn_80185370_inline2(t2 * s, -1.0f, 1.0f));
-        r[i] = 0.0f;
+        float termA = qj * qi - qw * qk;
+        float termB = qk * qk + qi * qi;
+        parity = -parity;
+        out[axisK] = atan2f(parity * (termA + termA), 1.0f - (termB + termB));
+        out[axisJ] = asinf(clampValue(sinTerm2 * parity, -1.0f, 1.0f));
+        out[axisI] = 0.0f;
     }
-    return e;
+    return angles;
 }
 
+// 0x80186740
 // The smallest of the differences is within tol
-int fn_80186740(const Vec& a, const Vec& b, float tol)
+int smallestWithin(const Vec& left, const Vec& right, float tol)
 {
-    float x = absValue(a.mX - b.mX);
-    float y = absValue(a.mY - b.mY);
-    float z = absValue(a.mZ - b.mZ);
+    float diffX = absValue(left.mX - right.mX);
+    float diffY = absValue(left.mY - right.mY);
+    float diffZ = absValue(left.mZ - right.mZ);
     // NON-MATCHING: the original's minimums are in the bso form (it keeps x and branches over
     // the copy; see CLAUDE.md's float clamps)
-    float d = x <= y ? x : y;
-    d = d <= z ? d : z;
-    return d <= tol;
+    float smallest = diffX <= diffY ? diffX : diffY;
+    smallest = smallest <= diffZ ? smallest : diffZ;
+    return smallest <= tol;
 }
 
+// 0x801867A4
 // Computes the largest angle difference and drops it. NON-MATCHING: a float test the original has
 // in the bso form (cror + bso; unsolved, see CLAUDE.md); 8 of 48 instructions differ (ours has 3
 // fewer), starting before the call to fmodf.
-void fn_801867A4(const Vec& a, const Vec& b)
+void dropLargest(const Vec& left, const Vec& right)
 {
-    float m = 0.0f;
+    float largest = 0.0f;
     for (int i = 0; i < 3; i++) {
-        float d = absValue(fn_80185370_inline((&b.mX)[i] - (&a.mX)[i], -3.1415927f, 6.2831855f - 3.1415927f));
-        if (m < d) {
-            m = d;
+        float diff = absValue(wrapAngle((&right.mX)[i] - (&left.mX)[i], -3.1415927f, 6.2831855f - 3.1415927f));
+        if (largest < diff) {
+            largest = diff;
         }
     }
 }
 
 // Applies operator op (see findLogicOp) to n inputs; sel is the selected input in and the chosen
-// one out, out the result (and the running sum for selectsum). fn_80186864 below has the
+// one out, out the result (and the running sum for selectsum). combineLogic below has the
 // NON-MATCHING note.
 // a mod b, never negative
-static inline int fn_80186864_inline(int a, unsigned int b)
+static inline int applyLogicOp(int value, unsigned int modulus)
 {
-    if (a < 0) {
-        return b - ((b - (a + 1)) % b + 1);
+    if (value < 0) {
+        return modulus - ((modulus - (value + 1)) % modulus + 1);
     }
-    return a % b;
+    return value % modulus;
 }
 
-void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag)
+// 0x80186864
+void combineLogic(int operation, const float* values, int count, float* sel, float* out, int flag)
 {
     // NON-MATCHING: the cases are in the original's order (case 0 shares the default); left:
     // the index clamp's registers, the range case (the original keeps both bounds in separate
     // registers per iteration), nand/nor's first test, and the elevator's modulo
-    int s = (int)*sel;
+    int selected = (int)*sel;
     int idx;
-    if (s >= 1) {
-        idx = n - 1;
-        if (n - 1 > s) {
-            idx = s;
+    if (selected >= 1) {
+        idx = count - 1;
+        if (count - 1 > selected) {
+            idx = selected;
         }
     } else {
         idx = 0;
     }
     int res = idx;
-    float r;
-    switch (op) {
+    float result;
+    switch (operation) {
     case 1:  // plus
-        r = 0.0f;
-        for (int k = 0; k < n; k++) {
-            r += v[k];
+        result = 0.0f;
+        for (int i = 0; i < count; i++) {
+            result += values[i];
         }
         break;
     case 2:  // minus
-        if (n == 0) {
-            r = 0.0f;
-        } else if (n == 1) {
-            r = -v[0];
+        if (count == 0) {
+            result = 0.0f;
+        } else if (count == 1) {
+            result = -values[0];
         } else {
-            r = v[0];
-            for (int k = 1; k < n; k++) {
-                r -= v[k];
+            result = values[0];
+            for (int i = 1; i < count; i++) {
+                result -= values[i];
             }
         }
         break;
     case 3:  // times
-        r = 1.0f;
-        for (int k = 0; k < n; k++) {
-            r *= v[k];
+        result = 1.0f;
+        for (int i = 0; i < count; i++) {
+            result *= values[i];
         }
         break;
     case 4:  // max
-        r = v[idx];
-        for (int k = 0; k < n; k++) {
-            if (v[k] > r) {
-                res = k;
-                r = v[k];
+        result = values[idx];
+        for (int i = 0; i < count; i++) {
+            if (values[i] > result) {
+                res = i;
+                result = values[i];
             }
         }
         break;
     case 5:  // min
-        r = v[idx];
-        for (int k = 0; k < n; k++) {
-            if (v[k] < r) {
-                res = k;
-                r = v[k];
+        result = values[idx];
+        for (int i = 0; i < count; i++) {
+            if (values[i] < result) {
+                res = i;
+                result = values[i];
             }
         }
         break;
     case 22: {  // range
-        float lo = v[0];
-        float hi = v[0];
-        for (int k = 1; k < n; k++) {
-            if (v[k] < lo) {
-                lo = v[k];
+        float low = values[0];
+        float high = values[0];
+        for (int i = 1; i < count; i++) {
+            if (values[i] < low) {
+                low = values[i];
             }
-            if (v[k] > hi) {
-                hi = v[k];
+            if (values[i] > high) {
+                high = values[i];
             }
         }
-        r = hi - lo;
+        result = high - low;
         break;
     }
     case 6:  // or: the first nonzero input
-        r = 0.0f;
+        result = 0.0f;
         res = 0;
-        for (int k = 0; k < n; k++) {
-            if (v[k] != 0.0f) {
-                res = k;
-                r = v[k];
+        for (int i = 0; i < count; i++) {
+            if (values[i] != 0.0f) {
+                res = i;
+                result = values[i];
                 break;
             }
         }
         break;
     case 13:  // nor: 0 at the first nonzero input
         res = 0;
-        r = 1.0f;
-        for (int k = 0; n > k; k++) {
-            if (v[k] != 0.0f) {
-                res = k;
-                r = 0.0f;
+        result = 1.0f;
+        for (int i = 0; count > i; i++) {
+            if (values[i] != 0.0f) {
+                res = i;
+                result = 0.0f;
                 break;
             }
         }
         break;
     case 7:  // and: 0 at the first zero input
-        r = 1.0f;
+        result = 1.0f;
         res = 0;
-        for (int k = 0; k < n; k++) {
-            if (v[k] == 0.0f) {
-                res = k;
-                r = 0.0f;
+        for (int i = 0; i < count; i++) {
+            if (values[i] == 0.0f) {
+                res = i;
+                result = 0.0f;
                 break;
             }
         }
         break;
     case 12:  // nand: 1 at the first zero input
         res = 0;
-        r = 0.0f;
-        for (int k = 0; n > k; k++) {
-            if (v[k] == 0.0f) {
-                res = k;
-                r = 1.0f;
+        result = 0.0f;
+        for (int i = 0; count > i; i++) {
+            if (values[i] == 0.0f) {
+                res = i;
+                result = 1.0f;
                 break;
             }
         }
         break;
     case 8:  // xor
-        r = 0.0f;
-        for (int k = 0; k < n; k++) {
-            if (v[k] != 0.0f) {
-                r = 1.0f - r;
+        result = 0.0f;
+        for (int i = 0; i < count; i++) {
+            if (values[i] != 0.0f) {
+                result = 1.0f - result;
             }
         }
         break;
     case 14:  // xnor
-        r = 1.0f;
-        for (int k = 0; k < n; k++) {
-            if (v[k] != 0.0f) {
-                r = 1.0f - r;
+        result = 1.0f;
+        for (int i = 0; i < count; i++) {
+            if (values[i] != 0.0f) {
+                result = 1.0f - result;
             }
         }
         break;
     case 9:  // not
-        r = (n == 0 || v[0] == 0.0f) ? 1.0f : 0.0f;
+        result = (count == 0 || values[0] == 0.0f) ? 1.0f : 0.0f;
         break;
     case 10:  // select
-        r = v[idx];
+        result = values[idx];
         break;
     case 11:  // selectsum
-        r = *out;
+        result = *out;
         if (flag != 0) {
-            r = *out + v[idx];
+            result = *out + values[idx];
         }
         break;
     case 15: {  // elevator: the highest of the other inputs, else the next one after the selected
         int best = 0;
-        r = 0.0f;
-        for (int k = 1; k < n; k++) {
-            if (v[k] > r) {
-                best = k;
-                r = v[k];
+        result = 0.0f;
+        for (int i = 1; i < count; i++) {
+            if (values[i] > result) {
+                best = i;
+                result = values[i];
             }
         }
         if (best != 0) {
             res = best;
         } else {
-            if (v[0] <= 0.0f) {
-                r = *out;
+            if (values[0] <= 0.0f) {
+                result = *out;
                 break;
             }
-            best = fn_80186864_inline(idx, n - 1) + 1;
+            best = applyLogicOp(idx, count - 1) + 1;
         }
-        r = (float)best;
+        result = (float)best;
         break;
     }
     case 16:  // equal
@@ -673,34 +682,34 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     case 19:  // greaterorequal
     case 20:  // less
     case 21:  // lessorequal
-        r = 1.0f;
-        for (int k = 1; k < n; k++) {
-            bool ok = false;
-            float a = v[k - 1];
-            float b = v[k];
-            switch (op) {
+        result = 1.0f;
+        for (int i = 1; i < count; i++) {
+            bool passed = false;
+            float prev = values[i - 1];
+            float cur = values[i];
+            switch (operation) {
             case 16:
-                ok = a == b;
+                passed = prev == cur;
                 break;
             case 17:
-                ok = a != b;
+                passed = prev != cur;
                 break;
             case 18:
-                ok = a > b;
+                passed = prev > cur;
                 break;
             case 19:
-                ok = a >= b;
+                passed = prev >= cur;
                 break;
             case 20:
-                ok = a < b;
+                passed = prev < cur;
                 break;
             case 21:
-                ok = a <= b;
+                passed = prev <= cur;
                 break;
             }
-            if (!ok) {
-                res = k;
-                r = 0.0f;
+            if (!passed) {
+                res = i;
+                result = 0.0f;
                 break;
             }
         }
@@ -709,7 +718,7 @@ void fn_80186864(int op, const float* v, int n, float* sel, float* out, int flag
     default:
         return;
     }
-    *out = r;
+    *out = result;
     *sel = (float)res;
 }
 

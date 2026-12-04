@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/JackArmor.cpp"
 // Jack's armor (jackmain/JackArmor.h): its effects, its levels and the bones it hides. The names
-// are made up, except the parameter names armorType and typeInfo (from its asserts); the unmatched
-// functions keep their address names.
+// are made up, except the parameter names armorType and typeInfo (from its asserts).
 // NON-MATCHING: the original also has copies of __node_alloc's pair and of a map<string, 4-byte>
 // erase (first copy fn_8004C604) from a header not identified yet (game.cpp lacks them too).
 #include "elem/macros.h"
@@ -51,10 +50,11 @@ ArmorTypeInfo g_armorTypes[4] = {
 // 0x40 unreferenced zero bytes after the table (an explicitly initialized object)
 float lbl_80262350[16] = {0.0f};
 
-void JackArmor::fn_80088784(int armorType)
+// 0x80088784
+void JackArmor::putOn(int armorType)
 {
     // NON-MATCHING: 52 of 147 instructions differ (ours has 1 more), starting before the call to
-    // fn_801967E8.
+    // assertFailed.
     if (!mPlayer.operator->()) {
         return;
     }
@@ -69,20 +69,21 @@ void JackArmor::fn_80088784(int armorType)
         mTypeInfo = 0;
         mLevel = 0;
     } else {
-        fn_80088D94();
+        applyToPlayer();
         const ArmorTypeInfo* typeInfo = &g_armorTypes[armorType];
         mTypeInfo = typeInfo;
         ELEM_ASSERT(75, typeInfo);
         mHits = 0;
         mLevel = 3;
         const char* name = mTypeInfo->mEffect3;
-        Critter* p = mPlayer.operator->();
-        CellList cells(getThingCell(p));
-        mEffect.fn_800FE22C(name, &cells, 8, p, 0, getGameScheduler(), 8);
+        Critter* player = mPlayer.operator->();
+        CellList cells(getThingCell(player));
+        mEffect.startNamed(name, &cells, 8, player, 0, getGameScheduler(), 8);
     }
 }
 
-void JackArmor::fn_800889CC(int level)
+// 0x800889CC
+void JackArmor::setLevel(int level)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 16 of 178 instructions differ (ours
     // has 4 more), starting before the call to getThingCell.
@@ -102,28 +103,28 @@ void JackArmor::fn_800889CC(int level)
         name = mTypeInfo->mEffect1;
         break;
     }
-    Critter* p = (Critter*)g_sim->playerCritter;
-    Mat m;
-    makeTranslation(m, p->getCenter());
-    EffectHandle fx;
+    Critter* player = (Critter*)g_sim->playerCritter;
+    Mat matrix;
+    makeTranslation(matrix, player->getCenter());
+    EffectHandle effect;
     {
         const char* hit = mTypeInfo->mLoseEffect;
         CellList cells;
-        CellId id = getThingCell(p);
+        CellId id = getThingCell(player);
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        fx.fn_800FE22C(hit, &cells, 9, 0, &m, getGameScheduler(), 8);
+        effect.startNamed(hit, &cells, 9, 0, &matrix, getGameScheduler(), 8);
     }
     mEffect.stop(1);
     mEffect.release();
     if (name) {
-        CellId id = getThingCell(p);
+        CellId id = getThingCell(player);
         CellList cells;
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        mEffect.fn_800FE22C(name, &cells, 8, p, 0, getGameScheduler(), 8);
+        mEffect.startNamed(name, &cells, 8, player, 0, getGameScheduler(), 8);
     } else {
         showBones();
         mArmorType = -1;
@@ -148,7 +149,7 @@ int JackArmor::takeHit(int damage)
     }
     if (mHits >= mTypeInfo->mHitsPerLevel) {
         if (mPlayer.operator->()) {
-            fn_800889CC(mLevel - 1);
+            setLevel(mLevel - 1);
         }
         damage = 0;
     }
@@ -156,53 +157,54 @@ int JackArmor::takeHit(int damage)
 }
 
 // Scales a bone's first three rows
-static inline void fn_80088D94_inline(Mat& m, float s)
+static inline void scaleBoneRows(Mat& matrix, float scale)
 {
-    m[0][0] *= s;
-    m[0][1] *= s;
-    m[0][2] *= s;
-    m[0][3] *= s;
-    m[1][0] *= s;
-    m[1][1] *= s;
-    m[1][2] *= s;
-    m[1][3] *= s;
-    m[2][0] *= s;
-    m[2][1] *= s;
-    m[2][2] *= s;
-    m[2][3] *= s;
+    matrix[0][0] *= scale;
+    matrix[0][1] *= scale;
+    matrix[0][2] *= scale;
+    matrix[0][3] *= scale;
+    matrix[1][0] *= scale;
+    matrix[1][1] *= scale;
+    matrix[1][2] *= scale;
+    matrix[1][3] *= scale;
+    matrix[2][0] *= scale;
+    matrix[2][1] *= scale;
+    matrix[2][2] *= scale;
+    matrix[2][3] *= scale;
 }
 
 // Scales a bone away (hides it)
-static inline void fn_80088D94_inline2(JointState* b)
+static inline void hideBone(JointState* joint)
 {
-    if (b) {
-        fn_80088D94_inline(b->mLocal, 0.0f);
-        *(Vec4*)b->mLocal[3] = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
-        b->mSetOutside = 1;
+    if (joint) {
+        scaleBoneRows(joint->mLocal, 0.0f);
+        *(Vec4*)joint->mLocal[3] = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        joint->mSetOutside = 1;
     }
 }
 
-void JackArmor::fn_80088D94()
+// 0x80088D94
+void JackArmor::applyToPlayer()
 {
     // NON-MATCHING: 136 of 390 instructions differ (ours has 10 fewer), starting before the call to
-    // AnimPlayer::fn_800F4AFC.
+    // AnimPlayer::findJointState.
     if (!mPlayer.operator->()) {
         return;
     }
-    AnimPlayer* a = mPlayer->mAnimPlayer;
-    if (!a) {
+    AnimPlayer* anims = mPlayer->mAnimPlayer;
+    if (!anims) {
         return;
     }
-    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale1"));
-    fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale2"));
-    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale1"));
-    fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale2"));
-    JointState* hair = a->fn_800F4AFC("hair");
+    hideBone(anims->findJointState("R_LowArmScale1"));
+    hideBone(anims->findJointState("R_LowArmScale2"));
+    hideBone(anims->findJointState("L_LowArmScale1"));
+    hideBone(anims->findJointState("L_LowArmScale2"));
+    JointState* hair = anims->findJointState("hair");
     if (hair) {
-        fn_80088D94_inline(hair->mLocal, 0.0f);
+        scaleBoneRows(hair->mLocal, 0.0f);
         hair->mSetOutside = 1;
     }
-    fn_80088D94_inline2(a->fn_800F4AFC("pony1"));
+    hideBone(anims->findJointState("pony1"));
 }
 
 // 0x800893AC
@@ -216,28 +218,28 @@ void JackArmor::showBones()
         return;
     }
     JointState* joint;
-    if ((joint = player->fn_800F4AFC("R_LowArmScale1")) != 0) {
+    if ((joint = player->findJointState("R_LowArmScale1")) != 0) {
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("R_LowArmScale2")) != 0) {
+    if ((joint = player->findJointState("R_LowArmScale2")) != 0) {
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("L_LowArmScale1")) != 0) {
+    if ((joint = player->findJointState("L_LowArmScale1")) != 0) {
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("L_LowArmScale2")) != 0) {
+    if ((joint = player->findJointState("L_LowArmScale2")) != 0) {
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("hair")) != 0) {
+    if ((joint = player->findJointState("hair")) != 0) {
         *(Vec4*)joint->mLocal[0] = g_identity.getRow(0);
         *(Vec4*)joint->mLocal[1] = g_identity.getRow(1);
         *(Vec4*)joint->mLocal[2] = g_identity.getRow(2);
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("pony1")) != 0) {
+    if ((joint = player->findJointState("pony1")) != 0) {
         joint->mSetOutside = 0;
     }
-    if ((joint = player->fn_800F4AFC("pony2")) != 0) {
+    if ((joint = player->findJointState("pony2")) != 0) {
         joint->mSetOutside = 0;
     }
 }
@@ -258,7 +260,7 @@ ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 void JackArmor::loseLevel()
 {
     if (mPlayer.operator->()) {
-        fn_800889CC(mLevel - 1);
+        setLevel(mLevel - 1);
     }
 }
 
@@ -284,7 +286,7 @@ int JackArmor::getHitsLeft()
 void JackArmor::hideBones()
 {
     if (mArmorType > -1) {
-        fn_80088D94();
+        applyToPlayer();
     }
 }
 

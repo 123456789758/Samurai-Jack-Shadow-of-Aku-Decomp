@@ -2,8 +2,8 @@
 #define JACKMAIN_CALLBOARD_H
 // The file name is made up (the original's isn't known).
 // The board where enemies post rescue calls (jackmain/callboard.cpp): who calls and where to
-// come. It is cleared every 30 frames. The names are made up, and the unmatched functions keep
-// their address names.
+// come. It is cleared every 30 frames. The names are made up; the functions whose purpose is
+// unknown keep their address names.
 #include <vector>
 #include "elem/bent/taskmanager.h"
 #include "elem/bent/vecmath.h"
@@ -12,7 +12,7 @@ class CritterAI;
 class TaskManager;
 
 struct RescueCall {
-    /* 0x00 */ int unk0;
+    /* 0x00 */ int mId;
     /* 0x04 */ CritterAI* mCaller;  // who calls
     /* 0x08 */ Vec mPoint;  // where to come
 };
@@ -33,8 +33,8 @@ public:
     void removeCurrent();  // removes the current one
     RescueCall* getCurrent();
 
-    /* 0x18 */ std::vector<RescueCall> unk18;
-    /* 0x28 */ RescueCall* mReadPosition;  // the reading position (unk18.end(): none)
+    /* 0x18 */ std::vector<RescueCall> mCalls;
+    /* 0x28 */ RescueCall* mReadPosition;  // the reading position (mCalls.end(): none)
 };
 
 #endif

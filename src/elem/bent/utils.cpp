@@ -37,9 +37,9 @@ float randomFloat(float max)
 
 // 0x8019412C
 // In [lo, hi)
-float randomFloat(float lo, float hi)
+float randomFloat(float low, float high)
 {
-    return lo + (hi - lo) * ((float)s_random->next() * (1.0f / 4294967296.0f));
+    return low + (high - low) * ((float)s_random->next() * (1.0f / 4294967296.0f));
 }
 
 // 0x8019419C
@@ -57,10 +57,10 @@ u32 randomInt(u32 count)
 
 // 0x801941FC
 // In [lo, hi)
-int randomInt(int lo, int hi)
+int randomInt(int low, int high)
 {
-    u32 range = hi - lo;
-    return (((unsigned long long)s_random->next() * range) >> 32) + lo;
+    u32 range = high - low;
+    return (((unsigned long long)s_random->next() * range) >> 32) + low;
 }
 
 // 0x8019423C
@@ -150,33 +150,33 @@ u32 hashWord(u32 key)
     return hashWordInline(key);
 }
 
-static inline float finishMove(float* value, float current, float target, float dt, float speed, float distance)
+static inline float finishMove(float* value, float current, float target, float timeStep, float speed, float distance)
 {
     float moveTime = distance / speed;
-    float sum = (current + target) * 0.5f * moveTime + target * (dt - moveTime);
+    float sum = (current + target) * 0.5f * moveTime + target * (timeStep - moveTime);
     *value = target;
     return sum;
 }
 
 // 0x80194440
 // Moves *value towards target at speed for dt; returns the integral of the value over dt
-float moveTowards(float* value, float target, float dt, float speed)
+float moveTowards(float* value, float target, float timeStep, float speed)
 {
     float current = *value;
     if (current < target) {
-        float next = current + speed * dt;
+        float next = current + speed * timeStep;
         if (next <= target) {
             *value = next;
-            return (current + next) * 0.5f * dt;
+            return (current + next) * 0.5f * timeStep;
         }
-        return finishMove(value, current, target, dt, speed, target - current);
+        return finishMove(value, current, target, timeStep, speed, target - current);
     } else {
-        float next = current - speed * dt;
+        float next = current - speed * timeStep;
         if (next >= target) {
             *value = next;
-            return (current + next) * 0.5f * dt;
+            return (current + next) * 0.5f * timeStep;
         }
-        return finishMove(value, current, target, dt, speed, current - target);
+        return finishMove(value, current, target, timeStep, speed, current - target);
     }
 }
 

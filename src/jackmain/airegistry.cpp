@@ -3,7 +3,7 @@
 // The enemies' AI controller (CritterAI): the registry of behaviours by name, the scripts that
 // start them ("name arg;name arg"), the messages it passes to its handler, the scheduler update
 // (and the pause while "suspendCritterAI" or the game says so), and the spawn-in effect. The names
-// are made up, and the unmatched functions keep their address names.
+// are made up.
 #include "elem/macros.h"
 #include <new>
 #include "elem/fixedstring.h"
@@ -40,8 +40,8 @@ ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 class ResourceSet;
-inline void* findNodeResource(const char* name, ResourceSet* a);  // a 'node' resource
-inline void* findSoundResource(const char* name, ResourceSet* a);  // a 'wave' resource
+inline void* findNodeResource(const char* name, ResourceSet* set);  // a 'node' resource
+inline void* findSoundResource(const char* name, ResourceSet* set);  // a 'wave' resource
 void pushOnCurrent(BehaviorScheduler* s, BehaviorTask* chain);  // elem/bent/behaviorstacks.cpp
 BehaviorStack* addStack(BehaviorScheduler* s, BehaviorTask* chain);
 
@@ -51,12 +51,12 @@ public:
     CurrentStackScope(BehaviorScheduler* s);
     ~CurrentStackScope();
 
-    /* 0x00 */ BehaviorScheduler* unk0;
-    /* 0x04 */ BehaviorStack* unk4;
+    /* 0x00 */ BehaviorScheduler* mScheduler;
+    /* 0x04 */ BehaviorStack* mMadeStack;  // the one it made, if any
 };
 
-typedef void (*Class_80044144_Make)(CritterAI* ai, const char* arg);
-typedef void (*Class_80044144_Handle)(CritterAI* ai, const int* msg);
+typedef void (*BehaviorFactory)(CritterAI* ai, const char* arg);
+typedef void (*MessageHandler)(CritterAI* ai, const int* msg);
 
 extern SettingHandle g_suspendCritterAI;  // "suspendCritterAI"
 unsigned long g_aiPauseFlags = 0;      // what the AI is paused for
@@ -67,79 +67,80 @@ int g_levelFrames;
 
 // 0x8004AA10
 // The factories by name
-std::map<std::string, Class_80044144_Make>& getFactories()
+std::map<std::string, BehaviorFactory>& getFactories()
 {
-    static std::map<std::string, Class_80044144_Make> table;
+    static std::map<std::string, BehaviorFactory> table;
     return table;
 }
 
 // 0x8004AB18
 // The message handlers by name
-std::map<std::string, Class_80044144_Handle>& getMessageHandlers()
+std::map<std::string, MessageHandler>& getMessageHandlers()
 {
-    static std::map<std::string, Class_80044144_Handle> table;
+    static std::map<std::string, MessageHandler> table;
     return table;
 }
 
 // 0x8004ABA4
-void registerBehavior(const char* name, Class_80044144_Make make)
+void registerBehavior(const char* name, BehaviorFactory make)
 {
     getFactories()[name] = make;
 }
 
 // 0x8004AD9C
-void registerMessageHandler(const char* name, Class_80044144_Handle handle)
+void registerMessageHandler(const char* name, MessageHandler handle)
 {
     getMessageHandlers()[name] = handle;
 }
 
+// 0x8004AF94
 // Starts the behaviours of a script, "name arg;name arg;...". A species with a prefix gets
 // "prefix_name" if there is one.
-void CritterAI::fn_8004AF94(const char* script)
+void CritterAI::startScript(const char* script)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 54 of 339 instructions differ (ours
     // has 6 fewer), starting before the call to BehaviorScheduler::dropOthers.
-    Class_80044144_Make make = 0;
+    BehaviorFactory make = 0;
     dropOthers();
     const char* arg = "";
     char buf[264];
     buf[0] = 0;
     CurrentStackScope lock(this);
-    const char* p = script;
+    const char* src = script;
     if (script) {
         do {
-            const char* semi = strchr(p, ';');
+            const char* semi = strchr(src, ';');
             if (!semi) {
-                if (p) {
-                    strlcpy(buf, p, 0x104);
+                if (src) {
+                    strlcpy(buf, src, 0x104);
                 } else {
                     buf[0] = 0;
                 }
             } else {
-                unsigned long n = 0x104;
-                if ((unsigned long)(semi + 1 - p) < 0x104) {
-                    n = semi + 1 - p;
+                unsigned long left = 0x104;
+                if ((unsigned long)(semi + 1 - src) < 0x104) {
+                    left = semi + 1 - src;
                 }
-                strlcpy(buf, p, n);
+                strlcpy(buf, src, left);
             }
-            char* sp = strchr(buf, ' ');
-            if (sp) {
-                unsigned long n = 0x104;
-                if ((unsigned long)(sp + 1 - buf) < 0x104) {
-                    n = sp + 1 - buf;
+            char* space = strchr(buf, ' ');
+            if (space) {
+                unsigned long left = 0x104;
+                if ((unsigned long)(space + 1 - buf) < 0x104) {
+                    left = space + 1 - buf;
                 }
-                strlcpy(buf, buf, n);
-                arg = sp + 1;
+                strlcpy(buf, buf, left);
+                arg = space + 1;
                 script = buf;
             }
             const char* prefix = mCritter->mSpecies->mSpecialAI;
             if (prefix) {
                 char full[264];
                 strlcpy(full, prefix, 0x104);
-                size_t l = strlen(full);
-                if ((int)(l + 1) < 0x104) {
-                    full[l] = '_';
-                    full[l + 1] = 0;
+                size_t len = strlen(full);
+                if ((int)(len + 1) < 0x104) {
+                    full[len] = '_';
+                    full[len + 1] = 0;
                 }
                 if (script) {
                     strlcat(full, script, 0x104);
@@ -152,8 +153,8 @@ void CritterAI::fn_8004AF94(const char* script)
             if (!semi) {
                 break;
             }
-            p = semi + 1;
-        } while (p);
+            src = semi + 1;
+        } while (src);
     }
 }
 
@@ -228,15 +229,15 @@ void CritterAI::ignoreMessage(int type)
 }
 
 // 0x8004E548
-void CritterAI::fn_8004E548(int* values)
+void CritterAI::setBehaviorState(int* values)
 {
-    unkA8 = values;
+    mBehaviorState = values;
 }
 
 // 0x8004E550
-int* CritterAI::fn_8004E550()
+int* CritterAI::getBehaviorState()
 {
-    return unkA8;
+    return mBehaviorState;
 }
 
 // 0x8004E558
@@ -259,7 +260,7 @@ void CritterAI::addTaskNode(BehaviorTask* task)
 }
 
 // 0x8004E5C8
-CritterAI::CritterAI() : mPaused(0), unkA8(0)
+CritterAI::CritterAI() : mPaused(0), mBehaviorState(0)
 {
 }
 
@@ -275,9 +276,9 @@ int PausedTask::step()
 {
     CritterAI* ai = mAI;
     Critter* critter = ai->mCritter;
-    if (unk10 == 0) {
-        critter->playAnim(ai->fn_80005A98(1, 1), 2);
-        unk10++;
+    if (mStep == 0) {
+        critter->playAnim(ai->pickAnimVariant(1, 1), 2);
+        mStep++;
     }
     return ai->isPaused() ? 3 : 1;
 }
@@ -312,20 +313,21 @@ void CritterAI::update()
     scheduleNextFrame(this);
 }
 
+// 0x8004B744
 // Passes a message to the species' handler ("prefix_message") or the default one ("message"),
 // unless it is one it ignores; message 0x27 starts a script
-void CritterAI::fn_8006A7FC(const int* msg)
+void CritterAI::onMessage(const int* msg)
 {
     // NON-MATCHING: 23 of 329 instructions differ (ours has 4 fewer), starting before the call to
-    // CritterAI::fn_8004AF94.
-    int* v = mIgnoredMessages.begin();
-    unsigned long n = mIgnoredMessages.size();
-    if (n == 1 && *v == -1) {
+    // CritterAI::startScript.
+    int* ignored = mIgnoredMessages.begin();
+    unsigned long count = mIgnoredMessages.size();
+    if (count == 1 && *ignored == -1) {
         return;
     }
     int type = *msg;
-    for (unsigned long i = 0; i < n; i++) {
-        if (type == v[i]) {
+    for (unsigned long i = 0; i < count; i++) {
+        if (type == ignored[i]) {
             return;
         }
     }
@@ -333,17 +335,17 @@ void CritterAI::fn_8006A7FC(const int* msg)
         return;
     }
     if (type == 0x27) {
-        fn_8004AF94((const char*)msg[2]);
+        startScript(((const ScriptMessage*)msg)->mText);
         return;
     }
-    Class_80044144_Handle handle = 0;
+    MessageHandler handle = 0;
     const char* prefix = mCritter->mSpecies->mSpecialAI;
     if (prefix) {
         FixedString<0x104> name(prefix);
-        size_t l = strlen(name.mText);
-        if ((int)(l + 1) < 0x104) {
-            name.mText[l] = '_';
-            name.mText[l + 1] = 0;
+        size_t len = strlen(name.mText);
+        if ((int)(len + 1) < 0x104) {
+            name.mText[len] = '_';
+            name.mText[len + 1] = 0;
         }
         name += "message";
         handle = getMessageHandlers()[name.mText];
@@ -373,43 +375,44 @@ public:
 
 inline void formatFilePath(char* buf, const char* fmt, ...);
 
-void CritterAI::fn_8004BC68()
+// 0x8004BC68
+void CritterAI::fadeInSpawned()
 {
     // NON-MATCHING: the original has `addi r30, r1, 0x8` where ours has `addi r23, r1, 0x8`; the
     // original has an extra `mr r23, r30` near the call to __builtin_new.
-    SpawnFadeInTask* t = new SpawnFadeInTask;
+    SpawnFadeInTask* task = new SpawnFadeInTask;
     FixedString<0x104> name;
-    char* p = name.mText;
-    t->mFadePerFrame = 1.0f / 60.0f;
+    char* cursor = name.mText;
+    task->mFadePerFrame = 1.0f / 60.0f;
     formatFilePath(name.mText, "characters/%s/fx/fx_birth", mCritter->mSpecies->mResourceName);
-    t->mBirthEffect = 1;
+    task->mBirthEffect = 1;
     if (!findNodeResource(name.mText, 0)) {
-        formatFilePath(p, "fx/spawn_effects/fx_spawn_vortex");
-        if (mCritter->unk25C && 2 < g_levelFrames && mCritter->mSpecies->mFriendly == 0 && g_spawnVortexSound == 0) {
-            std::string s;
-            s = "fx/sounds/fx_spawn_vortex_sfx";
-            g_spawnVortexSoundData = findSoundResource(s.c_str(), 0);
+        formatFilePath(cursor, "fx/spawn_effects/fx_spawn_vortex");
+        if (mCritter->mSpawnEffect && 2 < g_levelFrames && mCritter->mSpecies->mFriendly == 0 && g_spawnVortexSound == 0) {
+            std::string str;
+            str = "fx/sounds/fx_spawn_vortex_sfx";
+            g_spawnVortexSoundData = findSoundResource(str.c_str(), 0);
             if (g_spawnVortexSoundData) {
                 g_spawnVortexSound = createSound((const SoundData*)g_spawnVortexSoundData, 0, 0);
             }
         }
-        t->mBirthEffect = 0;
+        task->mBirthEffect = 0;
     }
     ignoreAllMessages();
     mCritter->mOpacity = 0.0f;
     mCritter->mBeingBorn = 1;
-    mCritter->fn_80068728(p);
+    mCritter->startEffect(cursor);
     mCritter->playAnim(0x38, 5);
     mCritter->setFlags(mCritter->mFlags | 0x1000);
-    addTask(t);
+    addTask(task);
 }
 
 // 0x8004C17C
 int SpawnFadeInTask::step()
 {
     Critter* critter = mAI->mCritter;
-    unk10++;
-    if (critter->unk25C != 0) {
+    mStep++;
+    if (critter->mSpawnEffect != 0) {
         if (g_spawnVortexSound) {
             if (g_spawnVortexSound->is3D()) {
                 g_spawnVortexSound->setPosition(critter->mPosition);
@@ -421,8 +424,8 @@ int SpawnFadeInTask::step()
             g_spawnVortexSound = 0;
         }
         if (mBirthEffect == 0) {
-            critter->mOpacity = (float)unk10 * mFadePerFrame;
-            critter->setScale((float)unk10 * mFadePerFrame * mAI->mCritter->mSpecies->mDefaultScale);
+            critter->mOpacity = (float)mStep * mFadePerFrame;
+            critter->setScale((float)mStep * mFadePerFrame * mAI->mCritter->mSpecies->mDefaultScale);
         } else {
             critter->mOpacity = 1.0f;
             critter->setScale(mAI->mCritter->mSpecies->mDefaultScale);
@@ -433,21 +436,21 @@ int SpawnFadeInTask::step()
     }
     int flag = mBirthEffect;
     if (flag != 0) {
-        if (mAI->fn_800063C4()) {
+        if (mAI->isAnimDone()) {
             if (critter->mSpecies->mFriendly == 0) {
                 mAI->mPauseFlags = 0x1001;
             }
-            Critter* me = mAI->mCritter;
-            me->setFlags(me->mFlags & ~0x1000);
+            Critter* self = mAI->mCritter;
+            self->setFlags(self->mFlags & ~0x1000);
             critter->mBeingBorn = 0;
             return 1;
         }
-    } else if (unk10 > 59) {
+    } else if (mStep > 59) {
         if (critter->mSpecies->mFriendly == 0) {
             mAI->mPauseFlags = 0x1001;
         }
-        Critter* me = mAI->mCritter;
-        me->setFlags(me->mFlags & ~0x1000);
+        Critter* self = mAI->mCritter;
+        self->setFlags(self->mFlags & ~0x1000);
         critter->mBeingBorn = 0;
         return 1;
     }
@@ -464,7 +467,7 @@ void CritterAI::setCritter(Critter* critter, const CritterDesc* desc)
 {
     MovementController::setCritter(critter, desc);
     mPauseFlags = 0x1002;
-    if (critter->mSpecies->mFriendly == 0 && desc->unk40 == 0) {
+    if (critter->mSpecies->mFriendly == 0 && desc->mSpawnEffect == 0) {
         mPauseFlags = 0x1001;
     }
     const char* script = desc->mName;
@@ -472,14 +475,14 @@ void CritterAI::setCritter(Critter* critter, const CritterDesc* desc)
         script = critter->mSpecies->mDefaultScript;
     }
     if (script) {
-        fn_8004AF94(script);
-        if (critter->unk258 == 0) {
+        startScript(script);
+        if (critter->mForceSpawned == 0) {
             g_crittersSetUp++;
         }
-        if (desc->unk40) {
+        if (desc->mSpawnEffect) {
             CurrentStackScope lock(this);
             suspendOthers();
-            fn_8004BC68();
+            fadeInSpawned();
         }
         start();
     }
@@ -500,24 +503,24 @@ SpawnFadeInTask::~SpawnFadeInTask()
 // 0x8004E8B8
 inline void formatFilePath(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x104, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x104, fmt, args);
+    va_end(args);
     buf[0x103] = 0;
 }
 
 // The resource lookups' copies (the calls go to the first ones)
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
-inline void* findNodeResource(const char* name, ResourceSet* a)
+inline void* findNodeResource(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('n', 'o', 'd', 'e'), a);
+    return findResource(name, FOURCC('n', 'o', 'd', 'e'), set);
 }
 
-inline void* findSoundResource(const char* name, ResourceSet* a)
+inline void* findSoundResource(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), set);
 }
 
 #include "elem/unk_static88.h"

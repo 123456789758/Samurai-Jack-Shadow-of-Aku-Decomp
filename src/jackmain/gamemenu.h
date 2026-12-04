@@ -2,16 +2,14 @@
 #define JACKMAIN_GAMEMENU_H
 // The file name is made up (the original's isn't known).
 // The menus (jackmain/gamemenu.cpp): a menu of pages, each a list of items, and the items' base
-// (jackmain/pausemenu.cpp). Only what other files use is declared so far. The names are made up,
-// and the unmatched functions keep their address names.
+// (jackmain/pausemenu.cpp). Only what other files use is declared so far. The names are made up.
 #include "elem/fixedstring.h"
 #include "jackmain/screenpoint.h"
 #include <vector>
 
-// An item's position (GameMenuItem::unk4) is a screen point: with its user-written copy
+// An item's position (GameMenuItem::mPosition) is a screen point: with its user-written copy
 // constructor, assignments are word copies (the save menu's loading animations assign it as a
 // temporary) and the spreading functions stay too big to inline
-typedef ScreenPoint Struct_8009314C;
 
 // A menu item (no virtual destructor: items are deleted as this class). Every virtual function is
 // inline: the first copies of the defaults are in jackmain/cardmenu.cpp (onFrame/08/0C) and
@@ -21,7 +19,7 @@ typedef ScreenPoint Struct_8009314C;
 class GameMenuItem {
 public:
     GameMenuItem();  // jackmain/pausemenu.cpp
-    virtual void fn_800616B8() = 0;  // draws it
+    virtual void drawItem() = 0;  // draws it
     // 0x80062104 (the first copy)
     virtual void onFrame() {}    // every frame
     // 0x80092ED4
@@ -47,8 +45,8 @@ public:
     GameMenuPage();
     void freeItems();  // frees its items
     void addItem(GameMenuItem* item);
-    void fn_8009263C();  // draws the title
-    void fn_80092894();  // draws it
+    void drawTitle();  // draws the title
+    void drawPage();  // draws it
     int updateItems();  // every frame
     void select(int i);   // selects an item (-1: the current one)
     void spreadItems(float x, float top, float bottom);  // spreads the items between top and bottom
@@ -78,7 +76,7 @@ public:
     int addPage();
     void resetPages();
     GameMenuPage* getPage(int i);
-    void fn_80092FBC();  // frees the pages
+    void freePages();  // frees the pages
 
     /* 0x00 */ int mPages;
     /* 0x04 */ GameMenuPage unk4[20];

@@ -2,8 +2,7 @@
 #define JACKMAIN_RETICLE_H
 #pragma interface
 // The file name is made up (the original's isn't known).
-// The lock-on reticle (jackmain/reticle.cpp). The names are made up, and the unmatched
-// functions keep their address names.
+// The lock-on reticle (jackmain/reticle.cpp). The names are made up.
 #include "elem/mud/effecthandle.h"
 #include "elem/weakref.h"
 #include "jackmain/critter.h"
@@ -15,9 +14,9 @@ public:
     virtual void fn_v02(CellList& out);
     virtual void getControls(float* v);
     virtual void update();
-    void fn_8008E2C0();  // moves the reticle
-    void fn_8008E890(Critter* t);  // targets t
-    void fn_8008EA30();  // looks for a target
+    void moveReticle();  // moves the reticle
+    void setTarget(Critter* t);  // targets t
+    void findTarget();  // looks for a target
     // 0x8008F2B4
     void forgetTargets()
     {
@@ -26,7 +25,7 @@ public:
         mTarget = (Critter*)0;
     }
     // 0x8008F3DC
-    void fn_8008F3DC(int mode)
+    void setMode(int mode)
     {
         if (mMode != mode) {
             mMode = mode;
@@ -34,7 +33,7 @@ public:
         }
     }
     // 0x8008F514
-    void fn_8008F514(float radius)
+    void setRadius(float radius)
     {
         if (mRange != radius) {
             mRange = radius;
@@ -42,7 +41,7 @@ public:
         }
     }
     // 0x8008F64C
-    void fn_8008F64C(float yaw, float pitch)
+    void setAngles(float yaw, float pitch)
     {
         if (mMaxHeading != yaw || mMaxPitch != pitch) {
             mMaxHeading = yaw;
@@ -53,8 +52,8 @@ public:
     void setLookInterval(int frames);
     void setHeading(const Quat& q);
     Critter* getTarget();
-    void fn_8008F7DC(const Vec& v);
-    Vec fn_8008F7FC();
+    void setVelocity(const Vec& v);
+    Vec getVelocity();
     Vec getPosition();
     void show();
     void hide();  // hides it

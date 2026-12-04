@@ -6,6 +6,7 @@
 #include <string.h>
 #include "elem/mud/menus.h"
 #include "elem/bent/scratch.h"
+#include "elem/mud/sim.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
 
@@ -41,17 +42,6 @@ struct LevelRequest {
     /* 0x208 */ LevelPath mStartSpot;
 };
 
-struct Struct_803C020C_DC {
-    /* 0x00 */ char unk0[0x10];
-    /* 0x10 */ LevelRequest* unk10;
-};
-
-struct Struct_803C020C {
-    /* 0x00 */ char unk0[0xDC];
-    /* 0xDC */ Struct_803C020C_DC* unkDC;
-};
-
-extern Struct_803C020C* g_sim;
 
 void stopMusic(float a);
 void addPermanentFile(const char* name);
@@ -77,7 +67,7 @@ void chooseLevel(MenuItem* item, int unused)
         request.mLevel.set(name);
         request.mStartSpot.set("startspot");
     }
-    g_sim->unkDC->unk10 = &request;
+    g_sim->requests->mLevelRequest = &request;
     MenuPage* root = item->getRootPage();
     root->mStack->closePage(CountedRef<MenuPage>(root));
 }

@@ -14,7 +14,7 @@
 
 // The original has a copy of STLport's find over renderable pointers here that nothing calls: an
 // unused inline instantiates it (which header had it, and its element type, are unknown)
-static inline Renderable** fn_80134CA0_inline(Renderable** begin, Renderable** end, Renderable* value)
+static inline Renderable** findRenderable(Renderable** begin, Renderable** end, Renderable* value)
 {
     return std::find(begin, end, value);
 }
@@ -40,7 +40,7 @@ extern float g_frameTime;
 void* g_shadowFadeTexture;
 
 void* findTexture(const char* name, ResourceSet* fileSet);  // a texture
-void* fn_800FB764(void* block);  // the cell graph's constructor
+void* newCellGraph(void* block);  // the cell graph's constructor
 void fn_800F70E0(void* graph, const RenderLevelDef* level, void* arg);
 void setClearColor(const Vec4& color, int mode);  // clears the screen
 void disableFog();  // fog off
@@ -50,26 +50,18 @@ void setViewMatrix(const Mat& view);  // sets the view
 void transformPoint4(const Mat& matrix, const Vec& in, Vec4& out);
 
 // The view frustum's planes
-struct Struct_8016ACEC_Plane : public Vec4 {
-    Struct_8016ACEC_Plane() {}
-    ~Struct_8016ACEC_Plane() {}
+struct ClipPlane : public Vec4 {
+    ClipPlane() {}
+    ~ClipPlane() {}
 };
 
-struct Struct_8016ACEC {
-    /* 0x000 */ Struct_8016ACEC_Plane unk0[16];
+struct ClipPlanes {
+    /* 0x000 */ ClipPlane mPlanes[16];
     /* 0x100 */ int mCount;  // how many
 };
 
-const Struct_8016ACEC* getViewClipPlanes();
+const ClipPlanes* getViewClipPlanes();
 
-struct Struct_800FB8C4 {
-    /* 0x00 */ struct Struct_800FB8C4_Sky {
-        /* 0x00 */ char unk0[0x8];
-        /* 0x08 */ int unk8;  // a cube
-    }* unk0;
-    /* 0x04 */ char unk4[0x8];
-    /* 0x0C */ Struct_800FB8C4_Sky* unkC;
-};
 
 // 0x80133C4C
 // No fog
@@ -80,104 +72,107 @@ Renderer::Renderer()
     mFogEnd = 0.0f;
 }
 
-void Renderer::fn_80133D28(unsigned long mask, DrawList& items)
+void Renderer::drawList(unsigned long mask, DrawList& items)
 {
     // Unrolled four times by hand. NON-MATCHING: 13 of 144 instructions differ.
     int prev = 0;
-    int n = items.size();
-    int rem = n % 4;
-    n -= rem;
-    for (int i = 0; i < n; i += 4) {
+    int count = items.size();
+    int remaining = count % 4;
+    count -= remaining;
+    for (int i = 0; i < count; i += 4) {
         {
             DrawItem* it = &items[i];
-            Renderable* r = it->mRenderable;
-            if (r->mRenderFlags & mask) {
+            Renderable* renderable = it->mRenderable;
+            if (renderable->mRenderFlags & mask) {
                 g_sameMaterial = it->mMaterial == prev;
-                r->fn_801338EC(mask, it);
+                renderable->drawItem(mask, it);
             }
             prev = it->mMaterial;
         }
         {
             DrawItem* it = &items[i + 1];
-            Renderable* r = it->mRenderable;
-            if (r->mRenderFlags & mask) {
+            Renderable* renderable = it->mRenderable;
+            if (renderable->mRenderFlags & mask) {
                 g_sameMaterial = it->mMaterial == prev;
-                r->fn_801338EC(mask, it);
+                renderable->drawItem(mask, it);
             }
             prev = it->mMaterial;
         }
         {
             DrawItem* it = &items[i + 2];
-            Renderable* r = it->mRenderable;
-            if (r->mRenderFlags & mask) {
+            Renderable* renderable = it->mRenderable;
+            if (renderable->mRenderFlags & mask) {
                 g_sameMaterial = it->mMaterial == prev;
-                r->fn_801338EC(mask, it);
+                renderable->drawItem(mask, it);
             }
             prev = it->mMaterial;
         }
         {
             DrawItem* it = &items[i + 3];
-            Renderable* r = it->mRenderable;
-            if (r->mRenderFlags & mask) {
+            Renderable* renderable = it->mRenderable;
+            if (renderable->mRenderFlags & mask) {
                 g_sameMaterial = it->mMaterial == prev;
-                r->fn_801338EC(mask, it);
+                renderable->drawItem(mask, it);
             }
             prev = it->mMaterial;
         }
     }
-    for (int j = 0; j < rem; j++) {
+    for (int extra = 0; extra < remaining; extra++) {
         {
-            DrawItem* it = &items[n + j];
-            Renderable* r = it->mRenderable;
-            if (r->mRenderFlags & mask) {
+            DrawItem* it = &items[count + extra];
+            Renderable* renderable = it->mRenderable;
+            if (renderable->mRenderFlags & mask) {
                 g_sameMaterial = it->mMaterial == prev;
-                r->fn_801338EC(mask, it);
+                renderable->drawItem(mask, it);
             }
             prev = it->mMaterial;
         }
     }
 }
 
-void Renderer::initializeRenderer(const RenderLevelDef* level, void* a)
+// 0x80133F68
+void Renderer::initializeRenderer(const RenderLevelDef* level, void* arg)
 {
     // NON-MATCHING: the original calls CellPortalGraph::initializeGraph, __14Class_800FB764 where
-    // ours inlines it; ours calls fn_800F70E0, fn_800FB764 where the original inlines it; the
+    // ours inlines it; ours calls fn_800F70E0, newCellGraph where the original inlines it; the
     // original's stack frame is 0x8 bytes larger; an if/else is laid out the other way round; 80 of
     // 147 instructions differ (ours has 6 fewer), starting before the call to
     // __14Class_80181E2CPCciT1.
     ELEM_SCOPE(147);
     g_shadowFadeTexture = findTexture("system/shadows/fadeout.tif", 0);
-    mCellGraph = fn_800FB764(operator new(0x3C));
-    int n = level->mSectorCount;
-    mSectorCount = n;
+    mCellGraph = newCellGraph(operator new(0x3C));
+    int count = level->mSectorCount;
+    mSectorCount = count;
     unk8 = level->unk30;
-    if (n != 0) {
-        mSectors = new Sector[n];
+    if (count != 0) {
+        mSectors = new Sector[count];
     } else {
         mSectors = 0;
     }
-    fn_800F70E0(mCellGraph, level, a);
+    fn_800F70E0(mCellGraph, level, arg);
     for (int i = 0; i < mSectorCount; i++) {
-        mSectors[i].fn_801366E4((const char*)&level->mSectorsOffset + level->mSectorsOffset + i * 0x44, this, 1);
+        mSectors[i].setUp((const SectorDef*)((const char*)&level->mSectorsOffset + level->mSectorsOffset) + i, this, 1);
     }
     mSkyCell.set(level->mSky);
-    float s = 1.0f / 100.0f;
-    Vec c(level->mSkyViewpoint * s, level->unkC * s, level->unk10 * s);
-    mSkyEye = c;
+    float scale = 1.0f / 100.0f;
+    Vec viewpoint(level->mSkyViewpoint * scale, level->unkC * scale, level->unk10 * scale);
+    mSkyEye = viewpoint;
     mSkyClears = 0;
     if (!mSkyCell.isValid()) {
         return;
     }
-    Struct_800FB8C4* sky = (Struct_800FB8C4*)((CellPortalGraph*)mCellGraph)->getCell(mSkyCell.mIndex);
-    sky->unkC = sky->unk0;
-    if (sky->unk0->unk8 == 0) {
-            const float* rec = (const float*)((const char*)&level->mCellsOffset + level->mCellsOffset + mSkyCell.mIndex * 0x44);
-            mClearColor[0] = rec[6];
-            mClearColor[1] = rec[7];
-            mClearColor[2] = rec[8];
-            mClearColor[3] = rec[9];
-            mSkyClears = 1;
-        }
+    LevelCell* sky = ((CellPortalGraph*)mCellGraph)->getCell(mSkyCell.mIndex);
+    sky->mNextItem = sky->mItems.next;
+    // nothing in the sky cell (an empty list's "first entry" is the cell itself, whose mRenderable
+    // overlaps mItemCount)
+    if (!static_cast<CircularLink<CellEntry>*>(sky->mItems.next)->owner()->mRenderable) {
+        const CellRecord* rec = (const CellRecord*)((const char*)&level->mCellsOffset + level->mCellsOffset) + mSkyCell.mIndex;
+        mClearColor[0] = rec->mClearColor[0];
+        mClearColor[1] = rec->mClearColor[1];
+        mClearColor[2] = rec->mClearColor[2];
+        mClearColor[3] = rec->mClearColor[3];
+        mSkyClears = 1;
+    }
 }
 
 static inline Vec operator+(const Vec& a, const Vec& b)
@@ -191,58 +186,59 @@ static inline Vec operator-(const Vec& a, const Vec& b)
 }
 
 // The center of a renderable's bounds
-static inline Vec fn_801341B4_inline(const Renderable* r)
+static inline Vec centerOf(const Renderable* renderable)
 {
-    return (r->mCachedBounds.mMin + r->mCachedBounds.mMax) * 0.5f;
+    return (renderable->mCachedBounds.mMin + renderable->mCachedBounds.mMax) * 0.5f;
 }
 
-void Renderer::fn_801341B4(DrawItem* begin, DrawItem* end)
+// 0x801341B4
+void Renderer::sortItems(DrawItem* begin, DrawItem* end)
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 151 of 223 instructions differ
     // (ours has 4 fewer), starting before the call to AABox::makeEmpty.
     AABox box;
     const Vec& top = box.mMax;
-    DrawItem* p;
-    for (p = begin; end != p; p++) {
-        box = p->mRenderable->mCachedBounds;
-        Vec d(box.mMax.mX - box.mMin.mX, box.mMax.mY - box.mMin.mY, top.mZ - box.mMin.mZ);
-        if (d.mZ < 2.0f && d.mX > 12.0f && d.mY > 12.0f) {
+    DrawItem* item;
+    for (item = begin; end != item; item++) {
+        box = item->mRenderable->mCachedBounds;
+        Vec extent(box.mMax.mX - box.mMin.mX, box.mMax.mY - box.mMin.mY, top.mZ - box.mMin.mZ);
+        if (extent.mZ < 2.0f && extent.mX > 12.0f && extent.mY > 12.0f) {
             break;
         }
     }
-    if (end == p) {
+    if (end == item) {
         std::sort(begin, end, FartherFirst());
         return;
     }
     // a floor: what is on the eye's side of it goes first
-    std::swap(*begin, *p);
+    std::swap(*begin, *item);
     const bool above = mEye.mZ < top.mZ;
-    DrawItem* lo = begin + 1;
-    DrawItem* hi = end;
+    DrawItem* low = begin + 1;
+    DrawItem* high = end;
     for (;;) {
-        for (; lo != hi; lo++) {
-            if (above == (fn_801341B4_inline(lo->mRenderable).mZ < top.mZ)) {
+        for (; low != high; low++) {
+            if (above == (centerOf(low->mRenderable).mZ < top.mZ)) {
                 break;
             }
         }
-        if (lo == hi) {
+        if (low == high) {
             break;
         }
-        while (lo != hi) {
-            Vec c = fn_801341B4_inline((hi - 1)->mRenderable);
-            if (above != (c.mZ < top.mZ)) {
+        while (low != high) {
+            Vec center = centerOf((high - 1)->mRenderable);
+            if (above != (center.mZ < top.mZ)) {
                 break;
             }
-            hi--;
+            high--;
         }
-        if (lo == hi) {
+        if (low == high) {
             break;
         }
-        std::swap(*lo++, *--hi);
+        std::swap(*low++, *--high);
     }
-    std::swap(*begin, *(lo - 1));
-    fn_801341B4(begin, lo - 1);
-    fn_801341B4(lo, end);
+    std::swap(*begin, *(low - 1));
+    sortItems(begin, low - 1);
+    sortItems(low, end);
 }
 
 // 0x80134530
@@ -260,16 +256,16 @@ void Renderer::renderFrame()
         disableFog();
     }
     if (g_skyCube.getValue()) {
-        fn_801348B0();
+        drawSky();
     }
     sortByMaterial(mOpaque);
-    fn_80133D28(1, mOpaque);
-    GameShader::fn_80103B38();
-    GameShader::fn_80103A90();
+    drawList(1, mOpaque);
+    GameShader::drawShadows();
+    GameShader::beginFrame();
     copyDistortionTexture();
     sortByDepth(mTransparent);
-    fn_80133D28(0x1000, mTransparent);
-    fn_80133D28(4, mTransparent);
+    drawList(0x1000, mTransparent);
+    drawList(4, mTransparent);
     g_frameTime = 0.0f;
 }
 
@@ -281,38 +277,39 @@ void Renderer::gatherVisible(void* arg)
     mEye = g_eye;
     mOpaque.clear();
     mTransparent.clear();
-    Struct_8016ACEC frustum(*getViewClipPlanes());
+    ClipPlanes frustum(*getViewClipPlanes());
     ((CellPortalGraph*)mCellGraph)->gatherVisible(mFrame, &mEye, (const PlaneSet*)&frustum, (LevelCell*)arg, &mOpaque,
                                                   &mTransparent);
 }
 
 // 0x801347B4
 // What is in the sky's cells, without a frustum
-void Renderer::drawSkyContents(void* sky, const Vec* eye)
+void Renderer::drawSkyContents(LevelCell* sky, const Vec* eye)
 {
     PlaneSet frustum;
-    ((CellPortalGraph*)mCellGraph)->gatherVisible(mFrame, eye, &frustum, (LevelCell*)sky, &mSkyOpaque, &mSkyTransparent);
+    ((CellPortalGraph*)mCellGraph)->gatherVisible(mFrame, eye, &frustum, sky, &mSkyOpaque, &mSkyTransparent);
     sortByMaterial(mSkyOpaque);
-    fn_80133D28(1, mSkyOpaque);
-    GameShader::fn_80103B38();
-    GameShader::fn_80103A90();
+    drawList(1, mSkyOpaque);
+    GameShader::drawShadows();
+    GameShader::beginFrame();
     sortByDepth(mSkyTransparent);
-    fn_80133D28(4, mSkyTransparent);
+    drawList(4, mSkyTransparent);
 }
 
-void Renderer::fn_801348B0()
+// 0x801348B0
+void Renderer::drawSky()
 {
     // NON-MATCHING: 39 of 119 instructions differ (ours has 6 fewer), starting before the call to
     // CellPortalGraph::getCell.
     if (mSkyCell.isValid()) {
-        Struct_800FB8C4* sky = (Struct_800FB8C4*)((CellPortalGraph*)mCellGraph)->getCell(mSkyCell.mIndex);
-        sky->unkC = sky->unk0;
-        if (sky->unk0->unk8 != 0) {
+        LevelCell* sky = ((CellPortalGraph*)mCellGraph)->getCell(mSkyCell.mIndex);
+        sky->mNextItem = sky->mItems.next;
+        if (static_cast<CircularLink<CellEntry>*>(sky->mItems.next)->owner()->mRenderable) {  // something in it
             Mat saved = g_view;
-            Mat m = saved;
-            Vec4 o(0.0f, 0.0f, 0.0f, 0.0f);
-            transformPoint4(m, Vec(-mSkyEye), o);
-            setViewMatrix(m);
+            Mat matrix = saved;
+            Vec4 zero(0.0f, 0.0f, 0.0f, 0.0f);
+            transformPoint4(matrix, Vec(-mSkyEye), zero);
+            setViewMatrix(matrix);
             drawSkyContents(sky, &mSkyEye);
             setViewMatrix(saved);
         }

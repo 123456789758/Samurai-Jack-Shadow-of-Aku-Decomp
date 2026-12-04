@@ -1,8 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/aistandin.cpp"
 // The file name is made up (the original's isn't known).
 // A stand-in AI controller (StandInAI) that takes over a character from its controller and passes
-// it the movement messages; an empty script gives the character back to it. The names are made up,
-// and the unmatched functions keep their address names.
+// it the movement messages; an empty script gives the character back to it. The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -33,34 +32,34 @@ public:
     // 0x80059EA0: the implicit destructor
     // 0x80059ED8
     StandInAI(MovementController* old) { mController = old; }
-    virtual void fn_8006A7FC(const int* msg);
+    virtual void onMessage(const int* msg);
 
     /* 0xB0 */ MovementController* mController;  // the controller it stands in for
 };
 
 // 0x80059A88
-void StandInAI::fn_8006A7FC(const int* msg)
+void StandInAI::onMessage(const int* msg)
 {
     switch (*msg) {
     case 0xD ... 0x15:
     case 0x20 ... 0x23:
     case 0x2A:
     case 0x2C:
-        mController->fn_8006A7FC(msg);
+        mController->onMessage(msg);
         break;
     case 0x27: {
-        const char* script = (const char*)msg[2];
+        const char* script = ((const ScriptMessage*)msg)->mText;
         if (!script || !*script) {
             mCritter->setController(mController, 0);
             mController->start();
             delete this;
         } else {
-            CritterAI::fn_8006A7FC(msg);
+            CritterAI::onMessage(msg);
         }
         break;
     }
     default:
-        CritterAI::fn_8006A7FC(msg);
+        CritterAI::onMessage(msg);
         break;
     }
 }

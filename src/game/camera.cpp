@@ -2,8 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The cameras (game/camera.h): the base camera's members, and the camera node's camera, which
 // can turn each frame to look at the player. A camera's bounds are a box the size of the near plane
-// around it. No node graph header (no "NULL" in .rodata). The names are made up, and the unmatched
-// functions keep their address names.
+// around it. No node graph header (no "NULL" in .rodata). The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include "elem/unk_nodealloc.h"
@@ -21,7 +20,7 @@ ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
 
 // The parts of the sim (elem/mud/sim.h) used here
 class Sim;
-struct Struct_800F54D0_Sim {
+struct SimView {
     /* 0x00 */ char unk0[0xB4];
     /* 0xB4 */ CameraStack* cameraStack;
     /* 0xB8 */ char unkB8[0xC];
@@ -31,45 +30,39 @@ struct Struct_800F54D0_Sim {
 };
 extern Sim* g_sim;
 
-// A sim object's state (elem/thing.cpp)
-struct ThingState {
-    /* 0x00 */ Vec mPos;
-    /* 0x0C */ Quat mRot;
-    /* 0x1C */ int unk1C;
-    /* 0x20 */ int unk20;
-};
-
 void moveThing(Thing* o, const Vec& to);  // moves it
 void placeThing(Thing* o, const Vec& p, LevelCell* cell);  // places it
-LevelCell* fn_80143410(Sim* sim, const CellId* id);  // a cell by id
+LevelCell* getCellZone(Sim* sim, const CellId* id);  // a cell by id
 
-float g_nearHalfWidth = fn_800F5AE0_inline(Size2D(1.0f, 0.75f), 70.0f * 0.017453292f * 0.5f);  // the near plane's half width
+float g_nearHalfWidth = nearHalfWidth(Size2D(1.0f, 0.75f), 70.0f * 0.017453292f * 0.5f);  // the near plane's half width
 
-void Camera::fn_800F54D0()
+// 0x800F54D0
+void Camera::updateBounds()
 {
     // NON-MATCHING: the original builds one Vec of the half width (at 0x30) and grows the box
     // with it, reloading its y and z after the stores; with one named Vec (or the box's
     // grow) ours gives that shape but the function becomes deferred
-    Vec p = mPosition;
-    AABox box(p, p);
-    float k = g_nearHalfWidth;
-    box.mMin -= Vec(k, k, k);
-    box.mMax += Vec(k, k, k);
+    Vec pos = mPosition;
+    AABox box(pos, pos);
+    float halfWidth = g_nearHalfWidth;
+    box.mMin -= Vec(halfWidth, halfWidth, halfWidth);
+    box.mMax += Vec(halfWidth, halfWidth, halfWidth);
     ((BoxTreeLeaf*)(void*)this)->setBounds(box);
 }
 
-void NodeCamera::fn_8006F964(float dt)
+// 0x800F558C
+void NodeCamera::updateCamera(float timeStep)
 {
     // NON-MATCHING: 16 of 62 instructions differ (ours has 2 fewer), starting before the call to
     // rotationFromDirection.
-    Struct_800F54D0_Sim* sim = (Struct_800F54D0_Sim*)g_sim;
+    SimView* sim = (SimView*)g_sim;
     *sim->mCameraSetting = unkB8;
     if (mLooksAtPlayer && sim->playerThing) {
-        ThingState s;
-        sim->playerThing->getState(&s);
-        Vec d(s.mPos.mX - mPosition.mX, s.mPos.mY - mPosition.mY, s.mPos.mZ - mPosition.mZ);
-        if (d.lengthSquared() > 0.01f) {
-            mRotation = rotationFromDirection(d, 0.0f);
+        ThingState state;
+        sim->playerThing->getState(&state);
+        Vec delta(state.mPos.mX - mPosition.mX, state.mPos.mY - mPosition.mY, state.mPos.mZ - mPosition.mZ);
+        if (delta.lengthSquared() > 0.01f) {
+            mRotation = rotationFromDirection(delta, 0.0f);
         }
     }
 }
@@ -90,7 +83,7 @@ void Camera::place(const Vec& pos, const Quat& rot, LevelCell* cell)
     rot2.mY = rot.mY;
     rot2.mZ = rot.mZ;
     rot2.mW = rot.mW;
-    fn_800F54D0();
+    updateBounds();
 }
 
 // 0x800F5BF0
@@ -109,14 +102,14 @@ void Camera::getListener(Vec& pos, Quat& rot)
         thing->getState(&state);
         pos = state.mPos;
     } else {
-        pos = fn_800F59E4();
+        pos = getEye();
     }
 }
 
 // 0x800F5CEC
 void Camera::pushOnStack()
 {
-    ((Struct_800F54D0_Sim*)g_sim)->cameraStack->push((StackCamera*)this);
+    ((SimView*)g_sim)->cameraStack->push((StackCamera*)this);
     mOnStack = 1;
 }
 
@@ -124,7 +117,7 @@ void Camera::pushOnStack()
 void Camera::popOffStack()
 {
     if (mOnStack) {
-        ((Struct_800F54D0_Sim*)g_sim)->cameraStack->remove((StackCamera*)this);
+        ((SimView*)g_sim)->cameraStack->remove((StackCamera*)this);
         mOnStack = 0;
     }
 }
@@ -147,12 +140,12 @@ NodeCamera::NodeCamera(int arg) : unkB8(1), mLooksAtPlayer(0), mKeepsCell(arg)
 // 0x800F5EAC
 void NodeCamera::moveToCell(const CellId& cell)
 {
-    LevelCell* z = 0;
+    LevelCell* zone = 0;
     if (cell.isValid()) {
         CellId id = cell;
-        z = fn_80143410(g_sim, &id);
+        zone = getCellZone(g_sim, &id);
     }
-    placeThing(this, mPosition, z);
+    placeThing(this, mPosition, zone);
 }
 
 // 0x800F5F1C
@@ -171,14 +164,14 @@ void NodeCamera::moveTo(const Vec& pos, const Quat& rot)
         rot2.mZ = rot.mZ;
         rot2.mW = rot.mW;
     }
-    fn_800F54D0();
+    updateBounds();
 }
 
 // 0x800F5FC4
 int NodeCamera::getTarget()
 {
     if (mLooksAtPlayer) {
-        return (int)((Struct_800F54D0_Sim*)g_sim)->playerThing;
+        return (int)((SimView*)g_sim)->playerThing;
     }
     return 0;
 }

@@ -14,10 +14,10 @@
 
 // Some header has an unused inline that calls std::find on a list of shadows: the file has a copy
 // of it nothing calls
-static inline Shadow** fn_801047C8_inline(Shadow** b, Shadow** e,
-                                                   Shadow* s)
+static inline Shadow** findShadow(Shadow** first, Shadow** last,
+                                                   Shadow* shadow)
 {
-    return std::find(b, e, s);
+    return std::find(first, last, shadow);
 }
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -53,7 +53,7 @@ SettingHandle g_forceFallback("render/shadows/force fallback mode", 0, 0, 2, 0);
 
 unsigned long hashWord(unsigned long key);  // a hash (elem/bent/utils.cpp)
 
-inline int MaterialDef::fn_801049C8_inline() const
+inline int MaterialDef::hasFlag10() const
 {
     if (mFlags & 0x10) {
         return 1;
@@ -63,10 +63,10 @@ inline int MaterialDef::fn_801049C8_inline() const
 
 // 0x801049AC
 // The animation time of the materials
-void GameShader::advanceTime(float dt)
+void GameShader::advanceTime(float timeStep)
 {
-    g_frameTime = dt;
-    g_shaderTime += dt;
+    g_frameTime = timeStep;
+    g_shaderTime += timeStep;
 }
 
 // 0x801049C0
@@ -171,7 +171,7 @@ int GameShader::blendModeFor(int mode)
 // 0x80104BBC
 void GameShader::setupLayerStage(int stage, int layer)
 {
-    fn_80100640(stage, &mDef->mLayers[layer]);
+    setupStage(stage, &mDef->mLayers[layer]);
 }
 
 // 0x80104BEC
@@ -197,15 +197,15 @@ void GameShader::setupType16()
         *offset = (char*)screen - (char*)offset;
     }
     if (mDef->mLayerCount < 2) {
-        fn_80101124(0);
+        setupType0(0);
     } else {
-        fn_80102C7C();
+        setupType3();
     }
     PSMTX44Identity(mTexMatrices[0].mValues);
-    Vec v0(0.0f, -0.1f, 0.0f);
-    Vec v1(1.0f, -0.9f, 1.0f);
-    makeTranslation(mTexMatrices[0], v0);
-    scaleRows(mTexMatrices[0], v1);
+    Vec shift(0.0f, -0.1f, 0.0f);
+    Vec scale(1.0f, -0.9f, 1.0f);
+    makeTranslation(mTexMatrices[0], shift);
+    scaleRows(mTexMatrices[0], scale);
     mTev.mStages[0].mMatrix = &mTexMatrices[0];
 }
 
@@ -266,16 +266,17 @@ void GameShader::fn_80104FA4()
 {
 }
 
-void GameShader::fn_80104FA8(MeshBatch* m)
+// 0x80104FA8
+void GameShader::queueShadowPasses(MeshBatch* mesh)
 {
     // NON-MATCHING: ours has an extra `mr r12, r7`; the original has an extra `mr r12, r7`.
     if (!g_renderShadows.getValue() || mTranslucent || (mTev.mFlags & 1) == 0 || !mShadowPassMask) {
         return;
     }
-    InPlaceVector<Shadow*, 10>& v = mShadows;
-    for (Shadow** p = v.mData; p != v.mEnd; p++) {
-        if ((int)mShadowPassMask >> (p - v.mData) & 1) {
-            queueShadow(*p, m);
+    InPlaceVector<Shadow*, 10>& shadows = mShadows;
+    for (Shadow** entry = shadows.mData; entry != shadows.mEnd; entry++) {
+        if ((int)mShadowPassMask >> (entry - shadows.mData) & 1) {
+            queueShadow(*entry, mesh);
         }
     }
 }
@@ -305,85 +306,87 @@ void GameShader::updateColors()
     mTev.mThirdColor = third;
 }
 
-void GameShader::fn_80100640(int stage, const MaterialLayer* l)
+// 0x80100640
+void GameShader::setupStage(int stage, const MaterialLayer* layer)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 81 of 201 instructions differ
     // (ours has 11 fewer), starting before the call to findTexture.
     void* tex;
-    if (l->mByName != 0) {
-        tex = findTexture((const char*)&l->mTexture + l->mTexture.mOffset, 0);
+    if (layer->mByName != 0) {
+        tex = findTexture((const char*)&layer->mTexture + layer->mTexture.mOffset, 0);
     } else {
         tex = 0;
-        if (l->mTexture.mOffset != 1) {
-            tex = (char*)&l->mTexture + l->mTexture.mOffset;
+        if (layer->mTexture.mOffset != 1) {
+            tex = (char*)&layer->mTexture + layer->mTexture.mOffset;
         }
     }
-    mTev.setStage(stage, tex, l->mCoordMode, l->mFlags);
-    MaterialStage& s = mTev.mStages[stage];
-    float t = g_shaderTime;
-    s.mMatrix = 0;
-    if (l->mFrameSpeed != 0.0f) {
-        s.mFrame = l->mFrameSpeed * t;
+    mTev.setStage(stage, tex, layer->mCoordMode, layer->mFlags);
+    MaterialStage& matStage = mTev.mStages[stage];
+    float time = g_shaderTime;
+    matStage.mMatrix = 0;
+    if (layer->mFrameSpeed != 0.0f) {
+        matStage.mFrame = layer->mFrameSpeed * time;
     } else {
-        s.mFrame = l->mFrame;
+        matStage.mFrame = layer->mFrame;
     }
-    if (l->mMatrixMode == 2) {
+    if (layer->mMatrixMode == 2) {
         for (int i = 0; i < 4; i++) {
-            for (int j = 0; j < 4; j++) {
-                (*(mTexMatrices[stage].mValues + i))[j] = l->mMatrix[i][j];
+            for (int col = 0; col < 4; col++) {
+                (*(mTexMatrices[stage].mValues + i))[col] = layer->mMatrix[i][col];
             }
         }
-        s.mMatrix = &mTexMatrices[stage];
+        matStage.mMatrix = &mTexMatrices[stage];
         return;
     }
-    float u;
-    if (l->mScroll.mU != 0.0f) {
-        float x = l->mScroll.mU * t;
-        u = x - (int)floor(x);
+    float offsetU;
+    if (layer->mScroll.mU != 0.0f) {
+        float scrolled = layer->mScroll.mU * time;
+        offsetU = scrolled - (int)floor(scrolled);
     } else {
-        u = l->mOffset.mU;
+        offsetU = layer->mOffset.mU;
     }
-    float v;
-    if (l->mScroll.mV != 0.0f) {
-        float x = l->mScroll.mV * t;
-        v = x - (int)floor(x);
+    float offsetV;
+    if (layer->mScroll.mV != 0.0f) {
+        float scrolled = layer->mScroll.mV * time;
+        offsetV = scrolled - (int)floor(scrolled);
     } else {
-        v = l->mOffset.mV;
+        offsetV = layer->mOffset.mV;
     }
     bool moved = false;
     bool any = false;
-    if (u != 0.0f || v != 0.0f) {
+    if (offsetU != 0.0f || offsetV != 0.0f) {
         moved = true;
     }
-    if (moved || l->mRotation != 0.0f || l->mScale != 1.0f) {
+    if (moved || layer->mRotation != 0.0f || layer->mScale != 1.0f) {
         any = true;
     }
     if (any) {
-        Mat& m = mTexMatrices[stage];
-        PSMTX44Identity(m.mValues);
-        makeTranslation(m, Vec(u, v, 0.0f));
-        preRotate(m, Vec(0.0f, 0.0f, 1.0f), l->mRotation * 0.017453292f);
-        scaleRows(m, Vec(l->mScale, l->mScale, 1.0f));
-        if (matricesEqual(m, g_identity) != 1) {
-            s.mMatrix = &m;
+        Mat& matrix = mTexMatrices[stage];
+        PSMTX44Identity(matrix.mValues);
+        makeTranslation(matrix, Vec(offsetU, offsetV, 0.0f));
+        preRotate(matrix, Vec(0.0f, 0.0f, 1.0f), layer->mRotation * 0.017453292f);
+        scaleRows(matrix, Vec(layer->mScale, layer->mScale, 1.0f));
+        if (matricesEqual(matrix, g_identity) != 1) {
+            matStage.mMatrix = &matrix;
         }
     }
 }
 
-void GameShader::fn_80100964()
+// 0x80100964
+void GameShader::setupType10()
 {
     // NON-MATCHING: 64 of 179 instructions differ (ours has 9 fewer), starting before the call to
     // RenderMaterial::setMaterialColor.
     updateTranslucency(0);
-    RenderMaterial& s = mTev;
-    s.mStageCount = 1;
+    RenderMaterial& tev = mTev;
+    tev.mStageCount = 1;
     mTev.setOpCount(1);
     mTev.mBlendMode = 1;
-    float a = mFade * mAlpha * mDef->mAlpha + 0.1f;
-    mTev.setMaterialColor(Vec4(a, a, a, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha + 0.1f;
+    mTev.setMaterialColor(Vec4(alpha, alpha, alpha, alpha));
     if (mDef->mType == 0xB) {
-        const float* c = (*(s_debugColors + hashWord(mDef->mBlendMode) % 6));
-        mTev.setMaterialColor(Vec4(c[0], c[1], c[2], 1.0f));
+        const float* debugColor = (*(s_debugColors + hashWord(mDef->mBlendMode) % 6));
+        mTev.setMaterialColor(Vec4(debugColor[0], debugColor[1], debugColor[2], 1.0f));
     }
     int i = 0;
     setupLayerStage(i, 0);
@@ -499,67 +502,69 @@ void GameShader::setupType12()
     mTev.mAlphaOps[i].mInputB = 4;
 }
 
-void GameShader::fn_80100F44()
+// 0x80100F44
+void GameShader::setupType21()
 {
     // NON-MATCHING: 63 of 120 instructions differ (ours has 6 fewer), starting before the call to
-    // GameShader::fn_80101124.
-    RenderMaterial& s = mTev;
+    // GameShader::setupType0.
+    RenderMaterial& tev = mTev;
     if (g_fallbackPass || mDef->mLayerCount < 2) {
-        fn_80101124(0);
+        setupType0(0);
         return;
     }
     updateTranslucency(0);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    s.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
-    s.setOpCount(2);
-    s.mStageCount = 2;
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    tev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
+    tev.setOpCount(2);
+    tev.mStageCount = 2;
     int i = 0;
     setupLayerStage(i, 0);
-    (*(s.mColorOps + 0)).mInputA = 3;
-    (s.mColorOps[i]).mKind = 0x16;
-    s.mColorOps[i].mInputB = 1;
-    (s.mAlphaOps[i]).mInputA = 4;
-    s.mAlphaOps[i].mKind = 0x16;
-    s.mAlphaOps[i].mInputB = 4;
+    (*(tev.mColorOps + 0)).mInputA = 3;
+    (tev.mColorOps[i]).mKind = 0x16;
+    tev.mColorOps[i].mInputB = 1;
+    (tev.mAlphaOps[i]).mInputA = 4;
+    tev.mAlphaOps[i].mKind = 0x16;
+    tev.mAlphaOps[i].mInputB = 4;
     i++;
     setupLayerStage(i, 1);
-    s.mStages[1].mFlags = 0xC0000;
-    s.mStages[1].mCoordMode = 0xB;
-    s.mColorOps[i].mInputA = 3;
-    s.mColorOps[i].mKind = 1;
-    s.mColorOps[i].mInputB = 2;
-    s.mAlphaOps[i].mInputA = 4;
-    s.mAlphaOps[i].mKind = 0x16;
-    s.mAlphaOps[i].mInputB = 2;
+    tev.mStages[1].mFlags = 0xC0000;
+    tev.mStages[1].mCoordMode = 0xB;
+    tev.mColorOps[i].mInputA = 3;
+    tev.mColorOps[i].mKind = 1;
+    tev.mColorOps[i].mInputB = 2;
+    tev.mAlphaOps[i].mInputA = 4;
+    tev.mAlphaOps[i].mKind = 0x16;
+    tev.mAlphaOps[i].mInputB = 2;
 }
 
-void GameShader::fn_80101124(int a)
+// 0x80101124
+void GameShader::setupType0(int type1)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 77 of 166 instructions differ
     // (ours has 6 fewer), starting before the call to RenderMaterial::setMaterialColor.
     RenderMaterial& tev = mTev;
-    MaterialDef* d = mDef;
-    int n = d->mLayerCount;
-    if (n > 1) {
-        n = 1;
+    MaterialDef* def = mDef;
+    int layerCount = def->mLayerCount;
+    if (layerCount > 1) {
+        layerCount = 1;
     }
-    updateTranslucency(n);
-    MaterialOp* c = tev.mColorOps;
-    float f = mFade * mAlpha * mDef->mAlpha;
-    tev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, f));
+    updateTranslucency(layerCount);
+    MaterialOp* colorOps = tev.mColorOps;
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    tev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     tev.setOpCount(1);
-    tev.mBlendMode = blendModeFor(d->mBlendMode);
-    if (d->mLayerCount >= 1) {
+    tev.mBlendMode = blendModeFor(def->mBlendMode);
+    if (def->mLayerCount >= 1) {
         tev.mStageCount = 1;
         setupLayerStage(0, 0);
-        if (!mDef->fn_801049C8_inline()) {
-            c[0].mInputA = 3;
-            c[0].mKind = 0x16;
-            c[0].mInputB = 1;
+        if (!mDef->hasFlag10()) {
+            colorOps[0].mInputA = 3;
+            colorOps[0].mKind = 0x16;
+            colorOps[0].mInputB = 1;
         } else {
-            c[0].mKind = 2;
-            c[0].mInputB = 1;
-            c[0].mInputA = 3;
+            colorOps[0].mKind = 2;
+            colorOps[0].mInputB = 1;
+            colorOps[0].mInputA = 3;
         }
         tev.mAlphaOps[0].mKind = 1;
         tev.mAlphaOps[0].mInputB = 4;
@@ -567,16 +572,17 @@ void GameShader::fn_80101124(int a)
     } else {
         tev.mStageCount = 0;
         clearStage(0);
-        c[0].mInputA = 1;
-        c[0].mKind = 0x16;
-        c[0].mInputB = 1;
+        colorOps[0].mInputA = 1;
+        colorOps[0].mKind = 0x16;
+        colorOps[0].mInputB = 1;
         tev.mAlphaOps[0].mInputA = 4;
         tev.mAlphaOps[0].mKind = 0x16;
         tev.mAlphaOps[0].mInputB = 4;
     }
 }
 
-void GameShader::fn_801013BC()
+// 0x801013BC
+void GameShader::setupType6()
 {
     // NON-MATCHING: 75 of 178 instructions differ (ours has 1 fewer), starting before the call to
     // RenderMaterial::setMaterialColor.
@@ -586,8 +592,8 @@ void GameShader::fn_801013BC()
     }
     updateTranslucency(0);
     mTev.mBlendMode = blendModeFor(500);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     (*(mTev.mAlphaOps + i)).mInputB = 4;
@@ -612,9 +618,9 @@ void GameShader::fn_801013BC()
     mTev.mAlphaOps[i].mInputA = 4;
     mTev.mAlphaOps[i].mKind = 0x16;
     mTev.mAlphaOps[i].mInputB = 2;
-    unsigned int n = 3;
+    unsigned int layerCount = 3;
     if (mDef->mLayerCount == 4) {
-        n = 4;
+        layerCount = 4;
         i++;
         setupLayerStage(i, 3);
         mTev.mColorOps[i].mInputA = 3;
@@ -624,39 +630,40 @@ void GameShader::fn_801013BC()
         mTev.mAlphaOps[i].mKind = 0x16;
         mTev.mAlphaOps[i].mInputB = 2;
     }
-    int ops = n;
-    if (mDef->fn_801049C8_inline()) {
-        ops = n + 1;
-        clearStage(n);
-        (mTev.mColorOps[n]).mInputA = 2;
-        (*(mTev.mColorOps + n)).mKind = 2;
-        mTev.mColorOps[n].mInputB = 1;
-        mTev.mAlphaOps[n].mInputA = 2;
-        mTev.mAlphaOps[n].mKind = 0x16;
-        mTev.mAlphaOps[n].mInputB = 2;
+    int ops = layerCount;
+    if (mDef->hasFlag10()) {
+        ops = layerCount + 1;
+        clearStage(layerCount);
+        (mTev.mColorOps[layerCount]).mInputA = 2;
+        (*(mTev.mColorOps + layerCount)).mKind = 2;
+        mTev.mColorOps[layerCount].mInputB = 1;
+        mTev.mAlphaOps[layerCount].mInputA = 2;
+        mTev.mAlphaOps[layerCount].mKind = 0x16;
+        mTev.mAlphaOps[layerCount].mInputB = 2;
     }
-    mTev.mStageCount = n;
+    mTev.mStageCount = layerCount;
     mTev.setOpCount(ops);
 }
 
-void GameShader::fn_80101684()
+// 0x80101684
+void GameShader::setupType8()
 {
     // NON-MATCHING: an if/else is laid out the other way round; 51 of 164 instructions differ (ours
     // has 8 fewer), starting before the call to RenderMaterial::setOpCount.
-    MaterialDef* d = mDef;
-    if (2 > d->mLayerCount) {
+    MaterialDef* def = mDef;
+    if (2 > def->mLayerCount) {
         mSetUp = 0;
         return;
     }
     updateTranslucency(0);
     mTev.mStageCount = 2;
     mTev.setOpCount(2);
-    mTev.mBlendMode = blendModeFor(d->mBlendMode);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    mTev.mBlendMode = blendModeFor(def->mBlendMode);
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
-    if (mDef->fn_801049C8_inline()) {
+    if (mDef->hasFlag10()) {
         (*(mTev.mColorOps + i)).mInputB = 1;
         mTev.mColorOps[i].mInputA = 3;
         mTev.mColorOps[i].mKind = 2;
@@ -680,7 +687,8 @@ void GameShader::fn_80101684()
     mTev.mAlphaOps[i].mInputB = 2;
 }
 
-void GameShader::fn_80101914()
+// 0x80101914
+void GameShader::setupType20()
 {
     // NON-MATCHING: 48 of 140 instructions differ (ours has 1 more), starting before the call to
     // RenderMaterial::setOpCount.
@@ -692,8 +700,8 @@ void GameShader::fn_80101914()
     mTev.mStageCount = 2;
     mTev.setOpCount(2);
     mTev.mBlendMode = 5;
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     mTev.mColorOps[i].mInputA = 4;
@@ -704,7 +712,7 @@ void GameShader::fn_80101914()
     mTev.mAlphaOps[i].mInputB = 4;
     i++;
     setupLayerStage(i, 1);
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         i = 1;
         mTev.mColorOps[i].mInputA = 3;
         mTev.mColorOps[i].mKind = 0x16;
@@ -720,7 +728,8 @@ void GameShader::fn_80101914()
     mTev.mAlphaOps[i].mInputA = 3;
 }
 
-void GameShader::fn_80101B40()
+// 0x80101B40
+void GameShader::setupType14()
 {
     // NON-MATCHING: 41 of 150 instructions differ (ours has 1 more), starting before the call to
     // RenderMaterial::setOpCount.
@@ -732,8 +741,8 @@ void GameShader::fn_80101B40()
     mTev.mStageCount = 2;
     mTev.setOpCount(2);
     mTev.mBlendMode = blendModeFor(500);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     mTev.mColorOps[i].mInputA = 4;
@@ -744,7 +753,7 @@ void GameShader::fn_80101B40()
     mTev.mAlphaOps[i].mInputB = 4;
     i++;
     setupLayerStage(i, 1);
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         i = 1;
         mTev.mColorOps[i].mInputA = 3;
         mTev.mColorOps[i].mKind = 0x16;
@@ -760,7 +769,8 @@ void GameShader::fn_80101B40()
     mTev.mAlphaOps[i].mInputA = 3;
 }
 
-void GameShader::fn_80101D94()
+// 0x80101D94
+void GameShader::setupType15()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 114 of 183 instructions differ
     // (ours has 13 fewer), starting before the call to RenderMaterial::setMaterialColor.
@@ -768,156 +778,158 @@ void GameShader::fn_80101D94()
         mSetUp = 0;
         return;
     }
-    RenderMaterial& s = mTev;
+    RenderMaterial& tev = mTev;
     updateTranslucency(0);
-    s.mStageCount = mDef->mLayerCount;
-    s.mBlendMode = blendModeFor(500);
-    MaterialOp* c = s.mColorOps;
-    MaterialOp* al = s.mAlphaOps;
-    float a = mAlpha * mFade * mDef->mAlpha;
-    s.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    tev.mStageCount = mDef->mLayerCount;
+    tev.mBlendMode = blendModeFor(500);
+    MaterialOp* colorOps = tev.mColorOps;
+    MaterialOp* alphaOps = tev.mAlphaOps;
+    float alpha = mAlpha * mFade * mDef->mAlpha;
+    tev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     setupLayerStage(0, 0);
-    c[0].mKind = 0x16;
-    al[0].mInputA = 4;
-    c[0].mInputB = 4;
-    al[0].mKind = 0x16;
-    al[0].mInputB = 4;
-    c[0].mInputA = 3;
+    colorOps[0].mKind = 0x16;
+    alphaOps[0].mInputA = 4;
+    colorOps[0].mInputB = 4;
+    alphaOps[0].mKind = 0x16;
+    alphaOps[0].mInputB = 4;
+    colorOps[0].mInputA = 3;
     setupLayerStage(1, 1);
-    c[1].mInputA = 3;
-    c[1].mKind = 10;
-    c[1].mInputB = 2;
-    al[1].mInputA = 4;
-    al[1].mKind = 0x16;
-    al[1].mInputB = 2;
+    colorOps[1].mInputA = 3;
+    colorOps[1].mKind = 10;
+    colorOps[1].mInputB = 2;
+    alphaOps[1].mInputA = 4;
+    alphaOps[1].mKind = 0x16;
+    alphaOps[1].mInputB = 2;
     int i;
     for (i = 2; mDef->mLayerCount > i; i++) {
         setupLayerStage(i, i);
-        al[i].mInputB = 2;
-        c[i].mInputA = 3;
-        c[i].mKind = 10;
-        c[i].mInputB = 2;
-        al[i].mInputA = 4;
-        al[i].mKind = 0x16;
+        alphaOps[i].mInputB = 2;
+        colorOps[i].mInputA = 3;
+        colorOps[i].mKind = 10;
+        colorOps[i].mInputB = 2;
+        alphaOps[i].mInputA = 4;
+        alphaOps[i].mKind = 0x16;
     }
-    if (!mDef->fn_801049C8_inline()) {
-        s.setOpCount(mDef->mLayerCount);
+    if (!mDef->hasFlag10()) {
+        tev.setOpCount(mDef->mLayerCount);
     } else {
-        s.setOpCount(mDef->mLayerCount + 1);
-        c[i].mInputB = 1;
-        al[i].mInputA = 2;
-        al[i].mKind = 0x16;
-        al[i].mInputB = 2;
-        c[i].mInputA = 2;
-        c[i].mKind = 2;
+        tev.setOpCount(mDef->mLayerCount + 1);
+        colorOps[i].mInputB = 1;
+        alphaOps[i].mInputA = 2;
+        alphaOps[i].mKind = 0x16;
+        alphaOps[i].mInputB = 2;
+        colorOps[i].mInputA = 2;
+        colorOps[i].mKind = 2;
     }
 }
 
+// 0x80102070
 // Heat haze: the screen texture through two scrolling distortion matrices
-void GameShader::fn_80102070()
+void GameShader::setupType19()
 {
     // NON-MATCHING: the original's stack frame is 0x38 bytes larger; 223 of 285 instructions differ
     // (ours has 7 fewer), starting before the call to getDistortionTexture.
-    void* t = getDistortionTexture();
-    if (!t) {
+    void* tex = getDistortionTexture();
+    if (!tex) {
         mSetUp = 0;
         return;
     }
-    RenderMaterial& s = mTev;
-    MaterialDef* d = mDef;
-    int n = d->mLayerCount;
-    if (n > 1) {
-        n = 1;
+    RenderMaterial& tev = mTev;
+    MaterialDef* def = mDef;
+    int layerCount = def->mLayerCount;
+    if (layerCount > 1) {
+        layerCount = 1;
     }
-    updateTranslucency(n);
+    updateTranslucency(layerCount);
     mTranslucent = 1;
     mFadeBelowOne = 0;
-    s.mFlagBits.mLit = 0;
-    s.setOpColor(0, Vec4(mDef->mColors.mSecond, 0.0f));
-    s.setOpColor(1, Vec4(mDef->mColors.unk18.mX, mDef->mColors.unk18.mY, mDef->mColors.unk18.mZ,
+    tev.mFlagBits.mLit = 0;
+    tev.setOpColor(0, Vec4(mDef->mColors.mSecond, 0.0f));
+    tev.setOpColor(1, Vec4(mDef->mColors.unk18.mX, mDef->mColors.unk18.mY, mDef->mColors.unk18.mZ,
                                mFade * mAlpha * mDef->mAlpha));
-    s.mStageCount = 2;
-    s.setStage(0, t, 10, 0xC0000);
-    s.mStages[0].mFrame = 1.0f;
-    s.setStage(1, t, 9, 0xC0000);
-    s.mStages[1].mFrame = 1.0f;
-    const MaterialLayer& l = mDef->mLayers[0];
-    float h = l.mOffset.mV;
-    float k = 6.2831855f / l.mScale;
-    float cs = cosf(l.mRotation * 0.017453292f);
-    float hh = h * 0.5f;
-    float sn = sinf(mDef->mLayers[0].mRotation * 0.017453292f);
-    float e = mDef->mLayers[0].mOffset.mU;
+    tev.mStageCount = 2;
+    tev.setStage(0, tex, 10, 0xC0000);
+    tev.mStages[0].mFrame = 1.0f;
+    tev.setStage(1, tex, 9, 0xC0000);
+    tev.mStages[1].mFrame = 1.0f;
+    const MaterialLayer& layer = mDef->mLayers[0];
+    float height = layer.mOffset.mV;
+    float freq = 6.2831855f / layer.mScale;
+    float cosRot = cosf(layer.mRotation * 0.017453292f);
+    float halfHeight = height * 0.5f;
+    float sinRot = sinf(mDef->mLayers[0].mRotation * 0.017453292f);
+    float offsetU = mDef->mLayers[0].mOffset.mU;
     float base = mDef->mColors.mFirst.mX;
-    float* sz = getScreenSizeFloats();
-    float sx = sz[0];
-    float sy = sz[1] * 0.001953125f;
-    float (*m)[4] = mTexMatrices[0].mValues;
-    float (*m1)[4] = mTexMatrices[1].mValues;
-    m1[0][0] = sx * 0.001953125f * 0.75f;
-    m[0][0] = 0.625f;
-    m[0][1] = -0.46875f;
-    m[2][0] = 0.8f;
-    m[2][1] = -1.0f;
-    m[0][2] = -0.6f;
-    m[0][3] = 1.0f;
-    m[1][0] = hh;
-    m[1][1] = h;
-    m[1][2] = k;
-    m[1][3] = 1.0f;
-    m[2][2] = 0.003921569f;
-    m[2][3] = 1.0f;
-    m[3][0] = cs;
-    m[3][1] = sn;
-    m[3][2] = e;
-    m[3][3] = 0.0f;
-    m1[0][1] = sy * -0.35f;
-    m1[0][2] = base;
-    m1[1][0] = hh;
-    m1[0][3] = 1.0f;
-    m1[1][1] = h;
-    m1[1][2] = k;
-    m1[2][0] = 0.5f;
-    m1[2][1] = sy * 0.35f;
-    m1[2][2] = 0.003921569f;
-    m1[3][0] = cs;
-    m1[3][1] = sn;
-    m1[3][2] = e;
-    m1[3][3] = 0.0f;
-    m1[1][3] = 1.0f;
-    m1[2][3] = 1.0f;
-    s.mStages[0].mMatrix = &mTexMatrices[0];
-    s.mStages[1].mMatrix = &mTexMatrices[1];
-    s.setOpCount(3);
-    s.mAlphaRef = 1.0f;
+    float* screenSize = getScreenSizeFloats();
+    float screenWidth = screenSize[0];
+    float screenScale = screenSize[1] * 0.001953125f;
+    float (*matrix0)[4] = mTexMatrices[0].mValues;
+    float (*matrix1)[4] = mTexMatrices[1].mValues;
+    matrix1[0][0] = screenWidth * 0.001953125f * 0.75f;
+    matrix0[0][0] = 0.625f;
+    matrix0[0][1] = -0.46875f;
+    matrix0[2][0] = 0.8f;
+    matrix0[2][1] = -1.0f;
+    matrix0[0][2] = -0.6f;
+    matrix0[0][3] = 1.0f;
+    matrix0[1][0] = halfHeight;
+    matrix0[1][1] = height;
+    matrix0[1][2] = freq;
+    matrix0[1][3] = 1.0f;
+    matrix0[2][2] = 0.003921569f;
+    matrix0[2][3] = 1.0f;
+    matrix0[3][0] = cosRot;
+    matrix0[3][1] = sinRot;
+    matrix0[3][2] = offsetU;
+    matrix0[3][3] = 0.0f;
+    matrix1[0][1] = screenScale * -0.35f;
+    matrix1[0][2] = base;
+    matrix1[1][0] = halfHeight;
+    matrix1[0][3] = 1.0f;
+    matrix1[1][1] = height;
+    matrix1[1][2] = freq;
+    matrix1[2][0] = 0.5f;
+    matrix1[2][1] = screenScale * 0.35f;
+    matrix1[2][2] = 0.003921569f;
+    matrix1[3][0] = cosRot;
+    matrix1[3][1] = sinRot;
+    matrix1[3][2] = offsetU;
+    matrix1[3][3] = 0.0f;
+    matrix1[1][3] = 1.0f;
+    matrix1[2][3] = 1.0f;
+    tev.mStages[0].mMatrix = &mTexMatrices[0];
+    tev.mStages[1].mMatrix = &mTexMatrices[1];
+    tev.setOpCount(3);
+    tev.mAlphaRef = 1.0f;
     int i = 0;
-    s.mColorOps[i].mOutput = 1;
-    s.mColorOps[i].mInputA = 3;
-    s.mColorOps[i].mKind = 1;
-    s.mColorOps[i].mInputB = 1;
-    s.mAlphaOps[i].mInputA = 4;
-    (s.mAlphaOps[i]).mKind = 0x16;
-    (*(s.mAlphaOps + i)).mInputB = 4;
-    s.mAlphaCompare = 0;
+    tev.mColorOps[i].mOutput = 1;
+    tev.mColorOps[i].mInputA = 3;
+    tev.mColorOps[i].mKind = 1;
+    tev.mColorOps[i].mInputB = 1;
+    tev.mAlphaOps[i].mInputA = 4;
+    (tev.mAlphaOps[i]).mKind = 0x16;
+    (*(tev.mAlphaOps + i)).mInputB = 4;
+    tev.mAlphaCompare = 0;
     i++;
-    s.mColorOps[i].mInputA = 3;
-    (*(s.mColorOps + i)).mKind = 1;
-    s.mColorOps[i].mInputB = 4;
-    s.mAlphaOps[i].mInputA = 1;
-    s.mAlphaOps[i].mKind = 1;
-    s.mAlphaOps[i].mInputB = 4;
+    tev.mColorOps[i].mInputA = 3;
+    (*(tev.mColorOps + i)).mKind = 1;
+    tev.mColorOps[i].mInputB = 4;
+    tev.mAlphaOps[i].mInputA = 1;
+    tev.mAlphaOps[i].mKind = 1;
+    tev.mAlphaOps[i].mInputB = 4;
     i++;
-    s.mColorOps[i].mInputA = 2;
-    s.mColorOps[i].mKind = 0xD;
-    s.mColorOps[i].mInputB = 1;
-    s.mAlphaOps[i].mInputA = 4;
-    s.mAlphaOps[i].mKind = 0x16;
-    (*(s.mAlphaOps + i)).mInputB = 4;
-    s.mBlendMode = 0;
-    s.mFlagBits.mDepthUpdate = 0;
+    tev.mColorOps[i].mInputA = 2;
+    tev.mColorOps[i].mKind = 0xD;
+    tev.mColorOps[i].mInputB = 1;
+    tev.mAlphaOps[i].mInputA = 4;
+    tev.mAlphaOps[i].mKind = 0x16;
+    (*(tev.mAlphaOps + i)).mInputB = 4;
+    tev.mBlendMode = 0;
+    tev.mFlagBits.mDepthUpdate = 0;
 }
 
-void GameShader::fn_801024E4()
+// 0x801024E4
+void GameShader::setupType23()
 {
     // NON-MATCHING: 53 of 186 instructions differ (ours has 9 fewer), starting before the call to
     // RenderMaterial::setMaterialColor.
@@ -927,11 +939,11 @@ void GameShader::fn_801024E4()
     }
     updateTranslucency(0);
     mTev.mBlendMode = blendModeFor(500);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         i = 0;
         mTev.mColorOps[i].mInputA = 3;
         mTev.mColorOps[i].mKind = 0x16;
@@ -945,8 +957,8 @@ void GameShader::fn_801024E4()
     mTev.mAlphaOps[i].mInputA = 4;
     mTev.mAlphaOps[i].mKind = 0x16;
     mTev.mAlphaOps[i].mInputB = 4;
-    float r = mDef->mLayers[1].mRotation;
-    if (mDef->mType == 0x19 && r > -0.01 && 0.01f > r) {
+    float rotation = mDef->mLayers[1].mRotation;
+    if (mDef->mType == 0x19 && rotation > -0.01 && 0.01f > rotation) {
         mTev.mStageCount = 1;
         mTev.setOpCount(1);
     } else {
@@ -957,7 +969,7 @@ void GameShader::fn_801024E4()
         }
         i = 1;
         setupLayerStage(i, 1);
-        mDef->mLayers[1].mRotation = r;
+        mDef->mLayers[1].mRotation = rotation;
         mTev.mColorOps[i].mInputA = 3;
         mTev.mColorOps[i].mKind = 3;
         mTev.mColorOps[i].mInputB = 2;
@@ -967,22 +979,23 @@ void GameShader::fn_801024E4()
     }
 }
 
-void GameShader::fn_801027CC()
+// 0x801027CC
+void GameShader::setupType17()
 {
     // NON-MATCHING: 114 of 300 instructions differ (ours has 5 fewer), starting before the call to
     // RenderMaterial::setOpCount.
-    MaterialDef* d = mDef;
-    if (d->mLayerCount < 2) {
+    MaterialDef* def = mDef;
+    if (def->mLayerCount < 2) {
         mSetUp = 0;
         return;
     }
-    if (d->mLayerCount > 2) {
+    if (def->mLayerCount > 2) {
         updateTranslucency(0);
         mTev.mStageCount = 3;
         mTev.setOpCount(4);
         mTev.mBlendMode = blendModeFor(500);
-        float a = mFade * mAlpha * mDef->mAlpha;
-        mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+        float alpha = mFade * mAlpha * mDef->mAlpha;
+        mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
         int i = 0;
         setupLayerStage(i, 0);
         (*(mTev.mColorOps + i)).mInputA = 3;
@@ -1006,7 +1019,7 @@ void GameShader::fn_801027CC()
         mTev.mAlphaOps[i].mInputA = 4;
         mTev.mAlphaOps[i].mKind = 0x16;
         mTev.mAlphaOps[i].mInputB = 2;
-        if (!mDef->fn_801049C8_inline()) {
+        if (!mDef->hasFlag10()) {
             mTev.setOpCount(3);
             return;
         }
@@ -1023,11 +1036,11 @@ void GameShader::fn_801027CC()
     mTev.mStageCount = 2;
     mTev.setOpCount(2);
     mTev.mBlendMode = blendModeFor(500);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         mTev.mFlagBits.mLit = 0;
         (*(mTev.mColorOps + i)).mInputB = 1;
         mTev.mColorOps[i].mInputA = 3;
@@ -1051,7 +1064,8 @@ void GameShader::fn_801027CC()
     mTev.mAlphaOps[i].mInputB = 2;
 }
 
-void GameShader::fn_80102C7C()
+// 0x80102C7C
+void GameShader::setupType3()
 {
     // NON-MATCHING: 44 of 150 instructions differ, starting before the call to
     // RenderMaterial::setOpCount.
@@ -1063,8 +1077,8 @@ void GameShader::fn_80102C7C()
     mTev.mStageCount = 2;
     mTev.setOpCount(3);
     mTev.mBlendMode = blendModeFor(500);
-    float a = (mFade * mAlpha) * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = (mFade * mAlpha) * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     mTev.mColorOps[i].mInputA = 3;
@@ -1080,7 +1094,7 @@ void GameShader::fn_80102C7C()
     mTev.mAlphaOps[i].mInputA = 4;
     mTev.mAlphaOps[i].mKind = 1;
     mTev.mAlphaOps[i].mInputB = 2;
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         mTev.setOpCount(2);
         mTev.mFlagBits.mLit = 0;
     } else {
@@ -1095,7 +1109,8 @@ void GameShader::fn_80102C7C()
     }
 }
 
-void GameShader::fn_80102ED4()
+// 0x80102ED4
+void GameShader::setupType24()
 {
     // NON-MATCHING: 40 of 129 instructions differ (ours has 1 more), starting before the call to
     // RenderMaterial::setOpCount.
@@ -1124,7 +1139,7 @@ void GameShader::fn_80102ED4()
     mTev.mColorOps[i].mInputB = 2;
     mTev.mAlphaOps[i].mInputA = 4;
     mTev.mAlphaOps[i].mKind = 0x16;
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         mTev.setOpCount(2);
     } else {
         i++;
@@ -1137,7 +1152,8 @@ void GameShader::fn_80102ED4()
     }
 }
 
-void GameShader::fn_801030D4()
+// 0x801030D4
+void GameShader::setupType13()
 {
     // NON-MATCHING: 49 of 156 instructions differ (ours has 4 more), starting before the call to
     // RenderMaterial::setOpCount.
@@ -1149,8 +1165,8 @@ void GameShader::fn_801030D4()
     mTev.mStageCount = 2;
     mTev.setOpCount(3);
     mTev.mBlendMode = blendModeFor(500);
-    float a = mFade * mAlpha * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    float alpha = mFade * mAlpha * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     (*(mTev.mColorOps + i)).mInputA = 3;
@@ -1167,7 +1183,7 @@ void GameShader::fn_801030D4()
     mTev.mAlphaOps[i].mInputA = 3;
     mTev.mAlphaOps[i].mInputB = 2;
     mTev.mColorOps[i].mInputA = 3;
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         i = 2;
         mTev.mColorOps[i].mKind = 0x16;
         mTev.mColorOps[i].mInputA = 2;
@@ -1183,21 +1199,22 @@ void GameShader::fn_801030D4()
     mTev.mAlphaOps[i].mInputB = 4;
 }
 
-void GameShader::fn_80103334()
+// 0x80103334
+void GameShader::setupType9()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 49 of 182 instructions differ
     // (ours has 1 more), starting before the call to RenderMaterial::setOpCount.
-    MaterialDef* d = mDef;
-    if (d->mLayerCount < 4) {
+    MaterialDef* def = mDef;
+    if (def->mLayerCount < 4) {
         mSetUp = 0;
         return;
     }
     updateTranslucency(0);
     mTev.mStageCount = 4;
     mTev.setOpCount(5);
-    mTev.mBlendMode = blendModeFor(d->mBlendMode);
-    float a = (mFade * mAlpha) * mDef->mAlpha;
-    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, a));
+    mTev.mBlendMode = blendModeFor(def->mBlendMode);
+    float alpha = (mFade * mAlpha) * mDef->mAlpha;
+    mTev.setMaterialColor(Vec4(1.0f, 1.0f, 1.0f, alpha));
     int i = 0;
     setupLayerStage(i, 0);
     (*(mTev.mColorOps + i)).mInputA = 3;
@@ -1230,7 +1247,7 @@ void GameShader::fn_80103334()
     mTev.mAlphaOps[i].mInputA = 4;
     mTev.mAlphaOps[i].mKind = 0x16;
     mTev.mAlphaOps[i].mInputB = 2;
-    if (!mDef->fn_801049C8_inline()) {
+    if (!mDef->hasFlag10()) {
         mTev.setOpCount(4);
     } else {
         i = 4;
@@ -1243,19 +1260,20 @@ void GameShader::fn_80103334()
     }
 }
 
+// 0x80103608
 // The fallback: a plain color, no textures
-void GameShader::fn_80103608(const Vec4& c)
+void GameShader::setupPlainColor(const Vec4& color)
 {
     // NON-MATCHING: 42 of 71 instructions differ (ours has 3 fewer), starting before the call to
     // RenderMaterial::setMaterialColor.
     setUp();
     mTev.setOpCount(1);
     mTev.mStageCount = 0;
-    mTev.setMaterialColor(c);
-    RenderMaterial& r = mTev;
-    r.mBlendMode = 0;
-    r.mAlphaCompare = 0;
-    r.mAlphaRef = 0.0f;
+    mTev.setMaterialColor(color);
+    RenderMaterial& tev = mTev;
+    tev.mBlendMode = 0;
+    tev.mAlphaCompare = 0;
+    tev.mAlphaRef = 0.0f;
     mTev.mColorOps[0].mInputA = 4;
     mTev.mColorOps[0].mKind = 0x16;
     mTev.mColorOps[0].mInputB = 1;
@@ -1269,7 +1287,7 @@ void GameShader::fn_80103608(const Vec4& c)
     mTev.mFlagBits.mDepthLessEqual = 0;
     mTev.mFlagBits.mDepthAlways = 0;
     mTev.mFlagBits.mDepthAlways = 1;
-    unk110 = 1;
+    mPlainColor = 1;
 }
 
 // 0x80103724
@@ -1319,30 +1337,30 @@ void GameShader::setUp()
     tev.mFlagBits.mDepthLessEqual = 1;
     switch (mDef->mType) {
     case 1:
-        fn_80101124(1);
+        setupType0(1);
         break;
     case 8:
-        fn_80101684();
+        setupType8();
         break;
     case 9:
-        fn_80103334();
+        setupType9();
         break;
     case 0:
     case 4:
-        fn_80101124(0);
+        setupType0(0);
         break;
     case 6:
-        fn_801013BC();
+        setupType6();
         break;
     case 3:
-        fn_80102C7C();
+        setupType3();
         break;
     case 24:
-        fn_80102ED4();
+        setupType24();
         break;
     case 10:
     case 11:
-        fn_80100964();
+        setupType10();
         break;
     case 18:
         setupType18();
@@ -1351,49 +1369,50 @@ void GameShader::setUp()
         setupType12();
         break;
     case 13:
-        fn_801030D4();
+        setupType13();
         break;
     case 14:
-        fn_80101B40();
+        setupType14();
         break;
     case 15:
-        fn_80101D94();
+        setupType15();
         break;
     case 16:
         setupType16();
         break;
     case 17:
-        fn_801027CC();
+        setupType17();
         break;
     case 23:
     case 25:
-        fn_801024E4();
+        setupType23();
         break;
     case 19:
-        fn_80102070();
+        setupType19();
         break;
     case 20:
-        fn_80101914();
+        setupType20();
         break;
     case 21:
-        fn_80100F44();
+        setupType21();
         break;
     case 22:
-        fn_80100F44();
+        setupType21();
         break;
     }
     mStageCount = tev.mStageCount;
     mOpCount = tev.getOpCount();
-    unk110 = 0;
+    mPlainColor = 0;
 }
 
-void GameShader::fn_80103A90()
+// 0x80103A90
+void GameShader::beginFrame()
 {
-    for (Shadow* s = g_drawnShadows; s;) {
-        Shadow* n = s->mNextDrawn;
-        s->mDrawReceivers = 0;
-        s->mNextDrawn = 0;
-        s = n;
+    for (Shadow* shadow = g_drawnShadows; shadow;) {
+        Shadow* next = shadow->mNextDrawn;
+        shadow->mDrawReceivers = 0;
+        shadow->mNextDrawn = 0;
+        shadow = next;
     }
     g_freeShadowEntries = 0x800;
     int i = 0;
@@ -1412,18 +1431,19 @@ void GameShader::fn_80103A90()
     s_shadowTev.mAlphaRef = 0.0f;
 }
 
-void GameShader::fn_80103B38()
+// 0x80103B38
+void GameShader::drawShadows()
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes smaller; 62 of 113 instructions differ
-    // (ours has 7 more), starting before the call to Shadow::fn_8013A318.
-    for (Shadow* s = g_drawnShadows; s; s = s->mNextDrawn) {
-        Vec4 c(1.0f, 1.0f, 1.0f, s->mOpacity + s->mOpacity);
-        s_shadowTev.mBlendMode = s->fn_8013A318();
+    // (ours has 7 more), starting before the call to Shadow::getBlendMode.
+    for (Shadow* shadow = g_drawnShadows; shadow; shadow = shadow->mNextDrawn) {
+        Vec4 color(1.0f, 1.0f, 1.0f, shadow->mOpacity + shadow->mOpacity);
+        s_shadowTev.mBlendMode = shadow->getBlendMode();
         int i = 0;
         if (s_shadowTev.mBlendMode == 1) {
             s_shadowTev.mColorOps[i].mKind = 3;
-            float g = (1.0f - s->mOpacity) * 0.5f;
-            c = Vec4(g, g, g, 1.0f);
+            float grey = (1.0f - shadow->mOpacity) * 0.5f;
+            color = Vec4(grey, grey, grey, 1.0f);
         } else {
             s_shadowTev.mColorOps[i].mKind = 0x16;
         }
@@ -1432,27 +1452,28 @@ void GameShader::fn_80103B38()
         s_shadowTev.mAlphaOps[i].mInputA = 3;
         s_shadowTev.mAlphaOps[i].mKind = 1;
         s_shadowTev.mAlphaOps[i].mInputB = 4;
-        s_shadowTev.setMaterialColor(c);
-        s->computeTextureMatrix(s->mTextureMatrix);
+        s_shadowTev.setMaterialColor(color);
+        shadow->computeTextureMatrix(shadow->mTextureMatrix);
         void* tex;
-        if (s->mOn && !s->mFixedTexture) {
-            tex = s->mTexture;
+        if (shadow->mOn && !shadow->mFixedTexture) {
+            tex = shadow->mTexture;
         } else {
-            tex = s->mFixedTexture;
+            tex = shadow->mFixedTexture;
         }
-        (*(s_shadowTev.mStages + i)).mMatrix = &s->mTextureMatrix;
+        (*(s_shadowTev.mStages + i)).mMatrix = &shadow->mTextureMatrix;
         s_shadowTev.setStage(0, tex, 7, 0x10C0000);
-        for (ShadowMeshEntry* e = s->mDrawReceivers; e; e = e->mNext) {
-            MeshBatch* m = e->mMesh;
-            setModelMatrix(*m->mMatrices, 0);
-            s_shadowTev.fn_801614FC(m->mVertexFormat == 1);
-            fn_80166508(m);
+        for (ShadowMeshEntry* entry = shadow->mDrawReceivers; entry; entry = entry->mNext) {
+            MeshBatch* mesh = entry->mMesh;
+            setModelMatrix(*mesh->mMatrices, 0);
+            s_shadowTev.apply(mesh->mVertexFormat == 1);
+            drawMesh(mesh);
         }
     }
 }
 
+// 0x80103CE0
 // The pass that draws it with its shadows, after one without them (type 21)
-void GameShader::fn_80103CE0(MeshBatch* m, int a)
+void GameShader::drawType21(MeshBatch* mesh, int clip)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
@@ -1462,83 +1483,85 @@ void GameShader::fn_80103CE0(MeshBatch* m, int a)
     if (!mSetUp) {
         return;
     }
-    RenderMaterial& s = mTev;
-    if (a != 0) {
-        s.mFlagBits.b8 = 1;
+    RenderMaterial& tev = mTev;
+    if (clip != 0) {
+        tev.mFlagBits.b8 = 1;
     } else {
-        s.mFlagBits.b8 = 0;
+        tev.mFlagBits.b8 = 0;
     }
-    s.mFlagBits.mUnlit = 1;
-    s.mFlagBits.b19 = 0;
-    s.mFlagBits.mCullBack = 0;
-    s.mFlagBits.mCullFront = 0;
-    s.mFlagBits.mCullNone = 0;
-    s.mFlagBits.mCullBack = 1;
-    s.fn_801614FC(m->mVertexFormat == 1);
-    fn_80166508(m);
+    tev.mFlagBits.mUnlit = 1;
+    tev.mFlagBits.b19 = 0;
+    tev.mFlagBits.mCullBack = 0;
+    tev.mFlagBits.mCullFront = 0;
+    tev.mFlagBits.mCullNone = 0;
+    tev.mFlagBits.mCullBack = 1;
+    tev.apply(mesh->mVertexFormat == 1);
+    drawMesh(mesh);
     g_fallbackPass = 0;
     mSetUp = 0;
     setUp();
-    s.mFlagBits.b19 = 0;
-    s.mFlagBits.mCullBack = 0;
-    s.mFlagBits.mCullFront = 0;
-    s.mFlagBits.mCullNone = 0;
-    s.mFlagBits.mCullFront = 1;
-    if (a != 0) {
-        s.mFlagBits.b8 = 1;
+    tev.mFlagBits.b19 = 0;
+    tev.mFlagBits.mCullBack = 0;
+    tev.mFlagBits.mCullFront = 0;
+    tev.mFlagBits.mCullNone = 0;
+    tev.mFlagBits.mCullFront = 1;
+    if (clip != 0) {
+        tev.mFlagBits.b8 = 1;
     } else {
-        s.mFlagBits.b8 = 0;
+        tev.mFlagBits.b8 = 0;
     }
-    s.mFlagBits.mUnlit = 0;
-    fn_8010432C();
-    s.fn_801614FC(m->mVertexFormat == 1);
-    fn_80166508(m);
-    fn_80104FA8(m);
+    tev.mFlagBits.mUnlit = 0;
+    addShadowStages();
+    tev.apply(mesh->mVertexFormat == 1);
+    drawMesh(mesh);
+    queueShadowPasses(mesh);
 }
 
-void GameShader::fn_80103ECC(MeshBatch* m, int a)
+// 0x80103ECC
+void GameShader::drawBatch(MeshBatch* mesh, int clip)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
-    bool b = false;
+    bool twoPass = false;
     if (mDef->mType == 0x15) {
-        b = unk110 == 0;
+        twoPass = mPlainColor == 0;
     }
-    if (b) {
-        fn_80103CE0(m, a);
+    if (twoPass) {
+        drawType21(mesh, clip);
         return;
     }
     setUp();
     if (!mSetUp) {
         return;
     }
-    RenderMaterial& s = mTev;
-    if (a != 0) {
-        s.mFlagBits.b8 = 1;
+    RenderMaterial& tev = mTev;
+    if (clip != 0) {
+        tev.mFlagBits.b8 = 1;
     } else {
-        s.mFlagBits.b8 = 0;
+        tev.mFlagBits.b8 = 0;
     }
-    s.mFlagBits.mUnlit = 0;
-    fn_8010432C();
-    s.fn_801614FC(m->mVertexFormat == 1);
-    fn_80166508(m);
-    fn_80104FA8(m);
+    tev.mFlagBits.mUnlit = 0;
+    addShadowStages();
+    tev.apply(mesh->mVertexFormat == 1);
+    drawMesh(mesh);
+    queueShadowPasses(mesh);
 }
 
-void GameShader::fn_8010406C(MeshBatch* m, int a)
+// 0x8010406C
+void GameShader::drawBatchAgain(MeshBatch* mesh, int clip)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 17 of 83 instructions differ
-    // (ours has 1 fewer), starting before the call to GameShader::fn_80103CE0.
-    bool b = false;
+    // (ours has 1 fewer), starting before the call to GameShader::drawType21.
+    bool twoPass = false;
     if (mDef->mType == 0x15) {
-        b = unk110 == 0;
+        twoPass = mPlainColor == 0;
     }
-    if (b) {
-        fn_80103CE0(m, a);
+    if (twoPass) {
+        drawType21(mesh, clip);
     } else if (mSetUp) {
-        mTev.fn_801646C8();
-        fn_80166508(m);
-        fn_80104FA8(m);
+        mTev.isReady();
+        drawMesh(mesh);
+        queueShadowPasses(mesh);
     }
 }
 
@@ -1571,13 +1594,14 @@ void GameShader::setDef(MaterialDef* def, Renderable* renderable)
     }
 }
 
-void GameShader::fn_8010432C()
+// 0x8010432C
+void GameShader::addShadowStages()
 {
     // NON-MATCHING: 84 of 162 instructions differ, starting before the call to
     // RenderMaterial::setOpCount.
     mShadowPassMask = 0;
-    Shadow** p = mShadows.mData;
-    if (p == mShadows.mEnd || !g_renderShadows.getValue() || mTranslucent) {
+    Shadow** entry = mShadows.mData;
+    if (entry == mShadows.mEnd || !g_renderShadows.getValue() || mTranslucent) {
         return;
     }
     unsigned int ops = mOpCount;
@@ -1589,29 +1613,29 @@ void GameShader::fn_8010432C()
         mTev.mStages[i].mFrame = 0.0f;
         mTev.mStages[i].mMatrix = 0;
     }
-    for (; p != mShadows.mEnd; p++) {
-        Shadow* s = *p;
+    for (; entry != mShadows.mEnd; entry++) {
+        Shadow* s = *entry;  // (the assert's text names it s)
         ELEM_ASSERT(2323, !s->renderQuad());
         if (s->mRenderFrame != g_renderFrame) {
             continue;
         }
         if (g_forceFallback.getValue() || tex > 6 || s->mOpacity < 1.0f) {
-            mShadowPassMask |= 1 << (p - mShadows.mData);
+            mShadowPassMask |= 1 << (entry - mShadows.mData);
             continue;
         }
         mTev.mStages[tex].mFrame = 0.0f;
         s->computeTextureMatrix(s->mTextureMatrix);
         mTev.mStages[tex].mMatrix = &s->mTextureMatrix;
-        void* t;
+        void* shadowTex;
         if (s->mOn && !s->mFixedTexture) {
-            t = s->mTexture;
+            shadowTex = s->mTexture;
         } else {
-            t = s->mFixedTexture;
+            shadowTex = s->mFixedTexture;
         }
-        mTev.setStage(tex, t, 7, 0x10C0000);
-        int c = s->fn_8013A354();
+        mTev.setStage(tex, shadowTex, 7, 0x10C0000);
+        int kind = s->getCombineMode();
         mTev.mColorOps[ops].mInputA = 3;
-        mTev.mColorOps[ops].mKind = c;
+        mTev.mColorOps[ops].mKind = kind;
         mTev.mColorOps[ops].mInputB = 2;
         mTev.mAlphaOps[ops].mInputA = 4;
         mTev.mAlphaOps[ops].mKind = 0x17;

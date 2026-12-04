@@ -28,10 +28,10 @@ struct ScreenPoint {
 };
 
 ScreenPoint drawText(Font* font, const float* pos, const char* text, float scale);
-Font* fn_8014BDB0();  // the debug font
-void setImmediateMaterial(const Vec4& color, void* texture, float arg2, int arg3, int arg4);
-void addRect(float x, float y, float width, float height);  // a filled rectangle
-void addLine2D(const float* from, const float* to);  // a line
+Font* getDefaultFont();  // the debug font
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);
+void addRect(float left, float top, float width, float height);  // a filled rectangle
+void addLine2D(const float* point0, const float* point1);  // a line
 void flushImmediate();
 
 // The pad buttons the pages read (PadState indices; jackmain/main.cpp changes them)
@@ -459,40 +459,42 @@ MenuItem* MenuItem::setName(const char* fmt, ...)
     return this;
 }
 
-int MenuItem::fn_8010AAE8(const float* pos, const MenuStyle* style, int skip, int n)
+// 0x8010AAE8
+int MenuItem::drawItems(const float* pos, const MenuStyle* style, int skip, int count)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 69 of 110 instructions differ
     // (ours has 1 more), starting before the call to selectFont.
-    float p[2];
-    p[0] = pos[0];
-    p[1] = pos[1];
-    float lh = (float)style->mFont->mHeight;
+    float at[2];
+    at[0] = pos[0];
+    at[1] = pos[1];
+    float lineHeight = (float)style->mFont->mHeight;
     if (skip < 1) {
         selectFont(style->mFont, &style->mColors[mColor]);
-        drawText(style->mFont, p, mName.mText, 1.0f);
+        drawText(style->mFont, at, mName.mText, 1.0f);
         flushImmediate();
-        p[1] -= lh;
+        at[1] -= lineHeight;
     }
-    int k = 1;
-    p[0] += style->mIndent * style->mFont->getGlyph(' ').mAdvance;
-    for (CountedRef<MenuItem>* it = mItems.begin(); it != mItems.end() && k < n; it++) {
-        int s = skip - k;
-        int m = it->mPtr->fn_8010AAE8(p, style, s, n - k);
+    int drawn = 1;
+    at[0] += style->mIndent * style->mFont->getGlyph(' ').mAdvance;
+    for (CountedRef<MenuItem>* it = mItems.begin(); it != mItems.end() && drawn < count; it++) {
+        int skipLeft = skip - drawn;
+        int lines = it->mPtr->drawItems(at, style, skipLeft, count - drawn);
         int hidden;
-        if (s >= 1) {
-            hidden = m;
-            if (m > s) {
-                hidden = s;
+        if (skipLeft >= 1) {
+            hidden = lines;
+            if (lines > skipLeft) {
+                hidden = skipLeft;
             }
         } else {
             hidden = 0;
         }
-        k += m;
-        p[1] -= (float)(m - hidden) * lh;
+        drawn += lines;
+        at[1] -= (float)(lines - hidden) * lineHeight;
     }
-    return k;
+    return drawn;
 }
 
+// 0x8010AC9C
 MenuPage::MenuPage() : mState(10), mRepeatTimer(0.0f), mSelection(0), mSelectionLine(0), mFirstLine(0), mPageLines(0),
                        mCloseCallback(0), mCloseData(0), mPadHandler(0), mPadData(0), mStack(0)
 {
@@ -501,36 +503,36 @@ MenuPage::MenuPage() : mState(10), mRepeatTimer(0.0f), mSelection(0), mSelection
     setName("No title");
     mStyle.mIndent = 3.0f;
     mStyle.unk98 = 0.0f;
-    Vec4* c = mStyle.mColors;
-    c[0].mX = 0.27f;
-    c[0].mY = 0.3f;
-    c[0].mZ = 0.94f;
-    c[0].mW = 1.0f;
-    c[1].mX = 0.13f;
-    c[1].mY = 0.85f;
-    c[1].mZ = 0.33f;
-    c[1].mW = 1.0f;
-    c[2].mX = 0.84f;
-    c[2].mY = 0.46f;
-    c[2].mZ = 0.15f;
-    c[2].mW = 1.0f;
-    c[3].mY = c[3].mX = 0.84f;
-    c[3].mZ = 0.16f;
-    c[3].mW = 1.0f;
-    c[4].mX = 0.0f;
-    c[4].mY = 0.0f;
-    c[4].mZ = 0.0f;
-    c[4].mW = 0.75f;
-    c[5].mX = 1.0f;
-    c[5].mZ = 0.0f;
-    c[5].mY = 0.0f;
-    c[6].mX = c[5].mW = 1.0f;
-    c[6].mZ = c[6].mY = 0.3f;
-    c[6].mW = 1.0f;
-    c[7].mX = 0.63f;
-    c[7].mY = 0.47f;
-    c[7].mZ = 0.92f;
-    c[7].mW = 1.0f;
+    Vec4* colors = mStyle.mColors;
+    colors[0].mX = 0.27f;
+    colors[0].mY = 0.3f;
+    colors[0].mZ = 0.94f;
+    colors[0].mW = 1.0f;
+    colors[1].mX = 0.13f;
+    colors[1].mY = 0.85f;
+    colors[1].mZ = 0.33f;
+    colors[1].mW = 1.0f;
+    colors[2].mX = 0.84f;
+    colors[2].mY = 0.46f;
+    colors[2].mZ = 0.15f;
+    colors[2].mW = 1.0f;
+    colors[3].mY = colors[3].mX = 0.84f;
+    colors[3].mZ = 0.16f;
+    colors[3].mW = 1.0f;
+    colors[4].mX = 0.0f;
+    colors[4].mY = 0.0f;
+    colors[4].mZ = 0.0f;
+    colors[4].mW = 0.75f;
+    colors[5].mX = 1.0f;
+    colors[5].mZ = 0.0f;
+    colors[5].mY = 0.0f;
+    colors[6].mX = colors[5].mW = 1.0f;
+    colors[6].mZ = colors[6].mY = 0.3f;
+    colors[6].mW = 1.0f;
+    colors[7].mX = 0.63f;
+    colors[7].mY = 0.47f;
+    colors[7].mZ = 0.92f;
+    colors[7].mW = 1.0f;
     mColor = 0;
     __typeof__(mStyle)& r = mStyle;
     r.mMarginX = 5.0f;
@@ -540,20 +542,21 @@ MenuPage::MenuPage() : mState(10), mRepeatTimer(0.0f), mSelection(0), mSelection
     r.unk90 = 2.0f;
 }
 
-void MenuPage::fn_8010AEF4()
+// 0x8010AEF4
+void MenuPage::drawPage()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 143 of 344 instructions
-    // differ, starting before the call to fn_8014BA38.
-    fn_8014BA38(0, Size2D(1.0f, 1.0f));
+    // differ, starting before the call to begin2D.
+    begin2D(0, Size2D(1.0f, 1.0f));
     Size2D size = getScreenSize();
     Size2D box(size.mWidth * 0.95f, size.mHeight * 0.5f);
-    Font* font = fn_8014BDB0();
+    Font* font = getDefaultFont();
     mStyle.mFont = font;
     if (!font) {
         return;
     }
-    float lh = (float)font->mHeight;
-    int lines = (int)(box.mHeight / lh);
+    float lineHeight = (float)font->mHeight;
+    int lines = (int)(box.mHeight / lineHeight);
     int total = countLines();
     if (lines > total) {
         lines = total;
@@ -561,60 +564,60 @@ void MenuPage::fn_8010AEF4()
     if (lines < 2) {
         lines = 2;
     }
-    box.mHeight = (float)lines * lh;
+    box.mHeight = (float)lines * lineHeight;
     Size2D pos((float)(int)floor(box.mWidth * -0.5f + 0.5), (float)(int)floor(box.mHeight * 0.5f + 0.5));
     Size2D margin(mStyle.mMarginX, mStyle.mMarginY);
-    float x0 = pos.mWidth - margin.mWidth;
-    float bw = box.mWidth + (margin.mWidth + margin.mWidth);
-    float y0 = (pos.mHeight - box.mHeight) - margin.mHeight;
-    float bh = box.mHeight + (margin.mHeight + margin.mHeight);
+    float left = pos.mWidth - margin.mWidth;
+    float boxWidth = box.mWidth + (margin.mWidth + margin.mWidth);
+    float bottom = (pos.mHeight - box.mHeight) - margin.mHeight;
+    float boxHeight = box.mHeight + (margin.mHeight + margin.mHeight);
     setImmediateMaterial(mStyle.mColors[4], 0, 0.0f, 0, 0);
-    addRect(x0, y0, bw, bh);
-    float x1 = x0 + bw;
-    float y1 = y0 + bh;
+    addRect(left, bottom, boxWidth, boxHeight);
+    float right = left + boxWidth;
+    float top = bottom + boxHeight;
     setImmediateMaterial(mStyle.mColors[5], 0, 0.0f, 0, 0);
-    float a[2];
-    float b[2];
-    a[0] = x0;
-    a[1] = y0;
-    b[0] = x1;
-    b[1] = y0;
-    addLine2D(a, b);
-    a[0] = x1;
-    a[1] = y0;
-    b[0] = x1;
-    b[1] = y1;
-    addLine2D(a, b);
-    a[0] = x1;
-    a[1] = y1;
-    b[0] = x0;
-    b[1] = y1;
-    addLine2D(a, b);
-    a[1] = y1;
-    b[0] = x0;
-    b[1] = y0;
-    a[0] = x0;
-    addLine2D(a, b);
+    float from[2];
+    float to[2];
+    from[0] = left;
+    from[1] = bottom;
+    to[0] = right;
+    to[1] = bottom;
+    addLine2D(from, to);
+    from[0] = right;
+    from[1] = bottom;
+    to[0] = right;
+    to[1] = top;
+    addLine2D(from, to);
+    from[0] = right;
+    from[1] = top;
+    to[0] = left;
+    to[1] = top;
+    addLine2D(from, to);
+    from[1] = top;
+    to[0] = left;
+    to[1] = bottom;
+    from[0] = left;
+    addLine2D(from, to);
     flushImmediate();
 
     // Scroll so that the items asked for are shown, then the selection
     for (CountedRef<MenuItem>* it = mScrollTo.begin(); it != mScrollTo.end(); it++) {
-        int d = it->mPtr->getLine();
-        if (d < mFirstLine) {
-            mFirstLine = d;
-        } else if (d > mFirstLine + lines - 2) {
-            mFirstLine = d - lines + 2;
+        int line = it->mPtr->getLine();
+        if (line < mFirstLine) {
+            mFirstLine = line;
+        } else if (line > mFirstLine + lines - 2) {
+            mFirstLine = line - lines + 2;
         }
     }
     mScrollTo.erase(mScrollTo.begin(), mScrollTo.end());
     if (mSelection.get()) {
-        unsigned int d = mSelectionLine;
-        if (d < mFirstLine) {
-            mFirstLine = d;
+        unsigned int line = mSelectionLine;
+        if (line < mFirstLine) {
+            mFirstLine = line;
         } else {
-            if (d > (mFirstLine + lines - 2)) {
-            mFirstLine = d - lines + 2;
-        }
+            if (line > (mFirstLine + lines - 2)) {
+                mFirstLine = line - lines + 2;
+            }
         }
     }
     int last = total - lines + 1;
@@ -626,24 +629,25 @@ void MenuPage::fn_8010AEF4()
     }
 
     // The title, then the lines
-    float p[4];
-    p[0] = pos.mWidth - 0.0f;
-    p[2] = 0.0f;
-    p[3] = (float)mStyle.mFont->mBaseline;
-    p[1] = pos.mHeight - p[3];
-    fn_8010AAE8(p, &mStyle, 0, 1);
-    p[0] = pos.mWidth - 0.0f;
-    p[2] = 0.0f;
-    p[3] = lh + (float)mStyle.mFont->mBaseline;
-    p[1] = pos.mHeight - p[3];
-    fn_8010AAE8(p, &mStyle, mFirstLine, mFirstLine + lines - 1);
+    float at[4];
+    at[0] = pos.mWidth - 0.0f;
+    at[2] = 0.0f;
+    at[3] = (float)mStyle.mFont->mBaseline;
+    at[1] = pos.mHeight - at[3];
+    drawItems(at, &mStyle, 0, 1);
+    at[0] = pos.mWidth - 0.0f;
+    at[2] = 0.0f;
+    at[3] = lineHeight + (float)mStyle.mFont->mBaseline;
+    at[1] = pos.mHeight - at[3];
+    drawItems(at, &mStyle, mFirstLine, mFirstLine + lines - 1);
     mPageLines = lines - 2;
 }
 
-void MenuPage::fn_8010B454(float dt)
+// 0x8010B454
+void MenuPage::handlePad(float timeStep)
 {
     // NON-MATCHING: ours has an extra `mr r11, r9`; the original has `subi r0, r9, 0x8` where ours
-    // has `subi r0, r11, 0x8` near the call to MenuPage::fn_8010B9C8.
+    // has `subi r0, r11, 0x8` near the call to MenuPage::moveSelection.
     PadState* pad = getPad(0);
     int choose = 0;
     if (wasPressed(pad, g_menuChooseButton) || wasPressed(pad, g_menuChooseButton2)) {
@@ -655,11 +659,11 @@ void MenuPage::fn_8010B454(float dt)
     }
     bool down = pad->mButtons[g_menuPageDownButton] > 0.0f;
     bool up = pad->mButtons[g_menuPageUpButton] > 0.0f;
-    float dx = 0.0f;
-    float dy = 0.0f;
+    float stickX = 0.0f;
+    float stickY = 0.0f;
     for (int i = 0; i < 3; i++) {
-        dx += pad->mAxes[i].mX;
-        dy += (*(pad->mAxes + i)).mY;
+        stickX += pad->mAxes[i].mX;
+        stickY += (*(pad->mAxes + i)).mY;
     }
     switch (mState) {
     case 0:
@@ -669,26 +673,26 @@ void MenuPage::fn_8010B454(float dt)
             mState = 5;
         } else if (back) {
             mState = 6;
-        } else if (dy > 0.1f) {
+        } else if (stickY > 0.1f) {
             mRepeatTimer = -0.2833333f;
-            fn_8010B9C8(-1);
+            moveSelection(-1);
             mState = 2;
-        } else if (dy < -0.1f) {
+        } else if (stickY < -0.1f) {
             mRepeatTimer = -0.2833333f;
-            fn_8010B9C8(1);
+            moveSelection(1);
             mState = 2;
         } else if (down) {
             mRepeatTimer = -0.2833333f;
-            fn_8010B9C8(mPageLines);
+            moveSelection(mPageLines);
             mState = 3;
         } else if (up) {
             mRepeatTimer = -0.2833333f;
-            fn_8010B9C8(-mPageLines);
+            moveSelection(-mPageLines);
             mState = 4;
         }
         break;
     case 1:
-        if (!choose && !back && !down && !up && fabsf(dy) < 0.1f) {
+        if (!choose && !back && !down && !up && fabsf(stickY) < 0.1f) {
             mState = 0;
         }
         break;
@@ -704,9 +708,9 @@ void MenuPage::fn_8010B454(float dt)
         break;
     case 3:
         if (down) {
-            mRepeatTimer += dt;
+            mRepeatTimer += timeStep;
             if (mRepeatTimer >= 0.05f) {
-                fn_8010B9C8(mPageLines);
+                moveSelection(mPageLines);
                 mRepeatTimer = 0.0f;
             }
         } else {
@@ -717,20 +721,20 @@ void MenuPage::fn_8010B454(float dt)
         if (!up) {
             mState = 0;
         } else {
-            mRepeatTimer += dt;
+            mRepeatTimer += timeStep;
             if (mRepeatTimer >= 0.05f) {
-                fn_8010B9C8(-mPageLines);
+                moveSelection(-mPageLines);
                 mRepeatTimer = 0.0f;
             }
         }
         break;
     case 2:
-        if (fabsf(dy) <= 0.1f) {
+        if (fabsf(stickY) <= 0.1f) {
             mState = 0;
         } else {
-            mRepeatTimer += dt;
+            mRepeatTimer += timeStep;
             if (mRepeatTimer >= 0.05f) {
-                fn_8010B9C8(dy < 0.0f ? 1 : -1);
+                moveSelection(stickY < 0.0f ? 1 : -1);
                 mRepeatTimer = 0.0f;
             }
         }
@@ -738,76 +742,77 @@ void MenuPage::fn_8010B454(float dt)
     case 7:
         if (mSelection.get()) {
             mSelection.get()->activate();
-            fn_8010B9C8(0);
+            moveSelection(0);
         }
         mState = 1;
         break;
     case 8:
         if (mCloseCallback) {
             mCloseCallback(this, mCloseData);
-            fn_8010B9C8(0);
+            moveSelection(0);
         }
         mState = 1;
         break;
     case 9:
         if (mPadHandler) {
-            MenuPadInput s;
-            s.mFrameTime = dt;
-            s.mStickX = dx;
-            s.mStickY = dy;
-            s.mChoose = choose;
-            s.mBack = back;
-            s.mUp = up;
-            s.mDown = down;
-            mPadHandler(&s, mPadData);
+            MenuPadInput input;
+            input.mFrameTime = timeStep;
+            input.mStickX = stickX;
+            input.mStickY = stickY;
+            input.mChoose = choose;
+            input.mBack = back;
+            input.mUp = up;
+            input.mDown = down;
+            mPadHandler(&input, mPadData);
             return;
         }
         mState = 1;
         break;
     case 10:
-        fn_8010B9C8(0);
+        moveSelection(0);
         mState = 1;
         break;
     }
 }
 
-void MenuPage::fn_8010B9C8(int n)
+// 0x8010B9C8
+void MenuPage::moveSelection(int steps)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 62 of 222 instructions differ (ours
     // has 6 more), starting before the call to MenuItem::lineBefore.
     MenuItem* sel = mSelection.get() ? mSelection.get() : this;
-    MenuItem* p;
-    for (p = sel; p; p = p->prevLine()) {
-        if (p->isSelectable()) {
+    MenuItem* start;
+    for (start = sel; start; start = start->prevLine()) {
+        if (start->isSelectable()) {
             break;
         }
     }
-    if (!p) {
-        for (p = this; p && !p->isSelectable(); p = p->nextLine()) {
+    if (!start) {
+        for (start = this; start && !start->isSelectable(); start = start->nextLine()) {
         }
     }
-    sel = p;
+    sel = start;
     if (sel) {
-        MenuItem* q = sel;
-        while (n > 0) {
-            q = q->nextLine();
-            if (!q) {
+        MenuItem* line = sel;
+        while (steps > 0) {
+            line = line->nextLine();
+            if (!line) {
                 break;
             }
-            if (q->isSelectable()) {
-                n--;
-                sel = q;
+            if (line->isSelectable()) {
+                steps--;
+                sel = line;
             }
         }
-        if (q) {
-            while (n < 0) {
-                q = q->prevLine();
-                if (!q) {
+        if (line) {
+            while (steps < 0) {
+                line = line->prevLine();
+                if (!line) {
                     break;
                 }
-                if (q->isSelectable()) {
-                    n++;
-                    sel = q;
+                if (line->isSelectable()) {
+                    steps++;
+                    sel = line;
                 }
             }
         }
@@ -820,12 +825,12 @@ void MenuPage::fn_8010B9C8(int n)
         mSelection = sel;
         mSelectionLine = mSelection.get()->getLine();
     }
-    if (n < 0 && mFirstLine > 1) {
-        n += mFirstLine;
-        if (n < 1) {
-            n = 1;
+    if (steps < 0 && mFirstLine > 1) {
+        steps += mFirstLine;
+        if (steps < 1) {
+            steps = 1;
         }
-        mFirstLine = n;
+        mFirstLine = steps;
     }
 }
 
@@ -853,11 +858,11 @@ void MenuStack::closePage(CountedRef<MenuPage> page)
 }
 
 // 0x8010C430
-void MenuStack::update(float dt)
+void MenuStack::update(float timeStep)
 {
     CountedRef<MenuPage> top(mPages.begin() == mPages.end() ? 0 : mPages.end()[-1].mPtr);
     if (top.mPtr) {
-        top->fn_8010B454(dt);
+        top->handlePad(timeStep);
     }
 }
 
@@ -866,25 +871,28 @@ void MenuStack::draw()
 {
     CountedRef<MenuPage> top(mPages.begin() == mPages.end() ? 0 : mPages.end()[-1].mPtr);
     if (top.mPtr) {
-        top->fn_8010AEF4();
+        top->drawPage();
     }
 }
 
+// 0x8010D648
 // Draws text one glyph at a time
-GlyphUV fn_8010D648(Font* font, const float* pos, const char* s, float scale) return r
+TextEnd drawGlyphs(Font* font, const float* pos, const char* text, float scale) NAMED_RETURN(result)
 {
+    NAMED_RETURN_DECL(TextEnd, result)
     // NON-MATCHING: the three vectors' stores are scheduled in another order and the registers are
     // allocated differently.
-    Vec p(pos[0], pos[1], 0.0f);
+    Vec at(pos[0], pos[1], 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    for (; *s; s++) {
-        const Glyph& g = font->getGlyph(*s);
-        drawGlyph(g, p, up, right);
-        p.mX += scale * g.mAdvance;
+    for (; *text; text++) {
+        const Glyph& glyph = font->getGlyph(*text);
+        drawGlyph(glyph, at, up, right);
+        at.mX += scale * glyph.mAdvance;
     }
-    r.unk0 = p.mX;
-    r.unk4 = p.mY;
+    result.mX = at.mX;
+    result.mY = at.mY;
+    NAMED_RETURN_END(result)
 }
 
 #include "elem/unk_static88.h"

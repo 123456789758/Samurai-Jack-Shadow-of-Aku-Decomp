@@ -36,6 +36,7 @@ struct SequencerNodeDef {
 
 class SequencerNode : public Node {
 public:
+    // 0x8013F64C: the implicit destructor
     virtual void updateNode(unsigned long flags);
 
     // 0x8013F66C
@@ -58,58 +59,58 @@ public:
     }
 };
 
+// 0x8013F2F8
 void SequencerNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); the original's stack frame is 0x8 bytes larger; 106 of 160 instructions differ
     // (ours has 6 fewer).
-    float* a = mAttributes;
-    if (a[0] == 0.0f) {
+    float* attrs = mAttributes;
+    if (attrs[0] == 0.0f) {
         return;
     }
-    char* t = (char*)mDef;
-    int n = *(int*)(t + 0x1C);
-    int state = (int)a[2];
-    if (state <= 0 || state > n) {
+    int count = ((const SequencerNodeDef*)mDef)->mTransitions.mCount;
+    int state = (int)attrs[2];
+    if (state <= 0 || state > count) {
         return;
     }
     int first = (state - 1) * 4;
     int cur = first;
-    float speed = a[1];
-    if (a[1] < 0.0f) {
+    float speed = attrs[1];
+    if (attrs[1] < 0.0f) {
         speed = 0.0f;
     }
-    float end = a[cur + 7];
-    float dt = mGraph->mManager->mScaledFrameTime;
-    float v;
+    float end = attrs[cur + 7];
+    float timeStep = mGraph->mManager->mScaledFrameTime;
+    float value;
     bool done;
-    if (!(end < a[cur + 6])) {
-        v = speed * dt + a[3];
-        done = v >= end;
+    if (!(end < attrs[cur + 6])) {
+        value = speed * timeStep + attrs[3];
+        done = value >= end;
     } else {
-        v = a[3] - speed * dt;
-        done = v <= end;
+        value = attrs[3] - speed * timeStep;
+        done = value <= end;
     }
     for (int i = 0;; i++) {
         int next = findNextState(state, done);
         if (next == 0) {
             if (done) {
-                v = end;
+                value = end;
             }
             break;
         }
         cur = (next - 1) * 4;
-        end = a[cur + 7];
-        v = a[cur + 6];
-        done = v == end;
-        if (i > n) {
+        end = attrs[cur + 7];
+        value = attrs[cur + 6];
+        done = value == end;
+        if (i > count) {
             state = 0;
             done = true;
             break;
         }
         state = next;
     }
-    a[3] = v;
+    attrs[3] = value;
     mAttributes[2] = state;
     mAttributes[first + 4] = 0.0f;
     mAttributes[cur + 4] = 1.0f;

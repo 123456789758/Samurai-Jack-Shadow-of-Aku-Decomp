@@ -28,11 +28,12 @@ struct NameBuffer {
 // A node's page: its type, attributes, inputs and outputs, then the pages registered for its type
 class NodePage : public MenuPage {
 public:
+    // 0x80114010: the implicit destructor
     NodePage(NodeGraph* owner, Node* target);
     void addTypePages(NodeTypeChain* type);  // those of the type's bases first
-    void fn_80111F54();  // attributes
-    void fn_801121DC();  // inputs
-    void fn_80112348();  // outputs
+    void addAttributeItems();  // attributes
+    void addInputItems();  // inputs
+    void addOutputItems();  // outputs
     NodeGraph* getGraph();
 
     /* 0x000 MenuPage */
@@ -48,6 +49,7 @@ void openNodePage(MenuItem* item, Node* target);  // a callback: the node is the
 // An item that opens a node's page
 class NodeItem : public MenuItem {
 public:
+    // 0x80114218: the implicit destructor
     NodeItem(const NameBuffer& name, Node* target, NodeGraph* owner);
 
     /* 0x00 MenuItem */
@@ -58,10 +60,11 @@ public:
 // An item whose submenu lists a graph's nodes
 class NodeGraphItem : public MenuItem {
 public:
+    // 0x8011434C: the implicit destructor
     NodeGraphItem(NodeGraph* owner, const char* label);
     virtual int setOpen(int open);
-    void fn_80112508();  // sets the name
-    int fn_801125F4();   // adds the nodes
+    void updateLabel();  // sets the name
+    int addGraphItems();   // adds the nodes
 
     /* 0x00 MenuItem */
     /* 0x98 */ WeakRef<NodeGraph> mGraph;
@@ -71,6 +74,7 @@ public:
 // An item whose submenu lists the dynamic graphs
 class DynamicGraphsItem : public MenuItem {
 public:
+    // 0x80114480: the implicit destructor
     DynamicGraphsItem();
     virtual int setOpen(int open);
 };

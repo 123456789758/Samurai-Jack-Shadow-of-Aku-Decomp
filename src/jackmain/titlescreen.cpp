@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/titlescreen.cpp"
 // The file name is made up (the original's isn't known).
-// A full-screen picture (jackmain/titlescreen.h). The names are made up, and the unmatched
-// functions keep their address names.
+// A full-screen picture (jackmain/titlescreen.h). The names are made up.
 // NON-MATCHING (unit): every function matches; the unit still needs a link check (trylink.py)
 // before it can be marked Matching.
 #include "elem/macros.h"
@@ -19,21 +18,21 @@ ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
 class ResourceSet;
-void* findTexture(const char* name, ResourceSet* a);  // a texture by name (jackmain/cardmenu.cpp)
+void* findTexture(const char* name, ResourceSet* set);  // a texture by name (jackmain/cardmenu.cpp)
 void waitForFiles();  // waits for the files to load (jackmain/game.cpp)
-int fn_801463C0(const char* name);  // plays a music stream (elem/streamedmusic.cpp)
+int startStream(const char* name);  // plays a music stream (elem/streamedmusic.cpp)
 void playMusic(float t);  // fades it in
 void stopMusic(float t);  // fades it out
 void setMusicBalance(float left, float right);  // the music volumes
-void fn_80169414();
+void beginRenderFrame();
 void setClearColor(const Vec4& color, int a);
-void fn_80169674();
+void freeTextureObjects();
 extern Vec4 g_blackF;  // the background color
 void setupScreenProjection();
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
 void flushImmediate();  // draws the batch
-void fn_8016569C(int a);  // ends the frame
+void endFrame(int a);  // ends the frame
 
 // A texture's size
 struct TextureSize {
@@ -62,19 +61,19 @@ SplashScreen::SplashScreen(const char* name, int arg)
         unk18 = ((TextureSize*)mPressStart)->mWidth;
         unk1C = ((TextureSize*)mPressStart)->mHeight;
     }
-    fn_801463C0("music/start_screen");
+    startStream("music/start_screen");
     playMusic(0.0f);
     setMusicBalance(0.0f, 0.0f);
 }
 
 // 0x800E0410
-void SplashScreen::fn_800E0410()
+void SplashScreen::drawTitle()
 {
-    fn_80169414();
+    beginRenderFrame();
     setClearColor(g_blackF, 3);
     setupScreenProjection();
-    fn_8014BA38(0, Size2D(1.0f, 1.0f));
-    fn_800E7750();
+    begin2D(0, Size2D(1.0f, 1.0f));
+    drawPictures();
     if (mShowPressStart) {
         mGlowAlpha = (float)mGlowFrame / ((float)mGlowPeriod * 0.5f);
         if (mGlowAlpha > 1.0f) {
@@ -87,20 +86,20 @@ void SplashScreen::fn_800E0410()
         addRect(mRect, unk14, unk18, unk1C);
     }
     flushImmediate();
-    fn_8016569C(1);
+    endFrame(1);
 }
 
 // 0x800E0D74
 SplashScreen::~SplashScreen()
 {
     delete mPicture;
-    fn_80169674();
+    freeTextureObjects();
     stopMusic(0.25f);
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

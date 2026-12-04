@@ -1,8 +1,7 @@
 #ifndef JACKMAIN_PROJECTILE_H
 #define JACKMAIN_PROJECTILE_H
 // The file name is made up (the original's isn't known).
-// Projectiles (jackmain/projectile.cpp). The names are made up, and the unmatched functions keep
-// their address names.
+// Projectiles (jackmain/projectile.cpp). The names are made up.
 #include "jackmain/critter.h"
 #include "elem/mud/cellposition.h"
 
@@ -14,7 +13,7 @@ struct ProjectileDesc {
     /* 0x04 */ const char* mTargetHitEffect;  // its effect when it hits a target
     /* 0x08 */ const char* mWallBlast;  // its blast when it hits a wall
     /* 0x0C */ const char* mFloorBlast;  // its blast when it lands on the floor
-    /* 0x10 */ const char* unk10;
+    /* 0x10 */ const char* mExplosion;  // its effect when it explodes
     /* 0x14 */ int unk14;
     /* 0x18 */ float mDamage;
     /* 0x1C */ float mForce;  // the hit's force
@@ -27,9 +26,9 @@ struct ProjectileDesc {
 class Projectile : public EffectHost, public Task {
 public:
     Projectile(const ProjectileDesc* desc, Critter* owner, const CellPosition* at,
-                   const Vec* v, const Vec* a, int b, float r);
+               const Vec* vel, const Vec* accel, int fixed, float radius);
     virtual void fn_v02(CellList& out);
-    virtual int fn_800C1C2C(SweepHit* hit);  // it hit something; nonzero: it is gone
+    virtual int onHit(SweepHit* hit);  // it hit something; nonzero: it is gone
     virtual void timedOut();
     virtual void update();
 
@@ -46,7 +45,7 @@ public:
     // 0x800C2E78
     void setVelocity(const Vec& vel) { mVelocity = vel; }
     // 0x800C2E98
-    void setAcceleration(const Vec& from) { mAcceleration = from; }
+    void setAcceleration(const Vec& accel) { mAcceleration = accel; }
     // 0x800C2EB8
     CellPosition* getAt() { return &mAt; }
     // 0x800C2EC0
@@ -64,12 +63,12 @@ public:
     // 0x800C2EF0
     virtual ~Projectile() {}
 
-    void fn_800C1644(const char* fx, unsigned long flags, int frames);  // starts it
-    int fn_800C17CC(float r);  // looks for a target within r
+    void launch(const char* fx, unsigned long flags, int frames);  // starts it
+    int findTarget(float r);  // looks for a target within r
     void turnToTarget();  // turns towards the target
-    void fn_800C2528(const Vec& n);  // its blast against a wall
+    void wallBlast(const Vec& n);  // its blast against a wall
     void playHitEffect();  // its hit effect
-    void fn_800C2730();
+    void explode();
     void stopEffect();
     int homeIn(Critter* c);  // homes in on that character
     void floorBlast();
@@ -77,7 +76,7 @@ public:
     void moveEffect();  // moves its effect
     void destroy();  // deletes it
 
-    /* 0x20 */ ProjectileDesc unk20;
+    /* 0x20 */ ProjectileDesc mDesc;
     /* 0x4C */ WeakRef<Critter> mShooter;  // who fired it
     /* 0x54 */ EffectHandle mEffect;
     /* 0x60 */ CellPosition mAt;  // where it is
@@ -89,7 +88,7 @@ public:
     /* 0xA0 */ int mTimesOut;
     /* 0xA4 */ float mTimeLeft;  // how long it has left
     /* 0xA8 */ int mDone;
-    /* 0xAC */ int unkAC;
+    /* 0xAC */ int mFixed;  // stays in place (a fixed radius of 2) and isn't destroyed by a hit
     /* 0xB0 */ float mRadius;
     /* 0xB4 */ float mShake;  // how hard it shakes the camera when it hits
     /* 0xB8 */ int mHitsAll;  // hits things that aren't characters
@@ -97,6 +96,6 @@ public:
 
 // Fires a projectile (jackmain/projectile.cpp)
 Projectile* fireProjectile(const ProjectileDesc* desc, Critter* owner,
-                            const CellPosition* at, const Vec* v, const Vec* a, int b, float r);
+                            const CellPosition* at, const Vec* vel, const Vec* accel, int fixed, float radius);
 
 #endif

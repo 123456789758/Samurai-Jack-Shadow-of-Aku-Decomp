@@ -1,7 +1,6 @@
 #line 2 "c:/ad/jack/src/game/screenpicture.cpp"
 // The file name is made up (the original's isn't known).
-// The screen pictures (game/screenpicture.h). The names are made up, and the unmatched functions
-// keep their address names.
+// The screen pictures (game/screenpicture.h). The names are made up.
 // NON-MATCHING: 1 of 22 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -17,23 +16,23 @@ ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
 ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
-inline void* findTexture(const char* name, ResourceSet* a);  // a texture (defined at the end)
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
+inline void* findTexture(const char* name, ResourceSet* set);  // a texture (defined at the end)
 
 std::list<ScreenPicture*> g_screenPictures;
 
 // 0x800E7CD8
-void ScreenPicture::moveToPoint(float x, float y, ScreenPoint& point)
+void ScreenPicture::moveToPoint(float posX, float posY, ScreenPoint& point)
 {
-    moveTo(point.unk0, point.unk4);
+    moveTo(point.mX, point.mY);
 }
 
 // 0x800E7D00
-ScreenPicture::ScreenPicture(float x, float y, float width, float height, const char* name, int arg)
+ScreenPicture::ScreenPicture(float posX, float posY, float width, float height, const char* name, int arg)
 {
-    mX = x;
-    mY = y;
+    mX = posX;
+    mY = posY;
     mWidth = width;
     mHeight = height;
     mOrigin = arg;
@@ -63,17 +62,17 @@ void ScreenPicture::setTexture(const char* name)
 }
 
 // 0x800E7E30
-void ScreenPicture::moveTo(float x, float y)
+void ScreenPicture::moveTo(float posX, float posY)
 {
-    mX = x;
-    mY = y;
+    mX = posX;
+    mY = posY;
 }
 
 // 0x800E7E3C
-void ScreenPicture::setCentre(float x, float y)
+void ScreenPicture::setCentre(float posX, float posY)
 {
-    mCentre = x;
-    unk1C = y;
+    mCentre = posX;
+    unk1C = posY;
 }
 
 // 0x800E7E48
@@ -124,7 +123,8 @@ void ScreenPicture::hide()
     }
 }
 
-void fn_800E7750()
+// 0x800E7750
+void drawPictures()
 {
     // NON-MATCHING: sched1's interblock scheduling moves the inlined draw's argument setups
     // (r3, r5, r6) from the loop body into the loop test block; the original keeps them in the
@@ -138,38 +138,38 @@ void fn_800E7750()
 }
 
 // 0x800E7840
-float hudX(float x, int origin)
+float hudX(float posX, int origin)
 {
     Size2D size = getScreenSize();
     switch ((unsigned int)(origin & 0xF)) {
     case 1:
-        return x + (int)floor(size.mWidth * -0.49f + 0.5);
+        return posX + (int)floor(size.mWidth * -0.49f + 0.5);
     case 0:
     default:
-        return x;
+        return posX;
     case 2:
-        return x + (int)floor(size.mWidth * 0.49f + 0.5);
+        return posX + (int)floor(size.mWidth * 0.49f + 0.5);
     }
 }
 
 // 0x800E7908
-float hudY(float y, int origin)
+float hudY(float posY, int origin)
 {
     Size2D size = getScreenSize();
     switch ((unsigned int)(origin & 0xF0)) {
     case 0x10:
-        return y + (int)floor(size.mHeight * -0.49f + 0.5);
+        return posY + (int)floor(size.mHeight * -0.49f + 0.5);
     case 0:
     default:
-        return y;
+        return posY;
     case 0x20:
-        return y + (int)floor(size.mHeight * 0.49f + 0.5);
+        return posY + (int)floor(size.mHeight * 0.49f + 0.5);
     }
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
 #include "elem/unk_static88.h"

@@ -44,19 +44,20 @@ struct ByPriority {
     bool operator()(ParticleComponent* a, ParticleComponent* b) const { return a->getPriority() < b->getPriority(); }
 };
 
-void ParticleRange::fn_80130518(int n, Particle*& begin, Particle*& end)
+// 0x80130518
+void ParticleRange::allocate(int count, Particle*& begin, Particle*& end)
 {
     // NON-MATCHING: 49 of 99 instructions differ (ours has 3 fewer), starting before the call to
     // ParticlePool's constructor.
     int max = mMax;
     int size = mEnd - mBegin;
-    int want = size + n;
+    int want = size + count;
     if (want > max) {
         want = max;
     }
     int cap = mStorageEnd - mBegin;
     if (want > cap) {
-        int grow = n * 4;
+        int grow = count * 4;
         if (grow < 16) {
             grow = 16;
         }
@@ -70,10 +71,10 @@ void ParticleRange::fn_80130518(int n, Particle*& begin, Particle*& end)
         }
         ParticlePool& pool = getPool();
         g_totalCapacity -= mStorageEnd - mBegin;
-        pool.fn_801306A4(this, cap);
+        pool.setRangeCapacity(this, cap);
         g_totalCapacity += mStorageEnd - mBegin;
         cap = mStorageEnd - mBegin;
-        want = (mEnd - mBegin) + n;
+        want = (mEnd - mBegin) + count;
         if (want > cap) {
             want = cap;
         }
@@ -86,123 +87,126 @@ void ParticleRange::fn_80130518(int n, Particle*& begin, Particle*& end)
     }
 }
 
-void ParticlePool::fn_801306A4(ParticleRange* h, int n)
+// 0x801306A4
+void ParticlePool::setRangeCapacity(ParticleRange* range, int count)
 {
     // NON-MATCHING: 34 of 215 instructions differ (ours has 3 fewer), starting before the call to
     // memmove.
-    unsigned int cap = h->mStorageEnd - h->mBegin;
-    if (n > cap) {
+    unsigned int cap = range->mStorageEnd - range->mBegin;
+    if (count > cap) {
         CircularIterator where(0);
         Particle* at = 0;
         int room = 0;
-        if (h->next != h) {
-            CircularIterator it(h->next);
-            int r = (it == CircularIterator(&mRanges) ? mStorageEnd : static_cast<ParticleRange*>(it.mNode)->mBegin) - h->mBegin;
-            if (r >= n) {
-                h->mStorageEnd = h->mBegin + n;
+        if (range->next != range) {
+            CircularIterator it(range->next);
+            int space = (it == CircularIterator(&mRanges) ? mStorageEnd : static_cast<ParticleRange*>(it.mNode)->mBegin) - range->mBegin;
+            if (space >= count) {
+                range->mStorageEnd = range->mBegin + count;
                 return;
             }
-            if (r > cap) {
-                h->mStorageEnd = h->mBegin + r;
-                cap = r;
+            if (space > cap) {
+                range->mStorageEnd = range->mBegin + space;
+                cap = space;
             }
-            it = CircularIterator(h->prev);
+            it = CircularIterator(range->prev);
             if (it == CircularIterator(&mRanges)) {
-                r = h->mStorageEnd - mStorage;
+                space = range->mStorageEnd - mStorage;
             } else {
-                r = h->mStorageEnd - static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
+                space = range->mStorageEnd - static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
             }
-            if (r >= n) {
-                int d = n - cap;
-                memmove(h->mBegin - d, h->mBegin, (h->mEnd - h->mBegin) * sizeof(Particle));
-                h->mBegin -= d;
-                h->mEnd -= d;
+            if (space >= count) {
+                int shift = count - cap;
+                memmove(range->mBegin - shift, range->mBegin, (range->mEnd - range->mBegin) * sizeof(Particle));
+                range->mBegin -= shift;
+                range->mEnd -= shift;
                 return;
             }
-            at = h->mStorageEnd - r;
-            room = r;
-            where = CircularIterator(h->next);
+            at = range->mStorageEnd - space;
+            room = space;
+            where = CircularIterator(range->next);
         }
-        Particle* hi = mStorageEnd;
+        Particle* top = mStorageEnd;
         for (CircularIterator it(mRanges.prev); it != CircularIterator(&mRanges); --it) {
-            ParticleRange* o = static_cast<ParticleRange*>(it.mNode);
-            int r = hi - o->mStorageEnd;
-            if (r > room) {
-                room = r;
-                at = o->mStorageEnd;
-                where = CircularIterator(o->next);
-                if (room >= n) {
+            ParticleRange* other = static_cast<ParticleRange*>(it.mNode);
+            int space = top - other->mStorageEnd;
+            if (space > room) {
+                room = space;
+                at = other->mStorageEnd;
+                where = CircularIterator(other->next);
+                if (room >= count) {
                     // leave the range before room to grow to its maximum
-                    int m = hi - (o->mBegin + o->mMax);
-                    if (m < n) {
-                        m = n;
+                    int spare = top - (other->mBegin + other->mMax);
+                    if (spare < count) {
+                        spare = count;
                     }
-                    at += room - m;
-                    room = m;
+                    at += room - spare;
+                    room = spare;
                     break;
                 }
             }
-            hi = o->mBegin;
+            top = other->mBegin;
         }
-        if (room < n) {
-            int r = hi - mStorage;
-            if (r > room) {
+        if (room < count) {
+            int space = top - mStorage;
+            if (space > room) {
                 at = mStorage;
-                room = r;
+                room = space;
                 where = CircularIterator(mRanges.next);
             }
         }
         if (room > cap) {
-            int size = h->mEnd - h->mBegin;
-            memmove(at, h->mBegin, size * sizeof(Particle));
-            h->mEnd = at + size;
-            h->mBegin = at;
-            int r = room;
-            if (r > n) {
-                r = n;
+            int size = range->mEnd - range->mBegin;
+            memmove(at, range->mBegin, size * sizeof(Particle));
+            range->mEnd = at + size;
+            range->mBegin = at;
+            int space = room;
+            if (space > count) {
+                space = count;
             }
-            h->mStorageEnd = at + r;
-            moveToBack(where.mNode, h);
+            range->mStorageEnd = at + space;
+            moveToBack(where.mNode, range);
         }
-    } else if (n < cap) {
-        if (n == 0) {
-            unlinkNode(h);
-            h->mBegin = 0;
-            h->mEnd = 0;
-            h->mStorageEnd = 0;
+    } else if (count < cap) {
+        if (count == 0) {
+            unlinkNode(range);
+            range->mBegin = 0;
+            range->mEnd = 0;
+            range->mStorageEnd = 0;
             return;
         }
-        Particle* b = h->mBegin;
-        int size = h->mEnd - b;
-        int s = n;
-        if (n > size) {
-            s = size;
+        Particle* start = range->mBegin;
+        int size = range->mEnd - start;
+        int kept = count;
+        if (count > size) {
+            kept = size;
         }
-        h->mEnd = b + s;
-        h->mStorageEnd = b + n;
+        range->mEnd = start + kept;
+        range->mStorageEnd = start + count;
     }
 }
 
-void ParticlePool::fn_80130A00()
+// 0x80130A00
+void ParticlePool::shrinkRanges()
 {
     // NON-MATCHING: the original walks an iterator in memory (a materialized test), but that form
     // scores 0% (ours moves the divisor constant and the call's arguments into the loop test)
     CircularNode* it = mRanges.next;
     while (it != &mRanges) {
-        ParticleRange* h = static_cast<ParticleRange*>(it);
+        ParticleRange* range = static_cast<ParticleRange*>(it);
         it = it->next;
-        int size = h->mEnd - h->mBegin;
-        int max = h->mPeak + (h->mPeak >> 1);
-        if ((h->mStorageEnd - h->mBegin) > max) {
-            g_totalCapacity -= h->mStorageEnd - h->mBegin;
-            fn_801306A4(h, max);
-            g_totalCapacity += h->mStorageEnd - h->mBegin;
+        int size = range->mEnd - range->mBegin;
+        int max = range->mPeak + (range->mPeak >> 1);
+        if ((range->mStorageEnd - range->mBegin) > max) {
+            g_totalCapacity -= range->mStorageEnd - range->mBegin;
+            setRangeCapacity(range, max);
+            g_totalCapacity += range->mStorageEnd - range->mBegin;
         }
-        h->mPeak = size;
+        range->mPeak = size;
     }
 }
 
-void ParticlePool::fn_80130ADC()
+// 0x80130ADC
+void ParticlePool::compactRanges()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 16 of 111 instructions differ
     // (ours has 3 fewer), starting before the call to moveToBack.
@@ -213,33 +217,33 @@ void ParticlePool::fn_80130ADC()
     }
     Particle* dest = mStorage;
     if (static_cast<ParticleRange*>(last.mNode)->mStorageEnd - dest < (mStorageEnd - dest) >> 1) {
-            return;
-        }
+        return;
+    }
     int moved = 0;
     for (CircularIterator it(mRanges.next); it != CircularIterator(&mRanges); ++it) {
-            if (static_cast<ParticleRange*>(it.mNode)->mBegin != dest) {
-                CircularIterator l(&mRanges);
-                --l;
-                if (l != it &&
-                    static_cast<ParticleRange*>(l.mNode)->mStorageEnd - static_cast<ParticleRange*>(l.mNode)->mBegin <=
-                        static_cast<ParticleRange*>(it.mNode)->mBegin - dest) {
-                    // the last range fits into the gap
-                    moveToBack(it.mNode, l.mNode);
-                    it = l;
-                }
-                int size = static_cast<ParticleRange*>(it.mNode)->mEnd - static_cast<ParticleRange*>(it.mNode)->mBegin;
-                moved += size;
-                memmove(dest, static_cast<ParticleRange*>(it.mNode)->mBegin, size * sizeof(Particle));
-                int d = static_cast<ParticleRange*>(it.mNode)->mBegin - dest;
-                static_cast<ParticleRange*>(it.mNode)->mBegin = dest;
-                static_cast<ParticleRange*>(it.mNode)->mEnd -= d;
-                static_cast<ParticleRange*>(it.mNode)->mStorageEnd -= d;
-                if (moved >= g_maxCompactionMoves) {
-                    return;
-                }
+        if (static_cast<ParticleRange*>(it.mNode)->mBegin != dest) {
+            CircularIterator lastIt(&mRanges);
+            --lastIt;
+            if (lastIt != it &&
+                static_cast<ParticleRange*>(lastIt.mNode)->mStorageEnd - static_cast<ParticleRange*>(lastIt.mNode)->mBegin <=
+                static_cast<ParticleRange*>(it.mNode)->mBegin - dest) {
+                // the last range fits into the gap
+                moveToBack(it.mNode, lastIt.mNode);
+                it = lastIt;
             }
-            dest = static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
+            int size = static_cast<ParticleRange*>(it.mNode)->mEnd - static_cast<ParticleRange*>(it.mNode)->mBegin;
+            moved += size;
+            memmove(dest, static_cast<ParticleRange*>(it.mNode)->mBegin, size * sizeof(Particle));
+            int shift = static_cast<ParticleRange*>(it.mNode)->mBegin - dest;
+            static_cast<ParticleRange*>(it.mNode)->mBegin = dest;
+            static_cast<ParticleRange*>(it.mNode)->mEnd -= shift;
+            static_cast<ParticleRange*>(it.mNode)->mStorageEnd -= shift;
+            if (moved >= g_maxCompactionMoves) {
+                return;
+            }
         }
+        dest = static_cast<ParticleRange*>(it.mNode)->mStorageEnd;
+    }
 }
 
 // 0x80130C98
@@ -280,53 +284,54 @@ void ParticleSystem::simulate()
     mFramesUndrawn++;
 }
 
-static inline Vec transformedPoint(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)  // transformed
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
 }
 
-static inline Vec uniformVec(float r)  // the same in each axis, by value
+static inline Vec uniformVec(float value)  // the same in each axis, by value
 {
-    return Vec(r, r, r);
+    return Vec(value, value, value);
 }
 
 // Grows it by d on each side (by value, as talkingmodel.cpp's)
-static inline void growBox(AABox& b, Vec d)
+static inline void growBox(AABox& box, Vec delta)
 {
-    b.mMin -= d;
-    b.mMax += d;
+    box.mMin -= delta;
+    box.mMax += delta;
 }
 
-void ParticleSystem::fn_80130F34(AABox& out)
+// 0x80130F34
+void ParticleSystem::getBounds(AABox& out)
 {
     // NON-MATCHING: 23 of 148 instructions differ (ours has 3 fewer), starting before the call to
-    // AABox::fn_8017EA60.
+    // AABox::addPoint.
     if (!mBoundsValid) {
         mBounds.makeEmpty();
-        float s = 0.0f;
-        ParticleRange& v = mParticles;
-        Particle* e = v.mEnd;
-        for (Particle* p = v.mBegin; p != e; p++) {
-            if (p->mSize > s) {
-                s = p->mSize;
+        float largest = 0.0f;
+        ParticleRange& particles = mParticles;
+        Particle* end = particles.mEnd;
+        for (Particle* particle = particles.mBegin; particle != end; particle++) {
+            if (particle->mSize > largest) {
+                largest = particle->mSize;
             }
-            mBounds.fn_8017EA60(p->mPosition);
+            mBounds.addPoint(particle->mPosition);
         }
         mBoundsValid = 1;
         if (mRenderer && !mBounds.isEmpty()) {
-            float r = mRenderer->getMaxSize() * s * 0.5f;
-            growBox(mBounds, uniformVec(r));
+            float radius = mRenderer->getMaxSize() * largest * 0.5f;
+            growBox(mBounds, uniformVec(radius));
         }
-        mBounds.fn_8017EBC0(getMatrix(), mBounds);
+        mBounds.transformBy(getMatrix(), mBounds);
     }
     out = mBounds;
     for (int i = 0; i < mComponentCount; i++) {
-        ParticleComponent* c = mComponents[i];
-        if (c->emits()) {
-            Vec q = transformedPoint(c->getMatrix(), c->getPosition());
-            out.fn_8017EA60(q);
+        ParticleComponent* component = mComponents[i];
+        if (component->emits()) {
+            Vec pos = transformedPoint(component->getMatrix(), component->getPosition());
+            out.addPoint(pos);
         }
     }
 }
@@ -371,7 +376,7 @@ void ParticleSystem::emitParticle(const Vec& pos, const Vec& velocity)
 {
     Particle* begin;
     Particle* end;
-    mParticles.fn_80130518(1, begin, end);
+    mParticles.allocate(1, begin, end);
     if (begin != end) {
         Particle* particle = begin;
         particle->mPosition = pos;
@@ -402,7 +407,8 @@ void ParticleSystem::emit()
     mEmitFrame = mManager->mFrame;
 }
 
-void ParticleSystem::fn_80132380()
+// 0x80132380
+void ParticleSystem::drawParticles()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 15 of 48 instructions differ
     // (ours has 2 fewer), starting before the call to ParticleTransform::getMatrix.

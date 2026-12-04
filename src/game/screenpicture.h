@@ -2,8 +2,7 @@
 #define GAME_SCREENPICTURE_H
 // The file name is made up (the original's isn't known).
 // A screen picture (game/screenpicture.cpp): a texture drawn in a rectangle placed relative to a
-// screen edge (its origin), kept in a list that fn_800E7750 draws. The names are made up, and the
-// unmatched functions keep their address names.
+// screen edge (its origin), kept in a list that drawPictures draws. The names are made up.
 #include <list>
 #include "elem/bent/vecmath.h"
 #include "jackmain/screenpoint.h"
@@ -12,20 +11,20 @@ class ResourceSet;
 class ConfigTable;
 class ScreenPicture;
 
-float hudX(float x, int origin);  // a HUD x position on the screen
-float hudY(float y, int origin);  // a HUD y position on the screen
+float hudX(float posX, int origin);  // a HUD x position on the screen
+float hudY(float posY, int origin);  // a HUD y position on the screen
 
 extern std::list<ScreenPicture*> g_screenPictures;  // the pictures shown
 
 class ScreenPicture {
 public:
-    void moveToPoint(float x, float y, ScreenPoint& p);  // moves it to p (x and y unused)
-    ScreenPicture(float x, float y, float w, float h, const char* name, int a);
+    void moveToPoint(float posX, float posY, ScreenPoint& point);  // moves it to point (posX and posY unused)
+    ScreenPicture(float posX, float posY, float width, float height, const char* name, int arg);
     virtual ~ScreenPicture();
     int isShown();
     void setTexture(const char* name);  // shows another texture
-    void moveTo(float x, float y);  // moves it
-    void setCentre(float x, float y);
+    void moveTo(float posX, float posY);  // moves it
+    void setCentre(float posX, float posY);
     void resize(float w, float h);  // resizes it
     void draw();
     ScreenPicture(ConfigTable& t);  // from a config table
@@ -46,21 +45,22 @@ public:
 // A bigger picture (0x38 bytes): a picture and its size, without a vtable of its own
 // (jackmain/ui.cpp's icons)
 struct ScreenIcon {
-    ScreenIcon(float x, float y, float w, float h, const char* name, int a) : mPicture(x, y, w, h, name, a)
+    ScreenIcon(float posX, float posY, float width, float height, const char* name, int arg)
+        : mPicture(posX, posY, width, height, name, arg)
     {
-        unk28 = w;
-        unk2C = h;
+        mWidth = width;
+        mHeight = height;
         unk30 = 0;
         unk34 = 0.0f;
     }
 
     /* 0x00 */ ScreenPicture mPicture;
-    /* 0x28 */ float unk28;
-    /* 0x2C */ float unk2C;
+    /* 0x28 */ float mWidth;
+    /* 0x2C */ float mHeight;
     /* 0x30 */ int unk30;
     /* 0x34 */ float unk34;
 };
 
-void fn_800E7750();  // draws them
+void drawPictures();  // draws them
 
 #endif

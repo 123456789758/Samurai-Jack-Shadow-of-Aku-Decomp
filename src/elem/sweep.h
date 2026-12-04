@@ -8,7 +8,7 @@
 #include "elem/collisionhit.h"
 
 // The sweep of a capsule (unmatched, so it keeps its address name)
-int fn_80149624(BoxTree* tree, Thing* self, const Vec& from, const Vec& to, float time,
+int sweepTree(BoxTree* tree, Thing* self, const Vec& from, const Vec& to, float time,
                 float radius, float height, unsigned long mask, SweepHit* hit);
 
 #endif

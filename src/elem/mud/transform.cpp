@@ -63,7 +63,7 @@ Vec Transform::getScaleVector() const
 }
 
 // 0x800FD490
-int Transform::fn_800FD490()
+int Transform::getFollowedNode()
 {
     return 0;
 }

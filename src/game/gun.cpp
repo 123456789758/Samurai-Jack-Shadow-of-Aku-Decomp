@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/game/gun.cpp"
 // The file name is made up (the original's isn't known).
-// A character's gun (game/gun.h). The names are made up, and the unmatched functions keep
-// their address names.
+// A character's gun (game/gun.h). The names are made up; the functions whose purpose is unknown
+// keep their address names.
 // NON-MATCHING: 1 of 35 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -33,7 +33,7 @@ ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 TaskManager* getMainScheduler();  // the game's scheduler (jackmain/game.cpp)
-int getSpeciesDamage(Species* p);  // its damage (jackmain/species.cpp)
+int getSpeciesDamage(Species* species);  // its damage (jackmain/species.cpp)
 
 // 0x800E94A4
 Gun* Gun::makeGun(const char* name, Critter* critter)
@@ -49,39 +49,40 @@ Gun* Gun::makeGun(const char* name, Critter* critter)
 
 // 0x800E9504
 Gun::Gun(GunType* type, Critter* critter)
-    : Task(getMainScheduler(), 5), unk18(type), mOwner(critter), mLobbed(0), mHoming(0), mRefireTimer(getMainScheduler(), 5)
+    : Task(getMainScheduler(), 5), mType(type), mOwner(critter), mLobbed(0), mHoming(0), mRefireTimer(getMainScheduler(), 5)
 {
 }
 
 // 0x800E95C4
 void Gun::startProjectile(Projectile* proj)
 {
-    GunType* type = unk18;
+    GunType* type = mType;
     if (type->mFlightTime != 0.0f) {
-        proj->fn_800C1644(type->mAmmo, 1, 0);
+        proj->launch(type->mAmmo, 1, 0);
     } else {
         if (type->mSpeed != 0.0f) {
-            proj->fn_800C1644(type->mAmmo, 1, (int)(type->mRange / type->mSpeed * 60.0f));
+            proj->launch(type->mAmmo, 1, (int)(type->mRange / type->mSpeed * 60.0f));
         } else {
-            proj->fn_800C1644(type->mAmmo, 4, (int)(type->mRange * 60.0f));
+            proj->launch(type->mAmmo, 4, (int)(type->mRange * 60.0f));
         }
     }
 }
 
-int Gun::fn_800E9674()
+// 0x800E9674
+int Gun::restartTimer()
 {
     // NON-MATCHING: the original's own copy lays out the else arm first (`if (t.unk20 != 1)`
     // gives that), while the two callers that inline it need this order
-    FrameTimer& t = mRefireTimer;
-    int r;
-    if (t.mState == 1) {
-        r = 0;
+    FrameTimer& timer = mRefireTimer;
+    int result;
+    if (timer.mState == 1) {
+        result = 0;
     } else {
-        t.stopTimer();
-        t.startTimer(unk18->mRefireDelay * (1.0f / 60.0f));
-        r = 1;
+        timer.stopTimer();
+        timer.startTimer(mType->mRefireDelay * (1.0f / 60.0f));
+        result = 1;
     }
-    return r;
+    return result;
 }
 
 // 0x800E7FA8
@@ -118,12 +119,12 @@ void Gun::update()
 // 0x800E81F4
 void Gun::attachModel()
 {
-    if (unk18) {
+    if (mType) {
         if (!mModel.get()) {
             std::auto_ptr<AttachedEffect> effect(new AttachedEffect);
             mModel = effect;
         }
-        mModel->attach(unk18->mBody, getOwner(), "m_gun", 5);
+        mModel->attach(mType->mBody, getOwner(), "m_gun", 5);
     } else {
         if (mModel.get()) {
             mModel->stop();
@@ -135,9 +136,9 @@ void Gun::attachModel()
 // 0x800E8328
 void Gun::toBarrelBone(int barrel)
 {
-    if (unk18) {
+    if (mType) {
         if (barrel == 0 || barrel == 1) {
-            mModel->attach(unk18->mBody, getOwner(), "m_gun", 5);
+            mModel->attach(mType->mBody, getOwner(), "m_gun", 5);
         } else {
             std::string name = "m_gun_";
             if (barrel < 0) {
@@ -146,26 +147,26 @@ void Gun::toBarrelBone(int barrel)
             char buf[24];
             sprintf(buf, "%d", barrel);
             name += buf;
-            mModel->attach(unk18->mBody, getOwner(), name.c_str(), 5);
+            mModel->attach(mType->mBody, getOwner(), name.c_str(), 5);
         }
     }
 }
 
 // 0x800E85FC
-void Gun::makeProjectile(const Vec* vel, const Vec* from2, int valueB, const CellPosition* at)
+void Gun::makeProjectile(const Vec* vel, const Vec* accel, int fixed, const CellPosition* at)
 {
     printf("fire projectile.\n");
     CellPosition from = mModel->getNodePosition("m_muzzle");
     if (at != 0) {
         from = *at;
     }
-    GunType* type = unk18;
+    GunType* type = mType;
     ProjectileDesc desc;
     desc.mEffect = type->mAmmo;
     desc.mWallBlast = type->mWallHit;
     desc.mFloorBlast = type->mGroundHit;
     desc.mTargetHitEffect = type->mTargetHit;
-    desc.unk10 = type->mDeflectHit;
+    desc.mExplosion = type->mDeflectHit;
     desc.mKnockDown = type->mUnblockable;
     desc.mKind = type->mNature;
     desc.mTellsPlayer = type->mStun;
@@ -174,19 +175,19 @@ void Gun::makeProjectile(const Vec* vel, const Vec* from2, int valueB, const Cel
     } else {
         desc.mDamage = getSpeciesDamage(getOwner()->mSpecies);
     }
-    desc.mForce = unk18->mKnockback;
-    Projectile* proj = fireProjectile(&desc, getOwner(), &from, vel, from2, valueB, unk18->mRadius);
+    desc.mForce = mType->mKnockback;
+    Projectile* proj = fireProjectile(&desc, getOwner(), &from, vel, accel, fixed, mType->mRadius);
     if (mHoming) {
         proj->homeIn((Critter*)g_sim->playerCritter);
     }
     startProjectile(proj);
 }
 
-static inline Vec fn_800E7FA8_inline(const Quat& q, const Vec& v)  // rotates v
+static inline Vec rotatedBy(const Quat& rot, const Vec& vec)  // rotates v
 {
-    Vec r;
-    q.rotate(v, r);
-    return r;
+    Vec result;
+    rot.rotate(vec, result);
+    return result;
 }
 
 // 0x800E8828
@@ -196,7 +197,7 @@ void Gun::playMuzzleEffect()
         std::auto_ptr<AttachedEffect> effect(new AttachedEffect);
         mMuzzleEffect = effect;
     }
-    mMuzzleEffect->attach(unk18->mMuzzle, mModel.get(), "m_muzzle", 5);
+    mMuzzleEffect->attach(mType->mMuzzle, mModel.get(), "m_muzzle", 5);
 }
 
 // 0x800E88F0
@@ -206,17 +207,17 @@ void Gun::windUp()
         std::auto_ptr<AttachedEffect> effect(new AttachedEffect);
         mChargeEffect = effect;
     }
-    mChargeEffect->attach(unk18->mCharge, mModel.get(), "m_muzzle", 5);
+    mChargeEffect->attach(mType->mCharge, mModel.get(), "m_muzzle", 5);
 }
 
 // 0x800E89B8
 void Gun::fire()
 {
-    if (fn_800E9674()) {
+    if (restartTimer()) {
         playMuzzleEffect();
         Vec vel = mLobbed ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
-        float scale = fastSqrt(unk18->mSpeed * unk18->mSpeed - unk2C * unk2C);
-        Vec delta = fn_800E7FA8_inline(getOwner()->getRotation(), Vec(0.0f, scale, unk2C));
+        float scale = fastSqrt(mType->mSpeed * mType->mSpeed - mElevation * mElevation);
+        Vec delta = rotatedBy(getOwner()->getRotation(), Vec(0.0f, scale, mElevation));
         makeProjectile(&mProjectileVelocity, &vel, 0, 0);
         if (!isScheduled()) {
             mFrame = mManager->mFrame + 60;
@@ -228,11 +229,11 @@ void Gun::fire()
 // 0x800E8BBC
 void Gun::fireFrom(const CellPosition* at)
 {
-    if (fn_800E9674()) {
+    if (restartTimer()) {
         playMuzzleEffect();
         Vec vel = mLobbed ? Vec(0.0f, 0.0f, -50.0f) : Vec(0.0f, 0.0f, 0.0f);
-        float scale = fastSqrt(unk18->mSpeed * unk18->mSpeed - unk2C * unk2C);
-        Vec delta = fn_800E7FA8_inline(getOwner()->getRotation(), Vec(0.0f, scale, unk2C));
+        float scale = fastSqrt(mType->mSpeed * mType->mSpeed - mElevation * mElevation);
+        Vec delta = rotatedBy(getOwner()->getRotation(), Vec(0.0f, scale, mElevation));
         makeProjectile(&mProjectileVelocity, &vel, 0, at);
         if (!isScheduled()) {
             mFrame = mManager->mFrame + 60;
@@ -242,9 +243,9 @@ void Gun::fireFrom(const CellPosition* at)
 }
 
 // 0x800E8DC4
-void Gun::fn_800E8DC4()
+void Gun::fireFixed()
 {
-    Vec vel = unk18->mFlightTime != 0.0f ? Vec(0.0f, 0.0f, -25.0f) : Vec(0.0f, 0.0f, 0.0f);
+    Vec vel = mType->mFlightTime != 0.0f ? Vec(0.0f, 0.0f, -25.0f) : Vec(0.0f, 0.0f, 0.0f);
     Vec from(0.0f, 0.0f, 1.0f);
     makeProjectile(&from, &vel, 1, 0);
     if (!isScheduled()) {

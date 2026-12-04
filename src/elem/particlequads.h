@@ -7,31 +7,31 @@
 
 // A color that changes from one value to another over an age range
 struct ColorRamp {
-    void setAges(float a, float b)
+    void setAges(float start, float end)
     {
-        mAges = a;
-        unk1C = b;
+        mStartAge = start;
+        mEndAge = end;
     }
-    Vec valueAt(float t) const;  // at age t (elem/particlequads.cpp)
+    Vec valueAt(float age) const;  // (elem/particlequads.cpp)
 
     /* 0x00 */ Vec mColors[2];  // from, to
-    /* 0x18 */ float mAges;  // over these ages
-    /* 0x1C */ float unk1C;
+    /* 0x18 */ float mStartAge;  // over these ages
+    /* 0x1C */ float mEndAge;
 };
 
 // The same for a number (alpha, size)
 struct ValueRamp {
-    void setAges(float a, float b)
+    void setAges(float start, float end)
     {
-        mAges = a;
-        unkC = b;
+        mStartAge = start;
+        mEndAge = end;
     }
-    float valueAt(float t) const;  // at age t (elem/particlequads.cpp)
+    float valueAt(float age) const;  // (elem/particlequads.cpp)
 
     /* 0x00 */ float mFrom;
     /* 0x04 */ float mTo;
-    /* 0x08 */ float mAges;  // over these ages
-    /* 0x0C */ float unkC;
+    /* 0x08 */ float mStartAge;  // over these ages
+    /* 0x0C */ float mEndAge;
 };
 
 // How the particles look
@@ -39,7 +39,7 @@ struct ParticleLook {
     ParticleLook();  // fn_8012E5EC, in elem/mud/particlerenderer.cpp
 
     /* 0x00 */ void* mTexture;
-    /* 0x04 */ ColorRamp unk4;
+    /* 0x04 */ ColorRamp mColor;
     /* 0x24 */ ValueRamp mAlpha;
     /* 0x34 */ ValueRamp mSize;
     /* 0x44 */ int mBlendMode;
@@ -59,6 +59,6 @@ struct Particle {
 };
 
 // Draws them (the float, mode and last argument are unused)
-int fn_8015FB00(float a, ParticleLook* s, unsigned long count, Particle* p, int mode, void* arg);
+int drawQuads(float unused, ParticleLook* look, unsigned long count, Particle* particles, int mode, void* arg);
 
 #endif

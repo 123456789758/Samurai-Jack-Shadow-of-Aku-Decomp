@@ -36,10 +36,10 @@ struct SaveTexture {
     /* 0x08 */ unsigned char mFormat;  // 3 for the ones a save can use
     /* 0x09 */ unsigned char mFrames;
     /* 0x0A */ unsigned char unkA;
-    /* 0x0B */ unsigned char unkB;
+    /* 0x0B */ unsigned char mMipLevels;
     /* 0x0C */ unsigned long mSize;  // width << 16 | height
     /* 0x10 */ int mPalette;  // self-relative
-    /* 0x14 */ int mPixels;  // self-relative, 1 for none
+    /* 0x14 */ int mPixels[1];  // self-relative, 1 for none: each frame's (unkA * mMipLevels per frame)
 };
 
 // The pictures of a save

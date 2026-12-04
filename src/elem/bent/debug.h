@@ -6,19 +6,19 @@
 #include <stdarg.h>
 
 // Assertion handler (unmatched, so still named by address); it returns 1 to stop.
-extern "C" int fn_801967E8(const char* expr, const char* msg, const char* file, int line);
+extern "C" int assertFailed(const char* expr, const char* msg, const char* file, int line);
 extern "C" void OSPanic(const char* file, int line, const char* msg, ...);
 
 #define ELEM_ASSERT(line, cond)                                                                \
     do {                                                                                     \
-        if (!(cond) && fn_801967E8(#cond, 0, __FILE__, line) == 1)                       \
+        if (!(cond) && assertFailed(#cond, 0, __FILE__, line) == 1)                       \
             OSPanic(__FILE__, line, "");                                                 \
     } while (0)
 
 // With a message for the handler
 #define ELEM_ASSERT_MSG(line, cond, msg)                                                       \
     do {                                                                                     \
-        if (!(cond) && fn_801967E8(#cond, msg, __FILE__, line) == 1)                     \
+        if (!(cond) && assertFailed(#cond, msg, __FILE__, line) == 1)                     \
             OSPanic(__FILE__, line, "");                                                 \
     } while (0)
 

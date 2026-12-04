@@ -21,9 +21,9 @@ extern "C" void PSMTX44Scale(float matrix[4][4], float x, float y, float z);
 
 #include "elem/thingset.h"
 // The same in elem/mud/platform.cpp: the constant scales are copied into registers
-static inline void scaleMatrix44(float matrix[4][4], float x, float y, float z)
+static inline void scaleMatrix44(float matrix[4][4], float scaleX, float scaleY, float scaleZ)
 {
-    PSMTX44Scale(matrix, x, y, z);
+    PSMTX44Scale(matrix, scaleX, scaleY, scaleZ);
 }
 
 // Everything outside it hits
@@ -47,11 +47,12 @@ public:
 
 static inline Vec upVector() { return Vec(0.0f, 0.0f, 1.0f); }
 
-int TerrainThing::testSweep(const void* p, void* q)
+// 0x80109E6C
+int TerrainThing::testSweep(const void* sweepData, void* hitData)
 {
     // NON-MATCHING: the axis scaling loads in another register order
-    const Sweep* seg = (const Sweep*)p;
-    SweepHit* hit = (SweepHit*)q;
+    const Sweep* seg = (const Sweep*)sweepData;
+    SweepHit* hit = (SweepHit*)hitData;
     if (!s_terrainBounds.contains(seg->mFrom) || !s_terrainBounds.contains(seg->mTo)) {
         hit->mPoint = seg->mFrom;
         hit->mNormal = upVector();
@@ -64,17 +65,17 @@ int TerrainThing::testSweep(const void* p, void* q)
     if (!mMesh) {
         return 0;
     }
-    MatrixPair x;
-    scaleMatrix44(x.mMatrix.mValues, 1.0f, 1.0f, seg->mRadiusRatio);
-    scaleMatrix44(x.mInverse.mValues, 1.0f, 1.0f, seg->mHeightRatio);
-    if (!fn_8016D1B0(mMesh, seg->mRadius, seg->mScaledFrom, seg->mScaledTo, &x, (CollisionHit*)hit, seg->mMask)) {
+    MatrixPair pair;
+    scaleMatrix44(pair.mMatrix.mValues, 1.0f, 1.0f, seg->mRadiusRatio);
+    scaleMatrix44(pair.mInverse.mValues, 1.0f, 1.0f, seg->mHeightRatio);
+    if (!sweepSphereAt(mMesh, seg->mRadius, seg->mScaledFrom, seg->mScaledTo, &pair, (CollisionHit*)hit, seg->mMask)) {
         return 0;
     }
     hit->mPoint.mZ *= seg->mHeightRatio;
     hit->mNormal.mZ *= seg->mRadiusRatio;
-    float l = hit->mNormal.lengthSquared();
-    if (l != 0.0f) {
-        hit->mNormal *= fastRsqrt(l);
+    float lengthSq = hit->mNormal.lengthSquared();
+    if (lengthSq != 0.0f) {
+        hit->mNormal *= fastRsqrt(lengthSq);
     }
     hit->mPointVelocity.set(0.0f, 0.0f, 0.0f);
     return 1;
@@ -107,7 +108,7 @@ int TerrainThing::testBox(void* box, const Mat* matrices, unsigned long mask, vo
     if (!mMesh) {
         return 0;
     }
-    return fn_8016D994(mMesh, *(const AABox*)box, *(const MatrixPair*)matrices, (CollisionHit*)hit, mask);
+    return findInBox(mMesh, *(const AABox*)box, *(const MatrixPair*)matrices, (CollisionHit*)hit, mask);
 }
 
 // 0x8010A498
@@ -115,7 +116,7 @@ int TerrainThing::testContact(int self, void* point, int mask, void* hit)
 {
     int found = 0;
     if (mMesh) {
-        found = fn_8016E138(mMesh, *(const Vec*)point, (CollisionHit*)hit, mask) > 0;
+        found = castDown(mMesh, *(const Vec*)point, (CollisionHit*)hit, mask) > 0;
     }
     return found;
 }

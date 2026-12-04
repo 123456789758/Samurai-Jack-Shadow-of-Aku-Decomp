@@ -9,19 +9,19 @@
 
 // A track's name
 struct TrackName {
-    void fn_8006CB38_inline(const char* s)
+    void playTrack(const char* name)
     {
-        if (s) {
-            strlcpy(unk0, s, 0x50);
+        if (name) {
+            strlcpy(mText, name, 0x50);
         } else {
-            unk0[0] = 0;
+            mText[0] = 0;
         }
     }
-    TrackName() { unk0[0] = 0; }
-    TrackName(const char* s) { fn_8006CB38_inline(s); }
-    TrackName(const TrackName& o) { fn_8006CB38_inline(o.unk0); }
+    TrackName() { mText[0] = 0; }
+    TrackName(const char* s) { playTrack(s); }
+    TrackName(const TrackName& o) { playTrack(o.mText); }
 
-    /* 0x00 */ char unk0[0x50];
+    /* 0x00 */ char mText[0x50];
 };
 
 // A level's music
@@ -39,7 +39,7 @@ struct LevelMusic {
 class DynamicMusic {
 public:
     DynamicMusic();
-    void fn_8006CB38(const char* level);  // loads a level's music
+    void startLevelMusic(const char* level);  // loads a level's music
     int targetState();  // the state it should be in
     void pickTrack(int state);  // picks a track for a state
     void update();

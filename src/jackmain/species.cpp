@@ -2,7 +2,7 @@
 // The species (Species in jackmain/critter.h): the Lua table "species" read into a list at
 // startup, with each species' hit points and damage per difficulty, its attacks
 // ("species.<name>.attackInfo<n>"), and, when a level uses it, its model, animations and their
-// sounds. The names are made up, and the unmatched functions keep their address names.
+// sounds. The names are made up.
 // NON-MATCHING: 7 of 42 functions still differ (each has a note). Also, the unit's .rodata has an
 // unreferenced "basic_string" and a copy of STLport's prime list after the 48 zero bytes.
 #include "elem/macros.h"
@@ -42,15 +42,15 @@ ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 // An animation's name and the group of animations that continue each other (-1: none)
 struct AnimName {
-    /* 0x00 */ const char* unk0;
-    /* 0x04 */ int unk4;
+    /* 0x00 */ const char* mName;
+    /* 0x04 */ int mGroup;
 };
 extern const AnimName g_animNames[0xEF];  // jackmain/critter.cpp
 
-typedef std::hash_multimap<int, const SoundData*> Map_800D2498;
+typedef std::hash_multimap<int, const SoundData*> SoundMultimap;
 
 // A species' animation sounds (no user constructor: the synthesized one is out of line)
-class AnimSoundMap : public Map_800D2498 {
+class AnimSoundMap : public SoundMultimap {
     // 0x800D3E00: the implicit constructor
 };
 
@@ -58,19 +58,19 @@ void getPermanentFiles(FileNameSet& out);  // the files loaded (elem/mud/resourc
 void waitForFiles();  // waits for the files to load (jackmain/game.cpp)
 Species* loadSpecies(const char* name);  // a species, loaded (jackmain/critterdesc.cpp)
 unsigned long randomInt(unsigned long n);  // a random number below n
-inline void* findAnimation(const char* name, ResourceSet* a);  // an animation (defined at the end)
-inline void* findSound(const char* name, ResourceSet* a);  // a sound
-inline void* findBodyResource(const char* name, ResourceSet* a);  // a model
-inline void* findTexture(const char* name, ResourceSet* a);  // a texture
-void findAnimSounds(Species* p, int anim, const char* name);
+inline void* findAnimation(const char* name, ResourceSet* set);  // an animation (defined at the end)
+inline void* findSound(const char* name, ResourceSet* set);  // a sound
+inline void* findBodyResource(const char* name, ResourceSet* set);  // a model
+inline void* findTexture(const char* name, ResourceSet* set);  // a texture
+void findAnimSounds(Species* species, int anim, const char* name);
 
 int s_cleaningUpSpecies = 0;
 std::list<Species*> g_allSpecies;
 
-static inline void fn_800D28E0_inline(char* dst, const char* s)  // a name field
+static inline void nameField(char* dst, const char* name)  // a name field
 {
-    if (s) {
-        strlcpy(dst, s, 0x50);
+    if (name) {
+        strlcpy(dst, name, 0x50);
     } else {
         dst[0] = 0;
     }
@@ -78,10 +78,10 @@ static inline void fn_800D28E0_inline(char* dst, const char* s)  // a name field
 
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     buf[0x4F] = 0;
 }
 
@@ -105,68 +105,72 @@ void setLodDistances(Species* species, float valueA, float valueB, float cosine,
 
 inline void formatFilePath(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x104, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x104, fmt, args);
+    va_end(args);
     buf[0x103] = 0;
 }
 
-void* fn_800D408C(Species* p, const char* name)  // an animation by name
+// 0x800D408C
+void* findSpeciesAnim(Species* species, const char* name)  // an animation by name
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0x50` where
     // ours has `addi r4, r4, [.rodata]+0x6c@l` near the call to formatFilePath.
     if (!name || !*name) {
         return 0;
     }
-    void* a = findAnimation(name, 0);
-    if (!a) {
+    void* anim = findAnimation(name, 0);
+    if (!anim) {
         char buf[0x104];
-        char* b = buf;
-        b[0] = 0;
-        formatFilePath(b, "characters/%s/%s", p->mResourceName, name);
-        a = findAnimation(b, 0);
+        char* path = buf;
+        path[0] = 0;
+        formatFilePath(path, "characters/%s/%s", species->mResourceName, name);
+        anim = findAnimation(path, 0);
     }
-    return a;
+    return anim;
 }
 
-void* fn_800D4114(Species* p, const char* name)  // a sound by name
+// 0x800D4114
+void* findSpeciesAnimSound(Species* species, const char* name)  // a sound by name
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0xa0` where
     // ours has `addi r4, r4, [.rodata]+0x80@l` near the call to formatFilePath.
     if (!name || !*name) {
         return 0;
     }
-    void* s = findSound(name, 0);
-    if (!s) {
+    void* sound = findSound(name, 0);
+    if (!sound) {
         char buf[0x104];
-        char* b = buf;
-        b[0] = 0;
-        formatFilePath(b, "%s/%s", p->mSoundDir, name);
-        s = findSound(b, 0);
+        char* path = buf;
+        path[0] = 0;
+        formatFilePath(path, "%s/%s", species->mSoundDir, name);
+        sound = findSound(path, 0);
     }
-    return s;
+    return sound;
 }
 
-void fn_800D419C(Species* p, int anim, const char* name)  // sets an animation
+// 0x800D419C
+void setAnim(Species* species, int anim, const char* name)  // sets an animation
 {
     // NON-MATCHING: the original has `mr r6, r31` where ours has `mr r3, r30`; ours has an extra
     // `mr r6, r31` near the call to formatFilePath.
-    findAnimSounds(p, anim, name);
-    p->mAnims[anim] = (int)fn_800D408C(p, name);
+    findAnimSounds(species, anim, name);
+    species->mAnims[anim] = (int)findSpeciesAnim(species, name);
 }
 
-int fn_800D423C(Species* p, const char* name)  // an animation's number
+// 0x800D423C
+int animNumber(Species* species, const char* name)  // an animation's number
 {
-    // NON-MATCHING: the format call's argument-order tie (as in fn_800D408C), and the first
+    // NON-MATCHING: the format call's argument-order tie (as in findSpeciesAnim), and the first
     // lookup's result stays in r3 in the original
     if (name && *name) {
-        void* a = fn_800D408C(p, name);
-        if (!a) {
+        void* data = findSpeciesAnim(species, name);
+        if (!data) {
             return -1;
         }
         for (int i = 0; i < 0xEF; i++) {
-            if (p->mAnims[i] == (int)a) {
+            if (species->mAnims[i] == (int)data) {
                 return i;
             }
         }
@@ -175,23 +179,23 @@ int fn_800D423C(Species* p, const char* name)  // an animation's number
 }
 
 // 0x800D4300
-int animContinues(int arg, int valueB)  // whether the second animation continues the first
+int animContinues(int first, int second)  // whether the second animation continues the first
 {
-    if (arg == -1) {
+    if (first == -1) {
         return 0;
     }
-    if (valueB == -1) {
+    if (second == -1) {
         return 0;
     }
-    int ga = g_animNames[arg].unk4;
-    if (ga == -1) {
+    int firstGroup = g_animNames[first].mGroup;
+    if (firstGroup == -1) {
         return 0;
     }
-    int gb = g_animNames[valueB].unk4;
-    if (gb == -1) {
+    int secondGroup = g_animNames[second].mGroup;
+    if (secondGroup == -1) {
         return 0;
     }
-    return ga == gb;
+    return firstGroup == secondGroup;
 }
 
 // 0x800D435C
@@ -252,8 +256,8 @@ void readSpecies()
         Species* species = new Species(name);
         ConfigTable table2("species");
         table2.descend(name);
-        fn_800D28E0_inline(species->mResourceName, table2.getString("resourceName", name));
-        fn_800D28E0_inline(species->mSoundDir, table2.getString("soundDir", 0));
+        nameField(species->mResourceName, table2.getString("resourceName", name));
+        nameField(species->mSoundDir, table2.getString("soundDir", 0));
         species->mUseSkeletonCollision = table2.getBool("useSkeletonCollision", 0);
         species->mBaseCollisionRadius = table2.getFloat("baseCollisionRadius", 0.0f);
         species->mCollisionAspectRatio = table2.getFloat("collisionAspectRatio", 1.0f);
@@ -272,7 +276,7 @@ void readSpecies()
         species->mAttackRadius = table2.getFloat("attackRadius", 3.0f);
         species->mShadowSize = table2.getFloat("shadowSize", 0.0f);
         species->mClipPlaneOffset = table2.getFloat("clipPlaneOffset", 0.0f);
-        fn_800D28E0_inline(species->mShadowTextureName, table2.getString("shadowTextureName", 0));
+        nameField(species->mShadowTextureName, table2.getString("shadowTextureName", 0));
         species->mSoundMinDist = table2.getFloat("soundMinDist", 5.0f);
         species->mSoundMaxDist = table2.getFloat("soundMaxDist", 20.0f);
         species->mAmbientCutoffDistance = table2.getFloat("ambientCutoffDistance", 0.0f);
@@ -393,29 +397,31 @@ void findAnimSounds(Species* species, int anim, const char* name)
     }
 }
 
-const SoundData* fn_800D2588(const Species* p, int anim)  // an animation's sound
+// 0x800D2588
+const SoundData* getAnimSound(const Species* species, int anim)  // an animation's sound
 {
     // NON-MATCHING: 10 of 60 instructions differ, starting before the call to equal_range.
-    unsigned long n = p->mAnimSounds->count((int)anim);
-    if (!n) {
+    unsigned long count = species->mAnimSounds->count((int)anim);
+    if (!count) {
         return 0;
     }
-    std::pair<Map_800D2498::iterator, Map_800D2498::iterator> r = p->mAnimSounds->equal_range((int)anim);
-    int k = randomInt(n);
-    while (k--) {
-        ++r.first;
+    std::pair<SoundMultimap::iterator, SoundMultimap::iterator> range = species->mAnimSounds->equal_range((int)anim);
+    int pick = randomInt(count);
+    while (pick--) {
+        ++range.first;
     }
-    return (*r.first).second;
+    return (*range.first).second;
 }
 
-void fn_800D2678(Species* p)  // loads its model and animations
+// 0x800D2678
+void loadModel(Species* species)  // loads its model and animations
 {
     // NON-MATCHING: largely different code; the original calls findAnimSounds where ours inlines it;
     // ours calls formatFilePath, findSound, insert_equal_noresize where the original inlines it; the
     // original's stack frame is 0x20 bytes smaller; 116 of 205 instructions differ (ours has 51
     // more), starting before the call to formatFilePath.
     FileName path;
-    formatFilePath(path.mText, "characters/%s", p->mResourceName);
+    formatFilePath(path.mText, "characters/%s", species->mResourceName);
     void* model = findBodyResource(path.mText, 0);
     if (!model) {
         FileName res;
@@ -429,29 +435,30 @@ void fn_800D2678(Species* p)  // loads its model and animations
         }
         model = findBodyResource(path.mText, 0);
     }
-    if (model != p->mModel) {
-        p->mModel = model;
-        p->mAnimSounds->clear();
+    if (model != species->mModel) {
+        species->mModel = model;
+        species->mAnimSounds->clear();
         for (int i = 0; i <= 0xEE; i++) {
-            const char* name = g_animNames[i].unk0;
-            findAnimSounds(p, i, name);
-            p->mAnims[i] = (int)fn_800D408C(p, name);
+            const char* name = g_animNames[i].mName;
+            findAnimSounds(species, i, name);
+            species->mAnims[i] = (int)findSpeciesAnim(species, name);
         }
-        p->mShadowTexture = findTexture(p->mShadowTextureName, 0);
+        species->mShadowTexture = findTexture(species->mShadowTextureName, 0);
     }
-    if (p->mChildSpecies && strlen(p->mChildSpecies)) {
+    if (species->mChildSpecies && strlen(species->mChildSpecies)) {
         char res[0x104];
         res[0] = 0;
-        formatFilePath(res, "%s.res", p->mChildSpecies);
-        loadSpecies(p->mChildSpecies);
+        formatFilePath(res, "%s.res", species->mChildSpecies);
+        loadSpecies(species->mChildSpecies);
     }
 }
 
+// 0x800D28E0
 Species::Species(const char* name)
 {
     // NON-MATCHING: 48 of 126 instructions differ, starting before the call to strlcpy.
-    fn_800D28E0_inline(mName, name);
-    fn_800D28E0_inline(mResourceName, name);
+    nameField(mName, name);
+    nameField(mResourceName, name);
     mSoundDir[0] = 0;
     mUseSkeletonCollision = 0;
     mShowFeatures = 1;
@@ -505,24 +512,24 @@ Species::~Species()
     ELEM_ASSERT(485, s_cleaningUpSpecies || (!"Species going away! Don't do this"));
 }
 
-inline void* findAnimation(const char* name, ResourceSet* a)
+inline void* findAnimation(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('b', 'a', 'n', 'm'), a);
+    return findResource(name, FOURCC('b', 'a', 'n', 'm'), set);
 }
 
-inline void* findSound(const char* name, ResourceSet* a)
+inline void* findSound(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
+    return findResource(name, FOURCC('w', 'a', 'v', 'e'), set);
 }
 
-inline void* findBodyResource(const char* name, ResourceSet* a)
+inline void* findBodyResource(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('b', 'o', 'd', 'y'), a);
+    return findResource(name, FOURCC('b', 'o', 'd', 'y'), set);
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

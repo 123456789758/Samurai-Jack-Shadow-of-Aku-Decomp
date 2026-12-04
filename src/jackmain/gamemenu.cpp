@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/gamemenu.cpp"
 // The file name is made up (the original's isn't known).
 // The menus: a menu of up to 20 pages, each a titled list of items, and an animated picture item.
-// The names are made up, and the unmatched functions keep their address names.
+// The names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <vector>
@@ -16,14 +16,14 @@
 #include "jackmain/gamemenu.h"
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
 void flushImmediate();  // draws the batch
 
 inline void formatText(char* buf, const char* fmt, ...);
 inline void formatText80(char* buf, const char* fmt, ...);
-inline void* findTexture(const char* name, ResourceSet* a);  // a texture
+inline void* findTexture(const char* name, ResourceSet* set);  // a texture
 
 extern Font* g_font;  // jackmain/frontend.cpp
 extern void* g_selectionTexture;  // jackmain/frontend.cpp
@@ -39,7 +39,7 @@ extern int g_backButtonY;
 class SequencePicture : public GameMenuItem {
 public:
     SequencePicture(const char* name, int frames, int rate);
-    virtual void fn_800616B8();
+    virtual void drawItem();
     virtual void onFrame();  // the next picture
 
     /* 0x10 */ int mPictureCount;  // pictures
@@ -54,24 +54,26 @@ public:
 // NON-MATCHING: this copy is emitted after the deferred functions here; the original emits it with
 // the __node_alloc pair, before the static initializer (too big to be an inline candidate there)
 template <class T>
-ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T s) return r
+ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T text) NAMED_RETURN(result)
 {
-    Vec p(at.unk0, at.unk4, 0.0f);
+    NAMED_RETURN_DECL(ScreenPoint, result)
+    Vec pos(at.mX, at.mY, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    for (T q = s; *q; q++) {
-        const Glyph& g = font->getGlyph(*q);
-        drawGlyph(g, p, up, right);
-        p.mX = scale * g.mAdvance + p.mX;
+    for (T cur = text; *cur; cur++) {
+        const Glyph& glyph = font->getGlyph(*cur);
+        drawGlyph(glyph, pos, up, right);
+        pos.mX = scale * glyph.mAdvance + pos.mX;
     }
-    r.unk0 = p.mX;
-    r.unk4 = p.mY;
+    result.mX = pos.mX;
+    result.mY = pos.mY;
+    NAMED_RETURN_END(result)
 }
 
 // 0x8009247C
 void GameMenuPage::freeItems()
 {
-    // NON-MATCHING: 64 RTL insns, so deferred and inlined into fn_80092FBC here; the original keeps
+    // NON-MATCHING: 64 RTL insns, so deferred and inlined into freePages here; the original keeps
     // it out of line, first in the file.
     int count = mItems.size();
     for (int i = 0; i < count; i++) {
@@ -86,49 +88,51 @@ void GameMenuPage::addItem(GameMenuItem* item)
     mItems.push_back(item);
 }
 
-void GameMenuPage::fn_8009263C()
+// 0x8009263C
+void GameMenuPage::drawTitle()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 62 of 150 instructions differ
     // (ours has 4 fewer), starting before the call to strncpy.
     int lines = 0;
-    for (const char* p = mTitle.mText; *p; p++) {
-        if (*p == '\n') {
+    for (const char* chr = mTitle.mText; *chr; chr++) {
+        if (*chr == '\n') {
             lines++;
         }
     }
     char line[80];
-    float y = (float)lines * 48.0f * 0.5f;
-    for (const char* s = mTitle.mText; s; s = s + 1) {
-        const char* e = s + 1;
-        while (*e && *e != '\n') {
-            e++;
+    float posY = (float)lines * 48.0f * 0.5f;
+    for (const char* start = mTitle.mText; start; start = start + 1) {
+        const char* end = start + 1;
+        while (*end && *end != '\n') {
+            end++;
         }
-        strncpy(line, s, e - s);
-        line[e - s] = 0;
-        ScreenPoint at(-g_font->getTextWidth(line) * 0.5f, y);
-        y -= 48.0f;
+        strncpy(line, start, end - start);
+        line[end - start] = 0;
+        ScreenPoint at(-g_font->getTextWidth(line) * 0.5f, posY);
+        posY -= 48.0f;
         ScreenPoint shadow(2.0f, -2.0f);
         selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
         drawText(1.0f, g_font, at + mTitleAt + shadow, line);
         selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
         drawText(1.0f, g_font, at + mTitleAt, line);
-        if (!*e) {
+        if (!*end) {
             break;
         }
-        s = e;
+        start = end;
     }
     flushImmediate();
 }
 
-void GameMenuPage::fn_80092894()
+// 0x80092894
+void GameMenuPage::drawPage()
 {
     // NON-MATCHING: ours has an extra `mr r3, r31`; ours has an extra `stw r29, 0x8(r1)` near the
     // call to setImmediateMaterial.
-    for (GameMenuItem** p = mItems.begin(); p != mItems.end(); p++) {
-        (*p)->fn_800616B8();
+    for (GameMenuItem** item = mItems.begin(); item != mItems.end(); item++) {
+        (*item)->drawItem();
     }
     if (strlen(mTitle.mText)) {
-        fn_8009263C();
+        drawTitle();
     }
     if (!unk0 && mBackPage >= 0 && mShowBack) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_backButtonTexture, 0.0f, 0xC0000, 0);
@@ -174,7 +178,8 @@ GameMenuPage* GameMenu::getPage(int i)
     return &unk4[i];
 }
 
-void GameMenu::fn_80092FBC()
+// 0x80092FBC
+void GameMenu::freePages()
 {
     for (int i = 0; i < mPages; i++) {
         unk4[i].freeItems();
@@ -212,23 +217,23 @@ void GameMenuPage::select(int i)
 }
 
 // Places an item (the position is passed by value)
-static inline void fn_8009314C_inline(GameMenuItem* it, ScreenPoint p) { it->mPosition = p; }
+static inline void placeItem(GameMenuItem* it, ScreenPoint p) { it->mPosition = p; }
 
 // 0x8009314C
-void GameMenuPage::spreadItems(float x, float top, float bottom)
+void GameMenuPage::spreadItems(float posX, float top, float bottom)
 {
     unsigned int count = mItems.size() - 1;
     float step = (bottom - top) / (float)count;
     for (int index = 0; index < mItems.size(); index++) {
-        fn_8009314C_inline(mItems[index], Struct_8009314C(x, step * (float)index + top));
+        placeItem(mItems[index], ScreenPoint(posX, step * (float)index + top));
     }
 }
 
 // 0x80093218
-void GameMenuPage::spaceItems(float x, float y, float step)
+void GameMenuPage::spaceItems(float posX, float posY, float step)
 {
     for (int index = 0; index < mItems.size(); index++) {
-        fn_8009314C_inline(mItems[index], Struct_8009314C(x, step * (float)index + y));
+        placeItem(mItems[index], ScreenPoint(posX, step * (float)index + posY));
     }
 }
 
@@ -253,22 +258,22 @@ void GameMenuPage::reloadItemTextures()
 void GameMenuPage::setTitle(const char* title)
 {
     ConfigTable table("frontend");
-    char gc[80];
-    gc[0] = 0;
+    char gcKey[80];
+    gcKey[0] = 0;
     mTitle = table.getString(title, title);
-    formatText80(gc, "gc_%s", title);
-    mTitle = table.getString(gc, mTitle.mText);
+    formatText80(gcKey, "gc_%s", title);
+    mTitle = table.getString(gcKey, mTitle.mText);
 }
 
 // 0x8009345C
 void GameMenuPage::setTitleFormatted(const char* title, int arg)
 {
     ConfigTable table("frontend");
-    char gc[80];
-    gc[0] = 0;
+    char gcKey[80];
+    gcKey[0] = 0;
     mTitle = table.getString(title, title);
-    formatText80(gc, "gc_%s", title);
-    formatText(mTitle.mText, table.getString(gc, mTitle.mText), arg);
+    formatText80(gcKey, "gc_%s", title);
+    formatText(mTitle.mText, table.getString(gcKey, mTitle.mText), arg);
 }
 
 // 0x80093524
@@ -285,11 +290,11 @@ SequencePicture::SequencePicture(const char* name, int frames, int rate)
 }
 
 // 0x800935C8
-void SequencePicture::fn_800616B8()
+void SequencePicture::drawItem()
 {
     if (mTexture) {
         setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mTexture, 0.0f, 0xC0000, 0);
-        addRect(mPosition.unk0, mPosition.unk4, 64.0f, 64.0f);
+        addRect(mPosition.mX, mPosition.mY, 64.0f, 64.0f);
     }
 }
 
@@ -305,25 +310,25 @@ void SequencePicture::onFrame()
 
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     buf[0x4F] = 0;
 }
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     buf[0xFF] = 0;
 }
 
-inline void* findTexture(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), set);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

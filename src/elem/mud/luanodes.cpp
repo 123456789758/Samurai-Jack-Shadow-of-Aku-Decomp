@@ -125,7 +125,7 @@ static int handleIndex(lua_State* L)
         lua_pushnumber(L, node->mAttributes[index]);
         return 1;
     }
-    const char* text = node->fn_8010EC44(key);
+    const char* text = node->getStringAttribute(key);
     if (text) {
         lua_pushstring(L, text);
         return 1;
@@ -158,6 +158,7 @@ static int handleNewIndex(lua_State* L)
 // A node that runs a Lua script
 class LuaScriptNode : public Node {
 public:
+    // 0x801095A0: the implicit destructor
     LuaScriptNode();
     virtual int init(NodeInitContext* ctx);
     virtual void updateNode(unsigned long flags);
@@ -201,6 +202,18 @@ static inline void* relative(int* offset)
 }
 
 // The same, 1 meaning none
+// The script node's data
+struct LuaScriptNodeDef {
+    /* 0x00 */ char unk0[0x1C];  // the NodeDef (elem/mud/nodegraph.h)
+    /* 0x1C */ int mScript;  // self-relative or 1: its LuaScriptData
+};
+
+// A compiled script
+struct LuaScriptData {
+    /* 0x00 */ unsigned long mSize;
+    /* 0x04 */ int mText;  // self-relative: the chunk (the original adds it as script + 4 + mText)
+};
+
 static inline void* relativeOrNull(int* offset)
 {
     return *offset == 1 ? 0 : relative(offset);
@@ -211,9 +224,9 @@ static inline void* relativeOrNull(int* offset)
 int LuaScriptNode::init(NodeInitContext* ctx)
 {
     lua_State* L = g_luaState;
-    unsigned long* script = (unsigned long*)relativeOrNull((int*)((char*)mDef + 0x1C));
-    unsigned long size = script[0];
-    if (luaL_loadbuffer(L, script[1] + 4 + (const char*)script, size, (const char*)(getName())) == 0) {
+    const LuaScriptData* script = (const LuaScriptData*)relativeOrNull(&((LuaScriptNodeDef*)mDef)->mScript);
+    unsigned long size = script->mSize;
+    if (luaL_loadbuffer(L, script->mText + 4 + (const char*)script, size, (const char*)(getName())) == 0) {
         int base = lua_gettop(L);
         lua_pushliteral(L, "_TRACEBACK");
         lua_rawget(L, LUA_GLOBALSINDEX);

@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/headersonly.cpp"
 // The file name is made up (the original's isn't known).
 // A file with nothing but headers: their template copies, resource types and unreferenced data. The
-// names are made up, and the unmatched functions keep their address names.
+// names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string>

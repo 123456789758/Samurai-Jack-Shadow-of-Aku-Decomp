@@ -2,8 +2,7 @@
 // The file name is made up (the original's isn't known).
 // The game's outer flow: startup, the legal and Sega logos, the intro movies (skippable), the title
 // screen and attract movie, the game itself, the save menu, the adventure tally, the credits, and
-// the "no controller" / "no memory card" screens. The names are made up, and the unmatched
-// functions keep their address names.
+// the "no controller" / "no memory card" screens. The names are made up.
 // NON-MATCHING: 4 of 18 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -38,7 +37,7 @@
 #include "jackmain/ui.h"
 #include "elem/unk_basicstring.h"
 
-extern "C" int strncasecmp(const char* a, const char* b, unsigned int n);
+extern "C" int strncasecmp(const char* a, const char* b, size_t n);
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
@@ -52,12 +51,12 @@ ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);
-void* findFont(const char* name, ResourceSet* a);  // a font
+void* findResource(const char* name, unsigned long tag, ResourceSet* set);
+void* findFont(const char* name, ResourceSet* set);  // a font
 void flushImmediate();  // draws the batch
-void fn_80169414();
+void beginRenderFrame();
 void setClearColor(const Vec4& color, int a);
-void fn_8016569C(int a);  // ends the frame
+void endFrame(int a);  // ends the frame
 extern Vec4 g_blackF;  // the background color
 void setupScreenProjection();
 void loadPermanent(const char* name, int wait);  // a permanent file
@@ -75,7 +74,7 @@ int isDiscOK();  // whether the disc is fine
 int getGameResult();  // how the game ended
 void deleteGame();  // deletes the game
 void backToFrontend();  // back to the front end
-long long drawGame(float dt);
+long long drawGame(float timeStep);
 void showDiscError();  // the disc error messages
 int diskGetStatus();  // the disc state
 extern void (*g_waitCallback)();  // resets the console
@@ -86,23 +85,23 @@ extern Font* lbl_803BEF24;  // a font
 // A movie's scale on the screen
 struct MovieScale {
     MovieScale() {}
-    MovieScale(float x, float y) : unk0(x), unk4(y) {}
-    MovieScale(const MovieScale& o) : unk0(o.unk0), unk4(o.unk4) {}
+    MovieScale(float scaleX, float scaleY) : mX(scaleX), mY(scaleY) {}
+    MovieScale(const MovieScale& other) : mX(other.mX), mY(other.mY) {}
 
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
 };
 
 // A movie's placement (elem/mud/gamecube/movieplayer.cpp)
 struct MovieParams {
     ~MovieParams() {}
 
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
-    /* 0x08 */ MovieScale unk8;
+    /* 0x00 */ float mPosX;
+    /* 0x04 */ float mPosY;
+    /* 0x08 */ MovieScale mScale;
     /* 0x10 */ void* mMemory;
 };
-int fn_8014FBB8(const MovieParams* ctx, const char* name);  // opens a movie
+int openMovie(const MovieParams* ctx, const char* name);  // opens a movie
 float getMovieWidth(const MovieParams* ctx);  // its width
 float getMovieHeight(const MovieParams* ctx);  // its height
 void closeMovie(const MovieParams* ctx);  // stops it
@@ -124,22 +123,24 @@ inline void formatText(char* buf, const char* fmt, ...);
 
 // Draws a string with a font, returning where it ends
 template <class T>
-ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T s) return r
+ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T text) NAMED_RETURN(result)
 {
-    Vec p(at.unk0, at.unk4, 0.0f);
+    NAMED_RETURN_DECL(ScreenPoint, result)
+    Vec pos(at.mX, at.mY, 0.0f);
     Vec up(0.0f, scale, 0.0f);
     Vec right(scale, 0.0f, 0.0f);
-    for (T q = s; *q; q++) {
-        const Glyph& g = font->getGlyph(*q);
-        drawGlyph(g, p, up, right);
-        p.mX = scale * g.mAdvance + p.mX;
+    for (T cur = text; *cur; cur++) {
+        const Glyph& glyph = font->getGlyph(*cur);
+        drawGlyph(glyph, pos, up, right);
+        pos.mX = scale * glyph.mAdvance + pos.mX;
     }
-    r.unk0 = p.mX;
-    r.unk4 = p.mY;
+    result.mX = pos.mX;
+    result.mY = pos.mY;
+    NAMED_RETURN_END(result)
 }
 
 // Whether a button went down this frame
-static inline int fn_800C9BB4_inline(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     if (pad->isDown(i) && !pad->mLocked[i]) {
         pad->mLocked[i] = 1;
@@ -149,7 +150,7 @@ static inline int fn_800C9BB4_inline(PadState* pad, int i)
 }
 
 // 0x800C9BB4
-int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero while it runs
+int playMovieStep()  // plays the movie (any of three buttons skips it); nonzero while it runs
 {
     int playing = isMoviePlaying(g_movie);
     if (playing) {
@@ -161,7 +162,7 @@ int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero w
     }
     for (int i = 0; i < 4; i++) {
         PadState* pad = getPad(i);
-        if (fn_800C9BB4_inline(pad, 7) || fn_800C9BB4_inline(pad, 8) || fn_800C9BB4_inline(pad, 0)) {
+        if (pressedButton(pad, 7) || pressedButton(pad, 8) || pressedButton(pad, 0)) {
             closeMovie(g_movie);
         }
     }
@@ -169,21 +170,22 @@ int fn_800C9BB4()  // plays the movie (any of three buttons skips it); nonzero w
 }
 
 // Five blank frames
-static inline void fn_800C9D00_inline()
+static inline void blankFrames()
 {
     for (int i = 0; i < 5; i++) {
-        fn_80169414();
+        beginRenderFrame();
         setClearColor(g_blackF, 3);
-        fn_8016569C(1);
+        endFrame(1);
     }
 }
 
-static inline void fn_800C9D00_inline2(TaskManager* t, float s)
+static inline void advanceManager(TaskManager* manager, float scale)
 {
-    t->advance(t->mFrame + 1, s);
+    manager->advance(manager->mFrame + 1, scale);
 }
 
-int fn_800C9D00(float dt, long long now)  // runs a step
+// 0x800C9D00
+int runIntroStep(float timeStep, long long now)  // runs a step
 {
     // NON-MATCHING: loop.c hoists the block copy source address `r1+0x10` (the movie scale's
     // temporary) out of the outer loop; the original keeps it per case (99.8%)
@@ -241,17 +243,17 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 return 0;
             }
             checkReset();
-            g_splashTime += dt;
-            TaskManager* t = getTaskManager();
-            fn_800C9D00_inline2(t, 1.0f);
+            g_splashTime += timeStep;
+            TaskManager* manager = getTaskManager();
+            advanceManager(manager, 1.0f);
             if (g_splashTime < 1.0f) {
                 return 0;
             }
             for (int i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                PadState* padState = getPad(i);
+                if (pressedButton(padState, 7) || pressedButton(padState, 8) || pressedButton(padState, 0)) {
                     g_introState = 0xC;
-                    fn_800C9D00_inline();
+                    blankFrames();
                     delete g_splashShown;
                     g_splashShown = 0;
                     break;
@@ -260,7 +262,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             if (g_splashTime < 2.0f) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             if (g_splashShown) {
                 delete g_splashShown;
                 g_splashShown = 0;
@@ -280,14 +282,14 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 return 0;
             }
             checkReset();
-            g_splashTime += dt;
-            TaskManager* t = getTaskManager();
-            t->advance(t->mFrame + 1, 1.0f);
+            g_splashTime += timeStep;
+            TaskManager* manager = getTaskManager();
+            manager->advance(manager->mFrame + 1, 1.0f);
             for (int i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                PadState* padState = getPad(i);
+                if (pressedButton(padState, 7) || pressedButton(padState, 8) || pressedButton(padState, 0)) {
                     g_introState = 10;
-                    fn_800C9D00_inline();
+                    blankFrames();
                     delete g_splashShown;
                     g_splashShown = 0;
                     break;
@@ -296,7 +298,7 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             if (g_splashTime < 2.0f) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             if (g_splashShown) {
                 delete g_splashShown;
                 g_splashShown = 0;
@@ -308,93 +310,93 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             delete g_splashShown;
             g_splashShown = 0;
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/cni") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/cni") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 7;
             }
             break;
         case 7:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_introState = 8;
             g_movie = 0;
             break;
         case 8:
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/wb") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/wb") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 9;
             }
             break;
         case 9:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_introState = 4;
             g_movie = 0;
             break;
         case 10:
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/adren_jan16") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/adren_jan16") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 11;
             }
             break;
         case 11:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_introState = 12;
             g_movie = 0;
@@ -405,14 +407,14 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             g_splashTime = 0.0f;
             break;
         case 13: {
-            g_splashTime += dt;
-            g_splashShown->fn_800E0410();
+            g_splashTime += timeStep;
+            g_splashShown->drawTitle();
             int i;
             for (i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                PadState* padState = getPad(i);
+                if (pressedButton(padState, 7) || pressedButton(padState, 8) || pressedButton(padState, 0)) {
                     g_playerPad = i;
-                    fn_800C9D00_inline();
+                    blankFrames();
                     g_introState = 0x13;
                     delete g_splashShown;
                     break;
@@ -438,31 +440,31 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             break;
         case 0x11:
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/attract") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/attract") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 0x12;
             }
             break;
         case 0x12:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_introState = 12;
             g_movie = 0;
@@ -499,11 +501,11 @@ int fn_800C9D00(float dt, long long now)  // runs a step
                 g_introState = 0x11;
                 break;
             case 8:
-                g_saveMenu.fn_800C7334(1);
+                g_saveMenu.open(1);
                 g_introState = 0x22;
                 break;
             case 10:
-                g_saveMenu.fn_800C7334(0);
+                g_saveMenu.open(0);
                 g_introState = 0x21;
                 break;
             case 0:
@@ -513,27 +515,27 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             }
             break;
         case 0x1A: {
-            TaskManager* t = getTaskManager();
-            fn_800C9D00_inline2(t, 1.0f);
-            fn_80169414();
+            TaskManager* manager = getTaskManager();
+            advanceManager(manager, 1.0f);
+            beginRenderFrame();
             setClearColor(g_blackF, 3);
             setupScreenProjection();
-            fn_8014BA38(0, Size2D(1.0f, 1.0f));
+            begin2D(0, Size2D(1.0f, 1.0f));
             char buf[0x100];
             buf[0] = 0;
             formatText(buf, "Villagers saved: %d/%d\nRelics: %d/%d\n\nStart - Resume Game\n\nSelect - Reset Game",
                         g_pMissionTracker->m_rescuedHere + g_pMissionTracker->m_rescuedElsewhere, g_pMissionTracker->m_villagersTotal,
                         g_pMissionTracker->m_relicsFoundHere + g_pMissionTracker->m_relicsFoundElsewhere - g_pMissionTracker->m_essenceSpent,
                         g_pMissionTracker->m_relicsTotal);
-            g_hud->fn_800E553C(buf);
-            fn_8016569C(1);
+            g_hud->showMessage(buf);
+            endFrame(1);
             for (int i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (fn_800C9BB4_inline(p, 8)) {
+                PadState* padState = getPad(i);
+                if (pressedButton(padState, 8)) {
                     backToFrontend();
                     g_introState = 0x17;
                 }
-                if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 0)) {
+                if (pressedButton(padState, 7) || pressedButton(padState, 0)) {
                     g_introState = 0x17;
                 }
             }
@@ -544,16 +546,16 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             g_introState = 0x1C;
             // fall through
         case 0x1C: {
-            TaskManager* t = getTaskManager();
-            fn_800C9D00_inline2(t, 1.0f);
-            fn_80169414();
+            TaskManager* manager = getTaskManager();
+            advanceManager(manager, 1.0f);
+            beginRenderFrame();
             setClearColor(g_blackF, 3);
             setupScreenProjection();
-            fn_8014BA38(0, Size2D(1.0f, 1.0f));
-            g_splashShown->fn_800E0410();
-            fn_8016569C(1);
+            begin2D(0, Size2D(1.0f, 1.0f));
+            g_splashShown->drawTitle();
+            endFrame(1);
             for (int i = 0; i < 4; i++) {
-                if (fn_800C9BB4_inline(getPad(0), 0)) {
+                if (pressedButton(getPad(0), 0)) {
                     g_introState = 0x17;
                     delete g_splashShown;
                     break;
@@ -566,82 +568,82 @@ int fn_800C9D00(float dt, long long now)  // runs a step
             break;
         case 0x1F:
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/vocredits") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/vocredits") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 0x20;
             }
             break;
         case 0x20:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_introState = 0x1D;
             g_movie = 0;
             break;
         case 0x1D:
             {
-                MovieParams* m = new MovieParams;
-                m->unk0 = 0.0f;
-                m->mMemory = g_defaultPool;
-                m->unk4 = 0.0f;
-                m->unk8.unk0 = 1.0f;
-                m->unk8.unk4 = 1.0f;
-                g_movie = m;
+                MovieParams* params = new MovieParams;
+                params->mPosX = 0.0f;
+                params->mMemory = g_defaultPool;
+                params->mPosY = 0.0f;
+                params->mScale.mX = 1.0f;
+                params->mScale.mY = 1.0f;
+                g_movie = params;
             }
-            if (!fn_8014FBB8(g_movie, "movies/credits") && 5 == diskGetStatus()) {
+            if (!openMovie(g_movie, "movies/credits") && 5 == diskGetStatus()) {
                 g_waitCallback();
                 g_introState = 0x27;
                 return 0;
             } else {
-                Size2D s = getScreenSize();
-                float w = s.mWidth / getMovieWidth(g_movie);
-                float h = s.mHeight / getMovieHeight(g_movie);
-                g_movie->unk8 = MovieScale(w, h);
+                Size2D screen = getScreenSize();
+                float scaleX = screen.mWidth / getMovieWidth(g_movie);
+                float scaleY = screen.mHeight / getMovieHeight(g_movie);
+                g_movie->mScale = MovieScale(scaleX, scaleY);
                 g_introState = 0x1E;
             }
             break;
         case 0x19:
             return 0;
         case 0x1E:
-            if (fn_800C9BB4()) {
+            if (playMovieStep()) {
                 return 0;
             }
-            fn_800C9D00_inline();
+            blankFrames();
             delete g_movie;
             g_movie = 0;
             startLevel("after_credits", 0);
             g_introState = 0x17;
             break;
         case 0x21: {
-            TaskManager* t = getTaskManager();
-            t->advance(t->mFrame + 1, 1.0f);
-            if (g_saveMenu.fn_800C8E20()) {
+            TaskManager* manager = getTaskManager();
+            manager->advance(manager->mFrame + 1, 1.0f);
+            if (g_saveMenu.isFinished()) {
                 g_saveMenu.close();
                 g_introState = 0x17;
             }
             return 0;
         }
         case 0x22: {
-            TaskManager* t = getTaskManager();
-            t->advance(t->mFrame + 1, 1.0f);
-            if (g_saveMenu.fn_800C8E20()) {
+            TaskManager* manager = getTaskManager();
+            manager->advance(manager->mFrame + 1, 1.0f);
+            if (g_saveMenu.isFinished()) {
                 g_saveMenu.close();
                 g_introState = 0x1D;
             }
@@ -664,10 +666,10 @@ int fn_800C9D00(float dt, long long now)  // runs a step
         case 0x25: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (p->mConnected) {
+                PadState* padState = getPad(i);
+                if (padState->mConnected) {
                     pad = true;
-                    if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                    if (pressedButton(padState, 7) || pressedButton(padState, 8) || pressedButton(padState, 0)) {
                         g_introState = 2;
                         return 0;
                     }
@@ -681,10 +683,10 @@ int fn_800C9D00(float dt, long long now)  // runs a step
         case 0x26: {
             bool pad = false;
             for (int i = 0; i < 4; i++) {
-                PadState* p = getPad(i);
-                if (p->mConnected) {
+                PadState* padState = getPad(i);
+                if (padState->mConnected) {
                     pad = true;
-                    if (fn_800C9BB4_inline(p, 7) || fn_800C9BB4_inline(p, 8) || fn_800C9BB4_inline(p, 0)) {
+                    if (pressedButton(padState, 7) || pressedButton(padState, 8) || pressedButton(padState, 0)) {
                         g_introState = 2;
                         return 0;
                     }
@@ -702,103 +704,106 @@ int fn_800C9D00(float dt, long long now)  // runs a step
     }
 }
 
+// 0x800CB1C0
 // A message from the "frontend" string table, centred, line by line
-void fn_800CB1C0(const char* key)
+void drawFrontendMessage(const char* key)
 {
     // NON-MATCHING: the code is identical, but the frame has 0x20 more bytes of locals, allocated
     // after expansion and never referenced (not caller-save areas); unknown
-    fn_80169414();
+    beginRenderFrame();
     setClearColor(g_blackF, 3);
     setupScreenProjection();
-    fn_8014BA38(0, Size2D(1.0f, 1.0f));
+    begin2D(0, Size2D(1.0f, 1.0f));
     ConfigTable cfg("frontend");
     FixedString<0xFC> gcKey;
-    const char* d = cfg.getString(key, key);
-    FixedString<0x100> def(d);
+    const char* fallback = cfg.getString(key, key);
+    FixedString<0x100> def(fallback);
     FixedString<0x100> text;
     formatText(gcKey.mText, "gc_%s", key);
-    const char* t = cfg.getString(gcKey.mText, def.mText);
-    if (t) {
-        strlcpy(text.mText, t, 0x100);
+    const char* found = cfg.getString(gcKey.mText, def.mText);
+    if (found) {
+        strlcpy(text.mText, found, 0x100);
     } else {
         text.mText[0] = 0;
     }
-    float lh = 48.0f;
+    float lineHeight = 48.0f;
     Font* font = (Font*)findFont("font/quagmiremedium32", 0);
     selectFont(font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
     int lines = 0;
-    for (const char* p = text.mText; *p; p++) {
-        if (*p == '\n') {
+    for (const char* chr = text.mText; *chr; chr++) {
+        if (*chr == '\n') {
             lines++;
         }
     }
-    float y = lines * lh * 0.5f;
-    for (const char* s = text.mText; s;) {
-        const char* e = s + 1;
-        while (*e && *e != '\n') {
-            e++;
+    float posY = lines * lineHeight * 0.5f;
+    for (const char* start = text.mText; start;) {
+        const char* end = start + 1;
+        while (*end && *end != '\n') {
+            end++;
         }
         char line[0x70];
-        strncpy(line, s, e - s);
-        line[e - s] = 0;
-        float ny = y - lh;
-        ScreenPoint at(-font->getTextWidth(line) * 0.5f, y);
+        strncpy(line, start, end - start);
+        line[end - start] = 0;
+        float nextY = posY - lineHeight;
+        ScreenPoint at(-font->getTextWidth(line) * 0.5f, posY);
         drawText(1.0f, font, at, line);
-        y = ny;
-        if (!*e) {
+        posY = nextY;
+        if (!*end) {
             break;
         }
-        s = e + 1;
+        start = end + 1;
     }
     flushImmediate();
-    fn_8016569C(1);
+    endFrame(1);
 }
 
+// 0x800CB450
 // The same with a string
-void fn_800CB450(const char* text)
+void showTextMessage(const char* text)
 {
-    // NON-MATCHING: as fn_800CB1C0, 0x20 bytes of unused frame
-    fn_80169414();
+    // NON-MATCHING: as drawFrontendMessage, 0x20 bytes of unused frame
+    beginRenderFrame();
     setClearColor(g_blackF, 3);
     setupScreenProjection();
-    fn_8014BA38(0, Size2D(1.0f, 1.0f));
-    float lh = 48.0f;
+    begin2D(0, Size2D(1.0f, 1.0f));
+    float lineHeight = 48.0f;
     Font* font = lbl_803BEF24;
     selectFont(font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, 1.0f)));
     int lines = 0;
-    for (const char* p = text; *p; p++) {
-        if (*p == '\n') {
+    for (const char* chr = text; *chr; chr++) {
+        if (*chr == '\n') {
             lines++;
         }
     }
-    float y = lines * lh * 0.5f;
-    for (const char* s = text; s;) {
-        const char* e = s + 1;
-        while (*e && *e != '\n') {
-            e++;
+    float posY = lines * lineHeight * 0.5f;
+    for (const char* start = text; start;) {
+        const char* end = start + 1;
+        while (*end && *end != '\n') {
+            end++;
         }
         char line[0x70];
-        strncpy(line, s, e - s);
-        line[e - s] = 0;
-        float ny = y - lh;
-        ScreenPoint at(-font->getTextWidth(line) * 0.5f, y);
+        strncpy(line, start, end - start);
+        line[end - start] = 0;
+        float nextY = posY - lineHeight;
+        ScreenPoint at(-font->getTextWidth(line) * 0.5f, posY);
         drawText(1.0f, font, at, line);
-        y = ny;
-        if (!*e) {
+        posY = nextY;
+        if (!*end) {
             break;
         }
-        s = e + 1;
+        start = end + 1;
     }
     flushImmediate();
-    fn_8016569C(1);
+    endFrame(1);
 }
 
+// 0x800CB620
 // Draws the step; returns the game's result (the time is unused)
-long long fn_800CB620(float dt, long long now)
+long long drawStep(float timeStep, long long now)
 {
     // NON-MATCHING: the original's decision tree also tests 0x1E (a node whose branches both go
     // to the end); GCC drops our empty case 0x1E, whatever its position or body
-    long long r = 0;
+    long long result = 0;
     switch (g_introState) {
     case 2:
     case 4:
@@ -814,12 +819,12 @@ long long fn_800CB620(float dt, long long now)
     case 6:
     case 7:
         if (g_splashShown) {
-            g_splashShown->fn_800E0410();
+            g_splashShown->drawTitle();
         }
         break;
     case 0x17:
         if (isDiscOK()) {
-            r = drawGame(dt);
+            result = drawGame(timeStep);
         } else {
             showDiscError();
         }
@@ -830,31 +835,31 @@ long long fn_800CB620(float dt, long long now)
         break;
     case 0x23:
         if (++g_framesWithoutPad > 1800) {
-            fn_800CB1C0("never_controller");
+            drawFrontendMessage("never_controller");
         }
         break;
     case 0x25:
-        fn_800CB1C0("never_mem_card");
+        drawFrontendMessage("never_mem_card");
         break;
     case 0x26:
-        fn_800CB1C0("never_space");
+        drawFrontendMessage("never_space");
         break;
     }
-    return r;
+    return result;
 }
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     buf[0xFF] = 0;
 }
 
-inline void* findFont(const char* name, ResourceSet* a)
+inline void* findFont(const char* name, ResourceSet* set)
 {
-    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), set);
 }
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)

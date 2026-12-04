@@ -87,7 +87,7 @@ struct MaterialColors {
 // A material description
 struct MaterialDef {
     // 0x8006A6D0: the implicit copy constructor
-    int fn_801049C8_inline() const;  // flag 0x10
+    int hasFlag10() const;  // mFlags & 0x10 (what it means is unknown: it changes the TEV color stages)
 
     /* 0x00 */ int mMoves;  // it needs its texture matrices every frame
     /* 0x04 */ int mType;

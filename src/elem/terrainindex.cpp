@@ -3,33 +3,34 @@
 // The spatial index of a terrain: walks of the node tree for a point, a box and an oriented box,
 // and the bounds of the whole. The node tests give one bit per child it touches; with the node's
 // leaf flags that decides which children are collected and which are walked. The names are made
-// up; the unmatched walks keep their address names.
+// up.
 #include <new>
 #include <stl/_algobase.h>
 #include "elem/terrainindex.h"
 
 typedef ScratchVector<int> ChunkIndexVector;
 
-static void fn_80174594(const ChunkIndex* t, const short* p, unsigned int i, ChunkIndexVector& out)
+// 0x80174594
+static void findAtPoint(const ChunkIndex* index, const short* point, unsigned int i, ChunkIndexVector& out)
 {
     // NON-MATCHING: 36 of 186 instructions differ, starting before the call to contains.
     for (;;) {
         int stop = 0;
-        const ChunkIndexNode* n = &t->mNodes[i];
+        const ChunkIndexNode* node = &index->mNodes[i];
         int first = 0;
         int second = 0;
-        switch ((unsigned int)(n->mLeafFlags | n->contains(p))) {
+        switch ((unsigned int)(node->mLeafFlags | node->contains(point))) {
         case 3:
-            i = n->mSecond;
-            fn_80174594(t, p, n->mFirst, out);
+            i = node->mSecond;
+            findAtPoint(index, point, node->mFirst, out);
             continue;
         case 1:
         case 9:
-            i = n->mFirst;
+            i = node->mFirst;
             continue;
         case 2:
         case 6:
-            i = n->mSecond;
+            i = node->mSecond;
             continue;
         case 5:
         case 13:
@@ -38,7 +39,7 @@ static void fn_80174594(const ChunkIndex* t, const short* p, unsigned int i, Chu
             break;
         case 7:
             first = 1;
-            i = n->mSecond;
+            i = node->mSecond;
             break;
         case 10:
             second = 1;
@@ -50,7 +51,7 @@ static void fn_80174594(const ChunkIndex* t, const short* p, unsigned int i, Chu
             break;
         case 11:
             second = 1;
-            i = n->mFirst;
+            i = node->mFirst;
             break;
         case 15:
             first = 1;
@@ -61,10 +62,10 @@ static void fn_80174594(const ChunkIndex* t, const short* p, unsigned int i, Chu
             return;
         }
         if (first) {
-            out.push_back(n->mFirst);
+            out.push_back(node->mFirst);
         }
         if (second) {
-            out.push_back(n->mSecond);
+            out.push_back(node->mSecond);
         }
         if (stop) {
             return;
@@ -72,32 +73,33 @@ static void fn_80174594(const ChunkIndex* t, const short* p, unsigned int i, Chu
     }
 }
 
-static void fn_8017487C(const ChunkIndex* t, const ShortBox& b, unsigned int i, ChunkIndexVector& out)
+// 0x8017487C
+static void findInShortBox(const ChunkIndex* index, const ShortBox& box, unsigned int i, ChunkIndexVector& out)
 {
     // NON-MATCHING: 52 of 198 instructions differ (ours has 5 fewer), starting before the call to
     // overlaps.
     for (;;) {
         int stop = 0;
-        const ChunkIndexNode* n = &t->mNodes[i];
+        const ChunkIndexNode* node = &index->mNodes[i];
         int first = 0;
         int second = 0;
-        switch ((unsigned int)(n->mLeafFlags | n->overlaps(b))) {
+        switch ((unsigned int)(node->mLeafFlags | node->overlaps(box))) {
         case 1:
         case 9:
         case 0x11:
-            i = n->mFirst;
+            i = node->mFirst;
             continue;
         case 2:
         case 6:
-            i = n->mSecond;
+            i = node->mSecond;
             continue;
         case 3:
-            i = n->mSecond;
-            fn_8017487C(t, b, n->mFirst, out);
+            i = node->mSecond;
+            findInShortBox(index, box, node->mFirst, out);
             continue;
         case 7:
             first = 1;
-            i = n->mSecond;
+            i = node->mSecond;
             break;
         case 5:
         case 0xD:
@@ -112,7 +114,7 @@ static void fn_8017487C(const ChunkIndex* t, const ShortBox& b, unsigned int i, 
             break;
         case 0xB:
             second = 1;
-            i = n->mFirst;
+            i = node->mFirst;
             break;
         case 0xF:
             second = 1;
@@ -123,10 +125,10 @@ static void fn_8017487C(const ChunkIndex* t, const ShortBox& b, unsigned int i, 
             return;
         }
         if (first) {
-            out.push_back(n->mFirst);
+            out.push_back(node->mFirst);
         }
         if (second) {
-            out.push_back(n->mSecond);
+            out.push_back(node->mSecond);
         }
         if (stop) {
             return;
@@ -142,7 +144,7 @@ unsigned long findChunksAtPoint(const ChunkIndex* index, const short* point, Chu
     if (!index->mNodeCount) {
         return 0;
     }
-    fn_80174594(index, point, 0, out);
+    findAtPoint(index, point, 0, out);
     return out.mSize;
 }
 
@@ -154,48 +156,50 @@ unsigned long findChunksInBox(const ChunkIndex* index, const ShortBox& box, Chun
     if (!index->mNodeCount) {
         return 0;
     }
-    fn_8017487C(index, box, 0, out);
+    findInShortBox(index, box, 0, out);
     return out.mSize;
 }
 
 // Sets a box's corners
-static inline void fn_80174D4C_inline(AABox& b, const Vec& lo, const Vec& hi)
+static inline void setCorners(AABox& box, const Vec& low, const Vec& high)
 {
-    b.mMin = lo;
-    b.mMax = hi;
+    box.mMin = low;
+    box.mMax = high;
 }
 
-void fn_80174D4C(const ChunkIndex* t, AABox& out)
+// 0x80174D4C
+void getBounds(const ChunkIndex* index, AABox& out)
 {
     // NON-MATCHING: 56 of 126 instructions differ (ours has 6 more).
-    if (t->mNodeCount) {
-        const ChunkIndexNode& n = t->mNodes[0];
-        fn_80174D4C_inline(out, Vec((n.mMin1[0] < n.mMin0[0] ? n.mMin1[0] : n.mMin0[0]), (n.mMin1[1] < n.mMin0[1] ? n.mMin1[1] : n.mMin0[1]),
-                                 (n.mMin1[2] < n.mMin0[2] ? n.mMin1[2] : n.mMin0[2])),
-                           Vec((n.mMax0[0] < n.mMax1[0] ? n.mMax1[0] : n.mMax0[0]), (n.mMax0[1] < n.mMax1[1] ? n.mMax1[1] : n.mMax0[1]),
-                                 (n.mMax0[2] < n.mMax1[2] ? n.mMax1[2] : n.mMax0[2])));
+    if (index->mNodeCount) {
+        const ChunkIndexNode& root = index->mNodes[0];
+        setCorners(out, Vec((root.mMin1[0] < root.mMin0[0] ? root.mMin1[0] : root.mMin0[0]), (root.mMin1[1] < root.mMin0[1] ? root.mMin1[1] : root.mMin0[1]),
+                                 (root.mMin1[2] < root.mMin0[2] ? root.mMin1[2] : root.mMin0[2])),
+                           Vec((root.mMax0[0] < root.mMax1[0] ? root.mMax1[0] : root.mMax0[0]), (root.mMax0[1] < root.mMax1[1] ? root.mMax1[1] : root.mMax0[1]),
+                                 (root.mMax0[2] < root.mMax1[2] ? root.mMax1[2] : root.mMax0[2])));
     } else {
         out.makeEmpty();
     }
 }
 
-static void fn_80174F2C(const ChunkIndex* t, const OrientedBox& b, const ChunkIndexNode* n,
+// 0x80174F2C
+static void findInOrientedBox(const ChunkIndex* index, const OrientedBox& box, const ChunkIndexNode* node,
                         ChunkIndexVector& out)
 {
-    // NON-MATCHING: 8 of 137 instructions differ, starting before the call to fn_80174F2C.
-    int m = b.fn_80180214(*n);
-    if (m & 1) {
-        if (n->mLeafFlags & 4) {
-            out.push_back(n->mFirst);
+    // NON-MATCHING: 8 of 137 instructions differ, starting before the call to findInOrientedBox.
+    int which = box.whichOverlaps(*node);
+    if (which & 1) {
+        if (node->mLeafFlags & 4) {
+            out.push_back(node->mFirst);
         } else {
-            fn_80174F2C(t, b, &t->mNodes[n->mFirst], out);
+            findInOrientedBox(index, box, &index->mNodes[node->mFirst], out);
         }
     }
-    if (m & 2) {
-        if (n->mLeafFlags & 8) {
-            out.push_back(n->mSecond);
+    if (which & 2) {
+        if (node->mLeafFlags & 8) {
+            out.push_back(node->mSecond);
         } else {
-            fn_80174F2C(t, b, &t->mNodes[n->mSecond], out);
+            findInOrientedBox(index, box, &index->mNodes[node->mSecond], out);
         }
     }
 }
@@ -216,6 +220,6 @@ ChunkIndexNode* getNodes(ChunkIndex* index)
 // The chunks that an oriented box overlaps
 unsigned long findChunksInOrientedBox(const ChunkIndex* index, const OrientedBox& box, ChunkIndexVector& out)
 {
-    fn_80174F2C(index, box, index->mNodes, out);
+    findInOrientedBox(index, box, index->mNodes, out);
     return out.mSize;
 }

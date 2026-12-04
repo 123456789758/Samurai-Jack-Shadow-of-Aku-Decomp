@@ -4,10 +4,10 @@
 // A bitmap font resource ('font', elem/mud/font.cpp)
 #include "elem/bent/vecmath.h"
 
-// Two floats (what elem/mud/menus.cpp's text measuring returns)
-struct GlyphUV {
-    /* 0x00 */ float unk0;
-    /* 0x04 */ float unk4;
+// Where drawn text ends (what elem/mud/menus.cpp's text drawing returns)
+struct TextEnd {
+    /* 0x00 */ float mX;
+    /* 0x04 */ float mY;
 };
 
 struct Glyph {
@@ -40,8 +40,8 @@ struct GlyphRange {
 
 class Font {
 public:
-    float fn_800FFE88(const int* text);  // the width of a wide string
-    float fn_800FFF64(const int* text, int count);
+    float getWideTextWidth(const int* text);  // the width of a wide string
+    float getWideTextWidthN(const int* text, int count);
     const Glyph& getGlyph(char c);
     const Glyph& getGlyphByCode(int code);
     float getTextWidth(const char* text);

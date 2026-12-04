@@ -1,8 +1,8 @@
 #ifndef JACKMAIN_SAVEGAME_H
 #define JACKMAIN_SAVEGAME_H
 // The file name is made up (the original's isn't known).
-// The save game (jackmain/savegame.cpp): four slots in one memory card file. The names are made up,
-// and the unmatched functions keep their address names.
+// The save game (jackmain/savegame.cpp): four slots in one memory card file. The names are made up;
+// the functions whose purpose is unknown keep their address names.
 #include "elem/bent/vecmath.h"
 #include "elem/bent/quat.h"
 #include "elem/fixedstring.h"
@@ -12,8 +12,8 @@ struct RenderLevelDef;
 
 // Where the player starts
 struct StartPoint {
-    /* 0x00 */ Vec unk0;
-    /* 0x0C */ Quat unkC;
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ Quat mRotation;
     /* 0x1C */ short mCell;
 };
 
@@ -22,16 +22,16 @@ struct SaveSlot {
     SaveSlot();
 
     /* 0x000 */ int mInUse;
-    /* 0x004 */ StartPoint unk4;
+    /* 0x004 */ StartPoint mStart;
     /* 0x024 */ int mHealth;
     /* 0x028 */ int mHonor;
-    /* 0x02C */ int unk2C;
-    /* 0x030 */ int unk30;
-    /* 0x034 */ int unk34;
-    /* 0x038 */ int unk38;
+    /* 0x02C */ int mStars;
+    /* 0x030 */ int mMaxStars;
+    /* 0x034 */ int mArrows;
+    /* 0x038 */ int mMaxArrows;
     /* 0x03C */ int mArmor;
-    /* 0x040 */ int unk40;
-    /* 0x044 */ int unk44;
+    /* 0x040 */ int mArmorLevel;
+    /* 0x044 */ int mArmorHits;
     /* 0x048 */ int mMission;
     /* 0x04C */ signed char mSwordLevels[5];  // the swords' levels
     /* 0x051 */ signed char mHealthLevel;
@@ -53,9 +53,9 @@ struct SaveSlot {
     /* 0x104B5 */ unsigned char mFloatCount;  // floats
     /* 0x104B6 */ unsigned char mByteCount;  // bytes
     /* 0x104B7 */ char unk104B7;
-    /* 0x104B8 */ int unk104B8[30];
-    /* 0x10530 */ float unk10530[3];
-    /* 0x1053C */ unsigned char unk1053C[5];
+    /* 0x104B8 */ int mPersistentValues[30];
+    /* 0x10530 */ float mFloatValues[3];
+    /* 0x1053C */ unsigned char mByteValues[5];
     /* 0x10542 */ short mVillagersRescued[75];
     /* 0x105D8 */ short mRelicsFound[75];
     /* 0x1066E */ signed char mPercentComplete;  // -1: empty
@@ -64,16 +64,16 @@ struct SaveSlot {
     /* 0x1067C */ int mPermaZen;
 };
 
-int fn_800C34C4();  // whether the card has other saves
-int fn_800C35D8(int slot);  // loads a slot
+int hasOtherSaves();  // whether the card has other saves
+int loadSlot(int slot);
 int reloadGame(int slot, const char* spot);  // loads the game again
 int checkpoint(int slot, const char* spot, const char* level);
-int fn_800C3BB0(SaveSlot* s, const char* level, NodeGraph* graph, const RenderLevelDef* res);
-int fn_800C3D94(SaveSlot* s, const char* level, NodeGraph* graph);
-int fn_800C3FA0(int a);  // checks the cards for saving (frontend.cpp's assert calls it checkCardsForSaving)
-int fn_800C4E6C(void* buf);  // checks the cards for loading
+int restoreLevelState(SaveSlot* s, const char* level, NodeGraph* graph, const RenderLevelDef* res);
+int saveLevelState(SaveSlot* slot, const char* level, NodeGraph* graph);  // the level's node graph
+int checkCardsForSaving(int arg);  // real (assert)
+int checkCards(void* buf);  // checks the cards, reading the save into buf
 void resetSave();
-int fn_800C5AC0(int slot, int* done);  // writes the save
+int writeSaveSlot(int slot, int* done);  // writes the save
 int isThisSave(int slot, int* same);  // whether the save on the card is this one
 int isCardIn();
 int saveGame(int slot, const char* spot, const char* level, int check, int* done);  // saves
@@ -81,7 +81,7 @@ int clearSlot(int slot);
 void startSlotLevel(int a, int slot);
 int getSaveProgress(int* done);
 int getLoadProgress(int* done);
-int fn_800C6D48(SaveSlot* s, const char* level, int add);  // a level's index there
+int findLevelIndex(SaveSlot* slot, const char* level, int add);  // add: a new entry if it isn't there
 SaveSlot* getSaveSlot(int slot);
 int checkCardsForLoading();
 int checkReadCards();

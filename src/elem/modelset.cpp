@@ -35,10 +35,10 @@ class ModelSet : public ListHead {
 public:
     ModelSet(TaskManager* manager);
     ~ModelSet();
-    void fn_801592AC();  // reorders and reattaches the models
+    void reorderModels();  // reorders and reattaches the models
     Vec getAttachPointPos(const char* bone);
-    void fn_801594D8(const Vec4& a, const Vec4& b);
-    void fn_80159560(float t);
+    void setColors(const Vec4& a, const Vec4& b);
+    void updateAttached(float t);
     int addModel(int id, void* res, int parent, const char* bone);
     int removeModel(int id);
     ModelSetEntry* findEntry(int id);
@@ -48,7 +48,7 @@ public:
     int getAnimFlags(int id);
     void playAnim(int id, void* anim, int flags);
     void playAnim(void* anim, int flags);
-    void fn_801599E8(float time);
+    void setWeights(float time);
     void setAnimSpeed(float speed, int id);
     void setAnimSpeed(float speed);
     void setAnimTime(float time, int id);
@@ -62,7 +62,7 @@ public:
     void setBlendTime(float time, int id);
     void setBlendTime(float time);
     void setMirrored(int mirrored);
-    void fn_80159EF4();
+    void updateChannelTimes();
     void draw(int renderable, int pass, int keep, float alpha, float lod);
     void fn_80159FF4();
     void setMeshMaterial(int id, int material);
@@ -78,7 +78,8 @@ public:
 
 ModelSetEntry* findModelEntry(ListHead* list, int id);  // defined at the end: the original doesn't inline it
 
-void ModelSet::fn_801592AC()
+// 0x801592AC
+void ModelSet::reorderModels()
 {
     CircularNode tmp;
     if (next != this) {
@@ -87,31 +88,31 @@ void ModelSet::fn_801592AC()
         insertRingAfter(tmp.prev, first);
     }
     while (tmp.next != &tmp) {
-        ModelSetEntry* e;
-        CircularNode* n = tmp.next;
-        if (n->empty()) {
-            e = 0;
+        ModelSetEntry* entry;
+        CircularNode* node = tmp.next;
+        if (node->empty()) {
+            entry = 0;
         } else {
-            unlinkNode(n);
-            e = static_cast<ModelSetEntry*>(n);
+            unlinkNode(node);
+            entry = static_cast<ModelSetEntry*>(node);
         }
-        moveToBack(this, e);
-        e->mParent = 0;
-        while (e->mParentId != -1 && !e->mParent) {
-            ModelSetEntry* p = findEntry(e->mParentId);
-            if (p) {
-                e->mParent = p;
-                e->mBoneIndex = p->mModel.fn_800F0768(e->mBone);
+        moveToBack(this, entry);
+        entry->mParent = 0;
+        while (entry->mParentId != -1 && !entry->mParent) {
+            ModelSetEntry* parent = findEntry(entry->mParentId);
+            if (parent) {
+                entry->mParent = parent;
+                entry->mBoneIndex = parent->mModel.findBone(entry->mBone);
                 break;
             }
-            p = findModelEntry((ListHead*)&tmp, e->mParentId);
-            if (!p) {
+            parent = findModelEntry((ListHead*)&tmp, entry->mParentId);
+            if (!parent) {
                 break;
             }
-            e->mParent = p;
-            e->mBoneIndex = p->mModel.fn_800F0768(e->mBone);
-            moveToBack(e, p);
-            e = p;
+            entry->mParent = parent;
+            entry->mBoneIndex = parent->mModel.findBone(entry->mBone);
+            moveToBack(entry, parent);
+            entry = parent;
         }
     }
 }
@@ -120,38 +121,40 @@ void ModelSet::fn_801592AC()
 Vec ModelSet::getAttachPointPos(const char* bone)
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        if (static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4A60(bone)) {
-            return static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F52B8(bone);
+        if (static_cast<ModelSetEntry*>(&*it)->mModel.findPointState(bone)) {
+            return static_cast<ModelSetEntry*>(&*it)->mModel.getBonePosition(bone);
         }
     }
     return Vec(0.0f, 0.0f, 0.0f);
 }
 
-void ModelSet::fn_801594D8(const Vec4& a, const Vec4& b)
+// 0x801594D8
+void ModelSet::setColors(const Vec4& color1, const Vec4& color2)
 {
     // NON-MATCHING: 22 of 34 instructions differ.
     for (ListIterator it = begin(); it != end(); ++it) {
-        ModelSetEntry* e = static_cast<ModelSetEntry*>(&*it);
-        e->mModel.mColors = a;
-        e->mModel.unk6C = b;
+        ModelSetEntry* entry = static_cast<ModelSetEntry*>(&*it);
+        entry->mModel.mColors = color1;
+        entry->mModel.mThirdColor = color2;
     }
 }
 
-void ModelSet::fn_80159560(float t)
+// 0x80159560
+void ModelSet::updateAttached(float time)
 {
     // NON-MATCHING: 13 of 48 instructions differ, starting before the call to
     // AnimPlayer::getBone.
     for (ListIterator it = begin(); it != end(); ++it) {
-        BoneInfo b;
-        const Mat* m = &g_identity;
+        BoneInfo bone;
+        const Mat* parentMatrix = &g_identity;
         if (static_cast<ModelSetEntry*>(&*it)->mParent) {
-            static_cast<ModelSetEntry*>(&*it)->mParent->mModel.getBone(static_cast<ModelSetEntry*>(&*it)->mBoneIndex, &b);
-            if (b.mHasMatrix) {
-                m = &b.mMatrix;
+            static_cast<ModelSetEntry*>(&*it)->mParent->mModel.getBone(static_cast<ModelSetEntry*>(&*it)->mBoneIndex, &bone);
+            if (bone.mHasMatrix) {
+                parentMatrix = &bone.mMatrix;
             }
         }
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F1F80(t, *m);
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F2A58();
+        static_cast<ModelSetEntry*>(&*it)->mModel.updatePose(time, *parentMatrix);
+        static_cast<ModelSetEntry*>(&*it)->mModel.posePoints();
     }
 }
 
@@ -178,9 +181,9 @@ int ModelSet::addModel(int id, void* res, int parent, const char* bone)
     copyBoneName(entry->mBone, bone);
     if (entry) {
         AnimPlayer& model = entry->mModel;
-        model.unk1B0_f.b31 = mMirrored;
+        model.mFlagBits.b31 = mMirrored;
         moveToBack(this, entry);
-        fn_801592AC();
+        reorderModels();
         return 1;
     }
     return 0;
@@ -192,7 +195,7 @@ int ModelSet::removeModel(int id)
     ModelSetEntry* entry = findEntry(id);
     if (entry) {
         delete entry;
-        fn_801592AC();
+        reorderModels();
         return 1;
     }
     return 0;
@@ -208,7 +211,7 @@ ModelSetEntry* ModelSet::findEntry(int id)
 void* ModelSet::findAttachPoint(const char* bone)
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        void* point = static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4A60(bone);
+        void* point = static_cast<ModelSetEntry*>(&*it)->mModel.findPointState(bone);
         if (point) {
             return point;
         }
@@ -251,7 +254,7 @@ void ModelSet::playAnim(int id, void* anim, int flags)
 {
     ModelSetEntry* entry = findModelEntry(this, id);
     if (entry) {
-        entry->mModel.fn_800F13A0((int)anim, flags);
+        entry->mModel.playAnim((int)anim, flags);
     }
 }
 
@@ -259,15 +262,15 @@ void ModelSet::playAnim(int id, void* anim, int flags)
 void ModelSet::playAnim(void* anim, int flags)
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F13A0((int)anim, flags);
+        static_cast<ModelSetEntry*>(&*it)->mModel.playAnim((int)anim, flags);
     }
 }
 
 // 0x801599E8
-void ModelSet::fn_801599E8(float time)
+void ModelSet::setWeights(float time)
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F4ED8(time, 0);
+        static_cast<ModelSetEntry*>(&*it)->mModel.setWeight(time, 0);
     }
 }
 
@@ -381,15 +384,15 @@ void ModelSet::setMirrored(int mirrored)
     mMirrored = mirrored;
     for (ListIterator it = begin(); it != end(); ++it) {
         AnimPlayer& model = static_cast<ModelSetEntry*>(&*it)->mModel;
-        model.unk1B0_f.b31 = mirrored;
+        model.mFlagBits.b31 = mirrored;
     }
 }
 
 // 0x80159EF4
-void ModelSet::fn_80159EF4()
+void ModelSet::updateChannelTimes()
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F5384();
+        static_cast<ModelSetEntry*>(&*it)->mModel.updateChannelTimes();
     }
 }
 
@@ -397,7 +400,7 @@ void ModelSet::fn_80159EF4()
 void ModelSet::draw(int renderable, int pass, int keep, float alpha, float lod)
 {
     for (ListIterator it = begin(); it != end(); ++it) {
-        static_cast<ModelSetEntry*>(&*it)->mModel.fn_800F2F94((Renderable*)renderable, pass, keep, alpha, lod);
+        static_cast<ModelSetEntry*>(&*it)->mModel.draw((Renderable*)renderable, pass, keep, alpha, lod);
     }
 }
 

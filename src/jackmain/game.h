@@ -1,8 +1,7 @@
 #ifndef JACKMAIN_GAME_H
 #define JACKMAIN_GAME_H
 // The file name is made up (the original's isn't known).
-// Declarations from jackmain/game.cpp that other files use. The names are made up, and the
-// unmatched functions keep their address names.
+// Declarations from jackmain/game.cpp that other files use. The names are made up.
 
 // What main() sets up from the command line (jackmain/main.cpp writes it through one base
 // pointer)

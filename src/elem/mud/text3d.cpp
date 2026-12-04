@@ -12,7 +12,7 @@
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('f', 'o', 'n', 't'), 1, 0x20);
 
-extern "C" int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
+extern "C" int vsnprintf(char* buf, size_t size, const char* fmt, va_list args);
 
 static inline float dotProduct(const Vec& first, const Vec& second)
 {

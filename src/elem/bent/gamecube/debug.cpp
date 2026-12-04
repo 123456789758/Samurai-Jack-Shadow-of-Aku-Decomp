@@ -14,7 +14,7 @@ struct GXColor {
 
 extern "C" void OSFatal(GXColor fg, GXColor bg, const char* msg);
 extern "C" void OSReport(const char* fmt, ...);
-extern "C" int vsnprintf(char* buf, unsigned int size, const char* fmt, va_list args);
+extern "C" int vsnprintf(char* buf, size_t size, const char* fmt, va_list args);
 
 static AssertHandler s_assertHandler = 0;
 static FatalErrorHandler s_fatalErrorHandler = 0;
@@ -26,12 +26,12 @@ static inline void showFatal(const char* title, const char* msg)
 {
     // Chained assignments: the stores come out a, b, g, r, which is the original's order, and
     // the u8 literals stay 255 in a register (a constructor's converted parameters fold to -1)
-    GXColor fg;
-    fg.r = fg.g = fg.b = fg.a = 255;
-    GXColor bg;
-    bg.r = bg.g = bg.b = 0;
-    bg.a = 255;
-    OSFatal(fg, bg, msg);
+    GXColor foreground;
+    foreground.r = foreground.g = foreground.b = foreground.a = 255;
+    GXColor background;
+    background.r = background.g = background.b = 0;
+    background.a = 255;
+    OSFatal(foreground, background, msg);
 }
 
 static inline void formatMessage(char* buf, const char* fmt, va_list args)
@@ -54,7 +54,8 @@ static inline void fatalErrorBody(const char* fmt, va_list args)
     }
 }
 
-extern "C" int fn_801967E8(const char* expr, const char* msg, const char* file, int line)
+// 0x801967E8
+extern "C" int assertFailed(const char* expr, const char* msg, const char* file, int line)
 {
     // NON-MATCHING: the original keeps two registers for each buffer address (r24 and a copy
     // r25 for text, r27 and a copy r29 for tmp; the line case and the message use the first

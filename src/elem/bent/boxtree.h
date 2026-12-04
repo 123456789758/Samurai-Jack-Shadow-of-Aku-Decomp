@@ -105,7 +105,7 @@ class BoxTreeBranch : public BoxTreeNode {
 public:
     void refit()  // to its children
     {
-        mBounds.fn_8017EB0C(mChildren[0]->mBounds, mChildren[1]->mBounds);
+        mBounds.setUnion(mChildren[0]->mBounds, mChildren[1]->mBounds);
         mKey = mChildren[0]->mKey & 0x7FFFFFFFFFFFFFFFLL;
     }
 

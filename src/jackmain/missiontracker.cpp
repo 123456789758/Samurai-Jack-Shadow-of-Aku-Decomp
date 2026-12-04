@@ -1,6 +1,5 @@
 #line 2 "c:/ad/jack/src/jackmain/missiontracker.cpp"
-// The missions and the player's progress. The names are made up, and the unmatched functions keep
-// their address names.
+// The missions and the player's progress. The names are made up.
 // NON-MATCHING: the unit has a copy of a map<string, 4-byte value>'s _M_erase (80095550, first copy
 // fn_8004C604) and the __node_alloc pair and _M_deallocate that come with it, from a header not
 // identified yet; and an unreferenced "basic_string" in .rodata.
@@ -48,10 +47,10 @@ void readPersistentValues();  // jackmain/game.cpp
 
 // What the player gets with a sword
 struct SwordMessage {
-    SwordMessage(int type, int a, int b) : unk0(type), unk4(a), unk8(b) {}
-    /* 0x00 */ int unk0;
-    /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
+    SwordMessage(int type, int arg, int sword) : mType(type), mArg(arg), mSword(sword) {}
+    /* 0x00 */ int mType;
+    /* 0x04 */ int mArg;
+    /* 0x08 */ int mSword;  // the sword upgraded
 };
 
 inline void formatText(char* buf, const char* fmt, ...);
@@ -113,19 +112,19 @@ MissionTracker::~MissionTracker()
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     buf[0xFF] = 0;
 }
 
 inline void formatText40(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x28, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x28, fmt, args);
+    va_end(args);
     buf[0x27] = 0;
 }
 
@@ -162,10 +161,10 @@ MissionTracker::MissionTracker() : m_zenLevel(0), m_whichRealm(-1), m_rescuedHer
 {
     mMission = 0;
     m_permaZen = 0;
-    fn_80093D94();
-    fn_80094238();
-    fn_80093EEC();
-    fn_80094390();
+    readVillagers();
+    readRelics();
+    readRelicPowerups();
+    readMissionNames();
     readSwordPowerups();
     for (int i = 0; i < 75; i++) {
         m_villagersTotal += m_levels[i].mVillagers;
@@ -220,10 +219,11 @@ void MissionTracker::newGame(int difficulty, int slot)
     }
     SaveSlot* slot2 = getSaveSlot(slot);
     memset(slot2, 0, sizeof(SaveSlot));
-    fn_80094F98(slot2);
+    writeToSave(slot2);
 }
 
-void MissionTracker::fn_80093D94()
+// 0x80093D94
+void MissionTracker::readVillagers()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
     // lbl_8022F210@l` near the call to formatText.
@@ -232,15 +232,15 @@ void MissionTracker::fn_80093D94()
     name[0] = 0;
     lua_pushstring(L, "maxvillagers");
     lua_gettable(L, LUA_GLOBALSINDEX);
-    for (int r = 0; r < 4; r++) {
-        lua_pushstring(L, g_realmNames[r]);
+    for (int realm = 0; realm < 4; realm++) {
+        lua_pushstring(L, g_realmNames[realm]);
         lua_rawget(L, -2);
         lua_pushnil(L);
         while (lua_next(L, -2)) {
             const char* level = lua_tostring(L, -2);
-            unsigned int n = (unsigned int)lua_tonumber(L, -1);
-            formatText(name, "levels/%s/%s", g_realmNames[r], level);
-            m_levels[addLevel(name)].mVillagers = n;
+            unsigned int count = (unsigned int)lua_tonumber(L, -1);
+            formatText(name, "levels/%s/%s", g_realmNames[realm], level);
+            m_levels[addLevel(name)].mVillagers = count;
             lua_settop(L, -2);
         }
         lua_settop(L, 1);
@@ -248,43 +248,45 @@ void MissionTracker::fn_80093D94()
     lua_settop(L, 0);
 }
 
-void MissionTracker::fn_80093EEC()
+// 0x80093EEC
+void MissionTracker::readRelicPowerups()
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 113 of 211 instructions differ
     // (ours has 12 fewer), starting before the call to __14Class_800FBE84PCc.
-    ConfigTable t("relicPowerups");
-    m_healthBoost[0] = t.getFloat("healthBoost0", 0.0f);
-    m_healthBoost[1] = t.getFloat("healthBoost1", 0.0f);
-    m_healthBoost[2] = t.getFloat("healthBoost2", 0.0f);
-    m_healthBoost[3] = t.getFloat("healthBoost3", 0.0f);
-    m_powerBoost[0] = t.getFloat("powerBoost0", 0.0f);
-    m_powerBoost[1] = t.getFloat("powerBoost1", 0.0f);
-    m_powerBoost[2] = t.getFloat("powerBoost2", 0.0f);
-    m_powerBoost[3] = t.getFloat("powerBoost3", 0.0f);
-    m_zenBoost[0] = t.getFloat("zenBoost0", 0.0f);
-    m_zenBoost[1] = t.getFloat("zenBoost1", 0.0f);
-    m_zenBoost[2] = t.getFloat("zenBoost2", 0.0f);
-    m_zenBoost[3] = t.getFloat("zenBoost3", 0.0f);
-    m_zenCost[0] = t.getFloat("zenCost0", 0.0f);
-    m_zenCost[1] = t.getFloat("zenCost1", 0.0f);
-    m_zenCost[2] = t.getFloat("zenCost2", 0.0f);
-    m_zenCost[3] = t.getFloat("zenCost3", 0.0f);
+    ConfigTable table("relicPowerups");
+    m_healthBoost[0] = table.getFloat("healthBoost0", 0.0f);
+    m_healthBoost[1] = table.getFloat("healthBoost1", 0.0f);
+    m_healthBoost[2] = table.getFloat("healthBoost2", 0.0f);
+    m_healthBoost[3] = table.getFloat("healthBoost3", 0.0f);
+    m_powerBoost[0] = table.getFloat("powerBoost0", 0.0f);
+    m_powerBoost[1] = table.getFloat("powerBoost1", 0.0f);
+    m_powerBoost[2] = table.getFloat("powerBoost2", 0.0f);
+    m_powerBoost[3] = table.getFloat("powerBoost3", 0.0f);
+    m_zenBoost[0] = table.getFloat("zenBoost0", 0.0f);
+    m_zenBoost[1] = table.getFloat("zenBoost1", 0.0f);
+    m_zenBoost[2] = table.getFloat("zenBoost2", 0.0f);
+    m_zenBoost[3] = table.getFloat("zenBoost3", 0.0f);
+    m_zenCost[0] = table.getFloat("zenCost0", 0.0f);
+    m_zenCost[1] = table.getFloat("zenCost1", 0.0f);
+    m_zenCost[2] = table.getFloat("zenCost2", 0.0f);
+    m_zenCost[3] = table.getFloat("zenCost3", 0.0f);
     // NON-MATCHING: the prices' default 0 goes through an int-to-float conversion in the original
     m_healthPrices[0] = 0;
-    m_healthPrices[1] = (int)t.getFloat("healthLevel1", 0.0f);
-    m_healthPrices[2] = (int)t.getFloat("healthLevel2", 0.0f);
-    m_healthPrices[3] = (int)t.getFloat("healthLevel3", 0.0f);
+    m_healthPrices[1] = (int)table.getFloat("healthLevel1", 0.0f);
+    m_healthPrices[2] = (int)table.getFloat("healthLevel2", 0.0f);
+    m_healthPrices[3] = (int)table.getFloat("healthLevel3", 0.0f);
     m_powerPrices[0] = 0;
-    m_powerPrices[1] = (int)t.getFloat("powerLevel1", 0.0f);
-    m_powerPrices[2] = (int)t.getFloat("powerLevel2", 0.0f);
-    m_powerPrices[3] = (int)t.getFloat("powerLevel3", 0.0f);
+    m_powerPrices[1] = (int)table.getFloat("powerLevel1", 0.0f);
+    m_powerPrices[2] = (int)table.getFloat("powerLevel2", 0.0f);
+    m_powerPrices[3] = (int)table.getFloat("powerLevel3", 0.0f);
     m_zenPrices[0] = 0;
-    m_zenPrices[1] = (int)t.getFloat("zenLevel1", 0.0f);
-    m_zenPrices[2] = (int)t.getFloat("zenLevel2", 0.0f);
-    m_zenPrices[3] = (int)t.getFloat("zenLevel3", 0.0f);
+    m_zenPrices[1] = (int)table.getFloat("zenLevel1", 0.0f);
+    m_zenPrices[2] = (int)table.getFloat("zenLevel2", 0.0f);
+    m_zenPrices[3] = (int)table.getFloat("zenLevel3", 0.0f);
 }
 
-void MissionTracker::fn_80094238()
+// 0x80094238
+void MissionTracker::readRelics()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
     // lbl_8022F210@l` near the call to formatText.
@@ -293,15 +295,15 @@ void MissionTracker::fn_80094238()
     name[0] = 0;
     lua_pushstring(L, "maxrelics");
     lua_gettable(L, LUA_GLOBALSINDEX);
-    for (int r = 0; r < 4; r++) {
-        lua_pushstring(L, g_realmNames[r]);
+    for (int realm = 0; realm < 4; realm++) {
+        lua_pushstring(L, g_realmNames[realm]);
         lua_rawget(L, -2);
         lua_pushnil(L);
         while (lua_next(L, -2)) {
             const char* level = lua_tostring(L, -2);
-            unsigned int n = (unsigned int)lua_tonumber(L, -1);
-            formatText(name, "levels/%s/%s", g_realmNames[r], level);
-            m_levels[addLevel(name)].mRelics = n;
+            unsigned int count = (unsigned int)lua_tonumber(L, -1);
+            formatText(name, "levels/%s/%s", g_realmNames[realm], level);
+            m_levels[addLevel(name)].mRelics = count;
             lua_settop(L, -2);
         }
         lua_settop(L, 1);
@@ -309,18 +311,19 @@ void MissionTracker::fn_80094238()
     lua_settop(L, 0);
 }
 
-void MissionTracker::fn_80094390()
+// 0x80094390
+void MissionTracker::readMissionNames()
 {
-    ConfigTable t("missionnames");
+    ConfigTable table("missionnames");
     FixedString<0x100> name;  // unused
-    for (int r = 0; r < 4; r++) {
-        for (int m = 0; m < 5; m++) {
+    for (int realm = 0; realm < 4; realm++) {
+        for (int mission = 0; mission < 5; mission++) {
             FixedString<0x28> key;
-            formatText40(key.mText, "%s_%d", g_realmNames[r], m);
-            const char* s = t.getString(key.mText, 0);
-            if (s) {
-                g_realmMissionCounts[r] = m + 1;
-                strlcpy((char*)g_missionNames + (r * 500 + m * 100), s, 100);
+            formatText40(key.mText, "%s_%d", g_realmNames[realm], mission);
+            const char* text = table.getString(key.mText, 0);
+            if (text) {
+                g_realmMissionCounts[realm] = mission + 1;
+                strlcpy((char*)g_missionNames + (realm * 500 + mission * 100), text, 100);
             }
         }
     }
@@ -456,92 +459,95 @@ void MissionTracker::enterLevel(const char* level)
     }
 }
 
-void MissionTracker::fn_80094D4C(const SaveSlot* s)
+// 0x80094D4C
+void MissionTracker::loadFromSave(const SaveSlot* slot)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 42 of 147 instructions differ
     // (ours has 1 fewer), starting before the call to MissionTracker::findLevel.
-    for (int i = 0; i < 75 && strlen(s->mLevels[i].mText); i++) {
-        int k = findLevel(s->mLevels[i].mText);
-        if (k >= 0) {
-            m_levels[k].mVillagersRescued = s->mVillagersRescued[i];
-            m_levels[k].mRelicsFound = s->mRelicsFound[i];
+    for (int i = 0; i < 75 && strlen(slot->mLevels[i].mText); i++) {
+        int level = findLevel(slot->mLevels[i].mText);
+        if (level >= 0) {
+            m_levels[level].mVillagersRescued = slot->mVillagersRescued[i];
+            m_levels[level].mRelicsFound = slot->mRelicsFound[i];
         }
     }
-    int lv = s->mMission;
-    mMission = lv;
-    g_gameDifficulty.mSetting->setValue(lv);
-    m_healthLevel = s->mHealthLevel;
-    m_powerLevel = s->mPowerLevel;
-    m_zenLevel = s->mZenLevel;
-    m_essenceSpent = s->mEssenceSpent;
+    int difficulty = slot->mMission;
+    mMission = difficulty;
+    g_gameDifficulty.mSetting->setValue(difficulty);
+    m_healthLevel = slot->mHealthLevel;
+    m_powerLevel = slot->mPowerLevel;
+    m_zenLevel = slot->mZenLevel;
+    m_essenceSpent = slot->mEssenceSpent;
     g_healthBoost.set((float)m_healthLevel);
     g_zenBoost.set((float)m_zenLevel);
     g_powerBoost.set((float)m_powerLevel);
     for (int i = 0; i < 5; i++) {
-        m_swordLevels[i] = s->mSwordLevels[i];
+        m_swordLevels[i] = slot->mSwordLevels[i];
     }
-    for (int r = 0; r < 4; r++) {
-        for (int m = 0; m < 5; m++) {
-            m_missionsDone[r][m] = s->mMissionsDone[r][m];
+    for (int realm = 0; realm < 4; realm++) {
+        for (int mission = 0; mission < 5; mission++) {
+            m_missionsDone[realm][mission] = slot->mMissionsDone[realm][mission];
         }
     }
     for (int i = 0; i < PD_MAX_PICKUP_TYPES; i++) {
-        m_pickupsSeen[i] = s->unkA8[i];
+        m_pickupsSeen[i] = slot->unkA8[i];
     }
     for (int i = 0; i < 3; i++) {
-        m_moviesSeen[i] = s->mMoviesSeen[i];
+        m_moviesSeen[i] = slot->mMoviesSeen[i];
     }
-    m_permaZen = s->mPermaZen;
-    int k = findLevel(m_currentLevel.mText);
-    if (k >= 0) {
-        m_rescuedHere = m_levels[k].mVillagersRescued;
-        m_relicsFoundHere = m_levels[k].mRelicsFound;
+    m_permaZen = slot->mPermaZen;
+    int level = findLevel(m_currentLevel.mText);
+    if (level >= 0) {
+        m_rescuedHere = m_levels[level].mVillagersRescued;
+        m_relicsFoundHere = m_levels[level].mRelicsFound;
     }
 }
 
-void MissionTracker::fn_80094F98(SaveSlot* s)
+// 0x80094F98
+void MissionTracker::writeToSave(SaveSlot* slot)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 59 of 134 instructions differ
     // (ours has 1 fewer), starting before the call to MissionTracker::findLevel.
-    s->mMission = mMission;
-    int k = findLevel(m_currentLevel.mText);
-    if (k < 0) {
+    slot->mMission = mMission;
+    int level = findLevel(m_currentLevel.mText);
+    if (level < 0) {
         return;
     }
-    m_levels[k].mVillagersRescued = m_rescuedHere;
-    m_levels[k].mRelicsFound = m_relicsFoundHere;
-    int saveIndex = fn_800C6D48(s, m_currentLevel.mText, 1);
+    m_levels[level].mVillagersRescued = m_rescuedHere;
+    m_levels[level].mRelicsFound = m_relicsFoundHere;
+    int saveIndex = findLevelIndex(slot, m_currentLevel.mText, 1);
     ELEM_ASSERT(641, saveIndex>=0);
     unsigned int i;
-    for (i = 0; i < 75 && strlen(s->mLevels[i].mText); i++) {
-        int j = findLevel(s->mLevels[i].mText);
-        if (j >= 0) {
-            s->mVillagersRescued[i] = m_levels[j].mVillagersRescued;
-            s->mRelicsFound[i] = m_levels[j].mRelicsFound;
+    for (i = 0; i < 75 && strlen(slot->mLevels[i].mText); i++) {
+        int slotLevel = findLevel(slot->mLevels[i].mText);
+        if (slotLevel >= 0) {
+            slot->mVillagersRescued[i] = m_levels[slotLevel].mVillagersRescued;
+            slot->mRelicsFound[i] = m_levels[slotLevel].mRelicsFound;
         }
     }
     for (i = 0; i < 5; i++) {
-        s->mSwordLevels[i] = m_swordLevels[i];
+        slot->mSwordLevels[i] = m_swordLevels[i];
     }
-    s->mHealthLevel = m_healthLevel;
-    s->mPowerLevel = m_powerLevel;
-    s->mZenLevel = m_zenLevel;
-    s->mEssenceSpent = m_essenceSpent;
-    s->mPermaZen = m_permaZen;
-    for (int r = 0; r < 4; r++) {
-        for (int m = 0; m < 5; m++) {
-            s->mMissionsDone[r][m] = m_missionsDone[r][m];
+    slot->mHealthLevel = m_healthLevel;
+    slot->mPowerLevel = m_powerLevel;
+    slot->mZenLevel = m_zenLevel;
+    slot->mEssenceSpent = m_essenceSpent;
+    slot->mPermaZen = m_permaZen;
+    for (int realm = 0; realm < 4; realm++) {
+        for (int mission = 0; mission < 5; mission++) {
+            slot->mMissionsDone[realm][mission] = m_missionsDone[realm][mission];
         }
     }
     for (i = 0; i < PD_MAX_PICKUP_TYPES; i++) {
-        s->unkA8[i] = m_pickupsSeen[i];
+        slot->unkA8[i] = m_pickupsSeen[i];
     }
     for (i = 0; i < 3; i++) {
-        s->mMoviesSeen[i] = m_moviesSeen[i];
+        slot->mMoviesSeen[i] = m_moviesSeen[i];
     }
 }
 
-int MissionTracker::fn_800951B0(int realm, int mission, int* villagers, int* maxVillagers, int* relics,
+// 0x800951B0
+int MissionTracker::getLevelTotals(int realm, int mission, int* villagers, int* maxVillagers, int* relics,
                                 int* maxRelics)
 {
     // NON-MATCHING: deferred here, not in the original (the formatText80 copy moves too); the
@@ -667,19 +673,20 @@ void MissionTracker::pickupSeen(unsigned int index, int show)
 // 0x80095DB8
 void MissionTracker::printDebug()
 {
-    fn_80095DE4();
+    formatDebugLines();
     for (int i = 0; i < 75; i++) {
     }
 }
 
-void MissionTracker::fn_80095DE4()
+// 0x80095DE4
+void MissionTracker::formatDebugLines()
 {
     // NON-MATCHING: the original compares a signed counter (cmpwi) that loop.c didn't reverse;
     // an `int` here is reversed into a count-down (its address givs are all reduced in the first
     // loop pass, so the second sees a plain counter), and `unsigned` keeps the cmplwi.
     for (unsigned int i = 0; i < 75; i++) {
-        LevelMissions& e = m_levels[i];
-        sprintf(m_debugLines[i], "%36.36s%4d%4d%4d%4d", e.mName, e.mRelicsFound, e.mVillagersRescued, e.mRelics, e.mVillagers);
+        LevelMissions& level = m_levels[i];
+        sprintf(m_debugLines[i], "%36.36s%4d%4d%4d%4d", level.mName, level.mRelicsFound, level.mVillagersRescued, level.mRelics, level.mVillagers);
     }
 }
 
@@ -721,10 +728,10 @@ const char* MissionTracker::getNextMissionName(unsigned int realm, unsigned int 
 
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     buf[0x4F] = 0;
 }
 

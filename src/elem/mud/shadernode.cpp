@@ -70,45 +70,46 @@ int ShaderNode::init(NodeInitContext* ctx)
     return 1;
 }
 
+// 0x8013F8EC
 void ShaderNode::updateNode(unsigned long flags)
 {
     // NON-MATCHING: the original reads the bone id as base + scaled index (`lwzx`, base t + 0x20
     // in a register) and swaps the matrix copy's source and destination registers (97%)
-    char* t = (char*)mDef;
+    char* def = (char*)mDef;
     for (int i = 0; i < mShader->mLayerCount; i++) {
         MaterialLayer* layer = &mShader->mLayers[i];
-        int a;
+        int attr;
         switch (i) {
         case 1:
-            a = 8;
+            attr = 8;
             break;
         case 2:
-            a = 0x10;
+            attr = 0x10;
             break;
         case 3:
-            a = 0x18;
+            attr = 0x18;
             break;
         case 0:
-            a = 0;
+            attr = 0;
             break;
         default:
-            a = 0;
+            attr = 0;
             break;
         }
-        layer->mFrame = getAttribute(a);
-        layer->mFrameSpeed = getAttribute(a + 1);
-        layer->mScale = getAttribute(a + 2);
-        layer->mRotation = getAttribute(a + 3);
-        layer->mOffset.mU = getAttribute(a + 4);
-        layer->mOffset.mV = getAttribute(a + 5);
-        int id = ((int*)(t + 0x20))[i];
+        layer->mFrame = getAttribute(attr);
+        layer->mFrameSpeed = getAttribute(attr + 1);
+        layer->mScale = getAttribute(attr + 2);
+        layer->mRotation = getAttribute(attr + 3);
+        layer->mOffset.mU = getAttribute(attr + 4);
+        layer->mOffset.mV = getAttribute(attr + 5);
+        int id = ((int*)(def + 0x20))[i];
         if (id != -1) {
-            TransformNode* x = mGraph->getNode(id)->asTransformNode();
-            if (x) {
-                Mat m = static_cast<Transform*>(x)->mMatrix;
-                m.mValues[2][0] = m.mValues[3][0] - (float)((int)m.mValues[3][0] & ~1);
-                m.mValues[2][1] = m.mValues[3][1] - (float)((int)m.mValues[3][1] & ~1);
-                *(Mat*)layer->mMatrix = m;
+            TransformNode* transform = mGraph->getNode(id)->asTransformNode();
+            if (transform) {
+                Mat matrix = static_cast<Transform*>(transform)->mMatrix;
+                matrix.mValues[2][0] = matrix.mValues[3][0] - (float)((int)matrix.mValues[3][0] & ~1);
+                matrix.mValues[2][1] = matrix.mValues[3][1] - (float)((int)matrix.mValues[3][1] & ~1);
+                *(Mat*)layer->mMatrix = matrix;
             }
         }
     }

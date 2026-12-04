@@ -10,7 +10,7 @@ public:
     virtual ~RenderableThing();
     virtual void zoneChanged(LevelCell* old, LevelCell* cell);
     // 0x8014A468
-    virtual const AABox* fn_v19() { return &this->ThingLeaf::mLeaf.mBounds; }  // its bounds
+    virtual const AABox* getRenderBounds() { return &this->ThingLeaf::mLeaf.mBounds; }  // its bounds
 };
 
 #endif

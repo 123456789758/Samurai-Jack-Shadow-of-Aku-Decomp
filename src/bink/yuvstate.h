@@ -20,6 +20,12 @@ typedef struct YUVSTATE
     u8 unk28[0x18];
 } YUVSTATE;
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 extern YUVSTATE S;
+#ifdef __cplusplus
+}
+#endif
 
 #endif

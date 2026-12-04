@@ -21,82 +21,82 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 extern "C" void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 
-static inline void fn_80120A78_concat(Mat& r, const Mat& a, const Mat& b)
+static inline void matConcat(Mat& result, const Mat& left, const Mat& right)
 {
-    PSMTX44Concat(a.mValues, b.mValues, r.mValues);
+    PSMTX44Concat(left.mValues, right.mValues, result.mValues);
 }
-void setModelMatrix(const Mat& m, int a);
-void fn_8015AFBC(const AABox& box, const Vec4& color, const Mat& m);  // a debug box
-void rotateVector(const Mat& m, const Vec& in, Vec& out);  // rotates a vector
-void fn_801948A8(Mat& m, const Vec& axis, float angle);   // a rotation
-Vec perpendicular(const Vec& v);                            // a vector perpendicular to v
-float randomFloat(float lo, float hi);                    // a random number
-unsigned long randomInt(unsigned long n);               // a random number below n
-int randomInt(int lo, int hi);
-void transformParticle(Particle& p, const Mat& m);       // moves a particle by a matrix
-void transformParticles(Particle* b, Particle* e, const Mat& m);
+void setModelMatrix(const Mat& matrix, int arg);
+void drawDebugBox(const AABox& box, const Vec4& color, const Mat& matrix);  // a debug box
+void rotateVector(const Mat& matrix, const Vec& in, Vec& out);  // rotates a vector
+void makeAxisRotation(Mat& matrix, const Vec& axis, float angle);   // a rotation
+Vec perpendicular(const Vec& vec);                            // a vector perpendicular to v
+float randomFloat(float low, float high);                    // a random number
+unsigned long randomInt(unsigned long count);               // a random number below n
+int randomInt(int low, int high);
+void transformParticle(Particle& particle, const Mat& matrix);       // moves a particle by a matrix
+void transformParticles(Particle* begin, Particle* end, const Mat& matrix);
 
-static inline Vec operator+(const Vec& a, const Vec& b)
+static inline Vec operator+(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
-}
-
-static inline Vec operator-(const Vec& a, const Vec& b)
-{
-    return Vec(a.mX - b.mX, a.mY - b.mY, a.mZ - b.mZ);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline Vec transformedPoint(const Mat& m, const Vec& v)  // transformed
+static inline Vec operator-(const Vec& left, const Vec& right)
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    return Vec(left.mX - right.mX, left.mY - right.mY, left.mZ - right.mZ);
 }
 
-static inline Mat fn_80120A78_sub(const Mat& a, const Mat& b)
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)  // transformed
 {
-    Mat r = a;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
+}
+
+static inline Mat vecSub(const Mat& left, const Mat& right)
+{
+    Mat result = left;
     for (int i = 0; 16 > i; i++) {
-        (&(*(r.mValues + 0))[0])[i] -= (&b.mValues[0][0])[i];
+        (&(*(result.mValues + 0))[0])[i] -= (&right.mValues[0][0])[i];
     }
-    return r;
+    return result;
 }
 
-static inline Mat fn_80120A78_add(const Mat& a, const Mat& b)
+static inline Mat vecAdd(const Mat& left, const Mat& right)
 {
-    Mat r = a;
+    Mat result = left;
     for (int i = 0; 16 > i; i++) {
-        (&(*(r.mValues + 0))[0])[i] += (&b.mValues[0][0])[i];
+        (&(*(result.mValues + 0))[0])[i] += (&right.mValues[0][0])[i];
     }
-    return r;
+    return result;
 }
 
-static inline Vec4 operator*(const Vec4& v, float s)
+static inline Vec4 operator*(const Vec4& vec, float scale)
 {
-    return Vec4(v.mX * s, v.mY * s, v.mZ * s, v.mW * s);
+    return Vec4(vec.mX * scale, vec.mY * scale, vec.mZ * scale, vec.mW * scale);
 }
 
-static inline Mat fn_80120A78_mul(const Mat& a, float s)
+static inline Mat vecMul(const Mat& matrix, float scale)
 {
-    Mat r;
-    r.setRow(0, a.getRow(0) * s);
-    r.setRow(1, a.getRow(1) * s);
-    r.setRow(2, a.getRow(2) * s);
-    r.setRow(3, a.getRow(3) * s);
-    return r;
+    Mat result;
+    result.setRow(0, matrix.getRow(0) * scale);
+    result.setRow(1, matrix.getRow(1) * scale);
+    result.setRow(2, matrix.getRow(2) * scale);
+    result.setRow(3, matrix.getRow(3) * scale);
+    return result;
 }
 
 // A random number generator for std::random_shuffle
 struct RandomGenerator {
-    unsigned long operator()(unsigned long n) { return randomInt(n); }
+    unsigned long operator()(unsigned long count) { return randomInt(count); }
 };
 
 // What the sinks kill: the particles older than an age
 struct OlderThan {
-    /* 0x00 */ float unk0;
-    bool operator()(const Particle& p) const
+    /* 0x00 */ float mAge;
+    bool operator()(const Particle& particle) const
     {
-        if (p.mAge > unk0) {
+        if (particle.mAge > mAge) {
             return 1;
         }
         return 0;
@@ -105,16 +105,16 @@ struct OlderThan {
 
 // ... in a sphere
 struct InSphereOlderThan {
-    InSphereOlderThan(float a, float r2, const Vec& c) : mAge(a), mRadiusSquared(r2), mCenter(c) {}
+    InSphereOlderThan(float age, float radiusSq, const Vec& center) : mAge(age), mRadiusSquared(radiusSq), mCenter(center) {}
     /* 0x00 */ float mAge;
     /* 0x04 */ float mRadiusSquared;
     /* 0x08 */ Vec mCenter;
-    bool operator()(const Particle& p) const
+    bool operator()(const Particle& particle) const
     {
         bool in = false;
-        if (p.mAge > mAge) {
-            float d = (p.mPosition - mCenter).lengthSquared();
-            if (d <= mRadiusSquared) {
+        if (particle.mAge > mAge) {
+            float distSq = (particle.mPosition - mCenter).lengthSquared();
+            if (distSq <= mRadiusSquared) {
                 in = true;
             }
         }
@@ -124,28 +124,28 @@ struct InSphereOlderThan {
 
 // ... in a box
 struct InBox {
-    InBox(const Mat& m, const AABox& b) : mToBox(m), unk40(b) {}
+    InBox(const Mat& toBox, const AABox& box) : mToBox(toBox), mBox(box) {}
 
     /* 0x00 */ Mat mToBox;  // to the box's space
-    /* 0x40 */ AABox unk40;
-    int operator()(const Particle& p) const
+    /* 0x40 */ AABox mBox;
+    int operator()(const Particle& particle) const
     {
-        return unk40.contains(transformedPoint(mToBox, p.mPosition));
+        return mBox.contains(transformedPoint(mToBox, particle.mPosition));
     }
 };
 
 // A matrix whose third row is a direction
-static inline Vec cross(const Vec& a, const Vec& b)  // cross product
+static inline Vec cross(const Vec& left, const Vec& right)  // cross product
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - a.mY * b.mX);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ, left.mX * right.mY - left.mY * right.mX);
 }
 
-static inline void setRows(Mat& m, const Vec4& a, const Vec4& b, const Vec4& c, const Vec4& d)
+static inline void setRows(Mat& matrix, const Vec4& row0, const Vec4& row1, const Vec4& row2, const Vec4& row3)
 {
-    m.setRow(0, a);
-    m.setRow(1, b);
-    m.setRow(2, c);
-    m.setRow(3, d);
+    matrix.setRow(0, row0);
+    matrix.setRow(1, row1);
+    matrix.setRow(2, row2);
+    matrix.setRow(3, row3);
 }
 
 // 0x80120838
@@ -157,68 +157,69 @@ static void basisFromDirection(const Vec& dir, Mat& matrix)
     setRows(matrix, Vec4(xAxis, 0.0f), Vec4(yAxis, 0.0f), Vec4(zAxis, 0.0f), Vec4(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
-void PointEmitter::emit(void* h, void* ps)
+// 0x80120A78
+void PointEmitter::emit(void* range, void* system)
 {
     // NON-MATCHING: the original's stack frame is 0x90 bytes larger; the original copies a struct
     // field by field where ours copies words; 387 of 621 instructions differ (ours has 10 fewer),
     // starting before the call to ParticleTransform::getMatrix.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
     Mat prev;
     if (!mLastSystem) {
         mLastSystem = psys;
-        mLastMatrix = m;
-        prev = m;
+        mLastMatrix = matrix;
+        prev = matrix;
     } else if (mLastSystem == psys) {
         prev = mLastMatrix;
-        mLastMatrix = m;
+        mLastMatrix = matrix;
     } else {
-        prev = m;
+        prev = matrix;
     }
-    float dt = psys->timeSinceEmission();
-    int n = mRate.advance(dt);
-    Particle* b;
-    Particle* e;
-    r->fn_80130518(n, b, e);
-    if (b == e) {
+    float timeStep = psys->timeSinceEmission();
+    int wanted = mRate.advance(timeStep);
+    Particle* begin;
+    Particle* end;
+    particles->allocate(wanted, begin, end);
+    if (begin == end) {
         return;
     }
-    int count = e - b;
+    int count = end - begin;
     const Vec& pos = getPosition();
-    float t = psys->timeSinceSimulation();
-    float t0 = t - dt;
-    const RandomRange& range = mSizeRange;
-    if (!(range.mMin >= range.mMax)) {
-        psys->mMaxParticleSize = range.mMax;
+    float now = psys->timeSinceSimulation();
+    float then = now - timeStep;
+    const RandomRange& sizeRange = mSizeRange;
+    if (!(sizeRange.mMin >= sizeRange.mMax)) {
+        psys->mMaxParticleSize = sizeRange.mMax;
     } else {
-        psys->mMaxParticleSize = range.mMin;
+        psys->mMaxParticleSize = sizeRange.mMin;
     }
     for (int i = 0; i < count; i++) {
-        Vec p(0.0f, 0.0f, 0.0f);
-        Vec v(0.0f, 0.0f, 0.0f);
-        Particle& q = b[i];
-        float f = (float)(i + 1) / (float)count;
-        float age = f * (t - t0) + t0;
-        for (unsigned int k = 0; k < 3; k++) {
-            v[k] = mVelocity[k] + randomFloat(-mVelocityVariation[k], mVelocityVariation[k]);
-            p[k] = randomFloat(-mOffset[k], mOffset[k]) + pos[k] - v[k] * age;
+        Vec point(0.0f, 0.0f, 0.0f);
+        Vec vel(0.0f, 0.0f, 0.0f);
+        Particle& particle = begin[i];
+        float frac = (float)(i + 1) / (float)count;
+        float age = frac * (now - then) + then;
+        for (unsigned int axis = 0; axis < 3; axis++) {
+            vel[axis] = mVelocity[axis] + randomFloat(-mVelocityVariation[axis], mVelocityVariation[axis]);
+            point[axis] = randomFloat(-mOffset[axis], mOffset[axis]) + pos[axis] - vel[axis] * age;
         }
-        q.mPosition = p;
-        q.mVelocity = v;
-        q.mAge = -age;
-        q.mSize = randomFloat(range.mMin, range.mMax);
-        Mat d = fn_80120A78_sub(m, prev);
-        Mat it = fn_80120A78_add(prev, fn_80120A78_mul(d, f));
-        transformParticle(q, it);
+        particle.mPosition = point;
+        particle.mVelocity = vel;
+        particle.mAge = -age;
+        particle.mSize = randomFloat(sizeRange.mMin, sizeRange.mMax);
+        Mat delta = vecSub(matrix, prev);
+        Mat between = vecAdd(prev, vecMul(delta, frac));
+        transformParticle(particle, between);
     }
     if (mInheritedVelocity != 0.0f) {
-        Vec p1 = transformedPoint(m, pos);
-        Vec p0 = transformedPoint(prev, pos);
-        Vec d = (p1 - p0) * (mInheritedVelocity / dt);
+        Vec newPos = transformedPoint(matrix, pos);
+        Vec oldPos = transformedPoint(prev, pos);
+        Vec delta = (newPos - oldPos) * (mInheritedVelocity / timeStep);
         for (int i = 0; i < count; i++) {
-            b[i].mVelocity += d;
+            begin[i].mVelocity += delta;
         }
     }
 }
@@ -231,8 +232,8 @@ void BurstEmitter::emit(void* range, void* system)
     if (mTargetCount <= 0) {
         return;
     }
-    float dt = psys->timeSinceEmission();
-    int count = mRate.advance(dt);
+    float timeStep = psys->timeSinceEmission();
+    int count = mRate.advance(timeStep);
     if (!count) {
         return;
     }
@@ -240,502 +241,514 @@ void BurstEmitter::emit(void* range, void* system)
     const Vec& pos = getPosition();
     ParticleTransform** targets = mTargets;
     int targetCount = mTargetCount;
-    fn_80121594(0.0f, particles, &budget, pos, targets, targetCount, (int)((int)floor(randomFloat(mSegments.mMin, mSegments.mMax) + 0.5)));
+    emitBranchingLine(0.0f, particles, &budget, pos, targets, targetCount, (int)((int)floor(randomFloat(mSegments.mMin, mSegments.mMax) + 0.5)));
     Particle* end = particles->mEnd;
     Particle* first = end - (mMaxParticles - budget);
     Mat matrix;
-    fn_80120A78_concat(matrix, getMatrix(), psys->getInverse());
+    matConcat(matrix, getMatrix(), psys->getInverse());
     transformParticles(first, end, matrix);
 }
 
+// 0x80121594
 // Emits a line from `from` to the middle of the targets; branches to groups of them from there
-bool BurstEmitter::fn_80121594(float carry, ParticleRange* r, int* budget, const Vec& from,
-                                 ParticleTransform** targets, int n, int segments)
+bool BurstEmitter::emitBranchingLine(float carry, ParticleRange* particles, int* budget, const Vec& from,
+                                 ParticleTransform** targets, int count, int segments)
 {
     // NON-MATCHING: register allocation and spills; the original also keeps the 16-byte slot at
     // 0x28 in use through the lerp, so its tangent arrays sit 0x10 higher
-    float c = carry;
+    float left = carry;
     Vec sum(0.0f, 0.0f, 0.0f);
-    for (int i = 0; i < n; i++) {
-        Vec p = targets[i]->getPosition();
-        p = transformedPoint(targets[i]->getMatrix(), p);
-        sum += p;
+    for (int i = 0; i < count; i++) {
+        Vec target = targets[i]->getPosition();
+        target = transformedPoint(targets[i]->getMatrix(), target);
+        sum += target;
     }
-    sum *= 1.0f / n;
+    sum *= 1.0f / count;
     sum = transformedPoint(getInverse(), sum);
-    unsigned int s;
-    if (n > 1) {
-        float f = randomFloat(mBranchPoint.mMin, mBranchPoint.mMax);
-        s = (int)floor(f * segments + 0.5);
-        sum = from + (sum - from) * f;
+    unsigned int segs;
+    if (count > 1) {
+        float frac = randomFloat(mBranchPoint.mMin, mBranchPoint.mMax);
+        segs = (int)floor(frac * segments + 0.5);
+        sum = from + (sum - from) * frac;
     } else {
-        s = segments;
+        segs = segments;
     }
-    if (s > 0) {
+    if (segs > 0) {
         const RandomRange& jitter = mSmoothing;
-        Vec p[3];  // points
-        Vec t[3];  // tangents out of them
-        Vec u[3];  // tangents into the next
-        p[0] = from;
-        p[1] = fn_80121F50(0, s, from, sum);
-        u[0] = p[1] - p[0];
-        t[1] = u[0];
-        for (int i = 1; s > i; i++) {
-            p[2] = fn_80121F50(i, s, from, sum);
-            u[1] = p[2] - p[1];
-            t[2] = u[1];
-            float k = randomFloat(jitter.mMin, jitter.mMax);
-            Vec m((t[1].mX + u[1].mX) * 0.5f, (t[1].mY + u[1].mY) * 0.5f, (t[1].mZ + u[1].mZ) * 0.5f);
-            t[1] = t[1] + (m - t[1]) * k;
-            u[1] = u[1] + (m - u[1]) * k;
-            if (!fn_80122240(r, budget, p[0], u[0], p[1], t[1], &c)) {
+        Vec points[3];  // points
+        Vec tangentsOut[3];  // tangents out of them
+        Vec tangentsIn[3];  // tangents into the next
+        points[0] = from;
+        points[1] = linePoint(0, segs, from, sum);
+        tangentsIn[0] = points[1] - points[0];
+        tangentsOut[1] = tangentsIn[0];
+        for (int i = 1; segs > i; i++) {
+            points[2] = linePoint(i, segs, from, sum);
+            tangentsIn[1] = points[2] - points[1];
+            tangentsOut[2] = tangentsIn[1];
+            float smooth = randomFloat(jitter.mMin, jitter.mMax);
+            Vec mid((tangentsOut[1].mX + tangentsIn[1].mX) * 0.5f, (tangentsOut[1].mY + tangentsIn[1].mY) * 0.5f, (tangentsOut[1].mZ + tangentsIn[1].mZ) * 0.5f);
+            tangentsOut[1] = tangentsOut[1] + (mid - tangentsOut[1]) * smooth;
+            tangentsIn[1] = tangentsIn[1] + (mid - tangentsIn[1]) * smooth;
+            if (!emitHermiteLine(particles, budget, points[0], tangentsIn[0], points[1], tangentsOut[1], &left)) {
                 return false;
             }
-            p[0] = p[1];
-            p[1] = p[2];
-            u[0] = u[1];
-            t[1] = t[2];
+            points[0] = points[1];
+            points[1] = points[2];
+            tangentsIn[0] = tangentsIn[1];
+            tangentsOut[1] = tangentsOut[2];
         }
-        p[2] = sum;
-        u[1] = p[2] - p[1];
-        t[2] = u[1];
-        float k = randomFloat(jitter.mMin, jitter.mMax);
-        Vec m((t[1].mX + u[1].mX) * 0.5f, (t[1].mY + u[1].mY) * 0.5f, (t[1].mZ + u[1].mZ) * 0.5f);
-        t[1] = t[1] + (m - t[1]) * k;
-        u[1] = u[1] + (m - u[1]) * k;
-        if (!fn_80122240(r, budget, p[0], u[0], p[1], t[1], &c)) {
+        points[2] = sum;
+        tangentsIn[1] = points[2] - points[1];
+        tangentsOut[2] = tangentsIn[1];
+        float smooth = randomFloat(jitter.mMin, jitter.mMax);
+        Vec mid((tangentsOut[1].mX + tangentsIn[1].mX) * 0.5f, (tangentsOut[1].mY + tangentsIn[1].mY) * 0.5f, (tangentsOut[1].mZ + tangentsIn[1].mZ) * 0.5f);
+        tangentsOut[1] = tangentsOut[1] + (mid - tangentsOut[1]) * smooth;
+        tangentsIn[1] = tangentsIn[1] + (mid - tangentsIn[1]) * smooth;
+        if (!emitHermiteLine(particles, budget, points[0], tangentsIn[0], points[1], tangentsOut[1], &left)) {
             return false;
         }
-        fn_80122240(r, budget, p[1], u[1], p[2], t[2], &c);
+        emitHermiteLine(particles, budget, points[1], tangentsIn[1], points[2], tangentsOut[2], &left);
     } else {
-        Vec d = sum - from;
-        fn_80122240(r, budget, from, d, sum, d, &c);
+        Vec delta = sum - from;
+        emitHermiteLine(particles, budget, from, delta, sum, delta, &left);
     }
-    if (n > 1 && *budget > 0) {
+    if (count > 1 && *budget > 0) {
         RandomGenerator rng;
-        std::random_shuffle(targets, targets + n, rng);
-        int k = (int)floor(randomFloat(mBranches.mMin, mBranches.mMax) + 0.5);
-        if (k > n) {
-            k = n;
+        std::random_shuffle(targets, targets + count, rng);
+        int branches = (int)floor(randomFloat(mBranches.mMin, mBranches.mMax) + 0.5);
+        if (branches > count) {
+            branches = count;
         }
-        int j = 0;
-        int rest = segments - s;
-        for (int b = 1; b < k; b++) {
-            const int e = randomInt(j + 1, n - k + b + 1);
-            if (!fn_80121594(c, r, budget, sum, targets + j, e - j, rest)) {
+        int first = 0;
+        int rest = segments - segs;
+        for (int branch = 1; branch < branches; branch++) {
+            const int next = randomInt(first + 1, count - branches + branch + 1);
+            if (!emitBranchingLine(left, particles, budget, sum, targets + first, next - first, rest)) {
                 return false;
             }
-            j = e;
+            first = next;
         }
-        fn_80121594(c, r, budget, sum, targets + j, n - j, rest);
+        emitBranchingLine(left, particles, budget, sum, targets + first, count - first, rest);
     }
     return *budget > 0;
 }
 
-static inline Quat axisRotation(const Vec& axis, float ang)  // a rotation about an axis
+static inline Quat axisRotation(const Vec& axis, float angle)  // a rotation about an axis
 {
-    float l = axis.lengthSquared();
-    if (fabsf(l * ang) < 1.17549435e-38f) {
+    float lengthSq = axis.lengthSquared();
+    if (fabsf(lengthSq * angle) < 1.17549435e-38f) {
         return Quat(0.0f, 0.0f, 0.0f, 1.0f);
     }
-    float h = ang * 0.5f;
-    float s = sinf(h);
-    Vec v = axis * (s * fastRsqrt(l));
-    return Quat(v.mX, v.mY, v.mZ, cosf(h));
+    float half = angle * 0.5f;
+    float sine = sinf(half);
+    Vec vec = axis * (sine * fastRsqrt(lengthSq));
+    return Quat(vec.mX, vec.mY, vec.mZ, cosf(half));
 }
 
-Vec BurstEmitter::fn_80121F50(int i, int n, const Vec& a, const Vec& b)
+// 0x80121F50
+Vec BurstEmitter::linePoint(int i, int count, const Vec& from, const Vec& to)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 89 of 188 instructions differ
     // (ours has 1 fewer), starting before the call to randomFloat.
-    float j = randomFloat(mStrayAlong.mMin, mStrayAlong.mMax) * 0.5f / (float)(n + 1);
-    j = randomFloat(-j, j);
-    float f = (float)(i + 1) / (float)(n + 1) + j;
-    Vec p = a + (b - a) * f;
-    Vec d = b - a;
-    float ang = randomFloat(0.0f, 6.2831855f);
-    Quat q;
-    q = axisRotation(d, ang);
-    Vec o = perpendicular(d);
-    q.rotate(o, o);
-    float rr = randomFloat(mStray.mMin, mStray.mMax);
-    float l = o.lengthSquared();
-    if (l != 0.0f) {
-        o *= fastRsqrt(l) * rr;
+    float stray = randomFloat(mStrayAlong.mMin, mStrayAlong.mMax) * 0.5f / (float)(count + 1);
+    stray = randomFloat(-stray, stray);
+    float frac = (float)(i + 1) / (float)(count + 1) + stray;
+    Vec point = from + (to - from) * frac;
+    Vec dir = to - from;
+    float angle = randomFloat(0.0f, 6.2831855f);
+    Quat rot;
+    rot = axisRotation(dir, angle);
+    Vec offset = perpendicular(dir);
+    rot.rotate(offset, offset);
+    float dist = randomFloat(mStray.mMin, mStray.mMax);
+    float lengthSq = offset.lengthSquared();
+    if (lengthSq != 0.0f) {
+        offset *= fastRsqrt(lengthSq) * dist;
     }
-    p += o;
-    return p;
+    point += offset;
+    return point;
 }
 
+// 0x80122240
 // Emits particles along the Hermite curve from p0 to p1, from where the last curve left off
-bool BurstEmitter::fn_80122240(ParticleRange* r, int* budget, const Vec& p0, const Vec& t0,
-                                 const Vec& p1, const Vec& t1, float* carry)
+bool BurstEmitter::emitHermiteLine(ParticleRange* particles, int* budget, const Vec& from, const Vec& fromTangent,
+                                 const Vec& to, const Vec& toTangent, float* carry)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; 197 of 296 instructions differ
     // (ours has 6 more), starting before the call to floor.
-    Vec d = p1 - p0;
-    float len = fastSqrt(d.lengthSquared());
+    Vec delta = to - from;
+    float len = fastSqrt(delta.lengthSquared());
     if (len == 0.0) {
         return true;
     }
-    float u = *carry * (1.0f / len);
+    float param = *carry * (1.0f / len);
     float step = mSpacing * (1.0f / len);
-    int n = (int)floor((1.0f - u) / step);
-    if (n > *budget) {
-        n = *budget;
+    int count = (int)floor((1.0f - param) / step);
+    if (count > *budget) {
+        count = *budget;
     }
-    Particle* b;
-    Particle* e;
-    r->fn_80130518(n, b, e);
-    if (b == e) {
+    Particle* begin;
+    Particle* end;
+    particles->allocate(count, begin, end);
+    if (begin == end) {
         return false;
     }
-    Particle* p = b;
-    Vec A = -d + -d + t0 + t1;
-    Vec B = d * 3.0f - (t0 + t0) - t1;
-    if (u <= 1.0f) {
+    Particle* particle = begin;
+    Vec cubic = -delta + -delta + fromTangent + toTangent;
+    Vec quadratic = delta * 3.0f - (fromTangent + fromTangent) - toTangent;
+    if (param <= 1.0f) {
         do {
-            float u2 = u * u;
-            float u3 = u2 * u;
-            Vec pos = A * u3 + B * u2 + t0 * u + p0;
-            Vec v(mVelocity.mX + randomFloat(-mVelocityVariation.mX, mVelocityVariation.mX), mVelocity.mY + randomFloat(-mVelocityVariation.mY, mVelocityVariation.mY),
+            float paramSq = param * param;
+            float paramCubed = paramSq * param;
+            Vec pos = cubic * paramCubed + quadratic * paramSq + fromTangent * param + from;
+            Vec vel(mVelocity.mX + randomFloat(-mVelocityVariation.mX, mVelocityVariation.mX), mVelocity.mY + randomFloat(-mVelocityVariation.mY, mVelocityVariation.mY),
                   mVelocity.mZ + randomFloat(-mVelocityVariation.mZ, mVelocityVariation.mZ));
-            p->mPosition = pos;
-            p->mVelocity = v;
-            p->mAge = 0.0f;
-            p->mSize = 1.0f;
-            p++;
-            if (p == e) {
+            particle->mPosition = pos;
+            particle->mVelocity = vel;
+            particle->mAge = 0.0f;
+            particle->mSize = 1.0f;
+            particle++;
+            if (particle == end) {
                 break;
             }
-            u += step;
-        } while (u <= 1.0f);
+            param += step;
+        } while (param <= 1.0f);
     }
-    r->mEnd = p;
-    *budget -= p - b;
-    *carry = (u - 1.0f) * len;
-    bool ok = false;
+    particles->mEnd = particle;
+    *budget -= particle - begin;
+    *carry = (param - 1.0f) * len;
+    bool full = false;
     if (*budget > 0) {
-        ok = e - b == n;
+        full = end - begin == count;
     }
-    return ok;
+    return full;
 }
 
-void Accelerator::affect(void* h, void* ps)
+// 0x801226C8
+void Accelerator::affect(void* range, void* system)
 {
     // NON-MATCHING: 33 of 154 instructions differ (ours has 3 fewer), starting before the call to
     // ParticleSystem::timeSinceSimulation.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* e = r->mEnd;
-    Particle* p = r->mBegin;
-    if (p >= e) {
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* end = particles->mEnd;
+    Particle* particle = particles->mBegin;
+    if (particle >= end) {
         return;
     }
-    float dt = psys->timeSinceSimulation();
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-    Vec dir(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]);
+    float timeStep = psys->timeSinceSimulation();
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
+    Vec dir(matrix.mValues[2][0], matrix.mValues[2][1], matrix.mValues[2][2]);
     if (mRadius <= 0.0f) {
-        dir *= mInnerStrength * dt;
+        dir *= mInnerStrength * timeStep;
         do {
-            p->mVelocity += dir;
-            p++;
-        } while (p != e);
+            particle->mVelocity += dir;
+            particle++;
+        } while (particle != end);
     } else {
-        float r2 = mRadius * mRadius;
-        const Vec& c = transformedPoint(m, getPosition());
-        dir *= dt;
+        float radiusSq = mRadius * mRadius;
+        const Vec& center = transformedPoint(matrix, getPosition());
+        dir *= timeStep;
         do {
-            float d2 = (p->mPosition - c).lengthSquared();
-            if (d2 <= r2) {
-                p->mVelocity += dir * (fastSqrt(d2) / mRadius * (mOuterStrength - mInnerStrength) + mInnerStrength);
+            float distSq = (particle->mPosition - center).lengthSquared();
+            if (distSq <= radiusSq) {
+                particle->mVelocity += dir * (fastSqrt(distSq) / mRadius * (mOuterStrength - mInnerStrength) + mInnerStrength);
             }
-            p++;
-        } while (p != e);
+            particle++;
+        } while (particle != end);
     }
 }
 
-void Gravity::affect(void* h, void* ps)
+// 0x80122930
+void Gravity::affect(void* range, void* system)
 {
     // NON-MATCHING: 31 of 141 instructions differ (ours has 4 fewer), starting before the call to
     // ParticleSystem::timeSinceSimulation.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* e = r->mEnd;
-    Particle* p = r->mBegin;
-    if (p >= e) {
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* end = particles->mEnd;
+    Particle* particle = particles->mBegin;
+    if (particle >= end) {
         return;
     }
-    float dt = psys->timeSinceSimulation();
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-    Vec c = transformedPoint(m, getPosition());
-    float k = dt * mStrength;
+    float timeStep = psys->timeSinceSimulation();
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
+    Vec center = transformedPoint(matrix, getPosition());
+    float pull = timeStep * mStrength;
     if (mRadius <= 0.0f) {
         do {
-            Vec d = c - p->mPosition;
-            p->mVelocity += d * (k / (d.lengthSquared() + 0.001f));
-            p++;
-        } while (p != e);
+            Vec delta = center - particle->mPosition;
+            particle->mVelocity += delta * (pull / (delta.lengthSquared() + 0.001f));
+            particle++;
+        } while (particle != end);
     } else {
-        float r2 = mRadius * mRadius;
+        float radiusSq = mRadius * mRadius;
         do {
-            Vec d = c - p->mPosition;
-            float d2 = d.lengthSquared();
-            if (d2 <= r2) {
-                p->mVelocity += d * (k / (d2 + 0.001f));
+            Vec delta = center - particle->mPosition;
+            float distSq = delta.lengthSquared();
+            if (distSq <= radiusSq) {
+                particle->mVelocity += delta * (pull / (distSq + 0.001f));
             }
-            p++;
-        } while (p != e);
+            particle++;
+        } while (particle != end);
     }
 }
 
-PlaneDeflector::PlaneDeflector(float bounce, float friction, const DeflectorPlane& pl)
+// 0x80122B64
+PlaneDeflector::PlaneDeflector(float bounce, float friction, const DeflectorPlane& plane)
     : mBounce(bounce), mFriction(friction)
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 39 of 67 instructions differ
     // (ours has 12 fewer), starting before the call to ParticleTransform's constructor.
-    Mat m;
-    basisFromDirection(Vec(pl.mNormal), m);
-    Vec t(pl.mNormal.mX * -pl.mDistance, pl.mNormal.mY * -pl.mDistance, pl.mNormal.mZ * -pl.mDistance);
-    m.mValues[3][0] = t.mX;
-    m.mValues[3][1] = t.mY;
-    m.mValues[3][2] = t.mZ;
-    m.mValues[3][3] = 1.0f;
-    setMatrix(m);
+    Mat matrix;
+    basisFromDirection(Vec(plane.mNormal), matrix);
+    Vec origin(plane.mNormal.mX * -plane.mDistance, plane.mNormal.mY * -plane.mDistance, plane.mNormal.mZ * -plane.mDistance);
+    matrix.mValues[3][0] = origin.mX;
+    matrix.mValues[3][1] = origin.mY;
+    matrix.mValues[3][2] = origin.mZ;
+    matrix.mValues[3][3] = 1.0f;
+    setMatrix(matrix);
 }
 
-static inline float dot(const Vec& a, const Vec& b)
+static inline float dot(const Vec& left, const Vec& right)
 {
-    return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
+    return left.mX * right.mX + left.mY * right.mY + left.mZ * right.mZ;
 }
 
-static inline float planeDistance(const Vec4& pl, const Vec& q)
+static inline float planeDistance(const Vec4& plane, const Vec& point)
 {
-    return dot(Vec(pl.mX, pl.mY, pl.mZ), q) + pl.mW;
+    return dot(Vec(plane.mX, plane.mY, plane.mZ), point) + plane.mW;
 }
 
-void PlaneDeflector::affect(void* h, void* ps)
+// 0x80122C70
+void PlaneDeflector::affect(void* range, void* system)
 {
     // NON-MATCHING: 24 of 155 instructions differ (ours has 2 fewer), starting before the call to
     // ParticleSystem::timeSinceSimulation.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* e = r->mEnd;
-    Particle* p = r->mBegin;
-    if (p >= e) {
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* end = particles->mEnd;
+    Particle* particle = particles->mBegin;
+    if (particle >= end) {
         return;
     }
-    float dt = psys->timeSinceSimulation();
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-    Vec n(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]);
-    Vec c = transformedPoint(m, getPosition());
-    Vec4 plane(n, -dot(n, c));
+    float timeStep = psys->timeSinceSimulation();
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
+    Vec normal(matrix.mValues[2][0], matrix.mValues[2][1], matrix.mValues[2][2]);
+    Vec center = transformedPoint(matrix, getPosition());
+    Vec4 plane(normal, -dot(normal, center));
     do {
-        float vd = dot(n, p->mVelocity);
-        if (vd < 0.0f) {
-            if (planeDistance(plane, p->mPosition + p->mVelocity * dt) <= 0.0f) {
-                Vec vn = n * vd;
-                Vec t = p->mVelocity - vn;
-                p->mVelocity = t * mFriction + -vn * mBounce;
+        float speedIn = dot(normal, particle->mVelocity);
+        if (speedIn < 0.0f) {
+            if (planeDistance(plane, particle->mPosition + particle->mVelocity * timeStep) <= 0.0f) {
+                Vec normalVel = normal * speedIn;
+                Vec tangentVel = particle->mVelocity - normalVel;
+                particle->mVelocity = tangentVel * mFriction + -normalVel * mBounce;
             }
         }
-        p++;
-    } while (p != e);
+        particle++;
+    } while (particle != end);
 }
 
-void SphereDeflector::affect(void* h, void* ps)
+// 0x80122EDC
+void SphereDeflector::affect(void* range, void* system)
 {
     // NON-MATCHING: the original copies the end pointer for the loop too (r6), and its first loads
     // come in another register order
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* e = r->mEnd;
-    Particle* p = r->mBegin;
-    if (p >= e) {
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* end = particles->mEnd;
+    Particle* first = particles->mBegin;
+    if (first >= end) {
         return;
     }
-    float dt = psys->timeSinceSimulation();
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-    Vec c = transformedPoint(m, getPosition());
-    float r2 = mRadius * mRadius;
-    Particle* q = p;
+    float timeStep = psys->timeSinceSimulation();
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
+    Vec center = transformedPoint(matrix, getPosition());
+    float radiusSq = mRadius * mRadius;
+    Particle* particle = first;
     do {
-        Vec d = q->mPosition + q->mVelocity * dt - c;
-        float vd = dot(d, q->mVelocity);
-        if (vd < 0.0f) {
-            float d2 = dot(d, d);
-            if (d2 <= r2) {
-                d *= vd / d2;
-                Vec t = q->mVelocity - d;
-                q->mVelocity = t * mFriction + -d * mBounce;
+        Vec delta = particle->mPosition + particle->mVelocity * timeStep - center;
+        float speedIn = dot(delta, particle->mVelocity);
+        if (speedIn < 0.0f) {
+            float distSq = dot(delta, delta);
+            if (distSq <= radiusSq) {
+                delta *= speedIn / distSq;
+                Vec tangentVel = particle->mVelocity - delta;
+                particle->mVelocity = tangentVel * mFriction + -delta * mBounce;
             }
         }
-        q++;
-    } while (q != e);
+        particle++;
+    } while (particle != end);
 }
 
-static inline Vec rotatedVector(const Mat& m, const Vec& v)  // rotated
+static inline Vec rotatedVector(const Mat& matrix, const Vec& vec)  // rotated
 {
-    Vec r;
-    rotateVector(m, v, r);
-    return r;
+    Vec result;
+    rotateVector(matrix, vec, result);
+    return result;
 }
 
-void Vortex::affect(void* h, void* ps)
+// 0x80123118
+void Vortex::affect(void* range, void* system)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; an if/else is laid out the
     // other way round; 81 of 237 instructions differ (ours has 1 fewer), starting before the call
     // to ParticleTransform::getMatrix.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* e = r->mEnd;
-    Particle* p = r->mBegin;
-    if (p >= e) {
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* end = particles->mEnd;
+    Particle* particle = particles->mBegin;
+    if (particle >= end) {
         return;
     }
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-    Vec axis = rotatedVector(m, Vec(0.0f, 0.0f, 1.0f));
-    Vec c = transformedPoint(m, getPosition());
-    float dt = psys->timeSinceSimulation();
-    float r2;
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
+    Vec axis = rotatedVector(matrix, Vec(0.0f, 0.0f, 1.0f));
+    Vec center = transformedPoint(matrix, getPosition());
+    float timeStep = psys->timeSinceSimulation();
+    float radiusSq;
     if (mRadius > 0.0f) {
-        r2 = mRadius * mRadius;
+        radiusSq = mRadius * mRadius;
     } else {
-        r2 = 3.4028235e38f;
+        radiusSq = 3.4028235e38f;
     }
-    for (; p != e; p++) {
-        Vec d = p->mPosition - c;
-        Vec rad = d - axis * dot(axis, d);
-        float l2 = dot(rad, rad);
-        if (l2 > 1e-06f && l2 <= r2) {
-            Vec t = cross(axis, rad);
-            float w = dot(p->mVelocity, t) / l2;
-            d += (p->mVelocity - t * w) * dt;
+    for (; particle != end; particle++) {
+        Vec delta = particle->mPosition - center;
+        Vec radial = delta - axis * dot(axis, delta);
+        float radialSq = dot(radial, radial);
+        if (radialSq > 1e-06f && radialSq <= radiusSq) {
+            Vec tangent = cross(axis, radial);
+            float spin = dot(particle->mVelocity, tangent) / radialSq;
+            delta += (particle->mVelocity - tangent * spin) * timeStep;
             Mat rot;
-            fn_801948A8(rot, axis, w * dt);
-            d = rotatedVector(rot, d);
-            p->mVelocity = rotatedVector(rot, p->mVelocity);
-            p->mPosition = c + d - p->mVelocity * dt;
+            makeAxisRotation(rot, axis, spin * timeStep);
+            delta = rotatedVector(rot, delta);
+            particle->mVelocity = rotatedVector(rot, particle->mVelocity);
+            particle->mPosition = center + delta - particle->mVelocity * timeStep;
         }
     }
 }
 
-void Sink::kill(void* h, void* ps)
+// 0x801234CC
+void Sink::kill(void* range, void* system)
 {
     // NON-MATCHING: 10 of 180 instructions differ, starting before the call to find_if.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* b = r->mBegin;
-    Particle* e = r->mEnd;
-    Particle* ne;
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* begin = particles->mBegin;
+    Particle* end = particles->mEnd;
+    Particle* newEnd;
     if (mRadius <= 0.0f) {
-        OlderThan pr;
-        pr.unk0 = mMaxAge;
-        ne = std::remove_if(b, e, pr);
+        OlderThan older;
+        older.mAge = mMaxAge;
+        newEnd = std::remove_if(begin, end, older);
     } else {
-        Mat m;
-        fn_80120A78_concat(m, getMatrix(), psys->getInverse());
-        Vec c = transformedPoint(m, getPosition());
-        ne = std::remove_if(b, e, InSphereOlderThan(mMaxAge, mRadius * mRadius, c));
+        Mat matrix;
+        matConcat(matrix, getMatrix(), psys->getInverse());
+        Vec center = transformedPoint(matrix, getPosition());
+        newEnd = std::remove_if(begin, end, InSphereOlderThan(mMaxAge, mRadius * mRadius, center));
     }
-    int k = e - ne;
-    mKilledLast = k;
-    mKilledTotal += k;
-    r->mEnd = ne;
+    int killed = end - newEnd;
+    mKilledLast = killed;
+    mKilledTotal += killed;
+    particles->mEnd = newEnd;
 }
 
-void BoxSink::kill(void* h, void* ps)
+// 0x8012379C
+void BoxSink::kill(void* range, void* system)
 {
     // NON-MATCHING: 8 of 239 instructions differ (ours has 1 more), starting before the call to
     // ParticleTransform::getMatrix.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Particle* b = r->mBegin;
-    Particle* e = r->mEnd;
-    Mat m;
-    fn_80120A78_concat(m, psys->getMatrix(), getInverse());
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Particle* begin = particles->mBegin;
+    Particle* end = particles->mEnd;
+    Mat matrix;
+    matConcat(matrix, psys->getMatrix(), getInverse());
     AABox box(mSize * -0.5f, mSize * 0.5f);
-    Particle* ne = std::remove_if(b, e, InBox(m, box));
-    int k = e - ne;
-    mKilledLast = k;
-    mKilledTotal += k;
-    r->mEnd = ne;
+    Particle* newEnd = std::remove_if(begin, end, InBox(matrix, box));
+    int killed = end - newEnd;
+    mKilledLast = killed;
+    mKilledTotal += killed;
+    particles->mEnd = newEnd;
 }
 
-void BodyEmitter::emit(void* h, void* ps)
+// 0x80123B54
+void BodyEmitter::emit(void* range, void* system)
 {
     // NON-MATCHING: the original's stack frame is 0xc0 bytes larger; an if/else is laid out the
     // other way round; 430 of 674 instructions differ (ours has 8 fewer), starting before the call
     // to ParticleTransform::getMatrix.
-    ParticleRange* r = (ParticleRange*)h;
-    ParticleSystem* psys = (ParticleSystem*)ps;
-    Mat m;
-    fn_80120A78_concat(m, getMatrix(), psys->getInverse());
+    ParticleRange* particles = (ParticleRange*)range;
+    ParticleSystem* psys = (ParticleSystem*)system;
+    Mat matrix;
+    matConcat(matrix, getMatrix(), psys->getInverse());
     Mat prev;
     if (!mLastSystem) {
         mLastSystem = psys;
-        mLastMatrix = m;
-        prev = m;
+        mLastMatrix = matrix;
+        prev = matrix;
     } else if (mLastSystem == psys) {
         prev = mLastMatrix;
-        mLastMatrix = m;
+        mLastMatrix = matrix;
     } else {
-        prev = m;
+        prev = matrix;
     }
-    float dt = psys->timeSinceEmission();
-    int n = mRate.advance(dt);
-    int nb = mSkeleton->getBoneCount();
-    Particle* b;
-    Particle* e;
-    r->fn_80130518(n, b, e);
-    if (b == e) {
+    float timeStep = psys->timeSinceEmission();
+    int wanted = mRate.advance(timeStep);
+    int bones = mSkeleton->getBoneCount();
+    Particle* begin;
+    Particle* end;
+    particles->allocate(wanted, begin, end);
+    if (begin == end) {
         return;
     }
-    int count = e - b;
+    int count = end - begin;
     const Vec& pos = getPosition();
     int base = mSkeleton->getFirstBone();
-    int idx = mNextBone;
-    float t = psys->timeSinceSimulation();
-    float t0 = t - dt;
-    const RandomRange& range = mSizeRange;
-    psys->mMaxParticleSize = range.mMin >= range.mMax ? range.mMin : range.mMax;
+    int bone = mNextBone;
+    float now = psys->timeSinceSimulation();
+    float then = now - timeStep;
+    const RandomRange& sizeRange = mSizeRange;
+    psys->mMaxParticleSize = sizeRange.mMin >= sizeRange.mMax ? sizeRange.mMin : sizeRange.mMax;
     for (int i = 0; i < count; i++) {
-        if (idx >= nb) {
-            idx = 0;
+        if (bone >= bones) {
+            bone = 0;
         }
-        Vec p(0.0f, 0.0f, 0.0f);
-        Vec v(0.0f, 0.0f, 0.0f);
-        Particle& q = b[i];
-        float f = (float)(i + 1) / (float)count;
-        float age = f * (t - t0) + t0;
-        Mat bm;
-        mSkeleton->getBoneMatrix(idx + base, bm);
-        p = transformedPoint(bm, p);
-        for (int k = 0; k < 3; k++) {
-            v[k] = mVelocity[k] + randomFloat(-mVelocityVariation[k], mVelocityVariation[k]);
-            p[k] = p[k] + randomFloat(-mOffset[k], mOffset[k]) - v[k] * age;
+        Vec point(0.0f, 0.0f, 0.0f);
+        Vec vel(0.0f, 0.0f, 0.0f);
+        Particle& particle = begin[i];
+        float frac = (float)(i + 1) / (float)count;
+        float age = frac * (now - then) + then;
+        Mat boneMatrix;
+        mSkeleton->getBoneMatrix(bone + base, boneMatrix);
+        point = transformedPoint(boneMatrix, point);
+        for (int axis = 0; axis < 3; axis++) {
+            vel[axis] = mVelocity[axis] + randomFloat(-mVelocityVariation[axis], mVelocityVariation[axis]);
+            point[axis] = point[axis] + randomFloat(-mOffset[axis], mOffset[axis]) - vel[axis] * age;
         }
-        q.mPosition = p;
-        q.mVelocity = v;
-        q.mAge = -age;
-        q.mSize = randomFloat(range.mMin, range.mMax);
-        Mat d = fn_80120A78_sub(m, prev);
-        Mat it = fn_80120A78_add(prev, fn_80120A78_mul(d, f));
-        transformParticle(q, it);
-        idx++;
+        particle.mPosition = point;
+        particle.mVelocity = vel;
+        particle.mAge = -age;
+        particle.mSize = randomFloat(sizeRange.mMin, sizeRange.mMax);
+        Mat delta = vecSub(matrix, prev);
+        Mat between = vecAdd(prev, vecMul(delta, frac));
+        transformParticle(particle, between);
+        bone++;
     }
-    mNextBone = idx;
+    mNextBone = bone;
     if (mInheritedVelocity != 0.0f) {
-        Vec p1 = transformedPoint(m, pos);
-        Vec p0 = transformedPoint(prev, pos);
-        Vec d = (p1 - p0) * (mInheritedVelocity / dt);
+        Vec newPos = transformedPoint(matrix, pos);
+        Vec oldPos = transformedPoint(prev, pos);
+        Vec delta = (newPos - oldPos) * (mInheritedVelocity / timeStep);
         for (int i = 0; i < count; i++) {
-            b[i].mVelocity += d;
+            begin[i].mVelocity += delta;
         }
     }
 }
@@ -745,7 +758,7 @@ void PointEmitter::debugDraw(const void* color)
 {
     ParticleComponent::debugDraw(color);
     setModelMatrix(getMatrix(), 0);
-    fn_8015AFBC(AABox(-mOffset, mOffset), Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_identity);
+    drawDebugBox(AABox(-mOffset, mOffset), Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_identity);
 }
 
 // 0x80125AC8
@@ -773,11 +786,11 @@ void BurstEmitter::addTarget(ParticleTransform* target)
 void NullComponent::affect(void* range, void* system)
 {
     ParticleRange* particles = (ParticleRange*)range;
-    float dt = ((ParticleSystem*)system)->timeSinceSimulation();
+    float timeStep = ((ParticleSystem*)system)->timeSinceSimulation();
     Particle* end = particles->mEnd;
     for (Particle* particle = particles->mBegin; particle != end; particle++) {
-        particle->mPosition += particle->mVelocity * dt;
-        particle->mAge += dt;
+        particle->mPosition += particle->mVelocity * timeStep;
+        particle->mAge += timeStep;
     }
 }
 
@@ -807,7 +820,7 @@ void BoxSink::debugDraw(const void* color)
 {
     ParticleComponent::debugDraw(color);
     setModelMatrix(getMatrix(), 0);
-    fn_8015AFBC(AABox(mSize * -0.5f, mSize * 0.5f), *(const Vec4*)color, g_identity);
+    drawDebugBox(AABox(mSize * -0.5f, mSize * 0.5f), *(const Vec4*)color, g_identity);
 }
 
 // 0x80125E58
@@ -815,5 +828,5 @@ void BodyEmitter::debugDraw(const void* color)
 {
     ParticleComponent::debugDraw(color);
     setModelMatrix(getMatrix(), 0);
-    fn_8015AFBC(AABox(-mOffset, mOffset), Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_identity);
+    drawDebugBox(AABox(-mOffset, mOffset), Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_identity);
 }

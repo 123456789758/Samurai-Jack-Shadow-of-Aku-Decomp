@@ -15,6 +15,15 @@
 
 struct LevelCell;
 
+// What getState gives (the camera reads its target's)
+struct ThingState {
+    /* 0x00 */ Vec mPos;  // a character's head
+    /* 0x0C */ Quat mRot;
+    /* 0x1C */ int mPlayerControl;  // the player has control (not walked, on a path or busy): the
+                                    // camera may be turned
+    /* 0x20 */ int unk20;
+};
+
 // Its first 0x58 bytes have the layout of a leaf of the sim's bounding box tree
 // (BoxTreeLeaf, elem/bent/boxtree.h: a node and the node joining it to the tree), whose
 // constructors build each box (a call of makeEmpty) and clear the parent and tree pointers.
@@ -56,10 +65,10 @@ public:
     virtual int testSweep(const void* sweep, void* hit);  // a moving sphere against it
     virtual int testContact(int self, void* point, int mask, void* hit);  // a point in it
     virtual int testBox(void* box, const Mat* matrices, unsigned long mask, void* hit);
-    virtual int fn_8014A3D4(void* out);  // what to show about it under the camera (jackmain/game.cpp)
+    virtual int getDebugInfo(void* out);  // what to show about it under the camera (jackmain/game.cpp)
     virtual void getState(struct ThingState* out);
     virtual void handleMessage(const void* message);  // contacts, hits (jackmain)
-    virtual void fn_80149D58();  // queues it for deletion at the end of the frame
+    virtual void queueDelete();  // queues it for deletion at the end of the frame
 
     void setFlags(unsigned long flags);
     void setZone(LevelCell* zone);
@@ -75,7 +84,7 @@ public:
 };
 
 // Sets some of the flags at 0x8C. Not a member: this file's vtable would emit it.
-inline void fn_80149CAC_inline(Thing* thing, unsigned long flags)
+inline void addFlags2(Thing* thing, unsigned long flags)
 {
     thing->mFlags2 |= flags;
 }

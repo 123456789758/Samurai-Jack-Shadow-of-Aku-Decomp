@@ -3,7 +3,7 @@
 // Joint transforms: a joint's matrix from its translation, rotation (Euler angles or a
 // quaternion) and scale with its pivots, joint orientation and rotation axis, then a billboard
 // mode that turns it towards the camera. The names are made up (Maya's terms for the joint's
-// parts); the unmatched builders keep their address names.
+// parts).
 #include "elem/macros.h"
 #include <new>
 #include <math.h>
@@ -27,7 +27,7 @@ void scaleColumns(Mat& m, const Vec& s);  // scales it
 void scaleRows(Mat& m, const Vec& s);
 void scaleRows(Mat& m, float s);
 void eulerToMatrix(const Vec& e, int order, Mat& m);  // a rotation from angles
-Quat fn_80185EF4(const Vec& e, int order);
+Quat rotationFromEuler(const Vec& e, int order);
 void transformPoint4(const Mat& m, const Vec& p, Vec4& out);
 void rotateVector(const Mat& m, const Vec& v, Vec& out);
 
@@ -102,7 +102,7 @@ void buildJointMatrix(const TransformNodeDef* def, const Vec& translation, const
 void buildJointMatrixQuat(const TransformNodeDef* def, TransformContext* parent, const Vec& translation, const Vec& rotation,
                           const Vec& scale, Mat& out)
 {
-    Quat euler = fn_80185EF4(Vec(rotation), def->mRotationOrder);
+    Quat euler = rotationFromEuler(Vec(rotation), def->mRotationOrder);
     Quat joint = def->mRotateAxis * euler * def->mJointOrient;
     joint.toMatrix(out);
     if (def->mScaleCompensate) {
@@ -114,168 +114,169 @@ void buildJointMatrixQuat(const TransformNodeDef* def, TransformContext* parent,
     scaleRows(out, scale);
 }
 
-static inline void fn_8016F7FC_inline(Vec& v)  // normalizes in place
+static inline void normalizeInPlace(Vec& vec)  // normalizes in place
 {
-    float l = v.lengthSquared();
-    if (0.0f != l) {
-        v *= fastRsqrt(l);
+    float lengthSq = vec.lengthSquared();
+    if (0.0f != lengthSq) {
+        vec *= fastRsqrt(lengthSq);
     }
 }
 
-static inline Vec fn_8016F7FC_inline2(const Vec& a, const Vec& b)
+static inline Vec addVecs(const Vec& left, const Vec& right)
 {
-    return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
+    return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline Vec fn_8016F7FC_inline3(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossOf(const Vec& left, const Vec& right)  // cross product
 {
-    return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ,
-               a.mX * b.mY - a.mY * b.mX);
+    return Vec(left.mY * right.mZ - left.mZ * right.mY, left.mZ * right.mX - left.mX * right.mZ,
+               left.mX * right.mY - left.mY * right.mX);
 }
 
-static inline Vec fn_8016F7FC_inline4(const Mat& m, const Vec& v)  // transformed
+static inline Vec transformedPoint(const Mat& matrix, const Vec& vec)  // transformed
 {
-    Vec r;
-    transformPoint(m, v, r);
-    return r;
+    Vec result;
+    transformPoint(matrix, vec, result);
+    return result;
 }
 
-static inline Vec fn_8016F7FC_inline5(const Quat& q, const Vec& v)  // rotated
+static inline Vec rotatedBy(const Quat& rot, const Vec& vec)  // rotated
 {
-    Vec r;
-    q.rotate(v, r);
-    return r;
+    Vec result;
+    rot.rotate(vec, result);
+    return result;
 }
 
-static inline Vec fn_8016F7FC_inline6(const Mat& m, const Vec& v)  // rotated
+static inline Vec rotatedBy2(const Mat& matrix, const Vec& vec)  // rotated
 {
-    Vec r;
-    rotateVector(m, v, r);
-    return r;
+    Vec result;
+    rotateVector(matrix, vec, result);
+    return result;
 }
 
-void fn_8016F7FC(const TransformNodeDef* j, TransformContext* cam, const Vec& t, Mat& m)
+// 0x8016F7FC
+void computeJoint(const TransformNodeDef* def, TransformContext* cam, const Vec& offset, Mat& matrix)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 157 of 754 instructions differ
     // (ours has 1 more), starting before the call to PSMTX44Identity.
-    const Vec& pv = j->mRotatePivot;
-    switch (j->mKind) {
+    const Vec& pivot = def->mRotatePivot;
+    switch (def->mKind) {
     case 0:
-        cam->getWorldMatrix(m);
+        cam->getWorldMatrix(matrix);
         break;
     case 9:
-        PSMTX44Identity(m.mValues);
+        PSMTX44Identity(matrix.mValues);
         break;
     case 1: {
-        cam->getWorldMatrix(m);
-        Vec p = pv + t;
-        makeTranslation(m, fn_8016F7FC_inline4(m, p) - p);
+        cam->getWorldMatrix(matrix);
+        Vec point = pivot + offset;
+        makeTranslation(matrix, transformedPoint(matrix, point) - point);
         break;
     }
     case 2: {
-        cam->getWorldMatrix(m);
-        Vec p = pv + t;
-        Quat q(m);
-        Vec d = Quat(-q.mX, -q.mY, -q.mZ, q.mW).getZAxis();
-        Quat c;
+        cam->getWorldMatrix(matrix);
+        Vec point = pivot + offset;
+        Quat rot(matrix);
+        Vec toCamera = Quat(-rot.mX, -rot.mY, -rot.mZ, rot.mW).getZAxis();
+        Quat turn;
         {
-            Vec a(0.0f, 0.0f, 1.0f);
-            Vec b = d;
-            fn_8016F7FC_inline(a);
-            fn_8016F7FC_inline(b);
-            Vec h = fn_8016F7FC_inline2(a, b).normalized();
-            Vec axis = fn_8016F7FC_inline3(a, h);
-            c.set(axis.mX, axis.mY, axis.mZ, a.mX * h.mX + a.mY * h.mY + a.mZ * h.mZ);
+            Vec up(0.0f, 0.0f, 1.0f);
+            Vec dirAxis = toCamera;
+            normalizeInPlace(up);
+            normalizeInPlace(dirAxis);
+            Vec halfway = addVecs(up, dirAxis).normalized();
+            Vec axis = crossOf(up, halfway);
+            turn.set(axis.mX, axis.mY, axis.mZ, up.mX * halfway.mX + up.mY * halfway.mY + up.mZ * halfway.mZ);
         }
-        Quat r = q * c;
-        m.setTranslation(fn_8016F7FC_inline4(m, p) - fn_8016F7FC_inline5(r, p));
-        r.toRotation(m);
+        Quat result = rot * turn;
+        matrix.setTranslation(transformedPoint(matrix, point) - rotatedBy(result, point));
+        result.toRotation(matrix);
         break;
     }
     case 4: {
-        cam->getWorldMatrix(m);
-        Vec p = pv + t;
-        Vec w = fn_8016F7FC_inline4(m, p);
-        Vec e;
-        cam->getCameraPosition(e);
-        Vec d(e.mX - w.mX, e.mY - w.mY, e.mZ - w.mZ);
-        Vec z(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]);
-        Vec x(z.mY * d.mZ - z.mZ * d.mY, d.mX * z.mZ - z.mX * d.mZ, z.mX * d.mY - z.mY * d.mX);
-        float l = x.lengthSquared();
-        Vec y(z.mY * x.mZ - z.mZ * x.mY, z.mZ * x.mX - z.mX * x.mZ, z.mX * x.mY - z.mY * x.mX);
-        float sx = fastSqrt(Vec(m.mValues[0][0], m.mValues[0][1], m.mValues[0][2]).lengthSquared());
-        if (l != 0.0f) {
-            float k = fastRsqrt(l) * sx;
-            x.set(x.mX * k, x.mY * k, x.mZ * k);
+        cam->getWorldMatrix(matrix);
+        Vec point = pivot + offset;
+        Vec worldPos = transformedPoint(matrix, point);
+        Vec eye;
+        cam->getCameraPosition(eye);
+        Vec toCamera(eye.mX - worldPos.mX, eye.mY - worldPos.mY, eye.mZ - worldPos.mZ);
+        Vec zAxis(matrix.mValues[2][0], matrix.mValues[2][1], matrix.mValues[2][2]);
+        Vec xAxis(zAxis.mY * toCamera.mZ - zAxis.mZ * toCamera.mY, toCamera.mX * zAxis.mZ - zAxis.mX * toCamera.mZ, zAxis.mX * toCamera.mY - zAxis.mY * toCamera.mX);
+        float lengthSq = xAxis.lengthSquared();
+        Vec yAxis(zAxis.mY * xAxis.mZ - zAxis.mZ * xAxis.mY, zAxis.mZ * xAxis.mX - zAxis.mX * xAxis.mZ, zAxis.mX * xAxis.mY - zAxis.mY * xAxis.mX);
+        float scaleX = fastSqrt(Vec(matrix.mValues[0][0], matrix.mValues[0][1], matrix.mValues[0][2]).lengthSquared());
+        if (lengthSq != 0.0f) {
+            float scale = fastRsqrt(lengthSq) * scaleX;
+            xAxis.set(xAxis.mX * scale, xAxis.mY * scale, xAxis.mZ * scale);
         }
-        float sy = fastSqrt(Vec(m.mValues[1][0], m.mValues[1][1], m.mValues[1][2]).lengthSquared());
-        l = y.lengthSquared();
-        if (l != 0.0f) {
-            float k = sy * fastRsqrt(l);
-            y.set(y.mX * k, y.mY * k, y.mZ * k);
+        float scaleY = fastSqrt(Vec(matrix.mValues[1][0], matrix.mValues[1][1], matrix.mValues[1][2]).lengthSquared());
+        lengthSq = yAxis.lengthSquared();
+        if (lengthSq != 0.0f) {
+            float scale = scaleY * fastRsqrt(lengthSq);
+            yAxis.set(yAxis.mX * scale, yAxis.mY * scale, yAxis.mZ * scale);
         }
-        m.mValues[0][0] = x.mX;
-        m.mValues[0][1] = x.mY;
-        m.mValues[0][2] = x.mZ;
-        m.mValues[1][0] = y.mX;
-        m.mValues[1][1] = y.mY;
-        m.mValues[1][2] = y.mZ;
-        m.setTranslation(w - fn_8016F7FC_inline6(m, p));
+        matrix.mValues[0][0] = xAxis.mX;
+        matrix.mValues[0][1] = xAxis.mY;
+        matrix.mValues[0][2] = xAxis.mZ;
+        matrix.mValues[1][0] = yAxis.mX;
+        matrix.mValues[1][1] = yAxis.mY;
+        matrix.mValues[1][2] = yAxis.mZ;
+        matrix.setTranslation(worldPos - rotatedBy2(matrix, point));
         break;
     }
     case 3: {
-        cam->getWorldMatrix(m);
-        Vec p = pv + t;
-        Quat q;
-        cam->getCameraRotation(q);
-        q = Quat(q.mY, -q.mX, q.mW, -q.mZ);
-        float s = fastSqrt(Vec(m.mValues[0][0], m.mValues[0][1], m.mValues[0][2]).lengthSquared());
-        Vec w = fn_8016F7FC_inline4(m, p);
-        m.setTranslation(w - fn_8016F7FC_inline5(q, p) * s);
-        q.toRotation(m);
-        scaleRows(m, s);
+        cam->getWorldMatrix(matrix);
+        Vec point = pivot + offset;
+        Quat rot;
+        cam->getCameraRotation(rot);
+        rot = Quat(rot.mY, -rot.mX, rot.mW, -rot.mZ);
+        float rowScale = fastSqrt(Vec(matrix.mValues[0][0], matrix.mValues[0][1], matrix.mValues[0][2]).lengthSquared());
+        Vec worldPos = transformedPoint(matrix, point);
+        matrix.setTranslation(worldPos - rotatedBy(rot, point) * rowScale);
+        rot.toRotation(matrix);
+        scaleRows(matrix, rowScale);
         break;
     }
     case 5: {
-        cam->getWorldMatrix(m);
-        Vec e;
-        cam->getCameraPosition(e);
-        m.setTranslation(e - pv);
+        cam->getWorldMatrix(matrix);
+        Vec eye;
+        cam->getCameraPosition(eye);
+        matrix.setTranslation(eye - pivot);
         break;
     }
     case 7: {
-        cam->getWorldMatrix(m);
-        Vec e;
-        Quat q;
-        cam->getPlayerPosition(e);
-        cam->getPlayerRotation(q);
-        q.toMatrix(m);
-        transformPoint4(m, Vec(-pv.mX, -pv.mY, -pv.mZ), *(Vec4*)m[3]);
-        addTranslation(m, e);
+        cam->getWorldMatrix(matrix);
+        Vec eye;
+        Quat rot;
+        cam->getPlayerPosition(eye);
+        cam->getPlayerRotation(rot);
+        rot.toMatrix(matrix);
+        transformPoint4(matrix, Vec(-pivot.mX, -pivot.mY, -pivot.mZ), *(Vec4*)matrix[3]);
+        addTranslation(matrix, eye);
         break;
     }
     case 8: {
-        cam->getWorldMatrix(m);
-        Vec e;
-        Quat q;
-        cam->getCameraPosition(e);
-        cam->getCameraRotation(q);
-        q.toMatrix(m);
-        transformPoint4(m, Vec(-pv.mX, -pv.mY, -pv.mZ), *(Vec4*)m[3]);
-        addTranslation(m, e);
+        cam->getWorldMatrix(matrix);
+        Vec eye;
+        Quat rot;
+        cam->getCameraPosition(eye);
+        cam->getCameraRotation(rot);
+        rot.toMatrix(matrix);
+        transformPoint4(matrix, Vec(-pivot.mX, -pivot.mY, -pivot.mZ), *(Vec4*)matrix[3]);
+        addTranslation(matrix, eye);
         break;
     }
     case 6: {
-        cam->getWorldMatrix(m);
-        float l = Vec(m.mValues[2][0], m.mValues[2][1], m.mValues[2][2]).lengthSquared();
-        if (fabsf(l - 1.0f) <= 0.0001f) {
+        cam->getWorldMatrix(matrix);
+        float lengthSq = Vec(matrix.mValues[2][0], matrix.mValues[2][1], matrix.mValues[2][2]).lengthSquared();
+        if (fabsf(lengthSq - 1.0f) <= 0.0001f) {
             break;
         }
-        float k = fastRsqrt(l);
-        Vec p = pv + t;
-        transformPoint4(m, p, *(Vec4*)m[3]);
-        scaleRows(m, k);
-        transformPoint4(m, -p, *(Vec4*)m[3]);
+        float scale = fastRsqrt(lengthSq);
+        Vec point = pivot + offset;
+        transformPoint4(matrix, point, *(Vec4*)matrix[3]);
+        scaleRows(matrix, scale);
+        transformPoint4(matrix, -point, *(Vec4*)matrix[3]);
         break;
     }
     }
@@ -287,19 +288,20 @@ void buildTransformMatrix(const TransformNodeDef* def, TransformContext* context
 {
     Mat billboard;
     buildJointMatrix(def, translation, rotation, scale, local);
-    fn_8016F7FC(def, context, translation, billboard);
+    computeJoint(def, context, translation, billboard);
     PSMTX44Concat(local.mValues, billboard.mValues, out.mValues);
 }
 
-void fn_80170504(const TransformNodeDef* j, TransformContext* cam, const Vec& t, const Vec& r, const Vec& s,
-                 Mat& m, Mat& out)
+// 0x80170504
+void computeJointTRS(const TransformNodeDef* def, TransformContext* cam, const Vec& translate, const Vec& rotate, const Vec& scale,
+                 Mat& matrix, Mat& out)
 {
     // NON-MATCHING: largely different code; the original calls buildJointMatrixQuat where ours inlines it;
-    // ours calls __ml, fn_80185EF4, toMatrix where the original inlines it; the original's stack
+    // ours calls __ml, rotationFromEuler, toMatrix where the original inlines it; the original's stack
     // frame is 0x50 bytes smaller; 71 of 81 instructions differ (ours has 57 more), starting before
     // the call to buildJointMatrixQuat.
-    Mat b;
-    buildJointMatrixQuat(j, cam, t, r, s, m);
-    fn_8016F7FC(j, cam, t, b);
-    PSMTX44Concat(m.mValues, b.mValues, out.mValues);
+    Mat base;
+    buildJointMatrixQuat(def, cam, translate, rotate, scale, matrix);
+    computeJoint(def, cam, translate, base);
+    PSMTX44Concat(matrix.mValues, base.mValues, out.mValues);
 }

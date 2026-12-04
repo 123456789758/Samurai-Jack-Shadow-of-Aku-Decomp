@@ -19,6 +19,7 @@ static inline void convertPath(char* buf, const char* path)
     }
 }
 
+// 0x8018C784
 char* fn_8018C784(char* dst, const char* path)
 {
     // NON-MATCHING: the original tests path before it computes the buffer address (in
@@ -26,16 +27,16 @@ char* fn_8018C784(char* dst, const char* path)
     // buffer is at the frame base, so the inlined helper doesn't fold its address and the
     // normalization call keeps the register)
     char buf[260];
-    char* p = buf;
+    char* out = buf;
     if (path) {
-        strlcpy(p, path, 260);
+        strlcpy(out, path, 260);
     } else {
         buf[0] = 0;
     }
     if (g_useDosPaths) {
         toDosPath(buf, buf, '/');
     }
-    strlcpy(dst, p, 260);
+    strlcpy(dst, out, 260);
     return dst;
 }
 

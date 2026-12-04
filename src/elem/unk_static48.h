@@ -6,16 +6,15 @@
 // even when the inline function is never used. Its real type and contents are unknown (8-byte
 // alignment means doubles or s64s). It's emitted where the compiler reaches the inline function,
 // and in the original that was after the file's own code (it follows the file's constants), so
-// files include this header last. The names are made up, and the unmatched functions keep their
-// address names.
+// files include this header last. The names are made up.
 
-struct Struct_static48 {
+struct Static48Block {
     /* 0x00 */ double unk0[6];
 };
 
-inline const Struct_static48& fn_static48_inline()
+inline const Static48Block& unusedStatic48()
 {
-    static const Struct_static48 lbl = {{0}};
+    static const Static48Block lbl = {{0}};
     return lbl;
 }
 

@@ -94,6 +94,7 @@ public:
 // Unloads the files waiting for it once their memory is free (every frame while there are any)
 class UnloadTask : public Task {
 public:
+    // 0x8013F08C: the implicit destructor
     UnloadTask();
     virtual void update();
 };
@@ -152,20 +153,21 @@ ResourceSet::~ResourceSet()
     }
 }
 
+// 0x8013C620
 ResourceFile* ResourceSet::load(const char* name, int permanent, int wait)
 {
     // NON-MATCHING: 27 of 193 instructions differ (ours has 1 fewer), starting before the call to
     // __14Class_80181E2CPCciT1.
     ELEM_SCOPE(209);
-    unsigned long p;
+    unsigned long priority;
     if (permanent) {
-        p = 1;
+        priority = 1;
     } else {
-        p = 0;
+        priority = 0;
     }
-    ResourceFile* f = loadResourceFile(name, p, wait, mPool);
-    mEntries.push_back(SetEntry(f, name, permanent, mSearchable));
-    return f;
+    ResourceFile* file = loadResourceFile(name, priority, wait, mPool);
+    mEntries.push_back(SetEntry(file, name, permanent, mSearchable));
+    return file;
 }
 
 // 0x8013C924
@@ -267,14 +269,14 @@ void setPermanentFiles(const FileNameSet& names, int wait)
     // NON-MATCHING: ours calls ResourceSet::end where the original inlines it; the
     // original's stack frame is 0x8 bytes smaller; 46 of 199 instructions differ (ours has 1 more),
     // starting before the call to createResourceSet.
-    ResourceSet* p = permanentSet();
-    SetEntry* end = std::remove_if(p->mEntries.begin(), p->mEntries.end(), UnloadIfNotListed(names));
-    p->mEntries.erase(end, p->mEntries.end());
+    ResourceSet* set = permanentSet();
+    SetEntry* end = std::remove_if(set->mEntries.begin(), set->mEntries.end(), UnloadIfNotListed(names));
+    set->mEntries.erase(end, set->mEntries.end());
     FileNameSet::iterator hint = g_filesToLoad.end();
-    for (FileNameSet::const_iterator n = names.begin(); n != names.end(); ++n) {
-        const char* s = (*n).mText;
-        if (std::find(p->begin(), p->end(), s) == p->end()) {
-            hint = g_filesToLoad.insert(hint, *n);
+    for (FileNameSet::const_iterator name = names.begin(); name != names.end(); ++name) {
+        const char* text = (*name).mText;
+        if (std::find(set->begin(), set->end(), text) == set->end()) {
+            hint = g_filesToLoad.insert(hint, *name);
         }
     }
     updateUnloads();
@@ -500,16 +502,17 @@ void UnloadTask::update()
     updateUnloads();
 }
 
+// 0x8013F118
 void loadPermanent(const char* name, int wait)
 {
     // NON-MATCHING: the original calls ResourceSet::begin, ResourceSet::end
     // where ours inlines it; the original's stack frame is 0x8 bytes larger; 23 of 42 instructions
     // differ (ours has 6 fewer), starting before the call to createResourceSet.
-    ResourceSet* p = permanentSet();
-    if (std::find(p->begin(), p->end(), name) != p->mEntries.end()) {
+    ResourceSet* set = permanentSet();
+    if (std::find(set->begin(), set->end(), name) != set->mEntries.end()) {
         fatalError("Can't permanently load a file that is already loaded: %s", name);
     }
-    p->load(name, 1, wait);
+    set->load(name, 1, wait);
 }
 
 // 0x8013F1C0

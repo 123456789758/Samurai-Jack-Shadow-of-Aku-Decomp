@@ -69,13 +69,13 @@ struct MatrixPair {
     /* 0x40 */ Mat mInverse;
 };
 
-// The collision mesh's tests (unmatched, so they keep their address names)
+// The collision mesh's tests 
 struct Terrain;
-int fn_8016D1B0(const Terrain* terrain, float radius, const Vec& from, const Vec& to, const MatrixPair* transform,
+int sweepSphereAt(const Terrain* terrain, float radius, const Vec& from, const Vec& to, const MatrixPair* transform,
                 CollisionHit* hit, unsigned long mask);  // a sweep
-int fn_8016D994(const Terrain* terrain, const AABox& box, const MatrixPair& transform, CollisionHit* hit,
+int findInBox(const Terrain* terrain, const AABox& box, const MatrixPair& transform, CollisionHit* hit,
                 unsigned long mask);  // a box
-int fn_8016E138(const Terrain* terrain, const Vec& point, CollisionHit* hit, unsigned long mask);  // straight down
+int castDown(const Terrain* terrain, const Vec& point, CollisionHit* hit, unsigned long mask);  // straight down
 void getTerrainBounds(const Terrain* terrain, AABox& bounds);
 
 #endif

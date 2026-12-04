@@ -1,7 +1,7 @@
 #line 2 "c:/ad/jack/src/jackmain/critterdesc.cpp"
 // The file name is made up (the original's isn't known).
 // What it takes to make a character: its species, where it goes, its controller, what made it. The
-// names are made up, and the unmatched functions keep their address names.
+// names are made up.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -30,7 +30,7 @@ ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 Species* findSpecies(const char* name);  // jackmain/species.cpp
-void fn_800D2678(Species* p);             // loads it
+void loadModel(Species* species);             // loads it
 
 int lbl_803BE61C = 0;
 int lbl_803BE620 = 0;
@@ -39,7 +39,7 @@ int lbl_803BE624 = 0;
 // 0x8006C170
 CritterDesc::CritterDesc()
     : mOwner(0), mSpecies(0), mName(0), mCell(0), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f, 1.0f),
-      mController(0), mGround(0), unk38(0), mStartAnim(0), unk40(0), unk44(0), unk48(0)
+      mController(0), mGround(0), mNoEffects(0), mStartAnim(0), mSpawnEffect(0), mForceSpawn(0), mIntangible(0)
 {
 }
 
@@ -49,24 +49,24 @@ CritterDesc::~CritterDesc()
 }
 
 // 0x8006C204
-Critter* CritterDesc::make(int* ok)
+Critter* CritterDesc::make(int* made)
 {
     if (!mSpecies) {
-        if (ok) {
-            *ok = 0;
+        if (made) {
+            *made = 0;
         }
         return 0;
     }
-    if (((CritterRespawner*)g_sim->unkFC)->fn_v02(this)) {
-        ((CritterRespawner*)g_sim->unkFC)->fn_v00(this);
-        if (ok) {
-            *ok = 1;
+    if (((CritterRespawner*)g_sim->mRespawner)->fn_v02(this)) {
+        ((CritterRespawner*)g_sim->mRespawner)->fn_v00(this);
+        if (made) {
+            *made = 1;
         }
         return 0;
     }
     Critter* critter = new Critter(this);
-    if (ok) {
-        *ok = critter != 0;
+    if (made) {
+        *made = critter != 0;
     }
     return critter;
 }
@@ -76,7 +76,7 @@ Species* loadSpecies(const char* name)
 {
     Species* species = findSpecies(name);
     if (species) {
-        fn_800D2678(species);
+        loadModel(species);
     }
     return species;
 }

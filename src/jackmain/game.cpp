@@ -70,7 +70,7 @@
 // emitted where it is parsed (a switch would also leave a jump table, which the original doesn't
 // have). What really used them is unknown (a compiled-out debug print per priority, like
 // beforePriority's colour?); this inline stands in for it.
-inline const char* fn_8007B468_name(int priority)
+inline const char* schedulerName(int priority)
 {
     if (priority == 0) {
         return "SCHED_FREE";
@@ -196,21 +196,29 @@ unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector
 
 
 // The debug menu and cheats (jackmain/debugmenu.cpp)
+class MenuStack;
+class DebugCamera;
 class CheatWatcher {
 public:
     CheatWatcher();
     ~CheatWatcher();
-    void update(int game, float dt);
+    void update(int game, float timeStep);
     void drawMenu();
-    /* 0x00 */ char unk0[0x1C];
+    /* 0x00 */ int mStep;  // the step of the sequence
+    /* 0x04 */ int mSequence;
+    /* 0x08 */ float mSinceStep;  // time since the last step
+    /* 0x0C */ int unkC;
+    /* 0x10 */ int mMenuState;  // 0 off, 1 the debug camera, 2 open, 3 closing
+    /* 0x14 */ MenuStack* mPages;  // the open pages
+    /* 0x18 */ DebugCamera* mDebugCamera;  // while it is flown
 };
 
 // The memory card menu (jackmain/cardmenu.cpp)
 class CardMenu {
 public:
     CardMenu();
-    void fn_800617D4(int changed);
-    int fn_80061BE8();
+    void openCardPage(int changed);
+    int updateCardPage();
     void close();
     void draw();
     /* 0x00 */ char unk0[0x172C];
@@ -222,36 +230,35 @@ extern int g_cardMenuChoice;  // what was chosen
 
 extern int g_slotChosen;
 
-CritterRespawner* fn_800CD3C0();  // the sleeping characters (jackmain/critterspawner.cpp)
+CritterRespawner* getCritterRespawner();  // the sleeping characters (jackmain/critterspawner.cpp)
 void deleteSpawner(CritterRespawner* s);
 void deleteSpecies();
-void fn_800E9D84();
+void readGunTypes();
 void readSpecies();
-void fn_8009DD9C();
+void listKindNames();
 void registerCritterGenerator();
 void fn_8009627C();
 void endSpecialModes(Critter* player);
 CritterController* newPlayerController();  // the player's controller
 void* newFollowCamera();
-void fn_800CB450(const char* msg);  // shows a message
+void showTextMessage(const char* msg);  // shows a message
 void reloadFrontendTextures();  // reloads the front end's textures
-void fn_80078C04();  // back to the front end's main page
-int fn_80078834();   // moves through the front end
+void returnToMainPage();  // back to the front end's main page
+int updateFrontEnd();   // moves through the front end
 void drawFrontend();  // draws the front end
 void loadPermanent(const char* name, int a);  // a permanent file
 void createTerrainThing(void* collision);
-void fn_80143204_inline();
 
 int diskGetStatus();  // the disc state
-void fn_80169414();
+void beginRenderFrame();
 void setClearColor(const Vec4& color, int a);
 void setupScreenProjection();
-int fn_8016569C(int a);  // ends the frame
+int endFrame(int a);  // ends the frame
 void setViewportRect(int x, int y, int w, int h);  // the viewport
 void fn_801691D4(const Vec4& color, int a);
-int fn_801692B4();
+int isGameOver();
 float* getScreenSizeFloats();  // the screen size
-void fn_801697F4(float l, float r, float b, float t, float n, float f);  // the projection
+void setFrustum(float l, float r, float b, float t, float n, float f);  // the projection
 void setViewTransform(const Quat& q, const Vec& p);  // the view
 // The view frustum's planes (elem/projection.cpp)
 struct ClipPlanes {
@@ -260,7 +267,7 @@ struct ClipPlanes {
 };
 const ClipPlanes* getViewClipPlanes();
 
-// What an object under the camera says about itself (Thing::fn_8014A3D4)
+// What an object under the camera says about itself (Thing::getDebugInfo)
 struct LookInfo {
     /* 0x00 */ int unk0;
     /* 0x04 */ float unk4;
@@ -273,19 +280,19 @@ struct LookInfo {
     /* 0x2C */ unsigned char unk2C;
     /* 0x2D */ unsigned char unk2D;
 };
-void fn_80169674();
+void freeTextureObjects();
 void saveScreenshot(const char* name);  // saves a screenshot
-void fn_8015D568();
+void drawQueuedLines();
 void drawLabels();
-void fn_8015D060();
+void ageQueuedLines();
 void clearLabels();
-void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
-void addRect(float x, float y, float w, float h);  // a textured rectangle
+void setImmediateMaterial(const Vec4& color, void* texture, float frame, int flags, int alpha);  // starts a 2D batch
+void addRect(float left, float top, float width, float height);  // a textured rectangle
 void flushImmediate();  // draws the batch
 float randomFloat(float lo, float hi);
 int randomInt(unsigned long n);  // a random number below n
 void setListener(const Vec& pos, const Quat& rot, const Vec& vel);  // where sounds are heard from
-void advancePool(float dt);
+void advancePool(float timeStep);
 void stopMusic(float t);  // fades the music out
 extern Vec4 g_blackF;  // black
 extern Vec4 g_whiteF;
@@ -301,13 +308,13 @@ inline void formatText(char* buf, const char* fmt, ...);
 
 // Where the player starts when there's no start spot
 struct DefaultStart {
-    DefaultStart() : unk1C(-1) {}
-    /* 0x00 */ Vec unk0;
-    /* 0x0C */ Quat unkC;
-    /* 0x1C */ short unk1C;
+    DefaultStart() : mCell(-1) {}
+    /* 0x00 */ Vec mPosition;
+    /* 0x0C */ Quat mRotation;
+    /* 0x1C */ short mCell;
 };
 
-// A request to go somewhere (the sim's unkDC->unk10)
+// A request to go somewhere (the sim requests' mLevelRequest)
 struct GotoRequest {
     /* 0x000 */ FixedString<0x104> mMovie;  // a movie or what to do
     /* 0x104 */ FixedString<0x104> mLevel;
@@ -332,26 +339,26 @@ public:
     virtual void update();  // fn_8008015C
     virtual Critter* getPlayer();
     void gotoLevel(const char* level, const char* spot);  // goes to a level
-    void fn_8007D730(const char* level, const char* spot, int asCutScene);  // loads a level
-    void fn_8007ECA4(int save);  // unloads the level
-    int fn_8007F538(float dt);  // draws a frame
-    int fn_80080304();  // runs a frame
+    void loadLevel(const char* level, const char* spot, int asCutScene);  // loads a level
+    void unloadLevel(int save);  // unloads the level
+    int drawFrame(float timeStep);  // draws a frame
+    int runFrame();  // runs a frame
     int playCutScene(const char* level, int toShell);
     int isNameSet(const char* s);  // whether a name is set
     void startLevelMissions(const char* level);
 
     /* 0x01C */ Critter* mPlayer;
-    /* 0x020 */ Thing* unk20;
+    /* 0x020 */ Thing* mCamera;
     /* 0x024 */ CheatWatcher* mDebugMenu;
     /* 0x028 */ int mPadPulled;  // the controller is pulled out
     /* 0x02C */ float mWaitFrames;  // frames to wait
     /* 0x030 */ char unk30[0x104];
     /* 0x134 */ int mCutScene;
     /* 0x138 */ char mAfterMovie[0x104];  // what to do after it
-    /* 0x23C */ char unk23C[0x104];
+    /* 0x23C */ char mSpotAfterMovie[0x104];
     /* 0x340 */ int mMissionTally;
     /* 0x344 */ const char* mNextLevel;  // where to go after it
-    /* 0x348 */ const char* unk348;
+    /* 0x348 */ const char* mTallyLevel;
     /* 0x34C */ int mInFrontEnd;  // the front end
     /* 0x350 */ int unk350;
     /* 0x354 */ int unk354;
@@ -400,7 +407,7 @@ DynamicMusic g_dynamicMusic;  // the music
 // hash_map destructor goes over the size limit of synthesized functions. Which use it was is
 // unknown; an unused inline that destroys them does the same (not a constructor: that changes the
 // static initialization).
-inline void fn_80083F48_inline(std::hash_map<const char*, float, std::hash<const char*>, CStrEqual>* a,
+inline void remakeFloatMap(std::hash_map<const char*, float, std::hash<const char*>, CStrEqual>* a,
                                std::hash_map<const char*, unsigned char, std::hash<const char*>, CStrEqual>* b,
                                std::hash_map<const char*, bool, std::hash<const char*>, CStrEqual>* c)
 {
@@ -431,7 +438,7 @@ TaskManager* getMainScheduler();
 TaskManager* getEffectScheduler();
 void newMissions();
 int deleteFinishedGraph(NodeGraph* g);
-void* findLevelResource(const char* name, ResourceSet* a);  // a 'levl' resource
+void* findLevelResource(const char* name, ResourceSet* set);  // a 'levl' resource
 
 // 0x8007B3E8
 // The files that are always loaded
@@ -480,15 +487,15 @@ void checkReset()  // resets the console when the reset button goes up
 }
 
 // Runs a task again next frame
-static inline void fn_8007B584_inline(Task* t)
+static inline void scheduleTask(Task* task)
 {
-    TaskManager* mgr = t->mManager;
-    t->mFrame = mgr->mFrame + 1;
-    t->linkBefore((t->mFrame & 63) + mgr->mFrameLists);
+    TaskManager* mgr = task->mManager;
+    task->mFrame = mgr->mFrame + 1;
+    task->linkBefore((task->mFrame & 63) + mgr->mFrameLists);
 }
 
 // Whether a button went down this frame
-static inline int fn_80078834_inline(PadState* pad, int i)
+static inline int pressedButton(PadState* pad, int i)
 {
     int down = pad->mButtons[i] > 0.0f;
     if (down && !pad->mLocked[i]) {
@@ -499,26 +506,26 @@ static inline int fn_80078834_inline(PadState* pad, int i)
 }
 
 // A rotation by an angle (in radians) about an axis
-static inline Quat fn_8007F538_inline(const Vec& axis, float a)
+static inline Quat axisRotation(const Vec& axis, float angle)
 {
-    Quat r;
-    float l = axis.mX * axis.mX + axis.mY * axis.mY + axis.mZ * axis.mZ;
-    if (absValue(l * a) < 1.1754944e-38f) {
-        r.set(0.0f, 0.0f, 0.0f, 1.0f);
+    Quat rot;
+    float lenSq = axis.mX * axis.mX + axis.mY * axis.mY + axis.mZ * axis.mZ;
+    if (absValue(lenSq * angle) < 1.1754944e-38f) {
+        rot.set(0.0f, 0.0f, 0.0f, 1.0f);
     } else {
-        float h = a * 0.5f;
-        float s = sinf(h);
-        s *= fastRsqrt(l);
-        r.set(axis * s, cosf(h));
+        float half = angle * 0.5f;
+        float sine = sinf(half);
+        sine *= fastRsqrt(lenSq);
+        rot.set(axis * sine, cosf(half));
     }
-    return r;
+    return rot;
 }
 
 // Copies a string into a buffer of n bytes, or empties the buffer
-static inline void fn_8007F538_inline2(char* dst, const char* src, unsigned long n)
+static inline void copyString(char* dst, const char* src, unsigned long size)
 {
     if (src) {
-        strlcpy(dst, src, n);
+        strlcpy(dst, src, size);
     } else {
         dst[0] = 0;
     }
@@ -529,11 +536,11 @@ void readPersistentValues();
 // 0x8007B584
 Game::Game() : Task(0, 0xB)
 {
-    unk20 = 0;
+    mCamera = 0;
     mPadPulled = 0;
     unk30[0] = 0;
     mAfterMovie[0] = 0;
-    unk23C[0] = 0;
+    mSpotAfterMovie[0] = 0;
     mMissionTally = 0;
     mInFrontEnd = 0;
     unk350 = 0;
@@ -550,7 +557,7 @@ Game::Game() : Task(0, 0xB)
     g_sim = sim;
     sim->thingsToDelete = new ThingSet;
     static LimitedVAllocator alloc(0x80000);
-    sim->unkBC = (void**)&alloc;
+    sim->mEffectAllocator = (void**)&alloc;
     g_mainScheduler = new TaskManager(1);
     g_gameScheduler = new TaskManager(1);
     g_effectScheduler = new TaskManager(1);
@@ -558,8 +565,8 @@ Game::Game() : Task(0, 0xB)
     g_mainScheduler->mBeforePriority = beforePriority;
     setManager(sim->scheduler);
     sim->things = new ThingTree;
-    sim->unkFC = 0;
-    sim->unk100 = 0;
+    sim->mRespawner = 0;
+    sim->mCookies = 0;
     mPlayer = 0;
     mCutScene = 0;
     g_movieLevel = 0;
@@ -575,10 +582,11 @@ Game::Game() : Task(0, 0xB)
     g_pauseMenu = new PauseMenu;
     g_cardMenu = new CardMenu;
     g_spawnManager = new SpawnManager;
-    fn_8007B584_inline(this);
+    scheduleTask(this);
     readPersistentValues();
 }
 
+// 0x8007B9E4
 Game::~Game()
 {
     // NON-MATCHING: 40 of 242 instructions differ (ours has 3 more), starting before the call to
@@ -589,20 +597,20 @@ Game::~Game()
     if (mDebugMenu) {
         delete mDebugMenu;
     }
-    if (unk20) {
-        delete unk20;
+    if (mCamera) {
+        delete mCamera;
     }
-    unk20 = 0;
+    mCamera = 0;
     delete g_sim->thingsToDelete;
     g_sim->thingsToDelete = 0;
     if (g_sim->cameraStack) {
         delete g_sim->cameraStack;
     }
     g_sim->cameraStack = 0;
-    Renderer* r = (Renderer*)g_sim->renderer;
-    if (r) {
-        r->shutdown();
-        delete r;
+    Renderer* renderer = (Renderer*)g_sim->renderer;
+    if (renderer) {
+        renderer->shutdown();
+        delete renderer;
     }
     g_sim->renderer = 0;
     if (g_sim->fader) {
@@ -684,22 +692,22 @@ void Game::gotoLevel(const char* level, const char* spot)
     FixedString<0x104> name;  // unused
     Sim* sim = g_sim;
     if (isNameSet(level)) {
-        fn_8007D730(level, spot, 0);
+        loadLevel(level, spot, 0);
     } else if (isNameSet(0)) {
-        fn_8007D730(0, 0, 0);
+        loadLevel(0, 0, 0);
     } else if (isNameSet("levels/frontend_level")) {
-        fn_8007D730("levels/frontend_level", 0, 0);
+        loadLevel("levels/frontend_level", 0, 0);
     } else if (isNameSet("levels/village/village_1")) {
-        fn_8007D730("levels/village/village_1", 0, 0);
+        loadLevel("levels/village/village_1", 0, 0);
     } else if (isNameSet("levels/test/mavor")) {
-        fn_8007D730("levels/test/mavor", 0, 0);
+        loadLevel("levels/test/mavor", 0, 0);
     } else {
         fatalError("can't find a level to go to.");
     }
     for (int i = 0; i < sim->levelGraph->getNodeCount(); i++) {
-        Node* node = (Node*)sim->levelGraph->getNode(i)->asGameSaveControl();
+        GameSaveControlNode* node = (GameSaveControlNode*)sim->levelGraph->getNode(i)->asGameSaveControl();
         if (node) {
-            int same = strcmp((const char*)node + 0x26, sim->unk5C) == 0;
+            int same = strcmp(node->mLevelName, sim->mLevelName) == 0;
             node->setAttribute(5, same ? 1.0f : 0.0f);
             if (same) {
                 node->setAttribute(6, 1.0f);
@@ -719,11 +727,11 @@ int Game::playCutScene(const char* level, int toShell)
 {
     if (isNameSet(level)) {
         if (toShell) {
-            fn_8007F538_inline2(mAfterMovie, "return-to-shell", 0x104);
+            copyString(mAfterMovie, "return-to-shell", 0x104);
         } else {
-            fn_8007F538_inline2(mAfterMovie, "", 0x104);
+            copyString(mAfterMovie, "", 0x104);
         }
-        fn_8007D730(level, 0, 1);
+        loadLevel(level, 0, 1);
         return 1;
     }
     return 0;
@@ -731,10 +739,10 @@ int Game::playCutScene(const char* level, int toShell)
 
 inline void formatFilePath(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x104, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x104, fmt, args);
+    va_end(args);
     buf[0x103] = 0;
 }
 
@@ -743,7 +751,7 @@ int runCardMenu(int unused);
 // 0x80084978
 int askCardChanged(int arg)  // the memory card changed: asks what to do
 {
-    g_cardMenu->fn_800617D4(1);
+    g_cardMenu->openCardPage(1);
     int result = runCardMenu(arg);
     g_cardMenu->close();
     return result;
@@ -752,7 +760,7 @@ int askCardChanged(int arg)  // the memory card changed: asks what to do
 // 0x800849C4
 int askNoCard(int arg)  // no memory card: asks what to do
 {
-    g_cardMenu->fn_800617D4(0);
+    g_cardMenu->openCardPage(0);
     int result = runCardMenu(arg);
     g_cardMenu->close();
     return result;
@@ -762,14 +770,14 @@ int askNoCard(int arg)  // no memory card: asks what to do
 int runCardMenu(int unused)  // runs the memory card menu until something is chosen
 {
     while (!g_cardMenuChoice) {
-        fn_80169414();
+        beginRenderFrame();
         setClearColor(g_blackF, 3);
         setupScreenProjection();
-        fn_8014BA38(0, Size2D(1.0f, 1.0f));
-        g_cardMenu->fn_80061BE8();
+        begin2D(0, Size2D(1.0f, 1.0f));
+        g_cardMenu->updateCardPage();
         g_cardMenu->draw();
         flushImmediate();
-        fn_8016569C(1);
+        endFrame(1);
         TaskManager* manager = getTaskManager();
         manager->advance(manager->mFrame + 1, 1.0f);
     }
@@ -778,10 +786,10 @@ int runCardMenu(int unused)  // runs the memory card menu until something is cho
 
 inline void formatText(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x100, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x100, fmt, args);
+    va_end(args);
     buf[0xFF] = 0;
 }
 
@@ -823,7 +831,8 @@ void restoreSharedVar(SharedVar* sharedVar)  // gives a shared variable its kept
     }
 }
 
-void fn_8007CF1C()  // shows the loading screen until the files are loaded
+// 0x8007CF1C
+void showLoadingScreen()  // shows the loading screen until the files are loaded
 {
     // NON-MATCHING: the original calls checkReset where ours inlines it; ours calls
     // OSGetResetButtonState, OSResetSystem, VIFlush where the original inlines it; 70 of 175
@@ -845,16 +854,16 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
             if (!(getTaskManager()->mFrame & 3)) {
                 frame = frame < 14 ? frame + 1 : 0;
             }
-            fn_80169414();
+            beginRenderFrame();
             setClearColor(g_blackF, 3);
             setupScreenProjection();
-            fn_8014BA38(0, Size2D(1.0f, 1.0f));
-            fn_800E7750();
+            begin2D(0, Size2D(1.0f, 1.0f));
+            drawPictures();
             flushImmediate();
-            fn_8016569C(1);
+            endFrame(1);
         }
-        TaskManager* m = getTaskManager();
-        m->advance(m->mFrame + 1, 1.0f);
+        TaskManager* manager = getTaskManager();
+        manager->advance(manager->mFrame + 1, 1.0f);
     }
     jack->hide();
     text->hide();
@@ -866,7 +875,8 @@ void fn_8007CF1C()  // shows the loading screen until the files are loaded
     }
 }
 
-int fn_8007D13C()  // shows the saving screen until it is saved
+// 0x8007D13C
+int showSavingScreen()  // shows the saving screen until it is saved
 {
     // NON-MATCHING: 16 of 132 instructions differ (ours has 3 fewer), starting before the call to
     // getPad.
@@ -874,28 +884,28 @@ int fn_8007D13C()  // shows the saving screen until it is saved
     ScreenPicture* text = new ScreenPicture(-128.0f, -64.0f, 256.0f, 128.0f, "loading/saving_text.tif", 0);
     ScreenPicture* jack = new ScreenPicture(-32.0f, 70.0f, 64.0f, 64.0f, "", 0);
     FixedString<0x104> base("loading/jack_load_00");
-    int n = 0;
+    int frames = 0;
     int frame = 0;
-    int r;
+    int result;
     getPad(g_playerPad)->mRumble[0] = 0.0f;
     while (!g_saved) {
-        n++;
-        r = getSaveProgress(&g_saved);
+        frames++;
+        result = getSaveProgress(&g_saved);
         if (!g_saved) {
-            switch (r) {
+            switch (result) {
             case 14:
                 formatFilePath(name.mText, "%s%02d.tif", base.mText, frame);
                 jack->setTexture(name.mText);
-                if (n % 4 == 0) {
+                if (frames % 4 == 0) {
                     frame = frame < 14 ? frame + 1 : 0;
                 }
-                fn_80169414();
+                beginRenderFrame();
                 setClearColor(g_blackF, 3);
                 setupScreenProjection();
-                fn_8014BA38(0, Size2D(1.0f, 1.0f));
-                fn_800E7750();
+                begin2D(0, Size2D(1.0f, 1.0f));
+                drawPictures();
                 flushImmediate();
-                fn_8016569C(1);
+                endFrame(1);
                 break;
             case 3:
             case 4:
@@ -915,41 +925,42 @@ int fn_8007D13C()  // shows the saving screen until it is saved
     }
     jack->hide();
     text->hide();
-    return r;
+    return result;
 }
 
-void fn_8007D34C(SaveSlot* s)  // gives the persistant values their saved values
+// 0x8007D34C
+void restorePersistentValues(SaveSlot* slot)  // gives the persistant values their saved values
 {
     // NON-MATCHING: 31 of 253 instructions differ (ours has 4 more), starting before the call to
     // _M_skip_to_next.
-    if (s->mBoolCount == persistantBoolValues.size()) {
-        int* p = s->unk104B8;
+    if (slot->mBoolCount == persistantBoolValues.size()) {
+        int* values = slot->mPersistentValues;
         for (std::hash_map<const char*, bool, std::hash<const char*>, CStrEqual>::iterator it =
                  persistantBoolValues.begin();
              it != persistantBoolValues.end(); ++it) {
-            (*it).second = *p++;
+            (*it).second = *values++;
         }
-    } else if (s->mBoolCount) {
+    } else if (slot->mBoolCount) {
         ELEM_ASSERT(1064, !"Savegame does not match number of persistant bools");
     }
-    if (s->mFloatCount == persistantFloatValues.size()) {
-        float* p = s->unk10530;
+    if (slot->mFloatCount == persistantFloatValues.size()) {
+        float* values = slot->mFloatValues;
         for (std::hash_map<const char*, float, std::hash<const char*>, CStrEqual>::iterator it =
                  persistantFloatValues.begin();
              it != persistantFloatValues.end(); ++it) {
-            (*it).second = *p++;
+            (*it).second = *values++;
         }
-    } else if (s->mFloatCount) {
+    } else if (slot->mFloatCount) {
         ELEM_ASSERT(1079, !"Savegame does not match number of persistant floats");
     }
-    if (s->mByteCount == persistantByteValues.size()) {
+    if (slot->mByteCount == persistantByteValues.size()) {
         int i = 0;
         for (std::hash_map<const char*, unsigned char, std::hash<const char*>, CStrEqual>::iterator it =
                  persistantByteValues.begin();
              it != persistantByteValues.end(); ++it) {
-            (*it).second = s->unk1053C[i++];
+            (*it).second = slot->mByteValues[i++];
         }
-    } else if (s->mByteCount) {
+    } else if (slot->mByteCount) {
         ELEM_ASSERT(1095, !"Savegame does not match number of persistant bytes");
     }
 }
@@ -963,48 +974,49 @@ struct TallyDestination {
 
 // A self-relative pointer (1: none)
 template <class T>
-struct Struct_8007D730_Ptr {
-    T* fn_8007D730_rel() const { return (T*)((const char*)this + unk0); }
-    T* fn_8007D730_inline() const { return unk0 == 1 ? 0 : fn_8007D730_rel(); }
-    operator T*() const { return fn_8007D730_inline(); }
-    /* 0x00 */ int unk0;
+struct RelPtr {
+    T* get() const { return (T*)((const char*)this + mOffset); }
+    T* getOrNull() const { return mOffset == 1 ? 0 : get(); }
+    operator T*() const { return getOrNull(); }
+    /* 0x00 */ int mOffset;
 };
 
 // A level resource
 struct LevelResource {
-    /* 0x00 */ Struct_8007D730_Ptr<void> collisionSection;
-    /* 0x04 */ int unk4;  // the node graph (self-relative, from unk8)
+    /* 0x00 */ RelPtr<void> collisionSection;
+    /* 0x04 */ int mGraphOffset;  // the level's node graph (self-relative)
 };
 
 // The messages that read and set the player's state
 struct PlayerStateMessage {
-    PlayerStateMessage(int type) : unk0(type), unk4(0) {}
-    PlayerStateMessage(int type, int v) : unk0(type), unk4(0), unk8(v), unkC(0) {}
+    PlayerStateMessage(int type) : mType(type), unk4(0) {}
+    PlayerStateMessage(int type, int v) : mType(type), unk4(0), mValue(v), unkC(0) {}
 
-    /* 0x00 */ int unk0;
+    /* 0x00 */ int mType;
     /* 0x04 */ int unk4;
-    /* 0x08 */ int unk8;
+    /* 0x08 */ int mValue;
     /* 0x0C */ int unkC;
 };
 
-// A question to the player (0x11: health and its maximum, 0x13: honor and its maximum)
+// A question to the player (0x11: its throwing stars and their most, 0x13: its arrows and their most)
 struct PlayerQuestion {
-    PlayerQuestion(int type, int* a, int* b) : unk0(type), unk4(0), unk8(0), unkC(a), unk10(b) {}
+    PlayerQuestion(int type, int* answer1, int* answer2) : mType(type), unk4(0), unk8(0), mAnswer1(answer1), mAnswer2(answer2) {}
 
-    /* 0x00 */ int unk0;
+    /* 0x00 */ int mType;
     /* 0x04 */ int unk4;
     /* 0x08 */ int unk8;
-    /* 0x0C */ int* unkC;
-    /* 0x10 */ int* unk10;
+    /* 0x0C */ int* mAnswer1;
+    /* 0x10 */ int* mAnswer2;
 };
 
 // Whether a name starts with a prefix
-static inline int fn_8007D730_inline(const char* s, const char* prefix)
+static inline int startsWith(const char* str, const char* prefix)
 {
-    return strncmp(s, prefix, strlen(prefix)) == 0;
+    return strncmp(str, prefix, strlen(prefix)) == 0;
 }
 
-void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
+// 0x8007D730
+void Game::loadLevel(const char* levelName, const char* spot, int asCutScene)
 {
     // NON-MATCHING: the original's stack frame is 0x18 bytes larger; an if/else is laid out the
     // other way round; 261 of 1373 instructions differ (ours has 10 fewer), starting before the
@@ -1021,14 +1033,14 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
     Sim* sim = g_sim;
     g_farthestCritterDistance = 0.0f;
     g_movieLevel = 0;
-    if (fn_8007D730_inline(levelName, "levels/movies")) {
+    if (startsWith(levelName, "levels/movies")) {
         g_movieLevel = 1;
     }
-    *(int*)((char*)mDebugMenu + 0x10) = 3;
+    mDebugMenu->mMenuState = 3;
     char previous[0x50];
     strcpy(previous, sim->name);
     sim->setName(levelName);
-    fn_80169674();
+    freeTextureObjects();
     FileName res(levelName);
     res += ".res";
     mFrontEndFrames = 0;
@@ -1071,14 +1083,14 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
     }
     files.insert(FileName(jack));
     setPermanentFiles(files, 0);
-    fn_8007CF1C();
+    showLoadingScreen();
     if (!mInFrontEnd) {
         if (g_hud) {
-            g_hud->fn_800E1B30();
+            g_hud->loadTextures();
         }
     } else {
         reloadFrontendTextures();
-        fn_80078C04();
+        returnToMainPage();
     }
     const LevelResource* level = (const LevelResource*)findLevelResource(levelName, 0);
     if (!level) {
@@ -1088,11 +1100,11 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
         ELEM_ASSERT_MSG(1250, level, msg);
     }
     ((Renderer*)sim->renderer)->initializeRenderer((const RenderLevelDef*)level, (void*)3000);
-    sim->unkFC = (int)fn_800CD3C0();
-    sim->unk100 = (int)newCookieSet();
+    sim->mRespawner = (int)getCritterRespawner();
+    sim->mCookies = (int)newCookieSet();
     sim->levelGraph = new NodeGraph(sim->scheduler, 4);
-    if (fn_800C3BB0(save, levelName, sim->levelGraph, (const RenderLevelDef*)level)) {
-        fn_8007D34C(save);
+    if (restoreLevelState(save, levelName, sim->levelGraph, (const RenderLevelDef*)level)) {
+        restorePersistentValues(save);
     } else {
         int graphLoaded;
         {
@@ -1102,12 +1114,12 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
             if (id.isValid()) {
                 cells.pushBack(id);
             }
-            graphLoaded = sim->levelGraph->init((const NodeGraphDef*)((const char*)level + level->unk4 + 4), 0,
-                                                cells, 0, (NodeAllocator*)sim->unkB8);
+            graphLoaded = sim->levelGraph->init((const NodeGraphDef*)((const char*)level + level->mGraphOffset + 4), 0,
+                                                cells, 0, (NodeAllocator*)sim->mLevelAllocator);
         }
         ELEM_ASSERT(1279, graphLoaded);
         if (strcmp(previous, "levels/frontend_level") == 0) {
-            fn_8007D34C(save);
+            restorePersistentValues(save);
         }
     }
     for (std::hash_map<const char*, bool, std::hash<const char*>, CStrEqual>::iterator it = persistantBoolValues.begin();
@@ -1126,9 +1138,9 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
         mDayNightTimer = 0;
     }
     if (mDayNightTimer) {
-        float t = g_dayNightTimer.get();
+        float time = g_dayNightTimer.get();
         float* range = mDayNightTimer->mAttributes;
-        mDayNightTimer->setAttribute(6, t * (range[1] - range[0]) + range[0]);
+        mDayNightTimer->setAttribute(6, time * (range[1] - range[0]) + range[0]);
         mDayNightTimer->setAttribute(3, 0.0f);
     }
     TallyDestination tallies[18] = {
@@ -1157,7 +1169,7 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
             g_hud->showTotals();
             mMissionTally = 1;
             mNextLevel = tallies[i].mStartSpot;
-            unk348 = (*(tallies + i)).mLevel;
+            mTallyLevel = (*(tallies + i)).mLevel;
             break;
         }
     }
@@ -1167,8 +1179,8 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
         mMissionTally = 0;
     }
     int world;
-    if (!fn_8007D730_inline(levelName, "levels/grove")) {
-        if (fn_8007D730_inline(levelName, "levels/city")) {
+    if (!startsWith(levelName, "levels/grove")) {
+        if (startsWith(levelName, "levels/city")) {
         world = 2;
     } else {
         world = 0;
@@ -1178,23 +1190,23 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
     }
     g_hud->mWorld = world;
     for (i = 0; i < sim->levelGraph->getNodeCount();) {
-        GameStateNode* gs = (GameStateNode*)sim->levelGraph->getNode(i)->asGameState();
-        if (gs) {
+        GameStateNode* gameState = (GameStateNode*)sim->levelGraph->getNode(i)->asGameState();
+        if (gameState) {
             i++;
-            for (int j = 0; j < 10; j++) {
-                restoreSharedVar((SharedVar*)gs->getVariable(j));
+            for (int latch = 0; latch < 10; latch++) {
+                restoreSharedVar((SharedVar*)gameState->getVariable(latch));
             }
         } else {
-            Node* n = (Node*)sim->levelGraph->getNode(i++)->asLatch();
-            if (n) {
-                restoreSharedVar(*(SharedVar**)((char*)n + 0x20));
+            LatchNode* node = (LatchNode*)sim->levelGraph->getNode(i++)->asLatch();
+            if (node) {
+                restoreSharedVar(node->mVariable);
             }
         }
     }
     ((Renderer*)sim->renderer)->fn_80135FF8();
     ELEM_ASSERT(1409, level->collisionSection || asCutScene);
     createTerrainThing(level->collisionSection);
-    unk20 = (Thing*)newFollowCamera();
+    mCamera = (Thing*)newFollowCamera();
     if (asCutScene) {
         mCutScene = 1;
         sim->fader->fn_v00(0.0f, g_blackF);
@@ -1219,16 +1231,16 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
         }
         sim->playerThing = mPlayer;
         sim->playerCritter = mPlayer;
-        g_hud->fn_800E1B30();
-        unk20->zoneChanged((LevelCell*)mPlayer, 0);
+        g_hud->loadTextures();
+        mCamera->zoneChanged((LevelCell*)mPlayer, 0);
         g_playerInteraction = new PlayerInteraction(sim);
         g_playerInteraction->mPlayer = mPlayer;
         if (!g_sim->activateNode(spot) && !g_sim->activateNode("startspot")) {
             static DefaultStart start;
-            start.unk0.set(0.0f, 0.0f, 0.0f);
-            start.unkC.set(0.0f, 0.0f, 0.0f, 1.0f);
-            start.unk1C = 0;
-            sim->requests->mPlayerStart = (int)&start;
+            start.mPosition.set(0.0f, 0.0f, 0.0f);
+            start.mRotation.set(0.0f, 0.0f, 0.0f, 1.0f);
+            start.mCell = 0;
+            sim->requests->mPlayerStart = &start;
             sim->fader->fn_v00(0.0f, g_blackF);
         }
     }
@@ -1239,24 +1251,24 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
         if (save->mHonor > 0) {
             mPlayer->mHonor = save->mHonor;
         }
-        PlayerStateMessage m(0x12, save->unk2C);
-        mPlayer->handleMessage(&m);
-        PlayerStateMessage m2(0x14, save->unk34);
-        mPlayer->handleMessage(&m2);
+        PlayerStateMessage starsMsg(0x12, save->mStars);
+        mPlayer->handleMessage(&starsMsg);
+        PlayerStateMessage arrowsMsg(0x14, save->mArrows);
+        mPlayer->handleMessage(&arrowsMsg);
         if (!g_jackArmor && !mInFrontEnd) {
             g_jackArmor = new JackArmor(mPlayer);
         }
         if (g_jackArmor) {
-            g_jackArmor->fn_80088784(save->mArmor);
-            g_jackArmor->fn_800889CC(save->unk40);
-            g_jackArmor->mHits = save->unk44;
+            g_jackArmor->putOn(save->mArmor);
+            g_jackArmor->setLevel(save->mArmorLevel);
+            g_jackArmor->mHits = save->mArmorHits;
         }
-        PlayerStateMessage m3(0x2C);
-        mPlayer->handleMessage(&m3);
+        PlayerStateMessage noControl(0x2C);
+        mPlayer->handleMessage(&noControl);
     }
     SimRequests* req = sim->requests;
     req->unk0 = 0;
-    req->unk14 = 0;
+    req->mWalkTarget = 0;
     if (sim->levelGraph) {
         sim->levelGraph->updateNodegraph();
     }
@@ -1271,13 +1283,14 @@ void Game::fn_8007D730(const char* levelName, const char* spot, int asCutScene)
     hud->setHealth(mHealth);
     hud->setHonor(mHonor);
     hud->showCounters();
-    g_dynamicMusic.fn_8006CB38(levelName);
+    g_dynamicMusic.startLevelMusic(levelName);
     if (mPlayer && strcmp(levelName, "levels/village/village_1") == 0) {
         mPlayer->resetHonor();
     }
 }
 
-void Game::fn_8007ECA4(int save)
+// 0x8007ECA4
+void Game::unloadLevel(int save)
 {
     // NON-MATCHING: 23 of 425 instructions differ (ours has 3 fewer), starting before the call to
     // stopMusic.
@@ -1296,80 +1309,80 @@ void Game::fn_8007ECA4(int save)
     stopMusic(0.0f);
     getPad(g_playerPad)->mRumble[0] = 0.0f;
     if (strcmp(level, "levels/frontend_level") != 0) {
-        SaveSlot* s = getSaveSlot(g_slotChosen);
+        SaveSlot* slot = getSaveSlot(g_slotChosen);
         if (mPlayer) {
-            s->mHealth = mPlayer->mHealth;
-            s->mHonor = (int)mPlayer->mHonor;
+            slot->mHealth = mPlayer->mHealth;
+            slot->mHonor = (int)mPlayer->mHonor;
         }
-        s->mPercentComplete = g_pMissionTracker->getPercentComplete();
+        slot->mPercentComplete = g_pMissionTracker->getPercentComplete();
         for (int i = 0; i < sim->levelGraph->getNodeCount(); i++) {
-            GameStateNode* gs = (GameStateNode*)sim->levelGraph->getNode(i)->asGameState();
-            if (gs) {
-                for (int j = 0; j < 10; j++) {
-                    keepSharedVar((SharedVar*)gs->getVariable(j));
+            GameStateNode* gameState = (GameStateNode*)sim->levelGraph->getNode(i)->asGameState();
+            if (gameState) {
+                for (int latch = 0; latch < 10; latch++) {
+                    keepSharedVar((SharedVar*)gameState->getVariable(latch));
                 }
             } else {
-                Node* n = (Node*)sim->levelGraph->getNode(i)->asLatch();
-                if (n) {
-                    keepSharedVar(*(SharedVar**)((char*)n + 0x20));
+                LatchNode* node = (LatchNode*)sim->levelGraph->getNode(i)->asLatch();
+                if (node) {
+                    keepSharedVar(node->mVariable);
                 }
             }
         }
         {
-            int* p = s->unk104B8;
+            int* values = slot->mPersistentValues;
             for (std::hash_map<const char*, bool, std::hash<const char*>, CStrEqual>::iterator it = persistantBoolValues.begin();
                  it != persistantBoolValues.end(); ++it) {
-                *p++ = (*it).second;
+                *values++ = (*it).second;
             }
         }
-        s->mBoolCount = persistantBoolValues.size();
+        slot->mBoolCount = persistantBoolValues.size();
         {
-            float* p = s->unk10530;
+            float* values = slot->mFloatValues;
             for (std::hash_map<const char*, float, std::hash<const char*>, CStrEqual>::iterator it = persistantFloatValues.begin();
                  it != persistantFloatValues.end(); ++it) {
-                *p++ = (*it).second;
+                *values++ = (*it).second;
             }
         }
-        s->mFloatCount = persistantFloatValues.size();
+        slot->mFloatCount = persistantFloatValues.size();
         {
             int i = 0;
             for (std::hash_map<const char*, unsigned char, std::hash<const char*>, CStrEqual>::iterator it = persistantByteValues.begin();
                  it != persistantByteValues.end(); ++it) {
-                s->unk1053C[i++] = (*it).second;
+                slot->mByteValues[i++] = (*it).second;
             }
         }
-        s->mByteCount = persistantByteValues.size();
+        slot->mByteCount = persistantByteValues.size();
         if (mPlayer) {
-            int a;
-            int b;
-            PlayerQuestion m(0x11, &a, &b);
-            mPlayer->handleMessage(&m);
-            s->unk2C = a;
-            s->unk30 = b;
-            int c = 0;
-            int e = 0;
-            PlayerQuestion m2(0x13, &c, &e);
-            mPlayer->handleMessage(&m2);
-            s->unk34 = c;
-            s->unk38 = e;
+            int stars;
+            int maxStars;
+            PlayerQuestion starsQuery(0x11, &stars, &maxStars);
+            mPlayer->handleMessage(&starsQuery);
+            slot->mStars = stars;
+            slot->mMaxStars = maxStars;
+            int arrows = 0;
+            int maxArrows = 0;
+            PlayerQuestion arrowsQuery(0x13, &arrows, &maxArrows);
+            mPlayer->handleMessage(&arrowsQuery);
+            slot->mArrows = arrows;
+            slot->mMaxArrows = maxArrows;
         }
         if (g_jackArmor) {
-            s->mArmor = g_jackArmor->mArmorType;
-            s->unk40 = g_jackArmor->mLevel;
-            s->unk44 = g_jackArmor->mHits;
+            slot->mArmor = g_jackArmor->mArmorType;
+            slot->mArmorLevel = g_jackArmor->mLevel;
+            slot->mArmorHits = g_jackArmor->mHits;
         } else {
-            s->mArmor = -1;
+            slot->mArmor = -1;
         }
-        g_pMissionTracker->fn_80094F98(s);
-        fn_800C3D94(s, level, sim->levelGraph);
+        g_pMissionTracker->writeToSave(slot);
+        saveLevelState(slot, level, sim->levelGraph);
     }
     if (g_spawnManager) {
         g_spawnManager->forgetAll();
     }
-    if (unk20) {
-        delete unk20;
+    if (mCamera) {
+        delete mCamera;
     }
-    unk20 = 0;
+    mCamera = 0;
     for (std::vector<EffectGraph*>::iterator g = sim->fxGraphs.begin(); g != sim->fxGraphs.end(); g++) {
         if (*g) {
             delete (NodeGraph*)*g;
@@ -1389,10 +1402,10 @@ void Game::fn_8007ECA4(int save)
         delete g_playerInteraction;
     }
     g_playerInteraction = 0;
-    deleteSpawner((CritterRespawner*)sim->unkFC);
-    sim->unkFC = 0;
-    deleteCookieSet((Set_800EC88C*)sim->unk100);
-    sim->unk100 = 0;
+    deleteSpawner((CritterRespawner*)sim->mRespawner);
+    sim->mRespawner = 0;
+    deleteCookieSet((AICookieSet*)sim->mCookies);
+    sim->mCookies = 0;
     ((Renderer*)sim->renderer)->shutdown();
     if (g_hud) {
         g_hud->setBossMeter(0, 0.0f);
@@ -1421,55 +1434,56 @@ void viewportOfShape(float aspect, const float* size)  // a viewport of that sha
 
 // A compiled-out timer bar: the original keeps each phase's colour (built, never used) and its
 // name, an unreferenced string in .rodata at that point ("Advance Camera", "Setup Frame", "Render")
-static inline void fn_8007F538_timer(const char* name, const Vec4& colour) {}
+static inline void timerLabel(const char* name, const Vec4& colour) {}
 
-int Game::fn_8007F538(float dt)
+// 0x8007F538
+int Game::drawFrame(float timeStep)
 {
     // NON-MATCHING: the original calls Quat::__aml where ours inlines it; ours calls __ml
     // where the original inlines it; 242 of 787 instructions differ (ours has 10 more), starting
-    // before the call to fn_80169414.
+    // before the call to beginRenderFrame.
     Sim* sim = g_sim;
-    fn_80169414();
-    if (fn_801692B4()) {
+    beginRenderFrame();
+    if (isGameOver()) {
         return 0;
     }
     Size2D screen(*(const Size2D*)getScreenSizeFloats());
     Camera* cam = (Camera*)sim->cameraStack->top();
     if (!mPadPulled && mWaitFrames == 0.0f) {
-        Vec4 c1(0.0f, 1.0f, 1.0f, 1.0f);
-        fn_8007F538_timer("Advance Camera", c1);
+        Vec4 cyan(0.0f, 1.0f, 1.0f, 1.0f);
+        timerLabel("Advance Camera", cyan);
         if (cam) {
-            cam->fn_8006F964(dt);
+            cam->updateCamera(timeStep);
         }
-        Camera* other = (Camera*)unk20;
+        Camera* other = (Camera*)mCamera;
         if (other && other != cam) {
-            other->fn_8006F964(dt);
+            other->updateCamera(timeStep);
         }
         static SettingHandle animated("enable animated textures", 1, 0, 2, 0);
         if (animated.getValue()) {
-            GameShader::advanceTime(dt);
+            GameShader::advanceTime(timeStep);
         }
     }
     {
-        Vec4 c2(0.0f, 0.5f, 0.0f, 1.0f);
-        fn_8007F538_timer("Setup Frame", c2);
+        Vec4 green(0.0f, 0.5f, 0.0f, 1.0f);
+        timerLabel("Setup Frame", green);
     }
     float fov = cam ? cam->getFov() * 0.017453292f : 1.0471976f;
-    float t = tanf(fov * 0.5f);
-    Size2D a(1.0f, 1.0f);
-    float tv = t * (screen.mHeight / screen.mWidth) * (a.mWidth / a.mHeight);
-    fn_801697F4(-t, t, -tv, tv, 0.11f, g_farPlane);
+    float tanHalf = tanf(fov * 0.5f);
+    Size2D aspect(1.0f, 1.0f);
+    float tanV = tanHalf * (screen.mHeight / screen.mWidth) * (aspect.mWidth / aspect.mHeight);
+    setFrustum(-tanHalf, tanHalf, -tanV, tanV, 0.11f, g_farPlane);
     if (cam && cam->mZone) {
-        Vec eye = cam->fn_800F59E4();
-        float sx, sy;
-        getShake(&sx, &sy);
-        Quat q = cam->getRotation();
-        if (sx != 0.0f || sy != 0.0f) {
-            q *= fn_8007F538_inline(q.getXAxis(), randomFloat(-sx, sx));
-            q = q * fn_8007F538_inline(q.getZAxis(), randomFloat(-sy, sy));
+        Vec eye = cam->getEye();
+        float shakeX, shakeY;
+        getShake(&shakeX, &shakeY);
+        Quat rot = cam->getRotation();
+        if (shakeX != 0.0f || shakeY != 0.0f) {
+            rot *= axisRotation(rot.getXAxis(), randomFloat(-shakeX, shakeX));
+            rot = rot * axisRotation(rot.getZAxis(), randomFloat(-shakeY, shakeY));
         }
-        setViewTransform(Quat(0.70710677f, 0.0f, 0.0f, 0.70710677f) * q.inverse(), -eye);
-        *(ClipPlanes*)&sim->unk114 = *getViewClipPlanes();
+        setViewTransform(Quat(0.70710677f, 0.0f, 0.0f, 0.70710677f) * rot.inverse(), -eye);
+        *(ClipPlanes*)&sim->mClipPlanes = *getViewClipPlanes();
         LookInfo best;
         best.mColor = g_whiteF;
         best.unk2C = 1;
@@ -1478,14 +1492,14 @@ int Game::fn_8007F538(float dt)
         best.unk4 = 0.0f;
         best.unk8 = 0.0f;
         BoxTreeLeafVector found(0);
-        AABox box(cam->fn_800F59E4(), cam->fn_800F59E4());
+        AABox box(cam->getEye(), cam->getEye());
         findThingsInBox((BoxTree*)sim->things, box, found);
         for (unsigned long i = 0; i < found.size(); i++) {
-            Thing* o = (Thing*)found[i];
+            Thing* thing = (Thing*)found[i];
             LookInfo info;
-            CollisionHit h;
-            if (o->testContact((int)cam, (void*)tempPtr(cam->fn_800F59E4()), 0x20, &h)) {
-                if (o->fn_8014A3D4(&info)) {
+            CollisionHit hit;
+            if (thing->testContact((int)cam, (void*)tempPtr(cam->getEye()), 0x20, &hit)) {
+                if (thing->getDebugInfo(&info)) {
                     best = info;
                 }
             }
@@ -1495,17 +1509,17 @@ int Game::fn_8007F538(float dt)
         ((Renderer*)sim->renderer)->gatherVisible(0);
     }
     {
-        Vec4 c3(0.0f, 1.0f, 0.0f, 1.0f);
-        fn_8007F538_timer("Render", c3);
+        Vec4 green2(0.0f, 1.0f, 0.0f, 1.0f);
+        timerLabel("Render", green2);
     }
     ((Renderer*)sim->renderer)->renderFrame();
     if (!mInFrontEnd) {
-        fn_8015D568();
+        drawQueuedLines();
         drawLabels();
     }
     setupScreenProjection();
-    fn_8014BA38(0, Size2D(1.0f, 1.0f));
-    Size2D sz = getScreenSize();
+    begin2D(0, Size2D(1.0f, 1.0f));
+    Size2D size = getScreenSize();
     SharedVarHandle showUi("game_camera_show_ui");
     if (mInPauseMenu) {
         g_pauseMenu->draw();
@@ -1520,10 +1534,10 @@ int Game::fn_8007F538(float dt)
     }
     getOverlays()->draw();
     if (g_renderFadeOut.getValue()) {
-        const Vec4* c = sim->fader->fn_v02();
-        if (c->mW != 0.0f) {
-            setImmediateMaterial(*c, 0, 0.0f, 0, 0);
-            addRect(sz.mWidth * -0.5f - 3.0f, sz.mHeight * -0.5f - 3.0f, sz.mWidth + 6.0f, sz.mHeight + 6.0f);
+        const Vec4* fade = sim->fader->fn_v02();
+        if (fade->mW != 0.0f) {
+            setImmediateMaterial(*fade, 0, 0.0f, 0, 0);
+            addRect(size.mWidth * -0.5f - 3.0f, size.mHeight * -0.5f - 3.0f, size.mWidth + 6.0f, size.mHeight + 6.0f);
             flushImmediate();
         }
     }
@@ -1531,22 +1545,22 @@ int Game::fn_8007F538(float dt)
         mDebugMenu->drawMenu();
     }
     if (mPadPulled) {
-        Size2D z = getScreenSize();
-        float x = z.mWidth * 0.5;
-        float y = z.mHeight * 0.5;
+        Size2D size2 = getScreenSize();
+        float halfWidth = size2.mWidth * 0.5;
+        float halfHeight = size2.mHeight * 0.5;
         setImmediateMaterial(Vec4(0.0f, 0.0f, 0.0f, 0.75f), 0, 0.0f, 0xC0000, 0);
-        addRect(-x, -y, x + x, y + y);
+        addRect(-halfWidth, -halfHeight, halfWidth + halfWidth, halfHeight + halfHeight);
         setupScreenProjection();
-        fn_8014BA38(0, Size2D(1.0f, 1.0f));
+        begin2D(0, Size2D(1.0f, 1.0f));
         ConfigTable cfg("frontend");
         FixedString<0xFC> key;
         char name[0x100];
-        fn_8007F538_inline2(name, "pulled_controller", 0x100);
+        copyString(name, "pulled_controller", 0x100);
         FixedString<0xFC> msg;
-        fn_8007F538_inline2(msg.mText, cfg.getString(name, name), 0x100);
+        copyString(msg.mText, cfg.getString(name, name), 0x100);
         formatText(key.mText, "gc_%s", name);
-        fn_8007F538_inline2(msg.mText, cfg.getString(key.mText, msg.mText), 0x100);
-        g_hud->fn_800E553C(msg.mText);
+        copyString(msg.mText, cfg.getString(key.mText, msg.mText), 0x100);
+        g_hud->showMessage(msg.mText);
     }
     if (!isDiscOK()) {
         showDiscError();
@@ -1557,9 +1571,10 @@ int Game::fn_8007F538(float dt)
         saveScreenshot(shot.mText);
     }
     g_levelFrames++;
-    return fn_8016569C(1);
+    return endFrame(1);
 }
 
+// 0x8008015C
 void Game::update()  // advances the time of day
 {
     // NON-MATCHING: the original calls checkReset where ours inlines it; ours calls
@@ -1578,21 +1593,21 @@ void Game::update()  // advances the time of day
         g_dayNightTimer.set(g_dayNightTimer.get() - 1.0f);
         g_currentDay.set(g_currentDay.get() + 1.0f);
     }
-    Node* g = mDayNightTimer;
-    if (g) {
-        float t = g_dayNightTimer.get();
+    Node* timerNode = mDayNightTimer;
+    if (timerNode) {
+        float time = g_dayNightTimer.get();
         float* range = mDayNightTimer->mAttributes;
-        g->setAttribute(6, t * (range[1] - range[0]) + range[0]);
+        timerNode->setAttribute(6, time * (range[1] - range[0]) + range[0]);
     }
     advancePool(getManager()->mScaledFrameTime);
     Vec pos(0.0f, 0.0f, 0.0f);
-    Thing* p = (Thing*)g_sim->playerThing;
-    if (p) {
-        pos = p->getCenter();
+    Thing* thing = (Thing*)g_sim->playerThing;
+    if (thing) {
+        pos = thing->getCenter();
     }
     updateThingTree((ThingTree*)sim->things);
     checkReset();
-    fn_8007B584_inline(this);
+    scheduleTask(this);
 }
 
 // Two strings the original has unreferenced in .rodata among this function's ("Town_W1_Movie" after
@@ -1600,23 +1615,24 @@ void Game::update()  // advances the time of day
 // them. This empty inline stands in for it; what it was is unknown. "Town_W1_Movie" and
 // "levels/water/w1" are leftovers from Azurik: Rise of Perathia, Adrenium Games' previous game
 // ("w1" is its Water Hub, the first part of the Water Realm).
-static inline void fn_80080304_note(const char* s) {}
+static inline void note(const char* text) {}
 
-int Game::fn_80080304()
+// 0x80080304
+int Game::runFrame()
 {
     // NON-MATCHING: the original calls _M_erase where ours inlines it; the original's stack frame
     // is 0x10 bytes larger; an if/else is laid out the other way round; 214 of 1238 instructions
-    // differ (ours has 29 fewer), starting before the call to fn_801692B4.
+    // differ (ours has 29 fewer), starting before the call to isGameOver.
     Sim* sim = g_sim;
-    if (fn_801692B4()) {
+    if (isGameOver()) {
         return 9;
     }
     if (0.0f < mWaitFrames) {
-        float w = mWaitFrames - 1.0f;
-        if (w <= 0.0f) {
-            w = 0.0f;
+        float waitLeft = mWaitFrames - 1.0f;
+        if (waitLeft <= 0.0f) {
+            waitLeft = 0.0f;
         }
-        mWaitFrames = w;
+        mWaitFrames = waitLeft;
         return 0;
     }
     //! @bug: passes 1.0 a frame where the cheat watcher counts seconds (g_cheatStepTime is 1.0), so
@@ -1636,44 +1652,44 @@ int Game::fn_80080304()
     }
     g_dynamicMusic.update();
     if (mMissionTally) {
-        if (fn_80078834_inline(pad, 1) || fn_80078834_inline(pad, 5) || fn_80078834_inline(pad, 2) ||
-            fn_80078834_inline(pad, 0)) {
+        if (pressedButton(pad, 1) || pressedButton(pad, 5) || pressedButton(pad, 2) ||
+            pressedButton(pad, 0)) {
             static GotoRequest next;
             next.mStartSpot = mNextLevel;
-            next.mLevel = unk348;
-            req->mLevelRequest = (int)&next;
+            next.mLevel = mTallyLevel;
+            req->mLevelRequest = &next;
         }
     }
     const Vec4* fade = g_sim->fader->fn_v02();
     if (mInFrontEnd && !mPadPulled) {
         mFrontEndFrames++;
-        if (fn_80078834()) {
+        if (updateFrontEnd()) {
             mFrontEndFrames = 0;
         }
     } else if (!mInFrontEnd && !mPadPulled && !mInPauseMenu && g_renderFadeOut.getValue() && fade->mW < 0.1f &&
-               fn_80078834_inline(pad, 7)) {
+               pressedButton(pad, 7)) {
         getPad(g_playerPad)->mRumble[0] = 0.0f;
         SharedVarHandle showUi("game_camera_show_ui");
         if (!mPaused && !mMissionTally && !mInPauseMenu && !getOverlays()->mRunning &&
             ((!mCutScene && sim->cameraStack->topIsUsable()) || showUi.get() != 0.0f)) {
             getOverlays()->stopAll();
             mInPauseMenu = 1;
-            g_pauseMenu->fn_8009786C();
+            g_pauseMenu->open();
         }
     } else if (mPaused) {
-        if (fn_80078834_inline(pad, 1)) {
+        if (pressedButton(pad, 1)) {
             resumeAllSounds();
             mPaused = 0;
             g_hud->endTally();
             mInPauseMenu = 1;
-            g_pauseMenu->fn_8009786C();
+            g_pauseMenu->open();
         }
     }
     if (mPaused) {
-        g_hud->fn_800E5CA8();
+        g_hud->tallyInput();
         if (mPadPulled) {
             for (int i = 0; i < 4; i++) {
-                if (fn_80078834_inline(getPad(i), 7)) {
+                if (pressedButton(getPad(i), 7)) {
                     g_playerPad = i;
                     mPadPulled = 0;
                 }
@@ -1682,7 +1698,7 @@ int Game::fn_80080304()
         return 0;
     }
     if (mInPauseMenu && !mPadPulled) {
-        g_pauseMenu->fn_800985BC();
+        g_pauseMenu->handlePad();
         switch (g_pauseChoice) {
         case 0:
             mInPauseMenu = 0;
@@ -1702,30 +1718,30 @@ int Game::fn_80080304()
             static GotoRequest quit;
             quit.mMovie = "";
             quit.mLevel = "levels/frontend_level";
-            req->mLevelRequest = (int)&quit;
+            req->mLevelRequest = &quit;
             for (int i = 5; i != 0; i--) {
-                fn_80169414();
+                beginRenderFrame();
                 setClearColor(g_blackF, 3);
-                fn_8016569C(1);
+                endFrame(1);
             }
             return 0;
         }
         }
         return 0;
     }
-    if (fn_80078834_inline(pad, 8)) {
+    if (pressedButton(pad, 8)) {
         g_hud->showCounters();
     }
     if (mCutScene) {
-        if (fn_80078834_inline(pad, 0)) {
+        if (pressedButton(pad, 0)) {
         static GotoRequest end;
         end.mLevel = "end-of-cut-scene";
-        req->mLevelRequest = (int)&end;
+        req->mLevelRequest = &end;
     }
     } else {
         if (mPadPulled) {
             for (int i = 0; i < 4; i++) {
-                if (fn_80078834_inline(getPad(i), 7)) {
+                if (pressedButton(getPad(i), 7)) {
                     g_playerPad = i;
                     mPadPulled = 0;
                 }
@@ -1736,9 +1752,9 @@ int Game::fn_80080304()
             resumeAllSounds();
         }
     }
-    if (req->unk4) {
-        req->unk4 = 0;
-        fn_8007ECA4(1);
+    if (req->mReload) {
+        req->mReload = 0;
+        unloadLevel(1);
         gotoLevel(0, 0);
     }
     GotoRequest* to = (GotoRequest*)req->mLevelRequest;
@@ -1751,12 +1767,12 @@ int Game::fn_80080304()
         }
         if (strcmp(what, "roll_credits") == 0) {
             g_pMissionTracker->setMovieSeen(g_pMissionTracker->mMission, 1);
-            fn_8007ECA4(0);
-            fn_80169674();
+            unloadLevel(0);
+            freeTextureObjects();
             {
                 FileNameSet none;
                 setPermanentFiles(none, 0);
-                fn_8007CF1C();
+                showLoadingScreen();
                 packDefaultPool();
                 if (g_hud) {
                     delete g_hud;
@@ -1775,8 +1791,8 @@ int Game::fn_80080304()
         if (isNameSet(name)) {
             level = name;
             if (!mCutScene) {
-                fn_8007F538_inline2(mAfterMovie, what ? what : "", 0x104);
-                fn_8007F538_inline2(unk23C, where ? where : "", 0x104);
+                copyString(mAfterMovie, what ? what : "", 0x104);
+                copyString(mSpotAfterMovie, where ? where : "", 0x104);
             }
         } else if (mCutScene && what && strcmp(what, "end-of-cut-scene") == 0) {
             what = mAfterMovie;
@@ -1787,7 +1803,7 @@ int Game::fn_80080304()
                 // Azurik's start (its Water Hub): this game has no such level
                 if (strcmp(what, "start-playing") == 0 && isNameSet("levels/water/w1")) {
                     level = "levels/water/w1";
-                    fn_80080304_note("Town_W1_Movie");
+                    note("Town_W1_Movie");
                 } else {
                     level = sim->name;
                 }
@@ -1797,8 +1813,8 @@ int Game::fn_80080304()
         } else {
             if (what) {
                 if (strcmp(what, "last-save-spot") == 0) {
-                    fn_80080304_note("auto save on level load");
-                    fn_8007ECA4(0);
+                    note("auto save on level load");
+                    unloadLevel(0);
                     gotoLevel(0, 0);
                     goto done;
                 }
@@ -1812,32 +1828,32 @@ int Game::fn_80080304()
         }
     done:
         if (level) {
-            fn_8007ECA4(0);
+            unloadLevel(0);
             if (movie) {
-                fn_80169674();
+                freeTextureObjects();
                 {
                     FileNameSet none;
                     setPermanentFiles(none, 0);
-                    fn_8007CF1C();
+                    showLoadingScreen();
                     packDefaultPool();
                     if (g_hud) {
                         delete g_hud;
                     }
-                    fn_800E5238(movie);
+                    playMovieScreen(movie);
                     FileNameSet files(alwaysLoadedFiles());
                     setPermanentFiles(files, 0);
-                    fn_8007CF1C();
+                    showLoadingScreen();
                     g_hud = new Hud;
                 }
             }
             return 10;
         }
     }
-    fn_8015D060();
+    ageQueuedLines();
     clearLabels();
-    TaskManager* m = getEffectScheduler();
-    g_sim->scheduler = m;
-    m->advance(m->mFrame + 1, 1.0f);
+    TaskManager* effects = getEffectScheduler();
+    g_sim->scheduler = effects;
+    effects->advance(effects->mFrame + 1, 1.0f);
     static float slow = g_difficultySpeed;
     static float slow2 = g_gameSpeed;
     slow = (g_difficultySpeed - slow) * 0.1f + slow;
@@ -1849,14 +1865,14 @@ int Game::fn_80080304()
         slow2 = g_gameSpeed;
     }
     if (0.0f < slow) {
-        TaskManager* s = getMainScheduler();
-        g_sim->scheduler = s;
-        s->advance(s->mFrame + 1, slow);
+        TaskManager* main = getMainScheduler();
+        g_sim->scheduler = main;
+        main->advance(main->mFrame + 1, slow);
     }
     if (0.0f < slow2) {
-        TaskManager* s = getGameScheduler();
-        g_sim->scheduler = s;
-        s->advance(s->mFrame + 1, slow2);
+        TaskManager* main = getGameScheduler();
+        g_sim->scheduler = main;
+        main->advance(main->mFrame + 1, slow2);
     }
     g_sim->scheduler = getMainScheduler();
     Camera* cam = (Camera*)sim->cameraStack->top();
@@ -1874,12 +1890,12 @@ int Game::fn_80080304()
     bool rumble = 0.0f < g_options.mRumble;
     enableRumble(rumble, 1);
     if (rumble) {
-        float a, b;
-        getRumble(&a, &b);
+        float rumble1, rumble2;
+        getRumble(&rumble1, &rumble2);
     } else {
         pad->mRumble[0] = 0.0f;
     }
-    fn_8018FD38(pos);
+    setListenerPos(pos);
     sim->fxGraphs.erase(std::remove_if(sim->fxGraphs.begin(), sim->fxGraphs.end(), (int (*)(EffectGraph*))deleteFinishedGraph),
                         sim->fxGraphs.end());
     if (sim->objectsToDelete.begin() != sim->objectsToDelete.end()) {
@@ -1969,7 +1985,7 @@ int Game::fn_80080304()
     static GotoRequest cycle;
     cycle.mStartSpot = "";
     cycle.mLevel = *(levels + i);
-    req->mLevelRequest = (int)&cycle;
+    req->mLevelRequest = &cycle;
     return 0;
 }
 
@@ -2002,15 +2018,16 @@ void makeGame()  // makes the game
     files.insert(FileName("system.res"));
     files.insert(FileName("powerups.res"));
     setPermanentFiles(files, 0);
-    fn_8007CF1C();
-    fn_800E9D84();
+    showLoadingScreen();
+    readGunTypes();
     readSpecies();
-    fn_8009DD9C();
+    listKindNames();
     registerCritterGenerator();
     g_game = new Game;
 }
 
-void fn_80081C6C()  // the disc error messages
+// 0x80081C6C
+void showDiscErrors()  // the disc error messages
 {
     // NON-MATCHING: largely different code; the original calls checkReset where ours inlines it;
     // ours calls OSGetResetButtonState, OSResetSystem, VIFlush where the original inlines it; an
@@ -2018,35 +2035,35 @@ void fn_80081C6C()  // the disc error messages
     // starting before the call to OSReport.
     OSReport("in pdcemNL\n");
     getPad(g_playerPad)->mRumble[0] = 0.0f;
-    int s = diskGetStatus();
-    if (s != 5) {
+    int status = diskGetStatus();
+    if (status != 5) {
         checkReset();
     }
-    switch (s) {
+    switch (status) {
     case 0:
         return;
     case 3:
-        fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
+        showTextMessage("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
         return;
     case 2:
-        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
+        showTextMessage("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         return;
     case 1:
-        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
+        showTextMessage("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
                     "Jack: The Shadow of Aku.");
         g_discOpenFrame = getTaskManager()->mFrame;
         return;
     case 5:
-        fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube Instruction "
+        showTextMessage("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube Instruction "
                     "Booklet\nfor more information.");
         return;
     case 4:
-        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction "
+        showTextMessage("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction "
                     "Booklet\nfor more information.");
         return;
     }
-    fn_800CB450("An unexplained error happened.");
+    showTextMessage("An unexplained error happened.");
 }
 
 // 0x80081D70
@@ -2058,32 +2075,32 @@ void showDiscError()  // the disc error messages
     FixedString<0x180> text;  // not used (a compiled-out message?)
     switch (diskGetStatus()) {
     case 5:
-        fn_800CB450("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube "
+        showTextMessage("An error has occurred.\nTurn the power off and refer to the\nNintendo GameCube "
                     "Instruction\nBooklet for more information.");
         break;
     case 2:
-        fn_800CB450("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
+        showTextMessage("Please insert Samurai Jack: The Shadow \nof Aku Game Disc.");
         break;
     case 1:
-        fn_800CB450("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
+        showTextMessage("The Disc Cover is open. Please close the \nDisc Cover if you want to continue playing \nSamurai "
                     "Jack: The Shadow of Aku.");
         g_discOpenFrame = getTaskManager()->mFrame;
         break;
     case 3:
-        fn_800CB450("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
+        showTextMessage("This is not the Samurai Jack: The Shadow \nof Aku Game Disc. Please insert \nthe Samurai Jack: The "
                     "Shadow of Aku Game Disc.");
         break;
     case 4:
-        fn_800CB450("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
+        showTextMessage("The Game Disc could not be read.  Please\nread the Nintendo GameCube\nInstruction Booklet "
                     "for\nmore information.");
         break;
     }
 }
 
 // Three font names that the original has unreferenced in .rodata after the disc messages (a
-// compiled-out debug print's fonts?); like fn_8007B468_name, an unused inline stands in for
+// compiled-out debug print's fonts?); like schedulerName, an unused inline stands in for
 // whatever used them.
-inline const char* fn_80081D70_font(int i)
+inline const char* fontName(int i)
 {
     if (i == 0) {
         return "fontred";
@@ -2112,9 +2129,9 @@ void newMissions()  // a new set of missions
 }
 
 // 0x80084C3C
-void setViewportFloat(float x, float y, float width, float height)
+void setViewportFloat(float left, float top, float width, float height)
 {
-    setViewportRect((int)x, (int)y, (int)width, (int)height);
+    setViewportRect((int)left, (int)top, (int)width, (int)height);
 }
 
 // 0x80084C94
@@ -2180,28 +2197,28 @@ void backToFrontend()  // back to the front end
     if (!g_game) {
         makeGame();
     } else {
-        g_game->fn_8007ECA4(1);
+        g_game->unloadLevel(1);
         g_game->gotoLevel("levels/frontend_level", "startspot");
     }
 }
 
 // 0x80084F04
-int drawGame(float dt)
+int drawGame(float timeStep)
 {
-    return g_game->fn_8007F538(dt);
+    return g_game->drawFrame(timeStep);
 }
 
 // 0x80084F28
 int getGameResult()
 {
-    return g_game->fn_80080304();
+    return g_game->runFrame();
 }
 
 // 0x80084F4C
 void deleteGame()  // deletes the game
 {
     if (g_game) {
-        g_game->fn_8007ECA4(1);
+        g_game->unloadLevel(1);
         if (g_game) {
             delete g_game;
         }

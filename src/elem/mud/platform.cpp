@@ -37,7 +37,7 @@ extern float g_floatThree;  // 3.0f
 
 void invertMatrix(const Mat& matrix, Mat& inverse);
 void rotateVector(const Mat& matrix, const Vec& in, Vec& out);
-Class_8012653C_Zone* fn_80143410(Sim* sim, const CellId* id);
+CellZone* getCellZone(Sim* sim, const CellId* id);
 
 // The name of a kind of platform
 struct PlatformKind {
@@ -115,7 +115,7 @@ Platform::Platform(const PlatformDesc* desc)
         mSectors = allocArray<Sector>(mAllocator, mSectorCount);
         if (mSectors) {
             for (int i = 0; i < mSectorCount; i++) {
-                mSectors[i].fn_801366E4((const char*)desc->mParts + i * 0x44, (Renderer*)g_sim->renderer,
+                mSectors[i].setUp(&desc->mParts[i], (Renderer*)g_sim->renderer,
                                       desc->mInInstance ^ 1);
             }
         } else {
@@ -139,7 +139,7 @@ void Platform::setDrawZone(RefList* zone)
     }
     if (zone) {
         for (i = 0; i < mSectorCount; i++) {
-            static_cast<Class_8012653C_Zone*>(zone)->fn_v08(&mSectors[i]);
+            static_cast<CellZone*>(zone)->fn_v08(&mSectors[i]);
         }
     }
     mDrawZone.attach(zone);
@@ -158,11 +158,11 @@ static inline int getMovingFrame(const Platform* platform)
 }
 
 // 1 / sqrt(x)
-static inline float invSqrt(float x)
+static inline float invSqrt(float value)
 {
     float estimate;
-    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(x));
-    return g_floatHalf * (-(estimate * estimate * x - g_floatThree) * estimate);
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
+    return g_floatHalf * (-(estimate * estimate * value - g_floatThree) * estimate);
 }
 
 static inline unsigned long minLength(unsigned long first, unsigned long second)  // the smaller
@@ -199,9 +199,9 @@ static inline Vec operator+(const Vec& left, const Vec& right)
     return Vec(left.mX + right.mX, left.mY + right.mY, left.mZ + right.mZ);
 }
 
-static inline void scaleMatrix44(float matrix[4][4], float x, float y, float z)
+static inline void scaleMatrix44(float matrix[4][4], float scaleX, float scaleY, float scaleZ)
 {
-    PSMTX44Scale(matrix, x, y, z);
+    PSMTX44Scale(matrix, scaleX, scaleY, scaleZ);
 }
 
 // The matrix pair with a scale applied on each side
@@ -213,13 +213,14 @@ static inline MatrixPair scalePair(const MatrixPair& pair, const float scale[4][
     return result;
 }
 
-int Platform::testSweep(const void* s, void* h)
+// 0x80126684
+int Platform::testSweep(const void* sweepData, void* hitData)
 {
     // NON-MATCHING: the original keeps `moving` in cr4 (a callee-saved CR field, one compare
     // for both tests); ours saves cr0 in a GPR around the calls. The turn speed's `d` and the
     // position temporary also take each other's stack slots.
-    const Sweep* seg = (const Sweep*)s;
-    SweepHit* hit = (SweepHit*)h;
+    const Sweep* seg = (const Sweep*)sweepData;
+    SweepHit* hit = (SweepHit*)hitData;
     if (!(seg->mMask & mSurface.mFlags)) {
         return 0;
     }
@@ -233,86 +234,87 @@ int Platform::testSweep(const void* s, void* h)
     if (seg->mMover && !(seg->mMover->mFlags & mCollideMask)) {
         return 0;
     }
-    float sn[4][4];
-    float sp[4][4];
-    scaleMatrix44(sn, 1.0f, 1.0f, seg->mRadiusRatio);
-    scaleMatrix44(sp, 1.0f, 1.0f, seg->mHeightRatio);
-    MatrixPair m2 = scalePair(mTransform, sn, sp);
-    int f = getMovingFrame(this);
-    const int moving = seg->mOnPlatforms != 0.0f && mPrevFrame == f;
-    Vec a;
+    float scaled[4][4];
+    float scaledInv[4][4];
+    scaleMatrix44(scaled, 1.0f, 1.0f, seg->mRadiusRatio);
+    scaleMatrix44(scaledInv, 1.0f, 1.0f, seg->mHeightRatio);
+    MatrixPair pair = scalePair(mTransform, scaled, scaledInv);
+    int frame = getMovingFrame(this);
+    const int moving = seg->mOnPlatforms != 0.0f && mPrevFrame == frame;
+    Vec moved;
     if (moving) {
-        a = transformPointBy(mPrevTransform.mInverse, seg->mFrom);
-        a = transformPointBy(m2.mMatrix, a);
+        moved = transformPointBy(mPrevTransform.mInverse, seg->mFrom);
+        moved = transformPointBy(pair.mMatrix, moved);
     } else {
-        a = seg->mScaledFrom;
+        moved = seg->mScaledFrom;
     }
-    if (!fn_8016D1B0(mMesh, seg->mRadius, a, seg->mScaledTo, (const MatrixPair*)&m2, (CollisionHit*)hit, 0x8000)) {
+    if (!sweepSphereAt(mMesh, seg->mRadius, moved, seg->mScaledTo, (const MatrixPair*)&pair, (CollisionHit*)hit, 0x8000)) {
         return 0;
     }
     hit->mSurface = mSurface;
     if (moving) {
-        Vec p = transformPointBy(m2.mInverse, hit->mPoint);
-        p = transformPointBy(mPrevTransform.mMatrix, p);
-        p = transformPointBy(*(Mat*)sn, p);
-        hit->mPointVelocity = (hit->mPoint - p) * (1.0f / getManager()->mScaledFrameTime);
+        Vec point = transformPointBy(pair.mInverse, hit->mPoint);
+        point = transformPointBy(mPrevTransform.mMatrix, point);
+        point = transformPointBy(*(Mat*)scaled, point);
+        hit->mPointVelocity = (hit->mPoint - point) * (1.0f / getManager()->mScaledFrameTime);
     }
     hit->mPoint.mZ *= seg->mHeightRatio;
     hit->mPointVelocity.mZ *= seg->mHeightRatio;
     hit->mNormal.mZ *= seg->mRadiusRatio;
-    float l = hit->mNormal.lengthSquared();
-    if (l != 0.0f) {
-        hit->mNormal *= fastRsqrt(l);
+    float lengthSq = hit->mNormal.lengthSquared();
+    if (lengthSq != 0.0f) {
+        hit->mNormal *= fastRsqrt(lengthSq);
     }
     if (mSurface.mFlags & 8) {
         if (mTurnSpeed != 0.0f) {
-            Vec d = a - getTranslation(mTransform.mMatrix);
-            d.mZ = 0.0f;
-            float l2 = d.lengthSquared();
-            if (l2 >= 1e-6f) {
-                d *= mTurnSpeed * fastRsqrt(l2);
+            Vec offset = moved - getTranslation(mTransform.mMatrix);
+            offset.mZ = 0.0f;
+            float distSq = offset.lengthSquared();
+            if (distSq >= 1e-6f) {
+                offset *= mTurnSpeed * fastRsqrt(distSq);
             }
-            hit->mSurface.mSpeed = d;
+            hit->mSurface.mSpeed = offset;
         } else {
             hit->mSurface.mSpeed = rotatedVector(mTransform.mMatrix, mSurface.mSpeed);
-            const Vec& n = hit->mNormal;
-            Vec& w = hit->mSurface.mSpeed;
-            float d = (w.mX * n.mX + w.mY * n.mY + w.mZ * n.mZ) / n.lengthSquared();
-            hit->mPointVelocity += Vec(w.mX - n.mX * d, w.mY - n.mY * d, w.mZ - n.mZ * d);
+            const Vec& normal = hit->mNormal;
+            Vec& speed = hit->mSurface.mSpeed;
+            float offset = (speed.mX * normal.mX + speed.mY * normal.mY + speed.mZ * normal.mZ) / normal.lengthSquared();
+            hit->mPointVelocity += Vec(speed.mX - normal.mX * offset, speed.mY - normal.mY * offset, speed.mZ - normal.mZ * offset);
         }
     }
     return 1;
 }
 
-int Platform::testContact(int a, void* b, int c, void* d)
+// 0x80126CC4
+int Platform::testContact(int thingArg, void* pointArg, int arg2, void* hitArg)
 {
     // NON-MATCHING: `v` and the position temporary take each other's stack slots (and
     // two saved registers are swapped)
-    Thing* o = (Thing*)a;
-    const Vec& p = *(const Vec*)b;
-    SweepHit* out = (SweepHit*)d;
-    if (!(c & mSurface.mFlags) || !mMesh || (o && !(o->mFlags & mCollideMask))) {
+    Thing* thing = (Thing*)thingArg;
+    const Vec& point = *(const Vec*)pointArg;
+    SweepHit* out = (SweepHit*)hitArg;
+    if (!(arg2 & mSurface.mFlags) || !mMesh || (thing && !(thing->mFlags & mCollideMask))) {
         return 0;
     }
-    Vec q = transformPointBy(mTransform.mInverse, p);
-    CollisionHit h;
-    if (fn_8016E138(mMesh, q, &h, 0x8000) <= 0) {
+    Vec local = transformPointBy(mTransform.mInverse, point);
+    CollisionHit hit;
+    if (castDown(mMesh, local, &hit, 0x8000) <= 0) {
         return 0;
     }
-    out->mPoint = transformPointBy(mTransform.mMatrix, h.mPoint);
-    out->mNormal = rotatedVector(mTransform.mMatrix, h.mNormal);
-    out->mTime = h.mTime;
-    out->mDepth = h.mDepth;
+    out->mPoint = transformPointBy(mTransform.mMatrix, hit.mPoint);
+    out->mNormal = rotatedVector(mTransform.mMatrix, hit.mNormal);
+    out->mTime = hit.mTime;
+    out->mDepth = hit.mDepth;
     out->mSurface = mSurface;
     if (8 & mSurface.mFlags) {
         if (mTurnSpeed != 0.0f) {
-            Vec v = p - getTranslation(mTransform.mMatrix);
-            v.mZ = 0.0f;
-            float l2 = v.lengthSquared();
-            if (l2 >= 1e-6f) {
-                v *= mTurnSpeed * invSqrt(l2);
+            Vec offset = point - getTranslation(mTransform.mMatrix);
+            offset.mZ = 0.0f;
+            float distSq = offset.lengthSquared();
+            if (distSq >= 1e-6f) {
+                offset *= mTurnSpeed * invSqrt(distSq);
             }
-            out->mSurface.mSpeed = v;
+            out->mSurface.mSpeed = offset;
         } else {
             out->mSurface.mSpeed = rotatedVector(mTransform.mMatrix, mSurface.mSpeed);
         }
@@ -335,7 +337,7 @@ void Platform::setMatrix(const Mat& matrix)
     if (mMesh) {
         AABox bounds;
         getTerrainBounds(mMesh, bounds);
-        bounds.fn_8017EBC0(mTransform.mMatrix, bounds);
+        bounds.transformBy(mTransform.mMatrix, bounds);
         ((BoxTreeLeaf*)this)->setBounds(bounds);
     }
     for (int i = 0; i < mSectorCount; i++) {
@@ -396,7 +398,7 @@ Platform* Platform::create(const PlatformDesc* desc)
     if (s_defaultCreator) {
         return s_defaultCreator(desc);
     }
-    return fn_8008D688<Platform, PlatformDesc>(desc->mAllocator, desc);
+    return allocThing<Platform, PlatformDesc>(desc->mAllocator, desc);
 }
 
 // 0x8012830C
@@ -420,26 +422,26 @@ void Platform::zoneChanged(LevelCell* old, LevelCell* cell)
 }
 
 // 0x80128408
-void Platform::fn_80128408(float value)
+void Platform::setAttribute25(float value)
 {
     for (int i = 0; i < mSectorCount; i++) {
-        mSectors[i].fn_8013816C(value);
+        mSectors[i].setAttribute25(value);
     }
 }
 
 // 0x80128440
-void Platform::fn_80128440(float value)
+void Platform::setAlphaLevel(float value)
 {
     for (int i = 0; i < mSectorCount; i++) {
-        (&mSectors[i])->fn_80133860(value);
+        (&mSectors[i])->setAlphaLevel(value);
     }
 }
 
 // 0x801284C0
-void Platform::fn_801284C0(float scale)
+void Platform::setFadeLevel(float scale)
 {
     for (int i = 0; i < mSectorCount; i++) {
-        (&mSectors[i])->fn_80133864(scale);
+        (&mSectors[i])->setFadeLevel(scale);
     }
 }
 
@@ -450,7 +452,7 @@ int Platform::testBox(void* box, const Mat* matrices, unsigned long mask, void* 
         return 0;
     }
     MatrixPair scaled = scalePair(mTransform, matrices[1].mValues, matrices[0].mValues);
-    if (!fn_8016D994(mMesh, *(const AABox*)box, (const MatrixPair&)scaled, (CollisionHit*)hit, 0x8000)) {
+    if (!findInBox(mMesh, *(const AABox*)box, (const MatrixPair&)scaled, (CollisionHit*)hit, 0x8000)) {
         return 0;
     }
     return 1;
@@ -469,18 +471,18 @@ void Platform::handleMessage(const void* message)
 void Platform::setCells(const void* cells)
 {
     const CellList& ids = *(const CellList*)cells;
-    Class_8012653C_Zone* zones[4];
+    CellZone* zones[4];
     int count = 0;
     int size = ids.size();
     for (int i = 0; i < size; i++) {
         const CellId& cell = ids.mData[i];
         if (cell.isValid()) {
             CellId id = cell;
-            zones[count++] = fn_80143410(g_sim, &id);
+            zones[count++] = getCellZone(g_sim, &id);
         }
     }
     for (int i = 0; i < mSectorCount; i++) {
-        mSectors[i].fn_80136B88((LevelCell**)zones, count);
+        mSectors[i].setZones((LevelCell**)zones, count);
     }
     if (count) {
         setZone((LevelCell*)zones[0]);
@@ -527,7 +529,7 @@ int Platform::isPlatform()
 }
 
 // 0x8012891C
-void Platform::fn_8012891C()
+void Platform::markReflections()
 {
     for (int i = 0; i < mSectorCount; i++) {
         mSectors[i].markReflection();

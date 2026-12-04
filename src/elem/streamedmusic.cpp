@@ -10,7 +10,7 @@
 #include <string>
 #include <string.h>
 #include <math.h>
-void* operator new[](unsigned int size, const char* file, int line);
+void* operator new[](size_t size, const char* file, int line);
 #include "elem/bent/circular.h"
 #include "elem/bent/taskmanager.h"
 #include "elem/bent/staged.h"
@@ -127,7 +127,7 @@ public:
 
     Streamer() : trackPool(16)
     {
-        bus = fn_800F03EC(2);
+        bus = getSoundBus(2);
         rightVolume = 0.0f;
         suspended = 0;
         file = 0;
@@ -225,10 +225,10 @@ static inline StreamTrack* popFront(CircularNode* list)
 }
 
 // Whether value is in (lo, hi] on the ring
-static inline bool inRingRange(int lo, int hi, int value)
+static inline bool inRingRange(int low, int high, int value)
 {
-    const int between = (lo < value) != (hi < value);
-    if (hi < lo) {
+    const int between = (low < value) != (high < value);
+    if (high < low) {
         return !between;
     }
     return between;
@@ -256,12 +256,13 @@ static inline int minCount(int count, int limit)
     return count;
 }
 
-static inline float clampValue(float value, float lo, float hi)
+static inline float clampValue(float value, float low, float high)
 {
-    return value > lo ? (value < hi ? value : hi) : lo;
+    return value > low ? (value < high ? value : high) : low;
 }
 
-void fn_80145348()
+// 0x80145348
+void openNextTrack()
 {
     // NON-MATCHING: 10 of 109 instructions differ (ours has 1 more), starting before the call to
     // unlinkNode.
@@ -270,13 +271,13 @@ void fn_80145348()
     }
     if (!s_streamer.readyToPlay && !s_streamer.queued.empty()) {
         while (static_cast<StreamTrack*>(s_streamer.queued.next)->stopped) {
-            StreamTrack* t = popFront(&s_streamer.queued);
+            StreamTrack* track = popFront(&s_streamer.queued);
             if (s_streamer.buffered.empty()) {
-                s_streamer.trackPool.release(t);
+                s_streamer.trackPool.release(track);
                 s_streamer.trackCount--;
             } else {
-                t->skipped = 1;
-                moveToBack(&s_streamer.buffered, t);
+                track->skipped = 1;
+                moveToBack(&s_streamer.buffered, track);
             }
             if (s_streamer.queued.empty()) {
                 break;
@@ -284,13 +285,13 @@ void fn_80145348()
         }
     }
     if (!s_streamer.queued.empty()) {
-        StreamTrack* t = popFront(&s_streamer.queued);
-        s_streamer.openFile = t;
-        s_streamer.readOffset = t->header->offset;
-        s_streamer.readLeft = t->header->size;
+        StreamTrack* track = popFront(&s_streamer.queued);
+        s_streamer.openFile = track;
+        s_streamer.readOffset = track->header->offset;
+        s_streamer.readLeft = track->header->size;
         if (s_streamer.bufSize) {
-            TrackHeader* h = t->header;
-            if (h->unk0 == s_streamer.mStreamFormat && h->unk2 == s_streamer.unk50 && h->sampleRate == s_streamer.sampleRate && memcmp(&h->format, &s_streamer.format, sizeof(TrackFormat)) == 0) {
+            TrackHeader* header = track->header;
+            if (header->unk0 == s_streamer.mStreamFormat && header->unk2 == s_streamer.unk50 && header->sampleRate == s_streamer.sampleRate && memcmp(&header->format, &s_streamer.format, sizeof(TrackFormat)) == 0) {
                 s_streamer.fmtCompat = 1;
             } else {
                 s_streamer.fmtCompat = 0;
@@ -320,14 +321,14 @@ void startRead()
 void applyMusicVolume()
 {
     float base = s_streamer.bus->getTotalVolume();
-    float db;
+    float decibels;
     if (s_streamer.fade != 0.0f) {
-        db = log10f(s_streamer.fade) * 20.0f + base;
+        decibels = log10f(s_streamer.fade) * 20.0f + base;
     } else {
-        db = base + -100.0f;
+        decibels = base + -100.0f;
     }
-    float left = clampValue(s_streamer.leftLevel + db, -100.0f, 0.0f);
-    float right = clampValue(s_streamer.rightLevel + db, -100.0f, 0.0f);
+    float left = clampValue(s_streamer.leftLevel + decibels, -100.0f, 0.0f);
+    float right = clampValue(s_streamer.rightLevel + decibels, -100.0f, 0.0f);
     if (left != s_streamer.leftVolume || right != s_streamer.rightVolume) {
         setMusicVolume(left, right);
         s_streamer.leftVolume = left;
@@ -365,16 +366,17 @@ void openStream()
     }
 }
 
-void fn_80145848(int* a, int* b)
+// 0x80145848
+void getVoiceState(int* active, int* busy)
 {
     // NON-MATCHING: the original reads the list head's next through the symbol in the loop
     // (`lwz r4, s_streamer+0x44@l(r27)`, the high parts hoisted); ours through the base register
-    // (as in elem/materials.cpp's fn_801645E8)
+    // (as in elem/materials.cpp's deleteTextureObjects)
     switch (getMusicState()) {
     case 0:
     case 1:
-        *a = 0;
-        *b = 0;
+        *active = 0;
+        *busy = 0;
         break;
     case 3:
         if (!s_streamer.buffered.empty()) {
@@ -391,21 +393,22 @@ void fn_80145848(int* a, int* b)
         s_streamer.end = 0;
         s_streamer.cleared = 0;
         if (acquireStreamVoices()) {
-            *a = 0;
-            *b = 0;
+            *active = 0;
+            *busy = 0;
         } else {
-            *a = 0;
-            *b = 1;
+            *active = 0;
+            *busy = 1;
         }
         break;
     case 2:
-        *a = 1;
-        *b = 0;
+        *active = 1;
+        *busy = 0;
         break;
     }
 }
 
-void fn_8014594C()
+// 0x8014594C
+void updatePlayPosition()
 {
     // NON-MATCHING: 19 of 67 instructions differ (ours has 4 fewer).
     unsigned long play;
@@ -423,7 +426,8 @@ void fn_8014594C()
     }
 }
 
-void fn_80145A58()
+// 0x80145A58
+void releasePlayedTracks()
 {
     // NON-MATCHING: 15 of 95 instructions differ (ours has 1 fewer), starting before the call to
     // moveToBack.
@@ -445,13 +449,13 @@ void fn_80145A58()
         }
     }
     while (!s_streamer.buffered.empty()) {
-        StreamTrack* t = static_cast<StreamTrack*>(s_streamer.buffered.next);
-        if (t == s_streamer.openFile) {
+        StreamTrack* track = static_cast<StreamTrack*>(s_streamer.buffered.next);
+        if (track == s_streamer.openFile) {
             break;
         }
 
-        int end = t->endPos;
-        if (!t->skipped && (!t->stopped || s_streamer.readyToPlay)) {
+        int end = track->endPos;
+        if (!track->skipped && (!track->stopped || s_streamer.readyToPlay)) {
             if (end == -1) {
                 return;
             }
@@ -459,12 +463,13 @@ void fn_80145A58()
                 return;
             }
         }
-        s_streamer.trackPool.release(t);
+        s_streamer.trackPool.release(track);
         s_streamer.trackCount--;
     }
 }
 
-void fn_80145BD4()
+// 0x80145BD4
+void finishUpload()
 {
     // NON-MATCHING: the original has `cmpwi r0, 0x0` where ours has `xori r0, r0, 0x1`; the
     // original has an extra `li r0, 0x1`.
@@ -479,11 +484,11 @@ void fn_80145BD4()
         return;
     }
     s_streamer.copiedBytes += s_streamer.uploadSize;
-    int e = ringMod(s_streamer.end + s_streamer.uploadSize, s_streamer.bufSize);
-    if (inRingRange(s_streamer.end - 1, e, s_streamer.cleared)) {
-        s_streamer.cleared = e;
+    int newEnd = ringMod(s_streamer.end + s_streamer.uploadSize, s_streamer.bufSize);
+    if (inRingRange(s_streamer.end - 1, newEnd, s_streamer.cleared)) {
+        s_streamer.cleared = newEnd;
     }
-    s_streamer.end = e;
+    s_streamer.end = newEnd;
 }
 
 // 0x80145CE0
@@ -582,17 +587,17 @@ void checkFadedOut()
 // 0x80146154
 void updateStreaming()
 {
-    fn_80145348();
+    openNextTrack();
     startRead();
     openStream();
     int active = 0;
     int busy = 0;
-    fn_80145848(&active, &busy);
+    getVoiceState(&active, &busy);
     if (active) {
-        fn_8014594C();
+        updatePlayPosition();
     }
-    fn_80145A58();
-    fn_80145BD4();
+    releasePlayedTracks();
+    finishUpload();
     if (!busy) {
         uploadBuffered();
     }
@@ -643,7 +648,8 @@ void initStreaming()
     }
 }
 
-int fn_801463C0(const char* name)
+// 0x801463C0
+int startStream(const char* name)
 {
     // NON-MATCHING: 21 of 74 instructions differ, starting before the call to findIndexEntry.
     if (!s_streamer.file) {
@@ -653,18 +659,18 @@ int fn_801463C0(const char* name)
     if (!dir) {
         return 0;
     }
-    IndexEntry* e = (IndexEntry*)findIndexEntry((const ResourceIndex*)dir, name);
-    if (!e || e->mType != FOURCC('m', 'u', 's', 'c') || s_streamer.trackPool.empty()) {
+    IndexEntry* entry = (IndexEntry*)findIndexEntry((const ResourceIndex*)dir, name);
+    if (!entry || entry->mType != FOURCC('m', 'u', 's', 'c') || s_streamer.trackPool.empty()) {
         return 0;
     }
-    StreamTrack* t = s_streamer.trackPool.acquire();
-    t->name = name;
-    t->stopped = 0;
-    int* d = &e->mData;
-    t->header = (TrackHeader*)((char*)d + *d);
-    t->skipped = 0;
-    t->play = s_streamer.playing;
-    moveToBack(&s_streamer.queued, t);
+    StreamTrack* track = s_streamer.trackPool.acquire();
+    track->name = name;
+    track->stopped = 0;
+    int* data = &entry->mData;
+    track->header = (TrackHeader*)((char*)data + *data);
+    track->skipped = 0;
+    track->play = s_streamer.playing;
+    moveToBack(&s_streamer.queued, track);
     s_streamer.trackCount++;
     return 1;
 }

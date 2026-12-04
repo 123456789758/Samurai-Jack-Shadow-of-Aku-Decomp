@@ -24,9 +24,9 @@ public:
     void start(void* res, void* sound, const CellList* cells, unsigned long flags,
                EffectHost* parent, const Mat* matrix, TaskManager* manager, int priority);
     void release();  // with what mFlags asks for
-    void fn_800FE22C(const char* name, const CellList* cells, unsigned long flags,  // starts one by name
+    void startNamed(const char* name, const CellList* cells, unsigned long flags,  // starts one by name
                      EffectHost* parent, const Mat* matrix, TaskManager* manager, int priority);
-    void fn_800FE2E8(const char* name, const CellList* cells, unsigned long flags,  // on the sim's scheduler
+    void startNamedSim(const char* name, const CellList* cells, unsigned long flags,  // on the sim's scheduler
                      EffectHost* parent, const Mat* matrix, int priority);
     void stop(int now);
     void detach();  // from its parent

@@ -18,9 +18,9 @@
 ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
 ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
 
-static inline int fn_8006D2C4_int(SharedVarHandle& v) { return (int)v.get(); }
+static inline int varAsInt(SharedVarHandle& v) { return (int)v.get(); }
 int randomInt(int lo, int hi);  // a random number
-void fn_801463C0(const char* name);  // plays a music stream (elem/streamedmusic.cpp)
+void startStream(const char* name);  // plays a music stream (elem/streamedmusic.cpp)
 void playMusic(float t);  // fades it in
 void stopMusic(float t);  // fades it out
 namespace streaming {
@@ -36,21 +36,22 @@ SharedVarHandle g_specialMusic("special_music", 0.0f);
 SharedVarHandle g_musicLevel("music_level", 1.0f);
 SharedVarHandle g_enableConflictInterrupt("enable_conflict_interrupt", 0.0f);
 
-void DynamicMusic::fn_8006CB38(const char* level)
+// 0x8006CB38
+void DynamicMusic::startLevelMusic(const char* level)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 78 of 484 instructions differ
     // (ours has 1 more), starting before the call to __14Class_800FBE84PCc.
-    ConfigTable t("levelMusic");
+    ConfigTable table("levelMusic");
     m_state = 3;
     g_specialMusic.set(0.0f);
-    m_combatFrames = t.getInt("combatDecayTime", 300);
-    m_conflictFadeOut = t.getFloat("conflictFadeOutTime", 3.0f);
-    m_adventureFadeIn = t.getFloat("adventureFadeInTime", 2.5f);
-    m_fadeOut = t.getFloat("adventureFadeInTime", 0.5f);
+    m_combatFrames = table.getInt("combatDecayTime", 300);
+    m_conflictFadeOut = table.getFloat("conflictFadeOutTime", 3.0f);
+    m_adventureFadeIn = table.getFloat("adventureFadeInTime", 2.5f);
+    m_fadeOut = table.getFloat("adventureFadeInTime", 0.5f);
     m_framesSinceCombat = m_combatFrames + 1;
     m_trackFrames = 100000;
     m_trackNum = 0;
-    if (!t.descend(level)) {
+    if (!table.descend(level)) {
         m_state = 1;
         return;
     }
@@ -58,23 +59,23 @@ void DynamicMusic::fn_8006CB38(const char* level)
     m_levelData.conflictTracks.clear();
     m_levelData.specialTracks.clear();
     for (int i = 0; i < g_maxTracks; i++) {
-        TrackName a;
-        formatText80(a.unk0, "adventure_%d", i);
-        const char* s = t.getString(a.unk0, 0);
-        if (s) {
-            m_levelData.adventureTracks.push_back(TrackName(s));
+        TrackName key;
+        formatText80(key.mText, "adventure_%d", i);
+        const char* found = table.getString(key.mText, 0);
+        if (found) {
+            m_levelData.adventureTracks.push_back(TrackName(found));
         }
-        TrackName c;
-        formatText80(c.unk0, "conflict_%d", i);
-        s = t.getString(c.unk0, 0);
-        if (s) {
-            m_levelData.conflictTracks.push_back(TrackName(s));
+        TrackName combat;
+        formatText80(combat.mText, "conflict_%d", i);
+        found = table.getString(combat.mText, 0);
+        if (found) {
+            m_levelData.conflictTracks.push_back(TrackName(found));
         }
-        TrackName p;
-        formatText80(p.unk0, "special_%d", i);
-        s = t.getString(p.unk0, 0);
-        if (s) {
-            m_levelData.specialTracks[i] = TrackName(s);
+        TrackName peace;
+        formatText80(peace.mText, "special_%d", i);
+        found = table.getString(peace.mText, 0);
+        if (found) {
+            m_levelData.specialTracks[i] = TrackName(found);
         }
     }
 }
@@ -91,13 +92,13 @@ int DynamicMusic::targetState()
     if (m_framesSinceCombat < m_combatFrames && g_enableConflictInterrupt.get() != 0.0f) {
         return 6;
     }
-    if (fn_8006D2C4_int(g_musicLevel) == 2) {
+    if (varAsInt(g_musicLevel) == 2) {
         return 6;
     }
-    if (fn_8006D2C4_int(g_specialMusic) != 0) {
+    if (varAsInt(g_specialMusic) != 0) {
         return 8;
     }
-    if (fn_8006D2C4_int(g_musicLevel) == 1) {
+    if (varAsInt(g_musicLevel) == 1) {
         return 3;
     }
     return 2;
@@ -109,7 +110,7 @@ void DynamicMusic::pickTrack(int state)
     switch (state) {
     case 11:
         m_trackNum = 0;
-        m_track.fn_8006CB38_inline("music/levels/menu/pause_menu");
+        m_track.playTrack("music/levels/menu/pause_menu");
         break;
     case 0:
     case 1:
@@ -129,14 +130,14 @@ void DynamicMusic::pickTrack(int state)
             m_track = m_levelData.adventureTracks[m_trackNum];
         } else {
             m_trackNum = 0;
-            m_track.fn_8006CB38_inline("");
+            m_track.playTrack("");
         }
         break;
     }
     case 3:
         if (m_trackNum < 0 || ((unsigned long)m_trackNum) >= m_levelData.adventureTracks.size()) {
             m_trackNum = 0;
-            m_track.fn_8006CB38_inline("");
+            m_track.playTrack("");
         }
         if (m_levelData.adventureTracks.size()) {
             if (m_state != 3 && m_state != 5) {
@@ -146,7 +147,7 @@ void DynamicMusic::pickTrack(int state)
             m_track = m_levelData.adventureTracks[m_trackNum];
         } else {
             m_trackNum = 0;
-            m_track.fn_8006CB38_inline("");
+            m_track.playTrack("");
         }
         break;
     case 6: {
@@ -162,12 +163,12 @@ void DynamicMusic::pickTrack(int state)
             m_track = m_levelData.conflictTracks[m_trackNum];
         } else {
             m_trackNum = 0;
-            m_track.fn_8006CB38_inline("");
+            m_track.playTrack("");
         }
         break;
     }
     case 8:
-        m_trackNum = fn_8006D2C4_int(g_specialMusic);
+        m_trackNum = varAsInt(g_specialMusic);
         m_track = m_levelData.specialTracks[m_trackNum];
         break;
     default:
@@ -199,7 +200,7 @@ void DynamicMusic::update()
         if (streaming::queueLength()) {
             return;
         }
-        fn_801463C0(m_track.unk0);
+        startStream(m_track.mText);
         m_trackFrames = 0;
         return;
     case 0:
@@ -208,7 +209,7 @@ void DynamicMusic::update()
             return;
         }
         pickTrack(state);
-        fn_801463C0(m_track.unk0);
+        startStream(m_track.mText);
         m_trackFrames = 0;
         m_state = state;
         return;
@@ -221,7 +222,7 @@ void DynamicMusic::update()
             return;
         }
         pickTrack(state);
-        fn_801463C0(m_track.unk0);
+        startStream(m_track.mText);
         m_state = state;
         m_trackFrames = 0;
         return;
@@ -229,7 +230,7 @@ void DynamicMusic::update()
         state = targetState();
         if (state == 3) {
             pickTrack(3);
-            fn_801463C0(m_track.unk0);
+            startStream(m_track.mText);
             m_trackFrames = 0;
             return;
         }
@@ -255,7 +256,7 @@ void DynamicMusic::update()
         case 8:
         case 11:
             pickTrack(state);
-            fn_801463C0(m_track.unk0);
+            startStream(m_track.mText);
             m_state = state;
             m_trackFrames = 0;
             return;
@@ -277,7 +278,7 @@ void DynamicMusic::update()
         if (streaming::queueLength()) {
             return;
         }
-        fn_801463C0(m_track.unk0);
+        startStream(m_track.mText);
         m_trackFrames = 0;
         return;
     case 7:
@@ -286,7 +287,7 @@ void DynamicMusic::update()
         }
         state = targetState();
         pickTrack(state);
-        fn_801463C0(m_track.unk0);
+        startStream(m_track.mText);
         m_trackFrames = 0;
         m_state = state;
         return;
@@ -310,7 +311,7 @@ void DynamicMusic::update()
         case 8:
         case 11:
             pickTrack(6);
-            fn_801463C0(m_track.unk0);
+            startStream(m_track.mText);
             m_state = state;
             m_trackFrames = 0;
             break;
@@ -331,10 +332,10 @@ void DynamicMusic::forceAdventure()
 
 inline void formatText80(char* buf, const char* fmt, ...)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, 0x50, fmt, ap);
-    va_end(ap);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 0x50, fmt, args);
+    va_end(args);
     buf[0x4F] = 0;
 }
 
@@ -347,7 +348,7 @@ bool DynamicMusic::inCombat()
 // 0x8006EA80
 void DynamicMusic::restartTrack()
 {
-    fn_801463C0(m_track.unk0);
+    startStream(m_track.mText);
     m_trackFrames = 0;
 }
 

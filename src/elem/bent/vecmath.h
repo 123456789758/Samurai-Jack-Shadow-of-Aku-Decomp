@@ -12,24 +12,24 @@ extern float g_floatHalf;  // 0.5f (elem/bent/quat.cpp)
 extern float g_floatThree;  // 3.0f
 
 // One Newton step on the hardware reciprocal square root estimate
-static inline float fastRsqrt(float x)
+static inline float fastRsqrt(float value)
 {
     float estimate;
-    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(x));
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
     float half = estimate * g_floatHalf;
-    return -(estimate * estimate * x - g_floatThree) * half;
+    return -(estimate * estimate * value - g_floatThree) * half;
 }
 
 // Square root: x times the reciprocal square root, 0 for 0
-static inline float fastSqrt(float x)
+static inline float fastSqrt(float value)
 {
     float estimate;
-    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(x));
+    asm("frsqrte %0,%1" : "=f"(estimate) : "f"(value));
     float squared = estimate * estimate;
     float half = estimate * g_floatHalf;
-    estimate = -(squared * x - g_floatThree) * half;
-    float result = x * estimate;
-    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(x));
+    estimate = -(squared * value - g_floatThree) * half;
+    float result = value * estimate;
+    asm("fsel %0,%0,%0,%1" : "+f"(result) : "f"(value));
     return result;
 }
 
@@ -158,20 +158,20 @@ public:
     /* 0x0C */ float mW;
 };
 
-static inline float absValue(float x)
+static inline float absValue(float value)
 {
-    return fabsf(x);
+    return fabsf(value);
 }
 
 // x wrapped into [lo, hi). The original computes hi - lo at run time, so the bounds were this
 // inline's parameters, not literals (jackmain/aicontroller.cpp's turning helpers).
-static inline float wrapValue(float x, float lo, float hi)
+static inline float wrapValue(float value, float low, float high)
 {
-    float result = fmodf(x - lo, hi - lo);
+    float result = fmodf(value - low, high - low);
     if (result < 0.0f) {
-        result += hi - lo;
+        result += high - low;
     }
-    return result + lo;
+    return result + low;
 }
 
 class Mat {
