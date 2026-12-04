@@ -1,5 +1,6 @@
 #ifndef ELEM_MUD_CONFIGTABLE_H
 #define ELEM_MUD_CONFIGTABLE_H
+// The file name is made up (the original's isn't known).
 // A Lua configuration table (elem/mud/configtable.cpp, which declares the class itself)
 
 struct lua_State;

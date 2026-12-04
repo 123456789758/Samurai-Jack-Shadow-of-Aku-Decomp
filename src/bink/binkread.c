@@ -657,7 +657,8 @@ Bink* BinkOpen(const char* name, u32 flags)
             cb_bink_sound = RADCB_allocate_handler(20);
             RADCB_resume_handler(cb_bink_sound);
         }
-        RADCB_register_callback(cb_bink_sound, &bink->snd_cb, bink_get_priority_sound, bink_sound_callback);
+        RADCB_register_callback(cb_bink_sound, &bink->snd_cb, (RADCBCHECK)bink_get_priority_sound,
+                                (RADCBRUN)bink_sound_callback);
     }
 
     bink->io.resume = bink_resume_io;

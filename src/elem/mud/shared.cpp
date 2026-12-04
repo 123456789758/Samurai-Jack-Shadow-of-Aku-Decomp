@@ -7,11 +7,11 @@
 #include <stdlib.h>
 #include <hash_map>
 #include "elem/mud/shared.h"
-#include "elem/bent/unk_80191A1C.h"
-#include "elem/bent/unk_8017CF2C.h"
+#include "elem/bent/scratch.h"
+#include "elem/bent/boxtree.h"
 #include "elem/bent/debug.h"
 
-unsigned long hashLookup2(const unsigned char* s, unsigned long n, unsigned long seed);  // elem/bent/unk_80193B24.h
+unsigned long hashLookup2(const unsigned char* s, unsigned long n, unsigned long seed);  // elem/bent/hash.h
 
 // A variable's name (the key)
 class SharedVarName {

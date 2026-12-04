@@ -11,8 +11,8 @@
 #include <set>
 #include <algorithm>
 #include "elem/bent/packablepool.h"
-#include "elem/bent/unk_80190F58.h"
-#include "elem/bent/unk_80180B00.h"
+#include "elem/bent/taskmanager.h"
+#include "elem/bent/scope.h"
 #include "elem/bent/debug.h"
 #include "elem/mud/resourcemanager.h"
 #include "elem/twig/restype.h"

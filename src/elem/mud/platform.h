@@ -1,20 +1,22 @@
 #ifndef ELEM_MUD_PLATFORM_H
 #define ELEM_MUD_PLATFORM_H
+// The file name is made up (the original's isn't known).
 // A platform (elem/mud/platform.cpp): a thing made of level sectors and a collision mesh, which
 // follows a matrix and tells a listener when things touch it. Creators for kinds of platforms
 // are registered by the first word of the surface name. Platform is real (the constructor's
 // profiler scope); the other names are made up.
 #include <map>
-#include "elem/unk_80149CAC.h"
+#include "elem/thing.h"
 #include "elem/bent/vallocator.h"
-#include "elem/bent/unk_801960B8.h"
-#include "elem/unk_801960B8_list.h"
-#include "elem/mud/unk_801362A4.h"
+#include "elem/bent/pad.h"
+#include "elem/weakref.h"
+#include "elem/mud/sector.h"
+#include "elem/collisionhit.h"
 
 // What a platform tells its listener
 struct PlatformEvent {
-    /* 0x00 */ int unk0;  // type: 0, 1, 2 (touched), 3 (left), 12
-    /* 0x04 */ Thing* unk4;  // the other thing
+    /* 0x00 */ int mType;  // 0, 1, 2 (touched), 3 (left), 12
+    /* 0x04 */ Thing* mThing;  // the other thing
     /* 0x08 */ float unk8;
     /* 0x0C */ union {
         int i;
@@ -38,8 +40,6 @@ public:
 };
 
 // How a platform is made
-struct Terrain;  // a collision mesh (elem/unk_8016CF20.cpp)
-
 struct PlatformDesc {
     /* 0x00 */ const char* mName;  // the surface's
     /* 0x04 */ PlatformListener* mListener;
@@ -49,55 +49,6 @@ struct PlatformDesc {
     /* 0x14 */ const Terrain* mMesh;  // the collision mesh
     /* 0x18 */ int mInInstance;
     /* 0x1C */ VAllocator* mAllocator;  // what to allocate it from
-};
-
-// Its collision settings
-struct SurfaceInfo {
-    SurfaceInfo() {}
-    SurfaceInfo(unsigned long flags) : mFlags(flags), mSpeed(0.0f, 0.0f, 0.0f), mName(0) {}
-
-    /* 0x00 */ unsigned long mFlags;  // 8: it moves what stands on it, 0x10: it moves
-    /* 0x04 */ Vec mSpeed;  // the speed it moves them with
-    /* 0x10 */ const char* mName;  // the surface's
-};
-
-// A sweep against a thing (elem/unk_8014928C.cpp has a copy)
-struct Struct_80126684_Seg {
-    /* 0x00 */ Thing* unk0;  // who asks
-    /* 0x04 */ float unk4;  // nonzero: it moves with the platforms
-    /* 0x08 */ float unk8;  // radius
-    /* 0x0C */ char unkC[0x4];
-    /* 0x10 */ float unk10;  // the vertical scale of the result
-    /* 0x14 */ float unk14;  // the vertical scale of the normal
-    /* 0x18 */ unsigned long unk18;  // what it collides with
-    /* 0x1C */ Vec unk1C;  // start
-    /* 0x28 */ Vec unk28;  // end
-    /* 0x34 */ Vec unk34;  // start, scaled
-    /* 0x40 */ Vec unk40;  // end, scaled
-};
-
-// A hit on a collision mesh (elem/unk_8016CF20.cpp has its own copy)
-struct Struct_8016D1B0 {
-    /* 0x00 */ Vec unk0;  // position
-    /* 0x0C */ Vec unkC;  // normal
-    /* 0x18 */ float unk18;
-    /* 0x1C */ float unk1C;
-    /* 0x20 */ SurfaceInfo unk20;  // the surface (its speed is replaced by the velocity there)
-    /* 0x34 */ char unk34[0xC];
-};
-
-// A hit
-struct Struct_80126684_Hit : Struct_8016D1B0 {
-    /* 0x40 */ Vec unk40;  // the velocity of the hit point
-};
-
-// A matrix and its inverse
-struct MatrixPair {
-    MatrixPair() {}
-    MatrixPair(const Mat& matrix, const Mat& inverse) : mMatrix(matrix), mInverse(inverse) {}
-
-    /* 0x00 */ Mat mMatrix;
-    /* 0x40 */ Mat mInverse;
 };
 
 // Something that keeps lists of renderables (a cell of the level)
@@ -222,7 +173,10 @@ inline float Platform::getTurnSpeed() const
     return mTurnSpeed;
 }
 
-// Allocates a T from an allocator (first copy in jackmain/unk_8008B878.cpp)
+// 0x8008D688 (Platform, the first copy), 0x8008D618 (WaterPlatform), 0x8008D6E4 (LockPlatform),
+// 0x8008D75C (SwitchPlatform), 0x8008D7E4 (RespawnPoint), 0x8008D854 (EssenceLock),
+// 0x8008D8CC (Shrine)
+// Allocates a T from an allocator (first copy in jackmain/gameplatforms.cpp)
 template <class T, class A>
 T* fn_8008D688(VAllocator* allocator, const A* arg)
 {

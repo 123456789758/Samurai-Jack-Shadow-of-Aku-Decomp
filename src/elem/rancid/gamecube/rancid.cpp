@@ -10,9 +10,10 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
-#include "elem/bent/unk_8018D6C8.h"
+#include "elem/bent/quat.h"
 #include "elem/twig/restype.h"
-#include "elem/unk_80183234.h"
+#include "elem/settings.h"
+#include "elem/rancid/meshbatch.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
@@ -26,15 +27,15 @@ struct GXColor {
     unsigned char r, g, b, a;
 };
 struct GXRenderModeObj {
-    int unk0;
-    unsigned short fbWidth;
-    unsigned short efbHeight;
-    unsigned short xfbHeight;
-    unsigned short viXOrigin;
-    unsigned short viYOrigin;
-    unsigned short viWidth;
-    unsigned short viHeight;
-    char unk12[0x2A];
+    /* 0x00 */ int unk0;
+    /* 0x04 */ unsigned short fbWidth;
+    /* 0x06 */ unsigned short efbHeight;
+    /* 0x08 */ unsigned short xfbHeight;
+    /* 0x0A */ unsigned short viXOrigin;
+    /* 0x0C */ unsigned short viYOrigin;
+    /* 0x0E */ unsigned short viWidth;
+    /* 0x10 */ unsigned short viHeight;
+    /* 0x12 */ char unk12[0x2A];
 };
 struct GXFifoObj;
 extern GXRenderModeObj GXNtsc480Int;
@@ -89,15 +90,15 @@ void PSMTX44Concat(const float a[4][4], const float b[4][4], float ab[4][4]);
 }
 
 union Union_CC008000 {
-    float f;
-    unsigned long u;
-    unsigned short h;
+    /* 0x00 */ float f;
+    /* 0x00 */ unsigned long u;
+    /* 0x00 */ unsigned short h;
 };
 
-// the graphics FIFO, as a member of the processor interface's registers (elem/unk_8015FB00.cpp)
+// the graphics FIFO, as a member of the processor interface's registers (elem/particlequads.cpp)
 struct Struct_CC000000 {
-    char pad[0x8000];
-    Union_CC008000 unk8000;
+    /* 0x0000 */ char pad[0x8000];
+    /* 0x8000 */ Union_CC008000 unk8000;
 };
 
 #define GX_FIFO (((volatile Struct_CC000000*)0xCC000000)->unk8000)
@@ -128,17 +129,17 @@ static inline void GXTexCoord1x16(unsigned short i) { GX_FIFO.h = i; }
 
 // a direct vertex
 struct DirectVertex {
-    float unk0;
-    float unk4;
-    float unk8;
-    float unkC;
-    float unk10;
-    float unk14;
-    unsigned long unk18;
-    float unk1C;
-    float unk20;
-    float unk24;
-    float unk28;
+    /* 0x00 */ float unk0;
+    /* 0x04 */ float unk4;
+    /* 0x08 */ float unk8;
+    /* 0x0C */ float unkC;
+    /* 0x10 */ float unk10;
+    /* 0x14 */ float unk14;
+    /* 0x18 */ unsigned long unk18;
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ float unk20;
+    /* 0x24 */ float unk24;
+    /* 0x28 */ float unk28;
 };
 
 extern "C" int fn_801967E8(const char* expr, const char* msg, const char* file, int line);  // a failed assert
@@ -157,7 +158,7 @@ void setGQR7(int a, int b, int c, int d);
 void fn_8016B020(void* palette, void* skin);
 void initLockedCache();
 extern "C" {
-// the reflection vectors (hand-written assembly, elem/unk_8016C46C.cpp)
+// the reflection vectors (hand-written assembly, elem/animchannels.cpp)
 void reflectPacked(const Vec* eye, const void* src, void* dst, int n, const float m[4][4]);
 void reflectFloat(const Vec* eye, const void* src, void* dst, int n, const float m[4][4]);
 void reflectIndexed(const Vec* eye, const unsigned short* idx, const void* pos, const void* nrm, void* dst, int n,
@@ -194,10 +195,10 @@ struct TextureData {
     /* 0x0C */ unsigned short mWidth;
     /* 0x0E */ unsigned short mHeight;
     /* 0x10 */ int mPalette;
-    /* 0x14 */ ImagePtr mImage;  // (elem/unk_801605F4.cpp: mImages)
+    /* 0x14 */ ImagePtr mImage;  // (elem/materials.cpp: mImages)
 };
 
-// The display (its mode is elem/unk_8015D6A8.cpp's)
+// The display (its mode is elem/videomode.cpp's)
 struct DisplayState {
     /* 0x00 */ void* mInfo;
     /* 0x04 */ int mWidth;
@@ -285,26 +286,26 @@ struct FrameBufferSet {
     /* 0x14 */ void* m_fifo;  // the graphics FIFO's
 };
 
-Vec g_eye;  // the eye
-Quat g_cameraRotation;  // the camera's rotation
-Mat g_projection;  // the projection
-Mat g_view;  // the camera's (elem/unk_801697F4.cpp)
-// The view matrices (a stack of ten: elem/unk_801697F4.cpp sets entry i). Not an array of Mat: that
+Vec g_eye;
+Quat g_cameraRotation;
+Mat g_projection;
+Mat g_view;  // the camera's (elem/projection.cpp)
+// The view matrices (a stack of ten: elem/projection.cpp sets entry i). Not an array of Mat: that
 // adds an empty construction loop to the static initializer, which the original doesn't have. But
 // the original's .bss has it among the objects with constructors (in definition order), so it had
 // a class type with one: a struct with an empty constructor reproduces both.
 struct ModelMatrixStack {
     ModelMatrixStack() {}
-    float mMatrices[10][4][4];
+    /* 0x00 */ float mMatrices[10][4][4];
 };
 ModelMatrixStack g_modelMatrices;
-Vec g_worldOffset;  // added to the view and model translations (elem/unk_801697F4.cpp sets it)
-// The statistics (triangles, vertices, textures, texture size; elem/unk_801647CC.cpp returns its
+Vec g_worldOffset;  // added to the view and model translations (elem/projection.cpp sets it)
+// The statistics (triangles, vertices, textures, texture size; elem/texformat.cpp returns its
 // address). The original's .bss has it among the class objects (in definition order), not with the
 // plain arrays at the end, so it had a class type: an empty constructor stands in for that.
 struct DrawStats {
     DrawStats() {}
-    int unk0[4];
+    /* 0x00 */ int unk0[4];
 };
 DrawStats g_drawStats;
 Display g_display;
@@ -314,22 +315,22 @@ FrameBufferSet s_frameBuffers;  // real (assert)
 extern Vec4 g_whiteF;
 extern Vec4 g_blackF;  // the background color
 Vec4 g_activeClearColor = g_blackF;  // the clear color in use
-Vec4 g_clearColor = g_blackF;  // the clear color
+Vec4 g_clearColor = g_blackF;
 Vec4 g_savedViewport;  // the viewport before a render target (a class object, like g_drawStats)
 Vec4 g_targetClearColor;  // a render target's clear color
-// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp; see the water code below)
+// The water effect's parameters (set by the materials, elem/materials.cpp; see the water code below)
 Mat g_waterWaves;  // the water effect's parameters, from a material's texture matrices
 Mat g_waterScroll;
 Vec4 g_waterColor;  // from a material's operation color
 Vec4 g_waterDeepColor;  // the color at full depth
 int g_inFrame = 0;  // between the start of a frame and its swap
-int g_vertexLighting = 0;  // vertex lighting: 0 none, 1-2 lit, 3 environment mapped
+int g_vertexLighting = 0;  // 0 none, 1-2 lit, 3 environment mapped
 int lbl_803BF274 = 0;  // unreferenced
 void* g_envMapCoords = 0;  // the environment map's texture coordinates (scratch)
 void* g_scratchVertices = 0;  // computed texture coordinates
 void* g_litColors = 0;  // computed colors
 int lbl_803BF284 = 0;  // unreferenced
-TextureData* g_renderTarget = 0;  // the render target
+TextureData* g_renderTarget = 0;
 int g_clearFlagMask = 0;  // the clear flags in effect
 int g_clearFlags = 0;
 TextureData* g_screenTexture = 0;  // the copy of the frame
@@ -340,7 +341,7 @@ unsigned long g_lastVerifyMessage = 0xFFFFFFFF;  // the last GX verify message (
 unsigned long g_verifyRepeats = 0;  // its repeats
 int g_drawPending = 0;  // a draw is pending
 unsigned short g_scratchIndex = 0;  // the scratch buffer in use
-unsigned short g_drawSyncToken = 0;  // draw sync token
+unsigned short g_drawSyncToken = 0;
 int g_clearTargetToColor = 0;  // the next render target is cleared to g_targetClearColor
 // Six unreferenced words at the end of the file's .sdata (how they were grouped is unknown)
 int lbl_803BF2B8 = 0;
@@ -351,27 +352,27 @@ int lbl_803BF2C8 = 0;
 int lbl_803BF2CC = 0;
 GXFifoObj* g_fifo;
 int g_drawBuffer;  // the frame buffer drawn to
-int g_clipEnabled;  // the clip mode set (elem/unk_801605F4.cpp)
-void* g_scratchBuffers[2];  // scratch buffers
+int g_clipEnabled;  // the clip mode set (elem/materials.cpp)
+void* g_scratchBuffers[2];
 int g_scratchUsed;  // the scratch buffer's use
 int g_scratchBufferSize;  // its size
 extern unsigned char g_zCompare;
 extern int g_zFunc;
 extern unsigned char g_zUpdate;
 extern unsigned char g_zCompLoc;
-extern int g_clipMode;  // clip mode
+extern int g_clipMode;
 extern const void* g_vertexDesc;  // the vertex description
 // the SDK's vertex description list entry
 struct GXVtxDescList {
-    int attr;
-    int type;
+    /* 0x00 */ int attr;
+    /* 0x04 */ int type;
 };
 // the SDK's vertex attribute format list entry
 struct GXVtxAttrFmtList {
-    int attr;
-    int cnt;
-    int type;
-    unsigned char frac;
+    /* 0x00 */ int attr;
+    /* 0x04 */ int cnt;
+    /* 0x08 */ int type;
+    /* 0x0C */ unsigned char frac;
 };
 
 // The vertex descriptions (position, normal, colors, texture coordinates; 0xFF ends a list) and
@@ -392,7 +393,7 @@ static const GXVtxAttrFmtList s_attrFormat0[] = {
 static const GXVtxAttrFmtList s_attrFormat2[] = {
     {9, 1, 4, 0}, {10, 0, 4, 0}, {13, 1, 4, 0}, {14, 1, 4, 0}, {0xFF, 1, 4, 0},
 };
-static const int s_vertexFormats[8] = {0, 1, 2, 3, 4};  // vertex formats
+static const int s_vertexFormats[8] = {0, 1, 2, 3, 4};
 
 // The attribute format lists by vertex format, and the primitives by type (in .data: not const)
 const GXVtxAttrFmtList* g_attrFormats[7] = {s_attrFormat0, s_attrFormat1, s_attrFormat2};
@@ -431,7 +432,7 @@ void disableFog()
     GXSetFog(0, 0.0f, 1.0f, 0.1f, 1.0f, fn_80164910_inline2(g_blackF));
 }
 
-extern SettingHandle g_renderFog;  // "render/fog" (elem/unk_8015E928.cpp)
+extern SettingHandle g_renderFog;  // "render/fog" (elem/rendersettings.cpp)
 
 // 0x80164A84
 void setGXFog(float start, float end, const Vec4& color)
@@ -673,21 +674,21 @@ void setupVertices(int n, int kind, const void* v, int direct);
 
 // the vertex formats' cached state (elem/rancid)
 struct VertexFormatCache {
-    int unk0;  // count
-    int unk4;  // type
-    unsigned char unk8;  // fraction
-    char unk9[0x3];
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int mType;
+    /* 0x08 */ unsigned char mFraction;
+    /* 0x09 */ char unk9[0x3];
 };
 
-extern VertexFormatCache g_vertexFormatStates[8][26];  // per format and attribute (elem/unk_8016AD5C.cpp)
+extern VertexFormatCache g_vertexFormatStates[8][26];  // per format and attribute (elem/skinning.cpp)
 
 static inline void fn_801659E8_inline(int fmt, int attr, int cnt, int type, unsigned char frac)
 {
     VertexFormatCache* s = &g_vertexFormatStates[fmt][attr];
-    if (s->unk0 != cnt || s->unk4 != type || s->unk8 != frac) {
-        s->unk0 = cnt;
-        s->unk4 = type;
-        s->unk8 = frac;
+    if (s->mCount != cnt || s->mType != type || s->mFraction != frac) {
+        s->mCount = cnt;
+        s->mType = type;
+        s->mFraction = frac;
         GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
     }
 }
@@ -702,10 +703,10 @@ static inline void fn_801659E8_inline2(int fmt, const GXVtxAttrFmtList* a)
         int type = a->type;
         unsigned char frac = a->frac;
         VertexFormatCache* s = &row[attr];
-        if (s->unk0 != cnt || s->unk4 != type || s->unk8 != frac) {
-            s->unk0 = cnt;
-            s->unk4 = type;
-            s->unk8 = frac;
+        if (s->mCount != cnt || s->mType != type || s->mFraction != frac) {
+            s->mCount = cnt;
+            s->mType = type;
+            s->mFraction = frac;
             GXSetVtxAttrFmt(fmt, attr, cnt, type, frac);
         }
     }
@@ -782,14 +783,14 @@ void setupVertices(int count, int kind, const void* vertices, int direct)
 
 // A display list mesh
 struct DisplayListMesh {
-    int unk0;  // positions (self-relative offsets)
-    int unk4;  // normals
-    int unk8;  // colors
-    int unkC;  // texture coordinates
-    int unk10;
-    unsigned char unk14;  // the position format
-    unsigned char unk15;  // the texture coordinates' formats
-    unsigned char unk16;
+    /* 0x00 */ int mPositions;  // self-relative offsets
+    /* 0x04 */ int mNormals;
+    /* 0x08 */ int mColors;
+    /* 0x0C */ int mTexCoords;  // texture coordinates
+    /* 0x10 */ int unk10;
+    /* 0x14 */ unsigned char mPositionFormat;
+    /* 0x15 */ unsigned char mTexCoordFormats;  // the texture coordinates' formats
+    /* 0x16 */ unsigned char unk16;
 };
 
 // Position and texture coordinate formats: the component type (a word), the stride and the
@@ -819,10 +820,10 @@ void setMeshArrays(int unused1, int unused2, DisplayListMesh* mesh, const void* 
         break;
     case 1:
     case 2:
-        fn_80167674(mesh, list, colors, mesh->unk14);
+        fn_80167674(mesh, list, colors, mesh->mPositionFormat);
         break;
     case 3:
-        fn_80167B30(mesh, list, colors, mesh->unk14);
+        fn_80167B30(mesh, list, colors, mesh->mPositionFormat);
         break;
     }
     if (g_vertexLighting == 3) {
@@ -830,16 +831,16 @@ void setMeshArrays(int unused1, int unused2, DisplayListMesh* mesh, const void* 
     } else {
         fn_80165AD8_inline(s_descIndexed);
     }
-    const unsigned char* pf = g_positionFormats[mesh->unk14];
-    const unsigned char* t0 = g_texCoordFormats[mesh->unk15];
+    const unsigned char* pf = g_positionFormats[mesh->mPositionFormat];
+    const unsigned char* t0 = g_texCoordFormats[mesh->mTexCoordFormats];
     const unsigned char* t1 = g_texCoordFormats[mesh->unk16];
-    GXSetArray(9, fn_80165E7C_inline(&mesh->unk0), pf[4]);
+    GXSetArray(9, fn_80165E7C_inline(&mesh->mPositions), pf[4]);
     fn_801659E8_inline(s_vertexFormats[0], 9, 1, *(const int*)pf, pf[5]);
     switch (g_vertexLighting) {
     case 0:
-        GXSetArray(10, fn_80165E7C_inline(&mesh->unk4), 3);
-        GXSetArray(11, fn_80165E7C_inline(&mesh->unk8), 4);
-        GXSetArray(13, fn_80165E7C_inline(&mesh->unkC), t0[4]);
+        GXSetArray(10, fn_80165E7C_inline(&mesh->mNormals), 3);
+        GXSetArray(11, fn_80165E7C_inline(&mesh->mColors), 4);
+        GXSetArray(13, fn_80165E7C_inline(&mesh->mTexCoords), t0[4]);
         GXSetArray(14, fn_80165E7C_inline(&mesh->unk10), t1[4]);
         fn_801659E8_inline(s_vertexFormats[0], 10, 0, 1, 6);
         fn_801659E8_inline(s_vertexFormats[0], 13, 1, *(const int*)t0, t0[5]);
@@ -847,9 +848,9 @@ void setMeshArrays(int unused1, int unused2, DisplayListMesh* mesh, const void* 
         break;
     case 1:
     case 2:
-        GXSetArray(10, fn_80165E7C_inline(&mesh->unk4), 3);
-        GXSetArray(11, fn_80165E7C_inline(&mesh->unk8), 4);
-        GXSetArray(13, fn_80165E7C_inline(&mesh->unkC), t0[4]);
+        GXSetArray(10, fn_80165E7C_inline(&mesh->mNormals), 3);
+        GXSetArray(11, fn_80165E7C_inline(&mesh->mColors), 4);
+        GXSetArray(13, fn_80165E7C_inline(&mesh->mTexCoords), t0[4]);
         GXSetArray(14, g_scratchVertices, 8);
         fn_801659E8_inline(s_vertexFormats[0], 10, 0, 1, 6);
         fn_801659E8_inline(s_vertexFormats[0], 13, 1, *(const int*)t0, t0[5]);
@@ -857,7 +858,7 @@ void setMeshArrays(int unused1, int unused2, DisplayListMesh* mesh, const void* 
         break;
     case 3:
         GXSetArray(11, g_litColors, 4);
-        GXSetArray(12, fn_80165E7C_inline(&mesh->unk8), 4);
+        GXSetArray(12, fn_80165E7C_inline(&mesh->mColors), 4);
         GXSetArray(13, g_envMapCoords, 8);
         GXSetArray(14, g_scratchVertices, 8);
         fn_801659E8_inline(s_vertexFormats[0], 13, 1, 4, 0);
@@ -871,45 +872,34 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
 struct Struct_80166870;
 void fn_80166870(const Struct_80166870* skin);
 
-// A draw call
-struct Struct_80166508 {
-    unsigned short unk0;  // 1 skinned, 2 a display list, 4 direct
-    short unk2;  // primitive
-    int unk4;
-    int unk8;
-    int unkC;
-    const void* unk10;
-    const void* unk14;
-    const float* unk18;
-    int unk1C;
-};
-
-void fn_80166508(const Struct_80166508* d)
+void fn_80166508(const MeshBatch* d)
 {
-    // NON-MATCHING: 19 of 77 instructions differ (ours has 7 more), starting before the call to
-    // fn_8016ABFC.
-    unsigned short f = d->unk0;
+    // NON-MATCHING: the original's second fn_8016ABFC call sets no vector argument (r4 is left
+    // as it is), and its first loads the float after building the vector.
+    unsigned short f = d->mFlags;
     if (f & 1) {
-        fn_8016ABFC(d->unk18[0], Vec(0.0f, 0.0f, 0.0f));
+        fn_8016ABFC(d->mLevelData[0], Vec(0.0f, 0.0f, 0.0f));
         fn_80160FD0();
         if (g_clipMode != 1) {
             g_clipMode = 1;
             GXSetClipMode(1);
         }
-        fn_80166870((const Struct_80166870*)d->unk14);
+        fn_80166870((const Struct_80166870*)d->mVertices);
     } else {
         if (f & 2) {
-            fn_8016ABFC(d->unk18[3], Vec(0.0f, 0.0f, 0.0f));
+            fn_8016ABFC(d->mLevelData[3], Vec(0.0f, 0.0f, 0.0f));
             fn_80160FD0();
             if (g_clipMode != g_clipEnabled) {
                 g_clipMode = g_clipEnabled;
                 GXSetClipMode(g_clipEnabled);
             }
-            setMeshArrays(d->unk8, d->unkC, (DisplayListMesh*)d->unk14, d->unk10, (const void*)d->unk4);
-            GXCallDisplayList(d->unk10, d->unk4);
-            g_drawStats.unk0[0] += d->unk8;
+            setMeshArrays(d->mVertexCount, d->mVertexFormat, (DisplayListMesh*)d->mVertices, d->mIndices,
+                          (const void*)d->mIndexCount);
+            GXCallDisplayList(d->mIndices, d->mIndexCount);
+            g_drawStats.unk0[0] += d->mVertexCount;
         } else {
-            fn_80166620(d->unk4, (const unsigned short*)d->unk10, d->unk8, d->unk14, d->unkC, d->unk2, (f >> 2) & 1);
+            fn_80166620(d->mIndexCount, (const unsigned short*)d->mIndices, d->mVertexCount, d->mVertices,
+                        d->mVertexFormat, d->mPrimitive, (f >> 2) & 1);
         }
     }
 }
@@ -958,36 +948,36 @@ void fn_80166620(int nIndices, const unsigned short* indices, int nVertices, con
 // A skinned mesh ('bmsh'): vertex groups on one matrix, on two with weights, and on several summed
 // into the output, then the texture coordinates and the display list. Offsets are self-relative.
 struct Struct_80166870_G1 {  // 0x10
-    unsigned short unk0;
-    unsigned short unk2;  // matrix
-    unsigned short unk4;
-    unsigned short unk6;  // number of vertices
-    int unk8;             // positions and normals
-    char unkC[0x3];
-    unsigned char unkF;   // offset in the cache buffer
+    /* 0x00 */ unsigned short unk0;
+    /* 0x02 */ unsigned short mMatrix;
+    /* 0x04 */ unsigned short unk4;
+    /* 0x06 */ unsigned short mVertexCount;  // number of vertices
+    /* 0x08 */ int mPositionsNormals;             // positions and normals
+    /* 0x0C */ char unkC[0x3];
+    /* 0x0F */ unsigned char mCacheOffset;   // offset in the cache buffer
 };
 
 struct Struct_80166870_G2 {  // 0x18
-    unsigned short unk0;
-    unsigned short unk2;  // first matrix
-    unsigned short unk4;
-    unsigned short unk6;  // second matrix
-    unsigned short unk8;
-    unsigned short unkA;  // number of vertices
-    int unkC;             // weights
-    int unk10;            // positions and normals
-    char unk14[0x3];
-    unsigned char unk17;  // offset in the cache buffer
+    /* 0x00 */ unsigned short unk0;
+    /* 0x02 */ unsigned short mFirstMatrix;
+    /* 0x04 */ unsigned short unk4;
+    /* 0x06 */ unsigned short mSecondMatrix;
+    /* 0x08 */ unsigned short unk8;
+    /* 0x0A */ unsigned short mVertexCount;  // number of vertices
+    /* 0x0C */ int mWeights;
+    /* 0x10 */ int mPositionsNormals;            // positions and normals
+    /* 0x14 */ char unk14[0x3];
+    /* 0x17 */ unsigned char mCacheOffset;  // offset in the cache buffer
 };
 
 struct Struct_80166870_G3 {  // 0x14
-    unsigned short unk0;
-    unsigned short unk2;  // matrix
-    unsigned short unk4;
-    unsigned short unk6;  // number of vertices
-    int unk8;
-    int unkC;
-    int unk10;
+    /* 0x00 */ unsigned short unk0;
+    /* 0x02 */ unsigned short mMatrix;
+    /* 0x04 */ unsigned short unk4;
+    /* 0x06 */ unsigned short mVertexCount;  // number of vertices
+    /* 0x08 */ int unk8;
+    /* 0x0C */ int unkC;
+    /* 0x10 */ int unk10;
 };
 
 static inline const char* fn_80166870_inline(const int* p)  // a self-relative pointer
@@ -1000,8 +990,8 @@ template <class T>
 struct Struct_80166870_List {
     const T& operator[](int i) const { return ((const T*)((const char*)&unk4 + unk4))[i]; }
 
-    int unk0;  // count
-    int unk4;
+    /* 0x00 */ int mCount;
+    /* 0x04 */ int unk4;
 };
 
 // an inline: setupVertices calls its out-of-line copy, the later functions inline it. Defined after
@@ -1029,96 +1019,96 @@ inline void* allocScratch(int size)
 }
 
 struct Struct_80166870 {
-    Struct_80166870_List<Struct_80166870_G1> unk0;   // the single-matrix groups
-    Struct_80166870_List<Struct_80166870_G2> unk8;   // the two-matrix groups
-    Struct_80166870_List<Struct_80166870_G3> unk10;  // the summed groups
-    int unk18;  // where the summed groups' output starts
-    int unk1C;  // the positions and normals
-    int unk20;  // the texture coordinates (two pairs per vertex)
-    int unk24;  // number of vertices
-    int unk28;  // the display list's size
-    int unk2C;  // the display list
-    char unk30[0x3];
-    unsigned char unk33;  // the fixed-point scale of the positions
+    /* 0x00 */ Struct_80166870_List<Struct_80166870_G1> mSingleMatrixGroups;
+    /* 0x08 */ Struct_80166870_List<Struct_80166870_G2> mTwoMatrixGroups;
+    /* 0x10 */ Struct_80166870_List<Struct_80166870_G3> mSummedGroups;
+    /* 0x18 */ int mSummedStart;  // where the summed groups' output starts
+    /* 0x1C */ int mPositionsNormals;  // the positions and normals
+    /* 0x20 */ int mTexCoords;  // the texture coordinates (two pairs per vertex)
+    /* 0x24 */ int mVertexCount;  // number of vertices
+    /* 0x28 */ int mDisplayListSize;
+    /* 0x2C */ int mDisplayList;
+    /* 0x30 */ char unk30[0x3];
+    /* 0x33 */ unsigned char mFixedPointScale;  // the fixed-point scale of the positions
 };
 
 
-// The skinning tables (elem/unk_8016AD5C.cpp's layout)
+// The skinning tables (elem/skinning.cpp's layout)
 struct Struct_8037F554 {  // 0x40
-    float unk0[3][4];
-    const void* unk30;
-    void* unk34;
-    unsigned short unk38;
-    unsigned short unk3A;
-    unsigned char unk3C;
-    char unk3D[0x3];
+    /* 0x00 */ float unk0[3][4];
+    /* 0x30 */ const void* unk30;
+    /* 0x34 */ void* unk34;
+    /* 0x38 */ unsigned short unk38;
+    /* 0x3A */ unsigned short unk3A;
+    /* 0x3C */ unsigned char unk3C;
+    /* 0x3D */ char unk3D[0x3];
 };
 
 struct Struct_80381AD4 {  // 0x74
-    float unk0[3][4];
-    float unk30[3][4];
-    const void* unk60;
-    const void* unk64;
-    void* unk68;
-    unsigned short unk6C;
-    unsigned short unk6E;
-    unsigned short unk70;
-    unsigned char unk72;
-    char unk73;
+    /* 0x00 */ float unk0[3][4];
+    /* 0x30 */ float unk30[3][4];
+    /* 0x60 */ const void* unk60;
+    /* 0x64 */ const void* unk64;
+    /* 0x68 */ void* unk68;
+    /* 0x6C */ unsigned short unk6C;
+    /* 0x6E */ unsigned short unk6E;
+    /* 0x70 */ unsigned short unk70;
+    /* 0x72 */ unsigned char unk72;
+    /* 0x73 */ char unk73;
 };
 
 struct Struct_80385ECC {  // 0x44
-    float unk0[3][4];
-    const void* unk30;
-    const void* unk34;
-    void* unk38;
-    const void* unk3C;
-    unsigned short unk40;
-    unsigned short unk42;
+    /* 0x00 */ float unk0[3][4];
+    /* 0x30 */ const void* unk30;
+    /* 0x34 */ const void* unk34;
+    /* 0x38 */ void* unk38;
+    /* 0x3C */ const void* unk3C;
+    /* 0x40 */ unsigned short unk40;
+    /* 0x42 */ unsigned short unk42;
 };
 
 struct Struct_803886A4 {
-    unsigned short unk0;
-    unsigned short unk2;
-    unsigned short unk4;
-    unsigned char unk6;
-    char unk7;
-    void* unk8;
-    void* unkC;
-    void* unk10;
-    void* unk14;  // the summed output
-    unsigned long unk18;
-    int unk1C;
-    int unk20;
-    float unk24;  // blends with the previous positions when positive
+    /* 0x00 */ unsigned short unk0;
+    /* 0x02 */ unsigned short unk2;
+    /* 0x04 */ unsigned short unk4;
+    /* 0x06 */ unsigned char unk6;
+    /* 0x07 */ char unk7;
+    /* 0x08 */ void* unk8;
+    /* 0x0C */ void* unkC;
+    /* 0x10 */ void* unk10;
+    /* 0x14 */ void* mSummedOutput;
+    /* 0x18 */ unsigned long unk18;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ int unk20;
+    /* 0x24 */ float mBlendPrevious;  // blends with the previous positions when positive
 };
 
 Struct_8037F554 g_skinGroups1[150];
 Struct_80381AD4 g_skinGroups2[150];
 Struct_80385ECC g_skinGroups3[150];
 Struct_803886A4 g_skinState;
-extern float g_matrixPalette[256][4][3];  // the matrix palette
+extern float g_matrixPalette[256][4][3];
 
 void fn_80166870(const Struct_80166870* skin)
 {
     // NON-MATCHING: 96 of 434 instructions differ (ours has 1 more), starting before the call to
     // fn_801967E8.
-    int n = skin->unk0.unk0;
+    int n = skin->mSingleMatrixGroups.mCount;
     if (150 < n) {
         n = 150;
     }
     g_skinState.unk0 = n;
-    n = skin->unk8.unk0;
+    n = skin->mTwoMatrixGroups.mCount;
     if (n > 150) {
         n = 150;
     }
     g_skinState.unk2 = n;
-    n = skin->unk10.unk0;
+    n = skin->mSummedGroups.mCount;
     if (n > 150) {
         n = 150;
     }
     g_skinState.unk4 = n;
-    unsigned int nv = (skin->unk24 + 1) & ~1;
+    unsigned int nv = (skin->mVertexCount + 1) & ~1;
     int size = (nv * 0xC + 0x1F) & ~0x1F;
     char* buf;
     if (!(!g_vertexLighting)) {
@@ -1128,45 +1118,45 @@ void fn_80166870(const Struct_80166870* skin)
     } else {
         buf = (char*)allocScratch(size);
     }
-    const char* pos = fn_80166870_inline(&skin->unk1C);
+    const char* pos = fn_80166870_inline(&skin->mPositionsNormals);
     for (int i = 0; i < g_skinState.unk0; i++) {
         Struct_8037F554* d = &g_skinGroups1[i];
-        const char* p = fn_80166870_inline(&skin->unk0[i].unk8);
+        const char* p = fn_80166870_inline(&skin->mSingleMatrixGroups[i].mPositionsNormals);
         d->unk30 = p;
         d->unk34 = buf + (p - pos);
-        d->unk38 = skin->unk0[i].unk2;
-        d->unk3A = skin->unk0[i].unk6;
-        d->unk3C = skin->unk0[i].unkF;
+        d->unk38 = skin->mSingleMatrixGroups[i].mMatrix;
+        d->unk3A = skin->mSingleMatrixGroups[i].mVertexCount;
+        d->unk3C = skin->mSingleMatrixGroups[i].mCacheOffset;
     }
     for (int i = 0; i < g_skinState.unk2; i++) {
         Struct_80381AD4* d = &g_skinGroups2[i];
-        const char* p = fn_80166870_inline(&skin->unk8[i].unk10);
+        const char* p = fn_80166870_inline(&skin->mTwoMatrixGroups[i].mPositionsNormals);
         d->unk60 = p;
         d->unk68 = buf + (p - pos);
-        d->unk64 = fn_80166870_inline(&skin->unk8[i].unkC);
-        d->unk6C = skin->unk8[i].unk2;
-        d->unk6E = skin->unk8[i].unk6;
-        d->unk70 = skin->unk8[i].unkA;
-        d->unk72 = skin->unk8[i].unk17;
+        d->unk64 = fn_80166870_inline(&skin->mTwoMatrixGroups[i].mWeights);
+        d->unk6C = skin->mTwoMatrixGroups[i].mFirstMatrix;
+        d->unk6E = skin->mTwoMatrixGroups[i].mSecondMatrix;
+        d->unk70 = skin->mTwoMatrixGroups[i].mVertexCount;
+        d->unk72 = skin->mTwoMatrixGroups[i].mCacheOffset;
     }
     for (int i = 0; i < g_skinState.unk4; i++) {
         Struct_80385ECC* d = &g_skinGroups3[i];
-        d->unk30 = fn_80166870_inline(&skin->unk10[i].unk8);
+        d->unk30 = fn_80166870_inline(&skin->mSummedGroups[i].unk8);
         d->unk38 = buf;
-        d->unk34 = fn_80166870_inline(&skin->unk10[i].unkC);
-        d->unk3C = fn_80166870_inline(&skin->unk10[i].unk10);
-        d->unk40 = skin->unk10[i].unk2;
-        d->unk42 = skin->unk10[i].unk6;
+        d->unk34 = fn_80166870_inline(&skin->mSummedGroups[i].unkC);
+        d->unk3C = fn_80166870_inline(&skin->mSummedGroups[i].unk10);
+        d->unk40 = skin->mSummedGroups[i].mMatrix;
+        d->unk42 = skin->mSummedGroups[i].mVertexCount;
     }
-    g_skinState.unk6 = skin->unk33;
-    g_skinState.unk14 = buf + skin->unk18;
+    g_skinState.unk6 = skin->mFixedPointScale;
+    g_skinState.mSummedOutput = buf + skin->mSummedStart;
     g_skinState.unk20 = 0;
     g_skinState.unk1C = 0;
-    g_skinState.unk18 = skin->unk24 * 0xC - skin->unk18;
+    g_skinState.unk18 = skin->mVertexCount * 0xC - skin->mSummedStart;
     if (g_skinLerpOn) {
-        g_skinState.unk24 = g_skinLerp;
+        g_skinState.mBlendPrevious = g_skinLerp;
     } else {
-        g_skinState.unk24 = 0.0f;
+        g_skinState.mBlendPrevious = 0.0f;
     }
     fn_8016B020(g_matrixPalette, &g_skinState);
     if (g_vertexLighting) {
@@ -1175,17 +1165,17 @@ void fn_80166870(const Struct_80166870* skin)
     fn_80165AD8_inline(s_descSkinned);
     GXSetArray(9, buf, 0xC);
     GXSetArray(10, buf + 6, 0xC);
-    GXSetArray(13, fn_80166870_inline(&skin->unk20), 0x10);
+    GXSetArray(13, fn_80166870_inline(&skin->mTexCoords), 0x10);
     if (g_vertexLighting) {
         GXSetArray(14, g_scratchVertices, 8);
     } else {
-        GXSetArray(14, fn_80166870_inline(&skin->unk20) + 8, 0x10);
+        GXSetArray(14, fn_80166870_inline(&skin->mTexCoords) + 8, 0x10);
     }
     fn_801659E8_inline(s_vertexFormats[1], 9, 1, 3, g_skinState.unk6);
     fn_801659E8_inline(s_vertexFormats[1], 10, 0, 3, g_skinState.unk6);
-    DCFlushRangeNoSync(buf, skin->unk24 * 0xC);
-    GXCallDisplayList(fn_80166870_inline(&skin->unk2C), skin->unk28);
-    g_drawStats.unk0[1] += skin->unk24;
+    DCFlushRangeNoSync(buf, skin->mVertexCount * 0xC);
+    GXCallDisplayList(fn_80166870_inline(&skin->mDisplayList), skin->mDisplayListSize);
+    g_drawStats.unk0[1] += skin->mVertexCount;
 }
 
 TextureData* fn_80166F34(unsigned short w, unsigned short h, int fmt)
@@ -1306,13 +1296,13 @@ void fn_80167674(DisplayListMesh* m, const void* list, const void* b, int fmt)
         break;
     }
     setGQR7(6, 6, 6, 6);
-    reflectIndexed(&eye, idx, fn_80165E7C_inline(&m->unk0),
-                fn_80165E7C_inline(&m->unk4), g_scratchVertices, n >> 1, mv.mValues, kind);
+    reflectIndexed(&eye, idx, fn_80165E7C_inline(&m->mPositions),
+                fn_80165E7C_inline(&m->mNormals), g_scratchVertices, n >> 1, mv.mValues, kind);
     setGQR6(8, 4, 8, 4);
     DCFlushRangeNoSync(g_scratchVertices, size);
 }
 
-// The water effect's parameters (set by the materials, elem/unk_801605F4.cpp): the first matrix's
+// The water effect's parameters (set by the materials, elem/materials.cpp): the first matrix's
 // rows are the environment map's scale (and the fresnel term in z), the refraction's scale (and the
 // waves' height and frequency), the environment map's offset, and the waves' direction and phase;
 // the second's are the screen's scale (and the refraction's offset in z) and, in row 2, its offset
@@ -1350,8 +1340,8 @@ public:
         return *this;
     }
 
-    float unk0;
-    float unk4;
+    /* 0x00 */ float unk0;
+    /* 0x04 */ float unk4;
 };
 
 typedef Class_80167B30_Vec2 Vec2;
@@ -1442,8 +1432,8 @@ void fn_80167B30(DisplayListMesh* m, const void* list, const void* b, int fmt)
     g_envMapCoords = allocScratch(size);
     g_scratchVertices = (char*)g_envMapCoords + t;
     g_litColors = (char*)g_scratchVertices + t;
-    const char* pos = (const char*)fn_80165E7C_inline(&m->unk0);
-    const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->unk8);
+    const char* pos = (const char*)fn_80165E7C_inline(&m->mPositions);
+    const unsigned char* cols = (const unsigned char*)fn_80165E7C_inline(&m->mColors);
     Mat cam;
     g_cameraRotation.toTransform(g_eye, cam);
     Vec2* t0 = (Vec2*)g_envMapCoords;
@@ -1516,12 +1506,12 @@ void copyDistortionTexture()
 }
 
 struct FrameBuffers {
-    void* unk0;
-    void* unk4;
-    int unk8;
-    int unkC;
-    int unk10;
-    int unk14;
+    /* 0x00 */ void* unk0;
+    /* 0x04 */ void* unk4;
+    /* 0x08 */ int unk8;
+    /* 0x0C */ int unkC;
+    /* 0x10 */ int unk10;
+    /* 0x14 */ int unk14;
 };
 
 // 0x80169170

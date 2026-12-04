@@ -1,7 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/savegamemenu.cpp"
 // The save menu: the "save?" questions and the memory card problems (no card, no space, format,
 // broken or corrupt card, ...), one page each, with the same picture items as the card menu
-// (jackmain/cardmenu.cpp). All names are placeholders (see CLAUDE.md).
+// (jackmain/cardmenu.cpp). The names are made up, and the unmatched functions keep their address
+// names.
 // NON-MATCHING: 4 of 36 functions still differ (each has a note).
 #include "elem/macros.h"
 #include <new>
@@ -10,23 +11,23 @@
 #include <stdarg.h>
 #include <string.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_801960B8.h"
-#include "elem/bent/unk_80194800.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/pad.h"
+#include "elem/bent/vecmath.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
-#include "jackmain/unk_80078F5C.h"
-#include "jackmain/unk_8009247C.h"
+#include "jackmain/critter.h"
+#include "jackmain/screenpoint.h"
+#include "jackmain/gamemenu.h"
 #include "jackmain/savegame.h"
 #include "jackmain/savegamemenu.h"
 #include "elem/unk_basicstring.h"
@@ -43,9 +44,9 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
-void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
-void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findTexture(const char* name, ResourceSet* a);  // a texture
+void* findFont(const char* name, ResourceSet* a);  // a font
 void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void addRect(float x, float y, float w, float h);  // a textured rectangle
 void flushImmediate();  // draws the batch
@@ -54,69 +55,71 @@ void fn_80169414();
 void setClearColor(const Vec4& color, int a);
 void fn_8016569C(int a);  // ends the frame
 extern Vec4 g_blackF;  // the background color
-void fn_80084FEC(const char* level, const char* spot);  // goes there (jackmain/game.cpp)
-void fn_800CB1C0(const char* msg);  // shows a message (jackmain/unk_800C9BB4.cpp)
-extern int lbl_803BFF44;     // the player's pad
-extern void* lbl_803BFC18;   // the selection's texture (jackmain/cardmenu.cpp)
-extern int lbl_803BFAC0;     // what was chosen (jackmain/cardmenu.cpp)
-extern int lbl_803BE6E4;     // the slot chosen
-extern int lbl_803BED10;     // a slot was chosen (jackmain/savegame.cpp)
-extern int lbl_803BFB88;     // the frame of the last save
+void requestLevel(const char* level, const char* spot);  // goes there (jackmain/game.cpp)
+void fn_800CB1C0(const char* msg);  // shows a message (jackmain/gameflow.cpp)
+extern int g_playerPad;
+extern void* g_selectionTexture;   // jackmain/cardmenu.cpp
+extern int g_cardMenuChoice;     // what was chosen (jackmain/cardmenu.cpp)
+extern int g_slotChosen;
+extern int g_slotWasChosen;     // jackmain/savegame.cpp
+extern int g_saveStartFrame;     // the frame of the last save
 
-// A picture that plays a numbered sequence of textures (jackmain/unk_8009247C.cpp)
-class Class_80093538 : public Class_80098D7C {
+// A picture that plays a numbered sequence of textures (jackmain/gamemenu.cpp)
+class SequencePicture : public GameMenuItem {
 public:
-    Class_80093538(const char* name, int frames, int rate);
+    SequencePicture(const char* name, int frames, int rate);
     virtual void fn_800616B8();
-    virtual void fn_80062104();
+    virtual void onFrame();
 
-    int unk10;
-    int unk14;
-    int unk18;
-    char unk1C[0x50];
-    char unk6C[0x50];
-    void* unkBC;
+    /* 0x10 */ int unk10;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ int unk18;
+    /* 0x1C */ char unk1C[0x50];
+    /* 0x6C */ char unk6C[0x50];
+    /* 0xBC */ void* unkBC;
 };
 
 // A request to go somewhere (the sim's unkDC->unk10, as in jackmain/game.cpp)
-struct Struct_802CF974 {
-    char unk0[0x104];  // a movie or what to do
-    char unk104[0x104];  // the level
-    char unk208[0x104];  // the start spot
+struct GotoRequest {
+    /* 0x000 */ char mMovie[0x104];  // a movie or what to do
+    /* 0x104 */ char mLevel[0x104];
+    /* 0x208 */ char mStartSpot[0x104];
 };
 
-int lbl_803BED44 = 0;  // frames
-int lbl_803BED48 = 0x1E;  // the selection's pulse period, in frames
+int g_saveMenuFrame = 0;  // frames
+int g_saveMenuPulsePeriod = 0x1E;  // the selection's pulse period, in frames
 static void* g_font = 0;
-float lbl_803BFF1C;  // the selection's pulse
-int lbl_803BFF20;  // the first page
+float g_saveMenuPulse;  // the selection's pulse
+int g_saveMenuFirstPage;  // the first page
 
-Class_800C9990 lbl_80357554;
-Class_8009301C lbl_80358C90[20];
+SaveMenu g_saveMenu;
+GameMenuPage lbl_80358C90[20];
 
-inline void fn_8006211C(char* buf, const char* fmt, ...);
+inline void formatText(char* buf, const char* fmt, ...);
 
 // An item: a dark and a bright texture by name
-class Class_800C95BC : public Class_80098D7C {
+class SaveMenuItem : public GameMenuItem {
 public:
-    Class_800C95BC(const char* name, const Struct_80078F5C& size, void (*fn)(Class_800C9990*), Class_800C9990* arg);
+    SaveMenuItem(const char* name, const ScreenPoint& size, void (*fn)(SaveMenu*), SaveMenu* arg);
     virtual void fn_800616B8();
-    virtual void fn_80092ED4() {}
-    virtual void fn_80092ED8() {}
-    virtual void fn_80092EE4();
-    virtual void fn_80092EDC();
+    // 0x800C9500
+    virtual void onLeft() {}
+    // 0x800C9504
+    virtual void onRight() {}
+    virtual void reloadTextures();
+    virtual void onChoose();
 
-    void (*unk10)(Class_800C9990*);  // called when it is chosen
-    void* unk14;  // dark
-    void* unk18;  // bright
-    char unk1C[0x100];
-    char unk11C[0x100];
-    Class_800C9990* unk21C;  // the callback's argument
-    float unk220;  // size
-    float unk224;
+    /* 0x010 */ void (*unk10)(SaveMenu*);  // called when it is chosen
+    /* 0x014 */ void* mDark;
+    /* 0x018 */ void* mBright;
+    /* 0x01C */ char unk1C[0x100];
+    /* 0x11C */ char unk11C[0x100];
+    /* 0x21C */ SaveMenu* mArg;  // the callback's argument
+    /* 0x220 */ float mSize;
+    /* 0x224 */ float unk224;
 };
 
-inline void fn_8006211C(char* buf, const char* fmt, ...)
+inline void formatText(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -125,187 +128,199 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline Class_800C95BC::Class_800C95BC(const char* name, const Struct_80078F5C& size, void (*fn)(Class_800C9990*),
-                                      Class_800C9990* arg)
+inline SaveMenuItem::SaveMenuItem(const char* name, const ScreenPoint& size, void (*fn)(SaveMenu*),
+                                      SaveMenu* arg)
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
+    // NON-MATCHING: register allocation differs near the call to formatText.
     unk1C[0] = 0;
     unk11C[0] = 0;
     unk10 = fn;
-    unk21C = arg;
-    unk220 = size.unk0;
+    mArg = arg;
+    mSize = size.unk0;
     unk224 = size.unk4;
-    fn_8006211C(unk1C, "loading/cardmenu/%s_dark.tif", name);
-    fn_8006211C(unk11C, "loading/cardmenu/%s_bright.tif", name);
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    formatText(unk1C, "loading/cardmenu/%s_dark.tif", name);
+    formatText(unk11C, "loading/cardmenu/%s_bright.tif", name);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-inline void Class_800C95BC::fn_80092EE4()
+// 0x800C9684
+inline void SaveMenuItem::reloadTextures()
 {
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-inline void Class_800C95BC::fn_80092EDC()
+// 0x800C96CC
+inline void SaveMenuItem::onChoose()
 {
     if (unk10) {
-        unk10(unk21C);
+        unk10(mArg);
     }
 }
 
-void Class_800C95BC::fn_800616B8()
+void SaveMenuItem::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
     // call to setImmediateMaterial.
-    if (unk0) {
-        const Struct_80078F5C& at = unk4;
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220, unk224);
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFF1C), unk18, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220, unk224);
+    if (mSelected) {
+        const ScreenPoint& at = mPosition;
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_saveMenuPulse), mBright, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize, unk224);
     } else {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(unk4.unk0, unk4.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(mPosition.unk0, mPosition.unk4, mSize, unk224);
     }
 }
 
-void Class_800C9990::fn_800C7154(int check)
+// 0x800C7154
+void SaveMenu::save(int check)
 {
-    if (fn_800C6E5C() == 9) {
-        unk172C = 13;
+    if (checkReadCards() == 9) {
+        m_page = 13;
         return;
     }
-    int r = fn_800C3FA0(0);
-    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
+    int result = fn_800C3FA0(0);
+    GotoRequest* req = (GotoRequest*)g_sim->requests->mLevelRequest;
     const char* spot;
     const char* level;
     if (req) {
-        spot = req->unk208;
-        level = req->unk104;
+        spot = req->mStartSpot;
+        level = req->mLevel;
     } else {
         spot = 0;
         level = "levels/village/village_1";
     }
-    switch (r) {
+    switch (result) {
     case 0: {
         int done;
-        if (fn_800C6A54(lbl_803BE6E4, spot, level, check, &done) == 12) {
-            unk172C = 18;
+        if (saveGame(g_slotChosen, spot, level, check, &done) == 12) {
+            m_page = 18;
             return;
         }
-        lbl_803BFB88 = getTaskManager()->mFrame;
-        unk172C = 3;
+        g_saveStartFrame = getTaskManager()->mFrame;
+        m_page = 3;
         return;
     }
     case 1:
     case 2: {
         int done;
-        fn_800C6A54(lbl_803BE6E4, spot, level, 0, &done);
-        lbl_803BFB88 = getTaskManager()->mFrame;
-        unk172C = 3;
+        saveGame(g_slotChosen, spot, level, 0, &done);
+        g_saveStartFrame = getTaskManager()->mFrame;
+        m_page = 3;
         return;
     }
     case 3:
-        unk172C = 6;
+        m_page = 6;
         return;
     case 4:
-        unk172C = 7;
+        m_page = 7;
         return;
     case 5:
-        unk172C = 8;
+        m_page = 8;
         return;
     case 9:
-        unk172C = 9;
+        m_page = 9;
         return;
     case 6:
-        unk172C = 10;
+        m_page = 10;
         return;
     case 7:
-        unk172C = 11;
+        m_page = 11;
         return;
     case 10:
-        unk172C = 12;
+        m_page = 12;
         return;
     case 11:
-        unk172C = 13;
+        m_page = 13;
         return;
     case 15:
-        unk172C = 14;
+        m_page = 14;
         return;
     }
     ELEM_ASSERT(296, !"Weird status back from checkCardsForSaving");
 }
 
-void Class_800C9990::fn_800C9700(int page)
+// 0x800C9700
+void SaveMenu::setPage(int page)
 {
-    unk172C = page;
+    m_page = page;
 }
 
-void fn_800C9708(Class_800C9990* m)  // "no"
+// 0x800C9708
+void saveMenuNo(SaveMenu* menu)  // "no"
 {
-    m->unk172C = 2;
+    menu->m_page = 2;
 }
 
-void fn_800C9714(Class_800C9990* m)  // the card was changed: save anyway
+// 0x800C9714
+void saveAnyway(SaveMenu* menu)  // the card was changed: save anyway
 {
-    m->fn_800C7154(0);
+    menu->save(0);
 }
 
-void fn_800C9738(Class_800C9990* m)  // "yes"
+// 0x800C9738
+void saveMenuYes(SaveMenu* menu)  // "yes"
 {
-    m->fn_800C7154(1);
+    menu->save(1);
 }
 
-void fn_800C975C(Class_800C9990* m)  // back
+// 0x800C975C
+void saveMenuBack(SaveMenu* menu)  // back
 {
-    if (m->unk1724) {
-        m->unk172C = 1;
+    if (menu->m_fromMenu) {
+        menu->m_page = 1;
     } else {
-        m->unk172C = 0;
+        menu->m_page = 0;
     }
 }
 
-void fn_800C9774(Class_800C9990* m)
+// 0x800C9774
+void saveMenuDone(SaveMenu* menu)
 {
-    m->unk172C = 2;
+    menu->m_page = 2;
 }
 
-void fn_800C9780(Class_800C9990* m)  // formats the card
+// 0x800C9780
+void saveMenuFormat(SaveMenu* menu)  // formats the card
 {
-    fn_800C6E84(0);
+    formatCardSlot(0);
     int done;
-    if (!fn_800C6CD4(&done)) {
-        m->unk172C = 15;
+    if (!getLoadProgress(&done)) {
+        menu->m_page = 15;
     }
     if (done) {
-        lbl_803BE6E4 = 0;
-        lbl_803BED10 = 1;
-        m->fn_800C7154(1);
+        g_slotChosen = 0;
+        g_slotWasChosen = 1;
+        menu->save(1);
     } else {
-        m->unk172C = 16;
+        menu->m_page = 16;
     }
 }
 
-void fn_800C97FC(Class_800C9990* m)  // "ok": deletes the bad save
+// 0x800C97FC
+void deleteBadSave(SaveMenu* menu)  // "ok": deletes the bad save
 {
-    fn_800C6EA4();
-    if (m->unk1724) {
-        m->unk172C = 1;
+    deleteGameSave();
+    if (menu->m_fromMenu) {
+        menu->m_page = 1;
     } else {
-        m->unk172C = 0;
+        menu->m_page = 0;
     }
 }
 
-int fn_800C983C(Class_8009301C* page)  // while saving
+// 0x800C983C
+int updateSaveMenuSaving(GameMenuPage* page)  // while saving
 {
-    Class_800C9990& menu = lbl_80357554;
+    SaveMenu& menu = g_saveMenu;
     int done;
-    int r = fn_800C6C20(&done);
-    fn_800C6ED8(r);
+    int result2 = getSaveProgress(&done);
+    fn_800C6ED8(result2);
     int result = 0;
-    int next = menu.unk172C;
-    switch (r) {
+    int next = menu.m_page;
+    switch (result2) {
     case 2:
         result = 1;
         break;
@@ -322,82 +337,87 @@ int fn_800C983C(Class_8009301C* page)  // while saving
     case 14:
         break;
     default:
-        fn_800C6ED8(r);
+        fn_800C6ED8(result2);
         next = 14;
         result = 0;
         break;
     }
-    menu.unk172C = next;
+    menu.m_page = next;
     return result;
 }
 
-int fn_800C98F8(Class_8009301C* page)  // while formatting
+// 0x800C98F8
+int updateSaveMenuFormatting(GameMenuPage* page)  // while formatting
 {
-    Class_800C9990& menu = lbl_80357554;
+    SaveMenu& menu = g_saveMenu;
     int done;
-    if (!fn_800C6CD4(&done)) {
-        menu.unk172C = 15;
+    if (!getLoadProgress(&done)) {
+        menu.m_page = 15;
         return 0;
     }
     if (done) {
-        lbl_803BE6E4 = 0;
-        lbl_803BED10 = 1;
+        g_slotChosen = 0;
+        g_slotWasChosen = 1;
         for (int i = 0; i < 4; i++) {
-            fn_800C6B40(i);
+            clearSlot(i);
         }
-        menu.fn_800C7154(1);
+        menu.save(1);
     }
     return 0;
 }
 
-int fn_800C9988(Class_8009301C* page)
+// 0x800C9988
+int noSaveMenuUpdate(GameMenuPage* page)
 {
     return 0;
 }
 
-Class_800C9990::Class_800C9990() : m_bAlreadyInitted(0), unk1728(0)
+// 0x800C9990
+SaveMenu::SaveMenu() : m_bAlreadyInitted(0), m_controllerPulled(0)
 {
     
 }
 
-void Class_800C9990::fn_800C99CC()
+// 0x800C99CC
+void SaveMenu::reloadMenuTextures()
 {
-    lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
-    g_font = fn_800625E8("font/quagmiremedium32", 0);
+    g_selectionTexture = findTexture("loading/cardmenu/select_violet.tif", 0);
+    g_font = findFont("font/quagmiremedium32", 0);
     ELEM_ASSERT(489, g_font);
-    for (int i = 0; i < unk1730; i++) {
-        fn_80092FAC(i)->fn_80093328();
+    for (int i = 0; i < m_pages; i++) {
+        getPage(i)->reloadItemTextures();
     }
 }
 
-void Class_800C9990::fn_800C9A90()
+// 0x800C9A90
+void SaveMenu::close()
 {
     flushImmediate();
     fn_80169674();
-    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
+    GotoRequest* req = (GotoRequest*)g_sim->requests->mLevelRequest;
     if (req) {
         g_sim->requests->mLevelRequest = 0;
-        fn_80084FEC(req->unk104, req->unk208);
+        requestLevel(req->mLevel, req->mStartSpot);
     }
 }
 
-void Class_800C9990::fn_800C7334(int fromMenu)
+void SaveMenu::fn_800C7334(int fromMenu)
 {
     // NON-MATCHING: 763 of 1638 instructions differ (ours has 6 fewer), starting before the call to
-    // fn_800625BC.
-    unk172C = 0;
-    unk1724 = fromMenu;
+    // findTexture.
+    m_page = 0;
+    m_fromMenu = fromMenu;
     if (fromMenu) {
-        unk172C = 1;
+        m_page = 1;
     }
     if (m_bAlreadyInitted) {
-        fn_800C99CC();
+        reloadMenuTextures();
     }
-    Struct_802CF974* req = (Struct_802CF974*)g_sim->requests->mLevelRequest;
+    GotoRequest* req = (GotoRequest*)g_sim->requests->mLevelRequest;
     const char* cur;
     const char* level;
     if (req) {
-        level = req->unk104;
+        level = req->mLevel;
         cur = g_sim->name;
     } else {
         cur = "boss_battle_hub";
@@ -416,188 +436,189 @@ void Class_800C9990::fn_800C7334(int fromMenu)
         hub = false;
     }
     if (!hub) {
-        unk172C = 2;
+        m_page = 2;
         return;
     }
     if (m_bAlreadyInitted) {
         return;
     }
     m_bAlreadyInitted = 1;
-    lbl_803BFAC0 = 0;
-    lbl_803BFF20 = fn_80092F44();
-    lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
-    g_font = fn_800625E8("font/quagmiremedium32", 0);
-    Class_8009301C* page = fn_80092FAC(1);
-    page->fn_80093390("chronicle_save_query");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 90.0f));
-    page->fn_80093218(-100.0f, -80.0f, -60.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(0);
-    page->fn_80093390("save_query");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(3);
-    page->fn_80093390("saving_wait");
+    g_cardMenuChoice = 0;
+    g_saveMenuFirstPage = addPage();
+    g_selectionTexture = findTexture("loading/cardmenu/select_violet.tif", 0);
+    g_font = findFont("font/quagmiremedium32", 0);
+    GameMenuPage* page = getPage(1);
+    page->setTitle("chronicle_save_query");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveMenuYes, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->setTitleAt(ScreenPoint(0.0f, 90.0f));
+    page->spaceItems(-100.0f, -80.0f, -60.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(0);
+    page->setTitle("save_query");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveMenuYes, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(3);
+    page->setTitle("saving_wait");
     {
-        Class_80093538* a = new Class_80093538("loading/jack_load_00", 15, 5);
-        a->unk4 = Struct_80078F5C(-20.0f, -140.0f);
-        page->fn_800924E4(a);
-        page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
+        SequencePicture* a = new SequencePicture("loading/jack_load_00", 15, 5);
+        a->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(a);
+        page->setTitleAt(ScreenPoint(0.0f, 50.0f));
     }
-    page->unk4 = 2;
-    page->unk0 = fn_800C983C;
-    page = fn_80092FAC(4);
-    page->fn_80093390("new_game_query_probably_bad");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9738, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(5);
-    page->fn_80093390("xbox_dashboard");
-    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 60.0f));
-    page->fn_80093218(-100.0f, -140.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk8 = 0;
-    page->unk4 = 0x11;
-    page = fn_80092FAC(0x12);
-    page->fn_80093390("card_changed");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9714, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
-    page->fn_80093218(-90.0f, -140.0f, -50.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    fn_80092FAC(0x11)->unk0 = fn_800C9988;
-    page = fn_80092FAC(6);
-    page->fn_80093390("no_space");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9774, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
-    page->fn_80093218(-90.0f, -140.0f, -50.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(7);
-    page->fn_80093390("no_cards");
-    page->fn_800924E4(new Class_800C95BC("yes", Struct_80078F5C(192.0f, 96.0f), fn_800C9774, this));
-    page->fn_800924E4(new Class_800C95BC("no", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(8);
-    page->fn_80093390("format_card");
-    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_800924E4(new Class_800C95BC("format", Struct_80078F5C(192.0f, 96.0f), fn_800C9780, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(9);
-    page->fn_80093390("bad_savegame");
-    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(10);
-    page->fn_80093390("strange_device");
-    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(11);
-    page->fn_80093390("wrong_language");
-    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_800924E4(new Class_800C95BC("format", Struct_80078F5C(192.0f, 96.0f), fn_800C9780, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(12);
-    page->fn_80093390("broken_card");
-    page->fn_800924E4(new Class_800C95BC("no_save", Struct_80078F5C(192.0f, 96.0f), fn_800C9708, this));
-    page->fn_800924E4(new Class_800C95BC("retry", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(13);
-    page->fn_80093390("corrupt_file");
-    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(14);
-    page->fn_80093390("failed_making_savefile");
-    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C97FC, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(15);
-    page->fn_80093390("failed_formatting_card");
-    page->fn_800924E4(new Class_800C95BC("ok", Struct_80078F5C(192.0f, 96.0f), fn_800C975C, this));
-    page->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    page->fn_80093218(-120.0f, 0.0f, -120.0f);
-    page->fn_800932B4();
-    page->fn_800930DC(-1);
-    page->unk4 = -1;
-    page = fn_80092FAC(16);
-    page->fn_80093390("formatting_wait");
+    page->mBackPage = 2;
+    page->unk0 = updateSaveMenuSaving;
+    page = getPage(4);
+    page->setTitle("new_game_query_probably_bad");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveMenuYes, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(5);
+    page->setTitle("xbox_dashboard");
+    page->addItem(new SaveMenuItem("no_save", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->setTitleAt(ScreenPoint(0.0f, 60.0f));
+    page->spaceItems(-100.0f, -140.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mShowBack = 0;
+    page->mBackPage = 0x11;
+    page = getPage(0x12);
+    page->setTitle("card_changed");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveAnyway, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->setTitleAt(ScreenPoint(0.0f, 50.0f));
+    page->spaceItems(-90.0f, -140.0f, -50.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    getPage(0x11)->unk0 = noSaveMenuUpdate;
+    page = getPage(6);
+    page->setTitle("no_space");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveMenuDone, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->setTitleAt(ScreenPoint(0.0f, 50.0f));
+    page->spaceItems(-90.0f, -140.0f, -50.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(7);
+    page->setTitle("no_cards");
+    page->addItem(new SaveMenuItem("yes", ScreenPoint(192.0f, 96.0f), saveMenuDone, this));
+    page->addItem(new SaveMenuItem("no", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(8);
+    page->setTitle("format_card");
+    page->addItem(new SaveMenuItem("retry", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->addItem(new SaveMenuItem("format", ScreenPoint(192.0f, 96.0f), saveMenuFormat, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(9);
+    page->setTitle("bad_savegame");
+    page->addItem(new SaveMenuItem("ok", ScreenPoint(192.0f, 96.0f), deleteBadSave, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(10);
+    page->setTitle("strange_device");
+    page->addItem(new SaveMenuItem("retry", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->addItem(new SaveMenuItem("no_save", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(11);
+    page->setTitle("wrong_language");
+    page->addItem(new SaveMenuItem("retry", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->addItem(new SaveMenuItem("format", ScreenPoint(192.0f, 96.0f), saveMenuFormat, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(12);
+    page->setTitle("broken_card");
+    page->addItem(new SaveMenuItem("no_save", ScreenPoint(192.0f, 96.0f), saveMenuNo, this));
+    page->addItem(new SaveMenuItem("retry", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(13);
+    page->setTitle("corrupt_file");
+    page->addItem(new SaveMenuItem("ok", ScreenPoint(192.0f, 96.0f), deleteBadSave, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(14);
+    page->setTitle("failed_making_savefile");
+    page->addItem(new SaveMenuItem("ok", ScreenPoint(192.0f, 96.0f), deleteBadSave, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(15);
+    page->setTitle("failed_formatting_card");
+    page->addItem(new SaveMenuItem("ok", ScreenPoint(192.0f, 96.0f), saveMenuBack, this));
+    page->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    page->spaceItems(-120.0f, 0.0f, -120.0f);
+    page->reset();
+    page->select(-1);
+    page->mBackPage = -1;
+    page = getPage(16);
+    page->setTitle("formatting_wait");
     {
-        Class_80093538* a = new Class_80093538("loading/jack_load_00", 15, 5);
-        a->unk4 = Struct_80078F5C(-20.0f, -140.0f);
-        page->fn_800924E4(a);
-        page->fn_80093524(Struct_80078F5C(0.0f, 50.0f));
+        SequencePicture* a = new SequencePicture("loading/jack_load_00", 15, 5);
+        a->mPosition = ScreenPoint(-20.0f, -140.0f);
+        page->addItem(a);
+        page->setTitleAt(ScreenPoint(0.0f, 50.0f));
     }
-    page->unk4 = 2;
-    page->unk0 = fn_800C98F8;
-    unk1730 = 19;
+    page->mBackPage = 2;
+    page->unk0 = updateSaveMenuFormatting;
+    m_pages = 19;
 }
 
-void Class_800C9990::fn_800C8CCC()
+// 0x800C8CCC
+void SaveMenu::draw()
 {
     ELEM_ASSERT(933, m_bAlreadyInitted);
-    if (unk1728) {
+    if (m_controllerPulled) {
         fn_800CB1C0("pulled_controller");
         return;
     }
     fn_80169414();
     setClearColor(g_blackF, 3);
-    lbl_803BFF1C = (float)lbl_803BED44 / ((float)lbl_803BED48 * 0.5f);
-    if (1.0f < lbl_803BFF1C) {
-        lbl_803BFF1C = 2.0f - lbl_803BFF1C;
+    g_saveMenuPulse = (float)g_saveMenuFrame / ((float)g_saveMenuPulsePeriod * 0.5f);
+    if (1.0f < g_saveMenuPulse) {
+        g_saveMenuPulse = 2.0f - g_saveMenuPulse;
     }
-    lbl_803BED44 = (lbl_803BED44 + 1) % lbl_803BED48;
-    if (unk172C != 2) {
-        fn_80092FAC(unk172C)->fn_80092894();
+    g_saveMenuFrame = (g_saveMenuFrame + 1) % g_saveMenuPulsePeriod;
+    if (m_page != 2) {
+        getPage(m_page)->fn_80092894();
     }
     flushImmediate();
     fn_8016569C(1);
@@ -613,31 +634,31 @@ static inline int fn_800C8E20_inline(PadState* pad, int i)
     return 0;
 }
 
-int Class_800C9990::fn_800C8E20()
+int SaveMenu::fn_800C8E20()
 {
     // NON-MATCHING: 37 of 175 instructions differ, starting before the call to getPad.
     static int pushed[3];
-    if (unk172C == 2) {
+    if (m_page == 2) {
         return 1;
     }
     float t = 0.05f;
-    PadState* pad = getPad(lbl_803BFF44);
+    PadState* pad = getPad(g_playerPad);
     if (!pad->mConnected) {
-        unk1728 = 1;
+        m_controllerPulled = 1;
     }
-    if (unk1728) {
+    if (m_controllerPulled) {
         for (int i = 0; i < 4; i++) {
             if (fn_800C8E20_inline(getPad(i), 7)) {
-                lbl_803BFF44 = i;
-                unk1728 = 0;
+                g_playerPad = i;
+                m_controllerPulled = 0;
             }
         }
     }
-    Class_8009301C* page = fn_80092FAC(unk172C);
+    GameMenuPage* page = getPage(m_page);
     if (fn_800C8E20_inline(pad, 0)) {
-        fn_80099880(page);
+        pauseChoose(page);
     } else if (fn_800C8E20_inline(pad, 1)) {
-        fn_800998D0(page);
+        pauseBack(page);
     } else {
         for (int i = 0; i < 3; i++) {
             if (pushed[i]) {
@@ -647,32 +668,32 @@ int Class_800C9990::fn_800C8E20()
             } else {
                 if (pad->mAxes[i].mX < -t) {
                     pushed[i] = 1;
-                    fn_800998FC(page);
+                    pauseLeft(page);
                 } else if (pad->mAxes[i].mX > t) {
                     pushed[i] = 1;
-                    fn_80099940(page);
+                    pauseRight(page);
                 } else if (pad->mAxes[i].mY < -t) {
                     pushed[i] = 1;
-                    fn_800999E4(page);
+                    pauseDown(page);
                 } else if (pad->mAxes[i].mY > t) {
                     pushed[i] = 1;
-                    fn_80099984(page);
+                    pauseUp(page);
                 }
             }
         }
     }
-    if (page->fn_80093054()) {
-        unk172C = page->unk4;
+    if (page->updateItems()) {
+        m_page = page->mBackPage;
     }
     return 0;
 }
 
-inline void* fn_800625BC(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, ResourceSet* a)
+inline void* findFont(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }

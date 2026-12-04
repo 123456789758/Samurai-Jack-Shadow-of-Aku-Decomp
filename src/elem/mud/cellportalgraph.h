@@ -1,15 +1,16 @@
 #ifndef ELEM_MUD_CELLPORTALGRAPH_H
 #define ELEM_MUD_CELLPORTALGRAPH_H
+// The file name is made up (the original's isn't known).
 // The level's cells and the portals between them (elem/mud/cellportalgraph.cpp): what is visible
 // is gathered by clipping the view frustum through the portals, cell by cell. CellPortalGraph
 // follows the file name; initializeGraph and the parameter names in asserts are real, the rest
 // made up.
-#include "elem/mud/unk_8013864C.h"
-#include "elem/mud/unk_800FB90C.h"
-#include "elem/mud/unk_80133D28.h"
-#include "elem/mud/unk_800F9224.h"
+#include "elem/mud/shadow.h"
+#include "elem/mud/cellid.h"
+#include "elem/mud/renderlists.h"
+#include "elem/mud/cell.h"
 
-// The plane helpers of elem/bent/unk_8018D264.cpp, which has a vector class of its own (same
+// The plane helpers of elem/bent/plane.cpp, which has a vector class of its own (same
 // layout as Vec)
 class PlaneVec {
 public:
@@ -25,14 +26,14 @@ int isBoxFullyInside(const PlaneSet* planes, const Box* box);  // completely ins
 
 // A portal's record in the level data
 struct PortalRecord {
-    /* 0x00 */ unsigned short unk0;  // its cells
+    /* 0x00 */ unsigned short mCells;
     /* 0x02 */ unsigned short unk2;
-    /* 0x04 */ int unk4;  // number of points
-    /* 0x08 */ int unk8;  // offset of the points (from unk8)
-    /* 0x0C */ unsigned long unkC;  // flags
-    /* 0x10 */ float unk10[4];  // color
-    /* 0x20 */ float unk20;  // where it starts to fade
-    /* 0x24 */ float unk24;  // where it is opaque
+    /* 0x04 */ int mPointCount;  // number of points
+    /* 0x08 */ int mPointsOffset;  // offset of the points (self-relative)
+    /* 0x0C */ unsigned long mFlags;
+    /* 0x10 */ float mColor[4];
+    /* 0x20 */ float mFadeStart;  // where it starts to fade
+    /* 0x24 */ float mFadeEnd;  // where it is opaque
 };
 
 // A color, compared with white

@@ -1,24 +1,26 @@
 #ifndef JACKMAIN_PAUSEMENU_H
 #define JACKMAIN_PAUSEMENU_H
-// The pause menu (jackmain/pausemenu.cpp). All names are placeholders (see CLAUDE.md).
-#include "jackmain/unk_8009247C.h"
+// The file name is made up (the original's isn't known).
+// The pause menu (jackmain/pausemenu.cpp). The names are made up, and the unmatched functions keep
+// their address names.
+#include "jackmain/gamemenu.h"
 
-class Class_800996E4 : public Class_80092EF0 {
+class PauseMenu : public GameMenu {
 public:
-    Class_800996E4();
-    void fn_80097744();  // reloads the textures
+    PauseMenu();
+    void reloadMenuTextures();  // reloads the textures
     void fn_8009786C();  // opens it
     int fn_800985BC();  // moves through it with the pad
-    void fn_8009971C();  // closes it
-    void fn_80099770();  // draws it
-    void fn_80099A54();  // back to the main page
+    void close();  // closes it
+    void draw();
+    void backToMain();  // back to the main page
 
-    int m_bAlreadyInitted;
-    Class_8009301C* unk1728;  // the main page
-    Class_8009301C* unk172C;  // the options
-    Class_8009301C* unk1730;  // "quit?"
+    /* 0x1724 */ int m_bAlreadyInitted;
+    /* 0x1728 */ GameMenuPage* mMainPage;
+    /* 0x172C */ GameMenuPage* mOptionsPage;  // the options
+    /* 0x1730 */ GameMenuPage* mQuitPage;  // "quit?"
 };
 
-extern int lbl_803BFDC8;  // what was chosen: 0 resume, 1 stats, 2 quit, 3 nothing yet
+extern int g_pauseChoice;  // what was chosen: 0 resume, 1 stats, 2 quit, 3 nothing yet
 
 #endif

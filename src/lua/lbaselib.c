@@ -27,7 +27,7 @@
 ** model but changing `fputs' to put the strings at a proper place
 ** (a console window or a log file, for instance).
 */
-/* Samurai Jack: the strings go to elem/bent/unk_8018A2F4.cpp's empty function (a C++ function
+/* Samurai Jack: the strings go to elem/bent/printhook.cpp's empty function (a C++ function
    without parameters, called here with the string), not to stdout */
 void consoleWrite__Fv (const char *s);
 

@@ -1,7 +1,7 @@
 #ifndef ELEM_BENT_CIRCULAR_H
 #define ELEM_BENT_CIRCULAR_H
 // Circular doubly linked list node (elem/bent/circular.cpp) and the splicing helpers of
-// elem/bent/unk_801821CC.cpp. A list head is a node too; an empty list points at itself.
+// elem/bent/frustum.cpp. A list head is a node too; an empty list points at itself.
 
 class CircularNode {
 public:

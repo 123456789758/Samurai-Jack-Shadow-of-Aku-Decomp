@@ -1,28 +1,29 @@
 #ifndef JACKMAIN_SAVEGAMEMENU_H
 #define JACKMAIN_SAVEGAMEMENU_H
-// The save menu (jackmain/savegamemenu.cpp): the "save?" question and the memory card problems,
-// one page each. All names are placeholders (see CLAUDE.md).
-#include "jackmain/unk_8009247C.h"
+// The file name is made up (the original's isn't known).
+// The save menu (jackmain/savegamemenu.cpp): the "save?" question and the memory card problems, one
+// page each. The names are made up, and the unmatched functions keep their address names.
+#include "jackmain/gamemenu.h"
 
-class Class_800C9990 : public Class_80092EF0 {
+class SaveMenu : public GameMenu {
 public:
-    Class_800C9990();
-    void fn_800C7154(int check);  // saves
+    SaveMenu();
+    void save(int check);  // saves
     void fn_800C7334(int fromMenu);  // opens it
-    void fn_800C8CCC();  // draws it
+    void draw();
     int fn_800C8E20();  // moves through it with the pad; nonzero: closed
-    void fn_800C9700(int page);
-    void fn_800C99CC();  // reloads its textures
-    void fn_800C9A90();  // closes it
+    void setPage(int page);
+    void reloadMenuTextures();  // reloads its textures
+    void close();  // closes it
 
-    int unk1724;  // opened from a menu
-    int unk1728;  // the controller was pulled
-    int unk172C;  // the page shown (2: closed)
-    int unk1730;  // pages
-    int m_bAlreadyInitted;
-    int unk1738;
+    /* 0x1724 */ int m_fromMenu;  // opened from a menu
+    /* 0x1728 */ int m_controllerPulled;  // the controller was pulled
+    /* 0x172C */ int m_page;  // the page shown (2: closed)
+    /* 0x1730 */ int m_pages;  // pages
+    /* 0x1734 */ int m_bAlreadyInitted;
+    /* 0x1738 */ int unk1738;
 };
 
-extern Class_800C9990 lbl_80357554;
+extern SaveMenu g_saveMenu;
 
 #endif

@@ -1,9 +1,10 @@
 #ifndef ELEM_UNK_BITTABLES_H
 #define ELEM_UNK_BITTABLES_H
+// The file name is made up (the original's isn't known).
 // Two unreferenced 256-byte tables in .data, after the file's own data: the number of bits set in
 // each byte and the index of its lowest set bit (0 for 0). Five copies: elem/mud/gameshader.cpp,
-// elem/mud/unk_8013864C.cpp, elem/mud/gamecube/soundchan.cpp and the file after it, and the font
-// file (in jackmain/unk_800A4E94.cpp's extracted blob). Unused non-const statics of some header,
+// elem/mud/shadow.cpp, elem/mud/gamecube/soundchan.cpp and the file after it, and the font
+// file (in jackmain/playercontroller.cpp's extracted blob). Unused non-const statics of some header,
 // emitted at the end of the file (so files include this last); the header and the real names are
 // unknown, as are the zero runs around most copies (the files' own data?). Placeholder names (see
 // CLAUDE.md).

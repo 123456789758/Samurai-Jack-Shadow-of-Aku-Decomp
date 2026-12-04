@@ -26,7 +26,7 @@ DOL:
   replaced by Dolphin's lowercase names (`s32`, `u8`, ...), defined in `ngcsdk.h`.
 - **`binkngc.c`** keeps only the 64-bit math and timer functions. The memory hooks
   (`RADSetMemory`, `radmalloc`, `radfree`) are a separate unit in this build, after `ngcfile.c`,
-  and there are no audio memory hooks: `unk_801C7EB8.c`, an address name because the file name
+  and there are no audio memory hooks: `binkmem.c`, an address name because the file name
   isn't known.
 - **`ngcfile.c`** polls `DVDGetDriveStatus()` where n100f's build calls
   `DVDGetCommandBlockStatus`.

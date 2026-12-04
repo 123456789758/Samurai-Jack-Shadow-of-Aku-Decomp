@@ -1,6 +1,6 @@
 #line 2 "c:/ad/jack/src/jackmain/pausemenu.cpp"
 // The pause menu: resume, stats, options (music, sound, rumble, defaults) and quit with a "quit?"
-// page. All names are placeholders (see CLAUDE.md).
+// page. The names are made up, and the unmatched functions keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -8,18 +8,18 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_801960B8.h"
-#include "elem/bent/unk_80194800.h"
+#include "elem/bent/pad.h"
+#include "elem/bent/vecmath.h"
 #include "elem/mud/configtable.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FFE88.h"
+#include "elem/mud/font.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
-#include "jackmain/unk_8009247C.h"
+#include "jackmain/critter.h"
+#include "jackmain/gamemenu.h"
 #include "jackmain/options.h"
 #include "jackmain/pausemenu.h"
 #include "jackmain/ui.h"
@@ -37,61 +37,61 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 class ResourceSet;
-class Class_800E0E98;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+class Hud;
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);
 void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void addRect(float x, float y, float w, float h);  // a textured rectangle
-void fn_80079434(const char* name);  // plays a sound (jackmain/frontend.cpp)
+void playMenuSound(const char* name);  // plays a sound (jackmain/frontend.cpp)
 void pauseAllSounds();  // pauses the sounds
 void resumeAllSounds();  // resumes them
 
-inline void fn_8006211C(char* buf, const char* fmt, ...);
-inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
-inline void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+inline void formatText(char* buf, const char* fmt, ...);
+inline void* findTexture(const char* name, ResourceSet* a);  // a texture
+inline void* findFont(const char* name, ResourceSet* a);  // a font
 
-extern int lbl_803BFF44;  // the player's pad
-extern void* lbl_803BFC18;  // the selection's texture (jackmain/frontend.cpp)
-extern void* lbl_803BFC1C;  // the back button's
-extern int lbl_803BE6C0;  // where the select button goes alone (jackmain/frontend.cpp)
-extern int lbl_803BE6C4;
-extern int lbl_803BE6C8;  // where it goes with a back button
-extern int lbl_803BE6CC;
-extern int lbl_803BE6D0;  // where the back button goes
-extern int lbl_803BE6D4;
+extern int g_playerPad;
+extern void* g_selectionTexture;  // jackmain/frontend.cpp
+extern void* g_backButtonTexture;  // the back button's
+extern int g_selectButtonX;  // where the select button goes alone (jackmain/frontend.cpp)
+extern int g_selectButtonY;
+extern int g_selectButtonBackX;  // where it goes with a back button
+extern int g_selectButtonBackY;
+extern int g_backButtonX;  // where the back button goes
+extern int g_backButtonY;
 
-int lbl_803BE9E8 = 0;  // the selection's pulse
-int lbl_803BE9EC = 30;  // its period in frames
-int lbl_803BE9F0 = 0;
+int g_pausePulse = 0;  // the selection's pulse
+int g_pausePulsePeriod = 30;  // its period in frames
+int g_pausePageCount = 0;
 static Font* g_font = 0;
-float lbl_803BE9F8[2] = {30.0f, 110.0f};  // where the switch's arrow goes
-float lbl_803BEA00 = 69.0f;  // how far the setting's bar is above the item
-float lbl_803BEA04 = 63.0f;  // and its arrow below that
+float g_pauseSwitchArrowPlaces[2] = {30.0f, 110.0f};  // where the switch's arrow goes
+float g_settingBarOffset = 69.0f;  // how far the setting's bar is above the item
+float g_settingArrowOffset = 63.0f;  // and its arrow below that
 
-float lbl_8026D848[4] = {5.0f, 46.0f, 103.0f, 156.0f};  // where the slider's arrow goes
+float g_sliderArrowPlaces[4] = {5.0f, 46.0f, 103.0f, 156.0f};  // where the slider's arrow goes
 int lbl_8026D858[16] = {0};
 
-int lbl_803BFDC8;  // what was chosen
-float lbl_803BFDCC;  // the selection's brightness
-int lbl_803BFDD0;  // the page shown
-int lbl_803BFDD4;  // the main page
-int lbl_803BFDD8;  // the options
-int lbl_803BFDDC;  // "quit?"
-void* lbl_803BFDE0;  // the slider's bar
-void* lbl_803BFDE4;  // the switch's
-void* lbl_803BFDE8;  // the arrow
-void* lbl_803BFDEC;  // the bright arrow
+int g_pauseChoice;  // what was chosen
+float g_pauseSelectionBrightness;  // the selection's brightness
+int g_pausePage;  // the page shown
+int g_pauseMainPage;  // the main page
+int g_pauseOptionsPage;  // the options
+int g_pauseQuitPage;  // "quit?"
+void* g_sliderTexture;  // the slider's bar
+void* g_pauseSwitchTexture;  // the switch's
+void* g_pauseArrowTexture;  // the arrow
+void* g_pauseBrightArrowTexture;  // the bright arrow
 int lbl_803BFDF0;
 int lbl_803BFDF4;
 int lbl_803BFDF8;
 int lbl_803BFDFC;
 
-#include "jackmain/unk_80078F5C.h"
+#include "jackmain/screenpoint.h"
 
 // Draws a string with a font, returning where it ends (first copy in jackmain/frontend.cpp)
 // NON-MATCHING: this copy is emitted at the end of the file; the original's comes with the
 // __node_alloc pair, before the static initializer (and is 0x14 bytes smaller)
 template <class T>
-Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, T s) return r
+ScreenPoint drawText(float scale, Font* font, const ScreenPoint& at, T s) return r
 {
     Vec p(at.unk0, at.unk4, 0.0f);
     Vec up(0.0f, scale, 0.0f);
@@ -106,86 +106,93 @@ Struct_80078F5C fn_80078F5C(float scale, Font* font, const Struct_80078F5C& at, 
 }
 
 // A button: a texture and a bright one by name, and what choosing it does
-class Class_80098E4C : public Class_80098D7C {
+class PauseButton : public GameMenuItem {
 public:
-    Class_80098E4C(const char* name, Struct_80078F5C size, void (*fn)(void*), void* arg);
+    PauseButton(const char* name, ScreenPoint size, void (*fn)(void*), void* arg);
     virtual void fn_800616B8();
-    virtual void fn_80092ED4() {}
-    virtual void fn_80092ED8() {}
-    virtual void fn_80092EDC();
-    virtual void fn_80092EE4();
-    virtual int fn_8006210C() { return 1; }
+    // 0x80098D34
+    virtual void onLeft() {}
+    // 0x80098D38
+    virtual void onRight() {}
+    virtual void onChoose();
+    virtual void reloadTextures();
+    // 0x80098D3C
+    virtual int showsSelectButton() { return 1; }
 
-    void (*unk10)(void* arg);  // called when it is chosen
-    void* unk14;  // dark
-    void* unk18;  // bright
-    char unk1C[0x100];
-    char unk11C[0x100];
-    void* unk21C;  // the argument
-    Struct_80078F5C unk220;  // size
+    /* 0x010 */ void (*unk10)(void* arg);  // called when it is chosen
+    /* 0x014 */ void* mDark;
+    /* 0x018 */ void* mBright;
+    /* 0x01C */ char unk1C[0x100];
+    /* 0x11C */ char unk11C[0x100];
+    /* 0x21C */ void* mArg;
+    /* 0x220 */ ScreenPoint mSize;
 };
 
 // A button with a line of text next to it
-class Class_80098F88 : public Class_80098E4C {
+class PauseTextButton : public PauseButton {
 public:
-    Class_80098F88(const char* name, const Struct_80078F5C& size, void (*fn)(void*),
-                   void (*update)(Class_80098F88*, void*), void* arg);
+    PauseTextButton(const char* name, const ScreenPoint& size, void (*fn)(void*),
+                   void (*update)(PauseTextButton*, void*), void* arg);
     virtual void fn_800616B8();
-    virtual void fn_80062104() { unk228(this, unk22C); }
+    // 0x80098D44
+    virtual void onFrame() { unk228(this, unk22C); }
 
-    void (*unk228)(Class_80098F88* item, void* arg);  // fills in the text
-    void* unk22C;
-    char unk230[0x28];  // the text
+    /* 0x228 */ void (*unk228)(PauseTextButton* item, void* arg);  // fills in the text
+    /* 0x22C */ void* unk22C;
+    /* 0x230 */ char mText[0x28];
 };
 
 // A setting with four levels (off, low, medium, high)
-class Class_80099074 : public Class_80098D7C {
+class PauseLevelSetting : public GameMenuItem {
 public:
-    Class_80099074(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int));
+    PauseLevelSetting(const char* name, const ScreenPoint& size, int def, int value, void (*fn)(int));
     virtual void fn_800616B8();
-    virtual void fn_80092ED4();
-    virtual void fn_80092ED8();
-    virtual void fn_80092EDC() {}
-    virtual void fn_80062108();
-    virtual void fn_80092EE4();
+    virtual void onLeft();
+    virtual void onRight();
+    // 0x80098D74
+    virtual void onChoose() {}
+    virtual void resetDefault();
+    virtual void reloadTextures();
 
-    void (*unk10)(int value);  // called when it changes
-    void* unk14;  // dark
-    void* unk18;  // bright
-    Struct_80078F5C unk1C;  // size
-    int unk24;  // value
-    int unk28;  // the default
-    char unk2C[0x100];
-    char unk12C[0x100];
+    /* 0x010 */ void (*unk10)(int value);  // called when it changes
+    /* 0x014 */ void* mDark;
+    /* 0x018 */ void* mBright;
+    /* 0x01C */ ScreenPoint mSize;
+    /* 0x024 */ int mValue;
+    /* 0x028 */ int mDefault;
+    /* 0x02C */ char unk2C[0x100];
+    /* 0x12C */ char unk12C[0x100];
 };
 
 // A setting that is off or on
-class Class_80099260 : public Class_80098D7C {
+class PauseSwitch : public GameMenuItem {
 public:
-    Class_80099260(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int));
+    PauseSwitch(const char* name, const ScreenPoint& size, int def, int value, void (*fn)(int));
     virtual void fn_800616B8();
-    virtual void fn_80092ED4();
-    virtual void fn_80092ED8();
-    virtual void fn_80092EDC() {}
-    virtual void fn_80062108();
-    virtual void fn_80092EE4();
+    virtual void onLeft();
+    virtual void onRight();
+    // 0x80098D78
+    virtual void onChoose() {}
+    virtual void resetDefault();
+    virtual void reloadTextures();
 
-    void (*unk10)(int value);  // called when it changes
-    void* unk14;  // dark
-    void* unk18;  // bright
-    Struct_80078F5C unk1C;  // size
-    int unk24;  // value
-    int unk28;  // the default
-    char unk2C[0x100];
-    char unk12C[0x100];
+    /* 0x010 */ void (*unk10)(int value);  // called when it changes
+    /* 0x014 */ void* mDark;
+    /* 0x018 */ void* mBright;
+    /* 0x01C */ ScreenPoint mSize;
+    /* 0x024 */ int mValue;
+    /* 0x028 */ int mDefault;
+    /* 0x02C */ char unk2C[0x100];
+    /* 0x12C */ char unk12C[0x100];
 };
 
-Class_80098D7C::Class_80098D7C() : unk0(0)
+// 0x80098D7C
+GameMenuItem::GameMenuItem() : mSelected(0)
 {
     
 }
 
-inline void fn_8006211C(char* buf, const char* fmt, ...)
+inline void formatText(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -194,314 +201,335 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     (*(buf + 0xFF)) = 0;
 }
 
-Class_80098E4C::Class_80098E4C(const char* name, Struct_80078F5C size, void (*fn)(void*), void* arg)
+PauseButton::PauseButton(const char* name, ScreenPoint size, void (*fn)(void*), void* arg)
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
+    // NON-MATCHING: register allocation differs near the call to formatText.
     unk10 = fn;
     unk1C[0] = 0;
     unk11C[0] = 0;
-    unk21C = arg;
-    unk220.unk0 = size.unk0;
-    unk220.unk4 = size.unk4;
-    fn_8006211C(unk1C, "pausemenu/%sdark.tif", name);
-    fn_8006211C(unk11C, "pausemenu/%sbright.tif", name);
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    mArg = arg;
+    mSize.unk0 = size.unk0;
+    mSize.unk4 = size.unk4;
+    formatText(unk1C, "pausemenu/%sdark.tif", name);
+    formatText(unk11C, "pausemenu/%sbright.tif", name);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-void Class_80098E4C::fn_80092EE4()
+// 0x80098F0C
+void PauseButton::reloadTextures()
 {
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-void Class_80098E4C::fn_80092EDC()
+// 0x80098F54
+void PauseButton::onChoose()
 {
     if (unk10) {
-        unk10(unk21C);
+        unk10(mArg);
     }
 }
 
-Class_80098F88::Class_80098F88(const char* name, const Struct_80078F5C& size, void (*fn)(void*),
-                               void (*update)(Class_80098F88*, void*), void* arg)
-    : Class_80098E4C(name, size, fn, arg)
+PauseTextButton::PauseTextButton(const char* name, const ScreenPoint& size, void (*fn)(void*),
+                               void (*update)(PauseTextButton*, void*), void* arg)
+    : PauseButton(name, size, fn, arg)
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
+    // NON-MATCHING: register allocation differs near the call to formatText.
     unk228 = update;
     unk22C = arg;
-    unk230[0] = 0;
+    mText[0] = 0;
 }
 
-Class_80099074::Class_80099074(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
+PauseLevelSetting::PauseLevelSetting(const char* name, const ScreenPoint& size, int def, int value, void (*fn)(int))
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
-    unk1C.unk0 = size.unk0;
-    unk1C.unk4 = size.unk4;
-    unk24 = value;
-    unk28 = def;
+    // NON-MATCHING: register allocation differs near the call to formatText.
+    mSize.unk0 = size.unk0;
+    mSize.unk4 = size.unk4;
+    mValue = value;
+    mDefault = def;
     unk2C[0] = 0;
     unk12C[0] = 0;
-    fn_8006211C(unk2C, "pausemenu/%sdark.tif", name);
-    fn_8006211C(unk12C, "pausemenu/%sbright.tif", name);
-    unk14 = fn_800625BC(unk2C, 0);
-    unk18 = fn_800625BC(unk12C, 0);
+    formatText(unk2C, "pausemenu/%sdark.tif", name);
+    formatText(unk12C, "pausemenu/%sbright.tif", name);
+    mDark = findTexture(unk2C, 0);
+    mBright = findTexture(unk12C, 0);
     unk10 = fn;
 }
 
-void Class_80099074::fn_80092EE4()
+// 0x8009913C
+void PauseLevelSetting::reloadTextures()
 {
-    unk14 = fn_800625BC(unk2C, 0);
-    unk18 = fn_800625BC(unk12C, 0);
+    mDark = findTexture(unk2C, 0);
+    mBright = findTexture(unk12C, 0);
 }
 
-void Class_80099074::fn_80092ED4()
+// 0x80099184
+void PauseLevelSetting::onLeft()
 {
-    if (--unk24 < 0) {
-        unk24 = 0;
+    if (--mValue < 0) {
+        mValue = 0;
     }
     if (unk10) {
-        unk10(unk24);
+        unk10(mValue);
     }
 }
 
-void Class_80099074::fn_80092ED8()
+// 0x800991D4
+void PauseLevelSetting::onRight()
 {
-    if (++unk24 > 3) {
-        unk24 = 3;
+    if (++mValue > 3) {
+        mValue = 3;
     }
     if (unk10) {
-        unk10(unk24);
+        unk10(mValue);
     }
 }
 
-void Class_80099074::fn_80062108()
+// 0x80099224
+void PauseLevelSetting::resetDefault()
 {
-    unk24 = unk28;
+    mValue = mDefault;
     if (unk10) {
-        unk10(unk28);
+        unk10(mDefault);
     }
 }
 
-Class_80099260::Class_80099260(const char* name, const Struct_80078F5C& size, int def, int value, void (*fn)(int))
+PauseSwitch::PauseSwitch(const char* name, const ScreenPoint& size, int def, int value, void (*fn)(int))
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
-    unk1C.unk0 = size.unk0;
-    unk1C.unk4 = size.unk4;
-    unk24 = value;
-    unk28 = def;
+    // NON-MATCHING: register allocation differs near the call to formatText.
+    mSize.unk0 = size.unk0;
+    mSize.unk4 = size.unk4;
+    mValue = value;
+    mDefault = def;
     unk2C[0] = 0;
     unk12C[0] = 0;
-    fn_8006211C(unk2C, "pausemenu/%sdark.tif", name);
-    fn_8006211C(unk12C, "pausemenu/%sbright.tif", name);
-    unk14 = fn_800625BC(unk2C, 0);
-    unk18 = fn_800625BC(unk12C, 0);
+    formatText(unk2C, "pausemenu/%sdark.tif", name);
+    formatText(unk12C, "pausemenu/%sbright.tif", name);
+    mDark = findTexture(unk2C, 0);
+    mBright = findTexture(unk12C, 0);
     unk10 = fn;
 }
 
-void Class_80099260::fn_80092EE4()
+// 0x80099328
+void PauseSwitch::reloadTextures()
 {
-    unk14 = fn_800625BC(unk2C, 0);
-    unk18 = fn_800625BC(unk12C, 0);
+    mDark = findTexture(unk2C, 0);
+    mBright = findTexture(unk12C, 0);
 }
 
-void Class_80099260::fn_80092ED4()
+// 0x80099370
+void PauseSwitch::onLeft()
 {
-    if (--unk24 < 0) {
-        unk24 = 0;
+    if (--mValue < 0) {
+        mValue = 0;
     }
     if (unk10) {
-        unk10(unk24);
+        unk10(mValue);
     }
 }
 
-void Class_80099260::fn_80092ED8()
+// 0x800993C0
+void PauseSwitch::onRight()
 {
-    if (++unk24 > 1) {
-        unk24 = 1;
+    if (++mValue > 1) {
+        mValue = 1;
     }
     if (unk10) {
-        unk10(unk24);
+        unk10(mValue);
     }
 }
 
-void Class_80099260::fn_80062108()
+// 0x80099410
+void PauseSwitch::resetDefault()
 {
-    unk24 = unk28;
+    mValue = mDefault;
     if (unk10) {
-        unk10(unk28);
+        unk10(mDefault);
     }
 }
 
-void Class_80098E4C::fn_800616B8()
+void PauseButton::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
     // call to setImmediateMaterial.
-    if (unk0) {
-        const Struct_80078F5C& at = unk4;
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220.unk0, unk220.unk4);
+    if (mSelected) {
+        const ScreenPoint& at = mPosition;
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_pauseSelectionBrightness), mBright, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
     } else {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(unk4.unk0, unk4.unk4, unk220.unk0, unk220.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(mPosition.unk0, mPosition.unk4, mSize.unk0, mSize.unk4);
     }
 }
 
-void Class_80098F88::fn_800616B8()
+void PauseTextButton::fn_800616B8()
 {
     // NON-MATCHING: 14 of 141 instructions differ, starting before the call to fn_801967E8.
     ELEM_ASSERT(181, g_font);
     selectFont(g_font, tempPtr(Vec4(0.0f, 0.0f, 0.0f, 1.0f)));
-    Struct_80078F5C off(2.0f, 32.0f);
-    Struct_80078F5C at = unk4 + off;
-    at.unk0 += unk220.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
-    float a = lbl_803BFDCC;
-    if (!unk0) {
+    ScreenPoint off(2.0f, 32.0f);
+    ScreenPoint at = mPosition + off;
+    at.unk0 += mSize.unk0;
+    drawText(1.0f, g_font, at, (const char*)mText);
+    float a = g_pauseSelectionBrightness;
+    if (!mSelected) {
         a = 1.0f;
     }
     ELEM_ASSERT(200, g_font);
     selectFont(g_font, tempPtr(Vec4(1.0f, 1.0f, 0.0f, a)));
-    off = Struct_80078F5C(0.0f, 34.0f);
-    at = unk4 + off;
-    at.unk0 += unk220.unk0;
-    fn_80078F5C(1.0f, g_font, at, (const char*)unk230);
-    Class_80098E4C::fn_800616B8();
+    off = ScreenPoint(0.0f, 34.0f);
+    at = mPosition + off;
+    at.unk0 += mSize.unk0;
+    drawText(1.0f, g_font, at, (const char*)mText);
+    PauseButton::fn_800616B8();
 }
 
-void Class_80099074::fn_800616B8()
+void PauseLevelSetting::fn_800616B8()
 {
-    if (unk0) {
-        const Struct_80078F5C& at = unk4;
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+    if (mSelected) {
+        const ScreenPoint& at = mPosition;
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_pauseSelectionBrightness), mBright, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
     } else {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(mPosition.unk0, mPosition.unk4, mSize.unk0, mSize.unk4);
     }
-    const Struct_80078F5C& p = unk4;
-    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE0, 0.0f, 0xC0000, 0);
-    addRect(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
-    addRect(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
-    if (unk0) {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
-        addRect(p.unk0 + lbl_8026D848[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    const ScreenPoint& p = mPosition;
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_sliderTexture, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - g_settingBarOffset, mSize.unk0, mSize.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_pauseArrowTexture, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + g_sliderArrowPlaces[mValue], p.unk4 - g_settingBarOffset + g_settingArrowOffset, 24.0f, 24.0f);
+    if (mSelected) {
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_pauseSelectionBrightness), g_pauseBrightArrowTexture, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + g_sliderArrowPlaces[mValue], p.unk4 - g_settingBarOffset + g_settingArrowOffset, 24.0f, 24.0f);
     }
 }
 
-void Class_80099260::fn_800616B8()
+void PauseSwitch::fn_800616B8()
 {
-    if (unk0) {
-        const Struct_80078F5C& at = unk4;
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), unk18, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk1C.unk0, unk1C.unk4);
+    if (mSelected) {
+        const ScreenPoint& at = mPosition;
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_pauseSelectionBrightness), mBright, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize.unk0, mSize.unk4);
     } else {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(unk4.unk0, unk4.unk4, unk1C.unk0, unk1C.unk4);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(mPosition.unk0, mPosition.unk4, mSize.unk0, mSize.unk4);
     }
-    const Struct_80078F5C& p = unk4;
-    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE4, 0.0f, 0xC0000, 0);
-    addRect(p.unk0, p.unk4 - lbl_803BEA00, unk1C.unk0, unk1C.unk4);
-    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), lbl_803BFDE8, 0.0f, 0xC0000, 0);
-    addRect(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
-    if (unk0) {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFDCC), lbl_803BFDEC, 0.0f, 0xC0000, 0);
-        addRect(p.unk0 + lbl_803BE9F8[unk24], p.unk4 - lbl_803BEA00 + lbl_803BEA04, 24.0f, 24.0f);
+    const ScreenPoint& p = mPosition;
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_pauseSwitchTexture, 0.0f, 0xC0000, 0);
+    addRect(p.unk0, p.unk4 - g_settingBarOffset, mSize.unk0, mSize.unk4);
+    setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), g_pauseArrowTexture, 0.0f, 0xC0000, 0);
+    addRect(p.unk0 + g_pauseSwitchArrowPlaces[mValue], p.unk4 - g_settingBarOffset + g_settingArrowOffset, 24.0f, 24.0f);
+    if (mSelected) {
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_pauseSelectionBrightness), g_pauseBrightArrowTexture, 0.0f, 0xC0000, 0);
+        addRect(p.unk0 + g_pauseSwitchArrowPlaces[mValue], p.unk4 - g_settingBarOffset + g_settingArrowOffset, 24.0f, 24.0f);
     }
 }
 
-void Class_800996E4::fn_80097744()
+// 0x80097744
+void PauseMenu::reloadMenuTextures()
 {
-    lbl_803BFC18 = fn_800625BC("pausemenu/select_violet.tif", 0);
-    lbl_803BFC1C = fn_800625BC("pausemenu/back_blue.tif", 0);
-    lbl_803BFDE0 = fn_800625BC("pausemenu/offlomedhi.tif", 0);
-    lbl_803BFDE4 = fn_800625BC("pausemenu/offon.tif", 0);
-    lbl_803BFDEC = fn_800625BC("pausemenu/arrowbright.tif", 0);
-    lbl_803BFDE8 = fn_800625BC("pausemenu/arrowdark.tif", 0);
-    g_font = (Font*)fn_800625E8("font/quagmiremedium32", 0);
+    g_selectionTexture = findTexture("pausemenu/select_violet.tif", 0);
+    g_backButtonTexture = findTexture("pausemenu/back_blue.tif", 0);
+    g_sliderTexture = findTexture("pausemenu/offlomedhi.tif", 0);
+    g_pauseSwitchTexture = findTexture("pausemenu/offon.tif", 0);
+    g_pauseBrightArrowTexture = findTexture("pausemenu/arrowbright.tif", 0);
+    g_pauseArrowTexture = findTexture("pausemenu/arrowdark.tif", 0);
+    g_font = (Font*)findFont("font/quagmiremedium32", 0);
     ELEM_ASSERT(627, g_font);
-    for (int i = 0; i < lbl_803BE9F0; i++) {
-        fn_80092FAC(i)->fn_80093328();
+    for (int i = 0; i < g_pausePageCount; i++) {
+        getPage(i)->reloadItemTextures();
     }
 }
 
-void fn_8009944C(void* arg)  // resume
+// 0x8009944C
+void pauseResume(void* arg)  // resume
 {
-    lbl_803BFDC8 = 0;
+    g_pauseChoice = 0;
 }
 
-void fn_80099458(void* arg)  // stats
+// 0x80099458
+void pauseStats(void* arg)  // stats
 {
-    lbl_803BFDC8 = 1;
+    g_pauseChoice = 1;
 }
 
-void fn_80099464(void* arg)  // options
+// 0x80099464
+void pauseOptions(void* arg)  // options
 {
-    lbl_803BFDD0 = lbl_803BFDD8;
+    g_pausePage = g_pauseOptionsPage;
 }
 
-void fn_80099470(void* arg)  // quit
+// 0x80099470
+void pauseQuit(void* arg)  // quit
 {
-    lbl_803BFDD0 = lbl_803BFDDC;
-    ((Class_800996E4*)arg)->unk1730->fn_800930DC(1);
+    g_pausePage = g_pauseQuitPage;
+    ((PauseMenu*)arg)->mQuitPage->select(1);
 }
 
-void fn_800994A0(void* arg)  // yes
+// 0x800994A0
+void pauseYes(void* arg)  // yes
 {
-    lbl_803BFDC8 = 2;
+    g_pauseChoice = 2;
 }
 
-void fn_800994AC(void* arg)  // no
+// 0x800994AC
+void pauseNo(void* arg)  // no
 {
-    lbl_803BFDD0 = lbl_803BFDD4;
+    g_pausePage = g_pauseMainPage;
 }
 
-void fn_800994B8(void* arg)  // the default settings
+// 0x800994B8
+void pauseDefaults(void* arg)  // the default settings
 {
-    ((Class_800996E4*)arg)->fn_80092F5C();
+    ((PauseMenu*)arg)->resetPages();
 }
 
-void fn_800994D8(int level)  // the music volume
+// 0x800994D8
+void pauseMusicVolume(int level)  // the music volume
 {
-    ConfigTable t("settings");
-    float v[4];
-    v[0] = 0.0f;
-    v[1] = t.getFloat("musicLow", 0.3f);
-    v[2] = t.getFloat("musicMed", 0.6f);
-    v[3] = t.getFloat("musicHi", 1.0f);
-    fn_80096E84(v[level], &lbl_802D0F00);
+    ConfigTable table("settings");
+    float value[4];
+    value[0] = 0.0f;
+    value[1] = table.getFloat("musicLow", 0.3f);
+    value[2] = table.getFloat("musicMed", 0.6f);
+    value[3] = table.getFloat("musicHi", 1.0f);
+    setMusicVolume(value[level], &g_options);
 }
 
-void fn_80099594(int level)  // the sound volume
+// 0x80099594
+void pauseSoundVolume(int level)  // the sound volume
 {
-    ConfigTable t("settings");
-    float v[4];
-    v[0] = 0.0f;
-    v[1] = t.getFloat("soundLow", 0.3f);
-    v[2] = t.getFloat("soundMed", 0.6f);
-    v[3] = t.getFloat("soundHi", 1.0f);
-    fn_80096E18(v[level], &lbl_802D0F00);
+    ConfigTable table("settings");
+    float value[4];
+    value[0] = 0.0f;
+    value[1] = table.getFloat("soundLow", 0.3f);
+    value[2] = table.getFloat("soundMed", 0.6f);
+    value[3] = table.getFloat("soundHi", 1.0f);
+    setSoundVolume(value[level], &g_options);
     if (level) {
-        fn_80079434("pausemenu/soundtest");
+        playMenuSound("pausemenu/soundtest");
     }
 }
 
-void fn_80099664(int on)  // rumble
+// 0x80099664
+void pauseRumble(int on)  // rumble
 {
-    ConfigTable t("settings");
-    float v[2];
-    v[0] = 0.0f;
-    v[1] = t.getFloat("rumbleHi", 1.0f);
-    lbl_802D0F00.unk8 = v[on];
+    ConfigTable table("settings");
+    float value[2];
+    value[0] = 0.0f;
+    value[1] = table.getFloat("rumbleHi", 1.0f);
+    g_options.mRumble = value[on];
 }
 
-void Class_800996E4::fn_8009786C()
+void PauseMenu::fn_8009786C()
 {
     // NON-MATCHING: 77 of 852 instructions differ, starting before the call to
     // ConfigTable::getFloat.
@@ -510,35 +538,35 @@ void Class_800996E4::fn_8009786C()
     }
     m_bAlreadyInitted = 1;
     ConfigTable ui("uiSettings");
-    lbl_803BE6C0 = ui.getInt("backAlonePosX", lbl_803BE6C0);
-    lbl_803BE6C4 = ui.getInt("backAlonePosY", lbl_803BE6C4);
-    lbl_803BE6D0 = ui.getInt("backRightPosX", lbl_803BE6D0);
-    lbl_803BE6D4 = ui.getInt("backRightPosY", lbl_803BE6D4);
-    lbl_803BE6C8 = ui.getInt("selectLeftPosX", lbl_803BE6C8);
-    lbl_803BE6CC = ui.getInt("selectLeftPosY", lbl_803BE6CC);
+    g_selectButtonX = ui.getInt("backAlonePosX", g_selectButtonX);
+    g_selectButtonY = ui.getInt("backAlonePosY", g_selectButtonY);
+    g_backButtonX = ui.getInt("backRightPosX", g_backButtonX);
+    g_backButtonY = ui.getInt("backRightPosY", g_backButtonY);
+    g_selectButtonBackX = ui.getInt("selectLeftPosX", g_selectButtonBackX);
+    g_selectButtonBackY = ui.getInt("selectLeftPosY", g_selectButtonBackY);
     pauseAllSounds();
-    lbl_803BFDC8 = 3;
-    lbl_803BFDD4 = fn_80092F44();
-    lbl_803BFDD8 = fn_80092F44();
-    lbl_803BFDDC = fn_80092F44();
-    lbl_803BFC18 = fn_800625BC("pausemenu/select_violet.tif", 0);
-    lbl_803BFC1C = fn_800625BC("pausemenu/back_blue.tif", 0);
-    lbl_803BFDE0 = fn_800625BC("pausemenu/offlomedhi.tif", 0);
-    lbl_803BFDE4 = fn_800625BC("pausemenu/offon.tif", 0);
-    lbl_803BFDEC = fn_800625BC("pausemenu/arrowbright.tif", 0);
-    lbl_803BFDE8 = fn_800625BC("pausemenu/arrowdark.tif", 0);
+    g_pauseChoice = 3;
+    g_pauseMainPage = addPage();
+    g_pauseOptionsPage = addPage();
+    g_pauseQuitPage = addPage();
+    g_selectionTexture = findTexture("pausemenu/select_violet.tif", 0);
+    g_backButtonTexture = findTexture("pausemenu/back_blue.tif", 0);
+    g_sliderTexture = findTexture("pausemenu/offlomedhi.tif", 0);
+    g_pauseSwitchTexture = findTexture("pausemenu/offon.tif", 0);
+    g_pauseBrightArrowTexture = findTexture("pausemenu/arrowbright.tif", 0);
+    g_pauseArrowTexture = findTexture("pausemenu/arrowdark.tif", 0);
 
-    unk1728 = fn_80092FAC(lbl_803BFDD4);
-    unk1728->fn_800924E4(new Class_80098E4C("resume", Struct_80078F5C(192.0f, 96.0f), fn_8009944C, 0));
-    unk1728->fn_800924E4(new Class_80098E4C("stats", Struct_80078F5C(192.0f, 96.0f), fn_80099458, 0));
-    unk1728->fn_800924E4(new Class_80098E4C("options", Struct_80078F5C(192.0f, 96.0f), fn_80099464, 0));
-    unk1728->fn_800924E4(new Class_80098E4C("quit", Struct_80078F5C(192.0f, 96.0f), fn_80099470, this));
-    unk1728->fn_80093218(-230.0f, 60.0f, -64.0f);
-    unk1728->fn_800932B4();
-    unk1728->fn_800930DC(-1);
-    unk1728->unk4 = lbl_803BFDD4;
+    mMainPage = getPage(g_pauseMainPage);
+    mMainPage->addItem(new PauseButton("resume", ScreenPoint(192.0f, 96.0f), pauseResume, 0));
+    mMainPage->addItem(new PauseButton("stats", ScreenPoint(192.0f, 96.0f), pauseStats, 0));
+    mMainPage->addItem(new PauseButton("options", ScreenPoint(192.0f, 96.0f), pauseOptions, 0));
+    mMainPage->addItem(new PauseButton("quit", ScreenPoint(192.0f, 96.0f), pauseQuit, this));
+    mMainPage->spaceItems(-230.0f, 60.0f, -64.0f);
+    mMainPage->reset();
+    mMainPage->select(-1);
+    mMainPage->mBackPage = g_pauseMainPage;
 
-    unk172C = fn_80092FAC(lbl_803BFDD8);
+    mOptionsPage = getPage(g_pauseOptionsPage);
     ConfigTable t("settings");
     int music = t.getInt("defaultMusic", 2);
     int sound = t.getInt("defaultSound", 3);
@@ -556,114 +584,123 @@ void Class_800996E4::fn_8009786C()
     t.getFloat("rumbleHi", 1.0f);
     int i;
     int best = 0;
-    float d = fabsf(lbl_802D0F00.unk4 - musicLevels[0]);
+    float d = fabsf(g_options.mMusicVolume - musicLevels[0]);
     for (i = 1; i < 4; i++) {
-        if (fabsf(lbl_802D0F00.unk4 - musicLevels[i]) < d) {
+        if (fabsf(g_options.mMusicVolume - musicLevels[i]) < d) {
             best = i;
-            d = fabsf(lbl_802D0F00.unk4 - musicLevels[i]);
+            d = fabsf(g_options.mMusicVolume - musicLevels[i]);
         }
     }
-    unk172C->fn_800924E4(new Class_80099074("options/music", Struct_80078F5C(192.0f, 96.0f), music, best, fn_800994D8));
+    mOptionsPage->addItem(new PauseLevelSetting("options/music", ScreenPoint(192.0f, 96.0f), music, best, pauseMusicVolume));
     best = 0;
-    d = fabsf(lbl_802D0F00.unk0 - soundLevels[0]);
+    d = fabsf(g_options.mSoundVolume - soundLevels[0]);
     for (i = 1; i < 4; i++) {
-        if (fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i))) < d) {
+        if (fabsf(g_options.mSoundVolume - (*(soundLevels + i))) < d) {
             best = i;
-            d = fabsf(lbl_802D0F00.unk0 - (*(soundLevels + i)));
+            d = fabsf(g_options.mSoundVolume - (*(soundLevels + i)));
         }
     }
-    unk172C->fn_800924E4(new Class_80099074("options/sound", Struct_80078F5C(192.0f, 96.0f), sound, best, fn_80099594));
+    mOptionsPage->addItem(new PauseLevelSetting("options/sound", ScreenPoint(192.0f, 96.0f), sound, best, pauseSoundVolume));
     {
-        int on = lbl_802D0F00.unk8 > 0.5;
-        unk172C->fn_800924E4(new Class_80099260("options/rumble", Struct_80078F5C(192.0f, 96.0f), rumble, on, fn_80099664));
+        int on = g_options.mRumble > 0.5;
+        mOptionsPage->addItem(new PauseSwitch("options/rumble", ScreenPoint(192.0f, 96.0f), rumble, on, pauseRumble));
     }
-    unk172C->fn_800924E4(new Class_80098E4C("options/default", Struct_80078F5C(192.0f, 96.0f), fn_800994B8, this));
-    unk172C->fn_8009314C(-270.0f, 120.0f, -200.0f);
-    unk172C->fn_800930DC(-1);
-    unk172C->unk4 = lbl_803BFDD4;
+    mOptionsPage->addItem(new PauseButton("options/default", ScreenPoint(192.0f, 96.0f), pauseDefaults, this));
+    mOptionsPage->spreadItems(-270.0f, 120.0f, -200.0f);
+    mOptionsPage->select(-1);
+    mOptionsPage->mBackPage = g_pauseMainPage;
 
-    unk1730 = fn_80092FAC(lbl_803BFDDC);
-    unk1730->fn_80093390("verify_quit");
-    unk1730->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    unk1730->fn_800924E4(new Class_80098E4C("yes", Struct_80078F5C(192.0f, 96.0f), fn_800994A0, 0));
-    unk1730->fn_800924E4(new Class_80098E4C("no", Struct_80078F5C(192.0f, 96.0f), fn_800994AC, 0));
-    unk1730->fn_8009314C(-230.0f, 30.0f, -64.0f);
-    unk1730->fn_800932B4();
-    unk1730->fn_800930DC(1);
-    lbl_803BFDD0 = lbl_803BFDD4;
-    unk1730->unk4 = lbl_803BFDD4;
+    mQuitPage = getPage(g_pauseQuitPage);
+    mQuitPage->setTitle("verify_quit");
+    mQuitPage->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    mQuitPage->addItem(new PauseButton("yes", ScreenPoint(192.0f, 96.0f), pauseYes, 0));
+    mQuitPage->addItem(new PauseButton("no", ScreenPoint(192.0f, 96.0f), pauseNo, 0));
+    mQuitPage->spreadItems(-230.0f, 30.0f, -64.0f);
+    mQuitPage->reset();
+    mQuitPage->select(1);
+    g_pausePage = g_pauseMainPage;
+    mQuitPage->mBackPage = g_pauseMainPage;
 }
 
-Class_800996E4::Class_800996E4()
+// 0x800996E4
+PauseMenu::PauseMenu()
 {
     m_bAlreadyInitted = 0;
 }
 
-void Class_800996E4::fn_8009971C()
+// 0x8009971C
+void PauseMenu::close()
 {
     m_bAlreadyInitted = 0;
-    lbl_803BEE8C->fn_800E56F8();
-    lbl_803BEE8C->fn_800E1B30();
-    lbl_803BEE8C->fn_800E3C30();
+    g_hud->makeLetterbox();
+    g_hud->fn_800E1B30();
+    g_hud->showCounters();
     resumeAllSounds();
     fn_80092FBC();
 }
 
-void Class_800996E4::fn_80099770()
+// 0x80099770
+void PauseMenu::draw()
 {
     ELEM_ASSERT(777, m_bAlreadyInitted);
-    lbl_803BFDCC = (float)lbl_803BE9E8 / ((float)lbl_803BE9EC * 0.5f);
-    if (lbl_803BFDCC > 1.0f) {
-        lbl_803BFDCC = 2.0f - lbl_803BFDCC;
+    g_pauseSelectionBrightness = (float)g_pausePulse / ((float)g_pausePulsePeriod * 0.5f);
+    if (g_pauseSelectionBrightness > 1.0f) {
+        g_pauseSelectionBrightness = 2.0f - g_pauseSelectionBrightness;
     }
-    lbl_803BE9E8 = (lbl_803BE9E8 + 1) % lbl_803BE9EC;
-    fn_80092FAC(lbl_803BFDD0)->fn_80092894();
+    g_pausePulse = (g_pausePulse + 1) % g_pausePulsePeriod;
+    getPage(g_pausePage)->fn_80092894();
 }
 
-void fn_80099880(Class_8009301C* page)  // chooses
+// 0x80099880
+void pauseChoose(GameMenuPage* page)  // chooses
 {
-    page->unk10C[page->unk11C]->fn_80092EDC();
-    fn_80079434("pausemenu/select");
+    page->mItems[page->mSelection]->onChoose();
+    playMenuSound("pausemenu/select");
 }
 
-void fn_800998D0(Class_8009301C* page)  // backs out
+// 0x800998D0
+void pauseBack(GameMenuPage* page)  // backs out
 {
-    if (lbl_803BFDD0 == lbl_803BFDD4) {
-        lbl_803BFDC8 = 0;
+    if (g_pausePage == g_pauseMainPage) {
+        g_pauseChoice = 0;
     }
-    if (page->unk4 >= 0) {
-        lbl_803BFDD0 = page->unk4;
+    if (page->mBackPage >= 0) {
+        g_pausePage = page->mBackPage;
     }
 }
 
-void fn_800998FC(Class_8009301C* page)  // left
+// 0x800998FC
+void pauseLeft(GameMenuPage* page)  // left
 {
-    page->unk10C[page->unk11C]->fn_80092ED4();
+    page->mItems[page->mSelection]->onLeft();
 }
 
-void fn_80099940(Class_8009301C* page)  // right
+// 0x80099940
+void pauseRight(GameMenuPage* page)  // right
 {
-    page->unk10C[page->unk11C]->fn_80092ED8();
+    page->mItems[page->mSelection]->onRight();
 }
 
-void fn_80099984(Class_8009301C* page)  // up
+// 0x80099984
+void pauseUp(GameMenuPage* page)  // up
 {
-    if (--page->unk11C < 0) {
-        page->unk11C = 0;
+    if (--page->mSelection < 0) {
+        page->mSelection = 0;
     } else {
-        fn_80079434("pausemenu/change");
+        playMenuSound("pausemenu/change");
     }
-    page->fn_800930DC(-1);
+    page->select(-1);
 }
 
-void fn_800999E4(Class_8009301C* page)  // down
+// 0x800999E4
+void pauseDown(GameMenuPage* page)  // down
 {
-    if ((unsigned int)++page->unk11C >= page->unk10C.size()) {
-        page->unk11C = page->unk10C.size() - 1;
+    if ((unsigned int)++page->mSelection >= page->mItems.size()) {
+        page->mSelection = page->mItems.size() - 1;
     } else {
-        fn_80079434("pausemenu/change");
+        playMenuSound("pausemenu/change");
     }
-    page->fn_800930DC(-1);
+    page->select(-1);
 }
 
 // Whether a button went down this frame
@@ -676,24 +713,24 @@ static inline int fn_800985BC_inline(PadState* pad, int i)
     return 0;
 }
 
-int Class_800996E4::fn_800985BC()
+int PauseMenu::fn_800985BC()
 {
-    // NON-MATCHING: ours calls Class_8009301C::fn_800930DC, fn_80079434 where the original inlines
+    // NON-MATCHING: ours calls GameMenuPage::select, playMenuSound where the original inlines
     // it; the original's stack frame is 0x8 bytes larger; 61 of 211 instructions differ, starting
     // before the call to getPad.
     int moved = 0;
     float t = 0.05f;
-    PadState* pad = getPad(lbl_803BFF44);
-    Class_8009301C* page = fn_80092FAC(lbl_803BFDD0);
+    PadState* pad = getPad(g_playerPad);
+    GameMenuPage* page = getPage(g_pausePage);
     if (fn_800985BC_inline(pad, 0)) {
         moved = 1;
-        fn_80099880(page);
+        pauseChoose(page);
     } else if (fn_800985BC_inline(pad, 1)) {
-        fn_800998D0(page);
+        pauseBack(page);
         moved = 1;
     } else if (fn_800985BC_inline(pad, 7)) {
         moved = 1;
-        lbl_803BFDC8 = 0;
+        g_pauseChoice = 0;
     } else {
         static int pushed[3];
         for (int i = 0; i < 3; i++) {
@@ -705,16 +742,16 @@ int Class_800996E4::fn_800985BC()
             } else {
                 if (s.mX < -t) {
                     pushed[i] = 1;
-                    fn_800998FC(page);
+                    pauseLeft(page);
                 } else if (s.mX > t) {
                     pushed[i] = 1;
-                    fn_80099940(page);
+                    pauseRight(page);
                 } else if (s.mY < -t) {
                     pushed[i] = 1;
-                    fn_800999E4(page);
+                    pauseDown(page);
                 } else if (s.mY > t) {
                     pushed[i] = 1;
-                    fn_80099984(page);
+                    pauseUp(page);
                 } else {
                     continue;
                 }
@@ -725,25 +762,26 @@ int Class_800996E4::fn_800985BC()
     return moved;
 }
 
-void Class_800996E4::fn_80099A54()
+// 0x80099A54
+void PauseMenu::backToMain()
 {
-    lbl_803BFDD0 = lbl_803BFDD4;
-    unk1728->fn_800932B4();
-    unk1728->fn_800930DC(-1);
+    g_pausePage = g_pauseMainPage;
+    mMainPage->reset();
+    mMainPage->select(-1);
 }
 
-inline void* fn_800625BC(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }
 
-inline void* fn_800625E8(const char* name, ResourceSet* a)
+inline void* findFont(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
 }
 
 // NON-MATCHING: the original ends with four more copies of the item base's defaults
-// (fn_80092ED4/ED8/EDC/EE4) before the _GLOBAL_ stub
+// (onLeft/ED8/EDC/EE4) before the _GLOBAL_ stub
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
 int lbl_803BEA08 = 0;

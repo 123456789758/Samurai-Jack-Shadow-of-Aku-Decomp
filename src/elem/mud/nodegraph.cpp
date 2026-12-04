@@ -12,8 +12,8 @@
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/nodeinitcontext.h"
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80180B00.h"
-#include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/scope.h"
+#include "elem/bent/scratch.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
@@ -41,7 +41,7 @@ struct NodeLink {
 // An attribute of a node type (twig)
 struct NodeAttributeInfo {
     /* 0x00 */ int mId;
-    /* 0x04 */ const char* mName;  // the name
+    /* 0x04 */ const char* mName;
     /* 0x08 */ unsigned long mType;  // flags: 0x100 saved
 };
 
@@ -81,10 +81,10 @@ struct NodeType {
 };
 
 void* findNodeTypeInfo(const char* name);  // a type by name
-// A node type (elem/unk_801708C0.cpp)
+// A node type (elem/nodetypeinfo.cpp)
 class NodeTypeInfo {
 public:
-    const NodeAttributeInfo* getAttribute(int attr) const;  // an attribute
+    const NodeAttributeInfo* getAttribute(int attr) const;
 };
 float fn_8016EB18(const void* curve, float x, int* hint);  // evaluates a curve
 
@@ -138,7 +138,7 @@ void destroyObject(NodeAllocator* allocator, T* object)
 }
 
 // 0x8010E6A4
-// Registers a node type (elem/mud/unk_801055C0.cpp registers the engine's)
+// Registers a node type (elem/mud/noderegistry.cpp registers the engine's)
 void registerNodeType(const char* name, NodeCreateFunc create)
 {
     NodeType type;
@@ -708,7 +708,7 @@ TransformNode* NodeGraph::findTransformNode(const char* name)
 {
     for (Node** entry = mNodes; entry != mNodesEnd; entry++) {
         TransformNode* transform = (*entry)->asTransformNode();
-        if (transform && (*entry)->mDef->unk52 && !strcmp((*entry)->getName(), name)) {
+        if (transform && (*entry)->mDef->mTransformTypes && !strcmp((*entry)->getName(), name)) {
             return transform;
         }
     }

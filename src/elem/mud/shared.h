@@ -1,5 +1,6 @@
 #ifndef ELEM_MUD_SHARED_H
 #define ELEM_MUD_SHARED_H
+// The file name is made up (the original's isn't known).
 // Named shared float variables with listeners (elem/mud/shared.cpp): the levels' variables, saved
 // with the game
 #include <list>

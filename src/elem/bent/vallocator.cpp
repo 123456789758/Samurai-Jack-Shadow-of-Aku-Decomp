@@ -4,7 +4,7 @@
 // the top level.
 #include <new>
 #include "elem/bent/memdebug.h"
-#include "elem/bent/unk_80180B00.h"
+#include "elem/bent/scope.h"
 #include "elem/bent/vallocator.h"
 
 typedef unsigned long u32;

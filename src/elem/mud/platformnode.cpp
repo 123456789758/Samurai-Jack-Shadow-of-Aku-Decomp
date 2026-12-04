@@ -1,12 +1,12 @@
 #line 2 "c:/ad/jack/src/elem/mud/platformnode.cpp"
-// The "platform" node (the type name, elem/mud/unk_801055C0.cpp): makes a platform
+// The "platform" node (the type name, elem/mud/noderegistry.cpp): makes a platform
 // (elem/mud/platform.cpp) from its surfaces, keeps it at the node's transform and turns what
 // touches the platform into attributes (touched/left pulses, contact values).
 #include "elem/macros.h"
 #include <new>
-#include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/transform.h"
 #include "elem/mud/platform.h"
-#include "elem/bent/unk_80180B00.h"
+#include "elem/bent/scope.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -21,7 +21,7 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 class ResourceSet;
 
 unsigned long parseCollisionGroups(const char* names);  // a mask from names
-void* fn_800625BC(const char* name, ResourceSet* fileSet);  // a 'surf' resource
+void* findTexture(const char* name, ResourceSet* fileSet);  // a 'surf' resource
 int fn_8015A568(const PlatformEvent* event);
 void* findResource(const char* name, unsigned long tag, ResourceSet* set);
 
@@ -96,7 +96,7 @@ public:
     virtual void fn_v01(const PlatformEvent* event);
     virtual void update();
 
-    void fn_801294D8();  // sends the collision settings
+    void updateSurface();  // sends the collision settings
     void fn_80129668(int slot, const void* texture);  // sets a texture slot of every surface
     const void* fn_80129798(int slot);  // the first surface's
 
@@ -109,7 +109,6 @@ public:
     /* 0x5C */ unsigned long mTouchedEndFrame;  // when attribute 1 (touched) goes back to 0
 };
 
-// The platform
 static inline Platform* getPlatform(const PlatformNode* const& node)
 {
     return node->mPlatform.get();
@@ -121,7 +120,6 @@ static inline TaskManager* nodeManager(const PlatformNode* node)
     return node->getManager();
 }
 
-// The current frame
 static inline unsigned long currentFrame(const PlatformNode* node)
 {
     return nodeManager(node)->mFrame;
@@ -219,7 +217,7 @@ int PlatformNode::init(NodeInitContext* ctx)
         if (p.mInInstance) {
             getPlatform(this)->setCells((const char*)ctx + 8);
         }
-        fn_801294D8();
+        updateSurface();
     }
     float* a = Node::mAttributes;
     a[1] = a[2] = a[3] = a[4] = a[6] = a[7] = a[8] = 0.0f;
@@ -307,18 +305,17 @@ void PlatformNode::updateNode(unsigned long flags)
         }
     }
     if (flags & 0x1F80400) {
-        fn_801294D8();
+        updateSurface();
     }
 }
 
-void PlatformNode::fn_801294D8()
+// 0x801294D8
+void PlatformNode::updateSurface()
 {
-    // NON-MATCHING: 26 of 100 instructions differ (ours has 6 fewer).
-    SurfaceInfo p;
-    p.mFlags = 0xC000;
+    SurfaceInfo p(0xC000);
     p.mName = relPointer((const char*)mDef + 0x34);
     if (Node::mAttributes[10] != 0.0f) {
-        p.mFlags = 0xC010;
+        p.mFlags |= 0x10;
     }
     if (Node::mAttributes[19] != 0.0f) {
         p.mFlags |= 1;
@@ -378,7 +375,7 @@ const void* PlatformNode::fn_80129798(int i)
         }
         int* f = textureSlot(s, i);
         if (f[0]) {
-            return fn_800625BC(relPointer(&f[1]), 0);
+            return findTexture(relPointer(&f[1]), 0);
         }
         return relPointerOrNull(&f[1]);
     }
@@ -389,7 +386,7 @@ void PlatformNode::fn_v01(const PlatformEvent* e)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 25 of 134 instructions differ
     // (ours has 1 fewer), starting before the call to fn_8015A568.
-    switch (e->unk0) {
+    switch (e->mType) {
     case 0:
         setAttribute(3, (float)fn_8015A568(e));
         setAttribute(4, e->unk8);
@@ -400,7 +397,7 @@ void PlatformNode::fn_v01(const PlatformEvent* e)
         setAttribute(8, e->unkC.f);
         return;
     case 2:
-        if (!(e->unk4->mFlags & mReactMask)) {
+        if (!(e->mThing->mFlags & mReactMask)) {
             return;
         }
         setAttribute(1, 1.0f);

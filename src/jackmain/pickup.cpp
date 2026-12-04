@@ -1,34 +1,35 @@
 #line 2 "c:/ad/jack/src/jackmain/pickup.cpp"
 // The pickups: the kinds (name, effect, what the mission tracker counts them as), a pickup in the
 // world, and the task that tosses a new one out and lets it fall (or, for honor, flies it to the
-// player). All names are placeholders (see CLAUDE.md).
+// player). The names are made up, and the unmatched functions keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <list>
 #include <string>
 #include <string.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
-#include "elem/bent/unk_8017CF2C.h"
+#include "elem/bent/scratch.h"
+#include "elem/bent/boxtree.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
-#include "elem/mud/unk_800FCC7C.h"
+#include "elem/mud/angles.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "elem/mud/unk_800FDB24.h"
+#include "elem/mud/effecthandle.h"
+#include "elem/mud/cellposition.h"
 #include "elem/twig/restype.h"
-#include "elem/unk_80149624.h"
+#include "elem/sweep.h"
 #include "jackmain/vecops.h"
-#include "jackmain/unk_80065CA8.h"
+#include "jackmain/critter.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/pickup.h"
-#include "elem/unk_8008D2AC.h"
+#include "elem/fixedstring.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
@@ -44,114 +45,109 @@ ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
-inline void* fn_8000E4A4(const char* name, ResourceSet* a);  // a 'wave' resource
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+inline void* findSoundResource(const char* name, ResourceSet* a);  // a 'wave' resource
 void playSoundOnce(void* sound, int a, int b, const Vec& pos);  // plays it
-void makeTranslation(Mat& m, const Vec& t);  // a translation
+void makeTranslation(Mat& m, const Vec& t);
 CellId getThingCell(Thing* o);  // its cell
 float randomFloat(float lo, float hi);  // random in [lo, hi)
-#include "elem/unk_8014AA04.h"
+#include "elem/thingset.h"
 struct Contact;
 int fn_80188E88(float r0, float r1, const Vec& a0, const Vec& a1, const Vec& b0, const Vec& b1, Contact* out);
 
 // The names of the pickup kinds
-std::list<char*> lbl_803BFE00;
+std::list<char*> g_pickupKindNames;
 
 // A pickup kind
-struct Struct_8009DD24 {
-    Struct_8009DD24(int kind, const char* name, const char* fx, int type);
+struct PickupKind {
+    PickupKind(int kind, const char* name, const char* fx, int type);
 
-    int unk0;  // what it is
-    FixedString<0x50> unk4;  // its name
-    FixedString<0x100> unk54;  // its effect
-    int unk154;  // what the mission tracker counts it as
+    /* 0x000 */ int mKind;  // what it is
+    /* 0x004 */ FixedString<0x50> mName;
+    /* 0x054 */ FixedString<0x100> mEffect;
+    /* 0x154 */ int mTrackerKind;  // what the mission tracker counts it as
 };
 
-extern Struct_8009DD24 lbl_802D0F3C[30];
+extern PickupKind g_pickupKinds[30];
 
 // A pickup kind's name in the list of names
-class Class_8009B83C {
+class PickupKindName {
 public:
-    Class_8009B83C(const char* name);
-    ~Class_8009B83C();
+    PickupKindName(const char* name);
+    ~PickupKindName();
 
-    char unk0[0x50];
+    /* 0x00 */ char unk0[0x50];
 };
 
 // What a pickup tells what touched it
-struct Struct_8009C488_Msg {
-    Struct_8009C488_Msg(int type, Thing* by) : unk0(type), unk4(by) {}
+struct PickupMessage {
+    PickupMessage(int type, Thing* by) : unk0(type), unk4(by) {}
 
-    int unk0;  // 2: taken
-    Thing* unk4;  // by
+    /* 0x00 */ int unk0;  // 2: taken
+    /* 0x04 */ Thing* unk4;  // by
 };
 
 // What it asks what took it
-struct Struct_8009C488_Ask {
-    Struct_8009C488_Ask(int kind, int* answer, int a) : unk0(0xF), unk4(0), unk8(kind), unkC(answer), unk10(a) {}
+struct PickupQuestion {
+    PickupQuestion(int kind, int* answer, int a) : unk0(0xF), unk4(0), mKind(kind), mAnswer(answer), unk10(a) {}
 
-    int unk0;  // 0xF
-    int unk4;
-    int unk8;  // its kind
-    int* unkC;  // the answer: nonzero if it won't take it
-    int unk10;
+    /* 0x00 */ int unk0;  // 0xF
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int mKind;
+    /* 0x0C */ int* mAnswer;  // nonzero if it won't take it
+    /* 0x10 */ int unk10;
 };
 
 // The task that moves a new pickup (a transform node: the pickup's effect is attached to it)
-// A position and the cell it is in
-struct Struct_8009D984_Where {
-    Struct_8009D984_Where(const Vec& p, int cell) : unk0(p), unkC(cell) {}
-
-    Vec unk0;
-    int unkC;
-};
-
-class Class_8009D984 : public EffectHost, public Task {
+class PickupMover : public EffectHost, public Task {
 public:
-    Class_8009D984(Class_8009B8BC* p, Vec pos, Vec v, Vec a, int fly);
-    ~Class_8009D984();
+    PickupMover(Pickup* p, Vec pos, Vec v, Vec a, int fly);
+    ~PickupMover();
     virtual void fn_v02(CellList& out);
     virtual void getControls(float* v);
     virtual void update();
-    void fn_8009AA9C();  // places the effect
+    void placeEffect();  // places the effect
 
-    WeakRef<Class_8009B8BC> unk20;  // the pickup
-    int unk28;  // flies to the player
-    float unk2C;  // scale
-    Vec unk30;  // velocity
-    Struct_8009D984_Where unk3C;  // position, and the player's cell
-    Vec unk4C;  // acceleration
-    int unk58;  // landed
-    float unk5C;  // age
-    Vec unk60;  // where it started
-    int unk6C;  // blinks
-    int unk70;  // when it blinks next
+    /* 0x20 */ WeakRef<Pickup> mPickup;
+    /* 0x28 */ int mFliesToPlayer;
+    /* 0x2C */ float mScale;
+    /* 0x30 */ Vec mVelocity;
+    /* 0x3C */ CellPosition mAt;  // position, and the player's cell
+    /* 0x4C */ Vec mAcceleration;
+    /* 0x58 */ int mLanded;
+    /* 0x5C */ float mAge;
+    /* 0x60 */ Vec mStart;  // where it started
+    /* 0x6C */ int mBlinks;
+    /* 0x70 */ int mNextBlink;  // when it blinks next
 };
 
-float Class_8009B8BC::getRadius()
+// 0x8009D974
+float Pickup::getRadius()
 {
     return 1.0f;
 }
 
-void Class_8009D984::getControls(float* v)
+// 0x8009D980
+void PickupMover::getControls(float* values)
 {
 }
 
-inline Class_8009D984::Class_8009D984(Class_8009B8BC* p, Vec pos, Vec v, Vec a, int fly)
-    : Task(g_sim->scheduler, 5), unk28(fly), unk2C(1.0f), unk30(v),
-      unk3C(pos, getThingCell((Thing*)g_sim->playerCritter).mIndex), unk4C(a), unk58(0), unk5C(0.0f),
-      unk60(pos), unk6C(0), unk70(0)
+inline PickupMover::PickupMover(Pickup* p, Vec pos, Vec v, Vec a, int fly)
+    : Task(g_sim->scheduler, 5), mFliesToPlayer(fly), mScale(1.0f), mVelocity(v),
+      mAt(pos, getThingCell((Thing*)g_sim->playerCritter).mIndex), mAcceleration(a), mLanded(0), mAge(0.0f),
+      mStart(pos), mBlinks(0), mNextBlink(0)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 66 of 168 instructions differ
     // (ours has 3 fewer), starting before the call to __14Class_80191558P14Class_80192DE8i.
-    unk20.attach(p);
-    p->unkA0 = 1;
+    mPickup.attach(p);
+    p->mLocked = 1;
     scheduleNextFrame(this);
     Vec r(1.0f, 1.0f, 1.0f);
-    ((BoxTreeLeaf*)unk20.operator->())->setBounds(AABox(unk3C.unk0 - r, unk3C.unk0 + r));
+    ((BoxTreeLeaf*)mPickup.operator->())->setBounds(AABox(mAt.mPosition - r, mAt.mPosition + r));
 }
 
-inline Class_8009D984::~Class_8009D984()
+// 0x8009DC24
+inline PickupMover::~PickupMover()
 {
     if (isScheduled()) {
         if (isScheduled()) {  // the original tests it twice
@@ -160,146 +156,150 @@ inline Class_8009D984::~Class_8009D984()
     }
 }
 
-void Class_8009D984::fn_8009AA9C()
+// 0x8009AA9C
+void PickupMover::placeEffect()
 {
     // The matrix is never set to the identity: the original scales whatever is on the stack
-    Mat m;
-    float s = unk2C;
-    float* r = m[0];
-    r[0] *= s;
-    r[1] *= s;
-    r[2] *= s;
-    r[3] *= s;
-    r = m[1];
-    r[0] *= s;
-    r[1] *= s;
-    r[2] *= s;
-    r[3] *= s;
-    r = m[2];
-    r[0] *= s;
-    r[1] *= s;
-    r[2] *= s;
-    r[3] *= s;
-    makeTranslation(m, unk3C.unk0);
-    unk20->unkAC.setMatrix(m);
+    Mat matrix;
+    float scale = mScale;
+    float* radii = matrix[0];
+    radii[0] *= scale;
+    radii[1] *= scale;
+    radii[2] *= scale;
+    radii[3] *= scale;
+    radii = matrix[1];
+    radii[0] *= scale;
+    radii[1] *= scale;
+    radii[2] *= scale;
+    radii[3] *= scale;
+    radii = matrix[2];
+    radii[0] *= scale;
+    radii[1] *= scale;
+    radii[2] *= scale;
+    radii[3] *= scale;
+    makeTranslation(matrix, mAt.mPosition);
+    mPickup->mEffect.setMatrix(matrix);
 }
 
-void Class_8009D984::fn_v02(CellList& out)
+// 0x8009AB90
+void PickupMover::fn_v02(CellList& out)
 {
     CellList cells(getThingCell((Thing*)g_sim->playerCritter));
     out = cells;
 }
 
-void Class_8009D984::update()
+void PickupMover::update()
 {
     // NON-MATCHING: 219 of 711 instructions differ (ours has 4 more), starting before the call to
-    // Class_8009D984::fn_8009AA9C.
+    // PickupMover::placeEffect.
     const float full = 1.0f;
-    Class_8009B8BC* p = unk20.operator->();
+    Pickup* p = mPickup.operator->();
     if (!p) {
         delete this;
         return;
     }
-    unk5C += getManager()->mScaledFrameTime;
-    unk2C = unk5C + unk5C;
-    if (unk2C > full) {
-        unk2C = full;
+    mAge += getManager()->mScaledFrameTime;
+    mScale = mAge + mAge;
+    if (mScale > full) {
+        mScale = full;
     }
-    if (unk5C > 14.0f) {
-        if (unk5C > (float)unk70) {
-            if (unk6C) {
-                unk6C++;
-                unk2C = 0.0f;
+    if (mAge > 14.0f) {
+        if (mAge > (float)mNextBlink) {
+            if (mBlinks) {
+                mBlinks++;
+                mScale = 0.0f;
             } else {
-                unk2C = full;
-                unk6C = -1;
+                mScale = full;
+                mBlinks = -1;
             }
-            fn_8009AA9C();
-            unk70 = (int)(unk5C + (float)(int)floorf((15.0f - unk5C) / 360.0f * 15.0f));
+            placeEffect();
+            mNextBlink = (int)(mAge + (float)(int)floorf((15.0f - mAge) / 360.0f * 15.0f));
         }
-    } else if (unk5C > 0.5f) {
-        unk20->unkA0 = 0;
+    } else if (mAge > 0.5f) {
+        mPickup->mLocked = 0;
     }
-    if (!unk28) {
-        if (!unk58) {
-            Vec from = unk3C.unk0;
+    if (!mFliesToPlayer) {
+        if (!mLanded) {
+            Vec from = mAt.mPosition;
             float dt = getManager()->mScaledFrameTime;
-            unk30 += unk4C * dt;
-            Vec to = unk3C.unk0 + unk30 * getManager()->mScaledFrameTime;
+            mVelocity += mAcceleration * dt;
+            Vec to = mAt.mPosition + mVelocity * getManager()->mScaledFrameTime;
             SweepHit hit;
             int r = fn_80149624((BoxTree*)g_sim->things, ((Thing*)g_sim->playerCritter), from, to, 0.0f, 0.5f, 0.5f, 0x10, &hit);
-            unk3C.unk0 = to;
-            fn_8009AA9C();
-            if (unk3C.unk0.mZ < ((Thing*)g_sim->playerCritter)->getCenter().mZ - 100.0f) {
-                unk3C.unk0.mZ = ((Thing*)g_sim->playerCritter)->getCenter().mZ - 100.0f;
-                unk30 = hit.unk40;
+            mAt.mPosition = to;
+            placeEffect();
+            if (mAt.mPosition.mZ < ((Thing*)g_sim->playerCritter)->getCenter().mZ - 100.0f) {
+                mAt.mPosition.mZ = ((Thing*)g_sim->playerCritter)->getCenter().mZ - 100.0f;
+                mVelocity = hit.mPointVelocity;
             }
             if (r && !hit.mThing->asCritter()) {
-                unk30 = hit.mNormal.normalized();
-                float l = unk30.lengthSquared();
+                mVelocity = hit.mNormal.normalized();
+                float l = mVelocity.lengthSquared();
                 if (l != 0.0) {
-                    unk30 *= fastRsqrt(l) * 0.5;
+                    mVelocity *= fastRsqrt(l) * 0.5;
                 }
             }
             Vec e(1.0f, 1.0f, 1.0f);
-            ((BoxTreeLeaf*)unk20.operator->())->setBounds(AABox(unk3C.unk0 - e, unk3C.unk0 + e));
+            ((BoxTreeLeaf*)mPickup.operator->())->setBounds(AABox(mAt.mPosition - e, mAt.mPosition + e));
         }
     } else {
         float top = fastSqrt(120.0f);
-        unk20->unkA0 = 1;
-        Vec from = unk3C.unk0;
+        mPickup->mLocked = 1;
+        Vec from = mAt.mPosition;
         float dt = getManager()->mScaledFrameTime;
-        unk30 += unk4C * dt;
-        float l = unk30.lengthSquared();
+        mVelocity += mAcceleration * dt;
+        float l = mVelocity.lengthSquared();
         if (l > top * top && l != 0.0f) {
-            unk30 *= top * fastRsqrt(l);
+            mVelocity *= top * fastRsqrt(l);
         }
         Vec target = ((Thing*)g_sim->playerCritter)->mPosition;
-        float a = fastSqrt(unk4C.lengthSquared());
-        unk4C = target - from;
-        l = unk4C.lengthSquared();
+        float a = fastSqrt(mAcceleration.lengthSquared());
+        mAcceleration = target - from;
+        l = mAcceleration.lengthSquared();
         if (l != 0.0f) {
-            unk4C *= fastRsqrt(l) * (a + 1.0f);
+            mAcceleration *= fastRsqrt(l) * (a + 1.0f);
         }
         if (a > 8000.0f) {
-            unk30 = unk4C * getManager()->mScaledFrameTime;
-            l = unk4C.lengthSquared();
+            mVelocity = mAcceleration * getManager()->mScaledFrameTime;
+            l = mAcceleration.lengthSquared();
             if (l != 0.0f) {
-                unk4C *= fastRsqrt(l) * 8000.0f;
+                mAcceleration *= fastRsqrt(l) * 8000.0f;
             }
         }
         Vec step;
-        float d = (unk3C.unk0 - ((Thing*)g_sim->playerCritter)->mPosition).lengthSquared();
+        float d = (mAt.mPosition - ((Thing*)g_sim->playerCritter)->mPosition).lengthSquared();
         if (d < 1.0f) {
-            step = unk3C.unk0 + (target - unk3C.unk0) * getManager()->mScaledFrameTime * 32.0f;
+            step = mAt.mPosition + (target - mAt.mPosition) * getManager()->mScaledFrameTime * 32.0f;
         } else {
-            step = unk3C.unk0 + unk30 * getManager()->mScaledFrameTime;
+            step = mAt.mPosition + mVelocity * getManager()->mScaledFrameTime;
         }
-        unk3C.unk0 = step;
-        fn_8009AA9C();
+        mAt.mPosition = step;
+        placeEffect();
         if (d < 0.25f) {
             Vec e(0.0f, 0.0f, 0.0f);
-            ((BoxTreeLeaf*)unk20.operator->())->setBounds(AABox(unk3C.unk0 - e, unk3C.unk0 + e));
-            unk20->handleMessage(tempPtr(Struct_8009C488_Msg(2, (Thing*)g_sim->playerCritter)));
+            ((BoxTreeLeaf*)mPickup.operator->())->setBounds(AABox(mAt.mPosition - e, mAt.mPosition + e));
+            mPickup->handleMessage(tempPtr(PickupMessage(2, (Thing*)g_sim->playerCritter)));
         }
     }
     mFrame = mManager->mFrame + 1;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-const char* fn_8009B7AC(const char* name)
+// 0x8009B7AC
+const char* findPickupKindName(const char* name)
 {
     std::list<char*>::iterator it;
-    for (it = lbl_803BFE00.begin(); it != lbl_803BFE00.end(); ++it) {
-        char* e = *it;
-        if (!strcmp(e, name)) {
-            return e;
+    for (it = g_pickupKindNames.begin(); it != g_pickupKindNames.end(); ++it) {
+        char* name2 = *it;
+        if (!strcmp(name2, name)) {
+            return name2;
         }
     }
     return 0;
 }
 
-Class_8009B83C::Class_8009B83C(const char* name)
+// 0x8009B83C
+PickupKindName::PickupKindName(const char* name)
 {
     // NON-MATCHING: out of line and called in the original; here it is small enough (72 RTL insns,
     // limit 80) to be deferred and inlined into fn_8009DD9C.
@@ -308,59 +308,59 @@ Class_8009B83C::Class_8009B83C(const char* name)
     } else {
         unk0[0] = 0;
     }
-    lbl_803BFE00.push_back(unk0);
+    g_pickupKindNames.push_back(unk0);
 }
 
-Class_8009B8BC::Class_8009B8BC(const Struct_8009DE14& d, int* made)
-    : unk90(d.unk0), unk98(d.unk4), unk9C(d.unk8)
+Pickup::Pickup(const PickupDesc& d, int* made)
+    : unk90(d.unk0), mOwnerIndex(d.mOwnerIndex), mTellOwner(d.mTellOwner)
 {
     // NON-MATCHING: ours calls BoxTreeLeaf::setBounds where the original inlines it; the
     // original's stack frame is 0x18 bytes smaller; 360 of 609 instructions differ (ours has 11
     // fewer), starting before the call to __14Class_80149CAC.
     int fresh = 1;
-    if (d.unk0 && d.unk0->fn_v05(d.unk4)) {
-        unkA0 = 0;
+    if (d.unk0 && d.unk0->fn_v05(d.mOwnerIndex)) {
+        mLocked = 0;
         fresh = 0;
     }
     if (made) {
         *made = 1;
     }
     Mat m;
-    d.unk28.toTransform(d.unk1C, m);
+    d.mRotation.toTransform(d.mPosition, m);
     const char* fx = 0;
     for (int i = 0; i < 30; i++) {
-        if (!strcmp(d.unkC, lbl_802D0F3C[i].unk4.mText)) {
-            fx = lbl_802D0F3C[i].unk54.mText;
-            unkA4 = lbl_802D0F3C[i].unk0;
+        if (!strcmp(d.mKind, g_pickupKinds[i].mName.mText)) {
+            fx = g_pickupKinds[i].mEffect.mText;
+            mKind = g_pickupKinds[i].mKind;
             break;
         }
     }
     Vec e(1.0f, 1.0f, 1.0f);
-    ((BoxTreeLeaf*)this)->setBounds(AABox(d.unk1C - e, d.unk1C + e));
+    ((BoxTreeLeaf*)this)->setBounds(AABox(d.mPosition - e, d.mPosition + e));
     if (fx) {
-        Class_8009D984* t = 0;
+        PickupMover* t = 0;
         if (fresh) {
             Vec dir = directionFromAngles(randomFloat(-3.1415927f, 3.1415927f), 0.0f);
             Vec a(0.0f, 0.0f, -20.0f);
-            if (!strcmp(d.unkC, "honor_coin")) {
+            if (!strcmp(d.mKind, "honor_coin")) {
                 Vec v = dir * 7.0f;
                 float x = randomFloat(-5.0f, 5.0f);
                 float y = randomFloat(-5.0f, 5.0f);
                 v += Vec(x, y, 5.0f);
-                t = new Class_8009D984(this, Vec(d.unk1C), v, a, 1);
+                t = new PickupMover(this, Vec(d.mPosition), v, a, 1);
             } else {
                 Vec p = ((Thing*)g_sim->playerThing)->getCenter();
-                Vec v = Vec(p.mX - d.unk1C.mX, p.mY - d.unk1C.mY, 0.0f) * 0.0f + Vec(0.0f, 0.0f, 10.0f);
-                t = new Class_8009D984(this, d.unk1C, v, a, 0);
+                Vec v = Vec(p.mX - d.mPosition.mX, p.mY - d.mPosition.mY, 0.0f) * 0.0f + Vec(0.0f, 0.0f, 10.0f);
+                t = new PickupMover(this, d.mPosition, v, a, 0);
             }
         }
         CellList cells;
         CellId id;
-        id.set(d.unk18);
+        id.set(d.mCell);
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        unkAC.fn_800FE2E8(fx, &cells, 0, t, &m, -1);
+        mEffect.fn_800FE2E8(fx, &cells, 0, t, &m, -1);
     }
     unkA8 = d.unk10;
     g_sim->thingsToDelete->addThing(this);
@@ -371,37 +371,28 @@ static inline Vec operator*(const Vec& a, const Vec& b)  // component by compone
     return Vec(a.mX * b.mX, a.mY * b.mY, a.mZ * b.mZ);
 }
 
-int Class_8009B8BC::testSweep(const void* p, void* q)
+int Pickup::testSweep(const void* p, void* q)
 {
     // NON-MATCHING: the original keeps 0.0f in a saved FPR from before the position call (used by
     // the surface and the normalization), and loads `to` after the stores of `from`
-    struct Seg {
-        char unk0[0x8];
-        float unk8;  // radius
-        float unkC;  // height
-        char unk10[0x8];
-        unsigned long unk18;  // what it hits
-        Vec unk1C;  // from
-        Vec unk28;  // to
-    };
-    const Seg* s = (const Seg*)p;
+    const Sweep* s = (const Sweep*)p;
     SweepHit* hit = (SweepHit*)q;
-    if (!(s->unk18 & 0x80) || unkA0) {
+    if (!(s->mMask & 0x80) || mLocked) {
         return 0;
     }
     getRadius();
-    float k = (s->unk8 + 0.1f) / (s->unkC + 0.1f);
-    const Vec& from = s->unk1C;
+    float k = (s->mRadius + 0.1f) / (s->mHeight + 0.1f);
+    const Vec& from = s->mFrom;
     Vec a(from.mX, from.mY, from.mZ * k);
-    const Vec& to = s->unk28;
+    const Vec& to = s->mTo;
     Vec b(to.mX, to.mY, to.mZ * k);
     Vec at = getCenter() * Vec(1.0f, 1.0f, k);
-    if (!fn_80188E88(s->unk8, 0.1f, a, b, at, at, (Contact*)hit)) {
+    if (!fn_80188E88(s->mRadius, 0.1f, a, b, at, at, (Contact*)hit)) {
         return 0;
     }
-    hit->mSurface = HitSurface(0x8011);
+    hit->mSurface = SurfaceInfo(0x8011);
     hit->mPoint.mZ *= 1.0f / k;
-    hit->unk40.mZ *= 1.0f / k;
+    hit->mPointVelocity.mZ *= 1.0f / k;
     hit->mNormal.mZ *= k;
     float l = hit->mNormal.lengthSquared();
     if (l != 0.0f) {
@@ -410,16 +401,16 @@ int Class_8009B8BC::testSweep(const void* p, void* q)
     return 1;
 }
 
-void Class_8009B8BC::handleMessage(const void* e)
+void Pickup::handleMessage(const void* e)
 {
     // NON-MATCHING: 12 of 409 instructions differ, starting before the call to strlen.
-    const Struct_8009C488_Msg* msg = (const Struct_8009C488_Msg*)e;
+    const PickupMessage* msg = (const PickupMessage*)e;
     if (msg->unk0 != 2) {
         return;
     }
     Thing* who = (Thing*)msg->unk4->asCritter();
     int no = 0;
-    Struct_8009C488_Ask ask(unkA4, &no, unkA8);
+    PickupQuestion ask(mKind, &no, unkA8);
     who->handleMessage(&ask);
     if (no) {
         return;
@@ -427,15 +418,15 @@ void Class_8009B8BC::handleMessage(const void* e)
     std::string fx;
     int i;
     for (i = 0; i < 30; i++) {
-        if (unkA4 == lbl_802D0F3C[i].unk0) {
-            fx = lbl_802D0F3C[i].unk54.mText;
+        if (mKind == g_pickupKinds[i].mKind) {
+            fx = g_pickupKinds[i].mEffect.mText;
             fx += "_burst";
             break;
         }
     }
-    int type = lbl_802D0F3C[i].unk154;
+    int type = g_pickupKinds[i].mTrackerKind;
     ELEM_ASSERT(605, g_pMissionTracker);
-    g_pMissionTracker->fn_80095C84(type, 1);
+    g_pMissionTracker->pickupSeen(type, 1);
     Vec pos = getCenter();
     Mat m;
     makeTranslation(m, pos);
@@ -445,18 +436,19 @@ void Class_8009B8BC::handleMessage(const void* e)
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        unkB8.fn_800FE2E8(fx.c_str(), &cells, 1, 0, &m, -1);
+        mBurst.fn_800FE2E8(fx.c_str(), &cells, 1, 0, &m, -1);
     }
-    unkAC.stop(1);
-    unkAC.release();
-    if (unk90.operator->() && unk9C) {
-        unk90->fn_v02(unk98);
+    mEffect.stop(1);
+    mEffect.release();
+    if (unk90.operator->() && mTellOwner) {
+        unk90->fn_v02(mOwnerIndex);
     }
     fn_80149D58();
 }
 
-Struct_8009DD24::Struct_8009DD24(int kind, const char* name, const char* fx, int type)
-    : unk0(kind), unk4(name), unk54(fx), unk154(type)
+// 0x8009DD24
+PickupKind::PickupKind(int kind, const char* name, const char* fx, int type)
+    : mKind(kind), mName(name), mEffect(fx), mTrackerKind(type)
 {
 }
 
@@ -464,71 +456,76 @@ void fn_8009DD9C()  // puts every kind's name in the list
 {
     // NON-MATCHING: ours inlines the name's constructor, which the original calls (see the
     // constructor).
-    for (Struct_8009DD24* k = lbl_802D0F3C; k < lbl_802D0F3C + 30; k++) {
-        new Class_8009B83C(k->unk4.mText);
+    for (PickupKind* k = g_pickupKinds; k < g_pickupKinds + 30; k++) {
+        new PickupKindName(k->mName.mText);
     }
 }
 
-Class_8009B83C::~Class_8009B83C()
+// 0x8009DDEC
+PickupKindName::~PickupKindName()
 {
 }
 
-Struct_8009DE14::Struct_8009DE14() : unk18(0), unk0(0), unkC(0), unk10(0), unk14(0), unk1C(Vec(0.0f, 0.0f, 0.0f)), unk28(Quat(0.0f, 0.0f, 0.0f, 1.0f))
+// 0x8009DE14
+PickupDesc::PickupDesc() : mCell(0), unk0(0), mKind(0), unk10(0), unk14(0), mPosition(Vec(0.0f, 0.0f, 0.0f)), mRotation(Quat(0.0f, 0.0f, 0.0f, 1.0f))
 {
     
 }
 
-Struct_8009DE14::~Struct_8009DE14()
+// 0x8009DE68
+PickupDesc::~PickupDesc()
 {
 }
 
-Class_8009B8BC::~Class_8009B8BC()
+// 0x8009DE90
+Pickup::~Pickup()
 {
     g_sim->thingsToDelete->removeThing(this);
 }
 
-void fn_8009DF34(const char* name)  // plays a sound
+// 0x8009DF34
+void playPickupSound(const char* name)  // plays a sound
 {
-    void* s = fn_8000E4A4(name, 0);
-    if (s) {
-        playSoundOnce(s, 0, 0, Vec(0.0f, 0.0f, 0.0f));
+    void* src = findSoundResource(name, 0);
+    if (src) {
+        playSoundOnce(src, 0, 0, Vec(0.0f, 0.0f, 0.0f));
     }
 }
 
-Struct_8009DD24 lbl_802D0F3C[30] = {
-    Struct_8009DD24(0, "honor_coin", "powerups/honor_coin/fx_honor_trail", 1),
-    Struct_8009DD24(1, "full_honor", "powerups/honor_coin/fx_honor_coin", 2),
-    Struct_8009DD24(2, "squid_special", "powerups/squid_special/fx_squid_special", 3),
-    Struct_8009DD24(0xF, "key", "powerups/key/fx_key", 8),
-    Struct_8009DD24(3, "armor_leather", "powerups/armor_leather/fx_armor_leather", 5),
-    Struct_8009DD24(4, "armor_bamboo", "powerups/armor_bamboo/fx_armor_bamboo", 5),
-    Struct_8009DD24(5, "armor_rock", "powerups/armor_rock/fx_armor_rock", 5),
-    Struct_8009DD24(6, "armor_urban", "powerups/armor_urban/fx_armor_urban", 5),
-    Struct_8009DD24(7, "stars_small", "powerups/stars/fx_stars_small", 6),
-    Struct_8009DD24(8, "stars_large", "powerups/stars/fx_stars_large", 6),
-    Struct_8009DD24(9, "arrows_small", "powerups/arrow/fx_arrow_small", 7),
-    Struct_8009DD24(10, "arrows_large", "powerups/arrow/fx_arrow_large", 7),
-    Struct_8009DD24(0xB, "sushi", "powerups/sushi/fx_sushi", 4),
-    Struct_8009DD24(0xC, "relic_small", "powerups/relic_small/fx_relic_small", 0),
-    Struct_8009DD24(0xD, "relic_medium", "powerups/relic_medium/fx_relic_medium", 0),
-    Struct_8009DD24(0xE, "relic_large", "powerups/relic_large/fx_relic_large", 0),
-    Struct_8009DD24(0x10, "scroll_combo_1", "powerups/scroll_combo_1/fx_scroll_combo_1", 9),
-    Struct_8009DD24(0x11, "scroll_combo_2", "powerups/scroll_combo_1/fx_scroll_combo_1", 10),
-    Struct_8009DD24(0x12, "scroll_combo_3", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xB),
-    Struct_8009DD24(0x13, "scroll_combo_4", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xC),
-    Struct_8009DD24(0x14, "scroll_combo_5", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xD),
-    Struct_8009DD24(0x15, "scroll_combo_6", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xE),
-    Struct_8009DD24(0x16, "scroll_combo_7", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xF),
-    Struct_8009DD24(0x17, "scroll_combo_8", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x10),
-    Struct_8009DD24(0x18, "scroll_combo_9", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x11),
-    Struct_8009DD24(0x19, "scroll_combo_10", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x12),
-    Struct_8009DD24(0x1A, "scroll_combo_11", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x13),
-    Struct_8009DD24(0x1B, "scroll_combo_12", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x14),
-    Struct_8009DD24(0x1C, "checkpoint", "powerups/checkpoint/fx_checkpoint", 0x15),
-    Struct_8009DD24(0x1D, "map_tablet", "powerups/map_tablet/fx_map_tablet", 0x16),
+PickupKind g_pickupKinds[30] = {
+    PickupKind(0, "honor_coin", "powerups/honor_coin/fx_honor_trail", 1),
+    PickupKind(1, "full_honor", "powerups/honor_coin/fx_honor_coin", 2),
+    PickupKind(2, "squid_special", "powerups/squid_special/fx_squid_special", 3),
+    PickupKind(0xF, "key", "powerups/key/fx_key", 8),
+    PickupKind(3, "armor_leather", "powerups/armor_leather/fx_armor_leather", 5),
+    PickupKind(4, "armor_bamboo", "powerups/armor_bamboo/fx_armor_bamboo", 5),
+    PickupKind(5, "armor_rock", "powerups/armor_rock/fx_armor_rock", 5),
+    PickupKind(6, "armor_urban", "powerups/armor_urban/fx_armor_urban", 5),
+    PickupKind(7, "stars_small", "powerups/stars/fx_stars_small", 6),
+    PickupKind(8, "stars_large", "powerups/stars/fx_stars_large", 6),
+    PickupKind(9, "arrows_small", "powerups/arrow/fx_arrow_small", 7),
+    PickupKind(10, "arrows_large", "powerups/arrow/fx_arrow_large", 7),
+    PickupKind(0xB, "sushi", "powerups/sushi/fx_sushi", 4),
+    PickupKind(0xC, "relic_small", "powerups/relic_small/fx_relic_small", 0),
+    PickupKind(0xD, "relic_medium", "powerups/relic_medium/fx_relic_medium", 0),
+    PickupKind(0xE, "relic_large", "powerups/relic_large/fx_relic_large", 0),
+    PickupKind(0x10, "scroll_combo_1", "powerups/scroll_combo_1/fx_scroll_combo_1", 9),
+    PickupKind(0x11, "scroll_combo_2", "powerups/scroll_combo_1/fx_scroll_combo_1", 10),
+    PickupKind(0x12, "scroll_combo_3", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xB),
+    PickupKind(0x13, "scroll_combo_4", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xC),
+    PickupKind(0x14, "scroll_combo_5", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xD),
+    PickupKind(0x15, "scroll_combo_6", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xE),
+    PickupKind(0x16, "scroll_combo_7", "powerups/scroll_combo_1/fx_scroll_combo_1", 0xF),
+    PickupKind(0x17, "scroll_combo_8", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x10),
+    PickupKind(0x18, "scroll_combo_9", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x11),
+    PickupKind(0x19, "scroll_combo_10", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x12),
+    PickupKind(0x1A, "scroll_combo_11", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x13),
+    PickupKind(0x1B, "scroll_combo_12", "powerups/scroll_combo_1/fx_scroll_combo_1", 0x14),
+    PickupKind(0x1C, "checkpoint", "powerups/checkpoint/fx_checkpoint", 0x15),
+    PickupKind(0x1D, "map_tablet", "powerups/map_tablet/fx_map_tablet", 0x16),
 };
 
-inline void* fn_8000E4A4(const char* name, ResourceSet* a)
+inline void* findSoundResource(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }

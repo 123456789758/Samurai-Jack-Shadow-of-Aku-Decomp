@@ -1,11 +1,12 @@
 #ifndef ELEM_MUD_MATERIAL_H
 #define ELEM_MUD_MATERIAL_H
+// The file name is made up (the original's isn't known).
 // Material descriptions ('gshd' resources), drawn by elem/mud/gameshader.cpp. The shader node
-// (elem/mud/unk_8013F730.cpp) and a jackmain effect (jackmain/unk_80065CA8.cpp) copy them: the
+// (elem/mud/shadernode.cpp) and a jackmain effect (jackmain/critter.cpp) copy them: the
 // copies of a layer's texture pointer keep pointing at the same texture, and the user-written
 // copy constructors of the members make the implicit copies block moves (the first copies of
-// the implicit ones are in jackmain/unk_80065CA8.cpp). The names are made up.
-#include "elem/bent/unk_80194800.h"
+// the implicit ones are in jackmain/critter.cpp). The names are made up.
+#include "elem/bent/vecmath.h"
 
 // A self-relative pointer (1 for none); a copy points at the same place. The accessors come first:
 // the copies inline them only if they are compiled before them.
@@ -29,9 +30,9 @@ struct RelativePtr {
     /* 0x00 */ int mOffset;
 };
 
-// A pair of texture coordinates (also the immediate drawing's, elem/unk_8015DA50.cpp). The copy
+// A pair of texture coordinates (also the immediate drawing's, elem/immediate.cpp). The copy
 // constructor makes it BLKmode: its temporaries get their stack slots when expanded, before an
-// inlined callee's frame (unk_8015DA50.cpp's addLine2D, addTriangle2D).
+// inlined callee's frame (immediate.cpp's addLine2D, addTriangle2D).
 struct TexCoordPair {
     TexCoordPair() {}
     TexCoordPair(float u, float v) : mU(u), mV(v) {}
@@ -44,6 +45,8 @@ struct TexCoordPair {
 
 // A texture layer of a material
 struct MaterialLayer {
+    // 0x8006A5E0: the implicit assignment
+    // 0x8006BD50: the implicit copy constructor
     MaterialLayer() {}
     void resetTransform()  // no movement, offset, scale or rotation
     {
@@ -83,6 +86,7 @@ struct MaterialColors {
 
 // A material description
 struct MaterialDef {
+    // 0x8006A6D0: the implicit copy constructor
     int fn_801049C8_inline() const;  // flag 0x10
 
     /* 0x00 */ int mMoves;  // it needs its texture matrices every frame

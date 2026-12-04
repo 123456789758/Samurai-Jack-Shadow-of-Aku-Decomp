@@ -1,24 +1,26 @@
 #ifndef JACKMAIN_OPTIONS_H
 #define JACKMAIN_OPTIONS_H
-// The options (jackmain/options.cpp). All names are placeholders (see CLAUDE.md).
-#include "game/unk_800F0344.h"
+// The file name is made up (the original's isn't known).
+// The options (jackmain/options.cpp). The names are made up, and the unmatched functions keep their
+// address names.
+#include "game/soundbus.h"
 
-class Class_80096D80 {
+class Options {
 public:
-    Class_80096D80();
+    Options();
 
-    float unk0;  // sound volume
-    float unk4;  // music volume
-    float unk8;  // rumble
-    Class_800F05D8 unkC;  // the sound buses' volumes
-    Class_800F05D8 unk18;
-    Class_800F05D8 unk24;
+    /* 0x00 */ float mSoundVolume;
+    /* 0x04 */ float mMusicVolume;
+    /* 0x08 */ float mRumble;
+    /* 0x0C */ VolumeControl mBusVolumes;  // the sound buses' volumes
+    /* 0x18 */ VolumeControl unk18;
+    /* 0x24 */ VolumeControl unk24;
 };
 
-extern Class_80096D80 lbl_802D0F00;
+extern Options g_options;
 
-void fn_8009686C(Class_80096D80* o);  // the defaults from the "settings" table
-void fn_80096E18(float v, Class_80096D80* o);  // sets the sound volume
-void fn_80096E84(float v, Class_80096D80* o);  // sets the music volume
+void readSettings(Options* o);  // the defaults from the "settings" table
+void setSoundVolume(float v, Options* o);
+void setMusicVolume(float v, Options* o);
 
 #endif

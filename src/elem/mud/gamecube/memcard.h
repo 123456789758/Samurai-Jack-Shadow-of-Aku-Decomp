@@ -1,5 +1,6 @@
 #ifndef ELEM_MUD_GAMECUBE_MEMCARD_H
 #define ELEM_MUD_GAMECUBE_MEMCARD_H
+// The file name is made up (the original's isn't known).
 // Memory card operations (elem/mud/gamecube/memcard.cpp). One runs at a time, on the card
 // thread: start one, then poll getOperationResult or wait with waitForOperation. Results: 0
 // running, 1 no card, 2 an I/O error, 3 a broken card, 4 an unformatted card (encoding), 5 no
@@ -37,8 +38,8 @@ struct SaveTexture {
     /* 0x0A */ unsigned char unkA;
     /* 0x0B */ unsigned char unkB;
     /* 0x0C */ unsigned long mSize;  // width << 16 | height
-    /* 0x10 */ int mPalette;  // the palette (self-relative)
-    /* 0x14 */ int mPixels;  // the pixels (self-relative, 1 for none)
+    /* 0x10 */ int mPalette;  // self-relative
+    /* 0x14 */ int mPixels;  // self-relative, 1 for none
 };
 
 // The pictures of a save

@@ -1,5 +1,6 @@
 #ifndef ELEM_BENT_DEBUG_H
 #define ELEM_BENT_DEBUG_H
+// The file name is made up (the original's isn't known).
 // Assertions, debug output and fatal errors; implemented in elem/bent/gamecube/debug.cpp.
 // The assert macros take the original's line number (the binary has it as a constant).
 #include <stdarg.h>
@@ -25,7 +26,7 @@ typedef int (*AssertHandler)(const char* expr, const char* msg, const char* file
 typedef void (*FatalErrorHandler)(const char* msg);
 
 void debugPrintf(const char* fmt, ...);
-void fatalError(const char* fmt, ...) __attribute__((noreturn));  // a fatal error
+void fatalError(const char* fmt, ...) __attribute__((noreturn));
 void fatalError2(const char* fmt, ...);
 void fn_80196BA4();  // empty
 void setAssertHandler(AssertHandler func);

@@ -1,8 +1,9 @@
 #ifndef JACKMAIN_VECOPS_H
 #define JACKMAIN_VECOPS_H
-// Vector arithmetic the game files use (the engine files define their own copies; += and -= are
-// Vec members). All names are placeholders (see CLAUDE.md).
-#include "elem/bent/unk_80194800.h"
+// The file name is made up (the original's isn't known).
+// Vector arithmetic the game files use (the engine files define their own copies; += and -= are Vec
+// members). The names are made up, and the unmatched functions keep their address names.
+#include "elem/bent/vecmath.h"
 
 static inline Vec operator+(const Vec& a, const Vec& b)
 {
@@ -15,7 +16,7 @@ static inline Vec operator-(const Vec& a, const Vec& b)
 }
 
 // Divides by the reciprocal, which the original computes at run time even for a literal
-// (unk_80006514.cpp's midpoint `/ 2.0f`: a pool load of each constant and an fdivs)
+// (aimonsters.cpp's midpoint `/ 2.0f`: a pool load of each constant and an fdivs)
 static inline Vec operator/(const Vec& a, float s)
 {
     return a * (1.0f / s);

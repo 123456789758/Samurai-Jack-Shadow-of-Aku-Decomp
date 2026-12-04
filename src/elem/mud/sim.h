@@ -1,11 +1,12 @@
 #ifndef ELEM_MUD_SIM_H
 #define ELEM_MUD_SIM_H
+// The file name is made up (the original's isn't known).
 // The simulation: the level and the objects in it (elem/mud/sim.cpp). The member names that are
 // known come from its destructor's asserts (real (assert): scheduler, cameraStack, things,
 // playerThing, playerCritter, renderer, fader, levelGraph, thingsToDelete, fxGraphs).
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 // Not the node graph header: six files that include this one have no "NULL" from it in .rodata
 // (elem/mud/nodegraph.h); the others include it themselves, in front of this header.
 class Node;
@@ -16,25 +17,30 @@ class Fader;  // the fader
 class ThingSet;
 class EffectGraph;  // an effect graph
 
-// The overlays by name (jackmain/unk_800D46E4.h implements it; its vtable and these inline copies
+// The overlays by name (jackmain/overlays.h implements it; its vtable and these inline copies
 // are emitted there)
 class OverlayManager {
 public:
+    // 0x800D60BC
     virtual ~OverlayManager() {}
+    // 0x800D60F0
     virtual void startOverlay(const char* name) {}
+    // 0x800D60F4
     virtual void stopOverlay(const char* name) {}
+    // 0x800D60F8
     virtual int fn_800D60F8() { return 0; }
+    // 0x800D6100
     virtual int fn_800D6100() { return 0; }
 };
 
-// What the level is asked to do next (read by elem/mud/unk_80107440.cpp). The pointers are ints: their
+// What the level is asked to do next (read by elem/mud/levelmenu.cpp). The pointers are ints: their
 // users still declare their own types for what they point at.
 struct SimRequests {
     SimRequests();
 
     /* 0x00 */ int unk0;
     /* 0x04 */ int unk4;
-    /* 0x08 */ int mPlayerStart;  // where to put the player (PlayerStart, elem/mud/unk_80116DBC.cpp)
+    /* 0x08 */ int mPlayerStart;  // where to put the player (PlayerStart, elem/mud/nodes.cpp)
     /* 0x0C */ int unkC;
     /* 0x10 */ int mLevelRequest;  // the level to change to (LevelRequest, elem/mud/levelrequest.h)
     /* 0x14 */ int unk14;

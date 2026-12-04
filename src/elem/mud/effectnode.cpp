@@ -1,19 +1,19 @@
 #line 2 "c:/ad/jack/src/elem/mud/effectnode.cpp"
 // The "effect" node, which runs an effect (an effect graph and its sound) while its scale is set,
 // and the "effectControl" node an effect graph uses to stop itself (the type names,
-// elem/mud/unk_801055C0.cpp).
+// elem/mud/noderegistry.cpp).
 #include "elem/macros.h"
 #include <new>
 #include <stdarg.h>
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "elem/mud/unk_800FDB24.h"
-#include "elem/mud/unk_80116DBC.h"
+#include "elem/mud/effecthandle.h"
+#include "elem/mud/nodes.h"
 #include "elem/mud/nodeinitcontext.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/levelrequest.h"
@@ -30,9 +30,9 @@ ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 
 class ResourceSet;
-void* fn_8000E418(const char* name, ResourceSet* fileSet);  // a 'node' resource
-void* fn_8006CAE0(const char* name, ResourceSet* fileSet);  // a 'wave' resource
-void fn_8004E8B8(char* buf, const char* fmt, ...);
+void* findNodeResource(const char* name, ResourceSet* fileSet);  // a 'node' resource
+void* findSound(const char* name, ResourceSet* fileSet);  // a 'wave' resource
+void formatFilePath(char* buf, const char* fmt, ...);
 void* findResource(const char* name, unsigned long tag, ResourceSet* fileSet);
 void transformPoint4(const Mat& matrix, const Vec& in, Vec4& out);
 CellList fn_80107BB0(Node* node);  // the node's cells
@@ -92,10 +92,10 @@ int EffectNode::init(NodeInitContext* ctx)
     if (!mEffectName) {
         return 0;
     }
-    mGraphResource = fn_8000E418(mEffectName, 0);
+    mGraphResource = findNodeResource(mEffectName, 0);
     PathBuffer sfx;
-    fn_8004E8B8(sfx.mText, "%s_sfx", mEffectName);
-    mSound = fn_8006CAE0(sfx.mText, 0);
+    formatFilePath(sfx.mText, "%s_sfx", mEffectName);
+    mSound = findSound(sfx.mText, 0);
     mParent.attach(&((EffectHost*)ctx->mParent)->mChildren);
     return 1;
 }
@@ -127,13 +127,13 @@ void EffectNode::updateNode(unsigned long flags)
                 f |= 8;
             }
             if (!mGraphResource) {
-                mGraphResource = fn_8000E418(mEffectName, 0);
+                mGraphResource = findNodeResource(mEffectName, 0);
             }
             if (!mSound) {
                 char buf[0x104];
                 buf[0] = 0;
-                fn_8004E8B8(buf, "%s_sfx", mEffectName);
-                mSound = fn_8006CAE0(buf, 0);
+                formatFilePath(buf, "%s_sfx", mEffectName);
+                mSound = findSound(buf, 0);
             }
             if (mGraphResource || mSound) {
                 CellList cells = fn_80107BB0(this);

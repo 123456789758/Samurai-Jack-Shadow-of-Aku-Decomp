@@ -8,20 +8,20 @@
 #include <vector>
 #include <hash_map>
 #include <string.h>
-#include "elem/mud/unk_8010A5D0.h"
+#include "elem/mud/menus.h"
 #include "elem/mud/nodemenu.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FCEF8.h"
+#include "elem/mud/transform.h"
 #include "elem/mud/effectGraph.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
-#include "elem/unk_8008D2AC.h"
+#include "elem/bent/scratch.h"
+#include "elem/fixedstring.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
@@ -34,7 +34,7 @@ ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
-// A node type (elem/unk_801708C0.cpp), seen through its base type, its first field
+// A node type (elem/nodetypeinfo.cpp), seen through its base type, its first field
 struct NodeTypeChain {
     /* 0x00 */ NodeTypeChain* mBase;
 };
@@ -46,12 +46,12 @@ struct DebugGraph {
     /* 0x08 */ int mNodeOrder;  // their indices (u16s, self-relative)
 };
 
-// A node type (elem/unk_801708C0.cpp)
+// A node type (elem/nodetypeinfo.cpp)
 class NodeTypeInfo {
 public:
-    const char* getName() const;  // its name
+    const char* getName() const;
 };
-void registerNodeTypePages();  // registers the node types' pages (elem/mud/unk_80114CD4.cpp)
+void registerNodeTypePages();  // registers the node types' pages (elem/mud/nodeinspector.cpp)
 
 static inline const char* relative(const void* ptr)
 {

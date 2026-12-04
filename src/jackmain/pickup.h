@@ -1,13 +1,15 @@
 #ifndef JACKMAIN_PICKUP_H
 #define JACKMAIN_PICKUP_H
+// The file name is made up (the original's isn't known).
 // The pickups (jackmain/pickup.cpp): honor, armor, stars, arrows, sushi, relics, scrolls, keys,
-// checkpoints and map tablets. All names are placeholders (see CLAUDE.md).
-#include "elem/unk_80149CAC.h"
-#include "elem/mud/unk_800FDB24.h"
-#include "elem/unk_801960B8_list.h"
+// checkpoints and map tablets. The names are made up, and the unmatched functions keep their
+// address names.
+#include "elem/thing.h"
+#include "elem/mud/effecthandle.h"
+#include "elem/weakref.h"
 
 // What a pickup came from (it is told when the pickup is taken)
-class Class_8009B8BC_Owner : public RefList {
+class PickupOwner : public RefList {
 public:
     virtual void fn_v00();
     virtual void fn_v01();
@@ -18,41 +20,41 @@ public:
 };
 
 // A pickup's description (jackmain/pignodes.cpp makes them)
-struct Struct_8009DE14 {
-    Struct_8009DE14();
-    ~Struct_8009DE14();
+struct PickupDesc {
+    PickupDesc();
+    ~PickupDesc();
 
-    Class_8009B8BC_Owner* unk0;
-    int unk4;  // its id with the owner
-    int unk8;  // tells the owner
-    const char* unkC;  // its kind
-    int unk10;
-    int unk14;
-    short unk18;  // its cell
-    Vec unk1C;  // position
-    Quat unk28;  // rotation
+    /* 0x00 */ PickupOwner* unk0;
+    /* 0x04 */ int mOwnerIndex;  // its id with the owner
+    /* 0x08 */ int mTellOwner;  // tells the owner
+    /* 0x0C */ const char* mKind;
+    /* 0x10 */ int unk10;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ short mCell;
+    /* 0x1C */ Vec mPosition;
+    /* 0x28 */ Quat mRotation;
 };
 
 // A pickup
-class Class_8009B8BC : public Thing {
+class Pickup : public Thing {
 public:
-    Class_8009B8BC(const Struct_8009DE14& d, int* made);
-    virtual ~Class_8009B8BC();
+    Pickup(const PickupDesc& d, int* made);
+    virtual ~Pickup();
     virtual float getRadius();
     virtual int testSweep(const void* seg, void* hit);
     virtual void handleMessage(const void* e);
 
-    WeakRef<Class_8009B8BC_Owner> unk90;
-    int unk98;  // its id with the owner
-    int unk9C;  // tells the owner
-    int unkA0;  // can't be taken (yet)
-    int unkA4;  // its kind
-    int unkA8;
-    EffectHandle unkAC;  // its effect
-    EffectHandle unkB8;  // the burst when it's taken
-    char unkC4[0x4];  // the original's size is 0xC8 (see Thing)
+    /* 0x90 */ WeakRef<PickupOwner> unk90;
+    /* 0x98 */ int mOwnerIndex;  // its id with the owner
+    /* 0x9C */ int mTellOwner;  // tells the owner
+    /* 0xA0 */ int mLocked;  // can't be taken (yet)
+    /* 0xA4 */ int mKind;
+    /* 0xA8 */ int unkA8;
+    /* 0xAC */ EffectHandle mEffect;
+    /* 0xB8 */ EffectHandle mBurst;  // the burst when it's taken
+    /* 0xC4 */ char unkC4[0x4];  // the original's size is 0xC8 (see Thing)
 };
 
-const char* fn_8009B7AC(const char* name);  // a pickup kind's name, if there is one
+const char* findPickupKindName(const char* name);  // a pickup kind's name, if there is one
 
 #endif

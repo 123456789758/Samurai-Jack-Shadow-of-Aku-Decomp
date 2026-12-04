@@ -1,7 +1,8 @@
 #ifndef ELEM_BENT_PACKABLEPOOL_H
 #define ELEM_BENT_PACKABLEPOOL_H
+// The file name is made up (the original's isn't known).
 // A memory pool whose blocks can be moved to pack them together (elem/bent/packablepool.cpp).
-#include "elem/bent/unk_8018BE6C.h"
+#include "elem/bent/staged.h"
 
 // A block of the pool: a staged object (its data and size) on the pool's block list
 class PoolBlock : public StagedObject, public CircularLink<PoolBlock> {

@@ -2,16 +2,17 @@
 #define ELEM_MUD_RENDERER_H
 #include "elem/macros.h"
 #pragma interface
+// The file name is made up (the original's isn't known).
 // The renderer (elem/mud/Renderer.cpp): it gathers the visible renderables into lists, sorts them
 // by material or depth and draws them, with the sky and the fog. Renderer follows the real file
 // name and initializeRenderer (__FUNCTION__); the settings' names are real, the rest made up.
 #include <vector>
 #include <algorithm>
-#include "elem/mud/unk_80132524.h"
-#include "elem/mud/unk_801362A4.h"
-#include "elem/unk_80183234.h"
-#include "elem/mud/unk_80133D28.h"
-#include "elem/mud/unk_800FB90C.h"
+#include "elem/mud/renderable.h"
+#include "elem/mud/sector.h"
+#include "elem/settings.h"
+#include "elem/mud/renderlists.h"
+#include "elem/mud/cellid.h"
 
 class Renderer;
 

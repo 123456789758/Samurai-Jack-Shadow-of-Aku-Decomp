@@ -3,7 +3,7 @@
 #include <new>
 #include <string.h>
 #include "elem/bent/memdebug.h"
-#include "elem/bent/unk_80180B00.h"
+#include "elem/bent/scope.h"
 
 void* operator new[](size_t size, const char* file, int line);
 

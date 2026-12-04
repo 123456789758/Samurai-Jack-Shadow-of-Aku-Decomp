@@ -1,9 +1,10 @@
 #ifndef ELEM_MUD_RESOURCEMANAGER_H
 #define ELEM_MUD_RESOURCEMANAGER_H
+// The file name is made up (the original's isn't known).
 // The resource manager's file names and the lookup of resources (elem/mud/resourcemanager.cpp)
 #include <string.h>
 #include <set>
-#include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/scratch.h"
 
 class ResourceSet;
 

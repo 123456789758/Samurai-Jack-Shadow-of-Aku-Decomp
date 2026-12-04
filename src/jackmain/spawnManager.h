@@ -1,18 +1,19 @@
 #ifndef JACKMAIN_SPAWNMANAGER_H
 #define JACKMAIN_SPAWNMANAGER_H
-// The spawn manager (jackmain/spawnManager.cpp, lbl_803BEDE0): characters waiting to be made, and
-// the ones it made, both sorted by their distance to the player. All names are placeholders (see
-// CLAUDE.md).
+// The file name is made up (the original's isn't known).
+// The spawn manager (jackmain/spawnManager.cpp, g_spawnManager): characters waiting to be made, and
+// the ones it made, both sorted by their distance to the player. The names are made up, and the
+// unmatched functions keep their address names.
 #include <vector>
-#include "elem/bent/unk_80190F58.h"
-#include "elem/unk_801960B8_list.h"
-#include "jackmain/unk_80065CA8.h"
+#include "elem/bent/taskmanager.h"
+#include "elem/weakref.h"
+#include "jackmain/critter.h"
 
 // A reference to a character that can be copied (the copy is linked in too)
-class Class_800CD5D4_Ref : public WeakRef<Class_800683D4> {
+class CritterRef : public WeakRef<Critter> {
 public:
-    Class_800CD5D4_Ref(Class_800683D4* c) : WeakRef<Class_800683D4>(c) {}
-    Class_800CD5D4_Ref(const Class_800CD5D4_Ref& r)
+    CritterRef(Critter* c) : WeakRef<Critter>(c) {}
+    CritterRef(const CritterRef& r)
     {
         if (r.mList) {
             mList = r.mList;
@@ -23,7 +24,7 @@ public:
             mList = 0;
         }
     }
-    Class_800CD5D4_Ref& operator=(const Class_800CD5D4_Ref& r)
+    CritterRef& operator=(const CritterRef& r)
     {
         RefList* list = r.get();
         if (mList) {
@@ -43,28 +44,28 @@ public:
         }
         return *this;
     }
-    operator Class_800683D4*() const { return get(); }
+    operator Critter*() const { return get(); }
 };
 
-class Class_800CD5D4 : public Task {
+class SpawnManager : public Task {
 public:
-    Class_800CD5D4();
-    virtual ~Class_800CD5D4();
+    SpawnManager();
+    virtual ~SpawnManager();
     virtual void update();  // makes the queued characters that are near enough
-    void fn_800CD92C();  // forgets everything
-    void fn_800CD9F8(const Struct_8006C170* d);  // queues a character
-    void fn_800CDE4C(Class_800683D4* deadCritter);  // a character it made is gone
-    Class_800683D4* fn_800CE00C();  // makes the nearest queued character
-    void fn_800D1218();  // sorts the queue
-    void fn_800D1248();  // sorts the characters
+    void forgetAll();  // forgets everything
+    void queue(const CritterDesc* d);  // queues a character
+    void critterGone(Critter* deadCritter);  // a character it made is gone
+    Critter* fn_800CE00C();  // makes the nearest queued character
+    void sortQueue();
+    void sortMade();  // sorts the characters
 
-    std::vector<Class_800CD5D4_Ref> unk18;  // the characters it made, nearest first
-    std::vector<Struct_8006C170> unk28;  // the queue, nearest first
-    int unk38;  // how many characters it made
-    Class_800683D4* unk3C;  // the farthest of them
-    Struct_8006C170* unk40;  // the nearest queued one
+    /* 0x18 */ std::vector<CritterRef> mMade;  // the characters it made, nearest first
+    /* 0x28 */ std::vector<CritterDesc> mQueue;  // nearest first
+    /* 0x38 */ int mMadeCount;  // how many characters it made
+    /* 0x3C */ Critter* mFarthest;  // the farthest of them
+    /* 0x40 */ CritterDesc* mNearestQueued;  // the nearest queued one
 };
 
-extern Class_800CD5D4* lbl_803BEDE0;
+extern SpawnManager* g_spawnManager;
 
 #endif

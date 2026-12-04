@@ -64,7 +64,7 @@ Supporting OS subroutines required: <<close>>, <<fstat>>, <<isatty>>,
 #include <stdlib.h>
 #include <_ansi.h>
 
-/* Samurai Jack: SN's atof calls a pass-through wrapper of strtod (unk_801B916C.c) */
+/* Samurai Jack: SN's atof calls a pass-through wrapper of strtod (atofstrtod.c) */
 extern double fn_801B916C (const char *, char **);
 
 double

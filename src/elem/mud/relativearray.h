@@ -1,5 +1,6 @@
 #ifndef ELEM_MUD_RELATIVEARRAY_H
 #define ELEM_MUD_RELATIVEARRAY_H
+// The file name is made up (the original's isn't known).
 // An array in a resource, found through a self-relative offset (not a #pragma interface header:
 // the begin() copy would be emitted)
 

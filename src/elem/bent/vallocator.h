@@ -1,5 +1,6 @@
 #ifndef ELEM_BENT_VALLOCATOR_H
 #define ELEM_BENT_VALLOCATOR_H
+// The file name is made up (the original's isn't known).
 // Allocator interface on top of the debug heap, and a variant with a byte budget.
 #pragma interface
 

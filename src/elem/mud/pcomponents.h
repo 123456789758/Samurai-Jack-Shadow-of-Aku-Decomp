@@ -1,12 +1,13 @@
 #ifndef ELEM_MUD_PCOMPONENTS_H
 #define ELEM_MUD_PCOMPONENTS_H
 #pragma interface
+// The file name is made up (the original's isn't known).
 // The particle system's components (elem/mud/pcomponents.cpp, which implements this header):
 // emitters (emit), forces (affect) and sinks (kill). The particle nodes of
-// elem/mud/unk_80116DBC.cpp construct them. The components are named after
+// elem/mud/nodes.cpp construct them. The components are named after
 // their node types (pEmitter, pGravity, ...); the other names are made up.
-#include "elem/mud/unk_8011FDF4.h"
-#include "elem/bent/unk_8017E22C.h"
+#include "elem/mud/particlebase.h"
+#include "elem/bent/box.h"
 
 class ParticleSystem;
 class ParticleRange;
@@ -34,7 +35,7 @@ struct EmissionRate {
         return n;
     }
 
-    /* 0x00 */ float mPerSecond;  // per second
+    /* 0x00 */ float mPerSecond;
     /* 0x04 */ float mCarry;  // carried over
 };
 
@@ -76,7 +77,7 @@ public:
     /* 0x98 */ Mat mLastMatrix;    // its matrix at the last emission
     /* 0xD8 */ EmissionRate mRate;  // particles per second
     /* 0xE0 */ Vec mOffset;    // how far from it they start
-    /* 0xEC */ Vec mVelocity;    // velocity
+    /* 0xEC */ Vec mVelocity;
     /* 0xF8 */ Vec mVelocityVariation;    // its variation
     /* 0x104 */ RandomRange mSizeRange;  // size
     /* 0x10C */ ParticleSystem* mLastSystem;  // the system it last emitted into
@@ -92,7 +93,7 @@ public:
     virtual void fn_v02();
     virtual void fn_v03();
     virtual void fn_v04();
-    virtual void getBoneMatrix(int i, Mat& m);  // a bone's matrix
+    virtual void getBoneMatrix(int i, Mat& m);
     virtual int getBoneCount();                // number of bones
     virtual int getFirstBone();                // the first one
 };
@@ -134,7 +135,7 @@ public:
     virtual void emit(void* range, void* system);
 
     /* 0x98 */ Mat mLastMatrix;
-    /* 0xD8 */ int mNextBone;    // the next bone
+    /* 0xD8 */ int mNextBone;
     /* 0xDC */ EmissionRate mRate;  // particles per second
     /* 0xE4 */ Vec mOffset;
     /* 0xF0 */ Vec mVelocity;
@@ -219,7 +220,7 @@ public:
     virtual int emits() { return 1; }
     virtual void emit(void* range, void* system);
     int reserveTargets(int n);                // makes room for n targets
-    void addTarget(ParticleTransform* t);   // adds a target
+    void addTarget(ParticleTransform* t);
     bool fn_80121594(float carry, ParticleRange* r, int* budget, const Vec& from,
                      ParticleTransform** targets, int n, int segments);
     Vec fn_80121F50(int i, int n, const Vec& a, const Vec& b);  // a point of a line
@@ -229,15 +230,15 @@ public:
     /* 0x98 */ EmissionRate mRate;  // lines per second
     /* 0xA0 */ float mSpacing;   // the distance between particles
     /* 0xA4 */ int mMaxParticles;     // the most particles per line
-    /* 0xA8 */ Vec mVelocity;     // velocity
+    /* 0xA8 */ Vec mVelocity;
     /* 0xB4 */ Vec mVelocityVariation;     // its variation
-    /* 0xC0 */ RandomRange mSegments;  // segments
+    /* 0xC0 */ RandomRange mSegments;
     /* 0xC8 */ RandomRange mStray;  // how far the points stray
     /* 0xD0 */ RandomRange mStrayAlong;  // how far along they stray
-    /* 0xD8 */ RandomRange mSmoothing;  // smoothing
+    /* 0xD8 */ RandomRange mSmoothing;
     /* 0xE0 */ RandomRange mBranchPoint;  // where the line branches
-    /* 0xE8 */ RandomRange mBranches;  // branches
-    /* 0xF0 */ ParticleTransform** mTargets;  // targets
+    /* 0xE8 */ RandomRange mBranches;
+    /* 0xF0 */ ParticleTransform** mTargets;
     /* 0xF4 */ int mTargetCount;
     /* 0xF8 */ int mTargetCapacity;
 };
@@ -279,7 +280,7 @@ public:
 
     /* 0x98 */ float mInnerStrength;  // strength at it
     /* 0x9C */ float mOuterStrength;  // at the radius
-    /* 0xA0 */ float mRadius;  // radius, or 0 for everywhere
+    /* 0xA0 */ float mRadius;  // 0: everywhere
 };
 
 // Pulls the particles towards it
@@ -297,15 +298,15 @@ public:
     virtual void affect(void* range, void* system);
     Gravity(float strength, const Vec& pos);
 
-    /* 0x98 */ float mStrength;  // strength
-    /* 0x9C */ float mRadius;  // radius, or 0 for everywhere
+    /* 0x98 */ float mStrength;
+    /* 0x9C */ float mRadius;  // 0: everywhere
 };
 
 // A plane
 struct DeflectorPlane {
-    /* 0x00 */ Vec mNormal;  // normal
+    /* 0x00 */ Vec mNormal;
     /* 0x0C */ float unkC;
-    /* 0x10 */ float mDistance;  // distance
+    /* 0x10 */ float mDistance;
 };
 
 // Bounces the particles off its plane
@@ -327,7 +328,7 @@ public:
     virtual void affect(void* range, void* system);
     PlaneDeflector(float bounce, float friction, const DeflectorPlane& p);
 
-    /* 0x98 */ float mBounce;  // bounce
+    /* 0x98 */ float mBounce;
     /* 0x9C */ float mFriction;  // what the velocity along the plane keeps
 };
 
@@ -355,7 +356,7 @@ public:
     virtual int getPriority() { return 5; }
     virtual void affect(void* range, void* system);
 
-    /* 0x98 */ float mRadius;  // radius
+    /* 0x98 */ float mRadius;
     /* 0x9C */ float mBounce;
     /* 0xA0 */ float mFriction;
 };
@@ -372,7 +373,7 @@ public:
     virtual int affects() { return 1; }
     virtual void affect(void* range, void* system);
 
-    /* 0x98 */ float mRadius;  // radius, or 0 for everywhere
+    /* 0x98 */ float mRadius;  // 0: everywhere
 };
 
 // Kills the particles older than an age, or only those in its sphere
@@ -394,7 +395,7 @@ public:
     virtual void kill(void* range, void* system);
 
     /* 0x98 */ float mMaxAge;  // age
-    /* 0x9C */ float mRadius;  // radius, or 0 for everywhere
+    /* 0x9C */ float mRadius;  // 0: everywhere
     /* 0xA0 */ unsigned int mKilledLast;  // killed in the last update
     /* 0xA4 */ unsigned int mKilledTotal;  // killed in all
 };
@@ -416,7 +417,7 @@ public:
     virtual void debugDraw(const void* color);
     virtual void kill(void* range, void* system);
 
-    /* 0x98 */ Vec mSize;  // size
+    /* 0x98 */ Vec mSize;
     /* 0xA4 */ unsigned int mKilledLast;
     /* 0xA8 */ unsigned int mKilledTotal;
 };

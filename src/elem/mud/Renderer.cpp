@@ -6,7 +6,7 @@
 #include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
 #include "elem/mud/Renderer.h"
 #include "elem/mud/gameshader.h"
-#include "elem/bent/unk_80180B00.h"
+#include "elem/bent/scope.h"
 #include "elem/twig/restype.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/unk_nodealloc.h"
@@ -35,11 +35,11 @@ SettingHandle g_forceColorClear("render/force color clear", 0, 0, 2, 0);
 int g_sameMaterial;  // the item being drawn has the previous one's material
 extern SettingHandle g_renderWireframe;
 extern Vec g_eye;  // the camera's position
-extern Mat g_view;  // view
+extern Mat g_view;
 extern float g_frameTime;
-void* g_shadowFadeTexture;  // the shadow fade texture
+void* g_shadowFadeTexture;
 
-void* fn_800625BC(const char* name, ResourceSet* fileSet);  // a texture
+void* findTexture(const char* name, ResourceSet* fileSet);  // a texture
 void* fn_800FB764(void* block);  // the cell graph's constructor
 void fn_800F70E0(void* graph, const RenderLevelDef* level, void* arg);
 void setClearColor(const Vec4& color, int mode);  // clears the screen
@@ -57,7 +57,7 @@ struct Struct_8016ACEC_Plane : public Vec4 {
 
 struct Struct_8016ACEC {
     /* 0x000 */ Struct_8016ACEC_Plane unk0[16];
-    /* 0x100 */ int unk100;  // how many
+    /* 0x100 */ int mCount;  // how many
 };
 
 const Struct_8016ACEC* getViewClipPlanes();
@@ -146,9 +146,9 @@ void Renderer::initializeRenderer(const RenderLevelDef* level, void* a)
     // 147 instructions differ (ours has 6 fewer), starting before the call to
     // __14Class_80181E2CPCciT1.
     ELEM_SCOPE(147);
-    g_shadowFadeTexture = fn_800625BC("system/shadows/fadeout.tif", 0);
+    g_shadowFadeTexture = findTexture("system/shadows/fadeout.tif", 0);
     mCellGraph = fn_800FB764(operator new(0x3C));
-    int n = level->unk28;
+    int n = level->mSectorCount;
     mSectorCount = n;
     unk8 = level->unk30;
     if (n != 0) {
@@ -158,11 +158,11 @@ void Renderer::initializeRenderer(const RenderLevelDef* level, void* a)
     }
     fn_800F70E0(mCellGraph, level, a);
     for (int i = 0; i < mSectorCount; i++) {
-        mSectors[i].fn_801366E4((const char*)&level->unk2C + level->unk2C + i * 0x44, this, 1);
+        mSectors[i].fn_801366E4((const char*)&level->mSectorsOffset + level->mSectorsOffset + i * 0x44, this, 1);
     }
-    mSkyCell.set(level->unk16);
+    mSkyCell.set(level->mSky);
     float s = 1.0f / 100.0f;
-    Vec c(level->unk8 * s, level->unkC * s, level->unk10 * s);
+    Vec c(level->mSkyViewpoint * s, level->unkC * s, level->unk10 * s);
     mSkyEye = c;
     mSkyClears = 0;
     if (!mSkyCell.isValid()) {
@@ -171,7 +171,7 @@ void Renderer::initializeRenderer(const RenderLevelDef* level, void* a)
     Struct_800FB8C4* sky = (Struct_800FB8C4*)((CellPortalGraph*)mCellGraph)->getCell(mSkyCell.mIndex);
     sky->unkC = sky->unk0;
     if (sky->unk0->unk8 == 0) {
-            const float* rec = (const float*)((const char*)&level->unk1C + level->unk1C + mSkyCell.mIndex * 0x44);
+            const float* rec = (const float*)((const char*)&level->mCellsOffset + level->mCellsOffset + mSkyCell.mIndex * 0x44);
             mClearColor[0] = rec[6];
             mClearColor[1] = rec[7];
             mClearColor[2] = rec[8];

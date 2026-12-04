@@ -5,10 +5,10 @@
 #include "elem/macros.h"
 #include <new>
 #include "elem/mud/effectGraph.h"
-#include "elem/mud/unk_80116DBC.h"
+#include "elem/mud/nodes.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/bent/debug.h"
@@ -32,7 +32,7 @@ public:
     CallScope(const char* file, int line, const char* func);
     ~CallScope();
 
-    char unk0[0x18];
+    /* 0x00 */ char unk0[0x18];
 };
 
 // 0x80156C58

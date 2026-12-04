@@ -8,7 +8,7 @@
 /* lopcodes.c has the opcode name table */
 #define LUA_OPNAMES
 
-/* The game's allocator (unk_801AC9E4.cpp): operator new[], copy, delete[] */
+/* The game's allocator (luaalloc.cpp): operator new[], copy, delete[] */
 void *fn_801AC9E4(void *block, unsigned long oldsize, unsigned long size);
 void fn_801ACA54(void *block, unsigned long oldsize);
 #define l_realloc(b,os,s)	fn_801AC9E4(b,os,s)

@@ -3,12 +3,12 @@
 // attenuation (one of them inverted) at the activate rate, and back at the deactivate rate.
 // attenuation, activateRate and deactivateRate are real (asserts).
 #include <new>
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/bent/debug.h"
 
 extern "C" long long OSGetTime();
 
-#include "game/unk_800F0344.h"  // the sound buses and their volume controls
+#include "game/soundbus.h"  // the sound buses and their volume controls
 
 // A time stamp (elem/bent/timer.cpp)
 class Stopwatch {
@@ -45,9 +45,9 @@ public:
     /* 0x18 */ float mAttenuation;  // in decibels, 0 or less
     /* 0x1C */ float mActivateRate;  // per second, negative
     /* 0x20 */ float mDeactivateRate;  // per second, positive
-    /* 0x24 */ Class_800F04A4* mBus;  // ducks while it plays
-    /* 0x28 */ Class_800F05D8 mVolume;
-    /* 0x34 */ Class_800F05D8 mInvertedVolume;  // on mBus itself
+    /* 0x24 */ SoundBus* mBus;  // ducks while it plays
+    /* 0x28 */ VolumeControl mVolume;
+    /* 0x34 */ VolumeControl mInvertedVolume;  // on mBus itself
     /* 0x40 */ Stopwatch mLastUpdate;
 };
 
@@ -58,8 +58,8 @@ void AudioDucker::update()
     // NON-MATCHING: the original tests n >= target (n <= target) and jumps over one shared
     // n = target (cross-jumped); a goto to `v = n` after a single clamp gives that (98.7%), the
     // early-return min/max inlines don't
-    float target = mBus->fn_800F05D0() ? mAttenuation : 0.0f;
-    float v = mVolume.fn_800F0728();
+    float target = mBus->getPlaying() ? mAttenuation : 0.0f;
+    float v = mVolume.getVolume();
     float dt = mLastUpdate.elapsed();
     mLastUpdate.reset();
     if (v != target) {
@@ -76,8 +76,8 @@ void AudioDucker::update()
             }
             v = n;
         }
-        mVolume.fn_800F06C8(v);
-        mInvertedVolume.fn_800F06C8(-v);
+        mVolume.setVolume(v);
+        mInvertedVolume.setVolume(-v);
     }
     if (v != target || mAttenuation != 0.0f) {
         mFrame = mManager->mFrame + 1;
@@ -85,7 +85,7 @@ void AudioDucker::update()
     }
 }
 
-// 0x801537D8 (Lua's set_ducking_parameters, elem/mud/unk_801097B0.cpp)
+// 0x801537D8 (Lua's set_ducking_parameters, elem/mud/luasound.cpp)
 void setDuckingParameters(float attenuation, float activateRate, float deactivateRate)
 {
     ELEM_ASSERT(85, attenuation <= 0.0f);

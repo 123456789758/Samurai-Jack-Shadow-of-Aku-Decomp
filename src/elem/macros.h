@@ -1,5 +1,6 @@
 #ifndef ELEM_MACROS_H
 #define ELEM_MACROS_H
+// The file name is made up (the original's isn't known).
 // Small helpers for readability. Not from the original source.
 
 // Number of elements of a fixed-size array (an int, so loop compares stay signed)

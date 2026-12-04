@@ -1,23 +1,23 @@
 #line 2 "c:/ad/jack/src/jackmain/cardmenu.cpp"
-// The memory card menu: the "no card" / "card changed" page, its items (a dark and a bright
-// texture by name, the selected one pulsing) and its update. All names are placeholders (see
-// CLAUDE.md).
+// The memory card menu: the "no card" / "card changed" page, its items (a dark and a bright texture
+// by name, the selected one pulsing) and its update. The names are made up, and the unmatched
+// functions keep their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
 #include <stdio.h>
 #include <stdarg.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_801960B8.h"
-#include "elem/bent/unk_80194800.h"
+#include "elem/bent/pad.h"
+#include "elem/bent/vecmath.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
-#include "jackmain/unk_8009247C.h"
+#include "jackmain/critter.h"
+#include "jackmain/gamemenu.h"
 #include "elem/unk_basicstring.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -32,52 +32,55 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 class ResourceSet;
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
-void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
-void* fn_800625E8(const char* name, ResourceSet* a);  // a font
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);
+void* findTexture(const char* name, ResourceSet* a);  // a texture
+void* findFont(const char* name, ResourceSet* a);  // a font
 void setImmediateMaterial(const Vec4& color, void* tex, float a, int b, int alpha);  // starts a 2D batch
 void addRect(float x, float y, float w, float h);  // a textured rectangle
 void flushImmediate();  // draws the batch
 void fn_80169674();
-extern int lbl_803BFF44;     // the player's pad
-extern void* lbl_803BFC18;   // the selection's texture
+extern int g_playerPad;
+extern void* g_selectionTexture;
 
-int lbl_803BE530 = 0;    // frames
-int lbl_803BE534 = 0x1E;  // the selection's pulse period, in frames
-int lbl_803BE538 = 0;    // pages to reload
+int g_cardMenuFrame = 0;    // frames
+int g_cardMenuPulsePeriod = 0x1E;  // the selection's pulse period, in frames
+int g_cardMenuPagesToReload = 0;    // pages to reload
 void* g_font = 0;
 int lbl_803BE540 = 0;
 int lbl_803BE544 = 0;
 int lbl_803BE548 = 0;
-int lbl_803BFAC0;    // what was chosen: 1 retry/yes, 2 no
-float lbl_803BFAC4;  // the selection's pulse
-int lbl_803BFAC8;    // the page shown
-int lbl_803BFACC;    // the card page
-int lbl_802CACE8[3];  // a stick was pushed
+int g_cardMenuChoice;    // what was chosen: 1 retry/yes, 2 no
+float g_cardMenuPulse;  // the selection's pulse
+int g_cardMenuPage;    // the page shown
+int g_cardPage;
+int g_cardStickPushed[3];  // a stick was pushed
 
-inline void fn_8006211C(char* buf, const char* fmt, ...);
+inline void formatText(char* buf, const char* fmt, ...);
 
 // An item: a dark and a bright texture by name
-class Class_800621D0 : public Class_80098D7C {
+class CardMenuItem : public GameMenuItem {
 public:
-    Class_800621D0(const char* name, Struct_80078F5C size, void (*fn)(int), int arg);
+    CardMenuItem(const char* name, ScreenPoint size, void (*fn)(int), int arg);
     virtual void fn_800616B8();
-    virtual void fn_80092ED4() {}
-    virtual void fn_80092ED8() {}
-    virtual void fn_80092EE4();
-    virtual void fn_80092EDC();
+    // 0x80062114
+    virtual void onLeft() {}
+    // 0x80062118
+    virtual void onRight() {}
+    virtual void reloadTextures();
+    virtual void onChoose();
 
-    void (*unk10)(int);  // called when it is chosen
-    void* unk14;  // dark
-    void* unk18;  // bright
-    char unk1C[0x100];
-    char unk11C[0x100];
-    int unk21C;   // the callback's argument
-    float unk220;  // size
-    float unk224;
+    /* 0x010 */ void (*unk10)(int);  // called when it is chosen
+    /* 0x014 */ void* mDark;
+    /* 0x018 */ void* mBright;
+    /* 0x01C */ char unk1C[0x100];
+    /* 0x11C */ char unk11C[0x100];
+    /* 0x21C */ int mArg;   // the callback's argument
+    /* 0x220 */ float mSize;
+    /* 0x224 */ float unk224;
 };
 
-inline void fn_8006211C(char* buf, const char* fmt, ...)
+// 0x8006211C
+inline void formatText(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -86,103 +89,107 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline Class_800621D0::Class_800621D0(const char* name, Struct_80078F5C size, void (*fn)(int), int arg)
+inline CardMenuItem::CardMenuItem(const char* name, ScreenPoint size, void (*fn)(int), int arg)
 {
-    // NON-MATCHING: register allocation differs near the call to fn_8006211C.
+    // NON-MATCHING: register allocation differs near the call to formatText.
     unk1C[0] = 0;
     unk11C[0] = 0;
     unk10 = fn;
-    unk21C = arg;
-    unk220 = size.unk0;
+    mArg = arg;
+    mSize = size.unk0;
     unk224 = size.unk4;
-    fn_8006211C(unk1C, "loading/cardmenu/%s_dark.tif", name);
-    fn_8006211C(unk11C, "loading/cardmenu/%s_bright.tif", name);
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    formatText(unk1C, "loading/cardmenu/%s_dark.tif", name);
+    formatText(unk11C, "loading/cardmenu/%s_bright.tif", name);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-inline void Class_800621D0::fn_80092EE4()
+// 0x80062298
+inline void CardMenuItem::reloadTextures()
 {
-    unk14 = fn_800625BC(unk1C, 0);
-    unk18 = fn_800625BC(unk11C, 0);
+    mDark = findTexture(unk1C, 0);
+    mBright = findTexture(unk11C, 0);
 }
 
-inline void Class_800621D0::fn_80092EDC()
+// 0x800622E0
+inline void CardMenuItem::onChoose()
 {
     if (unk10) {
-        unk10(unk21C);
+        unk10(mArg);
     }
 }
 
-void fn_80062314(int a)  // "no"
+// 0x80062314
+void cardMenuNo(int arg)  // "no"
 {
-    lbl_803BFAC0 = 2;
+    g_cardMenuChoice = 2;
 }
 
-void fn_80062320(int a)  // "retry" / "yes"
+// 0x80062320
+void cardMenuYes(int arg)  // "retry" / "yes"
 {
-    lbl_803BFAC0 = 1;
+    g_cardMenuChoice = 1;
 }
 
-void Class_800621D0::fn_800616B8()
+void CardMenuItem::fn_800616B8()
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has an extra `mr r3, r30` near the
     // call to setImmediateMaterial.
-    if (unk0) {
-        const Struct_80078F5C& at = unk4;
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220, unk224);
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, lbl_803BFAC4), unk18, 0.0f, 0xC0000, 0);
-        addRect(at.unk0, at.unk4, unk220, unk224);
+    if (mSelected) {
+        const ScreenPoint& at = mPosition;
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, g_cardMenuPulse), mBright, 0.0f, 0xC0000, 0);
+        addRect(at.unk0, at.unk4, mSize, unk224);
     } else {
-        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), unk14, 0.0f, 0xC0000, 0);
-        addRect(unk4.unk0, unk4.unk4, unk220, unk224);
+        setImmediateMaterial(Vec4(1.0f, 1.0f, 1.0f, 1.0f), mDark, 0.0f, 0xC0000, 0);
+        addRect(mPosition.unk0, mPosition.unk4, mSize, unk224);
     }
 }
 
 // The memory card menu
-class Class_8006232C : public Class_80092EF0 {
+class CardMenu : public GameMenu {
 public:
-    Class_8006232C();
+    CardMenu();
     void fn_800617D4(int changed);  // opens the card page
     int fn_80061BE8();   // moves through it with the pad
-    void fn_80062364();  // reloads its textures
-    void fn_80062428();  // closes it
-    void fn_80062468();  // draws it
-    void fn_80062578();  // shows the card page
+    void reloadMenuTextures();  // reloads its textures
+    void close();  // closes it
+    void draw();
+    void showCardPage();
 
-    int m_bAlreadyInitted;
-    Class_8009301C* unk1728;  // the card page
+    /* 0x1724 */ int m_bAlreadyInitted;
+    /* 0x1728 */ GameMenuPage* mCardPage;
 };
 
-void Class_8006232C::fn_800617D4(int changed)
+void CardMenu::fn_800617D4(int changed)
 {
     // NON-MATCHING: 15 of 261 instructions differ, starting before the call to
-    // Class_80092EF0::fn_80092FAC.
+    // GameMenu::getPage.
     if (m_bAlreadyInitted) {
         return;
     }
     m_bAlreadyInitted = 1;
-    lbl_803BFAC0 = 0;
-    lbl_803BFACC = fn_80092F44();
-    lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
-    g_font = fn_800625E8("font/quagmiremedium32", 0);
-    unk1728 = fn_80092FAC(lbl_803BFACC);
+    g_cardMenuChoice = 0;
+    g_cardPage = addPage();
+    g_selectionTexture = findTexture("loading/cardmenu/select_violet.tif", 0);
+    g_font = findFont("font/quagmiremedium32", 0);
+    mCardPage = getPage(g_cardPage);
     if (changed) {
-        unk1728->fn_80093390("card_changed");
-        unk1728->fn_800924E4(new Class_800621D0("yes", Struct_80078F5C(192.0f, 96.0f), fn_80062320, 0));
-        unk1728->fn_800924E4(new Class_800621D0("no", Struct_80078F5C(192.0f, 96.0f), fn_80062314, 0));
+        mCardPage->setTitle("card_changed");
+        mCardPage->addItem(new CardMenuItem("yes", ScreenPoint(192.0f, 96.0f), cardMenuYes, 0));
+        mCardPage->addItem(new CardMenuItem("no", ScreenPoint(192.0f, 96.0f), cardMenuNo, 0));
     } else {
-        unk1728->fn_80093390("no_card");
-        unk1728->fn_800924E4(new Class_800621D0("no_save", Struct_80078F5C(192.0f, 96.0f), fn_80062314, 0));
-        unk1728->fn_800924E4(new Class_800621D0("retry", Struct_80078F5C(192.0f, 96.0f), fn_80062320, 0));
+        mCardPage->setTitle("no_card");
+        mCardPage->addItem(new CardMenuItem("no_save", ScreenPoint(192.0f, 96.0f), cardMenuNo, 0));
+        mCardPage->addItem(new CardMenuItem("retry", ScreenPoint(192.0f, 96.0f), cardMenuYes, 0));
     }
-    unk1728->fn_80093524(Struct_80078F5C(0.0f, 130.0f));
-    unk1728->fn_80093218(-120.0f, 0.0f, -120.0f);
-    unk1728->fn_800932B4();
-    unk1728->fn_800930DC(-1);
-    unk1728->unk4 = -1;
-    lbl_803BFAC8 = lbl_803BFACC;
+    mCardPage->setTitleAt(ScreenPoint(0.0f, 130.0f));
+    mCardPage->spaceItems(-120.0f, 0.0f, -120.0f);
+    mCardPage->reset();
+    mCardPage->select(-1);
+    mCardPage->mBackPage = -1;
+    g_cardMenuPage = g_cardPage;
 }
 
 // Whether a button went down this frame
@@ -195,38 +202,38 @@ static inline int fn_80061BE8_inline(PadState* pad, int i)
     return 0;
 }
 
-int Class_8006232C::fn_80061BE8()
+int CardMenu::fn_80061BE8()
 {
     // NON-MATCHING: 44 of 131 instructions differ, starting before the call to getPad.
     int moved = 0;
     float t = 0.05f;
-    PadState* pad = getPad(lbl_803BFF44);
-    Class_8009301C* page = fn_80092FAC(lbl_803BFAC8);
+    PadState* pad = getPad(g_playerPad);
+    GameMenuPage* page = getPage(g_cardMenuPage);
     if (fn_80061BE8_inline(pad, 0)) {
         moved = 1;
-        fn_80099880(page);
+        pauseChoose(page);
     } else if (fn_80061BE8_inline(pad, 1)) {
         moved = 1;
-        fn_800998D0(page);
+        pauseBack(page);
     } else {
         for (int i = 0; i < 3; i++) {
-            if (lbl_802CACE8[i]) {
+            if (g_cardStickPushed[i]) {
                 if (pad->mAxes[i].mX >= -t && pad->mAxes[i].mX <= t && pad->mAxes[i].mY >= -t && pad->mAxes[i].mY <= t) {
-                lbl_802CACE8[i] = 0;
+                g_cardStickPushed[i] = 0;
             }
             } else {
                 if (pad->mAxes[i].mX < -t) {
-                    lbl_802CACE8[i] = 1;
-                    fn_800998FC(page);
+                    g_cardStickPushed[i] = 1;
+                    pauseLeft(page);
                 } else if (pad->mAxes[i].mX > t) {
-                    lbl_802CACE8[i] = 1;
-                    fn_80099940(page);
+                    g_cardStickPushed[i] = 1;
+                    pauseRight(page);
                 } else if (pad->mAxes[i].mY < -t) {
-                    lbl_802CACE8[i] = 1;
-                    fn_800999E4(page);
+                    g_cardStickPushed[i] = 1;
+                    pauseDown(page);
                 } else if (pad->mAxes[i].mY > t) {
-                    lbl_802CACE8[i] = 1;
-                    fn_80099984(page);
+                    g_cardStickPushed[i] = 1;
+                    pauseUp(page);
                 } else {
                     continue;
                 }
@@ -237,22 +244,25 @@ int Class_8006232C::fn_80061BE8()
     return moved;
 }
 
-Class_8006232C::Class_8006232C()
+// 0x8006232C
+CardMenu::CardMenu()
 {
     m_bAlreadyInitted = 0;
 }
 
-void Class_8006232C::fn_80062364()
+// 0x80062364
+void CardMenu::reloadMenuTextures()
 {
-    lbl_803BFC18 = fn_800625BC("loading/cardmenu/select_violet.tif", 0);
-    g_font = fn_800625E8("font/quagmiremedium32", 0);
+    g_selectionTexture = findTexture("loading/cardmenu/select_violet.tif", 0);
+    g_font = findFont("font/quagmiremedium32", 0);
     ELEM_ASSERT(150, g_font);
-    for (int i = 0; i < lbl_803BE538; i++) {
-        fn_80092FAC(i)->fn_80093328();
+    for (int i = 0; i < g_cardMenuPagesToReload; i++) {
+        getPage(i)->reloadItemTextures();
     }
 }
 
-void Class_8006232C::fn_80062428()
+// 0x80062428
+void CardMenu::close()
 {
     m_bAlreadyInitted = 0;
     flushImmediate();
@@ -260,32 +270,36 @@ void Class_8006232C::fn_80062428()
     fn_80092FBC();
 }
 
-void Class_8006232C::fn_80062468()
+// 0x80062468
+void CardMenu::draw()
 {
     ELEM_ASSERT(213, m_bAlreadyInitted);
-    lbl_803BFAC4 = (float)lbl_803BE530 / ((float)lbl_803BE534 * 0.5f);
-    if (1.0f < lbl_803BFAC4) {
-        lbl_803BFAC4 = 2.0f - lbl_803BFAC4;
+    g_cardMenuPulse = (float)g_cardMenuFrame / ((float)g_cardMenuPulsePeriod * 0.5f);
+    if (1.0f < g_cardMenuPulse) {
+        g_cardMenuPulse = 2.0f - g_cardMenuPulse;
     }
-    lbl_803BE530 = (lbl_803BE530 + 1) % lbl_803BE534;
-    fn_80092FAC(lbl_803BFAC8)->fn_80092894();
+    g_cardMenuFrame = (g_cardMenuFrame + 1) % g_cardMenuPulsePeriod;
+    getPage(g_cardMenuPage)->fn_80092894();
 }
 
-void Class_8006232C::fn_80062578()
+// 0x80062578
+void CardMenu::showCardPage()
 {
-    lbl_803BFAC8 = lbl_803BFACC;
-    unk1728->fn_800932B4();
-    unk1728->fn_800930DC(-1);
+    g_cardMenuPage = g_cardPage;
+    mCardPage->reset();
+    mCardPage->select(-1);
 }
 
-void* fn_800625BC(const char* name, ResourceSet* a)
+// 0x800625BC (the first copy)
+void* findTexture(const char* name, ResourceSet* files)
 {
-    return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
+    return findResource(name, FOURCC('s', 'u', 'r', 'f'), files);
 }
 
-void* fn_800625E8(const char* name, ResourceSet* a)
+// 0x800625E8 (the first copy)
+void* findFont(const char* name, ResourceSet* files)
 {
-    return findResource(name, FOURCC('f', 'o', 'n', 't'), a);
+    return findResource(name, FOURCC('f', 'o', 'n', 't'), files);
 }
 
 #include "elem/unk_static48.h"

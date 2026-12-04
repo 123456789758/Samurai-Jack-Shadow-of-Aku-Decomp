@@ -1,7 +1,8 @@
 #ifndef ELEM_MUD_POINTERREMAP_H
 #define ELEM_MUD_POINTERREMAP_H
+// The file name is made up (the original's isn't known).
 // A node graph's pointer remap: its own copies of shared resources, by the original's address
-// (elem/mud/unk_80140190.cpp). The keys are pointers: the map's insert compares them unsigned.
+// (elem/mud/pointerremap.cpp). The keys are pointers: the map's insert compares them unsigned.
 #include <map>
 
 typedef std::map<const void*, void*> PointerRemap;

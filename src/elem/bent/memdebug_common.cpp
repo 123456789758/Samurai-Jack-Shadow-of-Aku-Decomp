@@ -2,8 +2,8 @@
 // The global operator new/delete family, on top of the heap functions. The debug versions take
 // the caller's file and line; __FUNCTION__ shows the operator names ("__nw", "__vn").
 #include <new>
-#include "elem/bent/unk_80180B00.h"
-#include "elem/bent/unk_8018BA3C.h"
+#include "elem/bent/scope.h"
+#include "elem/bent/heap.h"
 #include "elem/bent/debug.h"
 
 // 0x8018BB4C

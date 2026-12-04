@@ -481,7 +481,7 @@ def trim_overlapping_functions(data: bytearray) -> None:
     """Ends a function symbol where the next function symbol in its section starts.
 
     A function whose asm() returns by itself and then defines a label for the compiler's own
-    `blr` (elem/unk_8016AD5C.cpp's GQR setters) gets a `.size` from GCC that covers the label's
+    `blr` (elem/skinning.cpp's GQR setters) gets a `.size` from GCC that covers the label's
     function too; the original's symbols (from the DOL) end at the label. Sizes only: no bytes
     change."""
     sections = read_sections(data)

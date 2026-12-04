@@ -13,9 +13,9 @@ mw_comment_version: 11
 # kept everything. One symbol of each such object is listed here.
 force_active:
 - check__12CircularNode  # elem/bent/circular.cpp: its callers' asserts are compiled out
-- fn_801B4094  # sn/unk_801B4094.c: an empty function nothing calls
-- lbl_803BE790  # jackmain/unk_80085230.cpp: only a static initializer and three unreferenced words
-- lbl_803BEC8C  # jackmain/unk_800BF41C.cpp: nothing references it (a static initializer and a task nothing uses)
+- fn_801B4094  # sn/empty.c: an empty function nothing calls
+- lbl_803BE790  # jackmain/headersonly.cpp: only a static initializer and three unreferenced words
+- lbl_803BEC8C  # jackmain/powerupbehavior.cpp: nothing references it (a static initializer and a task nothing uses)
 - getNumber__C5TableiiRCf  # elem/twig/table.cpp: nothing calls its functions by name
 # newlib files nothing calls (SN's linker kept every object of libc.a it pulled in)
 - vsprintf
@@ -24,7 +24,7 @@ force_active:
 # Binary data that source includes at build time, extracted from main.dol so the bytes stay out
 # of the repository: Bink's logo movie (src/bink/binkread.c), the AX compressor table and DSP
 # microcode (src/dolphin/ax/AXComp.c, DSPCode.c), and four unreferenced binary blobs in jackmain
-# files' .data (src/jackmain/unk_80062640.cpp, unk_8008A768.cpp, unk_800A4E94.cpp).
+# files' .data (src/jackmain/debugmenu.cpp, sword.cpp, playercontroller.cpp).
 extract:
 - symbol: LogoData
   header: bink/LogoData.inc

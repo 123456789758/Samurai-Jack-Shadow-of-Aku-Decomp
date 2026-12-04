@@ -1,9 +1,9 @@
 #line 2 "c:/ad/jack/src/jackmain/aicombat.cpp"
-// The newer enemies' combat (the hunter, the new zombies, Mad Jack and his machine, the
-// Scotsman, the sword minions, the rock boss and Aku's new forms): combat helpers (facing and
-// line-of-sight tests, bone positions, sparks and water effects) and behaviour tasks of the AI
-// controller, with their factories and message handlers. All names are placeholders (see
-// CLAUDE.md).
+// The newer enemies' combat (the hunter, the new zombies, Mad Jack and his machine, the Scotsman,
+// the sword minions, the rock boss and Aku's new forms): combat helpers (facing and line-of-sight
+// tests, bone positions, sparks and water effects) and behaviour tasks of the AI controller, with
+// their factories and message handlers. The names are made up, and the unmatched functions keep
+// their address names.
 #include "elem/macros.h"
 #include <new>
 #include <string>
@@ -12,24 +12,24 @@
 #include <stdlib.h>
 #include <string.h>
 #include "elem/bent/debug.h"
-#include "elem/unk_80149624.h"
-#include "elem/unk_801435C8.h"
+#include "elem/sweep.h"
+#include "elem/sound.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "elem/mud/unk_800FDB24.h"
-#include "elem/mud/unk_800FCC7C.h"
+#include "elem/mud/effecthandle.h"
+#include "elem/mud/angles.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/mud/camerastack.h"
-#include "elem/mud/unk_801053E8.h"
+#include "elem/mud/sharedvar.h"
 #include "elem/twig/restype.h"
 #include "jackmain/vecops.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
-#include "jackmain/unk_8000E4D0.h"
-#include "jackmain/unk_800DFF98.h"
+#include "jackmain/aishared.h"
+#include "jackmain/timertask.h"
 #include "elem/unk_atof.h"
 #include "elem/unk_basicstring.h"
 
@@ -53,14 +53,14 @@ int randomInt(int lo, int hi);             // random in [lo, hi)
 unsigned long randomInt(unsigned long n);  // random in [0, n)
 float randomFloat(float lo, float hi);
 CellId getThingCell(Thing* o);  // its cell
-int fn_800D435C(Struct_800683D4_Params* p);      // its damage (jackmain/species.cpp)
+int getSpeciesDamage(Species* p);      // its damage (jackmain/species.cpp)
 unsigned long fn_8014949C(BoxTree* tree, const Vec& p, float r, BoxTreeLeafVector& out);
-void makeTranslation(Mat& m, const Vec& t);           // translation
+void makeTranslation(Mat& m, const Vec& t);
 void fn_801948A8(Mat& m, const Vec& axis, float a);  // rotation about an axis
-void fn_8001FC98(float t, Class_80044144* ai, const char* name, int a);
-void* fn_800D408C(Struct_800683D4_Params* p, const char* name);  // an animation by name
-int fn_800D4114(Struct_800683D4_Params* p, const char* name);
-int fn_800D4448(Struct_800683D4_Params* p);  // its health (jackmain/species.cpp)
+void startAttack(float t, CritterAI* ai, const char* name, int a);
+void* fn_800D408C(Species* p, const char* name);  // an animation by name
+int fn_800D4114(Species* p, const char* name);
+int getSpeciesHealth(Species* p);  // its health (jackmain/species.cpp)
 
 static inline float fn_aicombat_inline(float x, float lo, float hi)  // clamps
 {
@@ -90,27 +90,28 @@ void fn_8001C5D0(const Vec& p)
 }
 
 // A blast message: something exploded at a point
-struct Struct_8001C730_Msg {
-    Struct_8001C730_Msg(Class_800683D4* from, const Vec& p) : unk0(3), unk8(p.mX, p.mY, p.mZ)
+struct BlastMessage {
+    BlastMessage(Critter* from, const Vec& p) : unk0(3), unk8(p.mX, p.mY, p.mZ)
     {
         unk4 = from;
     }
 
-    int unk0;
-    Class_800683D4* unk4;
-    Vec unk8;
+    /* 0x00 */ int unk0;
+    /* 0x04 */ Critter* unk4;
+    /* 0x08 */ Vec unk8;
 };
 
+// 0x8001C730
 // Tells everything within r of the character that isn't a character about a blast
-void fn_8001C730(float r, Class_800683D4* c)
+void blastAround(float radius, Critter* critter)
 {
     BoxTreeLeafVector found(0);
-    unsigned long n = fn_8014949C((BoxTree*)g_sim->things, c->mPosition, r, found);
-    for (unsigned long i = 0; i < n; i++) {
-        Thing* o = (Thing*)found[i];
-        if (!o->asCritter()) {
-            const Vec& p = c->mPosition;
-            o->handleMessage(tempPtr(Struct_8001C730_Msg(c, p)));
+    unsigned long count = fn_8014949C((BoxTree*)g_sim->things, critter->mPosition, radius, found);
+    for (unsigned long i = 0; i < count; i++) {
+        Thing* thing = (Thing*)found[i];
+        if (!thing->asCritter()) {
+            const Vec& pos = critter->mPosition;
+            thing->handleMessage(tempPtr(BlastMessage(critter, pos)));
         }
     }
 }
@@ -123,34 +124,37 @@ static inline Vec fn_8001C858_inline(const Mat& m, const Vec& v)  // transforms 
     return p;
 }
 
-Vec fn_8001C858(Class_800683D4* c, const char* bone)
+// 0x8001C858
+Vec fn_8001C858(Critter* critter, const char* bone)
 {
-    if (!c) {
+    if (!critter) {
         return Vec(0.0f, 0.0f, 0.0f);
     }
-    int b = c->findBone(bone);
+    int valueB = critter->findBone(bone);
     BoneInfo bm;
-    Mat m;
-    c->getBone(b, &bm);
-    c->getMatrix(m);
-    PSMTX44Concat(bm.mMatrix.mValues, m.mValues, m.mValues);
-    Vec p = fn_8001C858_inline(m, Vec(0.0f, 0.0f, 0.0f));
-    return p;
+    Mat matrix;
+    critter->getBone(valueB, &bm);
+    critter->getMatrix(matrix);
+    PSMTX44Concat(bm.mMatrix.mValues, matrix.mValues, matrix.mValues);
+    Vec pos = fn_8001C858_inline(matrix, Vec(0.0f, 0.0f, 0.0f));
+    return pos;
 }
 
-extern int lbl_803BE398;
+extern int g_wadeRippleFrames;
 
 // Ripples and splashes where a character wades through water
-class Class_8001C964 : public Task {
+class WadeTask : public Task {
 public:
-    Class_8001C964(Class_80044144* ai)
-        : Task(ai->unk28->Task::mManager, 8), unk18(ai->unk28), unk20(&ai->Class_8006BB78::unk0),
-          unk24(0)
+    // 0x8003A100
+    WadeTask(CritterAI* ai)
+        : Task(ai->mCritter->Task::mManager, 8), mThing(ai->mCritter), mThingVelocity(&ai->CritterController::mVelocity),
+          mWasInWater(0)
     {
         mFrame = mManager->mFrame + 1;
         linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }
-    ~Class_8001C964()
+    // 0x8003A1CC
+    ~WadeTask()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -160,10 +164,10 @@ public:
     }
     virtual void update();
 
-    WeakRef<Thing> unk18;  // the character
-    const Vec* unk20;  // its velocity
-    int unk24;  // it was in the water
-    Vec unk28;  // where it was
+    /* 0x18 */ WeakRef<Thing> mThing;  // the character
+    /* 0x20 */ const Vec* mThingVelocity;  // its velocity
+    /* 0x24 */ int mWasInWater;  // it was in the water
+    /* 0x28 */ Vec mLastPos;  // where it was
 };
 
 // a * b, by value
@@ -175,12 +179,12 @@ static inline Mat fn_8001C964_inline2(const Mat& a, const Mat& b)
 }
 
 // The character (its reference, read again at each use)
-static inline Class_800683D4* fn_8001C964_inline(const Class_8001C964* t)
+static inline Critter* fn_8001C964_inline(const WadeTask* t)
 {
-    return (Class_800683D4*)t->unk18.get();
+    return (Critter*)t->mThing.get();
 }
 
-void Class_8001C964::update()
+void WadeTask::update()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; the original copies a struct
     // field by field where ours copies words; 111 of 698 instructions differ (ours has 4 fewer),
@@ -197,26 +201,26 @@ void Class_8001C964::update()
     SweepHit hit;
     if (fn_80149624((BoxTree*)g_sim->things, fn_8001C964_inline(this), p + Vec(0.0f, 0.0f, 2.0f), p - Vec(0.0f, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f, 0x100, &hit)) {
         at = hit.mPoint;
-        lbl_803BE398++;
-        Vec v = *unk20;
+        g_wadeRippleFrames++;
+        Vec v = *mThingVelocity;
         if (v.lengthSquared() == 0.0f) {
             Vec d;
             Quat q;
-            fn_8001C964_inline(this)->unk138->fn_800F109C(fn_8001C964_inline(this)->Task::mManager->mScaledFrameTime, &d, &q, 0);
+            fn_8001C964_inline(this)->mAnimPlayer->fn_800F109C(fn_8001C964_inline(this)->Task::mManager->mScaledFrameTime, &d, &q, 0);
             d *= (1.0f / fn_8001C964_inline(this)->Task::mManager->mScaledFrameTime * 60.0f);
-            v = d * fn_8001C964_inline(this)->unk134->unk118;
+            v = d * fn_8001C964_inline(this)->mSpecies->mRunSpeed;
         }
         float s = fastSqrt(v.lengthSquared());
         float speed = 0.0f;
         if (0.0f < s) {
-            speed = fn_8001C964_inline(this)->unk134->unk118;
+            speed = fn_8001C964_inline(this)->mSpecies->mRunSpeed;
             if (s < speed) {
                 speed = s;
             }
         }
-        float f = speed / fn_8001C964_inline(this)->unk134->unk118;
-        if (lbl_803BE398 > 20.0f - f * 18.0f) {
-            lbl_803BE398 = 0;
+        float f = speed / fn_8001C964_inline(this)->mSpecies->mRunSpeed;
+        if (g_wadeRippleFrames > 20.0f - f * 18.0f) {
+            g_wadeRippleFrames = 0;
             Mat t;
             makeTranslation(t, at);
             Mat r;
@@ -234,7 +238,7 @@ void Class_8001C964::update()
             }
         }
         in = 1;
-        if (!unk24 && 0.5f < f) {
+        if (!mWasInWater && 0.5f < f) {
             Mat t;
             makeTranslation(t, at);
             Mat r;
@@ -252,53 +256,54 @@ void Class_8001C964::update()
             }
         }
     }
-    unk24 = in;
-    unk28 = fn_8001C964_inline(this)->getCenter();
+    mWasInWater = in;
+    mLastPos = fn_8001C964_inline(this)->getCenter();
     mFrame = mManager->mFrame + 1;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 // Knocked back: slides away from the player, then recovers
-class Class_8001D44C : public Class_8000E4D0 {
+class KnockedBackTask : public AITask {
 public:
+    // 0x8003A280: the implicit destructor
     virtual int step();
     virtual void onResume();
 
-    int unk14;  // step
+    /* 0x14 */ int mStep;
 };
 
-int Class_8001D44C::step()
+int KnockedBackTask::step()
 {
-    // NON-MATCHING: 25 of 253 instructions differ, starting before the call to fn_800476E4.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    switch (unk14) {
+    // NON-MATCHING: 25 of 253 instructions differ, starting before the call to sweepCritter.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    switch (mStep) {
     case 0:
         if (!c->unk1B8) {
-            if (!c->unk22C && !(c->mFlags & 0x1000000)) {
-                ai->fn_80046098();
+            if (!c->mHealth && !(c->mFlags & 0x1000000)) {
+                ai->startBreakApart();
                 return 1;
             }
-            c->fn_8006AEFC(ai->fn_80005A98(0x70, 0), 4);
-            unk14++;
+            c->playAnim(ai->fn_80005A98(0x70, 0), 4);
+            mStep++;
         } else {
-            if (c->unk18C != 0x53) {
+            if (c->mAnim != 0x53) {
                 return 1;
             }
-            c->fn_8006AEFC(0xAC, 4);
-            unk14++;
+            c->playAnim(0xAC, 4);
+            mStep++;
         }
     case 1:
-        if (*(float*)((char*)c + 0x228) != 0.0f) {
+        if (c->mKnockback != 0.0f) {
             Vec d = fn_8000E4D0_inline()->mPosition - c->mPosition;
             d[2] = 0.0f;
-            fn_vecops_inline2(d, *(float*)((char*)c->unk134 + 0x194) * *(float*)((char*)c + 0x228));
+            fn_vecops_inline2(d, c->mSpecies->mKnockback * c->mKnockback);
             SweepHit hit;
             {
                 Vec to = c->mPosition - d;
-                if (fn_800476E4(c, c->getRadius(), c->mPosition, to, &hit, 0x10)) {
+                if (sweepCritter(c, c->getRadius(), c->mPosition, to, &hit, 0x10)) {
                     float l = fn_vecops_inline3(c->mPosition, hit.mPoint);
-                    if (l < *(float*)((char*)c + 0x228) * *(float*)((char*)c->unk134 + 0x194)) {
+                    if (l < c->mKnockback * c->mSpecies->mKnockback) {
                         fn_vecops_inline2(d, l);
                     }
                 }
@@ -306,14 +311,14 @@ int Class_8001D44C::step()
             Vec pos = c->mPosition - d;
             c->fn_800683D4(0.0f, pos, c->getRotation());
             ai->fn_80005318(c->getRotation());
-            unk14++;
+            mStep++;
             return 3;
         }
-        c->unk254 = 0x14;
-        unk14 = 2;
+        c->mFlashTime = 0x14;
+        mStep = 2;
     case 2:
-        if (unkC->fn_800063C4()) {
-            unk14++;
+        if (mAI->fn_800063C4()) {
+            mStep++;
         }
         return 3;
     case 3:
@@ -322,40 +327,44 @@ int Class_8001D44C::step()
     return 1;
 }
 
-void Class_8001D44C::onResume()
+// 0x8003A2B0
+void KnockedBackTask::onResume()
 {
-    if (0 < unkC->unk28->unk22C) {
+    if (0 < mAI->mCritter->mHealth) {
         sendStackEvent(mStack, (int)"");
     }
 }
 
+// 0x8001D840
 // The angle between where the character faces and the player
-float fn_8001D840(Class_800683D4* c)
+float angleToPlayer(Critter* critter)
 {
-    float a = getHeading(c->getRotation().getYAxis());
-    const Vec& p = c->mPosition;
-    float b = getHeading(fn_8000E4D0_inline()->mPosition - p);
-    return wrapValue(a - b, -3.1415927f, 3.1415927f);
+    float valueA = getHeading(critter->getRotation().getYAxis());
+    const Vec& pos = critter->mPosition;
+    float valueB = getHeading(fn_8000E4D0_inline()->mPosition - pos);
+    return wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
 }
 
+// 0x8001D934
 // The angle between where the player faces and the character
-float fn_8001D934(Class_800683D4* c)
+float angleFromPlayer(Critter* critter)
 {
-    float a = getHeading(fn_8000E4D0_inline()->getRotation().getYAxis());
-    const Vec& p = c->mPosition;
-    float b = getHeading(p - fn_8000E4D0_inline()->mPosition);
-    return wrapValue(a - b, -3.1415927f, 3.1415927f);
+    float valueA = getHeading(fn_8000E4D0_inline()->getRotation().getYAxis());
+    const Vec& pos = critter->mPosition;
+    float valueB = getHeading(pos - fn_8000E4D0_inline()->mPosition);
+    return wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
 }
 
+// 0x8001DA30
 // Whether the player sees the character within an angle (degrees), and maybe in the open
-int fn_8001DA30(float deg, Class_800683D4* c, int clear)
+int playerSees(float deg, Critter* critter, int clear)
 {
-    if (absValue(fn_8001D934(c)) > deg * 0.017453292f * 0.5f) {
+    if (absValue(angleFromPlayer(critter)) > deg * 0.017453292f * 0.5f) {
         return 0;
     }
     if (clear) {
         SweepHit hit;
-        if (fn_800476E4(c, 1.0f, c->mPosition, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
+        if (sweepCritter(critter, 1.0f, critter->mPosition, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
             hit.mThing != fn_8000E4D0_inline()) {
             return 0;
         }
@@ -364,7 +373,7 @@ int fn_8001DA30(float deg, Class_800683D4* c, int clear)
 }
 
 // Whether the player is within an angle (degrees) of where a bone of the character points
-int fn_8001DB2C(float deg, Class_800683D4* c, const char* bone, int clear)
+int fn_8001DB2C(float deg, Critter* c, const char* bone, int clear)
 {
     // NON-MATCHING: ours calls Quat::setFromMatrix where the original inlines it; the
     // original's stack frame is 0x10 bytes smaller; 79 of 165 instructions differ (ours has 3
@@ -391,7 +400,7 @@ int fn_8001DB2C(float deg, Class_800683D4* c, const char* bone, int clear)
     }
     if (clear) {
         SweepHit hit;
-        if (fn_800476E4(c, 1.0f, p, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
+        if (sweepCritter(c, 1.0f, p, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
             hit.mThing != fn_8000E4D0_inline()) {
             return 0;
         }
@@ -399,15 +408,16 @@ int fn_8001DB2C(float deg, Class_800683D4* c, const char* bone, int clear)
     return 1;
 }
 
+// 0x8001DDB4
 // Whether the character faces the player within an angle (degrees), and maybe in the open
-int fn_8001DDB4(float deg, Class_800683D4* c, int clear)
+int facesPlayer(float deg, Critter* critter, int clear)
 {
-    if (absValue(fn_8001D840(c)) > deg * 0.017453292f * 0.5f) {
+    if (absValue(angleToPlayer(critter)) > deg * 0.017453292f * 0.5f) {
         return 0;
     }
     if (clear) {
         SweepHit hit;
-        if (fn_800476E4(c, 1.0f, c->mPosition, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
+        if (sweepCritter(critter, 1.0f, critter->mPosition, fn_8000E4D0_inline()->mPosition, &hit, 0x10) &&
             hit.mThing != fn_8000E4D0_inline()) {
             return 0;
         }
@@ -416,128 +426,129 @@ int fn_8001DDB4(float deg, Class_800683D4* c, int clear)
 }
 
 // Dodges (backwards, sideways) if there is room
-int fn_8001DEB0(Class_80044144* ai)
+int fn_8001DEB0(CritterAI* ai)
 {
-    Class_800683D4* c = ai->unk28;
+    Critter* c = ai->mCritter;
     float r = c->getRadius();
     const Vec& p = c->mPosition;
     SweepHit hit;
     Vec to = p + -c->getRotation().getXAxis() * 2.0f;
-    if (fn_800476E4(c, r, p, to, &hit, 0x10) == 1) {
+    if (sweepCritter(c, r, p, to, &hit, 0x10) == 1) {
         return 0;
     }
-    fn_8003AAAC(ai, 200, 5, 1.0f);
+    startAnimTowardsPlayer(ai, 200, 5, 1.0f);
     return 1;
 }
 
-int fn_8001E018(Class_80044144* ai)
+int fn_8001E018(CritterAI* ai)
 {
-    Class_800683D4* c = ai->unk28;
+    Critter* c = ai->mCritter;
     float r = c->getRadius();
     const Vec& p = c->mPosition;
     SweepHit hit;
     Vec to = p + c->getRotation().getXAxis() * 2.0f;
-    if (fn_800476E4(c, r, p, to, &hit, 0x10) == 1) {
+    if (sweepCritter(c, r, p, to, &hit, 0x10) == 1) {
         return 0;
     }
-    fn_8003AAAC(ai, 199, 5, 1.0f);
+    startAnimTowardsPlayer(ai, 199, 5, 1.0f);
     return 1;
 }
 
-int fn_8001E168(Class_80044144* ai)
+int fn_8001E168(CritterAI* ai)
 {
-    Class_800683D4* c = ai->unk28;
+    Critter* c = ai->mCritter;
     float r = c->getRadius();
     const Vec& p = c->mPosition;
     SweepHit hit;
     Vec to = p + -c->getRotation().getYAxis() * 2.0f;
-    if (fn_800476E4(c, r, p, to, &hit, 0x10) == 1) {
+    if (sweepCritter(c, r, p, to, &hit, 0x10) == 1) {
         return 0;
     }
-    fn_8003AAAC(ai, 0xC6, 5, 1.0f);
+    startAnimTowardsPlayer(ai, 0xC6, 5, 1.0f);
     return 1;
 }
 
 // A weapon's hit settings (a character's 0x208)
-struct Struct_8001E2D0 {
-    int unk0;
-    int unk4;   // damage
-    int unk8;   // only when the player is knocked down
-    int unkC;   // knocks the player down
+struct WeaponHitSettings {
+    /* 0x00 */ int unk0;
+    /* 0x04 */ int mDamage;
+    /* 0x08 */ int mOnlyWhenDown;   // only when the player is knocked down
+    /* 0x0C */ int mKnocksDown;   // knocks the player down
 };
 
-// A bone's position, by value (as in unk_80006514.cpp)
-static inline Vec fn_8000EBC8_inline(Class_800683D4* c, int a)
+// A bone's position, by value (as in aimonsters.cpp)
+static inline Vec fn_8000EBC8_inline(Critter* c, int a)
 {
-    const Struct_80086B44_Res& r = c->unk288->fn_80087250(a);
+    const WeaponBone& r = c->mWeaponTracker->fn_80087250(a);
     return r.fn_80086B44_inline();
 }
 
 // The new enemies' weapon hits
-void fn_8001E2D0(Class_800683D4* c, int a, SweepHit* hit)
+void fn_8001E2D0(Critter* c, int a, SweepHit* hit)
 {
     // NON-MATCHING: 22 of 246 instructions differ, starting before the call to
-    // Class_800683D4::fn_8006B860.
+    // Critter::fn_8006B860.
     Vec pos = fn_8000EBC8_inline(c, a);
-    Class_800683D4* o = (Class_800683D4*)hit->mThing->asCritter();
+    Critter* o = (Critter*)hit->mThing->asCritter();
     if (o != fn_8000E4D0_inline()) {
         return;
     }
-    Struct_8001E2D0* w = *(Struct_8001E2D0**)((char*)c + 0x208);
+    WeaponHitSettings* w = (WeaponHitSettings*)c->unk208;
     if (!w) {
-        o->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, fn_800D435C(c->unk134), -1, 0)));
+        o->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, getSpeciesDamage(c->mSpecies), -1, 0)));
         return;
     }
-    int damage = w->unk4;
-    if (w->unkC) {
-        Struct_8000E4D0_Msg m(0x2A, c);
+    int damage = w->mDamage;
+    if (w->mKnocksDown) {
+        SenderMessage m(0x2A, c);
         o->handleMessage(&m);
     }
-    if (w->unk8 && !fn_8000E4D0_inline()->fn_8006B860()) {
+    if (w->mOnlyWhenDown && !fn_8000E4D0_inline()->fn_8006B860()) {
         Vec d = (fn_8000E4D0_inline()->mPosition - c->mPosition).normalized();
         d.mZ = 0.0f;
         Vec v = d * 16.0f + Vec(0.0f, 0.0f, fastSqrt(800.0f));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, damage, -1, 0)));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, damage)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, damage)));
     } else {
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, damage, -1, 0)));
     }
 }
 
 // Shakes the camera while the character's "m_rumble" bone is moved
-class Class_8001E6A8 : public Class_8000E4D0 {
+class RumbleBoneTask : public AITask {
 public:
+    // 0x8003A2F0: the implicit destructor
     virtual int step();
 };
 
 // A camera shake message
-struct Struct_8001E6A8_Msg {
-    Struct_8001E6A8_Msg()
+struct BoneShakeMessage {
+    BoneShakeMessage()
     {
         unk4 = 0;
-        unk8 = 0x1E;
+        mFrames = 0x1E;
         unkC = 1.0f;
         unk0 = 0x17;
     }
 
-    int unk0;
-    int unk4;
-    int unk8;   // frames
-    float unkC;
+    /* 0x00 */ int unk0;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int mFrames;
+    /* 0x0C */ float unkC;
 };
 
-int Class_8001E6A8::step()
+int RumbleBoneTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 31 of 57 instructions differ
     // (ours has 2 fewer), starting before the call to CameraStack::top.
-    Class_800683D4* c = unkC->unk28;
+    Critter* c = mAI->mCritter;
     int b = c->findBone("m_rumble");
     if (b) {
         BoneInfo m;
         c->getBone(b, &m);
         if (m.mMatrix.mValues[3][1] != 0.0f) {
-            Class_800683D4* o = ((Class_800683D4*)g_sim->cameraStack->top());
-            Struct_8001E6A8_Msg msg;
+            Critter* o = ((Critter*)g_sim->cameraStack->top());
+            BoneShakeMessage msg;
             o->handleMessage(&msg);
         }
     }
@@ -545,31 +556,33 @@ int Class_8001E6A8::step()
 }
 
 // Stands, now and then fidgeting
-class Class_8001E78C : public Class_8000E4D0 {
+class FidgetTask : public AITask {
 public:
+    // 0x8003A320: the implicit destructor
     virtual int step();
 
-    int unk14;  // frames
+    /* 0x14 */ int mFrames;
 };
 
-int Class_8001E78C::step()
+// 0x8001E78C
+int FidgetTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     switch (unk10) {
     case 0:
-        unk14 = 0;
-        ai->fn_800478DC(2);
+        mFrames = 0;
+        ai->playAnimAndWait(2);
         unk10++;
         return 3;
     case 1: {
-        int r = randomInt(1000);
-        if (300 < unk14++ && r < 10) {
+        int result = randomInt(1000);
+        if (300 < mFrames++ && result < 10) {
             unk10++;
         }
         return 3;
     }
     case 2:
-        ai->fn_80006428(ai->fn_80005A98(0xC, 0), 4);
+        ai->playAnim(ai->fn_80005A98(0xC, 0), 4);
         unk10++;
         return 0;
     case 3:
@@ -583,52 +596,57 @@ int Class_8001E78C::step()
 }
 
 // Makes the controller answer every message
-static inline void fn_8001E89C_inline(Class_80044144* ai)
+static inline void fn_8001E89C_inline(CritterAI* ai)
 {
-    ai->unk90.clear();
-    ai->unk90.push_back(-1);
+    ai->mIgnoredMessages.clear();
+    ai->mIgnoredMessages.push_back(-1);
 }
 
 // Plays an animation (and answers every message meanwhile)
-class Class_8001E89C : public Class_8000E4D0 {
+class PlayAnimTask : public AITask {
 public:
+    // 0x8003A3F4: the implicit destructor
     virtual int step();
 
-    int unk14;  // the animation
+    /* 0x14 */ int mAnim;
 };
 
-int Class_8001E89C::step()
+// 0x8001E89C
+int PlayAnimTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     if (unk10 == 0) {
         fn_8001E89C_inline(ai);
-        fn_8003AAAC(ai, unk14, 5, 1.0f);
+        startAnimTowardsPlayer(ai, mAnim, 5, 1.0f);
         unk10++;
         return 0;
     }
-    ai->unk90.clear();
-    ai->fn_80006428(1, 2);
+    ai->mIgnoredMessages.clear();
+    ai->playAnim(1, 2);
     return 1;
 }
 
+// 0x8003A424
 // Plays the idle fidget
-void fn_8003A424(Class_80044144* ai)
+void startIdleFidget(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8001E89C);
+    ai->addTask(new PlayAnimTask);
 }
 
 // Taunts when the player is far away
-class Class_8001EA60 : public Class_8000E4D0 {
+class TauntTask : public AITask {
 public:
+    // 0x8003A480: the implicit destructor
     virtual int step();
 };
 
-int Class_8001EA60::step()
+// 0x8001EA60
+int TauntTask::step()
 {
-    Class_800683D4* c = unkC->unk28;
+    Critter* critter = mAI->mCritter;
     if (unk10 == 0) {
-        if (25.0f < (c->mPosition - fn_8000E4D0_inline()->mPosition).lengthSquared()) {
-            fn_8003AAAC(unkC, 0x4A, 5, 1.0f);
+        if (25.0f < (critter->mPosition - fn_8000E4D0_inline()->mPosition).lengthSquared()) {
+            startAnimTowardsPlayer(mAI, 0x4A, 5, 1.0f);
         }
         unk10++;
         return 3;
@@ -636,28 +654,31 @@ int Class_8001EA60::step()
     return 1;
 }
 
+// 0x8003A4B0
 // Taunts the player if far away
-void fn_8003A4B0(Class_80044144* ai)
+void startTaunt(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8001EA60);
+    ai->addTask(new TauntTask);
 }
 
 // Blocks, and hits back when the block is over
-class Class_8001EB30 : public Class_8000E4D0 {
+class BlockAndHitTask : public AITask {
 public:
+    // 0x8003A50C: the implicit destructor
     virtual int step();
     virtual int onEvent(int msg);
-    int fn_8003A53C();  // the block animation for the direction
+    int blockAnim();  // the block animation for the direction
 
-    int unk14;  // plays the block as an attack
-    float unk18;  // time left
-    float unk1C;
-    int unk20;  // where it was hit from
+    /* 0x14 */ int mBlockAttack;  // plays the block as an attack
+    /* 0x18 */ float mTimeLeft;
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ int mHitFrom;  // where it was hit from
 };
 
-int Class_8001EB30::fn_8003A53C()
+// 0x8003A53C
+int BlockAndHitTask::blockAnim()
 {
-    switch (unk20) {
+    switch (mHitFrom) {
     case 1:
         return 0xD6;
     case 2:
@@ -670,689 +691,726 @@ int Class_8001EB30::fn_8003A53C()
     return randomInt(100) < 0x32 ? 0xD5 : 0xD4;
 }
 
-int Class_8001EB30::step()
+// 0x8001EB30
+int BlockAndHitTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
     switch (unk10) {
     case 0: {
-        unk18 = 0.5f;
-        if (!c->fn_8006B860()) {
-            c->fn_8006B858(1);
+        mTimeLeft = 0.5f;
+        if (!critter->fn_8006B860()) {
+            critter->fn_8006B858(1);
         }
         int anim = ai->fn_80005A98(0x52, 0);
-        if (unk14 != 0) {
-            fn_8003AAAC(ai, anim, 2, 1.0f);
+        if (mBlockAttack != 0) {
+            startAnimTowardsPlayer(ai, anim, 2, 1.0f);
         } else {
-            ai->fn_8004A1E4(anim, 2, 1.0f);
+            ai->rootMotion(anim, 2, 1.0f);
         }
-        *(float*)((char*)c->unk138 + 0x54) = 0.0033333336f;
+        critter->mAnimPlayer->mBlendTime = 0.0033333336f;
         unk10++;
         return 3;
     }
     case 1:
-        if (c->fn_8006B860()) {
-            unk18 -= ai->Task::mManager->mScaledFrameTime;
-            if (unk18 <= 0.0f) {
-                c->fn_8006B858(0);
-                c->unk23C = 1;
-                ai->fn_80006428(1, 2);
+        if (critter->fn_8006B860()) {
+            mTimeLeft -= ai->Task::mManager->mScaledFrameTime;
+            if (mTimeLeft <= 0.0f) {
+                critter->fn_8006B858(0);
+                critter->mAIState = 1;
+                ai->playAnim(1, 2);
             } else {
                 return 3;
             }
         }
         break;
     case 2: {
-        unk18 = 0.5f;
-        c->fn_800696B0();
-        if (unk20 == -1) {
-            fn_8003AAAC(ai, ai->fn_80005A98(0xCF, 0), 4, 1.0f);
+        mTimeLeft = 0.5f;
+        critter->fn_800696B0();
+        if (mHitFrom == -1) {
+            startAnimTowardsPlayer(ai, ai->fn_80005A98(0xCF, 0), 4, 1.0f);
         } else {
-            ai->fn_8004A1E4(fn_8003A53C(), 5, 1.0f);
+            ai->rootMotion(blockAnim(), 5, 1.0f);
         }
         unk10 = 3;
         return 0;
     }
     case 3:
-        c->fn_8006BC44();
+        critter->stopHitEffect();
         unk10 = 1;
         return 0;
     }
     return 1;
 }
 
-int Class_8001EB30::onEvent(int msg)
+// 0x8003A5C0
+int BlockAndHitTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s) {
-        if (strcmp(s, "BLOCK") == 0) {
+    const char* str = (const char*)msg;
+    if (str) {
+        if (strcmp(str, "BLOCK") == 0) {
             unk10 = 2;
-            unk20 = -1;
-        } else if (strcmp(s, "BLOCK_F") == 0) {
+            mHitFrom = -1;
+        } else if (strcmp(str, "BLOCK_F") == 0) {
             unk10 = 2;
-            unk20 = 0;
-        } else if (strcmp(s, "BLOCK_L") == 0) {
+            mHitFrom = 0;
+        } else if (strcmp(str, "BLOCK_L") == 0) {
             unk10 = 2;
-            unk20 = 1;
-        } else if (strcmp(s, "BLOCK_R") == 0) {
+            mHitFrom = 1;
+        } else if (strcmp(str, "BLOCK_R") == 0) {
             unk10 = 2;
-            unk20 = 2;
-        } else if (strcmp(s, "BLOCK_BL") == 0) {
+            mHitFrom = 2;
+        } else if (strcmp(str, "BLOCK_BL") == 0) {
             unk10 = 2;
-            unk20 = 3;
-        } else if (strcmp(s, "BLOCK_BR") == 0) {
+            mHitFrom = 3;
+        } else if (strcmp(str, "BLOCK_BR") == 0) {
             unk10 = 2;
-            unk20 = 4;
+            mHitFrom = 4;
         }
     }
     return 1;
 }
 
+// 0x8003A6D8
 // Blocks for a while
-void fn_8003A6D8(Class_80044144* ai, int attack, float t)
+void startBlockAndHit(CritterAI* ai, int attack, float time)
 {
-    Class_8001EB30* b = new Class_8001EB30;
-    b->unk14 = attack;
-    b->unk1C = t;
-    b->unk18 = t;
-    ai->fn_8004E558(b);
+    BlockAndHitTask* task = new BlockAndHitTask;
+    task->mBlockAttack = attack;
+    task->unk1C = time;
+    task->mTimeLeft = time;
+    ai->addTask(task);
 }
 
 // Flinches (an animation that answers every message)
-class Class_8003A7DC : public Class_8000E4D0 {
+class FlinchTask : public AITask {
 public:
+    // 0x8003A750: the implicit destructor
     virtual int step();
 };
 
-void fn_8003A780(Class_80044144* ai)
+// 0x8003A780
+void startFlinch(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8003A7DC);
+    ai->addTask(new FlinchTask);
 }
 
-int Class_8003A7DC::step()
+// 0x8003A7DC
+int FlinchTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     if (unk10 != 0) {
         return 1;
     }
-    fn_8003AAAC(ai, ai->fn_80005A98(0xCF, 0), 4, 1.0f);
+    startAnimTowardsPlayer(ai, ai->fn_80005A98(0xCF, 0), 4, 1.0f);
     unk10++;
     return 0;
 }
 
 // Blocks, then counters with the "att_block" attack
-class Class_8001ED74 : public Class_8000E4D0 {
+class BlockCounterTask : public AITask {
 public:
+    // 0x8003A850: the implicit destructor
     virtual int step();
 
-    int unk14;
-    float unk18;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ float unk18;
 };
 
-int Class_8001ED74::step()
+// 0x8001ED74
+int BlockCounterTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     if (unk10 == 0) {
-        fn_8003A6D8(ai, unk14, unk18);
+        startBlockAndHit(ai, unk14, unk18);
         unk10++;
         return 0;
     }
     if (unk10 == 1) {
         fn_8001E89C_inline(ai);
-        fn_8001FC98(1.0f, ai, "att_block", 0);
+        startAttack(1.0f, ai, "att_block", 0);
         unk10++;
         return 0;
     }
     return 1;
 }
 
+// 0x8003A880
 // Blocks, then counters
-void fn_8003A880(float t, Class_80044144* ai, int attack)
+void startBlockCounter(float time, CritterAI* ai, int attack)
 {
-    Class_8001ED74* b = new Class_8001ED74;
-    b->unk14 = attack;
-    b->unk18 = t;
-    ai->fn_8004E558(b);
+    BlockCounterTask* task = new BlockCounterTask;
+    task->unk14 = attack;
+    task->unk18 = time;
+    ai->addTask(task);
 }
 
 // Wakes up when the player hits it
-class Class_8003A380 : public Class_8000E4D0 {
+class WakeOnHitTask : public AITask {
 public:
+    // 0x8003A350: the implicit destructor
     virtual int step();
 };
 
-int Class_8003A380::step()
+// 0x8003A380
+int WakeOnHitTask::step()
 {
     return 1;
 }
 
+// 0x8003A388
 // Sends an event to the tasks of the character's node
-void fn_8003A388(Class_80044144* ai, const char* event)
+void sendNodeEvent(CritterAI* ai, const char* event)
 {
-    Class_8003A380* t = new Class_8003A380;
-    ai->fn_8004E558(t);
-    sendStackEvent(t->mStack, (int)event);
+    WakeOnHitTask* task = new WakeOnHitTask;
+    ai->addTask(task);
+    sendStackEvent(task->mStack, (int)event);
 }
 
 // Gets up after being knocked down
-class Class_8001EF7C : public Class_8000E4D0 {
+class GetUpTask : public AITask {
 public:
+    // 0x8003A8F4: the implicit destructor
     virtual int step();
 };
 
-int Class_8001EF7C::step()
+// 0x8001EF7C
+int GetUpTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
     switch (unk10) {
     case 0:
-        c->unk254 = 10;
-        if (c->unk22C <= 0) {
-            ai->fn_80046098();
+        critter->mFlashTime = 10;
+        if (critter->mHealth <= 0) {
+            ai->startBreakApart();
             break;
         }
-        ai->fn_8004A1E4(ai->fn_80005A98(0x70, 0), 4, 1.0f);
+        ai->rootMotion(ai->fn_80005A98(0x70, 0), 4, 1.0f);
         unk10++;
         return 0;
     case 1:
-        fn_8003A388(ai, "WAKE_UP");
+        sendNodeEvent(ai, "WAKE_UP");
         return 3;
     }
     return 1;
 }
 
 // Plays an animation, moving with its root motion towards the player
-class Class_8001F074 : public Class_8000E4D0 {
+class AnimTowardsPlayerTask : public AITask {
 public:
+    // 0x8003AA4C: the implicit destructor
     virtual int step();
     virtual void onSuspend();
     virtual void onResume();
 
-    int unk14;  // the animation
-    int unk18;  // its mode
-    float unk1C;  // how far it moves
+    /* 0x14 */ int mAnim;
+    /* 0x18 */ int mMode;
+    /* 0x1C */ float mDistance;  // how far it moves
 };
 
-int Class_8001F074::step()
+int AnimTowardsPlayerTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes smaller; 55 of 148 instructions differ
-    // (ours has 7 more), starting before the call to Class_800683D4::fn_8006AEFC.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    // (ours has 7 more), starting before the call to Critter::playAnim.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     if (unk10 == 0) {
-        c->fn_8006AEFC(unk14, unk18);
+        c->playAnim(mAnim, mMode);
         unk10 = 1;
     }
-    if (ai->unk28->unk18C != unk14 || ai->fn_800063C4() || 1 < unk10) {
-        ai->fn_80006428(1, 2);
+    if (ai->mCritter->mAnim != mAnim || ai->fn_800063C4() || 1 < unk10) {
+        ai->playAnim(1, 2);
         return 1;
     }
     Vec d;
     Vec pos = c->mPosition;
     Quat q;
-    c->unk138->fn_800F109C(c->getManager()->mScaledFrameTime, &d, &q, 0);
+    c->mAnimPlayer->fn_800F109C(c->getManager()->mScaledFrameTime, &d, &q, 0);
     float k = 1.0f / c->getManager()->mScaledFrameTime * 60.0f;
-    Vec v(d.mX * k * unk1C, d.mY * k * unk1C, d.mZ * k * unk1C);
+    Vec v(d.mX * k * mDistance, d.mY * k * mDistance, d.mZ * k * mDistance);
     float h = getHeading(fn_8000E4D0_inline()->mPosition - pos);
     Quat r;
     int done;
-    r = fn_800475E0(h, c->unk134->unk120, c->getRotation(), &done);
+    r = turnToHeading(h, c->mSpecies->mTurnSpeed, c->getRotation(), &done);
     q *= r;
     Mat m;
     q.toMatrix(m);
     transformPoint(m, v, v);
-    ai->Class_8006BB78::unk0 = v;
-    ai->fn_80006310(q, v, 1, 0);
+    ai->CritterController::mVelocity = v;
+    ai->moveWithGravity(q, v, 1, 0);
     return 3;
 }
 
-void Class_8001F074::onSuspend()
+// 0x8003AA80
+void AnimTowardsPlayerTask::onSuspend()
 {
     sendStackEvent(mStack, (int)"");
 }
 
-void Class_8001F074::onResume()
+// 0x8003AA7C
+void AnimTowardsPlayerTask::onResume()
 {
 }
 
+// 0x8003AAAC
 // Plays an animation, moving with its root motion towards the player
-void fn_8003AAAC(Class_80044144* ai, int anim, int mode, float k)
+void startAnimTowardsPlayer(CritterAI* ai, int anim, int mode, float factor)
 {
-    Class_8001F074* t = new Class_8001F074;
-    t->unk14 = anim;
-    t->unk18 = mode;
-    t->unk1C = k;
-    ai->fn_8004E558(t);
+    AnimTowardsPlayerTask* task = new AnimTowardsPlayerTask;
+    task->mAnim = anim;
+    task->mMode = mode;
+    task->mDistance = factor;
+    ai->addTask(task);
 }
 
 // Runs towards the player, going around it when something is in the way
-class Class_8001F2A8 : public Class_8000E4D0 {
+class RunToPlayerTask : public AITask {
 public:
+    // 0x8003AB28: the implicit destructor
     virtual int step();
     virtual void onResume();
 
-    int unk14;  // step
-    int unk18;  // speed factor
-    int unk1C;
-    float unk20;  // run beyond this distance
-    float unk24;  // stop at this distance
-    char unk28[0x4];
-    int unk2C;  // frames before it looks for a way around again
-    int unk30;  // its animation
+    /* 0x14 */ int mStep;
+    /* 0x18 */ int mSpeedFactor;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ float mRunDist;  // run beyond this distance
+    /* 0x24 */ float mStopDist;  // stop at this distance
+    /* 0x28 */ char unk28[0x4];
+    /* 0x2C */ int mRetryFrames;  // frames before it looks for a way around again
+    /* 0x30 */ int mAnim;
 };
 
-int Class_8001F2A8::step()
+int RunToPlayerTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; an if/else is laid out the
     // other way round; 245 of 535 instructions differ (ours has 5 more), starting before the call
-    // to fn_800476E4.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Class_800683D4* p = fn_8000E4D0_inline();
+    // to sweepCritter.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    Critter* p = fn_8000E4D0_inline();
     SweepHit hit;
-    if (fn_800476E4(c, 0.0f, c->mPosition, p->mPosition, &hit, 0x10) && hit.mThing != p) {
-        if (--unk2C <= 0) {
+    if (sweepCritter(c, 0.0f, c->mPosition, p->mPosition, &hit, 0x10) && hit.mThing != p) {
+        if (--mRetryFrames <= 0) {
             Vec s = c->mPosition - p->mPosition;
             s[2] = 0.0f;
             s = fn_vecops_inline4(s, Vec(0.0f, 0.0f, 1.0f));
             fn_vecops_inline2(s, 8.0f);
             bool go = false;
-            if ((!fn_800476E4(p, 0.0f, p->mPosition, p->mPosition + s, &hit, 0x10) ||
+            if ((!sweepCritter(p, 0.0f, p->mPosition, p->mPosition + s, &hit, 0x10) ||
                  16.0f < (hit.mPoint - p->mPosition).lengthSquared()) &&
-                (!fn_800476E4(c, 0.0f, c->mPosition, p->mPosition + s, &hit, 0x10) ||
+                (!sweepCritter(c, 0.0f, c->mPosition, p->mPosition + s, &hit, 0x10) ||
                  16.0f < (hit.mPoint - c->mPosition).lengthSquared())) {
                 go = true;
-            } else if ((!fn_800476E4(p, 0.0f, p->mPosition, p->mPosition - s, &hit, 0x10) ||
+            } else if ((!sweepCritter(p, 0.0f, p->mPosition, p->mPosition - s, &hit, 0x10) ||
                         16.0f < (hit.mPoint - p->mPosition).lengthSquared()) &&
-                       (!fn_800476E4(c, 0.0f, c->mPosition, p->mPosition - s, &hit, 0x10) ||
+                       (!sweepCritter(c, 0.0f, c->mPosition, p->mPosition - s, &hit, 0x10) ||
                         16.0f < (hit.mPoint - c->mPosition).lengthSquared())) {
                 go = true;
                 s = -s;
             }
             if (go) {
-                unkC->unk28->fn_8006AEFC(0x2A, 2);
+                mAI->mCritter->playAnim(0x2A, 2);
                 Vec at(p->mPosition);
                 at.mX += s.mX;
                 at.mY += s.mY;
                 at.mZ = s.mZ + c->mPosition.mZ;
-                ai->fn_80049FC4(c->unk134->unk118, 0.025f, at, 1);
+                ai->walkTo(c->mSpecies->mRunSpeed, 0.025f, at, 1);
                 return 3;
             }
-            unk2C = randomInt(5);
+            mRetryFrames = randomInt(5);
         }
-        unkC->unk28->fn_8006AEFC(1, 2);
-        unk14 = 0;
+        mAI->mCritter->playAnim(1, 2);
+        mStep = 0;
         return 3;
     } else {
-        if (!c->unk17C.mList) {
+        if (!c->mOwner.mList) {
             return 1;
         }
-        if (unk14 == 0) {
-            unkC->unk28->fn_8006AEFC(unk30, 2);
-            unk14++;
+        if (mStep == 0) {
+            mAI->mCritter->playAnim(mAnim, 2);
+            mStep++;
         }
-        if (unk14 != 1) {
+        if (mStep != 1) {
             return 3;
         }
-        Class_800683D4* me = unkC->unk28;
+        Critter* me = mAI->mCritter;
         Vec d = fn_8000E4D0_inline()->mPosition - me->mPosition;
         float d2 = d.lengthSquared();
-        if (d2 <= unk24 * unk24) {
+        if (d2 <= mStopDist * mStopDist) {
             return 1;
         }
-        if (c->unk18C == 0x28) {
-            if (fastSqrt(d2) > unk20) {
-                ai->fn_80006428(0x2A, 2);
+        if (c->mAnim == 0x28) {
+            if (fastSqrt(d2) > mRunDist) {
+                ai->playAnim(0x2A, 2);
             }
-            if (c->unk18C == 0x28) {
-                fn_vecops_inline2(d, unkC->unk28->unk134->unk110);
-                c->unk138->fn_800F4E98(c->unk134->unk114);
+            if (c->mAnim == 0x28) {
+                fn_vecops_inline2(d, mAI->mCritter->mSpecies->mWalkSpeed);
+                c->mAnimPlayer->setSpeed(c->mSpecies->mWalkAnimSpeed);
                 goto move;
             }
         }
-        fn_vecops_inline2(d, unkC->unk28->unk134->unk118);
-        c->unk138->fn_800F4E98(c->unk134->unk11C);
+        fn_vecops_inline2(d, mAI->mCritter->mSpecies->mRunSpeed);
+        c->mAnimPlayer->setSpeed(c->mSpecies->mRunAnimSpeed);
     move:
-        d *= unk18;
+        d *= mSpeedFactor;
         int done;
-        Quat q = unkC->fn_80044144_inline(unkC->unk28->getRotation(), d, &done);
-        ai->Class_8006BB78::unk0 = d;
-        ai->fn_80006310(q, d, 1, 0);
+        Quat q = mAI->fn_80044144_inline(mAI->mCritter->getRotation(), d, &done);
+        ai->CritterController::mVelocity = d;
+        ai->moveWithGravity(q, d, 1, 0);
         return 3;
     }
 }
 
-void Class_8001F2A8::onResume()
+// 0x8003AB58
+void RunToPlayerTask::onResume()
 {
-    unkC->unk28->fn_8006AEFC(unk30, 2);
+    mAI->mCritter->playAnim(mAnim, 2);
 }
 
+// 0x8003AB88
 // Runs towards the player
-void fn_8003AB88(float run, float stop, Class_80044144* ai, int anim, int speed)
+void startRunToPlayer(float run, float stop, CritterAI* ai, int anim, int speed)
 {
-    Class_8001F2A8* t = new Class_8001F2A8;
-    t->unk14 = 0;
-    t->unk1C = 0;
-    t->unk18 = speed;
-    t->unk30 = anim;
-    t->unk20 = run;
-    t->unk24 = stop;
-    t->unk2C = randomInt(5);
-    ai->fn_8004E558(t);
+    RunToPlayerTask* task = new RunToPlayerTask;
+    task->mStep = 0;
+    task->unk1C = 0;
+    task->mSpeedFactor = speed;
+    task->mAnim = anim;
+    task->mRunDist = run;
+    task->mStopDist = stop;
+    task->mRetryFrames = randomInt(5);
+    ai->addTask(task);
 }
 
 // Plays an animation, maybe moving with its root motion
-class Class_8001FAF0 : public Class_8000E4D0 {
+class RootMotionAnimTask : public AITask {
 public:
+    // 0x8003AC28: the implicit destructor
     virtual int step();
 
-    int unk14;  // the animation
-    int unk18;
-    int unk1C;
-    int unk20;  // moves with it
+    /* 0x14 */ int mAnim;
+    /* 0x18 */ int unk18;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ int mMovesWithAnim;  // moves with it
 };
 
-int Class_8001FAF0::step()
+int RootMotionAnimTask::step()
 {
-    // NON-MATCHING: only offsets or constants differ near the call to Class_800F0F28::fn_800F109C.
-    if (unk14) {
-        Class_80044144* ai = unkC;
-        Class_800683D4* c = ai->unk28;
+    // NON-MATCHING: only offsets or constants differ near the call to AnimPlayer::fn_800F109C.
+    if (mAnim) {
+        CritterAI* ai = mAI;
+        Critter* c = ai->mCritter;
         if (unk10 == 0) {
-            c->fn_8006AFF4(unk14, unk18, unk1C);
+            c->playAnimWithSound(mAnim, unk18, unk1C);
             unk10++;
         }
         if (ai->fn_800063C4()) {
             return 1;
         }
-        if (unk20) {
+        if (mMovesWithAnim) {
             Vec d;
             Vec pos = c->mPosition;
             Quat q;
-            c->unk138->fn_800F109C(ai->getManager()->mScaledFrameTime, &d, &q, 0);
+            c->mAnimPlayer->fn_800F109C(ai->getManager()->mScaledFrameTime, &d, &q, 0);
             float k = 0.016666668f / ai->getManager()->mScaledFrameTime;
             Vec v = d * k * 60.0f;
             q *= c->getRotation();
             Mat m;
             q.toMatrix(m);
             transformPoint(m, v, v);
-            ai->Class_8006BB78::unk0 = v;
-            ai->fn_80006310(q, v, 1, 0);
+            ai->CritterController::mVelocity = v;
+            ai->moveWithGravity(q, v, 1, 0);
         }
         return 3;
     }
     return 1;
 }
 
+// 0x8003AC58
 // Plays one of the character's animations by name
-void fn_8003AC58(Class_80044144* ai, const char* name, int mode, int move)
+void playAnimByName(CritterAI* ai, const char* name, int mode, int move)
 {
-    Struct_800683D4_Params* p = ai->unk28->unk134;
-    Class_8001FAF0* t = new Class_8001FAF0;
-    t->unk14 = (int)fn_800D408C(p, name);
-    t->unk18 = fn_800D4114(p, name);
-    t->unk1C = mode;
-    t->unk20 = move;
-    ai->fn_8004E558(t);
+    Species* species = ai->mCritter->mSpecies;
+    RootMotionAnimTask* task = new RootMotionAnimTask;
+    task->mAnim = (int)fn_800D408C(species, name);
+    task->unk18 = fn_800D4114(species, name);
+    task->unk1C = mode;
+    task->mMovesWithAnim = move;
+    ai->addTask(task);
 }
 
-Struct_800D4398* fn_800D4398(Struct_800683D4_Params* p, const char* name);  // an attack (jackmain/species.cpp)
-void fn_8003B13C(Class_80044144* ai, const char* name, int mode, float t, int a);
+AttackInfo* findAttack(Species* p, const char* name);  // an attack (jackmain/species.cpp)
+void startSwitchSwords(CritterAI* ai, const char* name, int mode, float t, int a);
 
 // Attacks: turns to the player if it may, then plays the attack by name
-class Class_8001FF14 : public Class_8000E4D0 {
+class AttackTask : public AITask {
 public:
+    // 0x8003ACF0: the implicit destructor
     virtual int step();
     virtual void onResume();
 
-    std::string unk14;  // the attack
-    float unk24;
-    int unk28;  // turns first
+    /* 0x14 */ std::string mAttack;
+    /* 0x24 */ float unk24;
+    /* 0x28 */ int mTurnsFirst;
 };
 
-void fn_8001FC98(float t, Class_80044144* ai, const char* name, int turn)
+// 0x8001FC98
+void startAttack(float time, CritterAI* ai, const char* name, int turn)
 {
-    Class_8001FF14* a = new Class_8001FF14;
-    a->unk14 = name;
-    a->unk28 = turn;
-    ai->fn_8004E558(a);
+    AttackTask* task = new AttackTask;
+    task->mAttack = name;
+    task->mTurnsFirst = turn;
+    ai->addTask(task);
 }
 
-int Class_8001FF14::step()
+// 0x8001FF14
+int AttackTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    if (!unk28) {
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    if (!mTurnsFirst) {
         unk10++;
     }
     switch (unk10) {
     case 0: {
-        float rate = c->unk134->unk120;
-        if (!(!*(int*)((char*)c->unk134 + 0x5DC))) {
-            ai->fn_80006428(0xE2, 4);
-            rate = fabsf(fn_8001D840(c)) / (c->unk138->fn_800F4FF4() * ai->Task::mManager->mScaledFrameTime);
+        float rate = critter->mSpecies->mTurnSpeed;
+        if (!(!critter->mSpecies->mAnims[0xE2])) {
+            ai->playAnim(0xE2, 4);
+            rate = fabsf(angleToPlayer(critter)) / (critter->mAnimPlayer->getLength() * ai->Task::mManager->mScaledFrameTime);
         } else {
-            ai->fn_80006428(1, 4);
+            ai->playAnim(1, 4);
         }
-        if (rate >= c->unk134->unk120 * 0.5f) {
+        if (rate >= critter->mSpecies->mTurnSpeed * 0.5f) {
             ai->fn_80044144(rate, 0.0f, 1);
         }
         unk10++;
         return 0;
     }
     case 1: {
-        Struct_800D4398* d = fn_800D4398(c->unk134, unk14.c_str());
-        *(void**)((char*)c + 0x208) = d;
-        int n = d ? d->unk14 : 0;
-        fn_8003B13C(ai, unk14.c_str(), 4, unk24, n);
+        AttackInfo* attack = findAttack(critter->mSpecies, mAttack.c_str());
+        critter->unk208 = attack;
+        int count = attack ? attack->mTrackPlayer : 0;
+        startSwitchSwords(ai, mAttack.c_str(), 4, unk24, count);
         unk10++;
         return 0;
     }
     }
-    *(void**)((char*)c + 0x208) = 0;
+    critter->unk208 = 0;
     return 1;
 }
 
-void Class_8001FF14::onResume()
+// 0x8003AD5C
+void AttackTask::onResume()
 {
     unk10 = 2;
 }
 
 // Attacks with a combo: "<name>_1", "<name>_2", ... while the player is close
-class Class_8002006C : public Class_8000E4D0 {
+class ComboAttackTask : public AITask {
 public:
+    // 0x8003AD68: the implicit destructor
     virtual int step();
 
-    int unk14;
-    int unk18;  // the most attacks
-    float unk1C;
-    char unk20[0x50];  // the combo's name
+    /* 0x14 */ int unk14;
+    /* 0x18 */ int mMaxAttacks;  // the most attacks
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ char mComboName[0x50];
 };
 
-int Class_8002006C::step()
+// 0x8002006C
+int ComboAttackTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (0 < p->unk22C) {
-        float d2 = (p->mPosition - c->mPosition).lengthSquared();
-        if (d2 > 100.0f || (unk18 && unk10 > unk18)) {
-            c->unk23C = 1;
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (0 < critter2->mHealth) {
+        float d2 = (critter2->mPosition - critter->mPosition).lengthSquared();
+        if (d2 > 100.0f || (mMaxAttacks && unk10 > mMaxAttacks)) {
+            critter->mAIState = 1;
             return 1;
         }
         char name[256];
-        sprintf(name, "%s_%d", unk20, ++unk10);
-        if (!fn_800D408C(c->unk134, name)) {
+        sprintf(name, "%s_%d", mComboName, ++unk10);
+        if (!fn_800D408C(critter->mSpecies, name)) {
             return 1;
         }
-        fn_8001FC98(unk1C, ai, name, unk14);
+        startAttack(unk1C, ai, name, unk14);
         return 0;
     }
     return 1;
 }
 
+// 0x8003AD98
 // Attacks with a combo
-void fn_8003AD98(float t, Class_80044144* ai, const char* name, int n, int turn)
+void startComboAttack(float time, CritterAI* ai, const char* name, int count, int turn)
 {
-    Class_8002006C* c = new Class_8002006C;
-    __typeof__(c->unk20)& r_unk20 = c->unk20;
+    ComboAttackTask* task = new ComboAttackTask;
+    __typeof__(task->mComboName)& r_unk20 = task->mComboName;
     r_unk20[0] = '\0';
-    c->unk18 = n;
+    task->mMaxAttacks = count;
     if (name) {
         strlcpy(r_unk20, name, 0x50);
     } else {
         r_unk20[0] = '\0';
     }
-    c->unk1C = t;
-    c->unk14 = turn;
-    ai->fn_8004E558(c);
+    task->unk1C = time;
+    task->unk14 = turn;
+    ai->addTask(task);
 }
 
 // Waits until the player is in reach and in front of a bone
-class Class_80020194 : public Class_8000E4D0 {
+class WaitInReachTask : public AITask {
 public:
+    // 0x8003AE3C: the implicit destructor
     virtual int step();
 
-    float unk14;  // angle
-    const char* unk18;  // bone
-    float unk1C;  // reach
+    /* 0x14 */ float mAngle;
+    /* 0x18 */ const char* mBone;
+    /* 0x1C */ float mReach;
 };
 
-int Class_80020194::step()
+int WaitInReachTask::step()
 {
     // NON-MATCHING: a float test the original has in the bso form (cror + bso; unsolved, see
     // CLAUDE.md); 8 of 75 instructions differ (ours has 2 fewer), starting before the call to
     // fn_8001DB2C.
-    Class_800683D4* c = unkC->unk28;
+    Critter* c = mAI->mCritter;
     float d = fn_vecops_inline3(c->mPosition, fn_8000E4D0_inline()->mPosition);
-    if (!(d > unk1C || !fn_8001DB2C(unk14, c, unk18, 1))) {
+    if (!(d > mReach || !fn_8001DB2C(mAngle, c, mBone, 1))) {
         return 1;
     }
-    float t = d / (fn_8000E4D0_inline()->unk134->unk118 + 10.0f);
+    float t = d / (fn_8000E4D0_inline()->mSpecies->mRunSpeed + 10.0f);
     if (t < 0.1f) {
         t = 0.1f;
     }
-    unkC->fn_80047CFC((int)(t * 60.0f), 0);
+    mAI->wait((int)(t * 60.0f), 0);
     return 0;
 }
 
+// 0x8003AE6C
 // Waits until the player is in reach and in front of a bone
-void fn_8003AE6C(float angle, float reach, Class_80044144* ai, const char* bone)
+void startWaitInReach(float angle, float reach, CritterAI* ai, const char* bone)
 {
-    Class_80020194* t = new Class_80020194;
-    t->unk1C = reach;
-    t->unk18 = bone;
-    t->unk14 = angle;
-    ai->fn_8004E558(t);
+    WaitInReachTask* task = new WaitInReachTask;
+    task->mReach = reach;
+    task->mBone = bone;
+    task->mAngle = angle;
+    ai->addTask(task);
 }
 
 int queueLine(const Vec& a, const Vec& b, const Vec4& c, int d);
 extern Vec4 g_greenF;
 
 // Walks (or runs) to a point, stopping at ledges
-class Class_800202C0 : public Class_8000E4D0 {
+class WalkToTask : public AITask {
 public:
+    // 0x8003AEF0: the implicit destructor
     virtual int step();
     virtual void onSuspend();
     virtual void onResume();
 
-    Vec unk14;  // where to
-    float unk20;  // how close is close enough (squared)
-    float unk24;  // speed
-    int unk28;  // the animation before
+    /* 0x14 */ Vec mTarget;  // where to
+    /* 0x20 */ float mCloseEnough;  // how close is close enough (squared)
+    /* 0x24 */ float mSpeed;
+    /* 0x28 */ int mAnimBefore;
 };
 
-int Class_800202C0::step()
+int WalkToTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Struct_800683D4_Params* p = c->unk134;
-    Vec d = unk14 - c->mPosition;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    Species* p = c->mSpecies;
+    Vec d = mTarget - c->mPosition;
     d[2] = 0.0f;
     float d2 = d.lengthSquared();
     switch (unk10) {
     case 0:
         if (d2 > 100.0f) {
-            ai->fn_80006428(0x2A, 2);
-            unk24 = p->unk118;
+            ai->playAnim(0x2A, 2);
+            mSpeed = p->mRunSpeed;
         } else {
-            ai->fn_80006428(0x28, 2);
-            unk24 = p->unk110;
+            ai->playAnim(0x28, 2);
+            mSpeed = p->mWalkSpeed;
         }
         unk10++;
         return 0;
     case 1:
-        if (d2 > unk20) {
+        if (d2 > mCloseEnough) {
             int done;
             Quat r = c->getRotation();
-            Quat q = fn_8003F3B0(p->unk120, r, d, &done);
-            Vec v = c->localToWorld(Vec(0.0f, unk24, 0.0f)) - c->mPosition;
+            Quat q = turnTowards(p->mTurnSpeed, r, d, &done);
+            Vec v = c->localToWorld(Vec(0.0f, mSpeed, 0.0f)) - c->mPosition;
             v.mZ = 0.0f;
             queueLine(c->getCenter(), c->getCenter() + v, g_greenF, 1);
             SweepHit hit;
             Vec from = c->getCenter();
             Vec ahead = c->getCenter() + v.normalized() * c->getRadius();
-            if (fn_800476E4(c, c->getRadius() * 0.75f, from, ahead, &hit, 0x10) != 1) {
-                ai->fn_80006310(q, v, 1, 0);
+            if (sweepCritter(c, c->getRadius() * 0.75f, from, ahead, &hit, 0x10) != 1) {
+                ai->moveWithGravity(q, v, 1, 0);
                 return 3;
             }
         }
         unk10++;
         return 0;
     default:
-        ai->fn_80006428(1, 2);
+        ai->playAnim(1, 2);
         return 1;
     }
     unk10++;
     return 0;
 }
 
-void Class_800202C0::onSuspend()
+// 0x8003AF20
+void WalkToTask::onSuspend()
 {
-    unk28 = unkC->unk28->unk18C;
+    mAnimBefore = mAI->mCritter->mAnim;
 }
 
-void Class_800202C0::onResume()
+// 0x8003AF34
+void WalkToTask::onResume()
 {
-    unkC->unk28->fn_8006AEFC(unk28, 2);
+    mAI->mCritter->playAnim(mAnimBefore, 2);
 }
 
+// 0x8003AF64
 // Walks to a point
-void fn_8003AF64(float r2, Class_80044144* ai, const Vec& to)
+void startWalkTo(float r2, CritterAI* ai, const Vec& to)
 {
-    Class_800202C0* t = new Class_800202C0;
-    t->unk14 = to;
-    t->unk20 = r2;
-    ai->fn_8004E558(t);
+    WalkToTask* task = new WalkToTask;
+    task->mTarget = to;
+    task->mCloseEnough = r2;
+    ai->addTask(task);
 }
 
 // Runs off sideways (or backwards) during an animation, facing the player
-class Class_800206A8 : public Class_8000E4D0 {
+class SidestepTask : public AITask {
 public:
+    // 0x8003AFF0: the implicit destructor
     virtual int step();
 
-    int unk14;  // the animation
+    /* 0x14 */ int mAnim;
 };
 
-int Class_800206A8::step()
+int SidestepTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 79 of 141 instructions differ
-    // (ours has 1 fewer), starting before the call to Class_80004D5C::fn_80006428.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    // (ours has 1 fewer), starting before the call to MovementController::playAnim.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     fn_8000E4D0_inline()->mPosition - c->mPosition;  // computed and dropped (a compiled-out debug print's argument?)
     if (unk10 == 0) {
-        ai->fn_80006428(unk14, 4);
+        ai->playAnim(mAnim, 4);
         unk10++;
     }
     if (!(ai->fn_800063C4())) {
-        Vec d = -c->getRotation().getXAxis() * c->unk134->unk110;
-        if (unkC->unk28->unk18C == 0xCB) {
+        Vec d = -c->getRotation().getXAxis() * c->mSpecies->mWalkSpeed;
+        if (mAI->mCritter->mAnim == 0xCB) {
             d = -d;
         }
         Quat q = rotationFromAngles(getHeading(fn_8000E4D0_inline()->mPosition - c->mPosition), 0.0f, 0.0f);
-        ai->Class_8006BB78::unk0 = d * 60.0f;
-        ai->fn_80006310(q, d, 1, 0);
+        ai->CritterController::mVelocity = d * 60.0f;
+        ai->moveWithGravity(q, d, 1, 0);
         return 3;
     }
     return 1;
@@ -1360,64 +1418,66 @@ int Class_800206A8::step()
 
 
 // Switches swords during an animation, moving with its root motion
-class Class_800208DC : public Class_8000E4D0 {
+class SwitchSwordsTask : public AITask {
 public:
+    // 0x8003B020: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int fn_8003B078();
-    int fn_8003B0A4();  // the switch is over
+    int switchOver();
 
-    int unk14;  // the animation
-    int unk18;
-    int unk1C;
-    float unk20;
-    int unk24;  // faces the player
+    /* 0x14 */ int mAnim;
+    /* 0x18 */ int unk18;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ float unk20;
+    /* 0x24 */ int mFacesPlayer;
 };
 
-int Class_800208DC::fn_8003B0A4()
+// 0x8003B0A4
+int SwitchSwordsTask::switchOver()
 {
-    Class_800683D4* me = unkC->unk28;
-    Class_800F0F28* a = me->unk138;
-    if (!a) {
+    Critter* me = mAI->mCritter;
+    AnimPlayer* player = me->mAnimPlayer;
+    if (!player) {
         return 1;
     }
-    int anim = me->unk190;
+    int anim = me->mResource;
     int done = 0;
-    Vec s = a->fn_800F0F28(a->fn_800F4F54(), "m_sword_switch", anim);
-    if (unkC->fn_800063C4() || 0.0f < s.mZ) {
+    Vec start = player->fn_800F0F28(player->getTime(), "m_sword_switch", anim);
+    if (mAI->fn_800063C4() || 0.0f < start.mZ) {
         done = 1;
     }
     return done;
 }
 
-int Class_800208DC::step()
+int SwitchSwordsTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes larger; 88 of 217 instructions differ
-    // (ours has 6 fewer), starting before the call to Class_800683D4::fn_8006AFF4.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    if (c->unk288 && unk14) {
+    // (ours has 6 fewer), starting before the call to Critter::playAnimWithSound.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    if (c->mWeaponTracker && mAnim) {
         if (unk10 == 0) {
-            c->unk288->fn_800871B4(-1);
-            c->fn_8006AFF4(unk14, unk18, unk1C);
-            *(float*)((char*)c->unk138 + 0x54) = ai->Task::mManager->mScaledFrameTime * 10.0f;
+            c->mWeaponTracker->forget(-1);
+            c->playAnimWithSound(mAnim, unk18, unk1C);
+            c->mAnimPlayer->mBlendTime = ai->Task::mManager->mScaledFrameTime * 10.0f;
             unk10++;
         }
-        if (c->unk190 == unk14) {
-            if (!fn_8003B0A4()) {
-                if (c->unk288) {
-                    c->unk288->fn_80086D70(-1, 0);
-                    if (c->unk288->fn_800876F8(2) != 0.0f || c->unk288->fn_800876F8(3) != 0.0f) {
+        if (c->mResource == mAnim) {
+            if (!switchOver()) {
+                if (c->mWeaponTracker) {
+                    c->mWeaponTracker->fn_80086D70(-1, 0);
+                    if (c->mWeaponTracker->getBoneRadius(2) != 0.0f || c->mWeaponTracker->getBoneRadius(3) != 0.0f) {
                         c->fn_800696B0();
                     } else {
-                        c->fn_8006BC44();
+                        c->stopHitEffect();
                     }
                 }
                 Vec d;
                 Quat q;
-                c->unk138->fn_800F109C(ai->Task::mManager->mScaledFrameTime, &d, &q, 0);
+                c->mAnimPlayer->fn_800F109C(ai->Task::mManager->mScaledFrameTime, &d, &q, 0);
                 Vec v = d * (0.016666668f / ai->Task::mManager->mScaledFrameTime) * 60.0f;
-                if (!unk24) {
+                if (!mFacesPlayer) {
                     q *= c->getRotation();
                 } else {
                     q = rotationFromAngles(getHeading(fn_8000E4D0_inline()->mPosition - c->mPosition), 0.0f, 0.0f);
@@ -1425,55 +1485,58 @@ int Class_800208DC::step()
                 Mat m;
                 q.toMatrix(m);
                 transformPoint(m, v, v);
-                ai->Class_8006BB78::unk0 = v;
-                ai->fn_80006310(q, v, 1, 0);
+                ai->CritterController::mVelocity = v;
+                ai->moveWithGravity(q, v, 1, 0);
                 return 3;
             }
         }
-        c->fn_8006BC44();
+        c->stopHitEffect();
     }
     return 1;
 }
 
-void Class_800208DC::onResume()
+// 0x8003B050
+void SwitchSwordsTask::onResume()
 {
     sendStackEvent(mStack, 0);
 }
 
-int Class_800208DC::fn_8003B078()
+// 0x8003B078
+int SwitchSwordsTask::fn_8003B078()
 {
-    unkC->unk28->fn_8006BC44();
+    mAI->mCritter->stopHitEffect();
     return 0;
 }
 
+// 0x8003B13C
 // Switches swords during an animation by name
-void fn_8003B13C(Class_80044144* ai, const char* name, int mode, float t, int a)
+void startSwitchSwords(CritterAI* ai, const char* name, int mode, float time, int arg)
 {
-    Struct_800683D4_Params* p = ai->unk28->unk134;
-    Class_800208DC* s = new Class_800208DC;
-    s->unk14 = (int)fn_800D408C(p, name);
-    s->unk18 = fn_800D4114(p, name);
-    s->unk1C = mode;
-    s->unk20 = t;
-    s->unk24 = a;
-    ai->fn_8004E558(s);
+    Species* species = ai->mCritter->mSpecies;
+    SwitchSwordsTask* task = new SwitchSwordsTask;
+    task->mAnim = (int)fn_800D408C(species, name);
+    task->unk18 = fn_800D4114(species, name);
+    task->unk1C = mode;
+    task->unk20 = time;
+    task->mFacesPlayer = arg;
+    ai->addTask(task);
 }
 
 // The hunter's weapon hits: objects get a blast, other enemies a big hit
-void fn_80020C40(Class_800683D4* c, int a, SweepHit* hit)
+void fn_80020C40(Critter* c, int a, SweepHit* hit)
 {
     // NON-MATCHING: 9 of 100 instructions differ, starting before the call to strcmp.
     Vec pos = fn_8000EBC8_inline(c, a);
-    Class_800683D4* o = (Class_800683D4*)hit->mThing->asCritter();
+    Critter* o = (Critter*)hit->mThing->asCritter();
     if (!o) {
-        Struct_8001C730_Msg m((Class_800683D4*)hit->mThing, hit->mPoint);
+        BlastMessage m((Critter*)hit->mThing, hit->mPoint);
         hit->mThing->handleMessage(&m);
         return;
     }
     if (hit->mThing != fn_8000E4D0_inline()) {
-        Class_800683D4* who = (Class_800683D4*)hit->mThing->asCritter();
-        if (strcmp((const char*)who->unk134, (const char*)c->unk134) != 0) {
-            hit->mThing->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 0.0f, 1000, -1, 0)));
+        Critter* who = (Critter*)hit->mThing->asCritter();
+        if (strcmp((const char*)who->mSpecies, (const char*)c->mSpecies) != 0) {
+            hit->mThing->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 0.0f, 1000, -1, 0)));
             return;
         }
     }
@@ -1481,64 +1544,67 @@ void fn_80020C40(Class_800683D4* c, int a, SweepHit* hit)
 }
 
 // Gets knocked about (when hit from behind or while not blocking) or blocks
-class Class_8003A9B0 : public Class_8000E4D0 {
+class KnockAboutTask : public AITask {
 public:
+    // 0x8003A924: the implicit destructor
     virtual int step();
 };
 
-void fn_8003A954(Class_80044144* ai)
+// 0x8003A954
+void startKnockAbout(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8003A9B0);
+    ai->addTask(new KnockAboutTask);
 }
 
-int Class_8003A9B0::step()
+int KnockAboutTask::step()
 {
     // NON-MATCHING: ours has an extra `stw r31, 0x14(r30)`; ours has an extra `addi r9, r9,
-    // _vt.14Class_8001D44C@l` near the call to Class_80044144::fn_8004E558.
-    Class_80044144* ai = unkC;
+    // _vt.14Class_8001D44C@l` near the call to CritterAI::addTask.
+    CritterAI* ai = mAI;
     if (unk10 != 0) {
-        ai->fn_80006428(ai->fn_80005A98(1, 1), 2);
+        ai->playAnim(ai->fn_80005A98(1, 1), 2);
     } else {
         unk10 = 1;
-        Class_8001D44C* t = new Class_8001D44C;
-        t->unk14 = 0;
-        ai->fn_8004E558(t);
+        KnockedBackTask* t = new KnockedBackTask;
+        t->mStep = 0;
+        ai->addTask(t);
     }
     return 1;
 }
 
+// 0x80020DD0
 // The new enemies' messages: hits make them block, stagger or fall; 0x24 plays an animation
-void fn_80020DD0(Class_80044144* ai, const int* msg)
+void hunterMessage(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* critter = ai->mCritter;
+    critter->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (critter->mAIState == 0) {
+            critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
             break;
         }
-        float a = getHeading(*(const Vec*)(msg + 2) - c->mPosition);
-        float b = getHeading(c->getRotation());
-        float r = wrapValue(a - b, -3.1415927f, 3.1415927f);
-        if (absValue(r) < 1.5707964f) {
-            if (c->fn_8006B860()) {
-                fn_8003A388(ai, "BLOCK");
+        float valueA = getHeading(*(const Vec*)(msg + 2) - critter->mPosition);
+        float valueB = getHeading(critter->getRotation());
+        float radius = wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
+        if (absValue(radius) < 1.5707964f) {
+            if (critter->fn_8006B860()) {
+                sendNodeEvent(ai, "BLOCK");
             } else {
-                fn_8003A6D8(ai, 1, 0.5f);
+                startBlockAndHit(ai, 1, 0.5f);
             }
         } else {
-            if (c->fn_8006B860()) {
-                c->fn_8006B858(0);
+            if (critter->fn_8006B860()) {
+                critter->fn_8006B858(0);
             }
-            if (!c->unk1B8) {
-                c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-                c->fn_8006B444(((const float*)msg)[5]);
+            if (!critter->unk1B8) {
+                critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+                critter->setKnockback(((const float*)msg)[5]);
             } else {
-                c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+                critter->setKnockback(((const float*)msg)[5] * 0.25f);
             }
-            ai->fn_8004E558(new Class_8003A9B0);
+            ai->addTask(new KnockAboutTask);
         }
         break;
     }
@@ -1547,46 +1613,48 @@ void fn_80020DD0(Class_80044144* ai, const int* msg)
     case 0x1F:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     }
 }
 
 // Turns back to the player after an animation
-class Class_80021150 : public Class_8000E4D0 {
+class TurnBackTask : public AITask {
 public:
+    // 0x8003B1E4: the implicit destructor
     virtual int step();
 };
 
 // Turns the character to the player, turning on the spot if it has the animation for it
-static inline void fn_80021150_inline(Class_80044144* ai, Class_800683D4* c)
+static inline void fn_80021150_inline(CritterAI* ai, Critter* c)
 {
-    float rate = c->unk134->unk120;
-    if (*(int*)((char*)c->unk134 + 0x5DC)) {
-        ai->fn_80006428(0xE2, 4);
-        rate = fabsf(fn_8001D840(c)) / (c->unk138->fn_800F4FF4() * ai->Task::mManager->mScaledFrameTime);
+    float rate = c->mSpecies->mTurnSpeed;
+    if (c->mSpecies->mAnims[0xE2]) {
+        ai->playAnim(0xE2, 4);
+        rate = fabsf(angleToPlayer(c)) / (c->mAnimPlayer->getLength() * ai->Task::mManager->mScaledFrameTime);
     } else {
-        ai->fn_80006428(1, 4);
+        ai->playAnim(1, 4);
     }
     ai->fn_80044144(rate, 0.0f, 1);
 }
 
-int Class_80021150::step()
+// 0x80021150
+int TurnBackTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
     switch (unk10) {
     case 0:
-        ai->fn_80006428(ai->fn_80005A98(0xC, 1), 4);
+        ai->playAnim(ai->fn_80005A98(0xC, 1), 4);
         unk10++;
         return 0;
     case 1:
-        ai->fn_80049D84();
+        ai->waitAnim();
         unk10++;
         return 0;
     case 2:
-        fn_80021150_inline(ai, c);
+        fn_80021150_inline(ai, critter);
         unk10 = 0;
         return 0;
     }
@@ -1594,25 +1662,26 @@ int Class_80021150::step()
 }
 
 // A camera shake message
-struct Struct_8002550C_Msg {
-    Struct_8002550C_Msg(int frames, float k) : unk0(0x17), unk4(0), unk8(frames), unkC(k) {}
+struct ShakeMessage {
+    ShakeMessage(int frames, float k) : unk0(0x17), unk4(0), mFrames(frames), unkC(k) {}
 
-    int unk0;
-    int unk4;
-    int unk8;   // frames
-    float unkC;
+    /* 0x00 */ int unk0;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int mFrames;
+    /* 0x0C */ float unkC;
 };
 
 // Watches a bone of its character and shakes the camera when the bone moves
-class Class_80039EB4 : public Task {
+class BoneShakeWatcher : public Task {
 public:
-    Class_80039EB4(Class_800683D4* c, const char* bone)
+    BoneShakeWatcher(Critter* c, const char* bone)
         : Task(c->Task::mManager, 7), unk18(c), unk20(bone)
     {
         mFrame = mManager->mFrame + 1;
         linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }
-    ~Class_80039EB4()
+    // 0x80039E00
+    ~BoneShakeWatcher()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -1622,15 +1691,15 @@ public:
     }
     virtual void update();
 
-    WeakRef<Class_800683D4> unk18;
-    const char* unk20;
+    /* 0x18 */ WeakRef<Critter> unk18;
+    /* 0x20 */ const char* unk20;
 };
 
-void Class_80039EB4::update()
+void BoneShakeWatcher::update()
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 32 of 148 instructions differ
     // (ours has 1 more), starting before the call to CameraStack::top.
-    if (!unk18.get() || unk18->unk22C < 1) {
+    if (!unk18.get() || unk18->mHealth < 1) {
         return;
     }
     int b = unk18->findBone(unk20);
@@ -1638,11 +1707,11 @@ void Class_80039EB4::update()
         BoneInfo m;
         unk18->getBone(b, &m);
         if (*(float*)((char*)&m + 0x58) != 0.0f) {
-            Vec d = ((Class_800683D4*)g_sim->cameraStack->top())->getCenter() - unk18->getCenter();
+            Vec d = ((Critter*)g_sim->cameraStack->top())->getCenter() - unk18->getCenter();
             float d2 = d.lengthSquared();
             float t = fn_aicombat_inline(d2, 0.0f, 625.0f);
             float k = 1.0f - t / 625.0f;
-            ((Class_800683D4*)g_sim->cameraStack->top())->handleMessage(tempPtr(Struct_8002550C_Msg(0x3C, k * 0.025f)));
+            ((Critter*)g_sim->cameraStack->top())->handleMessage(tempPtr(ShakeMessage(0x3C, k * 0.025f)));
         }
     }
     mFrame = mManager->mFrame + 1;
@@ -1650,85 +1719,90 @@ void Class_80039EB4::update()
 }
 
 extern float lbl_803BE39C;
-void fn_8003B528(Class_80044144* ai);
+void startHunterFight(CritterAI* ai);
 
 // The hunter
-class Class_800213CC : public Class_8000E4D0 {
+class HunterTask : public AITask {
 public:
-    Class_800213CC(Class_80044144* ai) : unk14(ai->unk28, "m_rumble") {}
+    // 0x8003B214: the implicit destructor
+    // 0x8003B2F8
+    HunterTask(CritterAI* ai) : unk14(ai->mCritter, "m_rumble") {}
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Class_80039EB4 unk14;
-    float unk38;  // its reach
-    int unk3C;  // it has been in a fight
+    /* 0x14 */ BoneShakeWatcher unk14;
+    /* 0x38 */ float mReach;
+    /* 0x3C */ int mFought;  // it has been in a fight
 };
 
-static void fn_8002127C(Class_80044144* ai, const char* arg)
+static void fn_8002127C(CritterAI* ai, const char* arg)
 {
     // NON-MATCHING: 29 of 84 instructions differ (ours has 1 fewer), starting before the call to
     // __14Class_80184D48.
-    Class_800213CC* t = new Class_800213CC(ai);
-    Class_800683D4* c = ai->unk28;
+    HunterTask* t = new HunterTask(ai);
+    Critter* c = ai->mCritter;
     if (strlen(arg) == 0) {
-        ai->unk28->unk234 = 0;
+        ai->mCritter->unk234 = 0;
     } else {
-        ai->unk28->unk234 = atoi(arg);
+        ai->mCritter->unk234 = atoi(arg);
     }
-    t->unk3C = 0;
-    t->unk38 = 25.0f;
-    c->setFlags(ai->unk28->mFlags | 0x200);
-    ai->fn_8004E558(t);
+    t->mFought = 0;
+    t->mReach = 25.0f;
+    c->setFlags(ai->mCritter->mFlags | 0x200);
+    ai->addTask(t);
 }
 
-int Class_800213CC::step()
+// 0x800213CC
+int HunterTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_80020C40);
-            *(std::string*)((char*)w + 0x2C8) = "L_hand";
-            *(std::string*)((char*)w + 0x2D8) = "R_hand";
-            *(std::string*)((char*)w + 0x2F8) = "R_elbow";
-            *(std::string*)((char*)w + 0x2E8) = "L_elbow";
-            *(std::string*)((char*)w + 0x388) = "R_shoulder";
-            *(std::string*)((char*)w + 0x398) = "L_shoulder";
+        ai->mIgnoredMessages.clear();
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, fn_80020C40);
+            weapon->mBoneNames[2] = "L_hand";
+            weapon->mBoneNames[3] = "R_hand";
+            weapon->mBoneNames[5] = "R_elbow";
+            weapon->mBoneNames[4] = "L_elbow";
+            weapon->mBoneNames[14] = "R_shoulder";
+            weapon->mBoneNames[15] = "L_shoulder";
         }
-        if (unk3C) {
-            ai->fn_8004E558(new Class_80021150);
+        if (mFought) {
+            ai->addTask(new TurnBackTask);
         } else {
-            ai->fn_8004E558(new Class_8001E78C);
+            ai->addTask(new FidgetTask);
         }
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(lbl_803BE39C, unk38, ai, "head");
+        startWaitInReach(lbl_803BE39C, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003B528(ai);
+        startHunterFight(ai);
         unk10 = 0;
-        unk3C = 1;
+        mFought = 1;
         return 0;
     }
     return 3;
 }
 
-void Class_800213CC::onResume()
+// 0x8003B3E4
+void HunterTask::onResume()
 {
 }
 
-int Class_800213CC::onEvent(int msg)
+// 0x8003B3E8
+int HunterTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
@@ -1736,39 +1810,41 @@ int Class_800213CC::onEvent(int msg)
 
 
 // The hunter's fumble: attacks, stumbles, waits, gets up
-class Class_800221EC : public Class_8000E4D0 {
+class HunterFumbleTask : public AITask {
 public:
+    // 0x8003B438: the implicit destructor
     virtual int step();
     virtual void onSuspend();
     virtual void onResume();
 };
 
-int Class_800221EC::step()
+// 0x800221EC
+int HunterFumbleTask::step()
 {
-    Class_80044144* ai = unkC;
-    const char* who = (const char*)ai->unk28->unk134;
+    CritterAI* ai = mAI;
+    const char* who = (const char*)ai->mCritter->mSpecies;
     int mode;
     switch (unk10) {
     case 0:
-        fn_8001FC98(1.0f, ai, "att_combob_1", 0);
+        startAttack(1.0f, ai, "att_combob_1", 0);
         unk10++;
         return 0;
     case 1:
-        fn_8001FC98(1.0f, ai, "fumble_begin", 0);
+        startAttack(1.0f, ai, "fumble_begin", 0);
         unk10++;
         return 0;
     case 2:
         mode = strcmp(who, "hunter_ultra") ? 3 : 2;
-        fn_8003AC58(ai, "fumble_idle", mode, 1);
+        playAnimByName(ai, "fumble_idle", mode, 1);
         unk10++;
         return 0;
     case 3:
-        ai->fn_80047BE4(5.0f, 1);
+        ai->waitSeconds(5.0f, 1);
         unk10++;
         return 0;
     case 4:
         mode = strcmp(who, "hunter_ultra") ? 3 : 2;
-        fn_8003AC58(ai, "fumble_end", mode, 1);
+        playAnimByName(ai, "fumble_end", mode, 1);
         unk10++;
         return 0;
     default:
@@ -1776,47 +1852,51 @@ int Class_800221EC::step()
     }
 }
 
-void Class_800221EC::onResume()
+// 0x8003B468
+void HunterFumbleTask::onResume()
 {
 }
 
-void Class_800221EC::onSuspend()
+// 0x8003B46C
+void HunterFumbleTask::onSuspend()
 {
     sendStackEvent(mStack, (int)"");
 }
 
 // The hunter fighting: closes in, turns to the player, then attacks or jumps
-class Class_80022380 : public Class_8000E4D0 {
+class HunterFightTask : public AITask {
 public:
+    // 0x8003B498: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_80022380::step()
+// 0x80022380
+int HunterFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d2 = (p->mPosition - c->mPosition).lengthSquared();
+    float d2 = (critter2->mPosition - critter->mPosition).lengthSquared();
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
         if (d2 < 25.0f) {
-            if (!fn_8001DDB4(180.0f, c, 0)) {
-                fn_80021150_inline(ai, c);
+            if (!facesPlayer(180.0f, critter, 0)) {
+                fn_80021150_inline(ai, critter);
             } else {
                 unk10++;
             }
             return 0;
         }
-        fn_8003AB88(10.0f, 3.5f, ai, 0x28, 1);
+        startRunToPlayer(10.0f, 3.5f, ai, 0x28, 1);
         return 3;
     case 1:
         fn_80022380_inline(ai, 0x2E);
@@ -1824,13 +1904,13 @@ int Class_80022380::step()
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 0x1F);
         if (randomInt(100) < 0x14) {
-            ai->fn_8004E558(new Class_800221EC);
+            ai->addTask(new HunterFumbleTask);
             unk10 = 0;
             return 0;
         }
-        if (randomInt(1000) < 5 && fn_8001DDB4(90.0f, c, 0) && !fn_8001DA30(90.0f, c, 0) &&
-            (p->unk18C == 0x2A || p->unk18C == 0x27)) {
-            fn_8001FC98(1.0f, ai, "att_jump", 0);
+        if (randomInt(1000) < 5 && facesPlayer(90.0f, critter, 0) && !playerSees(90.0f, critter, 0) &&
+            (critter2->mAnim == 0x2A || critter2->mAnim == 0x27)) {
+            startAttack(1.0f, ai, "att_jump", 0);
             unk10++;
             return 0;
         }
@@ -1838,9 +1918,9 @@ int Class_80022380::step()
         return 0;
     case 2:
         if ((int)randomInt(100) >= 0x33) {
-            fn_8003AD98(1.0f, ai, "att_comboa", 3, 1);
+            startComboAttack(1.0f, ai, "att_comboa", 3, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", 3, 1);
+            startComboAttack(1.0f, ai, "att_combob", 3, 1);
         }
         unk10 = 0;
         return 0;
@@ -1848,65 +1928,69 @@ int Class_80022380::step()
     return 1;
 }
 
-void Class_80022380::onResume()
+// 0x8003B4C8
+void HunterFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80022380::onEvent(int msg)
+// 0x8003B4D4
+int HunterFightTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    unk10 = s && strcmp(s, "BREAK_PLATFORM") == 0 ? 2 : 0;
+    const char* str = (const char*)msg;
+    unk10 = str && strcmp(str, "BREAK_PLATFORM") == 0 ? 2 : 0;
     return 1;
 }
 
+// 0x8003B528
 // The hunter fights
-void fn_8003B528(Class_80044144* ai)
+void startHunterFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80022380);
+    ai->addTask(new HunterFightTask);
 }
 
-void fn_8003B5D4(Class_80044144* ai);
-void fn_8003B864(Class_80044144* ai);
+void startShieldBreak(CritterAI* ai);
+void startNewZombieDodge(CritterAI* ai);
 
+// 0x80022DA8
 // The hunter's messages
-void fn_80022DA8(Class_80044144* ai, const int* msg)
+void zombieNew1Message(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* critter = ai->mCritter;
+    critter->stopHitEffect();
     switch (msg[0]) {
     case 3:
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (critter->mAIState == 0) {
+            critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
         } else if (*ai->unkA8 == 0) {
             if ((*(msg + 6)) < 0x3C) {
-                if (c->fn_8006B860()) {
-                    fn_8003A388(ai, "BLOCK");
+                if (critter->fn_8006B860()) {
+                    sendNodeEvent(ai, "BLOCK");
                 } else {
-                    fn_8003A6D8(ai, 1, 0.5f);
+                    startBlockAndHit(ai, 1, 0.5f);
                 }
             } else {
-                if (!c->fn_8006B860()) {
-                    ai->fn_80006428(0x52, 3);
+                if (!critter->fn_8006B860()) {
+                    ai->playAnim(0x52, 3);
                 }
-                fn_8003B5D4(ai);
+                startShieldBreak(ai);
             }
-        } else if (!c->fn_8006B860()) {
-            if (!c->unk1B8) {
-                c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-                c->fn_8006B444(((const float*)msg)[5]);
+        } else if (!critter->fn_8006B860()) {
+            if (!critter->unk1B8) {
+                critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+                critter->setKnockback(((const float*)msg)[5]);
             } else {
-                c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+                critter->setKnockback(((const float*)msg)[5] * 0.25f);
             }
-            fn_8003B864(ai);
+            startNewZombieDodge(ai);
         }
         break;
     case 0x1D:
     case 0x1E:
         break;
     case 0x24:
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
 }
@@ -1915,24 +1999,26 @@ void fn_80022DA8(Class_80044144* ai, const int* msg)
 
 extern Mat g_zeroMatrix;
 
+// 0x8003B584
 // The new zombie's weapon hits
-void fn_8003B584(Class_800683D4* c, int a, SweepHit* hit)
+void newZombieWeaponHit(Critter* critter, int arg, SweepHit* hit)
 {
-    fn_8001E2D0(c, a, hit);
+    fn_8001E2D0(critter, arg, hit);
 }
 
 // The new zombie's shield breaks: it stops blocking and its left hand lets go of the shield
-class Class_80023070 : public Class_8000E4D0 {
+class ShieldBreakTask : public AITask {
 public:
+    // 0x8003B5A4: the implicit destructor
     virtual int step();
 };
 
-int Class_80023070::step()
+int ShieldBreakTask::step()
 {
     // NON-MATCHING: 62 of 706 instructions differ (ours has 4 fewer), starting before the call to
     // __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     switch (unk10) {
     case 0: {
         fn_80022380_inline(ai, 3);
@@ -1940,17 +2026,17 @@ int Class_80023070::step()
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 0x1F);
-        c->unk254 = 10;
-        ai->fn_80006428(0x70, 4);
+        c->mFlashTime = 10;
+        ai->playAnim(0x70, 4);
         EffectHandle fx;
         CellList cells(getThingCell(c));
         fx.fn_800FE2E8("characters/zombie_new_1/fx/fx_shieldbreak", &cells, 0,
                        static_cast<EffectHost*>(c), 0, -1);
-        Struct_800F5360* hand = c->unk138->fn_800F4AFC("m_hand_l");
+        JointState* hand = c->mAnimPlayer->fn_800F4AFC("m_hand_l");
         if (hand) {
-            static Mat lbl_802CABE0 = hand->unk0;
-            hand->unkBC = 1;
-            hand->unk0 = g_zeroMatrix;
+            static Mat lbl_802CABE0 = hand->mLocal;
+            hand->mSetOutside = 1;
+            hand->mLocal = g_zeroMatrix;
         }
         *ai->unkA8 = 1;
         c->fn_8006B858(0);
@@ -1958,10 +2044,10 @@ int Class_80023070::step()
         return 0;
     }
     case 1:
-        if (c->unk254 < 1) {
-            for (int* p = ai->unk90.begin(); p != ai->unk90.end(); p++) {
+        if (c->mFlashTime < 1) {
+            for (int* p = ai->mIgnoredMessages.begin(); p != ai->mIgnoredMessages.end(); p++) {
                 if (*p == 3) {
-                    ai->unk90.erase(p);
+                    ai->mIgnoredMessages.erase(p);
                     break;
                 }
             }
@@ -1972,117 +2058,124 @@ int Class_80023070::step()
         unk10++;
         return 0;
     case 2:
-        ai->fn_80006428(ai->fn_80005A98(1, 1), 4);
-        ai->fn_80047BE4(0.5f, 0);
+        ai->playAnim(ai->fn_80005A98(1, 1), 4);
+        ai->waitSeconds(0.5f, 0);
         unk10++;
         return 0;
     }
-    ai->unk90.clear();
+    ai->mIgnoredMessages.clear();
     return 1;
 }
 
+// 0x8003B5D4
 // The new zombie's shield breaks
-void fn_8003B5D4(Class_80044144* ai)
+void startShieldBreak(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80023070);
+    ai->addTask(new ShieldBreakTask);
 }
 
-void fn_8003B584(Class_800683D4* c, int a, SweepHit* hit);
-void fn_8003B7D8(Class_80044144* ai);
+void newZombieWeaponHit(Critter* c, int a, SweepHit* hit);
+void startNewZombieFight(CritterAI* ai);
 
 // The new zombie (with a shield)
-class Class_80023B78 : public Class_8000E4D0 {
+class NewZombieTask : public AITask {
 public:
+    // 0x8003B630: the implicit destructor
     virtual int step();
     virtual int onEvent(int msg);
 
-    float unk14;  // its reach
-    int unk18;  // its shield is broken
+    /* 0x14 */ float mReach;
+    /* 0x18 */ int mShieldBroken;  // its shield is broken
 };
 
-int Class_80023B78::step()
+// 0x80023B78
+int NewZombieTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8003B584);
-            *(std::string*)((char*)w + 0x2C8) = "m_hand_l";
-            w->unk2A8[3] = "m_hand_r";
-            w->unk2A8[9] = "m_swordtip_L";
-            *(std::string*)((char*)w + 0x348) = "m_swordtip_R";
-            *(std::string*)((char*)w + 0x2A8) = "L_toe";
-            *(std::string*)((char*)w + 0x2B8) = "R_toe";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, newZombieWeaponHit);
+            weapon->mBoneNames[2] = "m_hand_l";
+            weapon->mBoneNames[3] = "m_hand_r";
+            weapon->mBoneNames[9] = "m_swordtip_L";
+            weapon->mBoneNames[10] = "m_swordtip_R";
+            weapon->mBoneNames[0] = "L_toe";
+            weapon->mBoneNames[1] = "R_toe";
         }
-        ai->fn_8004E558(new Class_8001E78C);
+        ai->addTask(new FidgetTask);
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(360.0f, unk14, ai, "head");
+        startWaitInReach(360.0f, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003B7D8(ai);
+        startNewZombieFight(ai);
         unk10 = 0;
         return 0;
     }
     return 3;
 }
 
-int Class_80023B78::onEvent(int msg)
+// 0x8003B660
+int NewZombieTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
 }
 
-void fn_8003B6B0(Class_80044144* ai, const char* arg)
+// 0x8003B6B0
+void makeZombieNew1(CritterAI* ai, const char* arg)
 {
-    Class_80023B78* m = new Class_80023B78;
-    m->unk18 = 0;
+    NewZombieTask* m = new NewZombieTask;  // real (assert)
+    m->mShieldBroken = 0;
     ELEM_ASSERT(2489, m);
     if (strlen(arg) != 0) {
-        m->unk14 = atof(arg);
+        m->mReach = atof(arg);
     } else {
-        m->unk14 = 25.0f;
+        m->mReach = 25.0f;
     }
-    ai->unkA8 = &m->unk18;
-    ai->fn_8004E558(m);
+    ai->unkA8 = &m->mShieldBroken;
+    ai->addTask(m);
 }
 
 // The new zombie fighting: closes in, then attacks or blocks
-class Class_8002494C : public Class_8000E4D0 {
+class NewZombieFightTask : public AITask {
 public:
+    // 0x8003B78C: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_8002494C::step()
+// 0x8002494C
+int NewZombieFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0: {
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 3.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 3.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 2.5f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 2.5f, ai, 0x28, 1);
         }
         return 3;
     }
@@ -2092,22 +2185,22 @@ int Class_8002494C::step()
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
         if ((int)randomInt(100) < 0x32) {
-            fn_8003AD98(1.0f, ai, "att_comboa", 0, 1);
+            startComboAttack(1.0f, ai, "att_comboa", 0, 1);
         } else if (*blocked == 0) {
-            fn_8003AD98(1.0f, ai, "att_block", 0, 1);
+            startComboAttack(1.0f, ai, "att_block", 0, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", 0, 1);
+            startComboAttack(1.0f, ai, "att_combob", 0, 1);
         }
         unk10++;
         return 0;
     }
     case 3: {
-        fn_8003AAAC(ai, 1, 2, 1.0f);
+        startAnimTowardsPlayer(ai, 1, 2, 1.0f);
         unk10++;
         return 2;
     }
     case 4:
-        ai->fn_80047BE4(1.0f, 1);
+        ai->waitSeconds(1.0f, 1);
         unk10++;
         return 0;
     case 5:
@@ -2118,35 +2211,40 @@ int Class_8002494C::step()
     return 1;
 }
 
-void Class_8002494C::onResume()
+// 0x8003B7BC
+void NewZombieFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_8002494C::onEvent(int msg)
+// 0x8003B7C8
+int NewZombieFightTask::onEvent(int msg)
 {
     unk10 = 0;
     return 1;
 }
 
+// 0x8003B7D8
 // The new zombie fights
-void fn_8003B7D8(Class_80044144* ai)
+void startNewZombieFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002494C);
+    ai->addTask(new NewZombieFightTask);
 }
 
 // The new zombie dodging: gets knocked about, dodges, then attacks
-class Class_800251C0 : public Class_8000E4D0 {
+class NewZombieDodgeTask : public AITask {
 public:
+    // 0x8003B834: the implicit destructor
     virtual int step();
 };
 
-int Class_800251C0::step()
+// 0x800251C0
+int NewZombieDodgeTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     char unused[40];  // 40 bytes of the original's frame that no instruction touches; what they were is unknown
     if (unk10 == 0) {
-        ai->fn_8004E558(new Class_8003A9B0);
+        ai->addTask(new KnockAboutTask);
         unk10++;
         return 1;
     }
@@ -2161,44 +2259,46 @@ int Class_800251C0::step()
     }
     if (unk10 == 2) {
         if ((int)randomInt(100) > 0x32) {
-            fn_8003AD98(1.0f, ai, "att_comboa", 0, 1);
+            startComboAttack(1.0f, ai, "att_comboa", 0, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", 0, 1);
+            startComboAttack(1.0f, ai, "att_combob", 0, 1);
         }
         unk10++;
         return 0;
     }
-    ai->unk90.clear();
+    ai->mIgnoredMessages.clear();
     return 1;
 }
 
+// 0x8003B864
 // The new zombie dodges
-void fn_8003B864(Class_80044144* ai)
+void startNewZombieDodge(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_800251C0);
+    ai->addTask(new NewZombieDodgeTask);
 }
 
 // Asks the player whether it may block (message 0x2D)
-struct Struct_80025398_Msg {
-    Struct_80025398_Msg(Class_800683D4* from, int* answer) : unk0(0x2D), unk4(from), unk8(answer) {}
+struct MayBlockQuestion {
+    MayBlockQuestion(Critter* from, int* answer) : unk0(0x2D), unk4(from), unk8(answer) {}
 
-    int unk0;
-    Class_800683D4* unk4;
-    int* unk8;
+    /* 0x00 */ int unk0;
+    /* 0x04 */ Critter* unk4;
+    /* 0x08 */ int* unk8;
 };
 
 // Blocks, if the player is close or lets it
-class Class_80025398 : public Class_8000E4D0 {
+class NewZombieBlockTask : public AITask {
 public:
+    // 0x8003B8C0: the implicit destructor
     virtual int step();
 };
 
-int Class_80025398::step()
+int NewZombieBlockTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (!(c->unk23C == 4 || 8 == c->unk23C)) {
+    CritterAI* ai = mAI;
+    Critter* p = fn_8000E4D0_inline();
+    Critter* c = ai->mCritter;
+    if (!(c->mAIState == 4 || 8 == c->mAIState)) {
         Vec d = p->mPosition - c->mPosition;
         float d2 = d.lengthSquared();
         if (unk10 != 0) {
@@ -2209,13 +2309,13 @@ int Class_80025398::step()
         }
         if (!(d2 < 9.0f)) {
             int ok = *ai->unkA8;
-            fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(c, &ok)));
+            fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(c, &ok)));
             if (!ok) {
                 goto done;
             }
         }
         {
-            fn_8003A6D8(ai, 0, 0.5f);
+            startBlockAndHit(ai, 0, 0.5f);
         }
     done:
         unk10++;
@@ -2224,74 +2324,76 @@ int Class_80025398::step()
     return 1;
 }
 
+// 0x8002550C
 // The third new zombie's weapon hits: its slam shakes the camera, the ground gets a blast,
 // other enemies a big hit
-void fn_8002550C(Class_800683D4* c, int a, SweepHit* hit)
+void bigHitOthers(Critter* critter, int arg, SweepHit* hit)
 {
-    Struct_800D4398* atk = *(Struct_800D4398**)((char*)c + 0x208);
+    AttackInfo* atk = (AttackInfo*)critter->unk208;
     EffectHandle fx;
-    Mat m;
-    makeTranslation(m, hit->mPoint);
-    if (atk && atk->unk0 && strcmp(atk->unk0, "att_combob_1") == 0) {
-        float d2 = (((Class_800683D4*)g_sim->cameraStack->top())->getCenter() - c->getCenter()).lengthSquared();
-        float t = fn_aicombat_inline(d2, 0.0f, 625.0f);
-        float k = 1.0f - t / 625.0f;
-        ((Class_800683D4*)g_sim->cameraStack->top())->handleMessage(tempPtr(Struct_8002550C_Msg(0x3C, k * 0.25f)));
+    Mat matrix;
+    makeTranslation(matrix, hit->mPoint);
+    if (atk && atk->mAnimName && strcmp(atk->mAnimName, "att_combob_1") == 0) {
+        float d2 = (((Critter*)g_sim->cameraStack->top())->getCenter() - critter->getCenter()).lengthSquared();
+        float time = fn_aicombat_inline(d2, 0.0f, 625.0f);
+        float factor = 1.0f - time / 625.0f;
+        ((Critter*)g_sim->cameraStack->top())->handleMessage(tempPtr(ShakeMessage(0x3C, factor * 0.25f)));
     }
     if (!hit->mThing->asCritter()) {
         {
-            CellList cells(getThingCell(c));
-            fx.fn_800FE2E8("characters/zombie_new_3/fx/fx_ground_hit", &cells, 1, 0, &m, -1);
+            CellList cells(getThingCell(critter));
+            fx.fn_800FE2E8("characters/zombie_new_3/fx/fx_ground_hit", &cells, 1, 0, &matrix, -1);
         }
-        hit->mThing->handleMessage(tempPtr(Struct_8001C730_Msg((Class_800683D4*)hit->mThing, hit->mPoint)));
+        hit->mThing->handleMessage(tempPtr(BlastMessage((Critter*)hit->mThing, hit->mPoint)));
         return;
     }
     {
-        CellList cells(getThingCell(c));
-        fx.fn_800FE2E8("characters/jack3/fx/fx_spark_blade", &cells, 1, 0, &m, -1);
+        CellList cells(getThingCell(critter));
+        fx.fn_800FE2E8("characters/jack3/fx/fx_spark_blade", &cells, 1, 0, &matrix, -1);
     }
     if (hit->mThing != fn_8000E4D0_inline()) {
-        Class_800683D4* who = (Class_800683D4*)hit->mThing->asCritter();
-        if (strcmp((const char*)who->unk134, (const char*)c->unk134) != 0) {
-            hit->mThing->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 0.0f, 1000, -1, 0)));
+        Critter* who = (Critter*)hit->mThing->asCritter();
+        if (strcmp((const char*)who->mSpecies, (const char*)critter->mSpecies) != 0) {
+            hit->mThing->handleMessage(tempPtr(HitMessage(critter, hit->mPoint, 0.0f, 1000, -1, 0)));
             return;
         }
     }
-    fn_8001E2D0(c, a, hit);
+    fn_8001E2D0(critter, arg, hit);
 }
 
+// 0x80025978
 // The third new zombie's messages
-void fn_80025978(Class_80044144* ai, const int* msg)
+void zombieNew3Message(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* critter = ai->mCritter;
+    critter->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (critter->mAIState == 0) {
+            critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
             break;
         }
-        float a = getHeading(*(const Vec*)(msg + 2) - c->mPosition);
-        float b = getHeading(c->getRotation());
-        float r = wrapValue(a - b, -3.1415927f, 3.1415927f);
-        if (absValue(r) < 1.5707964f) {
-            if (c->fn_8006B860()) {
-                fn_8003A388(ai, "BLOCK");
+        float valueA = getHeading(*(const Vec*)(msg + 2) - critter->mPosition);
+        float valueB = getHeading(critter->getRotation());
+        float radius = wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
+        if (absValue(radius) < 1.5707964f) {
+            if (critter->fn_8006B860()) {
+                sendNodeEvent(ai, "BLOCK");
             } else {
-                fn_8003A6D8(ai, 1, 0.5f);
+                startBlockAndHit(ai, 1, 0.5f);
             }
         } else {
-            if (c->fn_8006B860()) {
-                c->fn_8006B858(0);
+            if (critter->fn_8006B860()) {
+                critter->fn_8006B858(0);
             }
-            if (!c->unk1B8) {
-                c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-                c->fn_8006B444(((const float*)msg)[5]);
+            if (!critter->unk1B8) {
+                critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+                critter->setKnockback(((const float*)msg)[5]);
             } else {
-                c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+                critter->setKnockback(((const float*)msg)[5] * 0.25f);
             }
-            ai->fn_8004E558(new Class_8003A9B0);
+            ai->addTask(new KnockAboutTask);
         }
         break;
     }
@@ -2299,106 +2401,113 @@ void fn_80025978(Class_80044144* ai, const int* msg)
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     }
 }
 
 extern float lbl_803BE3A4;
-void fn_8003BAA0(Class_80044144* ai);
+void startNewZombie3Fight(CritterAI* ai);
 
 // The third new zombie
-class Class_80025CF8 : public Class_8000E4D0 {
+class NewZombie3Task : public AITask {
 public:
+    // 0x8003B8F0: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    float unk14;  // its reach
+    /* 0x14 */ float mReach;
 };
 
-int Class_80025CF8::step()
+// 0x80025CF8
+int NewZombie3Task::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8002550C);
-            w->unk2A8[3] = "m_hand_r";
-            w->unk2A8[9] = "m_swordtip";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, bigHitOthers);
+            weapon->mBoneNames[3] = "m_hand_r";
+            weapon->mBoneNames[9] = "m_swordtip";
         }
-        ai->fn_8004E558(new Class_8001E78C);
+        ai->addTask(new FidgetTask);
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(lbl_803BE3A4, unk14, ai, "head");
+        startWaitInReach(lbl_803BE3A4, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003BAA0(ai);
+        startNewZombie3Fight(ai);
         unk10 = 0;
         return 0;
     }
     return 3;
 }
 
-void Class_80025CF8::onResume()
+// 0x8003B920
+void NewZombie3Task::onResume()
 {
 }
 
-int Class_80025CF8::onEvent(int msg)
+// 0x8003B924
+int NewZombie3Task::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
 }
 
-void fn_8003B974(Class_80044144* ai, const char* arg)
+// 0x8003B974
+void makeZombieNew3(CritterAI* ai, const char* arg)
 {
-    Class_80025CF8* t = new Class_80025CF8;
+    NewZombie3Task* task = new NewZombie3Task;
     if (strlen(arg) != 0) {
-        t->unk14 = atof(arg);
+        task->mReach = atof(arg);
     } else {
-        t->unk14 = 25.0f;
+        task->mReach = 25.0f;
     }
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x200);
-    ai->fn_8004E558(t);
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x200);
+    ai->addTask(task);
 }
 
 // The third new zombie fighting: closes in, then attacks with one of three combos
-class Class_80026278 : public Class_8000E4D0 {
+class NewZombie3FightTask : public AITask {
 public:
+    // 0x8003BA10: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_80026278::step()
+// 0x80026278
+int NewZombie3FightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 5.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 5.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 3.5f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 3.5f, ai, 0x28, 1);
         }
         return 3;
     case 1:
@@ -2406,14 +2515,14 @@ int Class_80026278::step()
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 0x1F);
-        int r = randomInt(100);
-        if (!(r < 0x43)) {
-            fn_8001FC98(1.0f, ai, "att_comboa_1", 0);
+        int result = randomInt(100);
+        if (!(result < 0x43)) {
+            startAttack(1.0f, ai, "att_comboa_1", 0);
         } else {
-            if (r >= 0x22) {
-                fn_8001FC98(1.0f, ai, "att_combob_1", 0);
+            if (result >= 0x22) {
+                startAttack(1.0f, ai, "att_combob_1", 0);
             } else {
-                fn_8001FC98(1.0f, ai, "att_comboc_1", 0);
+                startAttack(1.0f, ai, "att_comboc_1", 0);
             }
         }
         unk10 = 0;
@@ -2422,31 +2531,34 @@ int Class_80026278::step()
     return 1;
 }
 
-void Class_80026278::onResume()
+// 0x8003BA40
+void NewZombie3FightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80026278::onEvent(int msg)
+// 0x8003BA4C
+int NewZombie3FightTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    unk10 = s && strcmp(s, "BREAK_PLATFORM") == 0 ? 1 : 0;
+    const char* str = (const char*)msg;
+    unk10 = str && strcmp(str, "BREAK_PLATFORM") == 0 ? 1 : 0;
     return 1;
 }
 
+// 0x8003BAA0
 // The third new zombie fights
-void fn_8003BAA0(Class_80044144* ai)
+void startNewZombie3Fight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80026278);
+    ai->addTask(new NewZombie3FightTask);
 }
 
 // Mad Jack's weapon hits the player: sparks, and a hit (or a knockdown with a push)
-void fn_80026A98(Class_800683D4* c, int a, SweepHit* hit)
+void fn_80026A98(Critter* c, int a, SweepHit* hit)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 61 of 293 instructions differ,
     // starting before the call to makeTranslation.
     Vec pos = fn_8000EBC8_inline(c, a);
-    if ((Class_800683D4*)hit->mThing->asCritter() != fn_8000E4D0_inline()) {
+    if ((Critter*)hit->mThing->asCritter() != fn_8000E4D0_inline()) {
         return;
     }
     float amount = 0.0f;
@@ -2463,51 +2575,52 @@ void fn_80026A98(Class_800683D4* c, int a, SweepHit* hit)
         CellList cells(getThingCell(c));
         fx.fn_800FE2E8(name, &cells, 1, 0, &m, -1);
     }
-    if (c->unk23C & 0x20) {
+    if (c->mAIState & 0x20) {
         amount = 1.0f;
     }
-    int damage = fn_800D435C(c->unk134);
-    if (c->unk23C & 0x20) {
+    int damage = getSpeciesDamage(c->mSpecies);
+    if (c->mAIState & 0x20) {
         Vec d = (fn_8000E4D0_inline()->mPosition - c->mPosition).normalized();
         Vec v = d * 16.0f + Vec(0.0f, 0.0f, fastSqrt(800.0f));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x2A, c)));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, amount, damage, -1, 0)));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, damage)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(SenderMessage(0x2A, c)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, amount, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, damage)));
     } else {
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, amount, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, amount, damage, -1, 0)));
     }
 }
 
+// 0x80026F2C
 // Finds the living Mad Jack machine near the character
-Class_800683D4* fn_80026F2C(Class_80044144* ai)
+Critter* findMadJackMachine(CritterAI* ai)
 {
-    Class_800683D4* c = ai->unk28;
+    Critter* critter = ai->mCritter;
     BoxTreeLeafVector found(0);
-    int n = fn_8014949C((BoxTree*)g_sim->things, c->mPosition, 200.0f, found);
-    for (int i = 0; i < n; i++) {
-        Thing* o = (Thing*)found[i];
-        Class_800683D4* m = (Class_800683D4*)o->asCritter();
-        if (m && 0 < m->unk22C && strcmp((const char*)m->unk134, "madjackmachine") == 0) {
-            return m;
+    int count = fn_8014949C((BoxTree*)g_sim->things, critter->mPosition, 200.0f, found);
+    for (int i = 0; i < count; i++) {
+        Thing* thing = (Thing*)found[i];
+        Critter* critter2 = (Critter*)thing->asCritter();
+        if (critter2 && 0 < critter2->mHealth && strcmp((const char*)critter2->mSpecies, "madjackmachine") == 0) {
+            return critter2;
         }
     }
     return 0;
 }
 
-extern SharedVarHandle lbl_803BF9DC;  // "spawnMadJack"
-void fn_8003BD3C(Class_80044144* ai);
+extern SharedVarHandle g_spawnMadJack;  // "spawnMadJack"
+void startMadJackDodge(CritterAI* ai);
 
 // Mad Jack's messages: dodges arrows, blocks hits in the direction they come from, sometimes
 // gets hit (and tells the machine when he dies), dodges the player's attacks
-void fn_8002706C(Class_80044144* ai, const int* msg)
+void fn_8002706C(CritterAI* ai, const int* msg)
 {
     // NON-MATCHING: 10 of 315 instructions differ, starting before the call to randomInt.
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* c = ai->mCritter;
+    c->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (c->mAIState == 0) {
+            ai->addTask(new GetUpTask);
             break;
         }
         float a = getHeading(*(const Vec*)(msg + 2) - c->mPosition);
@@ -2525,39 +2638,39 @@ void fn_8002706C(Class_80044144* ai, const int* msg)
                 } else {
                     name = r > 0.0f ? "BLOCK_BL" : "BLOCK_BR";
                 }
-                fn_8003A388(ai, name);
+                sendNodeEvent(ai, name);
                 break;
             }
         } else {
-            fn_8003A6D8(ai, 0, 0.5f);
+            startBlockAndHit(ai, 0, 0.5f);
             break;
         }
         if (c->fn_8006B860()) {
             c->fn_8006B858(0);
         }
         if (!c->unk1B8) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            c->fn_8006B444(((const float*)msg)[5]);
-            if (c->unk22C < 1) {
-                Class_800683D4* m = fn_80026F2C(ai);
-                m->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x30, c)));
-                lbl_803BF9DC.set(0.0f);
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            c->setKnockback(((const float*)msg)[5]);
+            if (c->mHealth < 1) {
+                Critter* m = findMadJackMachine(ai);
+                m->handleMessage(tempPtr(SenderMessage(0x30, c)));
+                g_spawnMadJack.set(0.0f);
             }
         } else {
-            c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+            c->setKnockback(((const float*)msg)[5] * 0.25f);
         }
-        fn_8003BD3C(ai);
+        startMadJackDodge(ai);
         break;
     }
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     case 0x2E: {
         int ok = 0;
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(ai->unk28, &ok)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(ai->mCritter, &ok)));
         if (ok && randomInt(100) < 0x28) {
-            int anim = fn_8000E4D0_inline()->unk18C;
+            int anim = fn_8000E4D0_inline()->mAnim;
             if (anim == 200) {
                 fn_8001DEB0(ai);
             } else if (anim == 199) {
@@ -2569,7 +2682,7 @@ void fn_8002706C(Class_80044144* ai, const int* msg)
         break;
     }
     case 0x1F:
-        if (c->unk23C != 0 && (const char*)msg[2] && strcmp((const char*)msg[2], "arrow") == 0 &&
+        if (c->mAIState != 0 && (const char*)msg[2] && strcmp((const char*)msg[2], "arrow") == 0 &&
             ((int)randomInt(100) < 0x32 || !fn_8001DEB0(ai))) {
             fn_8001E018(ai);
         }
@@ -2577,169 +2690,179 @@ void fn_8002706C(Class_80044144* ai, const int* msg)
     }
 }
 
-void fn_8003BCB0(Class_80044144* ai);
+void startMadJackFight(CritterAI* ai);
 
 // Mad Jack
-class Class_80027558 : public Class_8000E4D0 {
+class MadJackTask : public AITask {
 public:
+    // 0x8003BAFC: the implicit destructor
     virtual int step();
     virtual int onEvent(int msg);
 
-    float unk14;  // his reach
+    /* 0x14 */ float mReach;
 };
 
-int Class_80027558::step()
+// 0x80027558
+int MadJackTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_80026A98);
-            w->unk2A8[9] = "m_swordtip";
-            *(std::string*)((char*)w + 0x2C8) = "L_hand";
-            w->unk2A8[3] = "R_hand";
-            *(std::string*)((char*)w + 0x2A8) = "L_toe";
-            *(std::string*)((char*)w + 0x2B8) = "R_toe";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, fn_80026A98);
+            weapon->mBoneNames[9] = "m_swordtip";
+            weapon->mBoneNames[2] = "L_hand";
+            weapon->mBoneNames[3] = "R_hand";
+            weapon->mBoneNames[0] = "L_toe";
+            weapon->mBoneNames[1] = "R_toe";
         }
-        ai->fn_8004E558(new Class_8001E78C);
+        ai->addTask(new FidgetTask);
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(360.0f, unk14, ai, "head");
+        startWaitInReach(360.0f, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003BCB0(ai);
+        startMadJackFight(ai);
         unk10 = 0;
         return 0;
     }
     return 3;
 }
 
-int Class_80027558::onEvent(int msg)
+// 0x8003BB2C
+int MadJackTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
 }
 
-void fn_8003BB7C(Class_80044144* ai, const char* arg)
+// 0x8003BB7C
+void makeMadJack(CritterAI* ai, const char* arg)
 {
-    Class_80027558* t = new Class_80027558;
+    MadJackTask* task = new MadJackTask;
     if (strlen(arg) != 0) {
-        t->unk14 = atof(arg);
+        task->mReach = atof(arg);
     } else {
-        t->unk14 = 50.0f;
+        task->mReach = 50.0f;
     }
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x200);
-    ai->fn_8004E558(t);
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x200);
+    ai->addTask(task);
 }
 
 // Jumps away from a point (forwards, sideways or back, by where it is)
-class Class_80028118 : public Class_8000E4D0 {
+class JumpAwayTask : public AITask {
 public:
+    // 0x8003BC18: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Vec unk14;  // from where
+    /* 0x14 */ Vec mFrom;  // from where
 };
 
-int Class_80028118::step()
+// 0x80028118
+int JumpAwayTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
     if (unk10 == 0) {
-        c->fn_800696B0();
-        float a = getHeading(unk14 - c->mPosition);
-        float b = getHeading(c->getRotation());
-        float r = wrapValue(a - b, -3.1415927f, 3.1415927f);
-        if (absValue(r) < 0.7853982f) {
+        critter->fn_800696B0();
+        float valueA = getHeading(mFrom - critter->mPosition);
+        float valueB = getHeading(critter->getRotation());
+        float radius = wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
+        if (absValue(radius) < 0.7853982f) {
             if (randomInt(100) < 0x32) {
-                ai->fn_8004A1E4(0xD5, 5, 1.0f);
+                ai->rootMotion(0xD5, 5, 1.0f);
             } else {
-                ai->fn_8004A1E4(0xD4, 5, 1.0f);
+                ai->rootMotion(0xD4, 5, 1.0f);
             }
-        } else if (absValue(r) < 2.3561945f) {
-            if (r > 0.0f) {
-                ai->fn_8004A1E4(0xD6, 5, 1.0f);
+        } else if (absValue(radius) < 2.3561945f) {
+            if (radius > 0.0f) {
+                ai->rootMotion(0xD6, 5, 1.0f);
             } else {
-                ai->fn_8004A1E4(0xD7, 5, 1.0f);
+                ai->rootMotion(0xD7, 5, 1.0f);
             }
-        } else if (r > 0.0f) {
-            ai->fn_8004A1E4(0xD8, 5, 1.0f);
+        } else if (radius > 0.0f) {
+            ai->rootMotion(0xD8, 5, 1.0f);
         } else {
-            ai->fn_8004A1E4(0xD9, 5, 1.0f);
+            ai->rootMotion(0xD9, 5, 1.0f);
         }
         unk10++;
         return 0;
     }
-    c->fn_8006BC44();
+    critter->stopHitEffect();
     return 1;
 }
 
-void Class_80028118::onResume()
+// 0x8003BC48
+void JumpAwayTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80028118::onEvent(int msg)
+// 0x8003BC54
+int JumpAwayTask::onEvent(int msg)
 {
     unk10 = 0;
     return 1;
 }
 
 // Mad Jack fighting: closes in, attacks with a combo of one to three hits, dodges
-class Class_800282FC : public Class_8000E4D0 {
+class MadJackFightTask : public AITask {
 public:
+    // 0x8003BC64: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_800282FC::step()
+// 0x800282FC
+int MadJackFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0: {
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 3.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 3.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 2.5f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 2.5f, ai, 0x28, 1);
         }
         return 3;
     }
     case 1: {
-        int r = randomInt(100);
-        int n = randomInt(3) + 1;
-        if (!(r < 0x4C)) {
-            fn_8003AD98(1.0f, ai, "att_comboa", n, 1);
+        int result = randomInt(100);
+        int count = randomInt(3) + 1;
+        if (!(result < 0x4C)) {
+            startComboAttack(1.0f, ai, "att_comboa", count, 1);
         } else {
-            if (0x32 < r) {
-                fn_8003AD98(1.0f, ai, "att_combob", n, 1);
-            } else if (r >= 0x1A) {
-                fn_8003AD98(1.0f, ai, "att_comboc", n, 1);
+            if (0x32 < result) {
+                startComboAttack(1.0f, ai, "att_combob", count, 1);
+            } else if (result >= 0x1A) {
+                startComboAttack(1.0f, ai, "att_comboc", count, 1);
             } else {
-                fn_8003AD98(1.0f, ai, "att_combod", n, 1);
+                startComboAttack(1.0f, ai, "att_combod", count, 1);
             }
         }
-        if (n >= 2) {
+        if (count >= 2) {
             unk10++;
         } else {
             unk10 = 0;
@@ -2748,7 +2871,7 @@ int Class_800282FC::step()
     }
     case 2:
         unk10 = 3;
-        if (d < 3.0f) {
+        if (dist < 3.0f) {
             fn_8001E168(ai);
             return 0;
         }
@@ -2764,42 +2887,47 @@ int Class_800282FC::step()
     case 4:
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
-        ai->fn_80006428(10, 2);
-        ai->fn_80047CFC(300, 0);
+        ai->playAnim(10, 2);
+        ai->wait(300, 0);
         unk10 = 0;
         return 0;
     }
     return 1;
 }
 
-void Class_800282FC::onResume()
+// 0x8003BC94
+void MadJackFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_800282FC::onEvent(int msg)
+// 0x8003BCA0
+int MadJackFightTask::onEvent(int msg)
 {
     unk10 = 0;
     return 1;
 }
 
+// 0x8003BCB0
 // Mad Jack fights
-void fn_8003BCB0(Class_80044144* ai)
+void startMadJackFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_800282FC);
+    ai->addTask(new MadJackFightTask);
 }
 
 // Mad Jack dodging: gets knocked about, dodges, then attacks with a four-hit combo
-class Class_800289F0 : public Class_8000E4D0 {
+class MadJackDodgeTask : public AITask {
 public:
+    // 0x8003BD0C: the implicit destructor
     virtual int step();
 };
 
-int Class_800289F0::step()
+// 0x800289F0
+int MadJackDodgeTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     if (unk10 == 0) {
-        ai->fn_8004E558(new Class_8003A9B0);
+        ai->addTask(new KnockAboutTask);
         unk10++;
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
@@ -2814,43 +2942,45 @@ int Class_800289F0::step()
         unk10++;
         return 0;
     } else if (unk10 == 2) {
-        int r = randomInt(100);
-        int k = 4;
-        if (r >= 0x4C) {
-            fn_8003AD98(1.0f, ai, "att_comboa", k, 1);
+        int result = randomInt(100);
+        int index = 4;
+        if (result >= 0x4C) {
+            startComboAttack(1.0f, ai, "att_comboa", index, 1);
         } else {
-            if (0x32 < r) {
-                fn_8003AD98(1.0f, ai, "att_combob", k, 1);
-            } else if (0x19 < r) {
-                fn_8003AD98(1.0f, ai, "att_comboc", k, 1);
+            if (0x32 < result) {
+                startComboAttack(1.0f, ai, "att_combob", index, 1);
+            } else if (0x19 < result) {
+                startComboAttack(1.0f, ai, "att_comboc", index, 1);
             } else {
-                fn_8003AD98(1.0f, ai, "att_combod", k, 1);
+                startComboAttack(1.0f, ai, "att_combod", index, 1);
             }
         }
         unk10++;
     }
-    ai->unk90.clear();
+    ai->mIgnoredMessages.clear();
     return 1;
 }
 
+// 0x8003BD3C
 // Mad Jack dodges
-void fn_8003BD3C(Class_80044144* ai)
+void startMadJackDodge(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_800289F0);
+    ai->addTask(new MadJackDodgeTask);
 }
 
 // Blocks, if the player is close or lets it
-class Class_800290BC : public Class_8000E4D0 {
+class MadJackBlockTask : public AITask {
 public:
+    // 0x8003BD98: the implicit destructor
     virtual int step();
 };
 
-int Class_800290BC::step()
+int MadJackBlockTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (!(c->unk23C == 4 || c->unk23C == 8 || c->unk23C == 0x80)) {
+    CritterAI* ai = mAI;
+    Critter* p = fn_8000E4D0_inline();
+    Critter* c = ai->mCritter;
+    if (!(c->mAIState == 4 || c->mAIState == 8 || c->mAIState == 0x80)) {
         Vec d = p->mPosition - c->mPosition;
         float d2 = d.lengthSquared();
         if (unk10 != 0) {
@@ -2858,13 +2988,13 @@ int Class_800290BC::step()
         }
         if (!(d2 < 9.0f)) {
             int ok = unk10;
-            fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(c, &ok)));
+            fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(c, &ok)));
             if (!ok) {
                 goto done;
             }
         }
         {
-            fn_8003A6D8(ai, 0, 0.5f);
+            startBlockAndHit(ai, 0, 0.5f);
         }
     done:
         unk10++;
@@ -2873,20 +3003,20 @@ int Class_800290BC::step()
     return 1;
 }
 
-void fn_8003C024(Class_80044144* ai);
+void startDeathAnim(CritterAI* ai);
 
 // The scotsman's messages: hits knock him about (or kill him), he sometimes dodges the
 // player's attacks
-void fn_80029228(Class_80044144* ai, const int* msg)
+void fn_80029228(CritterAI* ai, const int* msg)
 {
     // NON-MATCHING: only offsets or constants differ near the call to randomInt.
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* c = ai->mCritter;
+    c->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (c->mAIState == 0) {
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
             return;
         }
         float a = getHeading(*(const Vec*)(msg + 2) - c->mPosition);
@@ -2896,30 +3026,30 @@ void fn_80029228(Class_80044144* ai, const int* msg)
             c->fn_8006B858(0);
         }
         if (!c->unk1B8) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            c->fn_8006B444(((const float*)msg)[5]);
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            c->setKnockback(((const float*)msg)[5]);
         } else {
-            c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+            c->setKnockback(((const float*)msg)[5] * 0.25f);
         }
-        if (c->unk22C < 1) {
-            fn_8003C024(ai);
+        if (c->mHealth < 1) {
+            startDeathAnim(ai);
             return;
         }
-        ai->fn_8004E558(new Class_8003A9B0);
+        ai->addTask(new KnockAboutTask);
         break;
     }
     case 0x1D:
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     case 0x2E: {
         int ok = 0;
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(ai->unk28, &ok)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(ai->mCritter, &ok)));
         if (ok && randomInt(100) < 0x14) {
-            int anim = fn_8000E4D0_inline()->unk18C;
+            int anim = fn_8000E4D0_inline()->mAnim;
             if (anim == 200) {
                 fn_8001DEB0(ai);
             } else if (anim == 199) {
@@ -2931,122 +3061,129 @@ void fn_80029228(Class_80044144* ai, const int* msg)
     }
 }
 
-void fn_8003BDC8(Class_800683D4* c, int a, SweepHit* hit);
-void fn_8003BF98(Class_80044144* ai);
+void scotsmanWeaponHit(Critter* c, int a, SweepHit* hit);
+void startScotsmanFight(CritterAI* ai);
 
+// 0x8003BDC8
 // The scotsman's weapon hits
-void fn_8003BDC8(Class_800683D4* c, int a, SweepHit* hit)
+void scotsmanWeaponHit(Critter* critter, int arg, SweepHit* hit)
 {
-    fn_8001E2D0(c, a, hit);
+    fn_8001E2D0(critter, arg, hit);
 }
 
 // The scotsman
-class Class_80029578 : public Class_8000E4D0 {
+class ScotsmanTask : public AITask {
 public:
+    // 0x8003BDE8: the implicit destructor
     virtual int step();
     virtual int onEvent(int msg);
 
-    int unk14;  // step
-    float unk18;  // his reach
+    /* 0x14 */ int mStep;
+    /* 0x18 */ float mReach;
 };
 
-int Class_80029578::step()
+// 0x80029578
+int ScotsmanTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
-    switch (unk14) {
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
+    switch (mStep) {
     case 0:
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8003BDC8);
-            w->unk2A8[9] = "m_swordtip";
-            *(std::string*)((char*)w + 0x348) = "m_gun";
-            *(std::string*)((char*)w + 0x2C8) = "L_hand";
-            w->unk2A8[3] = "R_hand";
-            *(std::string*)((char*)w + 0x2A8) = "L_toe";
-            *(std::string*)((char*)w + 0x2B8) = "R_toe";
-            *(std::string*)((char*)w + 0x328) = "head";
-            w->unk2A8[13] = "breathing";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, scotsmanWeaponHit);
+            weapon->mBoneNames[9] = "m_swordtip";
+            weapon->mBoneNames[10] = "m_gun";
+            weapon->mBoneNames[2] = "L_hand";
+            weapon->mBoneNames[3] = "R_hand";
+            weapon->mBoneNames[0] = "L_toe";
+            weapon->mBoneNames[1] = "R_toe";
+            weapon->mBoneNames[8] = "head";
+            weapon->mBoneNames[13] = "breathing";
         }
-        ai->fn_8004E558(new Class_8001E78C);
-        unk14++;
+        ai->addTask(new FidgetTask);
+        mStep++;
         return 2;
     case 1: {
-        fn_8003AE6C(lbl_803BE39C, unk18, ai, "head");
-        unk14++;
+        startWaitInReach(lbl_803BE39C, mReach, ai, "head");
+        mStep++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003BF98(ai);
-        unk14 = 0;
+        startScotsmanFight(ai);
+        mStep = 0;
         return 0;
     }
     return 3;
 }
 
-int Class_80029578::onEvent(int msg)
+// 0x8003BE18
+int ScotsmanTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
-        unk14 = 2;
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
+        mStep = 2;
     }
     return 1;
 }
 
-void fn_8003BE68(Class_80044144* ai, const char* arg)
+// 0x8003BE68
+void makeScotsmanNew(CritterAI* ai, const char* arg)
 {
-    Class_80029578* t = new Class_80029578;
-    t->unk14 = 0;
+    ScotsmanTask* task = new ScotsmanTask;
+    task->mStep = 0;
     if (strlen(arg) != 0) {
-        t->unk18 = atof(arg);
+        task->mReach = atof(arg);
     } else {
-        t->unk18 = 25.0f;
+        task->mReach = 25.0f;
     }
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x200);
-    ai->fn_8004E558(t);
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x200);
+    ai->addTask(task);
 }
 
 // The scotsman fighting: closes in, attacks with a combo of one to three hits, dodges
-class Class_8002A770 : public Class_8000E4D0 {
+class ScotsmanFightTask : public AITask {
 public:
+    // 0x8003BF08: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_8002A770::step()
+// 0x8002A770
+int ScotsmanFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 3.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 3.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 2.5f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 2.5f, ai, 0x28, 1);
         }
         return 3;
     case 1: {
-        int r = randomInt(100);
-        int n = randomInt(3) + 1;
-        if (r >= 0x4C) {
-            fn_8003AD98(1.0f, ai, "att_comboa", n, 1);
+        int result = randomInt(100);
+        int count = randomInt(3) + 1;
+        if (result >= 0x4C) {
+            startComboAttack(1.0f, ai, "att_comboa", count, 1);
         } else {
-            if (0x32 < r) {
-                fn_8003AD98(1.0f, ai, "att_combob", n, 1);
+            if (0x32 < result) {
+                startComboAttack(1.0f, ai, "att_combob", count, 1);
             }
         }
-        if (n >= 2) {
+        if (count >= 2) {
             unk10++;
         } else {
             unk10 = 0;
@@ -3065,65 +3202,72 @@ int Class_8002A770::step()
     return 1;
 }
 
-void Class_8002A770::onResume()
+// 0x8003BF38
+void ScotsmanFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_8002A770::onEvent(int msg)
+// 0x8003BF44
+int ScotsmanFightTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    unk10 = s && strcmp(s, "BREAK_PLATFORM") == 0 ? 1 : 0;
+    const char* str = (const char*)msg;
+    unk10 = str && strcmp(str, "BREAK_PLATFORM") == 0 ? 1 : 0;
     return 1;
 }
 
+// 0x8003BF98
 // The scotsman fights
-void fn_8003BF98(Class_80044144* ai)
+void startScotsmanFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002A770);
+    ai->addTask(new ScotsmanFightTask);
 }
 
 // Plays the death animation (answering no messages), then goes
-class Class_8002AAA4 : public Class_8000E4D0 {
+class DeathAnimTask : public AITask {
 public:
+    // 0x8003BFF4: the implicit destructor
     virtual int step();
 };
 
-int Class_8002AAA4::step()
+// 0x8002AAA4
+int DeathAnimTask::step()
 {
-    Class_80044144* ai = unkC;
-    ai->unk90.clear();
-    ai->unk90.push_back(-1);
+    CritterAI* ai = mAI;
+    ai->mIgnoredMessages.clear();
+    ai->mIgnoredMessages.push_back(-1);
     if (unk10 == 0) {
-        ai->fn_80006428(0x67, 4);
+        ai->playAnim(0x67, 4);
         unk10++;
         return 0;
     }
     if (!ai->fn_800063C4()) {
         return 3;
     }
-    ai->unk28->fn_v22(0);
+    ai->mCritter->fn_v22(0);
     return 1;
 }
 
+// 0x8003C024
 // Dies
-void fn_8003C024(Class_80044144* ai)
+void startDeathAnim(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002AAA4);
+    ai->addTask(new DeathAnimTask);
 }
 
 // Blocks, if the player is close or lets it
-class Class_8002AC7C : public Class_8000E4D0 {
+class ScotsmanBlockTask : public AITask {
 public:
+    // 0x8003C080: the implicit destructor
     virtual int step();
 };
 
-int Class_8002AC7C::step()
+int ScotsmanBlockTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (!(c->unk23C == 4 || c->unk23C == 8 || c->unk23C == 0x80)) {
+    CritterAI* ai = mAI;
+    Critter* p = fn_8000E4D0_inline();
+    Critter* c = ai->mCritter;
+    if (!(c->mAIState == 4 || c->mAIState == 8 || c->mAIState == 0x80)) {
         Vec d = p->mPosition - c->mPosition;
         float d2 = d.lengthSquared();
         if (unk10 != 0) {
@@ -3131,13 +3275,13 @@ int Class_8002AC7C::step()
         }
         if (!(d2 < 9.0f)) {
             int ok = unk10;
-            fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(c, &ok)));
+            fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(c, &ok)));
             if (!ok) {
                 goto done;
             }
         }
         {
-            fn_8003A6D8(ai, 0, 0.5f);
+            startBlockAndHit(ai, 0, 0.5f);
         }
     done:
         unk10++;
@@ -3148,16 +3292,16 @@ int Class_8002AC7C::step()
 
 // The new sword minion's weapon hits the player: sparks, a knockdown if the attack does it,
 // and a hit (with a push unless the attack doesn't push or the player blocks)
-void fn_8002ADE8(Class_800683D4* c, int a, SweepHit* hit)
+void fn_8002ADE8(Critter* c, int a, SweepHit* hit)
 {
     // NON-MATCHING: 80 of 299 instructions differ (ours has 3 more), starting before the call to
     // makeTranslation.
     Vec pos = fn_8000EBC8_inline(c, a);
-    if ((Class_800683D4*)hit->mThing->asCritter() != fn_8000E4D0_inline()) {
+    if ((Critter*)hit->mThing->asCritter() != fn_8000E4D0_inline()) {
         return;
     }
     float amount = 0.0f;
-    Struct_800D4398* atk = *(Struct_800D4398**)((char*)c + 0x208);
+    AttackInfo* atk = (AttackInfo*)c->unk208;
     Mat m;
     makeTranslation(m, hit->mPoint);
     EffectHandle fx;
@@ -3171,75 +3315,76 @@ void fn_8002ADE8(Class_800683D4* c, int a, SweepHit* hit)
         CellList cells(getThingCell(c));
         fx.fn_800FE2E8(name, &cells, 1, 0, &m, -1);
     }
-    int damage = atk->unk4;
-    if (atk->unkC) {
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x2A, c)));
+    int damage = atk->mDamage;
+    if (atk->mUnblockable) {
+        fn_8000E4D0_inline()->handleMessage(tempPtr(SenderMessage(0x2A, c)));
     }
-    if (atk->unk8 && !fn_8000E4D0_inline()->fn_8006B860()) {
+    if (atk->mKnockdown && !fn_8000E4D0_inline()->fn_8006B860()) {
         Vec d = (fn_8000E4D0_inline()->mPosition - c->mPosition).normalized();
         Vec v = d * 8.0f + Vec(0.0f, 0.0f, fastSqrt(200.0f));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, Vec(hit->mPoint), amount, damage, -1, 0)));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, damage)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, Vec(hit->mPoint), amount, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, damage)));
     } else {
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, amount, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, amount, damage, -1, 0)));
     }
 }
 
-void fn_8003C4A0(Class_80044144* ai);
-void fn_8003C3D8(Class_80044144* ai);
+void startSwordMinionDodge(CritterAI* ai);
+void startSwordMinionHit(CritterAI* ai);
 
+// 0x8002B288
 // The new sword minion's messages: blocks hits from the front (or gets hit hard), sometimes
 // dodges, dodges arrows
-void fn_8002B288(Class_80044144* ai, const int* msg)
+void minionNewSwordMessage(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* critter = ai->mCritter;
+    critter->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (critter->mAIState == 0) {
+            critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
             break;
         }
-        float a = getHeading(*(const Vec*)(msg + 2) - c->mPosition);
-        float b = getHeading(c->getRotation());
-        float r = wrapValue(a - b, -3.1415927f, 3.1415927f);
+        float valueA = getHeading(*(const Vec*)(msg + 2) - critter->mPosition);
+        float valueB = getHeading(critter->getRotation());
+        float radius = wrapValue(valueA - valueB, -3.1415927f, 3.1415927f);
         int* state = ai->unkA8;
-        if (absValue(r) < 0.7853982f) {
-            if (c->fn_8006B860()) {
+        if (absValue(radius) < 0.7853982f) {
+            if (critter->fn_8006B860()) {
                 if (0x3C < msg[6]) {
-                    fn_8003C4A0(ai);
+                    startSwordMinionDodge(ai);
                     return;
                 }
-                fn_8003A388(ai, "BLOCK");
+                sendNodeEvent(ai, "BLOCK");
                 return;
             }
             if (state[10] == 0 && randomInt(100) < 5) {
-                fn_8003A6D8(ai, 1, 1.0f);
+                startBlockAndHit(ai, 1, 1.0f);
                 return;
             }
         }
-        if (c->fn_8006B860()) {
-            c->fn_8006B858(0);
+        if (critter->fn_8006B860()) {
+            critter->fn_8006B858(0);
         }
-        if (!c->unk1B8) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            c->fn_8006B444(((const float*)msg)[5]);
+        if (!critter->unk1B8) {
+            critter->takeDamage((int)critter->adjustDamage(msg[6], msg[7]));
+            critter->setKnockback(((const float*)msg)[5]);
         } else {
-            c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+            critter->setKnockback(((const float*)msg)[5] * 0.25f);
         }
-        fn_8003C3D8(ai);
+        startSwordMinionHit(ai);
         break;
     }
     case 0x1D:
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     case 0x1F:
-        if (c->unk23C != 0 && (const char*)msg[2] && strcmp((const char*)msg[2], "arrow") == 0 &&
+        if (critter->mAIState != 0 && (const char*)msg[2] && strcmp((const char*)msg[2], "arrow") == 0 &&
             ((int)randomInt(100) < 0x32 || !fn_8001DEB0(ai))) {
             fn_8001E018(ai);
         }
@@ -3248,124 +3393,131 @@ void fn_8002B288(Class_80044144* ai, const int* msg)
 }
 
 // The new sword minion's state, which its behaviours reach through the controller
-struct Struct_8002B7C0_State {
-    Struct_8002B7C0_State(TaskManager* const& s) : unk0(0), unk4(s, 5), unk28(0) {}
-    ~Struct_8002B7C0_State() { unk4.fn_800E01F8(); }
+struct SwordMinionState {
+    SwordMinionState(TaskManager* const& s) : mHitsInRow(0), unk4(s, 5), mDodged(0) {}
+    ~SwordMinionState() { unk4.stopTimer(); }
 
-    int unk0;  // hits taken in a row
-    Class_800DFF98 unk4;
-    int unk28;  // it has dodged
+    /* 0x00 */ int mHitsInRow;  // hits taken in a row
+    /* 0x04 */ FrameTimer unk4;
+    /* 0x28 */ int mDodged;  // it has dodged
 };
 
 // The new sword minion
-class Class_8002B7C0 : public Class_8000E4D0 {
+class SwordMinionTask : public AITask {
 public:
-    Class_8002B7C0(Class_80044144* ai) : unk14(ai), unk48(ai->Task::mManager) {}
+    // 0x8003C0B0: the implicit destructor
+    // 0x8003C1AC
+    SwordMinionTask(CritterAI* ai) : mSplashes(ai), unk48(ai->Task::mManager) {}
     virtual int step();
     virtual int onEvent(int msg);
 
-    Class_8001C964 unk14;  // its splashes
-    Struct_8002B7C0_State unk48;
-    float unk74;  // its reach
+    /* 0x14 */ WadeTask mSplashes;
+    /* 0x48 */ SwordMinionState unk48;
+    /* 0x74 */ float mReach;
 };
 
-void fn_8002B674(Class_80044144* ai, const char* arg)
+// 0x8002B674
+void makeMinionNewSword(CritterAI* ai, const char* arg)
 {
-    Class_8002B7C0* t = new Class_8002B7C0(ai);
+    SwordMinionTask* task = new SwordMinionTask(ai);
     if (strlen(arg) != 0) {
-        t->unk74 = atof(arg);
+        task->mReach = atof(arg);
     } else {
-        t->unk74 = 25.0f;
+        task->mReach = 25.0f;
     }
-    ai->fn_8004E558(t);
+    ai->addTask(task);
 }
 
-void fn_8003C34C(Class_80044144* ai);
+void startSwordMinionFight(CritterAI* ai);
 
-int Class_8002B7C0::step()
+// 0x8002B7C0
+int SwordMinionTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
         if (!ai->unkA8) {
             ai->unkA8 = (int*)&unk48;
         }
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8002ADE8);
-            *(std::string*)((char*)w + 0x2C8) = "m_gun_L";
-            w->unk2A8[3] = "m_gun_R";
-            w->unk2A8[9] = "m_swordtip_L";
-            *(std::string*)((char*)w + 0x348) = "m_swordtip_R";
-            *(std::string*)((char*)w + 0x2A8) = "L_toe";
-            *(std::string*)((char*)w + 0x2B8) = "R_toe";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, fn_8002ADE8);
+            weapon->mBoneNames[2] = "m_gun_L";
+            weapon->mBoneNames[3] = "m_gun_R";
+            weapon->mBoneNames[9] = "m_swordtip_L";
+            weapon->mBoneNames[10] = "m_swordtip_R";
+            weapon->mBoneNames[0] = "L_toe";
+            weapon->mBoneNames[1] = "R_toe";
         }
-        ai->fn_8004E558(new Class_8001E78C);
+        ai->addTask(new FidgetTask);
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(360.0f, unk74, ai, "head");
+        startWaitInReach(360.0f, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003C34C(ai);
+        startSwordMinionFight(ai);
         unk10 = 0;
         return 0;
     }
     return 3;
 }
 
-int Class_8002B7C0::onEvent(int msg)
+// 0x8003C2B8
+int SwordMinionTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
 }
 
 // The new sword minion fighting: closes in, attacks with a combo of two or three hits, dodges
-class Class_8002C5A8 : public Class_8000E4D0 {
+class SwordMinionFightTask : public AITask {
 public:
+    // 0x8003C308: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_8002C5A8::step()
+// 0x8002C5A8
+int SwordMinionFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 3.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 3.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 2.5f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 2.5f, ai, 0x28, 1);
         }
         return 3;
     case 1: {
         fn_80022380_inline(ai, 0x2E);
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
-        int r = randomInt(100);
-        int n = randomInt(2) + 2;
-        if (r >= 0x33) {
-            fn_8003AD98(1.0f, ai, "att_comboa", n, 1);
+        int result = randomInt(100);
+        int count = randomInt(2) + 2;
+        if (result >= 0x33) {
+            startComboAttack(1.0f, ai, "att_comboa", count, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", n, 1);
+            startComboAttack(1.0f, ai, "att_combob", count, 1);
         }
         unk10++;
         return 0;
@@ -3380,50 +3532,54 @@ int Class_8002C5A8::step()
     return 1;
 }
 
-void Class_8002C5A8::onResume()
+// 0x8003C338
+void SwordMinionFightTask::onResume()
 {
 }
 
-int Class_8002C5A8::onEvent(int msg)
+// 0x8003C33C
+int SwordMinionFightTask::onEvent(int msg)
 {
     unk10 = 0;
     return 1;
 }
 
+// 0x8003C34C
 // The new sword minion fights
-void fn_8003C34C(Class_80044144* ai)
+void startSwordMinionFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002C5A8);
+    ai->addTask(new SwordMinionFightTask);
 }
 
 // The new sword minion gets hit: after four hits in a row it stops answering and dodges, then
 // attacks
-class Class_8002CD40 : public Class_8000E4D0 {
+class SwordMinionHitTask : public AITask {
 public:
+    // 0x8003C3A8: the implicit destructor
     virtual int step();
 };
 
-int Class_8002CD40::step()
+int SwordMinionHitTask::step()
 {
-    Class_80044144* ai = unkC;
-    Struct_8002B7C0_State* s = (Struct_8002B7C0_State*)ai->unkA8;
+    CritterAI* ai = mAI;
+    SwordMinionState* s = (SwordMinionState*)ai->unkA8;
     if (unk10 == 0) {
-        Class_800DFF98& t = s->unk4;
-        if (t.unk20 == 3) {
-            s->unk0 = 0;
-            t.fn_800E01F8();
+        FrameTimer& t = s->unk4;
+        if (t.mState == 3) {
+            s->mHitsInRow = 0;
+            t.stopTimer();
         }
-        t.fn_800E0068(2.0f);
+        t.startTimer(2.0f);
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
-        if (ai->unk28->unk22C < 1) {
-            t.fn_800E01F8();
+        if (ai->mCritter->mHealth < 1) {
+            t.stopTimer();
         }
-        ai->fn_8004E558(new Class_8003A9B0);
-        if (++s->unk0 >= 4) {
-            ai->unk90.clear();
-            ai->unk90.push_back(-1);
-            s->unk0 = 0;
+        ai->addTask(new KnockAboutTask);
+        if (++s->mHitsInRow >= 4) {
+            ai->mIgnoredMessages.clear();
+            ai->mIgnoredMessages.push_back(-1);
+            s->mHitsInRow = 0;
             unk10++;
             return 0;
         }
@@ -3436,50 +3592,52 @@ int Class_8002CD40::step()
         return 0;
     } else if (unk10 == 2) {
         if (!((int)randomInt(100) < 0x33)) {
-            fn_8003AD98(1.0f, ai, "att_comboa", 0, 1);
+            startComboAttack(1.0f, ai, "att_comboa", 0, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", 0, 1);
+            startComboAttack(1.0f, ai, "att_combob", 0, 1);
         }
         unk10++;
         return 0;
     } else {
-        ai->unk90.clear();
+        ai->mIgnoredMessages.clear();
         return 1;
     }
 }
 
+// 0x8003C3D8
 // The new sword minion gets hit
-void fn_8003C3D8(Class_80044144* ai)
+void startSwordMinionHit(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002CD40);
+    ai->addTask(new SwordMinionHitTask);
 }
 
 // Blocks, if the player is close (or lets it) and in front
-class Class_8002D3C0 : public Class_8000E4D0 {
+class SwordMinionBlockTask : public AITask {
 public:
+    // 0x8003C434: the implicit destructor
     virtual int step();
 };
 
-int Class_8002D3C0::step()
+int SwordMinionBlockTask::step()
 {
-    // NON-MATCHING: 44 of 102 instructions differ, starting before the call to fn_8001DDB4.
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (!(c->unk23C == 4 || c->unk23C == 8)) {
+    // NON-MATCHING: 44 of 102 instructions differ, starting before the call to facesPlayer.
+    CritterAI* ai = mAI;
+    Critter* p = fn_8000E4D0_inline();
+    Critter* c = ai->mCritter;
+    if (!(c->mAIState == 4 || c->mAIState == 8)) {
         Vec d = p->mPosition - c->mPosition;
         if (unk10 != 0) {
             return 1;
         }
         if (9.0f <= d.lengthSquared()) {
             int ok = unk10;
-            fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(c, &ok)));
+            fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(c, &ok)));
             if (!ok) {
                 goto done;
             }
         }
-        if (fn_8001DDB4(90.0f, c, 1) && fn_8001DA30(90.0f, c, 0)) {
-            fn_8003A6D8(ai, 0, 0.5f);
+        if (facesPlayer(90.0f, c, 1) && playerSees(90.0f, c, 0)) {
+            startBlockAndHit(ai, 0, 0.5f);
         }
     done:
         unk10++;
@@ -3489,40 +3647,41 @@ int Class_8002D3C0::step()
 }
 
 // The new sword minion dodges back (sideways one way or the other), then attacks or dodges
-class Class_8002D558 : public Class_8000E4D0 {
+class SwordMinionDodgeTask : public AITask {
 public:
+    // 0x8003C464: the implicit destructor
     virtual int step();
     virtual void onSuspend();
 
-    int unk14;  // stays
+    /* 0x14 */ int mStays;
 };
 
-int Class_8002D558::step()
+int SwordMinionDodgeTask::step()
 {
-    // NON-MATCHING: the original calls Class_80044144::fn_8004E558 where ours inlines it; an
+    // NON-MATCHING: the original calls CritterAI::addTask where ours inlines it; an
     // if/else is laid out the other way round; 25 of 190 instructions differ (ours has 15 fewer),
     // starting before the call to __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Struct_8002B7C0_State* s = (Struct_8002B7C0_State*)ai->unkA8;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    SwordMinionState* s = (SwordMinionState*)ai->unkA8;
     if (unk10 == 0) {
         c->fn_8006B858(0);
-        s->unk28 = 1;
+        s->mDodged = 1;
         if (randomInt(100) < 0x32) {
-            fn_8003AAAC(ai, 0xAD, 5, 1.0f);
+            startAnimTowardsPlayer(ai, 0xAD, 5, 1.0f);
         } else {
-            fn_8003AAAC(ai, 0xAE, 5, 1.0f);
+            startAnimTowardsPlayer(ai, 0xAE, 5, 1.0f);
         }
     } else if (unk10 == 1) {
-        ai->fn_80006428(ai->fn_80005A98(1, 1), 4);
-        ai->fn_80047BE4(1.0f, 0);
+        ai->playAnim(ai->fn_80005A98(1, 1), 4);
+        ai->waitSeconds(1.0f, 0);
     } else if (unk10 == 2) {
-        s->unk28 = 0;
-        if (unk14) {
+        s->mDodged = 0;
+        if (mStays) {
             return 1;
         }
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
         if (((int)randomInt(100) < 0x32 || !fn_8001DEB0(ai)) && !fn_8001E018(ai)) {
             fn_8001E168(ai);
         }
@@ -3533,27 +3692,29 @@ int Class_8002D558::step()
     return 0;
 }
 
-void Class_8002D558::onSuspend()
+// 0x8003C494
+void SwordMinionDodgeTask::onSuspend()
 {
-    unk14 = 1;
+    mStays = 1;
 }
 
-void fn_8003C4A0(Class_80044144* ai)
+// 0x8003C4A0
+void startSwordMinionDodge(CritterAI* ai)
 {
-    Class_8002D558* t = new Class_8002D558;
-    t->unk14 = 0;
-    ai->fn_8004E558(t);
+    SwordMinionDodgeTask* task = new SwordMinionDodgeTask;
+    task->mStays = 0;
+    ai->addTask(task);
 }
 
 // The rock boss's fists hit: objects get a blast (and a fist pound), the player a hit (and
 // maybe a knockdown or a push)
-void fn_8002D850(Class_800683D4* c, int a, SweepHit* hit)
+void fn_8002D850(Critter* c, int a, SweepHit* hit)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 44 of 338 instructions differ
     // (ours has 1 fewer), starting before the call to __14Class_800FE1A0.
     Vec pos = fn_8000EBC8_inline(c, a);
     if (!hit->mThing->asCritter()) {
-        hit->mThing->handleMessage(tempPtr(Struct_8001C730_Msg((Class_800683D4*)hit->mThing, hit->mPoint)));
+        hit->mThing->handleMessage(tempPtr(BlastMessage((Critter*)hit->mThing, hit->mPoint)));
         EffectHandle unused;
         Mat t;
         makeTranslation(t, hit->mPoint);
@@ -3561,45 +3722,45 @@ void fn_8002D850(Class_800683D4* c, int a, SweepHit* hit)
         CellList cells(getThingCell(c));
         fx.fn_800FE2E8("characters/boss_rock/fx/fx_fist_pound", &cells, 1, 0, &t, -1);
     }
-    Class_800683D4* o = (Class_800683D4*)hit->mThing->asCritter();
+    Critter* o = (Critter*)hit->mThing->asCritter();
     if (o != fn_8000E4D0_inline()) {
         return;
     }
-    Struct_800D4398* atk = *(Struct_800D4398**)((char*)c + 0x208);
+    AttackInfo* atk = (AttackInfo*)c->unk208;
     if (!atk) {
-        o->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, fn_800D435C(c->unk134), -1, 0)));
+        o->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, getSpeciesDamage(c->mSpecies), -1, 0)));
         return;
     }
-    int damage = atk->unk4;
-    if (atk->unkC != 0) {
-        o->handleMessage(tempPtr(Struct_8000E4D0_Msg(0x2A, c)));
+    int damage = atk->mDamage;
+    if (atk->mUnblockable != 0) {
+        o->handleMessage(tempPtr(SenderMessage(0x2A, c)));
     }
-    if (atk->unk8 && !fn_8000E4D0_inline()->fn_8006B860()) {
+    if (atk->mKnockdown && !fn_8000E4D0_inline()->fn_8006B860()) {
         Vec d = (fn_8000E4D0_inline()->mPosition - c->mPosition).normalized();
         d.mZ = 0.0f;
         Vec v = d * 16.0f + Vec(0.0f, 0.0f, fastSqrt(800.0f));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, damage, -1, 0)));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, damage)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, damage)));
     } else {
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, hit->mPoint, 1.0f, damage, -1, 0)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, hit->mPoint, 1.0f, damage, -1, 0)));
     }
 }
 
-void fn_8003C754(Class_80044144* ai);
-void fn_8003C870(Class_80044144* ai);
+void startDie(CritterAI* ai);
+void startRockBossRoll(CritterAI* ai);
 
 // The rock boss's messages: a hit wakes it up; while it isn't blocking, only hits close to its
 // "abs" bone hurt it
-void fn_8002DD98(Class_80044144* ai, const int* msg)
+void fn_8002DD98(CritterAI* ai, const int* msg)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 42 of 168 instructions differ
-    // (ours has 3 fewer), starting before the call to Class_800683D4::fn_8006BC44.
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    // (ours has 3 fewer), starting before the call to Critter::stopHitEffect.
+    Critter* c = ai->mCritter;
+    c->stopHitEffect();
     switch (msg[0]) {
     case 3:
-        if (c->unk23C == 0) {
-            fn_8003A388(ai, "WAKE_UP");
+        if (c->mAIState == 0) {
+            sendNodeEvent(ai, "WAKE_UP");
             return;
         }
         if (!c->fn_8006B860()) {
@@ -3615,20 +3776,20 @@ void fn_8002DD98(Class_80044144* ai, const int* msg)
             Vec p;
             transformPoint(m, Vec(0.0f, 0.0f, 0.0f), p);
             if ((p - *(const Vec*)(msg + 2)).lengthSquared() < 3.0) {
-                c->fn_8006B444(0.0f);
-                c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-                if (c->unk22C < 1) {
-                    fn_8003C754(ai);
+                c->setKnockback(0.0f);
+                c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+                if (c->mHealth < 1) {
+                    startDie(ai);
                     return;
                 }
-                fn_8003C870(ai);
+                startRockBossRoll(ai);
                 return;
             }
             return;
         }
         // fall through
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     case 0x1D:
@@ -3638,108 +3799,117 @@ void fn_8002DD98(Class_80044144* ai, const int* msg)
 }
 
 // The rock boss
-class Class_8002E174 : public Class_8000E4D0 {
+class RockBossTask : public AITask {
 public:
-    Class_8002E174(Class_80044144* ai) : unk14(ai->unk28, "m_rumble") {}
+    // 0x8003C500: the implicit destructor
+    // 0x8003C5E4
+    RockBossTask(CritterAI* ai) : unk14(ai->mCritter, "m_rumble") {}
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Class_80039EB4 unk14;
-    float unk38;  // its reach
+    /* 0x14 */ BoneShakeWatcher unk14;
+    /* 0x38 */ float mReach;
 };
 
-void fn_8002E038(Class_80044144* ai, const char* arg)
+// 0x8002E038
+void makeBossRock(CritterAI* ai, const char* arg)
 {
-    Class_8002E174* t = new Class_8002E174(ai);
+    RockBossTask* task = new RockBossTask(ai);
     if (strlen(arg) != 0) {
-        t->unk38 = atof(arg);
+        task->mReach = atof(arg);
     } else {
-        t->unk38 = 25.0f;
+        task->mReach = 25.0f;
     }
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x200);
-    ai->fn_8004E558(t);
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x200);
+    ai->addTask(task);
 }
 
 extern float lbl_803BE3B8;
-void fn_8003CAD8(Class_80044144* ai);
+void startMachineFight(CritterAI* ai);
 
-int Class_8002E174::step()
+// 0x8002E174
+int RockBossTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk23C = 0;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->mAIState = 0;
     switch (unk10) {
     case 0:
-        if (!c->unk288) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8002D850);
-            *(std::string*)((char*)w + 0x2C8) = "L_hand";
-            *(std::string*)((char*)w + 0x2D8) = "R_hand";
-            *(std::string*)((char*)w + 0x2F8) = "R_elbow";
-            *(std::string*)((char*)w + 0x2E8) = "L_elbow";
-            *(std::string*)((char*)w + 0x388) = "R_shoulder";
-            *(std::string*)((char*)w + 0x398) = "L_shoulder";
+        if (!critter->mWeaponTracker) {
+            WeaponTracker* weapon = new WeaponTracker(critter, fn_8002D850);
+            weapon->mBoneNames[2] = "L_hand";
+            weapon->mBoneNames[3] = "R_hand";
+            weapon->mBoneNames[5] = "R_elbow";
+            weapon->mBoneNames[4] = "L_elbow";
+            weapon->mBoneNames[14] = "R_shoulder";
+            weapon->mBoneNames[15] = "L_shoulder";
         }
-        ai->fn_8004E558(new Class_8001E78C);
+        ai->addTask(new FidgetTask);
         unk10++;
         return 2;
     case 1: {
-        fn_8003AE6C(lbl_803BE3B8, unk38, ai, "head");
+        startWaitInReach(lbl_803BE3B8, mReach, ai, "head");
         unk10++;
         return 0;
     }
     case 2:
         ai->dropOthers();
-        fn_8003CAD8(ai);
+        startMachineFight(ai);
         unk10 = 0;
         return 0;
     }
     return 3;
 }
 
-void Class_8002E174::onResume()
+// 0x8003C6D0
+void RockBossTask::onResume()
 {
 }
 
-int Class_8002E174::onEvent(int msg)
+// 0x8003C6D4
+int RockBossTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "WAKE_UP") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "WAKE_UP") == 0) {
         unk10 = 2;
     }
     return 1;
 }
 
 // Dies: answers no messages, falls, then goes
-class Class_8002EF44 : public Class_8000E4D0 {
+class DieTask : public AITask {
 public:
+    // 0x8003C724: the implicit destructor
     virtual int step();
 };
 
-int Class_8002EF44::step()
+// 0x8002EF44
+int DieTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
-        c->unk254 = 10;
-        ai->fn_8004A1E4(0x67, 4, 1.0f);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
+        critter->mFlashTime = 10;
+        ai->rootMotion(0x67, 4, 1.0f);
         unk10++;
         return 0;
     case 1:
-        ai->fn_80046098();
+        ai->startBreakApart();
         unk10++;
         return 0;
     }
     return 1;
 }
 
+// 0x8003C754
 // Dies
-void fn_8003C754(Class_80044144* ai)
+void startDie(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002EF44);
+    ai->addTask(new DieTask);
 }
 
 // Whether an animation's time passed x since the last frame (it may have wrapped around)
@@ -3752,35 +3922,37 @@ static inline bool fn_8002F114_inline2(float last, float t, float x)
     return crossed;
 }
 
-extern float lbl_803BE3BC;  // the roll's animation time in the last frame
+extern float g_lastRollTime;  // the roll's animation time in the last frame
 
 // The rock boss rolls at the player for a while, pounding the ground, and hits the player or
 // objects in its way
-class Class_8002F114 : public Class_8000E4D0 {
+class RockBossRollTask : public AITask {
 public:
-    Class_8002F114(Class_80044144* ai) : unk14(ai->Task::mManager, 7) {}
+    // 0x8003C7B0: the implicit destructor
+    // 0x8003C80C
+    RockBossRollTask(CritterAI* ai) : mDuration(ai->Task::mManager, 7) {}
     virtual int step();
 
-    Class_800DFF98 unk14;  // how long it rolls
-    EffectHandle unk38;
+    /* 0x14 */ FrameTimer mDuration;  // how long it rolls
+    /* 0x38 */ EffectHandle unk38;
 };
 
-int Class_8002F114::step()
+int RockBossRollTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x40 bytes smaller; 187 of 650 instructions
     // differ (ours has 6 more), starting before the call to __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Struct_800683D4_Params* params = c->unk134;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    Critter* p = fn_8000E4D0_inline();
+    Species* params = c->mSpecies;
     if (unk10 == 0) {
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
-        ai->fn_8004E558(new Class_8003A9B0);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
+        ai->addTask(new KnockAboutTask);
         unk10++;
         return 0;
     } else if (unk10 == 1) {
-        fn_8003AC58(ai, "att_roll_start", 4, 1);
+        playAnimByName(ai, "att_roll_start", 4, 1);
         unk10++;
         return 0;
     } else if (unk10 == 2) {
@@ -3790,48 +3962,48 @@ int Class_8002F114::step()
         }
         return 3;
     } else if (unk10 == 3) {
-        unk14.fn_800E0068(10.0f);
-        fn_8003AC58(ai, "att_roll", 3, 1);
+        mDuration.startTimer(10.0f);
+        playAnimByName(ai, "att_roll", 3, 1);
         unk10++;
         return 2;
     } else if (unk10 == 4) {
-        if (unk14.unk20 == 3) {
+        if (mDuration.mState == 3) {
             unk10 = 5;
-            lbl_803BE3BC = 0.0f;
+            g_lastRollTime = 0.0f;
         } else {
-            float t = c->unk138->fn_800F4FBC();
+            float t = c->mAnimPlayer->getProgress();
             Mat m;
             makeTranslation(m, c->getCenter() + Vec(0.0f, 0.0f, -c->getRadius()));
-            if (fn_8002F114_inline2(lbl_803BE3BC, t, 0.0f) || fn_8002F114_inline2(lbl_803BE3BC, t, 0.5f) != 0) {
+            if (fn_8002F114_inline2(g_lastRollTime, t, 0.0f) || fn_8002F114_inline2(g_lastRollTime, t, 0.5f) != 0) {
                 EffectHandle fx;
                 CellList cells(getThingCell(c));
                 fx.fn_800FE2E8("characters/boss_rock/fx/fx_fist_pound", &cells, 1, 0, &m, -1);
             }
             Vec d = p->mPosition - c->mPosition;
             SweepHit hit;
-            lbl_803BE3BC = t;
-            if (fn_80149624((BoxTree*)g_sim->things, unkC->unk28, c->mPosition, c->mPosition + ai->Class_8006BB78::unk0 * ai->getManager()->mScaledFrameTime, 0.0f, 4.0f, 4.0f, 0x8000, &hit)) {
+            g_lastRollTime = t;
+            if (fn_80149624((BoxTree*)g_sim->things, mAI->mCritter, c->mPosition, c->mPosition + ai->CritterController::mVelocity * ai->getManager()->mScaledFrameTime, 0.0f, 4.0f, 4.0f, 0x8000, &hit)) {
                 if (!hit.mThing->asCritter()) {
-                    hit.mThing->handleMessage(tempPtr(Struct_8001C730_Msg((Class_800683D4*)hit.mThing, Vec(hit.mPoint))));
+                    hit.mThing->handleMessage(tempPtr(BlastMessage((Critter*)hit.mThing, Vec(hit.mPoint))));
                 } else if (hit.mThing == fn_8000E4D0_inline()) {
                     Vec n = Vec(d.mX, d.mY, 0.0f).normalized();
                     Vec v = n * 16.0f + Vec(0.0f, 0.0f, fastSqrt(400.0f));
-                    fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, Vec(c->mPosition), 1.0f, 0x14, -1, 0)));
-                    fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, 0x14)));
-                    lbl_803BE3BC = 0.0f;
+                    fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, Vec(c->mPosition), 1.0f, 0x14, -1, 0)));
+                    fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, 0x14)));
+                    g_lastRollTime = 0.0f;
                     unk10++;
                 }
             }
             int done;
             Quat r = c->getRotation();
-            Quat q = fn_8003F3B0(params->unk120, r, d, &done);
-            ai->Class_8006BB78::unk0 = d;
-            ai->fn_80006310(q, d, 1, 0);
+            Quat q = turnTowards(params->mTurnSpeed, r, d, &done);
+            ai->CritterController::mVelocity = d;
+            ai->moveWithGravity(q, d, 1, 0);
         }
     }
     if (unk10 == 5) {
-        fn_8003AC58(ai, "att_roll_end", 5, 1);
-        *(float*)((char*)c->unk138 + 0x54) = 1.0f;
+        playAnimByName(ai, "att_roll_end", 5, 1);
+        c->mAnimPlayer->mBlendTime = 1.0f;
         unk10++;
     }
     if (unk10 == 6 && ai->fn_800063C4()) {
@@ -3840,13 +4012,14 @@ int Class_8002F114::step()
     return 3;
 }
 
-void fn_8003C870(Class_80044144* ai)
+// 0x8003C870
+void startRockBossRoll(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002F114(ai));
+    ai->addTask(new RockBossRollTask(ai));
 }
 
 // The rock boss's projectile
-static Struct_800C2FE0 lbl_8024B868 = {
+static ProjectileDesc s_rockBossShot = {
     "characters/boss_rock/fx/fx_projectile",
     "characters/boss_rock/fx/fx_targethit",
     "characters/boss_rock/fx/fx_groundhit",
@@ -3861,63 +4034,65 @@ static Struct_800C2FE0 lbl_8024B868 = {
 };
 
 // Drops a rock near where the player will be (now and then right on the player)
-void fn_8002FB24(Class_8000E4D0* task)
+void fn_8002FB24(AITask* task)
 {
     // NON-MATCHING: the original's stack frame is 0x30 bytes larger; 135 of 185 instructions differ
     // (ours has 13 fewer), starting before the call to randomFloat.
-    Class_80044144* ai = task->unkC;
+    CritterAI* ai = task->mAI;
     for (int i = 1; i != 0; i--) {
-        Class_800683D4* c = ai->unk28;
+        Critter* c = ai->mCritter;
         Vec r(randomFloat(-4.0f, 4.0f), randomFloat(-4.0f, 4.0f), randomFloat(-0.0f, 0.0f));
         if (randomInt(100) < 10) {
             r = Vec(0.0f, 0.0f, 0.0f);
         }
-        Struct_800C1388_At at;
-        at.unk0.set(0.0f, 0.0f, 0.0f);
-        at.unkC = 0xFFFFFFFF;
-        Class_800683D4* p = fn_8000E4D0_inline();
+        CellPosition at;
+        Critter* p = fn_8000E4D0_inline();
         Vec ahead = p->getCenter() + p->getVelocity() * 45.0f * ai->Task::mManager->mScaledFrameTime;
-        at.unk0 = r + (ahead + Vec(0.0f, 0.0f, 10.0f));
-        at.unkC = getThingCell(fn_8000E4D0_inline()).mIndex;
+        at.mPosition = r + (ahead + Vec(0.0f, 0.0f, 10.0f));
+        at.mCell = getThingCell(fn_8000E4D0_inline()).mIndex;
         Vec v(0.0f, 0.0f, 0.0f);
         Vec g(0.0f, 0.0f, -50.0f);
-        Class_800C1388* o = fn_800C2FE0(&lbl_8024B868, c, &at, &v, &g, 0, 0.0f);
+        Projectile* o = fireProjectile(&s_rockBossShot, c, &at, &v, &g, 0, 0.0f);
         if (o) {
-            o->fn_800C1644(lbl_8024B868.unk0, 1, 0);
+            o->fn_800C1644(s_rockBossShot.mEffect, 1, 0);
         }
     }
 }
 
 // The Mad Jack machine fighting: closes in, attacks, then rumbles until its timer runs out and
 // is vulnerable for a while
-class Class_8002FE08 : public Class_8000E4D0 {
+class MachineFightTask : public AITask {
 public:
-    Class_8002FE08(Class_80044144* ai) : unk14(ai->Task::mManager, 7) {}
+    // 0x8003C9BC: the implicit destructor
+    // 0x8003CA0C
+    MachineFightTask(CritterAI* ai) : mDuration(ai->Task::mManager, 7) {}
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Class_800DFF98 unk14;  // how long it fights
-    int unk38;
+    /* 0x14 */ FrameTimer mDuration;  // how long it fights
+    /* 0x38 */ int unk38;
 };
 
 // Turns into a rock-dropping run
-class Class_8003C914 : public Class_8000E4D0 {
+class RockDropTask : public AITask {
 public:
+    // 0x8003C8E4: the implicit destructor
     virtual int step();
 };
 
-int Class_8003C914::step()
+// 0x8003C914
+int RockDropTask::step()
 {
-    Class_80044144* ai = unkC;
-    if (0 < fn_8000E4D0_inline()->unk22C) {
+    CritterAI* ai = mAI;
+    if (0 < fn_8000E4D0_inline()->mHealth) {
         switch (unk10) {
         case 0:
             fn_8002FB24(this);
             unk10++;
             return 0;
         case 1:
-            ai->fn_80047BE4(randomFloat(0.125f, 0.25f), 0);
+            ai->waitSeconds(randomFloat(0.125f, 0.25f), 0);
             unk10 = 0;
             return 0;
         }
@@ -3925,46 +4100,47 @@ int Class_8003C914::step()
     return 1;
 }
 
-int Class_8002FE08::step()
+// 0x8002FE08
+int MachineFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d = fastSqrt((p->mPosition - c->mPosition).lengthSquared());
+    float dist = fastSqrt((critter2->mPosition - critter->mPosition).lengthSquared());
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        c->unk1B8 = 1;
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d < 6.0f) {
+        ai->mIgnoredMessages.clear();
+        critter->unk1B8 = 1;
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (dist < 6.0f) {
             unk10++;
         } else {
-            fn_8003AB88(10.0f, 6.0f, ai, 0x28, 1);
+            startRunToPlayer(10.0f, 6.0f, ai, 0x28, 1);
         }
         return 3;
     case 1: {
-        unk14.fn_800E0068(10.0f);
+        mDuration.startTimer(10.0f);
         unk38 = 0;
         fn_80022380_inline(ai, 0x2E);
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 3);
         fn_80022380_inline(ai, 0x1F);
-        int r = randomInt(100);
-        int n = randomInt(1) + 2;
-        if (r >= 0x33) {
-            fn_8003AD98(1.0f, ai, "att_comboa", n, 1);
+        int result = randomInt(100);
+        int count = randomInt(1) + 2;
+        if (result >= 0x33) {
+            startComboAttack(1.0f, ai, "att_comboa", count, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", n, 1);
+            startComboAttack(1.0f, ai, "att_combob", count, 1);
         }
-        Class_800DFF98& t = unk14;
-        if (t.unk20 == 3) {
-            t.fn_800E01F8();
+        FrameTimer& frameTimer = mDuration;
+        if (frameTimer.mState == 3) {
+            frameTimer.stopTimer();
             unk10++;
         } else {
             unk10 = 0;
@@ -3972,44 +4148,46 @@ int Class_8002FE08::step()
         return 0;
     }
     case 2:
-        ai->fn_8004E558(new Class_8003C914);
+        ai->addTask(new RockDropTask);
         unk10++;
         return 2;
     case 3: {
-        Class_800DFF98& t = unk14;
-        t.fn_800E0068(10.0f);
-        fn_8001FC98(1.0f, ai, "att_rumble", 0);
-        if (t.unk20 == 3) {
+        FrameTimer& frameTimer = mDuration;
+        frameTimer.startTimer(10.0f);
+        startAttack(1.0f, ai, "att_rumble", 0);
+        if (frameTimer.mState == 3) {
             ai->dropOthers();
-            t.fn_800E01F8();
+            frameTimer.stopTimer();
             unk10++;
         }
         return 3;
     }
     case 4:
-        for (int* q = ai->unk90.begin(); q != ai->unk90.end(); q++) {
-            if (*q == 3) {
-                ai->unk90.erase(q);
+        for (int* out = ai->mIgnoredMessages.begin(); out != ai->mIgnoredMessages.end(); out++) {
+            if (*out == 3) {
+                ai->mIgnoredMessages.erase(out);
                 break;
             }
         }
-        c->unk1B8 = 0;
-        fn_8003AC58(ai, "vulnerable", 4, 1);
+        critter->unk1B8 = 0;
+        playAnimByName(ai, "vulnerable", 4, 1);
         unk10 = 0;
         return 0;
     }
     return 1;
 }
 
-void Class_8002FE08::onResume()
+// 0x8003CA68
+void MachineFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_8002FE08::onEvent(int msg)
+// 0x8003CA74
+int MachineFightTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "BREAK_PLATFORM") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "BREAK_PLATFORM") == 0) {
         unk10 = 1;
     }
     if (unk10 == 4) {
@@ -4018,29 +4196,24 @@ int Class_8002FE08::onEvent(int msg)
     return 1;
 }
 
-void fn_8003CAD8(Class_80044144* ai)
+// 0x8003CAD8
+void startMachineFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8002FE08(ai));
+    ai->addTask(new MachineFightTask(ai));
 }
 
-// A position and the cell it is in
-struct Struct_80030A2C_Where {
-    Struct_80030A2C_Where(const Vec& p, unsigned long cell) : unk0(p), unkC(cell) {}
-
-    Vec unk0;
-    unsigned long unkC;
-};
-
 // The Mad Jack machine's projectile: it waits, then flies to Mad Jack's gun, faster and faster
-class Class_80030A2C : public EffectHost, public Task {
+class MachineShot : public EffectHost, public Task {
 public:
-    Class_80030A2C(Class_800683D4* owner, const Vec& p, const Vec& v, const Vec& a)
-        : Task(g_sim->scheduler, 5), unk20(owner), unk34(0), unk38(1.5f), unk3C(v),
-          unk48(p, getThingCell(fn_8000E4D0_inline()).mIndex), unk58(a), unk64(p), unk70(0.0f)
+    // 0x8003CB48
+    MachineShot(Critter* owner, const Vec& pos, const Vec& vel, const Vec& from)
+        : Task(g_sim->scheduler, 5), mOwner(owner), mArrived(0), mDuration(1.5f), mVelocity(vel),
+          mAt(pos, getThingCell(fn_8000E4D0_inline()).mIndex), mAcceleration(from), mStart(pos), unk70(0.0f)
     {
         scheduleNextFrame(this);
     }
-    ~Class_80030A2C()
+    // 0x8003CCEC
+    ~MachineShot()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -4051,145 +4224,152 @@ public:
     virtual void fn_v02(CellList& out);
     virtual void getControls(float* v);
     virtual void update();
-    int fn_8003CDF8();  // it has arrived
-    void fn_8003CE00();  // moves its effect
+    int hasArrived();
+    void moveEffect();  // moves its effect
 
-    WeakRef<Thing> unk20;  // its owner
-    EffectHandle unk28;  // its effect
-    int unk34;  // it has arrived
-    float unk38;  // how long it waits
-    Vec unk3C;  // velocity
-    Struct_80030A2C_Where unk48;  // where it is, and its cell
-    Vec unk58;  // acceleration
-    Vec unk64;  // where it started
-    float unk70;
+    /* 0x20 */ WeakRef<Thing> mOwner;
+    /* 0x28 */ EffectHandle mEffect;
+    /* 0x34 */ int mArrived;  // it has arrived
+    /* 0x38 */ float mDuration;  // how long it waits
+    /* 0x3C */ Vec mVelocity;
+    /* 0x48 */ CellPosition mAt;  // where it is, and its cell
+    /* 0x58 */ Vec mAcceleration;
+    /* 0x64 */ Vec mStart;  // where it started
+    /* 0x70 */ float unk70;
 };
 
-void Class_80030A2C::fn_v02(CellList& out)
+// 0x80030A2C
+void MachineShot::fn_v02(CellList& out)
 {
     CellList cells(getThingCell(fn_8000E4D0_inline()));
     out = cells;
 }
 
-void Class_80030A2C::getControls(float* v)
+// 0x8003CB44
+void MachineShot::getControls(float* values)
 {
 }
 
-int Class_80030A2C::fn_8003CDF8()
+// 0x8003CDF8
+int MachineShot::hasArrived()
 {
-    return unk34;
+    return mArrived;
 }
 
-void Class_80030A2C::fn_8003CE00()
+// 0x8003CE00
+void MachineShot::moveEffect()
 {
-    Mat m;
-    makeTranslation(m, unk48.unk0);
-    unk28.setMatrix(m);
+    Mat matrix;
+    makeTranslation(matrix, mAt.mPosition);
+    mEffect.setMatrix(matrix);
 }
 
-void Class_80030A2C::update()
+void MachineShot::update()
 {
     // NON-MATCHING: the original computes the first cell list's address before getThingCell and
     // schedules the vector maths differently
-    if (0.0f < unk38) {
-        unk38 -= getManager()->mScaledFrameTime;
+    if (0.0f < mDuration) {
+        mDuration -= getManager()->mScaledFrameTime;
         scheduleNextFrame(this);
         return;
     }
-    if (unk28.isEmpty()) {
+    if (mEffect.isEmpty()) {
         Mat m;
-        makeTranslation(m, Vec(unk48.unk0));
-        CellList cells(getThingCell(unk20.get()));
-        unk28.fn_800FE2E8("characters/madjack/fx/fx_projectile", &cells, 0, 0, &m, -1);
+        makeTranslation(m, Vec(mAt.mPosition));
+        CellList cells(getThingCell(mOwner.get()));
+        mEffect.fn_800FE2E8("characters/madjack/fx/fx_projectile", &cells, 0, 0, &m, -1);
     }
-    Vec from = unk48.unk0;
+    Vec from = mAt.mPosition;
     float top = fastSqrt(120.0f);
-    unk3C += unk58 * getManager()->mScaledFrameTime;
-    float v2 = unk3C.lengthSquared();
+    mVelocity += mAcceleration * getManager()->mScaledFrameTime;
+    float v2 = mVelocity.lengthSquared();
     if (v2 > top * top && v2 != 0.0f) {
-        unk3C *= top * fastRsqrt(v2);
+        mVelocity *= top * fastRsqrt(v2);
     }
-    Vec gun = fn_8001C858((Class_800683D4*)unk20.get(), "m_gun");
-    float a = fastSqrt(unk58.lengthSquared());
-    unk58 = gun - from;
-    float l2 = unk58.lengthSquared();
+    Vec gun = fn_8001C858((Critter*)mOwner.get(), "m_gun");
+    float a = fastSqrt(mAcceleration.lengthSquared());
+    mAcceleration = gun - from;
+    float l2 = mAcceleration.lengthSquared();
     if (l2 != 0.0f) {
-        unk58 *= fastRsqrt(l2) * (a + 2.0f);
+        mAcceleration *= fastRsqrt(l2) * (a + 2.0f);
     }
     if (8000.0f < a) {
-        unk3C = unk58 * getManager()->mScaledFrameTime;
-        float m2 = unk58.lengthSquared();
+        mVelocity = mAcceleration * getManager()->mScaledFrameTime;
+        float m2 = mAcceleration.lengthSquared();
         if (m2 != 0.0f) {
-            unk58 *= fastRsqrt(m2) * 8000.0f;
+            mAcceleration *= fastRsqrt(m2) * 8000.0f;
         }
     }
     Vec p;
-    float d2 = (unk48.unk0 - gun).lengthSquared();
+    float d2 = (mAt.mPosition - gun).lengthSquared();
     if (d2 < 1.0f) {
-        p = unk48.unk0 + (gun - unk48.unk0) * getManager()->mScaledFrameTime * 32.0f;
+        p = mAt.mPosition + (gun - mAt.mPosition) * getManager()->mScaledFrameTime * 32.0f;
     } else {
-        p = unk48.unk0 + unk3C * getManager()->mScaledFrameTime;
+        p = mAt.mPosition + mVelocity * getManager()->mScaledFrameTime;
     }
-    unk48.unk0 = p;
-    fn_8003CE00();
+    mAt.mPosition = p;
+    moveEffect();
     if (d2 < 0.25f) {
-        unk28.stop(0);
-        unk28.release();
+        mEffect.stop(0);
+        mEffect.release();
         Mat t;
-        makeTranslation(t, unk48.unk0);
+        makeTranslation(t, mAt.mPosition);
         EffectHandle fx;
         {
-            CellList cells(getThingCell(unk20.get()));
+            CellList cells(getThingCell(mOwner.get()));
             fx.fn_800FE2E8("characters/madjack/fx/fx_muzzle", &cells, 1, 0, &t, -1);
         }
-        unk34 = 1;
+        mArrived = 1;
     } else {
         scheduleNextFrame(this);
     }
 }
 
 // Waits for its projectile to arrive
-class Class_8003D1E0 : public Class_8000E4D0 {
+class WaitForShotTask : public AITask {
 public:
-    Class_8003D1E0(Class_800683D4* owner, Vec p, Vec v, Vec a) : unk14(owner, p, v, a) {}
+    // 0x80039BEC: the implicit destructor
+    WaitForShotTask(Critter* owner, Vec pos, Vec vel, Vec from) : unk14(owner, pos, vel, from) {}
     virtual int step();
 
-    Class_80030A2C unk14;
+    /* 0x14 */ MachineShot unk14;
 };
 
-int Class_8003D1E0::step()
+// 0x8003D1E0
+int WaitForShotTask::step()
 {
-    Class_80044144* ai = unkC;
+    CritterAI* ai = mAI;
     if (unk10 == 0) {
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
-        if (!unk14.fn_8003CDF8()) {
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
+        if (!unk14.hasArrived()) {
             return 3;
         }
         unk10++;
         return 0;
     }
     if (unk10 == 1) {
-        *(int*)((char*)ai->unkA8 + 0x28) = 1;
+        ai->unkA8[10] = 1;
     }
-    ai->unk90.clear();
+    ai->mIgnoredMessages.clear();
     return 1;
 }
 
-void fn_8003D74C(Class_80044144* ai);
-void fn_80031484(Class_80044144* ai, const Vec& p, const Vec& v, const Vec& a);
+void startMachineHit(CritterAI* ai);
+void fn_80031484(CritterAI* ai, const Vec& p, const Vec& v, const Vec& a);
 
 // The Mad Jack machine's force field state, which its behaviours reach through the controller
-class Class_8003CEF4 : public Task {
+class ForceFieldState : public Task {
 public:
-    Class_8003CEF4(Class_800683D4* c)
-        : Task(c->getManager(), 7), unk18(0), unk1C(0.0f), unk20(0.0f), unk28(0),
+    ForceFieldState(Critter* c)
+        : Task(c->getManager(), 7), mFlicker(0), unk1C(0.0f), unk20(0.0f), unk28(0),
           unk2C(c)
     {
         mFrame = 1 + mManager->mFrame;
         linkBefore(&mManager->mFrameLists[mFrame & 63]);
     }
-    ~Class_8003CEF4()
+    // 0x8003CE40
+    ~ForceFieldState()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -4198,15 +4378,15 @@ public:
         }
     }
     virtual void update();
-    void fn_8003F208(int now);  // shows the force field
-    void fn_8003F224(int now);  // hides the force field
+    void showField(int now);  // shows the force field
+    void hideField(int now);  // hides the force field
 
-    int unk18;  // how much it flickers
-    float unk1C;
-    float unk20;
-    SharedVarHandle* unk24;  // "disableForceField_<n>"
-    int unk28;
-    WeakRef<Thing> unk2C;
+    /* 0x18 */ int mFlicker;  // how much it flickers
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ float unk20;
+    /* 0x24 */ SharedVarHandle* mDisableVar;  // "disableForceField_<n>"
+    /* 0x28 */ int unk28;
+    /* 0x2C */ WeakRef<Thing> unk2C;
 };
 
 void moveTowards(float* v, float to, float dt, float rate);  // moves v towards to
@@ -4216,32 +4396,33 @@ static inline Vec4 operator*(const Vec4& v, float s)
     return Vec4(v.mX * s, v.mY * s, v.mZ * s, v.mW * s);
 }
 
-void Class_8003CEF4::update()
+// 0x8003CEF4
+void ForceFieldState::update()
 {
-    if (!unk2C.get() || 1 > ((Class_800683D4*)unk2C.get())->unk22C) {
+    if (!unk2C.get() || 1 > ((Critter*)unk2C.get())->mHealth) {
         return;
     }
     if (unk28) {
-        fn_8003F208(1);
+        showField(1);
     } else {
-        fn_8003F224(1);
+        hideField(1);
     }
-    Class_800F0F28* a = ((Class_800683D4*)unk2C.get())->unk138;
-    if (!a) {
+    AnimPlayer* player = ((Critter*)unk2C.get())->mAnimPlayer;
+    if (!player) {
         return;
     }
     moveTowards(&unk20, unk1C, mManager->mScaledFrameTime, 8.0f);
-    float k = 1.0f;
-    if (randomInt(100) < unk18) {
-        k = 0.0f;
+    float factor = 1.0f;
+    if (randomInt(100) < mFlicker) {
+        factor = 0.0f;
     }
-    Struct_800F5360* b = a->fn_800F4AFC("madjack");
-    if (b) {
-        static Mat lbl_802CAC20 = b->unk0;
-        b->unkBC = 1;
-        *(Vec4*)b->unk0[0] = *(const Vec4*)lbl_802CAC20[0] * k * unk20;
-        *(Vec4*)b->unk0[1] = *(const Vec4*)lbl_802CAC20[1] * k;
-        *(Vec4*)b->unk0[2] = *(const Vec4*)lbl_802CAC20[2] * k;
+    JointState* joint = player->fn_800F4AFC("madjack");
+    if (joint) {
+        static Mat s_jointRest = joint->mLocal;
+        joint->mSetOutside = 1;
+        *(Vec4*)joint->mLocal[0] = *(const Vec4*)s_jointRest[0] * factor * unk20;
+        *(Vec4*)joint->mLocal[1] = *(const Vec4*)s_jointRest[1] * factor;
+        *(Vec4*)joint->mLocal[2] = *(const Vec4*)s_jointRest[2] * factor;
     }
     mFrame = mManager->mFrame + 1;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
@@ -4249,20 +4430,20 @@ void Class_8003CEF4::update()
 
 // The Mad Jack machine's messages: hits hurt it while it's vulnerable; when Mad Jack dies it
 // throws him a projectile and its force field goes down
-void fn_80031274(Class_80044144* ai, const int* msg)
+void fn_80031274(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
+    Critter* c = ai->mCritter;
     switch (msg[0]) {
     case 3:
         if (!c->unk1B8) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            c->fn_8006B444(0.0f);
-            fn_8003D74C(ai);
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            c->setKnockback(0.0f);
+            startMachineHit(ai);
         }
         break;
     case 0x30: {
-        Class_800683D4* o = (Class_800683D4*)((Thing*)msg[1])->asCritter();
-        if (!o || strcmp((const char*)o->unk134, "madjack") != 0) {
+        Critter* o = (Critter*)((Thing*)msg[1])->asCritter();
+        if (!o || strcmp((const char*)o->mSpecies, "madjack") != 0) {
             break;
         }
         Vec dir = directionFromAngles(randomFloat(-3.1415927f, 3.1415927f), 0.0f);
@@ -4270,395 +4451,408 @@ void fn_80031274(Class_80044144* ai, const int* msg)
         Vec v = dir * 10.0f + Vec(0.0f, 0.0f, 5.0f);
         Vec at = o->mPosition;
         fn_80031484(ai, at, Vec(v), Vec(g));
-        ((Class_8003CEF4*)ai->unkA8)->unk24->set(1.0f);
+        ((ForceFieldState*)ai->unkA8)->mDisableVar->set(1.0f);
         break;
     }
     }
 }
 
-void fn_80031484(Class_80044144* ai, const Vec& p, const Vec& v, const Vec& a)
+void fn_80031484(CritterAI* ai, const Vec& p, const Vec& v, const Vec& a)
 {
     // NON-MATCHING: the original's stack frame is 0x30 bytes larger; the original copies a struct
     // field by field where ours copies words; 41 of 151 instructions differ (ours has 18 fewer),
     // starting before the call to __builtin_new.
-    ai->fn_8004E558(new Class_8003D1E0(ai->unk28, p, v, a));
+    ai->addTask(new WaitForShotTask(ai->mCritter, p, v, a));
 }
 
-extern SharedVarHandle lbl_803BF9D0;  // "disableForceField_1"
-extern SharedVarHandle lbl_803BF9D4;  // "disableForceField_2"
-extern SharedVarHandle lbl_803BF9D8;  // "disableForceField_3"
+extern SharedVarHandle g_disableForceField1;  // "disableForceField_1"
+extern SharedVarHandle g_disableForceField2;  // "disableForceField_2"
+extern SharedVarHandle g_disableForceField3;  // "disableForceField_3"
 
 // The Mad Jack machine
-class Class_80031884 : public Class_8000E4D0 {
+class MachineTask : public AITask {
 public:
-    Class_80031884(Class_800683D4* c) : unk24(c->getManager(), 7), unk48(0), unk4C(c) {}
+    // 0x8003D3A8: the implicit destructor
+    // 0x8003D49C
+    MachineTask(Critter* critter) : unk24(critter->getManager(), 7), unk48(0), unk4C(critter) {}
     virtual int step();
     virtual void onResume();
 
-    int unk14;
-    char unk18[0x4];
-    float unk1C;
-    float unk20;
-    Class_800DFF98 unk24;
-    int unk48;
-    Class_8003CEF4 unk4C;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ char unk18[0x4];
+    /* 0x1C */ float unk1C;
+    /* 0x20 */ float unk20;
+    /* 0x24 */ FrameTimer unk24;
+    /* 0x48 */ int unk48;
+    /* 0x4C */ ForceFieldState unk4C;
 };
 
-void fn_800316E0(Class_80044144* ai, const char* arg)
+// 0x800316E0
+void makeMadJackMachine(CritterAI* ai, const char* arg)
 {
-    Class_80031884* t = new Class_80031884(ai->unk28);
-    ai->unkA8 = (int*)&t->unk4C;
+    MachineTask* task = new MachineTask(ai->mCritter);
+    ai->unkA8 = (int*)&task->unk4C;
     if (strlen(arg) != 0) {
         switch (atoi(arg)) {
         case 1:
-            t->unk4C.unk24 = &lbl_803BF9D0;
+            task->unk4C.mDisableVar = &g_disableForceField1;
             break;
         case 2:
-            t->unk4C.unk24 = &lbl_803BF9D4;
+            task->unk4C.mDisableVar = &g_disableForceField2;
             break;
         case 3:
-            t->unk4C.unk24 = &lbl_803BF9D8;
+            task->unk4C.mDisableVar = &g_disableForceField3;
             break;
         }
     } else {
-        t->unk4C.unk24 = &lbl_803BF9D0;
+        task->unk4C.mDisableVar = &g_disableForceField1;
     }
-    t->unk1C = 1.0f;
-    t->unk20 = 1.0f;
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x1200);
-    ai->fn_8004E558(t);
+    task->unk1C = 1.0f;
+    task->unk20 = 1.0f;
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x1200);
+    ai->addTask(task);
 }
 
-int Class_80031884::step()
+// 0x80031884
+int MachineTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_8003CEF4* s = (Class_8003CEF4*)ai->unkA8;
-    Class_800683D4* c = ai->unk28;
-    if (s->unk24 && s->unk24->get() != 0.0f) {
-        Class_800DFF98& t = unk24;
-        c->unk1B8 = 0;
-        ai->unk28->setFlags(ai->unk28->mFlags | 0x1200);
-        if (t.unk20 == 0) {
-            t.fn_800E0068(10.0f);
-        } else if (t.unk20 == 3) {
-            c->unk1B8 = 1;
-            s->unk24->set(0.0f);
-            s->unk28 = 0;
-            lbl_803BF9DC.set(1.0f);
-            t.fn_800E01F8();
+    CritterAI* ai = mAI;
+    ForceFieldState* forceFieldState = (ForceFieldState*)ai->unkA8;
+    Critter* critter = ai->mCritter;
+    if (forceFieldState->mDisableVar && forceFieldState->mDisableVar->get() != 0.0f) {
+        FrameTimer& frameTimer = unk24;
+        critter->unk1B8 = 0;
+        ai->mCritter->setFlags(ai->mCritter->mFlags | 0x1200);
+        if (frameTimer.mState == 0) {
+            frameTimer.startTimer(10.0f);
+        } else if (frameTimer.mState == 3) {
+            critter->unk1B8 = 1;
+            forceFieldState->mDisableVar->set(0.0f);
+            forceFieldState->unk28 = 0;
+            g_spawnMadJack.set(1.0f);
+            frameTimer.stopTimer();
         }
     } else {
-        c->unk1B8 = 1;
+        critter->unk1B8 = 1;
     }
     return 3;
 }
 
-void Class_80031884::onResume()
+// 0x8003D5A8
+void MachineTask::onResume()
 {
     unk14 = 0;
 }
 
 
 // The Mad Jack machine gets hit: it reels by how hurt it is, or dies and spawns Mad Jack again
-class Class_80031964 : public Class_8000E4D0 {
+class MachineHitTask : public AITask {
 public:
+    // 0x8003D668: the implicit destructor
     virtual int step();
-    int fn_8003D5B4();  // how hurt it is: 2 to 4
-    int fn_8003D698();  // the animation for how hurt it is
+    int hurtLevel();  // how hurt it is: 2 to 4
+    int hurtAnim();  // the animation for how hurt it is
 };
 
-int Class_80031964::fn_8003D5B4()
+// 0x8003D5B4
+int MachineHitTask::hurtLevel()
 {
-    Class_800683D4* c = unkC->unk28;
-    int hp = c->unk22C;
-    float f = (float)hp / (float)fn_800D4448(c->unk134);
-    if (0.666f <= f) {
+    Critter* critter = mAI->mCritter;
+    int hp = critter->mHealth;
+    float value = (float)hp / (float)getSpeciesHealth(critter->mSpecies);
+    if (0.666f <= value) {
         return 2;
     }
-    if (f >= 0.333f) {
+    if (value >= 0.333f) {
         return 3;
     }
     return 4;
 }
 
-int Class_80031964::fn_8003D698()
+// 0x8003D698
+int MachineHitTask::hurtAnim()
 {
-    Class_800683D4* c = unkC->unk28;
-    int hp = c->unk22C;
-    float f = (float)hp / (float)fn_800D4448(c->unk134);
-    if (0.666f <= f) {
+    Critter* critter = mAI->mCritter;
+    int hp = critter->mHealth;
+    float value = (float)hp / (float)getSpeciesHealth(critter->mSpecies);
+    if (0.666f <= value) {
         return 0x71;
     }
-    if (f >= 0.333f) {
+    if (value >= 0.333f) {
         return 0x72;
     }
     return 0x73;
 }
 
-int Class_80031964::step()
+// 0x80031964
+int MachineHitTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Class_8003CEF4* s = (Class_8003CEF4*)ai->unkA8;
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    ForceFieldState* forceFieldState = (ForceFieldState*)ai->unkA8;
     switch (unk10) {
     case 0:
-        if (c->unk22C > 0) {
-            int n = s->unk18 + 5;
-            int v;
-            if (n > 0) {
-                v = 0x32;
-                if (v > n) {
-                    v = n;
+        if (critter->mHealth > 0) {
+            int count = forceFieldState->mFlicker + 5;
+            int value;
+            if (count > 0) {
+                value = 0x32;
+                if (value > count) {
+                    value = count;
                 }
             } else {
-                v = 0;
+                value = 0;
             }
-            s->unk18 = v;
-            ai->fn_80006428(fn_8003D698(), 4);
-            c->unk254 = 0x14;
+            forceFieldState->mFlicker = value;
+            ai->playAnim(hurtAnim(), 4);
+            critter->mFlashTime = 0x14;
             unk10++;
             return 0;
         }
-        lbl_803BF9DC.set(1.0f);
-        ai->fn_80046098();
+        g_spawnMadJack.set(1.0f);
+        ai->startBreakApart();
         break;
     case 1:
-        ai->fn_80049D84();
+        ai->waitAnim();
         unk10++;
         return 0;
     }
     return 1;
 }
 
+// 0x8003D74C
 // The Mad Jack machine gets hit
-void fn_8003D74C(Class_80044144* ai)
+void startMachineHit(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80031964);
+    ai->addTask(new MachineHitTask);
 }
 
 // Aku changes into another form: the new character takes his place
-class Class_80031F70 : public Class_8000E4D0 {
+class AkuChangeTask : public AITask {
 public:
-    Class_80031F70() {}
+    // 0x80039D04: the implicit destructor
+    AkuChangeTask() {}
     virtual int step();
 
-    std::string unk14;  // the animation he plays
-    std::string unk24;  // what he changes into
-    char unk34[0x4];
-    int unk38;  // waits for the animation
-    WeakRef<Thing> unk3C;  // the new form
+    /* 0x14 */ std::string mAnim;  // the animation he plays
+    /* 0x24 */ std::string mNewSpecies;  // what he changes into
+    /* 0x34 */ char unk34[0x4];
+    /* 0x38 */ int mWaitAnim;  // waits for the animation
+    /* 0x3C */ WeakRef<Thing> mNewForm;
 };
 
-void fn_80031AD0(Class_80044144* ai, const char* anim, const char* type, int wait)
+// 0x80031AD0
+void startAkuChange(CritterAI* ai, const char* anim, const char* type, int wait)
 {
-    Class_80031F70* t = new Class_80031F70;
-    t->unk14 = anim;
-    t->unk24 = type;
-    t->unk38 = wait;
-    ai->fn_8004E558(t);
+    AkuChangeTask* task = new AkuChangeTask;
+    task->mAnim = anim;
+    task->mNewSpecies = type;
+    task->mWaitAnim = wait;
+    ai->addTask(task);
 }
 
-int Class_80031F70::step()
+int AkuChangeTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x30 bytes smaller; an if/else is laid out the
     // other way round; 65 of 638 instructions differ (ours has 4 more), starting before the call to
     // __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     switch (unk10) {
     case 0: {
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
         ai->fn_80005318(c->getRotation());
-        *(int*)((char*)c + 0x28C) = 1;
-        Struct_8006C170 d;
-        std::string name(unk24 + " aku_morphed");
-        d.unk8 = fn_8006C2DC(unk24.c_str());
-        d.unkC = name.c_str();
-        d.unk0 = c->unk17C.mList;
-        d.unk4 = c->unk184;
+        c->unk28C = 1;
+        CritterDesc d;
+        std::string name(mNewSpecies + " aku_morphed");
+        d.mSpecies = loadSpecies(mNewSpecies.c_str());
+        d.mName = name.c_str();
+        d.mOwner = c->mOwner.mList;
+        d.mOwnerIndex = c->mOwnerIndex;
         d.unk38 = 0;
-        d.unk20 = c->getRotation();
-        d.unk14 = Vec(0.0f, 0.0f, 0.0f);
-        d.unk10 = c->mZone;
-        Class_800683D4* o = d.fn_8006C204(0);
-        unk3C.attach(o);
-        Class_800683D4* n = (Class_800683D4*)unk3C.get();
-        n->fn_8006B464(c->unk22C);
-        ((Class_800683D4*)unk3C.get())->unk1B8 = 0;
-        ((Class_800683D4*)unk3C.get())->unk224 = 0.0f;
+        d.mRotation = c->getRotation();
+        d.mPosition = Vec(0.0f, 0.0f, 0.0f);
+        d.mCell = c->mZone;
+        Critter* o = d.make(0);
+        mNewForm.attach(o);
+        Critter* n = (Critter*)mNewForm.get();
+        n->setHealth(c->mHealth);
+        ((Critter*)mNewForm.get())->unk1B8 = 0;
+        ((Critter*)mNewForm.get())->mOpacity = 0.0f;
         Vec ctr = c->getCenter();
         const Vec* cb = (const Vec*)c;
         Vec cs = cb[1] - cb[0];
-        const Vec* nb = (const Vec*)unk3C.get();
+        const Vec* nb = (const Vec*)mNewForm.get();
         Vec ns = nb[1] - nb[0];
         float z = ns.mZ * 0.5f + (ctr.mZ - cs.mZ * 0.5f);
         Vec a = c->getCenter();
         Vec b = c->getCenter();
-        d.unk14 = Vec(a.mX, b.mY, z);
-        ((Class_800683D4*)unk3C.get())->fn_800683D4(0.0f, d.unk14, d.unk20);
+        d.mPosition = Vec(a.mX, b.mY, z);
+        ((Critter*)mNewForm.get())->fn_800683D4(0.0f, d.mPosition, d.mRotation);
         unk10++;
-        if (!unk38) {
+        if (!mWaitAnim) {
             return 0;
         }
         return 3;
     }
     case 1:
-        if (unk38) {
-            ((Class_800683D4*)unk3C.get())->unk224 = 1.0f;
+        if (mWaitAnim) {
+            ((Critter*)mNewForm.get())->mOpacity = 1.0f;
         }
         unk10++;
-        fn_8003AC58(ai, unk14.c_str(), 4, 0);
+        playAnimByName(ai, mAnim.c_str(), 4, 0);
         return 3;
     }
-    ((Class_800683D4*)unk3C.get())->unk224 = 1.0f;
-    c->unk224 = 0.0f;
+    ((Critter*)mNewForm.get())->mOpacity = 1.0f;
+    c->mOpacity = 0.0f;
     c->fn_v22(0);
     return 1;
 }
 
-TaskManager* fn_80084FBC();  // jackmain/unk_80084xxx.cpp
-inline void* fn_8000E4A4(const char* name, ResourceSet* a);  // a 'wave' resource
+TaskManager* getMainScheduler();  // jackmain/unk_80084xxx.cpp
+inline void* findSoundResource(const char* name, ResourceSet* a);  // a 'wave' resource
 
 // The timer between Aku's lines
-static inline Class_800DFF98& fn_80032958_inline()
+static inline FrameTimer& fn_80032958_inline()
 {
-    static Class_800DFF98 lbl_802CAC60(fn_80084FBC(), 5);
-    return lbl_802CAC60;
+    static FrameTimer s_akuLineTimer(getMainScheduler(), 5);
+    return s_akuLineTimer;
 }
 
 // Plays a sound at a character
-static inline void fn_80032958_inline2(Class_800683D4* c, const char* const& name)
+static inline void fn_80032958_inline2(Critter* c, const char* const& name)
 {
     const Vec& p = c->getCenter();
-    void* s = fn_8000E4A4(name, 0);
+    void* s = findSoundResource(name, 0);
     if (s != 0) {
         playSoundOnce((const SoundData*)s, 0x20, 0, p);
     }
 }
 
 // Says one of Aku's lines at a character, unless he said one too recently
-const char* lbl_803BE3C4[] = {
+const char* g_akuFrustratedLines[] = {
     "characters/aku_legs_new/sounds/dialog/aku_frustrated",
 };
-float lbl_803BE3C0 = 2.0f;
+float g_akuFrustratedPause = 2.0f;
 
 // Aku is frustrated
-void fn_80032958(Class_800683D4* c, int i, int force)
+void fn_80032958(Critter* c, int i, int force)
 {
     // NON-MATCHING: the original has `lwzx r3, r30, r29` where ours has `lwzx r3, r29, r30`; the
-    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to fn_8000E4A4.
+    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to findSoundResource.
     if (i < 0) {
         i = randomInt(1) % 1;
     }
-    if (!force && fn_80032958_inline().unk20 != 0 && fn_80032958_inline().unk20 != 3) {
+    if (!force && fn_80032958_inline().mState != 0 && fn_80032958_inline().mState != 3) {
         return;
     }
-    fn_80032958_inline2(c, *(lbl_803BE3C4 + i));
-    fn_80032958_inline().fn_800E01F8();
-    fn_80032958_inline().fn_800E0068(lbl_803BE3C0);
+    fn_80032958_inline2(c, *(g_akuFrustratedLines + i));
+    fn_80032958_inline().stopTimer();
+    fn_80032958_inline().startTimer(g_akuFrustratedPause);
 }
 
-const char* lbl_8024B894[] = {
+const char* g_akuLaughs[] = {
     "characters/aku_legs_new/sounds/dialog/aku_laugh",
     "characters/aku_legs_new/sounds/dialog/aku_laugh_2",
     "characters/aku_legs_new/sounds/dialog/aku_laugh_3",
     "characters/aku_legs_new/sounds/dialog/aku_laugh_4",
 };
-float lbl_803BE3C8 = 3.0f;
+float g_akuLaughPause = 3.0f;
 
 // Aku laughs
-void fn_80032AFC(Class_800683D4* c, int i, int force)
+void fn_80032AFC(Critter* c, int i, int force)
 {
     // NON-MATCHING: the original has `lwzx r3, r30, r29` where ours has `lwzx r3, r29, r30`; the
-    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to fn_8000E4A4.
+    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to findSoundResource.
     if (i < 0) {
         i = randomInt(4) % 4;
     }
-    if (!force && fn_80032958_inline().unk20 != 0 && fn_80032958_inline().unk20 != 3) {
+    if (!force && fn_80032958_inline().mState != 0 && fn_80032958_inline().mState != 3) {
         return;
     }
-    fn_80032958_inline2(c, *(lbl_8024B894 + i));
-    fn_80032958_inline().fn_800E01F8();
-    fn_80032958_inline().fn_800E0068(lbl_803BE3C8);
+    fn_80032958_inline2(c, *(g_akuLaughs + i));
+    fn_80032958_inline().stopTimer();
+    fn_80032958_inline().startTimer(g_akuLaughPause);
 }
 
-const char* lbl_8024B8A4[] = {
+const char* g_akuTaunts[] = {
     "characters/aku_legs_new/sounds/dialog/aku_youwillneverdefeatme",
     "characters/aku_legs_new/sounds/dialog/aku_evilislaw",
     "characters/aku_legs_new/sounds/dialog/aku_worldmine",
     "characters/aku_legs_new/sounds/dialog/aku_wrathofaku",
 };
-float lbl_803BE3CC = 3.0f;
+float g_akuTauntPause = 3.0f;
 
 // Aku taunts
-void fn_80032CA4(Class_800683D4* c, int i, int force)
+void fn_80032CA4(Critter* c, int i, int force)
 {
     // NON-MATCHING: the original has `lwzx r3, r30, r29` where ours has `lwzx r3, r29, r30`; the
-    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to fn_8000E4A4.
+    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to findSoundResource.
     if (i < 0) {
         i = randomInt(4) % 4;
     }
-    if (!force && fn_80032958_inline().unk20 != 0 && fn_80032958_inline().unk20 != 3) {
+    if (!force && fn_80032958_inline().mState != 0 && fn_80032958_inline().mState != 3) {
         return;
     }
-    fn_80032958_inline2(c, *(lbl_8024B8A4 + i));
-    fn_80032958_inline().fn_800E01F8();
-    fn_80032958_inline().fn_800E0068(lbl_803BE3CC);
+    fn_80032958_inline2(c, *(g_akuTaunts + i));
+    fn_80032958_inline().stopTimer();
+    fn_80032958_inline().startTimer(g_akuTauntPause);
 }
 
-const char* lbl_8024B8B4[] = {
+const char* g_akuOuches[] = {
     "characters/aku_legs_new/sounds/dialog/aku_ouch_1", "characters/aku_legs_new/sounds/dialog/aku_ouch_2",
     "characters/aku_legs_new/sounds/dialog/aku_ouch_3", "characters/aku_legs_new/sounds/dialog/aku_ouch_4",
     "characters/aku_legs_new/sounds/dialog/aku_ouch_5",
 };
-float lbl_803BE3D0 = 1.0f;
+float g_akuOuchPause = 1.0f;
 
 // Aku is hurt
-void fn_80032E4C(Class_800683D4* c, unsigned long i, int force)
+void fn_80032E4C(Critter* c, unsigned long i, int force)
 {
     // NON-MATCHING: the original has `lwzx r3, r30, r29` where ours has `lwzx r3, r29, r30`; the
-    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to fn_8000E4A4.
+    // original has `addi r6, r1, 0x8` where ours has `li r4, 0x20` near the call to findSoundResource.
     if ((int)i < 0) {
         i = randomInt(5) % 5;
     }
-    if (!force && fn_80032958_inline().unk20 != 0 && fn_80032958_inline().unk20 != 3) {
+    if (!force && fn_80032958_inline().mState != 0 && fn_80032958_inline().mState != 3) {
         return;
     }
-    fn_80032958_inline2(c, *(lbl_8024B8B4 + i));
-    fn_80032958_inline().fn_800E01F8();
-    fn_80032958_inline().fn_800E0068(lbl_803BE3D0);
+    fn_80032958_inline2(c, *(g_akuOuches + i));
+    fn_80032958_inline().stopTimer();
+    fn_80032958_inline().startTimer(g_akuOuchPause);
 }
 
+// 0x8003300C
 // Aku's legs hit: objects get a blast; he laughs when he hits the player
-void fn_8003300C(Class_800683D4* c, int a, SweepHit* hit)
+void akuLegsHit(Critter* critter, int arg, SweepHit* hit)
 {
-    Vec pos = fn_8000EBC8_inline(c, a);
+    Vec pos = fn_8000EBC8_inline(critter, arg);
     if (!hit->mThing->asCritter()) {
-        hit->mThing->handleMessage(tempPtr(Struct_8001C730_Msg((Class_800683D4*)hit->mThing, hit->mPoint)));
+        hit->mThing->handleMessage(tempPtr(BlastMessage((Critter*)hit->mThing, hit->mPoint)));
         return;
     }
     if (hit->mThing == fn_8000E4D0_inline() && !fn_8000E4D0_inline()->fn_8006B860()) {
-        fn_80032AFC(c, -1, 0);
+        fn_80032AFC(critter, -1, 0);
     }
-    fn_8001E2D0(c, a, hit);
+    fn_8001E2D0(critter, arg, hit);
 }
 
 extern "C" void PSMTX44Scale(float m[4][4], float x, float y, float z);
-void fn_8003DB08(Class_80044144* ai);
+void startAkuLegsDeath(CritterAI* ai);
 
 // Aku's legs' messages: hits hurt him (blade hits only spark), he dodges the player's attacks
-void fn_80033128(Class_80044144* ai, const int* msg)
+void fn_80033128(CritterAI* ai, const int* msg)
 {
     // NON-MATCHING: 39 of 315 instructions differ (ours has 1 more), starting before the call to
-    // Class_800683D4::fn_8006BC44.
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    // Critter::stopHitEffect.
+    Critter* c = ai->mCritter;
+    c->stopHitEffect();
     switch (msg[0]) {
     case 3: {
-        if (c->unk23C == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            ai->fn_8004E558(new Class_8001EF7C);
+        if (c->mAIState == 0) {
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            ai->addTask(new GetUpTask);
             return;
         }
         if (msg[7] == 0x20) {
@@ -4680,31 +4874,31 @@ void fn_80033128(Class_80044144* ai, const int* msg)
             fx.fn_800FE2E8("characters/aku_legs_new/fx/fx_hit", &cells, 0, 0, &m, -1);
         }
         if (!c->unk1B8) {
-            c->fn_8006B58C((int)c->fn_800685B8(msg[6], msg[7]));
-            c->fn_8006B444(((const float*)msg)[5]);
+            c->takeDamage((int)c->adjustDamage(msg[6], msg[7]));
+            c->setKnockback(((const float*)msg)[5]);
             fn_80032E4C(c, 0xFFFFFFFF, 0);
-            if (c->unk22C < 1) {
-                fn_8003DB08(ai);
+            if (c->mHealth < 1) {
+                startAkuLegsDeath(ai);
                 return;
             }
         } else {
-            c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+            c->setKnockback(((const float*)msg)[5] * 0.25f);
         }
-        ai->fn_8004E558(new Class_8003A9B0);
+        ai->addTask(new KnockAboutTask);
         break;
     }
     case 0x1D:
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     case 0x2E: {
         int ok = 0;
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80025398_Msg(ai->unk28, &ok)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(MayBlockQuestion(ai->mCritter, &ok)));
         if (ok && randomInt(100) < 0x14) {
-            int anim = fn_8000E4D0_inline()->unk18C;
+            int anim = fn_8000E4D0_inline()->mAnim;
             if (anim == 200) {
                 fn_8001DEB0(ai);
             } else if (anim == 199) {
@@ -4716,52 +4910,55 @@ void fn_80033128(Class_80044144* ai, const int* msg)
     }
 }
 
-void fn_8003DA6C(Class_80044144* ai);
-extern SharedVarHandle lbl_803BF9EC;  // "aku_defeated"
+void startAkuLegsFight(CritterAI* ai);
+extern SharedVarHandle g_akuDefeated;  // "aku_defeated"
 
 // Aku's legs form: morphs in (if he just morphed), then fights; when he loses this form he
 // changes into the dragon
-class Class_80033610 : public Class_8000E4D0 {
+class AkuLegsTask : public AITask {
 public:
-    Class_80033610(Class_80044144* ai) : unk14(ai->Task::mManager, 5), unk38(0) {}
-    ~Class_80033610() { unk14.fn_800E01F8(); }
+    // 0x8003D7D4
+    AkuLegsTask(CritterAI* ai) : unk14(ai->Task::mManager, 5), mJustMorphed(0) {}
+    // 0x8003D834
+    ~AkuLegsTask() { unk14.stopTimer(); }
     virtual int step();
 
-    Class_800DFF98 unk14;
-    int unk38;  // he just morphed
+    /* 0x14 */ FrameTimer unk14;
+    /* 0x38 */ int mJustMorphed;  // he just morphed
 };
 
-void fn_8003D89C(Class_80044144* ai, const char* arg)
+void fn_8003D89C(CritterAI* ai, const char* arg)
 {
     // NON-MATCHING: the original sets the flag with branches (li 1; beq; li 0), this with
     // subfic/adde
-    Class_80033610* t = new Class_80033610(ai);
+    AkuLegsTask* t = new AkuLegsTask(ai);
     if (arg) {
-        t->unk38 = strcmp(arg, "aku_morphed") == 0;
+        t->mJustMorphed = strcmp(arg, "aku_morphed") == 0;
     }
-    ai->unk28->fn_8006B858(1);
-    ai->fn_8004E558(t);
+    ai->mCritter->fn_8006B858(1);
+    ai->addTask(t);
 }
 
-int Class_80033610::step()
+// 0x80033610
+int AkuLegsTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    if (unk38) {
-        if (c->unk224 != 1.0f) {
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    if (mJustMorphed) {
+        if (critter->mOpacity != 1.0f) {
             return 3;
         }
         if (unk10 == 0) {
-            if (c->unk22C >= 1) {
-                ai->unk90.clear();
-                ai->unk90.push_back(-1);
-                fn_8003AC58(ai, "morph_in", 5, 0);
+            if (critter->mHealth >= 1) {
+                ai->mIgnoredMessages.clear();
+                ai->mIgnoredMessages.push_back(-1);
+                playAnimByName(ai, "morph_in", 5, 0);
                 unk10++;
                 return 0;
             }
-            ai->unk90.clear();
-            ai->unk90.push_back(-1);
-            fn_8003AC58(ai, "morph_in_defeated", 5, 0);
+            ai->mIgnoredMessages.clear();
+            ai->mIgnoredMessages.push_back(-1);
+            playAnimByName(ai, "morph_in_defeated", 5, 0);
             unk10 = 3;
             return 0;
         }
@@ -4770,25 +4967,25 @@ int Class_80033610::step()
     }
     switch (unk10) {
     case 1:
-        ai->unk90.clear();
-        fn_8003DA6C(ai);
+        ai->mIgnoredMessages.clear();
+        startAkuLegsFight(ai);
         unk10++;
         return 0;
     case 2:
         if (randomInt(100) < 0x32) {
-            fn_80032CA4(c, 0, 0);
+            fn_80032CA4(critter, 0, 0);
         } else {
-            fn_80032AFC(c, -1, 0);
+            fn_80032AFC(critter, -1, 0);
         }
-        fn_80031AD0(ai, "morph_out", "aku_dragon_new", 0);
+        startAkuChange(ai, "morph_out", "aku_dragon_new", 0);
         return 1;
     case 3: {
-        lbl_803BF9EC.set(1.0f);
-        Class_800683D4* me = unkC->unk28;
-        Struct_800683D4_Params* p = me->unk134;
-        const char* n = "death_idle";
-        me->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
-        ai->fn_80047BE4(10.0f, 0);
+        g_akuDefeated.set(1.0f);
+        Critter* me = mAI->mCritter;
+        Species* species = me->mSpecies;
+        const char* name = "death_idle";
+        me->playAnimWithSound((int)fn_800D408C(species, name), fn_800D4114(species, name), 2);
+        ai->waitSeconds(10.0f, 0);
         unk10++;
         return 1;
     }
@@ -4796,63 +4993,67 @@ int Class_80033610::step()
     return 1;
 }
 
-int lbl_803BE3D4 = 4;  // how close Aku's legs come
+int g_akuLegReach = 4;  // how close Aku's legs come
 
 // Aku's legs fighting for a while: close in, turn to the player, attack, dodge
-class Class_80033B30 : public Class_8000E4D0 {
+class AkuLegsFightTask : public AITask {
 public:
-    Class_80033B30(Class_80044144* ai) : unk14(ai->Task::mManager, 5) {}
-    ~Class_80033B30() { unk14.fn_800E01F8(); }
+    // 0x8003D948
+    AkuLegsFightTask(CritterAI* ai) : mDuration(ai->Task::mManager, 5) {}
+    // 0x8003D9A4
+    ~AkuLegsFightTask() { mDuration.stopTimer(); }
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Class_800DFF98 unk14;  // how long he fights
+    /* 0x14 */ FrameTimer mDuration;  // how long he fights
 };
 
-void fn_8003DA6C(Class_80044144* ai)
+// 0x8003DA6C
+void startAkuLegsFight(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80033B30(ai));
+    ai->addTask(new AkuLegsFightTask(ai));
 }
 
-int Class_80033B30::step()
+// 0x80033B30
+int AkuLegsFightTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = ai->unk28;
-    if (p->unk22C < 1) {
-        ai->fn_80006428(1, 2);
+    CritterAI* ai = mAI;
+    Critter* critter2 = fn_8000E4D0_inline();
+    Critter* critter = ai->mCritter;
+    if (critter2->mHealth < 1) {
+        ai->playAnim(1, 2);
         return 3;
     }
-    float d2 = (p->mPosition - c->mPosition).lengthSquared();
+    float d2 = (critter2->mPosition - critter->mPosition).lengthSquared();
     switch (unk10) {
     case 0: {
-        Class_800DFF98& t = unk14;
-        t.fn_800E0068(15.0f);
-        if (t.unk20 == 3) {
+        FrameTimer& frameTimer = mDuration;
+        frameTimer.startTimer(15.0f);
+        if (frameTimer.mState == 3) {
             return 1;
         }
-        ai->unk90.clear();
-        if (c->unk288 == 0) {
-            Class_80086B44* w = new Class_80086B44(c, fn_8003300C);
-            *(std::string*)((char*)w + 0x2C8) = "L_hand";
-            *(std::string*)((char*)w + 0x2D8) = "R_hand";
-            *(std::string*)((char*)w + 0x2F8) = "R_elbow";
-            *(std::string*)((char*)w + 0x2E8) = "L_elbow";
-            *(std::string*)((char*)w + 0x388) = "R_shoulder";
-            *(std::string*)((char*)w + 0x398) = "L_shoulder";
+        ai->mIgnoredMessages.clear();
+        if (critter->mWeaponTracker == 0) {
+            WeaponTracker* weapon = new WeaponTracker(critter, akuLegsHit);
+            weapon->mBoneNames[2] = "L_hand";
+            weapon->mBoneNames[3] = "R_hand";
+            weapon->mBoneNames[5] = "R_elbow";
+            weapon->mBoneNames[4] = "L_elbow";
+            weapon->mBoneNames[14] = "R_shoulder";
+            weapon->mBoneNames[15] = "L_shoulder";
         }
-        c->unk23C = 1;
-        ai->fn_80006428(1, 2);
-        if (d2 < (float)(lbl_803BE3D4 * lbl_803BE3D4)) {
-            if (!fn_8001DDB4(180.0f, c, 0)) {
-                fn_80021150_inline(ai, c);
+        critter->mAIState = 1;
+        ai->playAnim(1, 2);
+        if (d2 < (float)(g_akuLegReach * g_akuLegReach)) {
+            if (!facesPlayer(180.0f, critter, 0)) {
+                fn_80021150_inline(ai, critter);
             } else {
                 unk10++;
             }
             return 0;
         }
-        fn_8003AB88(10.0f, (float)lbl_803BE3D4, ai, 0x28, 1);
+        startRunToPlayer(10.0f, (float)g_akuLegReach, ai, 0x28, 1);
         return 3;
     }
     case 1:
@@ -4861,12 +5062,12 @@ int Class_80033B30::step()
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 0x1F);
         if (randomInt(100) < 0x28) {
-            fn_80032958(c, -1, 0);
+            fn_80032958(critter, -1, 0);
         }
         if ((int)randomInt(100) < 0x32) {
-            fn_8003AD98(1.0f, ai, "att_comboa", 2, 1);
+            startComboAttack(1.0f, ai, "att_comboa", 2, 1);
         } else {
-            fn_8003AD98(1.0f, ai, "att_combob", 1, 1);
+            startComboAttack(1.0f, ai, "att_combob", 1, 1);
         }
         unk10++;
         return 0;
@@ -4880,37 +5081,42 @@ int Class_80033B30::step()
     return 1;
 }
 
-void Class_80033B30::onResume()
+// 0x8003DA0C
+void AkuLegsFightTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80033B30::onEvent(int msg)
+// 0x8003DA18
+int AkuLegsFightTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    unk10 = s && strcmp(s, "BREAK_PLATFORM") == 0 ? 1 : 0;
+    const char* str = (const char*)msg;
+    unk10 = str && strcmp(str, "BREAK_PLATFORM") == 0 ? 1 : 0;
     return 1;
 }
 
 // Aku's legs die: he falls and lies there, and the level hears that he is defeated
-class Class_800351DC : public Class_8000E4D0 {
+class AkuLegsDeathTask : public AITask {
 public:
+    // 0x8003DAD8: the implicit destructor
     virtual int step();
 };
 
-void fn_8003DB08(Class_80044144* ai)
+// 0x8003DB08
+void startAkuLegsDeath(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_800351DC);
+    ai->addTask(new AkuLegsDeathTask);
 }
 
-int Class_800351DC::step()
+// 0x800351DC
+int AkuLegsDeathTask::step()
 {
-    Class_80044144* ai = unkC;
-    ai->unk90.clear();
-    ai->unk90.push_back(-1);
+    CritterAI* ai = mAI;
+    ai->mIgnoredMessages.clear();
+    ai->mIgnoredMessages.push_back(-1);
     switch (unk10) {
     case 0:
-        ai->fn_80006428(0x67, 4);
+        ai->playAnim(0x67, 4);
         unk10++;
         return 0;
     case 1:
@@ -4920,37 +5126,38 @@ int Class_800351DC::step()
         unk10++;
         return 0;
     case 2: {
-        lbl_803BF9EC.set(1.0f);
-        Class_800683D4* me = unkC->unk28;
-        Struct_800683D4_Params* p = me->unk134;
-        const char* n = "death_idle";
-        me->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
-        ai->fn_80047BE4(10.0f, 0);
+        g_akuDefeated.set(1.0f);
+        Critter* me = mAI->mCritter;
+        Species* species = me->mSpecies;
+        const char* name = "death_idle";
+        me->playAnimWithSound((int)fn_800D408C(species, name), fn_800D4114(species, name), 2);
+        ai->waitSeconds(10.0f, 0);
         unk10++;
         return 0;
     }
     default:
-        ai->unk28->fn_v22(0);
+        ai->mCritter->fn_v22(0);
         return 1;
     }
     unk10++;
     return 0;
 }
 
+// 0x8003543C
 // The dragon's messages: only his own fireballs knock him down; blade hits spark
-void fn_8003543C(Class_80044144* ai, const int* msg)
+void akuDragonNewMessage(CritterAI* ai, const int* msg)
 {
-    Class_800683D4* c = ai->unk28;
-    c->fn_8006BC44();
+    Critter* critter = ai->mCritter;
+    critter->stopHitEffect();
     switch (msg[0]) {
     case 3:
         if ((const char*)msg[8] && strcmp((const char*)msg[8], "aku_fireball") == 0) {
-            fn_80032E4C(c, 0xFFFFFFFF, 0);
-            c->unk254 = 10;
-            fn_8003A388(ai, "FALL");
+            fn_80032E4C(critter, 0xFFFFFFFF, 0);
+            critter->mFlashTime = 10;
+            sendNodeEvent(ai, "FALL");
         } else if (msg[7] == 0x20) {
             if (randomInt(100) < 5) {
-                fn_80032AFC(c, -1, 0);
+                fn_80032AFC(critter, -1, 0);
             }
             fn_8001C5D0(*(const Vec*)(msg + 2));
         }
@@ -4959,17 +5166,18 @@ void fn_8003543C(Class_80044144* ai, const int* msg)
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     }
 }
 
 // Follows the dragon (not scheduled until it is needed)
-class Class_8003DC18 : public Task {
+class DragonFollower : public Task {
 public:
-    Class_8003DC18(Class_800683D4* const& c) : Task(c->Task::mManager, 8), unk18(c) {}
-    ~Class_8003DC18()
+    DragonFollower(Critter* const& c) : Task(c->Task::mManager, 8), unk18(c) {}
+    // 0x8003DB64
+    ~DragonFollower()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -4979,121 +5187,124 @@ public:
     }
     virtual void update();
 
-    WeakRef<Thing> unk18;
-    float unk20;  // time to the next dust wave
+    /* 0x18 */ WeakRef<Thing> unk18;
+    /* 0x20 */ float mDustTime;  // time to the next dust wave
 };
 
 extern Mat g_identity;
 
-void Class_8003DC18::update()
+void DragonFollower::update()
 {
     // NON-MATCHING: the original's stack frame is 0x28 bytes larger; the original copies a struct
     // field by field where ours copies words; 129 of 266 instructions differ, starting before the
     // call to __14Class_800FE1A0.
-    Class_800683D4* c = (Class_800683D4*)unk18.get();
+    Critter* c = (Critter*)unk18.get();
     if (!c) {
         return;
     }
-    Class_800683D4* p = fn_8000E4D0_inline();
+    Critter* p = fn_8000E4D0_inline();
     if ((p->mPosition - c->mPosition).lengthSquared() < 100.0f) {
         Vec d = (p->mPosition - c->mPosition).normalized();
         Vec v = Vec(d.mX, d.mY, 0.0f) * 16.0f + Vec(0.0f, 0.0f, fastSqrt(800.0f));
-        fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push((Class_800683D4*)unk18.get(), v, 10)));
+        fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage((Critter*)unk18.get(), v, 10)));
     }
-    unk20 -= mManager->mScaledFrameTime;
-    if (unk20 <= 0.0f) {
+    mDustTime -= mManager->mScaledFrameTime;
+    if (mDustTime <= 0.0f) {
         Mat m = g_identity;
         EffectHandle fx;
         {
             CellList cells(getThingCell(unk18.get()));
             fx.fn_800FE2E8("characters/aku_dragon_new/fx/fx_dust_wave", &cells, 0, 0, &m, -1);
         }
-        unk20 = 2.0f;
+        mDustTime = 2.0f;
     }
     mFrame = mManager->mFrame + 1;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
 // The dragon
-class Class_80035730 : public Class_8000E4D0 {
+class DragonTask : public AITask {
 public:
-    Class_80035730(Class_80044144* ai)
-        : unk14(ai->unk28, "m_rumble"), unk38(ai->unk28), unk5C(ai->getManager(), 5),
+    // 0x8003E040
+    DragonTask(CritterAI* ai)
+        : unk14(ai->mCritter, "m_rumble"), unk38(ai->mCritter), unk5C(ai->getManager(), 5),
           unk80(ai->getManager(), 5)
     {
     }
-    ~Class_80035730() { unk5C.fn_800E01F8(); }
+    // 0x8003E1B0
+    ~DragonTask() { unk5C.stopTimer(); }
     virtual int step();
     virtual int onEvent(int msg);
 
-    Class_80039EB4 unk14;
-    Class_8003DC18 unk38;
-    Class_800DFF98 unk5C;
-    Class_800DFF98 unk80;
+    /* 0x14 */ BoneShakeWatcher unk14;
+    /* 0x38 */ DragonFollower unk38;
+    /* 0x5C */ FrameTimer unk5C;
+    /* 0x80 */ FrameTimer unk80;
 };
 
-void fn_800355B0(Class_80044144* ai, const char* arg)
+// 0x800355B0
+void makeAkuDragonNew(CritterAI* ai, const char* arg)
 {
-    ai->fn_8004E558(new Class_80035730(ai));
+    ai->addTask(new DragonTask(ai));
 }
 
-void fn_8003E3E8(Class_80044144* ai);
-void fn_8003E474(Class_80044144* ai);
+void startDragonMortar(CritterAI* ai);
+void startDragonFireball(CritterAI* ai);
 
-int Class_80035730::step()
+int DragonTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 71 of 813 instructions differ
     // (ours has 2 more), starting before the call to __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    if (c->unk224 != 1.0f) {
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    if (c->mOpacity != 1.0f) {
         return 3;
     }
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
-        fn_8003AC58(ai, "morph_in_from_aku", 5, 0);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
+        playAnimByName(ai, "morph_in_from_aku", 5, 0);
         unk10++;
         return 0;
     case 1: {
-        ai->fn_80006428(1, 2);
+        ai->playAnim(1, 2);
         Vec to(0.0f, 0.0f, c->getCenter().mZ);
-        ai->fn_8004A098(c->unk134->unk110, 1.0f, to, 0);
+        ai->fn_8004A098(c->mSpecies->mWalkSpeed, 1.0f, to, 0);
         unk10++;
         return 0;
     }
     case 2:
-        ai->unk90.clear();
+        ai->mIgnoredMessages.clear();
         fn_80022380_inline(ai, 0x2E);
         fn_80022380_inline(ai, 0x1D);
         fn_80022380_inline(ai, 0x1E);
         fn_80022380_inline(ai, 0x1F);
-        ai->fn_80006428(1, 2);
-        unk5C.fn_800E0068(15.0f);
-        unk80.fn_800E01F8();
-        unk80.fn_800E0068(1.0f);
+        ai->playAnim(1, 2);
+        unk5C.startTimer(15.0f);
+        unk80.stopTimer();
+        unk80.startTimer(1.0f);
         if (!unk38.isScheduled()) {
             unk38.start();
         }
         unk10++;
         return 0;
     case 3: {
-        if (unk5C.unk20 == 3) {
+        if (unk5C.mState == 3) {
             unk10 = 4;
             return 0;
         }
         Vec d = fn_8000E4D0_inline()->getCenter() - c->getCenter();
         int done;
         Quat from = c->getRotation();
-        Quat q = fn_8003F3B0(c->unk134->unk120, from, d, &done);
-        ai->Class_8006BB78::unk0 = d;
-        ai->fn_80006310(q, Vec(0.0f, 0.0f, 0.0f), 1, 1);
-        if (unk80.unk20 == 3) {
+        Quat q = turnTowards(c->mSpecies->mTurnSpeed, from, d, &done);
+        ai->CritterController::mVelocity = d;
+        ai->moveWithGravity(q, Vec(0.0f, 0.0f, 0.0f), 1, 1);
+        if (unk80.mState == 3) {
             if ((int)randomInt(100) < 0x32) {
-                fn_8003E3E8(ai);
+                startDragonMortar(ai);
             } else {
-                fn_8003E474(ai);
+                startDragonFireball(ai);
             }
             unk10 = 2;
             return 3;
@@ -5110,13 +5321,13 @@ int Class_80035730::step()
                 unk38.unlink();
             }
         }
-        ((Class_800683D4*)g_sim->cameraStack->top())->handleMessage(tempPtr(Struct_8002550C_Msg(0x3C, 0.5f)));
-        fn_8003AC58(ai, "fall", 5, 0);
+        ((Critter*)g_sim->cameraStack->top())->handleMessage(tempPtr(ShakeMessage(0x3C, 0.5f)));
+        playAnimByName(ai, "fall", 5, 0);
         unk10++;
         return 0;
     }
     case 6:
-        fn_80031AD0(ai, "morph_out_to_blob", "aku_blob", 1);
+        startAkuChange(ai, "morph_out_to_blob", "aku_blob", 1);
         return 1;
     case 7:
         ai->fn_80044144(0.0f, 0.0f, 1);
@@ -5129,24 +5340,25 @@ int Class_80035730::step()
             }
         }
         fn_80032958(c, -1, 0);
-        fn_80031AD0(ai, "morph_out_fish", "aku_piranha_new", 0);
+        startAkuChange(ai, "morph_out_fish", "aku_piranha_new", 0);
         return 1;
     default:
         return 1;
     }
 }
 
-int Class_80035730::onEvent(int msg)
+// 0x8003E368
+int DragonTask::onEvent(int msg)
 {
-    const char* s = (const char*)msg;
-    if (s && strcmp(s, "FALL") == 0) {
+    const char* str = (const char*)msg;
+    if (str && strcmp(str, "FALL") == 0) {
         unk10 = 5;
     }
     return 1;
 }
 
 // The dragon's mortar shots
-static Struct_800C2FE0 lbl_8024B8C8 = {
+static ProjectileDesc s_dragonMortar = {
     "characters/aku_dragon_new/fx/mortar/fx_projectile",
     "characters/aku_dragon_new/fx/mortar/fx_groundhit",
     "characters/aku_dragon_new/fx/mortar/fx_wallhit",
@@ -5161,37 +5373,38 @@ static Struct_800C2FE0 lbl_8024B8C8 = {
 };
 
 // Turns the character to the player on the spot
-static inline void fn_800363DC_inline(Class_80044144* ai, Class_800683D4* c)
+static inline void fn_800363DC_inline(CritterAI* ai, Critter* c)
 {
     Vec d = fn_8000E4D0_inline()->getCenter() - c->getCenter();
     int done;
-    Quat q = fn_8003F3B0(c->unk134->unk120, c->getRotation(), d, &done);
-    ai->Class_8006BB78::unk0 = d;
+    Quat q = turnTowards(c->mSpecies->mTurnSpeed, c->getRotation(), d, &done);
+    ai->CritterController::mVelocity = d;
     Vec v(0.0f, 0.0f, 0.0f);
-    ai->fn_80006310(q, v, 1, 1);
+    ai->moveWithGravity(q, v, 1, 1);
 }
 
 // The dragon lobs five mortar shots at where the player is going
-class Class_800363DC : public Class_8000E4D0 {
+class DragonMortarTask : public AITask {
 public:
+    // 0x8003E3B8: the implicit destructor
     virtual int step();
 };
 
-int Class_800363DC::step()
+int DragonMortarTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     fn_800363DC_inline(ai, c);
     switch (unk10) {
     case 0: {
-        Struct_800683D4_Params* p = c->unk134;
+        Species* p = c->mSpecies;
         const char* n = "att_lob";
-        c->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 4);
+        c->playAnimWithSound((int)fn_800D408C(p, n), fn_800D4114(p, n), 4);
         unk10++;
         return 0;
     }
     case 1:
-        if (ai->unk28->unk138->fn_800F4FBC() <= 0.625f) {
+        if (ai->mCritter->mAnimPlayer->getProgress() <= 0.625f) {
             return 3;
         }
         unk10++;
@@ -5202,23 +5415,19 @@ int Class_800363DC::step()
             if (randomInt(100) < 10) {
                 r = Vec(0.0f, 0.0f, 0.0f);
             }
-            Struct_800C1388_At at;
-            at.unkC = 0xFFFFFFFF;
-            at.unk0.mX = 0.0f;
-            at.unk0.mY = 0.0f;
-            at.unk0.mZ = 0.0f;
-            at.unk0 = fn_8001C858(c, "m_gun");
-            at.unkC = getThingCell(c).mIndex;
-            Class_800683D4* p = fn_8000E4D0_inline();
+            CellPosition at;
+            at.mPosition = fn_8001C858(c, "m_gun");
+            at.mCell = getThingCell(c).mIndex;
+            Critter* p = fn_8000E4D0_inline();
             Vec target = p->getCenter() + p->getVelocity() * 0.5f;
             const Vec& d = target - c->getCenter();
             Vec v((float)(d.mX + randomFloat(-8.0f, 8.0f)), d.mY + randomFloat(-8.0f, 8.0f), 20.0f);
             Vec g(0.0f, 0.0f, -50.0f);
-            Class_800C1388* o = fn_800C2FE0(&lbl_8024B8C8, c, &at, &v, &g, 0, 0.0f);
-            *(float*)((char*)o + 0xB4) = 0.25f;
-            *(int*)((char*)o + 0xB8) = 1;
+            Projectile* o = fireProjectile(&s_dragonMortar, c, &at, &v, &g, 0, 0.0f);
+            o->mShake = 0.25f;
+            o->mHitsAll = 1;
             if (o) {
-                o->fn_800C1644(lbl_8024B8C8.unk0, 1, 0);
+                o->fn_800C1644(s_dragonMortar.mEffect, 1, 0);
             }
         }
         unk10++;
@@ -5236,14 +5445,15 @@ int Class_800363DC::step()
     return 0;
 }
 
+// 0x8003E3E8
 // The dragon lobs mortar shots
-void fn_8003E3E8(Class_80044144* ai)
+void startDragonMortar(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_800363DC);
+    ai->addTask(new DragonMortarTask);
 }
 
 // The dragon's fireballs
-static Struct_800C2FE0 lbl_8024B8F4 = {
+static ProjectileDesc s_dragonFireball = {
     "characters/aku_dragon_new/fx/fireball/fx_projectile",
     "characters/aku_dragon_new/fx/fireball/fx_groundhit",
     "characters/aku_dragon_new/fx/fireball/fx_wallhit",
@@ -5258,46 +5468,43 @@ static Struct_800C2FE0 lbl_8024B8F4 = {
 };
 
 // The dragon breathes a fireball at the player
-class Class_8003689C : public Class_8000E4D0 {
+class DragonFireballTask : public AITask {
 public:
+    // 0x8003E444: the implicit destructor
     virtual int step();
 };
 
-int Class_8003689C::step()
+int DragonFireballTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     fn_800363DC_inline(ai, c);
     switch (unk10) {
     case 0: {
-        Struct_800683D4_Params* p = c->unk134;
+        Species* p = c->mSpecies;
         const char* n = "att_charge";
-        c->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 4);
+        c->playAnimWithSound((int)fn_800D408C(p, n), fn_800D4114(p, n), 4);
         unk10++;
         return 0;
     }
     case 1:
-        if (ai->unk28->unk138->fn_800F4FBC() <= 0.727f) {
+        if (ai->mCritter->mAnimPlayer->getProgress() <= 0.727f) {
             return 3;
         }
         unk10++;
         return 0;
     case 2: {
-        Struct_800C1388_At at;
-        at.unk0.mX = 0.0f;
-        at.unk0.mY = 0.0f;
-        at.unk0.mZ = 0.0f;
-        at.unkC = 0xFFFFFFFF;
-        at.unk0 = fn_8001C858(c, "m_gun");
-        at.unkC = getThingCell(c).mIndex;
-        Vec v = fn_8000E4D0_inline()->getCenter() - at.unk0;
+        CellPosition at;
+        at.mPosition = fn_8001C858(c, "m_gun");
+        at.mCell = getThingCell(c).mIndex;
+        Vec v = fn_8000E4D0_inline()->getCenter() - at.mPosition;
         fn_vecops_inline2(v, 20.0f);
         Vec g(0.0f, 0.0f, 0.0f);
-        Class_800C1388* o = fn_800C2FE0(&lbl_8024B8F4, c, &at, &v, &g, 0, 0.0f);
-        *(int*)(0xB8 + ((char*)o)) = 1;
-        *(float*)((char*)o + 0xB4) = 0.25f;
+        Projectile* o = fireProjectile(&s_dragonFireball, c, &at, &v, &g, 0, 0.0f);
+        o->mHitsAll = 1;
+        o->mShake = 0.25f;
         if (o) {
-            o->fn_800C1644(lbl_8024B8F4.unk0, 1, 0);
+            o->fn_800C1644(s_dragonFireball.mEffect, 1, 0);
         }
         unk10++;
         return 0;
@@ -5315,19 +5522,20 @@ int Class_8003689C::step()
     return 0;
 }
 
+// 0x8003E474
 // The dragon breathes a fireball
-void fn_8003E474(Class_80044144* ai)
+void startDragonFireball(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_8003689C);
+    ai->addTask(new DragonFireballTask);
 }
 
 // The blob's messages: hits hurt it (five times as much), blade hits spark; when it dies it
 // changes back into Aku's legs.
-void fn_80036BFC(Class_80044144* ai, const int* msg)
+void fn_80036BFC(CritterAI* ai, const int* msg)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 36 of 260 instructions differ
     // (ours has 1 more), starting before the call to randomInt.
-    Class_800683D4* c = ai->unk28;
+    Critter* c = ai->mCritter;
     switch (msg[0]) {
     case 3:
         if (msg[7] == 0x20) {
@@ -5338,19 +5546,19 @@ void fn_80036BFC(Class_80044144* ai, const int* msg)
             break;
         }
         if (c->unk1B8 == 0) {
-            c->fn_8006B58C((int)c->fn_800685B8((float)msg[6] * 5.0f, msg[7]));
-            c->fn_8006B444(((const float*)msg)[5]);
+            c->takeDamage((int)c->adjustDamage((float)msg[6] * 5.0f, msg[7]));
+            c->setKnockback(((const float*)msg)[5]);
         } else {
-            c->fn_8006B444(((const float*)msg)[5] * 0.25f);
+            c->setKnockback(((const float*)msg)[5] * 0.25f);
         }
-        if (c->unk22C < 1) {
+        if (c->mHealth < 1) {
             //! @bug: the path has a typo ("aku_lags_new"), so the line is never heard
             const Vec& p = c->getCenter();
-            void* s = fn_8000E4A4("characters/aku_lags_new/sounds/dialog/aku_melt", 0);
+            void* s = findSoundResource("characters/aku_lags_new/sounds/dialog/aku_melt", 0);
             if (s) {
                 playSoundOnce((const SoundData*)s, 0x20, 0, p);
             }
-            fn_80031AD0(ai, "morph_out", "aku_legs_new", 1);
+            startAkuChange(ai, "morph_out", "aku_legs_new", 1);
         } else {
             Mat m;
             Mat t;
@@ -5363,21 +5571,21 @@ void fn_80036BFC(Class_80044144* ai, const int* msg)
                 CellList cells(getThingCell(c));
                 fx.fn_800FE2E8("characters/aku_legs_new/fx/fx_hit", &cells, 0, 0, &m, -1);
             }
-            ai->fn_8004E558(new Class_8003A9B0);
+            ai->addTask(new KnockAboutTask);
         }
         break;
     case 0x1D:
     case 0x1E:
         break;
     case 0x24: {
-        fn_8003AAAC(ai, msg[2], msg[3], 1.0f);
+        startAnimTowardsPlayer(ai, msg[2], msg[3], 1.0f);
         break;
     }
     }
 }
 
 // Spawns blob minions around a point, facing the player
-void fn_80037008(Class_800683D4* c, const Vec& at, int n)
+void fn_80037008(Critter* c, const Vec& at, int n)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes smaller; 37 of 96 instructions differ
     // (ours has 8 more), starting before the call to __15Struct_8006C170.
@@ -5385,37 +5593,30 @@ void fn_80037008(Class_800683D4* c, const Vec& at, int n)
         return;
     }
     for (; n != 0; n--) {
-        Struct_8006C170 d;
-        d.unk8 = fn_8006C2DC("aku_minion");
-        d.unkC = "aku_blob_minion";
-        d.unk0 = c->unk17C.mList;
-        d.unk4 = c->unk184;
+        CritterDesc d;
+        d.mSpecies = loadSpecies("aku_minion");
+        d.mName = "aku_blob_minion";
+        d.mOwner = c->mOwner.mList;
+        d.mOwnerIndex = c->mOwnerIndex;
         d.unk38 = 0;
         Quat q;
         q = rotationFromAngles(getHeading(fn_8000E4D0_inline()->getCenter() - at), 0.0f, 0.0f);
-        d.unk14 = at;
-        d.unk20 = q;
-        d.unk10 = c->mZone;
-        Class_800683D4* o = d.fn_8006C204(0);
-        o->fn_8006B464(300);
+        d.mPosition = at;
+        d.mRotation = q;
+        d.mCell = c->mZone;
+        Critter* o = d.make(0);
+        o->setHealth(300);
         o->unk1B8 = 0;
     }
 }
 
 // A blob spat by Aku's blob form: it flies, bounces off walls and characters, and turns into a
 // minion where it lands
-// Where a projectile is and its cell
-struct Struct_80037168_At {
-    Struct_80037168_At(const Vec& p, const CellId& c) : unk0(p), unkC(c.mIndex) {}
-
-    Vec unk0;
-    unsigned long unkC;
-};
-
-class Class_80037168 : public EffectHost, public Task {
+class Blob : public EffectHost, public Task {
 public:
-    Class_80037168(Class_800683D4* owner, const Vec& p, const Vec& v, const Vec& a);
-    ~Class_80037168()
+    Blob(Critter* owner, const Vec& p, const Vec& v, const Vec& a);
+    // 0x8003E734
+    ~Blob()
     {
         if (isScheduled()) {
             if (isScheduled()) {  // the original tests it twice
@@ -5426,35 +5627,36 @@ public:
     virtual void fn_v02(CellList& out);
     virtual void getControls(float* v);
     virtual void update();
-    void fn_8003E840(Mat& m);  // its matrix: facing where it flies
-    void fn_8003E8F0();        // moves its effect
+    void makeMatrix(Mat& m);  // facing where it flies
+    void moveEffect();        // moves its effect
     int fn_80037364(SweepHit* hit);  // it hits something; whether it is gone
 
-    WeakRef<Thing> unk20;  // its owner
-    EffectHandle unk28;  // its effect
-    Vec unk34;  // velocity
-    Struct_80037168_At unk40;  // where it is, and its cell
-    Vec unk50;  // acceleration
-    Vec unk5C;  // where it started
+    /* 0x20 */ WeakRef<Thing> mOwner;
+    /* 0x28 */ EffectHandle mEffect;
+    /* 0x34 */ Vec mVelocity;
+    /* 0x40 */ CellPosition mAt;  // where it is, and its cell
+    /* 0x50 */ Vec mAcceleration;
+    /* 0x5C */ Vec mStart;  // where it started
 };
 
-void Class_80037168::getControls(float* v)
+// 0x8003E4D0
+void Blob::getControls(float* values)
 {
 }
 
-void Class_80037168::update()
+void Blob::update()
 {
     // NON-MATCHING: 35 of 127 instructions differ (ours has 6 fewer), starting before the call to
     // fn_80149624.
     float dt = getManager()->mScaledFrameTime;
-    unk34 += unk50 * dt;
-    Vec to = unk40.unk0 + unk34 * getManager()->mScaledFrameTime;
+    mVelocity += mAcceleration * dt;
+    Vec to = mAt.mPosition + mVelocity * getManager()->mScaledFrameTime;
     SweepHit hit;
-    int n = fn_80149624((BoxTree*)g_sim->things, unk20.get(), unk40.unk0, to, 0.0f, 1.0f, 1.0f, 0x2010, &hit);
-    unk40.unk0 = to;
-    fn_8003E8F0();
+    int n = fn_80149624((BoxTree*)g_sim->things, mOwner.get(), mAt.mPosition, to, 0.0f, 1.0f, 1.0f, 0x2010, &hit);
+    mAt.mPosition = to;
+    moveEffect();
     if (n) {
-        unk40.unk0 = hit.mPoint;
+        mAt.mPosition = hit.mPoint;
         if (fn_80037364(&hit)) {
             return;
         }
@@ -5463,38 +5665,39 @@ void Class_80037168::update()
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-int Class_80037168::fn_80037364(SweepHit* hit)
+int Blob::fn_80037364(SweepHit* hit)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 25 of 167 instructions differ
     // (ours has 1 fewer), starting before the call to makeTranslation.
     Thing* o = hit->mThing;
     if (o->isPlatform() || o->asCritter() || hit->isSteep()) {
-        unk34 = -unk34 * 0.5f;
+        mVelocity = -mVelocity * 0.5f;
         return 0;
     }
     Mat m;
-    makeTranslation(m, unk40.unk0);
+    makeTranslation(m, mAt.mPosition);
     EffectHandle fx;
     {
         CellId id;
-        id.set(unk40.unkC);
+        id.set(mAt.mCell);
         CellList cells;
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        fx.fn_800FE22C("characters/aku_blob/fx/aku_minion_spawn/fx_groundhit", &cells, 3, 0, &m, fn_80084FBC(),
+        fx.fn_800FE22C("characters/aku_blob/fx/aku_minion_spawn/fx_groundhit", &cells, 3, 0, &m, getMainScheduler(),
                        5);
     }
-    Vec at = unk40.unk0 + Vec(0.0f, 0.0f, 2.0f);
-    fn_80037008((Class_800683D4*)unk20.get(), at, 1);
+    Vec at = mAt.mPosition + Vec(0.0f, 0.0f, 2.0f);
+    fn_80037008((Critter*)mOwner.get(), at, 1);
     delete this;
     return 1;
 }
 
-void Class_80037168::fn_v02(CellList& out)
+// 0x80037600
+void Blob::fn_v02(CellList& out)
 {
     CellId id;
-    id.set(unk40.unkC);
+    id.set(mAt.mCell);
     CellList cells;
     if (id.isValid()) {
         cells.pushBack(id);
@@ -5502,62 +5705,63 @@ void Class_80037168::fn_v02(CellList& out)
     out = cells;
 }
 
-int lbl_803BE3D8 = 0;  // how many blob minions there are
+int g_blobMinionCount = 0;  // how many blob minions there are
 
 // A blob minion rises out of the ground, then fights as a sword minion
-class Class_800376E4 : public Class_8000E4D0 {
+class BlobMinionTask : public AITask {
 public:
-    Class_800376E4(Class_80044144* ai) : unk14(ai->Task::mManager), unk40(0.0f) {}
-    ~Class_800376E4();
+    // 0x8003E9A0
+    BlobMinionTask(CritterAI* ai) : unk14(ai->Task::mManager), mRisen(0.0f) {}
+    ~BlobMinionTask();
     virtual int step();
 
-    Struct_8002B7C0_State unk14;
-    float unk40;  // how far it has risen
+    /* 0x14 */ SwordMinionState unk14;
+    /* 0x40 */ float mRisen;  // how far it has risen
 };
 
-int Class_800376E4::step()
+int BlobMinionTask::step()
 {
     // NON-MATCHING: 36 of 206 instructions differ (ours has 1 fewer), starting before the call to
     // __builtin_new.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    ai->unk90.clear();
-    ai->unk90.push_back(-1);
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    ai->mIgnoredMessages.clear();
+    ai->mIgnoredMessages.push_back(-1);
     c->setFlags(c->mFlags | 0x1000);
     switch (unk10) {
     case 0: {
         ai->fn_80005318(c->getRotation());
-        Struct_800683D4_Params* p = c->unk134;
+        Species* p = c->mSpecies;
         if (randomInt(100) < 0x32) {
             const char* n = "rise1";
-            c->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
+            c->playAnimWithSound((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
         } else {
             const char* n = "rise2";
-            c->fn_8006AFF4((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
+            c->playAnimWithSound((int)fn_800D408C(p, n), fn_800D4114(p, n), 2);
         }
         unk10++;
         return 0;
     }
     case 1: {
         float dt = ai->Task::mManager->mScaledFrameTime;
-        float t = dt + (unk40 + dt);
+        float t = dt + (mRisen + dt);
         float k = fn_aicombat_inline(t, 0.0f, 1.0f);
-        unk40 = k;
-        c->fn_8006AD64(k);
-        if (unk40 >= 1.0f) {
+        mRisen = k;
+        c->setScale(k);
+        if (mRisen >= 1.0f) {
             unk10++;
             return 0;
         }
         return 3;
     }
     case 2:
-        ai->fn_80047BE4(1.0f, 0);
+        ai->waitSeconds(1.0f, 0);
         unk10++;
         return 0;
     case 3:
         c->setFlags(c->mFlags & ~0x1000);
-        ai->unk90.clear();
-        fn_8002B674(ai, "");
+        ai->mIgnoredMessages.clear();
+        makeMinionNewSword(ai, "");
         unk10++;
         return 0;
     default:
@@ -5567,50 +5771,38 @@ int Class_800376E4::step()
     return 0;
 }
 
-Class_800376E4::~Class_800376E4()
+// 0x8003EA14
+BlobMinionTask::~BlobMinionTask()
 {
-    lbl_803BE3D8--;
+    g_blobMinionCount--;
 }
 
-void fn_8003EA88(Class_80044144* ai, const char* arg)
+// 0x8003EA88
+void makeAkuBlobMinion(CritterAI* ai, const char* arg)
 {
-    Class_800376E4* t = new Class_800376E4(ai);
-    ai->unkA8 = (int*)&t->unk14;
-    t->unk40 = 0.0f;
-    ai->fn_8004E558(t);
+    BlobMinionTask* task = new BlobMinionTask(ai);
+    ai->unkA8 = (int*)&task->unk14;
+    task->mRisen = 0.0f;
+    ai->addTask(task);
 }
 
 void findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out);  // what is in the box
 
-// A segment test against an object (Thing::testSweep)
-struct Struct_80037A1C_Seg {
-    Class_800683D4* unk0;  // who asks
-    float unk4;
-    float unk8;
-    float unkC;
-    float unk10;
-    float unk14;
-    unsigned long unk18;  // mask
-    Vec unk1C;
-    Vec unk28;
-    Vec unk34;
-    Vec unk40;
-};
-
 // The blob's shockwave: pushes the player away when something around it is hit
-class Class_80037A1C : public Class_8000E4D0 {
+class BlobShockwaveTask : public AITask {
 public:
+    // 0x8003EB10: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
-int Class_80037A1C::step()
+int BlobShockwaveTask::step()
 {
     // NON-MATCHING: the original copies a struct field by field where ours copies words; 107 of 315
     // instructions differ (ours has 5 more), starting before the call to __14Class_80191A44Ul.
-    Class_800683D4* p = fn_8000E4D0_inline();
-    Class_800683D4* c = unkC->unk28;
+    Critter* p = fn_8000E4D0_inline();
+    Critter* c = mAI->mCritter;
     Vec d = p->getCenter() - c->getCenter();
     BoxTreeLeafVector found(0);
     AABox box;
@@ -5620,17 +5812,17 @@ int Class_80037A1C::step()
     if (found.mSize == 0) {
         return 3;
     }
-    Struct_80037A1C_Seg seg;
-    seg.unk0 = c;
-    seg.unk4 = 0.0f;
-    seg.unk28 = seg.unk1C = c->getCenter();
-    seg.unk8 = 2.0f;
-    seg.unkC = 1.0f;
-    seg.unk10 = 1.0f / 2.0f;
-    seg.unk14 = 2.0f;
-    seg.unk18 = 0x8000;
-    seg.unk34.set(seg.unk1C.mX, seg.unk1C.mY, seg.unk1C.mZ + seg.unk1C.mZ);
-    seg.unk40.set(seg.unk28.mX, seg.unk28.mY, seg.unk28.mZ + seg.unk28.mZ);
+    Sweep seg;
+    seg.mMover = c;
+    seg.mOnPlatforms = 0.0f;
+    seg.mTo = seg.mFrom = c->getCenter();
+    seg.mRadius = 2.0f;
+    seg.mHeight = 1.0f;
+    seg.mHeightRatio = 1.0f / 2.0f;
+    seg.mRadiusRatio = 2.0f;
+    seg.mMask = 0x8000;
+    seg.mScaledFrom.set(seg.mFrom.mX, seg.mFrom.mY, seg.mFrom.mZ + seg.mFrom.mZ);
+    seg.mScaledTo.set(seg.mTo.mX, seg.mTo.mY, seg.mTo.mZ + seg.mTo.mZ);
     for (unsigned long i = 0; i < found.mSize; i++) {
         Thing* o = (Thing*)found[i];
         if (o == c) {
@@ -5641,153 +5833,163 @@ int Class_80037A1C::step()
             Vec a = d.normalized();
             a.mZ = 0.0f;
             Vec v = a.normalized() * 16.0f + Vec(0.0f, 0.0f, fastSqrt(500.0f));
-            p->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, 0x14)));
+            p->handleMessage(tempPtr(KnockbackMessage(c, v, 0x14)));
         }
     }
     return 3;
 }
 
-void Class_80037A1C::onResume()
+// 0x8003EB40
+void BlobShockwaveTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80037A1C::onEvent(int msg)
+// 0x8003EB4C
+int BlobShockwaveTask::onEvent(int msg)
 {
     return 1;
 }
 
-inline Class_80037168::Class_80037168(Class_800683D4* owner, const Vec& p, const Vec& v, const Vec& a)
-    : Task(g_sim->scheduler, 5), unk20(owner), unk34(v), unk40(p, getThingCell(fn_8000E4D0_inline())),
-      unk50(a), unk5C(p)
+inline Blob::Blob(Critter* owner, const Vec& p, const Vec& v, const Vec& a)
+    : Task(g_sim->scheduler, 5), mOwner(owner), mVelocity(v), mAt(p, getThingCell(fn_8000E4D0_inline())),
+      mAcceleration(a), mStart(p)
 {
     Mat m;
-    fn_8003E840(m);
+    makeMatrix(m);
     CellId id;
-    id.set(unk40.unkC);
+    id.set(mAt.mCell);
     CellList cells;
     if (id.isValid()) {
         cells.pushBack(id);
     }
-    unk28.fn_800FE22C("characters/aku_blob/fx/aku_minion_spawn/fx_projectile", &cells, 1, this, &m,
-                      fn_80084FBC(), 5);
+    mEffect.fn_800FE22C("characters/aku_blob/fx/aku_minion_spawn/fx_projectile", &cells, 1, this, &m,
+                      getMainScheduler(), 5);
     mFrame = mManager->mFrame + 1;
     linkBefore(&mManager->mFrameLists[mFrame & 63]);
 }
 
-void Class_80037168::fn_8003E840(Mat& m)
+// 0x8003E840
+void Blob::makeMatrix(Mat& matrix)
 {
-    makeTranslation(m, unk40.unk0);
-    if (unk34 != Vec(0.0f, 0.0f, 0.0f)) {
-        rotationFromDirection(unk34, 0.0f).toRotation(m);
+    makeTranslation(matrix, mAt.mPosition);
+    if (mVelocity != Vec(0.0f, 0.0f, 0.0f)) {
+        rotationFromDirection(mVelocity, 0.0f).toRotation(matrix);
     }
 }
 
-void Class_80037168::fn_8003E8F0()
+// 0x8003E8F0
+void Blob::moveEffect()
 {
-    Mat m;
-    fn_8003E840(m);
-    unk28.setMatrix(m);
+    Mat matrix;
+    makeMatrix(matrix);
+    mEffect.setMatrix(matrix);
 }
 
 // Spits a blob that becomes a minion, if there aren't five already
-class Class_80037EF4 : public Class_8000E4D0 {
+class SpitBlobTask : public AITask {
 public:
+    // 0x8003EB54: the implicit destructor
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 };
 
 
-int Class_80037EF4::step()
+int SpitBlobTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
     switch (unk10) {
     case 0:
-        if (lbl_803BE3D8 < 5) {
-            ai->fn_80047BE4(1.0f, 0);
+        if (g_blobMinionCount < 5) {
+            ai->waitSeconds(1.0f, 0);
             unk10++;
             return 0;
         }
         return 3;
     case 1:
-        lbl_803BE3D8++;
+        g_blobMinionCount++;
         Vec d = fn_8000E4D0_inline()->getCenter() - c->getCenter();
         float a = getHeading(d) + randomFloat(-0.7853982f, 0.7853982f);
         float r = wrapValue(a, -3.1415927f, 3.1415927f);
         Vec dir = directionFromAngles(r, 0.0f);
-        Vec at = unkC->unk28->getCenter();
+        Vec at = mAI->mCritter->getCenter();
         Vec v = dir * 7.5f + Vec(0.0f, 0.0f, 10.0f);
         Vec g(0.0f, 0.0f, -20.0f);
-        new Class_80037168(c, Vec(at), Vec(v), Vec(g));
+        new Blob(c, Vec(at), Vec(v), Vec(g));
         unk10 = 0;
         return 0;
     }
     return 1;
 }
 
-void Class_80037EF4::onResume()
+// 0x8003EB84
+void SpitBlobTask::onResume()
 {
     unk10 = 0;
 }
 
-int Class_80037EF4::onEvent(int msg)
+// 0x8003EB90
+int SpitBlobTask::onEvent(int msg)
 {
     return 1;
 }
 
-void fn_8003EDD4(Class_80044144* ai);
+void startWalkToMiddle(CritterAI* ai);
 
 // Aku's blob form: morphs in, sends out a shockwave, spits blobs, fights until its timer runs
 // out, then changes back into Aku's legs
-class Class_800383A8 : public Class_8000E4D0 {
+class AkuBlobTask : public AITask {
 public:
-    Class_800383A8(Class_80044144* ai) : unk14(ai->getManager(), 5), unk38(ai->getManager(), 5) {}
-    ~Class_800383A8() {}
+    // 0x8003EB98
+    AkuBlobTask(CritterAI* ai) : mDuration(ai->getManager(), 5), unk38(ai->getManager(), 5) {}
+    // 0x8003EC08
+    ~AkuBlobTask() {}
     virtual int step();
     virtual void onResume();
     virtual int onEvent(int msg);
 
-    Class_800DFF98 unk14;  // how long it stays a blob
-    Class_800DFF98 unk38;
+    /* 0x14 */ FrameTimer mDuration;  // how long it stays a blob
+    /* 0x38 */ FrameTimer unk38;
 };
 
-int Class_800383A8::step()
+// 0x800383A8
+int AkuBlobTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    ai->fn_80005318(c->getRotation());
-    if (c->unk224 != 1.0f) {
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    ai->fn_80005318(critter->getRotation());
+    if (critter->mOpacity != 1.0f) {
         return 3;
     }
     switch (unk10) {
     case 0:
-        ai->unk90.clear();
-        ai->unk90.push_back(-1);
-        fn_8003AC58(ai, "morph_in", 5, 0);
+        ai->mIgnoredMessages.clear();
+        ai->mIgnoredMessages.push_back(-1);
+        playAnimByName(ai, "morph_in", 5, 0);
         unk10++;
         return 0;
     case 1:
-        ai->fn_8004E558(new Class_80037A1C);
+        ai->addTask(new BlobShockwaveTask);
         unk10++;
         return 2;
     case 2:
-        ai->fn_8004E558(new Class_80037EF4);
+        ai->addTask(new SpitBlobTask);
         unk10++;
         return 2;
     case 3:
-        ai->unk90.clear();
-        ai->fn_80006428(1, 2);
-        fn_8003EDD4(ai);
+        ai->mIgnoredMessages.clear();
+        ai->playAnim(1, 2);
+        startWalkToMiddle(ai);
         unk10++;
         return 0;
     case 4:
-        unk14.fn_800E0068(15.0f);
+        mDuration.startTimer(15.0f);
         unk10++;
         return 0;
     case 5:
-        if (unk14.unk20 == 3) {
+        if (mDuration.mState == 3) {
             unk10 = 6;
             return 0;
         }
@@ -5795,11 +5997,11 @@ int Class_800383A8::step()
     case 6:
         ai->dropOthers();
         if (randomInt(100) < 0x32) {
-            fn_80032CA4(c, 3, 0);
+            fn_80032CA4(critter, 3, 0);
         } else {
-            fn_80032CA4(c, 1, 0);
+            fn_80032CA4(critter, 1, 0);
         }
-        fn_80031AD0(ai, "morph_out", "aku_legs_new", 1);
+        startAkuChange(ai, "morph_out", "aku_legs_new", 1);
         return 1;
     default:
         return 1;
@@ -5808,51 +6010,56 @@ int Class_800383A8::step()
     return 0;
 }
 
-void Class_800383A8::onResume()
+// 0x8003EC70
+void AkuBlobTask::onResume()
 {
 }
 
-int Class_800383A8::onEvent(int msg)
+// 0x8003EC74
+int AkuBlobTask::onEvent(int msg)
 {
     unk10 = 3;
     return 1;
 }
 
-void fn_8003EC84(Class_80044144* ai, const char* arg)
+// 0x8003EC84
+void makeAkuBlob(CritterAI* ai, const char* arg)
 {
-    ai->fn_8004E558(new Class_800383A8(ai));
-    ai->unk28->setFlags(ai->unk28->mFlags | 0x200);
+    ai->addTask(new AkuBlobTask(ai));
+    ai->mCritter->setFlags(ai->mCritter->mFlags | 0x200);
 }
 
 // Walks back to the middle of the arena
-class Class_80038754 : public Class_8000E4D0 {
+class WalkToMiddleTask : public AITask {
 public:
-    Class_80038754(Class_80044144* ai) : unk14(ai->Task::mManager, 5) {}
-    ~Class_80038754() {}
+    // 0x8003ED14
+    WalkToMiddleTask(CritterAI* ai) : unk14(ai->Task::mManager, 5) {}
+    // 0x8003ED70
+    ~WalkToMiddleTask() {}
     virtual int step();
     virtual void onSuspend();
     virtual void onResume();
 
-    Class_800DFF98 unk14;
+    /* 0x14 */ FrameTimer unk14;
 };
 
-int Class_80038754::step()
+int WalkToMiddleTask::step()
 {
     // NON-MATCHING: 67 of 105 instructions differ (ours has 1 fewer), starting before the call to
-    // Class_80004D5C::fn_80006428.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    Struct_800683D4_Params* p = c->unk134;
+    // MovementController::playAnim.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    Species* p = c->mSpecies;
     Vec to(0.0f, 0.0f, c->mPosition.mZ);
     Vec d = to - c->mPosition;
-    if (ai->unk28->unk18C != 1) {
-        ai->fn_80006428(1, 2);
+    if (ai->mCritter->mAnim != 1) {
+        ai->playAnim(1, 2);
     }
     if (d.lengthSquared() > 0.25f) {
-        fn_vecops_inline2(d, p->unk110);
+        fn_vecops_inline2(d, p->mWalkSpeed);
         int done;
-        Quat q = fn_8003F3B0(p->unk120, c->getRotation(), d, &done);
-        ai->Class_8006BB78::unk0 = d;
+        Quat q = turnTowards(p->mTurnSpeed, c->getRotation(), d, &done);
+        ai->CritterController::mVelocity = d;
         if (!ai->fn_80005404(ai->Task::mManager->mScaledFrameTime, q, d, 1, 0)) {
             return 1;
         }
@@ -5861,89 +6068,97 @@ int Class_80038754::step()
     return 1;
 }
 
-void Class_80038754::onSuspend()
+// 0x8003EDCC
+void WalkToMiddleTask::onSuspend()
 {
 }
 
-void Class_80038754::onResume()
+// 0x8003EDD0
+void WalkToMiddleTask::onResume()
 {
 }
 
-void fn_8003EDD4(Class_80044144* ai)
+// 0x8003EDD4
+void startWalkToMiddle(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80038754(ai));
+    ai->addTask(new WalkToMiddleTask(ai));
 }
 
-void fn_8003EFA0(Class_80044144* ai);
+void startPiranhaCharge(CritterAI* ai);
 
 // The piranha: morphs in, charges a few times, then changes back into the blob
-class Class_800388F8 : public Class_8000E4D0 {
+class PiranhaTask : public AITask {
 public:
-    Class_800388F8(Class_80044144* ai) : unk14(ai->Task::mManager, 5) {}
-    ~Class_800388F8() { unk14.fn_800E01F8(); }
+    // 0x8003EE40
+    PiranhaTask(CritterAI* ai) : unk14(ai->Task::mManager, 5) {}
+    // 0x8003EE9C
+    ~PiranhaTask() { unk14.stopTimer(); }
     virtual int step();
 
-    Class_800DFF98 unk14;
+    /* 0x14 */ FrameTimer unk14;
 };
 
-int Class_800388F8::step()
+// 0x800388F8
+int PiranhaTask::step()
 {
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    c->unk1B8 = 1;
-    ai->unk90.clear();
-    ai->unk90.push_back(-1);
-    if (c->unk224 != 1.0f) {
+    CritterAI* ai = mAI;
+    Critter* critter = ai->mCritter;
+    critter->unk1B8 = 1;
+    ai->mIgnoredMessages.clear();
+    ai->mIgnoredMessages.push_back(-1);
+    if (critter->mOpacity != 1.0f) {
         return 3;
     }
     switch (unk10) {
     case 0:
-        ai->fn_80006428(0xEC, 5);
+        ai->playAnim(0xEC, 5);
         unk10++;
         return 0;
     case 2:
-        fn_8003EFA0(ai);
+        startPiranhaCharge(ai);
         unk10++;
         return 0;
     case 3:
-        ai->fn_80006428(0xEE, 5);
+        ai->playAnim(0xEE, 5);
         unk10++;
         return 0;
     case 1:
     case 4:
-        ai->fn_80049D84();
+        ai->waitAnim();
         unk10++;
         return 0;
     default:
-        fn_80031AD0(ai, "morph_out", "aku_blob", 1);
+        startAkuChange(ai, "morph_out", "aku_blob", 1);
         return 1;
     }
 }
 
-void fn_8003EF04(Class_80044144* ai, const char* arg)
+// 0x8003EF04
+void makeAkuPiranhaNew(CritterAI* ai, const char* arg)
 {
-    ai->fn_8004E558(new Class_800388F8(ai));
+    ai->addTask(new PiranhaTask(ai));
 }
 
 // The piranha charges forward until it hits a wall (and is stunned, shaking the camera), an
 // object (which gets a blast) or the player (who is hit and pushed)
-class Class_80038B34 : public Class_8000E4D0 {
+class PiranhaChargeTask : public AITask {
 public:
+    // 0x8003EF70: the implicit destructor
     virtual int step();
 };
 
-int Class_80038B34::step()
+int PiranhaChargeTask::step()
 {
     // NON-MATCHING: the original's stack frame is 0x38 bytes smaller; 236 of 483 instructions
-    // differ (ours has 13 more), starting before the call to Class_80004D5C::fn_80006428.
-    Class_80044144* ai = unkC;
-    Class_800683D4* c = ai->unk28;
-    if (c->unk224 != 1.0f) {
+    // differ (ours has 13 more), starting before the call to MovementController::playAnim.
+    CritterAI* ai = mAI;
+    Critter* c = ai->mCritter;
+    if (c->mOpacity != 1.0f) {
         return 3;
     }
     switch (unk10) {
     case 0:
-        ai->fn_80006428(0xED, 2);
+        ai->playAnim(0xED, 2);
         unk10++;
         return 0;
     case 1: {
@@ -5952,18 +6167,18 @@ int Class_80038B34::step()
         Vec fwd = c->getRotation().getYAxis();
         fn_vecops_inline2(fwd, 4.0f);
         BoxTree* things = (BoxTree*)g_sim->things;
-        Vec to = c->mPosition + ai->Class_8006BB78::unk0 * ai->getManager()->mScaledFrameTime;
+        Vec to = c->mPosition + ai->CritterController::mVelocity * ai->getManager()->mScaledFrameTime;
         if (fn_80149624(things, c, c->mPosition, to, 0.0f, c->getRadius(), c->getRadius(), 0x10, &hit)) {
             if (!hit.mThing->asCritter()) {
                 if (hit.mThing->isPlatform()) {
-                    ((Class_800683D4*)g_sim->cameraStack->top())->handleMessage(tempPtr(Struct_8002550C_Msg(0x3C, 0.5f)));
-                    hit.mThing->handleMessage(tempPtr(Struct_8001C730_Msg((Class_800683D4*)hit.mThing, Vec(hit.mPoint))));
+                    ((Critter*)g_sim->cameraStack->top())->handleMessage(tempPtr(ShakeMessage(0x3C, 0.5f)));
+                    hit.mThing->handleMessage(tempPtr(BlastMessage((Critter*)hit.mThing, Vec(hit.mPoint))));
                 } else {
                     if (hit.isSteep()) {
-                        ((Class_800683D4*)g_sim->cameraStack->top())->handleMessage(tempPtr(Struct_8002550C_Msg(0x3C, 0.5f)));
-                        fn_8001C730(4.0f, unkC->unk28);
+                        ((Critter*)g_sim->cameraStack->top())->handleMessage(tempPtr(ShakeMessage(0x3C, 0.5f)));
+                        blastAround(4.0f, mAI->mCritter);
                         Vec p = c->getCenter();
-                        void* s = fn_8000E4A4("characters/aku_legs_new/sounds/dialog/aku_ouch_4", 0);
+                        void* s = findSoundResource("characters/aku_legs_new/sounds/dialog/aku_ouch_4", 0);
                         if (s) {
                             playSoundOnce((const SoundData*)s, 0x20, 0, p);
                         }
@@ -5973,17 +6188,17 @@ int Class_80038B34::step()
             } else if (hit.mThing == fn_8000E4D0_inline()) {
                 Vec n = (-Vec(fwd.mX, fwd.mY, 0.0f)).normalized();
                 Vec v = n * 30.0f + Vec(0.0f, 0.0f, fastSqrt(1000.0f));
-                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_80006514_Msg(c, Vec(c->mPosition), 1.0f, 0x14, -1, 0)));
-                fn_8000E4D0_inline()->handleMessage(tempPtr(Struct_8000E52C_Push(c, v, 0x14)));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(HitMessage(c, Vec(c->mPosition), 1.0f, 0x14, -1, 0)));
+                fn_8000E4D0_inline()->handleMessage(tempPtr(KnockbackMessage(c, v, 0x14)));
             }
         }
         fn_vecops_inline2(fwd, 50.0f);
         fwd.mZ = 0.0f;
         int done;
-        Quat q = fn_8003F3B0(c->unk134->unk120, c->getRotation(), fwd, &done);
-        ai->Class_8006BB78::unk0 = fwd;
+        Quat q = turnTowards(c->mSpecies->mTurnSpeed, c->getRotation(), fwd, &done);
+        ai->CritterController::mVelocity = fwd;
         float dt = ai->getManager()->mScaledFrameTime;
-        Vec np = c->getCenter() + ai->Class_8006BB78::unk0 * ai->getManager()->mScaledFrameTime;
+        Vec np = c->getCenter() + ai->CritterController::mVelocity * ai->getManager()->mScaledFrameTime;
         c->fn_800683D4(dt, np, q);
         return 3;
     }
@@ -5991,14 +6206,15 @@ int Class_80038B34::step()
     return 1;
 }
 
+// 0x8003EFA0
 // The piranha charges
-void fn_8003EFA0(Class_80044144* ai)
+void startPiranhaCharge(CritterAI* ai)
 {
-    ai->fn_8004E558(new Class_80038B34);
+    ai->addTask(new PiranhaChargeTask);
 }
 
 // The piranha's rocks
-static Struct_800C2FE0 lbl_8024B920 = {
+static ProjectileDesc s_akuPiranhaShot = {
     "characters/aku_piranha_new/fx/fx_projectile",
     "characters/aku_piranha_new/fx/fx_targethit",
     "characters/aku_piranha_new/fx/fx_groundhit",
@@ -6013,43 +6229,43 @@ static Struct_800C2FE0 lbl_8024B920 = {
 };
 
 // The piranha drops five rocks near where the player will be (now and then right on the player)
-void fn_8003928C(Class_8000E4D0* task)
+void fn_8003928C(AITask* task)
 {
     // NON-MATCHING: the original's stack frame is 0x30 bytes larger; 141 of 187 instructions differ
     // (ours has 13 fewer), starting before the call to randomFloat.
-    Class_80044144* ai = task->unkC;
+    CritterAI* ai = task->mAI;
     for (int i = 5; i != 0; i--) {
-        Class_800683D4* c = ai->unk28;
+        Critter* c = ai->mCritter;
         Vec r(randomFloat(-4.0f, 4.0f), randomFloat(-4.0f, 4.0f), randomFloat(-0.0f, 0.0f));
         if (randomInt(100) < 10) {
             r = Vec(0.0f, 0.0f, 0.0f);
         }
-        Struct_800C1388_At at;
-        at.unk0.set(0.0f, 0.0f, 0.0f);
-        at.unkC = 0xFFFFFFFF;
-        Class_800683D4* p = fn_8000E4D0_inline();
+        CellPosition at;
+        Critter* p = fn_8000E4D0_inline();
         Vec ahead = p->getCenter() + p->getVelocity() * 45.0f * ai->Task::mManager->mScaledFrameTime;
-        at.unk0 = r + (ahead + Vec(0.0f, 0.0f, 10.0f));
-        at.unkC = getThingCell(fn_8000E4D0_inline()).mIndex;
+        at.mPosition = r + (ahead + Vec(0.0f, 0.0f, 10.0f));
+        at.mCell = getThingCell(fn_8000E4D0_inline()).mIndex;
         Vec v(0.0f, 0.0f, 0.0f);
         Vec g(0.0f, 0.0f, -50.0f);
-        Class_800C1388* o = fn_800C2FE0(&lbl_8024B920, c, &at, &v, &g, 0, 0.0f);
-        *(int*)((char*)o + 0xB8) = 1;
+        Projectile* o = fireProjectile(&s_akuPiranhaShot, c, &at, &v, &g, 0, 0.0f);
+        o->mHitsAll = 1;
         if (o) {
-            o->fn_800C1644(lbl_8024B920.unk0, 1, 0);
+            o->fn_800C1644(s_akuPiranhaShot.mEffect, 1, 0);
         }
     }
 }
 
 // The piranha drops rocks, once
-class Class_8003F02C : public Class_8000E4D0 {
+class PiranhaRocksTask : public AITask {
 public:
+    // 0x8003EFFC: the implicit destructor
     virtual int step();
 };
 
-int Class_8003F02C::step()
+// 0x8003F02C
+int PiranhaRocksTask::step()
 {
-    if (fn_8000E4D0_inline()->unk22C < 1) {
+    if (fn_8000E4D0_inline()->mHealth < 1) {
         return 1;
     }
     if (unk10 == 0) {
@@ -6062,38 +6278,39 @@ int Class_8003F02C::step()
 
 // The behaviours of this file, and the level variables they set
 JACK_BEHAVIOUR("hunter", fn_8002127C);
-JACK_BEHAVIOUR("hunter_message", fn_80020DD0);
-JACK_BEHAVIOUR("zombie_new_1", fn_8003B6B0);
-JACK_BEHAVIOUR("zombie_new_1_message", fn_80022DA8);
-JACK_BEHAVIOUR("zombie_new_3", fn_8003B974);
-JACK_BEHAVIOUR("zombie_new_3_message", fn_80025978);
-SharedVarHandle lbl_803BF9D0("disableForceField_1", 0.0f);
-SharedVarHandle lbl_803BF9D4("disableForceField_2", 0.0f);
-SharedVarHandle lbl_803BF9D8("disableForceField_3", 0.0f);
-SharedVarHandle lbl_803BF9DC("spawnMadJack", 1.0f);
-JACK_BEHAVIOUR("madjack", fn_8003BB7C);
+JACK_BEHAVIOUR("hunter_message", hunterMessage);
+JACK_BEHAVIOUR("zombie_new_1", makeZombieNew1);
+JACK_BEHAVIOUR("zombie_new_1_message", zombieNew1Message);
+JACK_BEHAVIOUR("zombie_new_3", makeZombieNew3);
+JACK_BEHAVIOUR("zombie_new_3_message", zombieNew3Message);
+SharedVarHandle g_disableForceField1("disableForceField_1", 0.0f);
+SharedVarHandle g_disableForceField2("disableForceField_2", 0.0f);
+SharedVarHandle g_disableForceField3("disableForceField_3", 0.0f);
+SharedVarHandle g_spawnMadJack("spawnMadJack", 1.0f);
+JACK_BEHAVIOUR("madjack", makeMadJack);
 JACK_BEHAVIOUR("madjack_message", fn_8002706C);
-JACK_BEHAVIOUR("scotsman_new", fn_8003BE68);
+JACK_BEHAVIOUR("scotsman_new", makeScotsmanNew);
 JACK_BEHAVIOUR("scotsman_new_message", fn_80029228);
-JACK_BEHAVIOUR("minion_new_sword", fn_8002B674);
-JACK_BEHAVIOUR("minion_new_sword_message", fn_8002B288);
-JACK_BEHAVIOUR("boss_rock", fn_8002E038);
+JACK_BEHAVIOUR("minion_new_sword", makeMinionNewSword);
+JACK_BEHAVIOUR("minion_new_sword_message", minionNewSwordMessage);
+JACK_BEHAVIOUR("boss_rock", makeBossRock);
 JACK_BEHAVIOUR("boss_rock_message", fn_8002DD98);
-JACK_BEHAVIOUR("madjackmachine", fn_800316E0);
+JACK_BEHAVIOUR("madjackmachine", makeMadJackMachine);
 JACK_BEHAVIOUR("madjackmachine_message", fn_80031274);
-SharedVarHandle lbl_803BF9EC("aku_defeated", 0.0f);
+SharedVarHandle g_akuDefeated("aku_defeated", 0.0f);
 JACK_BEHAVIOUR("aku_legs_new", fn_8003D89C);
 JACK_BEHAVIOUR("aku_legs_new_message", fn_80033128);
-JACK_BEHAVIOUR("aku_dragon_new", fn_800355B0);
-JACK_BEHAVIOUR("aku_dragon_new_message", fn_8003543C);
-JACK_BEHAVIOUR("aku_blob_minion", fn_8003EA88);
-JACK_BEHAVIOUR("aku_blob", fn_8003EC84);
+JACK_BEHAVIOUR("aku_dragon_new", makeAkuDragonNew);
+JACK_BEHAVIOUR("aku_dragon_new_message", akuDragonNewMessage);
+JACK_BEHAVIOUR("aku_blob_minion", makeAkuBlobMinion);
+JACK_BEHAVIOUR("aku_blob", makeAkuBlob);
 JACK_BEHAVIOUR("aku_blob_message", fn_80036BFC);
-JACK_BEHAVIOUR("aku_piranha_new", fn_8003EF04);
+JACK_BEHAVIOUR("aku_piranha_new", makeAkuPiranhaNew);
 JACK_BEHAVIOUR("aku_piranha_new_message", fn_80033128);
 
+// 0x8003F208
 // Defined last: the earlier functions call them (they are the file's last deferred functions)
-void Class_8003CEF4::fn_8003F208(int now)
+void ForceFieldState::showField(int now)
 {
     unk1C = 1.0f;
     if (!now) {
@@ -6101,7 +6318,8 @@ void Class_8003CEF4::fn_8003F208(int now)
     }
 }
 
-void Class_8003CEF4::fn_8003F224(int now)
+// 0x8003F224
+void ForceFieldState::hideField(int now)
 {
     unk1C = 0.0f;
     if (!now) {
@@ -6110,9 +6328,9 @@ void Class_8003CEF4::fn_8003F224(int now)
 }
 
 // The resource lookups' copies (the calls go to the first ones)
-void* findResource(const char* name, unsigned long tag, ResourceSet* a);  // finds a resource
+void* findResource(const char* name, unsigned long tag, ResourceSet* a);
 
-inline void* fn_8000E4A4(const char* name, ResourceSet* a)
+inline void* findSoundResource(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }

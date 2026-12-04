@@ -11,12 +11,12 @@
 void* operator new[](unsigned int size, const char* file, int line);  // elem/bent: the debug heap
 #include "elem/mud/cellportalgraph.h"
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80180B00.h"
-#include "elem/unk_801641F0.h"
-#include "elem/unk_8015EC1C.h"
-#include "elem/unk_80183234.h"
-#include "elem/unk_80149CAC.h"
-#include "elem/unk_80149624.h"
+#include "elem/bent/scope.h"
+#include "elem/tev.h"
+#include "elem/light.h"
+#include "elem/settings.h"
+#include "elem/thing.h"
+#include "elem/sweep.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -30,17 +30,17 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 extern "C" long long OSGetTime();
-void setModelMatrix(void* m, int a);  // sets the model matrix
+void setModelMatrix(void* m, int a);
 const PlaneSet* fn_8016ACF8();  // the view frustum
 
 // A vertex for fn_80166620
 struct Struct_80166620_Vert {
     Struct_80166620_Vert() {}
 
-    Vec unk0;  // position
-    float unkC[3];
-    unsigned long unk18;  // color
-    float unk1C[4];
+    /* 0x00 */ Vec mPos;
+    /* 0x0C */ float unkC[3];
+    /* 0x18 */ unsigned long mColor;
+    /* 0x1C */ float unk1C[4];
 };
 
 void fn_80166620(int n, const unsigned short* idx, int nv, const Struct_80166620_Vert* v, int a, int prim,
@@ -51,7 +51,7 @@ void fn_80166620(int n, const unsigned short* idx, int nv, const Struct_80166620
 struct Struct_800FA500_Flags {
     Struct_800FA500_Flags(const Struct_800FA500_Flags& o) : unk0(o.unk0) {}
 
-    unsigned long unk0;
+    /* 0x00 */ unsigned long unk0;
 };
 
 class Class_800FA500 : public Thing, public Renderable {
@@ -63,41 +63,42 @@ public:
     virtual Struct_800FA500_Flags fn_v26() const;
 };
 
-// The segment of a raycast, and its result
+// The segment of a raycast: the Sweep of elem/collisionhit.h, here with a constructor and its
+// ends as PlaneVecs
 struct Struct_800FA500_Seg {
     Struct_800FA500_Seg(const Vec& from, const Vec& to, float r)
-        : unk0(0), unk4(1.0f), unk8(r), unkC(r), unk10(1.0f), unk14(1.0f), unk18(0x8000),
-          unk1C((const PlaneVec&)from), unk28((const PlaneVec&)to), unk34(from), unk40(to)
+        : mMover(0), unk4(1.0f), mRadius(r), mHeight(r), mHeightRatio(1.0f), mRadiusRatio(1.0f), mMask(0x8000),
+          mFrom((const PlaneVec&)from), mTo((const PlaneVec&)to), mScaledFrom(from), mScaledTo(to)
     {
     }
 
-    int unk0;
-    float unk4;
-    float unk8;  // radius
-    float unkC;
-    float unk10;
-    float unk14;
-    int unk18;  // mask
-    PlaneVec unk1C;
-    PlaneVec unk28;
-    Vec unk34;
-    Vec unk40;
+    /* 0x00 */ int mMover;
+    /* 0x04 */ float unk4;
+    /* 0x08 */ float mRadius;
+    /* 0x0C */ float mHeight;
+    /* 0x10 */ float mHeightRatio;
+    /* 0x14 */ float mRadiusRatio;
+    /* 0x18 */ int mMask;
+    /* 0x1C */ PlaneVec mFrom;
+    /* 0x28 */ PlaneVec mTo;
+    /* 0x34 */ Vec mScaledFrom;
+    /* 0x40 */ Vec mScaledTo;
 };
 
 struct Struct_800FA500_Sim {
-    char unk0[0xC0];
-    void* unkC0;  // the things
+    /* 0x00 */ char unk0[0xC0];
+    /* 0xC0 */ void* unkC0;  // the things
 };
 
 extern Struct_800FA500_Sim* g_sim;
-unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out);  // what is in the box (elem/unk_8014928C.cpp)
+unsigned long findThingsInBox(BoxTree* tree, const AABox& box, BoxTreeLeafVector& out);  // what is in the box (elem/thing.cpp)
 
 extern SettingHandle g_renderShadows;  // render/shadows/render shadows
 extern SettingHandle g_shadowDirectionX;  // render/shadows/direction X
 extern SettingHandle g_shadowDirectionY;
 extern SettingHandle g_shadowDirectionZ;
 extern SettingHandle g_singleMaxDistance;  // render/shadows/single max distance
-extern const PortalColor g_whiteF;  // white (elem/bent/unk_8018246C.cpp)
+extern const PortalColor g_whiteF;  // white (elem/bent/color.cpp)
 
 // The settings' names are real
 SettingHandle g_renderCritters("render/critters", 1, 0, 2, 0);
@@ -127,7 +128,7 @@ static inline float distanceSq(const Vec& a, const Vec& b)  // squared distance
     return subtract(a, b).lengthSquared();
 }
 
-static inline float planeDistance(const Plane& pl, const Vec& p)  // distance to a plane
+static inline float planeDistance(const Plane& pl, const Vec& p)
 {
     Vec n = pl.mNormal;
     return (n.mZ * p.mZ) + (n.mX * p.mX + n.mY * p.mY) + pl.mDistance;
@@ -164,28 +165,28 @@ void Portal::fn_800F68DC(const PortalRecord* rec, LevelCell* cells)
     // NON-MATCHING: the original copies a struct field by field where ours copies words; an if/else
     // is laid out the other way round; 74 of 390 instructions differ (ours has 8 fewer), starting
     // before the call to memcpy.
-    mPolygon.mCount = rec->unk4;
-    memcpy(mPolygon.mPoints, (const char*)&rec->unk8 + rec->unk8, rec->unk4 * sizeof(Vec));
+    mPolygon.mCount = rec->mPointCount;
+    memcpy(mPolygon.mPoints, (const char*)&rec->mPointsOffset + rec->mPointsOffset, rec->mPointCount * sizeof(Vec));
     planeThrough(mPolygon.mPlane, mPolygon.mPoints[0], mPolygon.mPoints[1], mPolygon.mPoints[2]);
-    mPortalFlags = rec->unkC << 4;
+    mPortalFlags = rec->mFlags << 4;
     if (mPortalFlags & 0x80) {
         mFront = 0;
         mBack = 0;
-        if (rec->unk0 != 0xFFFF) {
-            cells[rec->unk0].mAntiportals.push_back(this);
+        if (rec->mCells != 0xFFFF) {
+            cells[rec->mCells].mAntiportals.push_back(this);
         }
         if (rec->unk2 != 0xFFFF) {
             cells[rec->unk2].mAntiportals.push_back(this);
         }
     } else {
-        mBack = &cells[rec->unk0];
+        mBack = &cells[rec->mCells];
         mFront = &cells[rec->unk2];
-        cells[rec->unk0].mPortals.push_back(this);
+        cells[rec->mCells].mPortals.push_back(this);
         cells[rec->unk2].mPortals.push_back(this);
     }
-    mColor = *(const PortalColor*)rec->unk10;
-    mFadeDistance = rec->unk20;
-    mOpaqueDistance = rec->unk24;
+    mColor = *(const PortalColor*)rec->mColor;
+    mFadeDistance = rec->mFadeStart;
+    mOpaqueDistance = rec->mFadeEnd;
     mLightCount = 0;
 }
 
@@ -209,9 +210,9 @@ LevelCell::~LevelCell()
 void LevelCell::initialize(CellPortalGraph* graph, const CellRecord* record)
 {
     mGraph = graph;
-    mRecordFlag = record->unk4 & 1;
+    mRecordFlag = record->mFlags & 1;
     unkD0 = record->unk8;
-    mName = (const char*)record + record->unk0;
+    mName = (const char*)record + record->mNameOffset;
 }
 
 void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
@@ -220,8 +221,8 @@ void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
     // Portal::fn_800F68DC.
     ELEM_SCOPE(151);
     mEntryPool = new CircularPool<CellEntry>(n);
-    mPortalCount = level->unk20;
-    mCellCount = level->unk18;
+    mPortalCount = level->mPortalCount;
+    mCellCount = level->mCellCount;
     if (mPortalCount) {
         mPortalArray = new Portal[mPortalCount];
     }
@@ -229,10 +230,10 @@ void CellPortalGraph::initializeGraph(const RenderLevelDef* level, int n)
         mCellArray = new LevelCell[mCellCount];
     }
     for (int i = 0; i < mPortalCount; i++) {
-        mPortalArray[i].fn_800F68DC((const PortalRecord*)((const char*)&level->unk24 + level->unk24) + i, mCellArray);
+        mPortalArray[i].fn_800F68DC((const PortalRecord*)((const char*)&level->mPortalsOffset + level->mPortalsOffset) + i, mCellArray);
     }
     for (int i = 0; i < mCellCount; i++) {
-        mCellArray[i].initialize(this, (const CellRecord*)((const char*)&level->unk1C + level->unk1C) + i);
+        mCellArray[i].initialize(this, (const CellRecord*)((const char*)&level->mCellsOffset + level->mCellsOffset) + i);
     }
 }
 
@@ -241,9 +242,9 @@ void CellPortalGraph::fn_800F7428(const RenderLevelDef* level)
     // NON-MATCHING: 47 of 121 instructions differ (ours has 1 fewer), starting before the call to
     // findLight.
     for (int i = 0; i < mCellCount; i++) {
-        const CellRecord* rec = (const CellRecord*)((const char*)&level->unk1C + level->unk1C) + i;
-        for (int j = 0; j < rec->unk3C; j++) {
-            const unsigned short* ids = (const unsigned short*)((const char*)&rec->unk40 + rec->unk40);
+        const CellRecord* rec = (const CellRecord*)((const char*)&level->mCellsOffset + level->mCellsOffset) + i;
+        for (int j = 0; j < rec->mLightCount; j++) {
+            const unsigned short* ids = (const unsigned short*)((const char*)&rec->mLightIdsOffset + rec->mLightIdsOffset);
             mCellArray[i].mLights.push_back(findLight(ids[j]));
         }
     }
@@ -344,7 +345,7 @@ void CellPortalGraph::fn_800F760C(LevelCell* cell, const PlaneSet* frustum)
                       (r->mCachedBounds.mMin.mZ + r->mCachedBounds.mMax.mZ) * 0.5f);
                 d = fastSqrt(distanceSq(m, mEye));
             }
-            float range = r->fn_8013384C();
+            float range = r->getMaxDistance();
             float a;
             if (d > range) {
                 a = r->fn_801337C8() - 0.033333335f;
@@ -607,8 +608,8 @@ void Portal::fn_80133920(int what, const void* arg)
     const PortalColor* col = getColor();
     Vec4 c(col->unk0, col->unk4, col->unk8, a);
     for (int i = 0; i < mPolygon.mCount; i++) {
-        v[i].unk0 = mPolygon.mPoints[i];
-        v[i].unk18 = 0xFFFFFFFF;
+        v[i].mPos = mPolygon.mPoints[i];
+        v[i].mColor = 0xFFFFFFFF;
     }
     tev.fn_801608F4();
     tev.setMaterialColor(c);
@@ -649,12 +650,12 @@ static inline Vec addVectors(const Vec& a, const Vec& b)  // sum
     return Vec(a.mX + b.mX, a.mY + b.mY, a.mZ + b.mZ);
 }
 
-static inline Vec crossProduct(const Vec& a, const Vec& b)  // cross product
+static inline Vec crossProduct(const Vec& a, const Vec& b)
 {
     return Vec(a.mY * b.mZ - a.mZ * b.mY, a.mZ * b.mX - a.mX * b.mZ, a.mX * b.mY - b.mX * a.mY);
 }
 
-static inline float dotProduct(const Vec& a, const Vec& b)  // dot product
+static inline float dotProduct(const Vec& a, const Vec& b)
 {
     return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
 }

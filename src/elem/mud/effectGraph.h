@@ -1,14 +1,15 @@
 #ifndef ELEM_MUD_EFFECTGRAPH_H
 #define ELEM_MUD_EFFECTGRAPH_H
+// The file name is made up (the original's isn't known).
 // An effect graph (elem/mud/effectGraph.cpp): a node graph instance that follows a parent object
 // (or one of its bones) and drives its nodes' transforms. controlNode is real (assert); the other
 // fields follow its style.
 #include <vector>
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FCEF8.h"
-#include "elem/mud/unk_800FD99C.h"
-#include "elem/mud/unk_80107BB0.h"
-#include "elem/unk_801960B8_list.h"
+#include "elem/mud/transform.h"
+#include "elem/mud/effecthost.h"
+#include "elem/mud/inplacevector.h"
+#include "elem/weakref.h"
 
 // A transform node that follows a bone of the parent
 struct BoneFollower {

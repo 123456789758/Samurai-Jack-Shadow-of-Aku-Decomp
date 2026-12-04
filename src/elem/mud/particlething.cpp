@@ -5,15 +5,15 @@
 #include "elem/macros.h"
 #include <new>
 #include "elem/mud/nodegraph.h"  // its unused inline puts "NULL" right after "bad_alloc"
-#include "elem/unk_80149CAC.h"
-#include "elem/unk_80183234.h"
-#include "elem/mud/unk_80132524.h"
-#include "elem/unk_8014928C.h"
-#include "elem/mud/unk_8011FDF4.h"
-#include "elem/mud/unk_80107BB0.h"
+#include "elem/thing.h"
+#include "elem/settings.h"
+#include "elem/mud/renderable.h"
+#include "elem/renderthing.h"
+#include "elem/mud/particlebase.h"
+#include "elem/mud/inplacevector.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/mud/sim.h"
-#include "elem/bent/unk_8017E22C.h"
+#include "elem/bent/box.h"
 #include "elem/bent/debug.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/twig/restype.h"
@@ -73,9 +73,9 @@ public:
     /* 0x13C */ float unk13C;
     /* 0x140 */ float mDrawDistance;            // the distance it's drawn up to
     /* 0x144 */ int mLastFrame;              // the frame it was last run
-    /* 0x148 */ CellList mCells;  // its cells
+    /* 0x148 */ CellList mCells;
     /* 0x154 */ char unk154[0x4];
-    /* 0x158 */ AABox mBounds;   // bounds
+    /* 0x158 */ AABox mBounds;
 };
 
 // Task::schedule, inlined

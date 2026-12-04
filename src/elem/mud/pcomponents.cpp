@@ -7,7 +7,7 @@
 #include <new>
 #include <algorithm>
 #include "elem/mud/pcomponents.h"
-#include "elem/mud/unk_80130518.h"
+#include "elem/mud/particlesystem.h"
 #include "elem/twig/restype.h"
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -93,7 +93,7 @@ struct RandomGenerator {
 
 // What the sinks kill: the particles older than an age
 struct OlderThan {
-    float unk0;
+    /* 0x00 */ float unk0;
     bool operator()(const Particle& p) const
     {
         if (p.mAge > unk0) {
@@ -105,16 +105,16 @@ struct OlderThan {
 
 // ... in a sphere
 struct InSphereOlderThan {
-    InSphereOlderThan(float a, float r2, const Vec& c) : unk0(a), unk4(r2), unk8(c) {}
-    float unk0;  // age
-    float unk4;  // radius squared
-    Vec unk8;    // center
+    InSphereOlderThan(float a, float r2, const Vec& c) : mAge(a), mRadiusSquared(r2), mCenter(c) {}
+    /* 0x00 */ float mAge;
+    /* 0x04 */ float mRadiusSquared;
+    /* 0x08 */ Vec mCenter;
     bool operator()(const Particle& p) const
     {
         bool in = false;
-        if (p.mAge > unk0) {
-            float d = (p.mPosition - unk8).lengthSquared();
-            if (d <= unk4) {
+        if (p.mAge > mAge) {
+            float d = (p.mPosition - mCenter).lengthSquared();
+            if (d <= mRadiusSquared) {
                 in = true;
             }
         }
@@ -124,13 +124,13 @@ struct InSphereOlderThan {
 
 // ... in a box
 struct InBox {
-    InBox(const Mat& m, const AABox& b) : unk0(m), unk40(b) {}
+    InBox(const Mat& m, const AABox& b) : mToBox(m), unk40(b) {}
 
-    Mat unk0;  // to the box's space
-    AABox unk40;
+    /* 0x00 */ Mat mToBox;  // to the box's space
+    /* 0x40 */ AABox unk40;
     int operator()(const Particle& p) const
     {
-        return unk40.contains(transformedPoint(unk0, p.mPosition));
+        return unk40.contains(transformedPoint(mToBox, p.mPosition));
     }
 };
 
@@ -506,12 +506,12 @@ PlaneDeflector::PlaneDeflector(float bounce, float friction, const DeflectorPlan
     setMatrix(m);
 }
 
-static inline float dot(const Vec& a, const Vec& b)  // dot
+static inline float dot(const Vec& a, const Vec& b)
 {
     return a.mX * b.mX + a.mY * b.mY + a.mZ * b.mZ;
 }
 
-static inline float planeDistance(const Vec4& pl, const Vec& q)  // distance to a plane
+static inline float planeDistance(const Vec4& pl, const Vec& q)
 {
     return dot(Vec(pl.mX, pl.mY, pl.mZ), q) + pl.mW;
 }

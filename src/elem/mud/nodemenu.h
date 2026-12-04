@@ -1,10 +1,11 @@
 #ifndef ELEM_MUD_NODEMENU_H
 #define ELEM_MUD_NODEMENU_H
+// The file name is made up (the original's isn't known).
 // The node graph debug menus (elem/mud/nodemenu.cpp). The pages of the node types are in
-// elem/mud/unk_80114CD4.cpp; jackmain/unk_80062640.cpp's debug menu holds the graph items.
+// elem/mud/nodeinspector.cpp; jackmain/debugmenu.cpp's debug menu holds the graph items.
 // NodePage::graph is real (an assert); the other names are made up.
 #include <string.h>
-#include "elem/mud/unk_8010A5D0.h"
+#include "elem/mud/menus.h"
 
 class Node;
 class NodeGraph;

@@ -1,5 +1,6 @@
 #ifndef ELEM_MUD_CAMERASTACK_H
 #define ELEM_MUD_CAMERASTACK_H
+// The file name is made up (the original's isn't known).
 // The stack of active cameras (elem/mud/camerastack.cpp): the top one is the camera used
 #include <vector>
 
@@ -7,7 +8,7 @@
 // the data of the class that introduces it: 0x6C here.
 class StackCameraBase {
 public:
-    char unk0[0x6C];
+    /* 0x00 */ char unk0[0x6C];
     virtual void fn_v01();
     virtual void fn_v02();
     virtual void fn_v03();

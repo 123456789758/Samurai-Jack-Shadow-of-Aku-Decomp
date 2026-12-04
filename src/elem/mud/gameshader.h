@@ -1,47 +1,40 @@
 #ifndef ELEM_MUD_GAMESHADER_H
 #define ELEM_MUD_GAMESHADER_H
 #pragma interface
+// The file name is made up (the original's isn't known).
 // The game's materials (elem/mud/gameshader.cpp): a material description (a type and up to four
 // texture layers) turned into a TEV setup, and the shadows drawn on what uses it. The small
 // members are ordinary functions defined first in gameshader.cpp (other files call them, and
 // gameshader.cpp's large functions inline them). GameShader follows the file name; renderQuad and
 // the settings' names are real, the rest made up. The material types are in elem/mud/material.h,
 // outside this #pragma interface header: gameshader.cpp doesn't emit copies of their inlines.
-#include "elem/bent/unk_80194800.h"
-#include "elem/mud/unk_80107BB0.h"
-#include "elem/unk_801641F0.h"
-#include "elem/unk_80183234.h"
-#include "elem/mud/unk_8013864C.h"
+#include "elem/bent/vecmath.h"
+#include "elem/mud/inplacevector.h"
+#include "elem/tev.h"
+#include "elem/settings.h"
+#include "elem/mud/shadow.h"
 #include "elem/mud/material.h"
+#include "elem/rancid/meshbatch.h"
 
 extern "C" void PSMTX44Identity(float matrix[4][4]);
-void makeTranslation(Mat& matrix, const Vec& offset);  // elem/bent/unk_80194800.cpp
+void makeTranslation(Mat& matrix, const Vec& offset);  // elem/bent/vecmath.cpp
 void preRotate(Mat& matrix, const Vec& axis, float angle);
 void scaleRows(Mat& matrix, const Vec& scale);
 int matricesEqual(const Mat& first, const Mat& second);
 
-// What a material draws (elem/rancid/gamecube/rancid.cpp has the whole struct; it is the MeshBatch
-// of elem/mud/unk_801362A4.h, whose users declare this class's members with that type)
-struct Struct_80166508 {
-    /* 0x00 */ char unk0[0xC];
-    /* 0x0C */ int unkC;
-    /* 0x10 */ char unk10[0x8];
-    /* 0x18 */ void* unk18;  // the matrices
-};
-
-void fn_80166508(const Struct_80166508* batch);  // draws it
-void setModelMatrix(void* matrix, int unused);  // loads the model matrix
-void* getScreenTexture();          // the screen texture
+void fn_80166508(const MeshBatch* batch);  // draws it
+void setModelMatrix(const Mat& matrix, int unused);  // loads the model matrix
+void* getScreenTexture();
 void* getDistortionTexture();          // the screen texture, for distortion
 float* getScreenSizeFloats();         // the screen size
 class ResourceSet;
-void* fn_800625BC(const char* name, ResourceSet* fileSet);  // a texture by name (jackmain/cardmenu.cpp)
+void* findTexture(const char* name, ResourceSet* fileSet);  // a texture by name (jackmain/cardmenu.cpp)
 void* findResource(void* fileSet, unsigned long type, const char* name);  // a resource (Renderer.h)
 
 // An entry of the shadow lists: a mesh a shadow falls on
 struct ShadowMeshEntry {
     /* 0x00 */ ShadowMeshEntry* mNext;
-    /* 0x04 */ Struct_80166508* mMesh;
+    /* 0x04 */ MeshBatch* mMesh;
 };
 
 extern float g_shaderTime;
@@ -73,9 +66,9 @@ public:
     Vec4 setThirdColor(const Vec& color);
     Vec4 setSecondColor(const Vec& color);
     int isTranslucent();  // sets it up first
-    static void queueShadow(Shadow* shadow, Struct_80166508* mesh);  // for this frame's shadow pass
+    static void queueShadow(Shadow* shadow, MeshBatch* mesh);  // for this frame's shadow pass
     void fn_80104FA4();
-    void fn_80104FA8(Struct_80166508* m);  // queues the shadows that need a pass of their own
+    void fn_80104FA8(MeshBatch* m);  // queues the shadows that need a pass of their own
     void resetSetup();
     bool sameDef(const MaterialDef* def);  // compares its stored layers too
     void checkMoving();  // whether a layer scrolls or turns
@@ -101,12 +94,12 @@ public:
     void fn_801030D4();  // 13
     void fn_80103334();  // 9
     void fn_80103608(const Vec4& c);  // a plain color
-    void setUp();  // sets it up, if it isn't
+    void setUp();  // if it isn't already
     static void fn_80103A90();  // starts a frame
     static void fn_80103B38();  // draws the shadows
-    void fn_80103CE0(Struct_80166508* m, int a);
-    void fn_80103ECC(Struct_80166508* m, int a);  // draws m
-    void fn_8010406C(Struct_80166508* m, int a);  // draws m again
+    void fn_80103CE0(MeshBatch* m, int a);
+    void fn_80103ECC(MeshBatch* m, int a);  // draws m
+    void fn_8010406C(MeshBatch* m, int a);  // draws m again
     void setDef(MaterialDef* def, Renderable* renderable);  // and the renderable's lights and shadows
     void fn_8010432C();  // adds the shadows' stages
 
@@ -125,7 +118,7 @@ public:
     /* 0x154 */ int unk154;
     /* 0x158 */ RenderMaterial mTev;
     /* 0x458 */ int mTranslucent;
-    /* 0x45C */ int unk45C;  // the fade is below 1
+    /* 0x45C */ int mFadeBelowOne;  // the fade is below 1
     /* 0x460 */ int unk460;
     /* 0x464 */ Vec unk464;
 };

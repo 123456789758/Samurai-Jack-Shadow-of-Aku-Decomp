@@ -1,5 +1,6 @@
 #ifndef ELEM_BENT_GAMECUBE_DISK_H
 #define ELEM_BENT_GAMECUBE_DISK_H
+// The file name is made up (the original's isn't known).
 // Asynchronous file access (elem/bent/gamecube/disk.cpp).
 
 // Completion callback; gets the result (a file descriptor, a length or the bytes read). The

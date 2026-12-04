@@ -9,7 +9,7 @@ Sections:
 	.sbss       type:bss align:4
 	.sdata2     type:rodata align:32
 
-jackmain/unk_800034C0.cpp:
+jackmain/interaction.cpp:
 	.text       start:0x800034C0 end:0x80004D5C
 	.ctorsdtors start:0x802209A4 end:0x802209A8
 	.rodata     start:0x80220CC0 end:0x80220D60
@@ -18,13 +18,13 @@ jackmain/unk_800034C0.cpp:
 	.sbss       start:0x803BF940 end:0x803BF980
 	.sdata2     start:0x803C0940 end:0x803C0998
 
-jackmain/unk_80004D5C.cpp:
+jackmain/movement.cpp:
 	.text       start:0x80004D5C end:0x80006514
 	.ctorsdtors start:0x802209A8 end:0x802209AC
 	.rodata     start:0x80220D60 end:0x80220EC8
 	.sdata2     start:0x803C0998 end:0x803C09F0
 
-jackmain/unk_80006514.cpp:
+jackmain/aimonsters.cpp:
 	.text       start:0x80006514 end:0x8000E52C
 	.ctorsdtors start:0x802209AC end:0x802209B0
 	.rodata     start:0x80220EC8 end:0x802219B8
@@ -33,7 +33,7 @@ jackmain/unk_80006514.cpp:
 	.sbss       start:0x803BF980 end:0x803BF9B0
 	.sdata2     start:0x803C09F0 end:0x803C0A48
 
-jackmain/unk_8000E52C.cpp:
+jackmain/aienemies.cpp:
 	.text       start:0x8000E52C end:0x8001C5D0
 	.ctorsdtors start:0x802209B0 end:0x802209B4
 	.rodata     start:0x802219B8 end:0x80222B18
@@ -50,7 +50,7 @@ jackmain/aicombat.cpp:
 	.sbss       start:0x803BF9B0 end:0x803BF9FC
 	.sdata2     start:0x803C0AA0 end:0x803C0AF8
 
-jackmain/unk_8003F26C.cpp:
+jackmain/aicontroller.cpp:
 	.text       start:0x8003F26C end:0x8004A994
 	.ctorsdtors start:0x802209B8 end:0x802209BC
 	.rodata     start:0x80224FF8 end:0x802261E0
@@ -59,7 +59,7 @@ jackmain/unk_8003F26C.cpp:
 	.sbss       start:0x803BF9FC end:0x803BFA24
 	.sdata2     start:0x803C0AF8 end:0x803C0B50
 
-jackmain/unk_8004A994.cpp:
+jackmain/airegistry.cpp:
 	.text       start:0x8004A994 end:0x8004EAC4
 	.ctorsdtors start:0x802209BC end:0x802209C0
 	.rodata     start:0x802261E0 end:0x80226440
@@ -68,7 +68,7 @@ jackmain/unk_8004A994.cpp:
 	.sbss       start:0x803BFA24 end:0x803BFA74
 	.sdata2     start:0x803C0B50 end:0x803C0BA8
 
-jackmain/unk_8004EAC4.cpp:
+jackmain/aigrove.cpp:
 	.text       start:0x8004EAC4 end:0x80059A88
 	.ctorsdtors start:0x802209C0 end:0x802209C4
 	.rodata     start:0x80226440 end:0x80227270
@@ -77,21 +77,21 @@ jackmain/unk_8004EAC4.cpp:
 	.sbss       start:0x803BFA74 end:0x803BFAC0
 	.sdata2     start:0x803C0BA8 end:0x803C0C00
 
-jackmain/unk_80059A88.cpp:
+jackmain/aistandin.cpp:
 	.text       start:0x80059A88 end:0x80059FAC
 	.ctorsdtors start:0x802209C4 end:0x802209C8
 	.rodata     start:0x80227270 end:0x80227390
 	.sdata      start:0x803BE48C end:0x803BE4B8
 	.sdata2     start:0x803C0C00 end:0x803C0C58
 
-jackmain/unk_80059FAC.cpp:
+jackmain/ailocator.cpp:
 	.text       start:0x80059FAC end:0x8005AC14
 	.ctorsdtors start:0x802209C8 end:0x802209CC
 	.rodata     start:0x80227390 end:0x80227540
 	.sdata      start:0x803BE4B8 end:0x803BE4E4
 	.sdata2     start:0x803C0C58 end:0x803C0CB0
 
-jackmain/unk_8005AC14.cpp:
+jackmain/aifactory.cpp:
 	.text       start:0x8005AC14 end:0x800616B8
 	.ctorsdtors start:0x802209CC end:0x802209D0
 	.rodata     start:0x80227540 end:0x80227F20
@@ -107,7 +107,7 @@ jackmain/cardmenu.cpp:
 	.sbss       start:0x803BFAC0 end:0x803BFADC
 	.sdata2     start:0x803C0D08 end:0x803C0D60
 
-jackmain/unk_80062640.cpp:
+jackmain/debugmenu.cpp:
 	.text       start:0x80062640 end:0x800654EC
 	.ctorsdtors start:0x802209D4 end:0x802209D8
 	.rodata     start:0x80228150 end:0x80228990
@@ -117,14 +117,14 @@ jackmain/unk_80062640.cpp:
 	.sbss       start:0x803BFADC end:0x803BFB04
 	.sdata2     start:0x803C0D60 end:0x803C0DB8
 
-jackmain/unk_800654EC.cpp:
+jackmain/visibility.cpp:
 	.text       start:0x800654EC end:0x80065CA8
 	.ctorsdtors start:0x802209D8 end:0x802209DC
 	.rodata     start:0x80228990 end:0x80228A70
 	.sdata      start:0x803BE5B4 end:0x803BE5C8
 	.sdata2     start:0x803C0DB8 end:0x803C0E10
 
-jackmain/unk_80065CA8.cpp:
+jackmain/critter.cpp:
 	.text       start:0x80065CA8 end:0x8006BE88
 	.ctorsdtors start:0x802209DC end:0x802209E0
 	.rodata     start:0x80228A70 end:0x8022A280
@@ -133,29 +133,29 @@ jackmain/unk_80065CA8.cpp:
 	.sbss       start:0x803BFB04 end:0x803BFB44
 	.sdata2     start:0x803C0E10 end:0x803C0E68
 
-jackmain/unk_8006C170.cpp:
+jackmain/critterdesc.cpp:
 	.text       start:0x8006BE88 end:0x8006C36C
 	.ctorsdtors start:0x802209E0 end:0x802209E4
 	.rodata     start:0x8022A280 end:0x8022A338
 	.sdata      start:0x803BE5FC end:0x803BE628
 	.sdata2     start:0x803C0E68 end:0x803C0EC0
 
-jackmain/unk_8006C36C.cpp:
+jackmain/thingflags.cpp:
 	.text       start:0x8006C36C end:0x8006C418
 	.rodata     start:0x8022A338 end:0x8022A3A0
 
-jackmain/unk_8006C418.cpp:
+jackmain/boxhit.cpp:
 	.text       start:0x8006C418 end:0x8006CA04
 	.ctorsdtors start:0x802209E4 end:0x802209E8
 	.rodata     start:0x8022A3A0 end:0x8022A460
 	.sdata      start:0x803BE628 end:0x803BE658
 	.sdata2     start:0x803C0EC0 end:0x803C0F18
 
-jackmain/unk_8006CA04.cpp:
+jackmain/version.cpp:
 	.text       start:0x8006CA04 end:0x8006CA10
 	.rodata     start:0x8022A460 end:0x8022A494
 
-jackmain/unk_8006CA10.cpp:
+jackmain/soundbyname.cpp:
 	.text       start:0x8006CA10 end:0x8006CB38
 	.ctorsdtors start:0x802209E8 end:0x802209EC
 	.rodata     start:0x8022A494 end:0x8022A4A8
@@ -168,14 +168,14 @@ jackmain/dynmusic.cpp:
 	.sbss       start:0x803BFB44 end:0x803BFB60
 	.sdata2     start:0x803C0F18 end:0x803C0F70
 
-jackmain/unk_8006EC50.cpp:
+jackmain/damagezone.cpp:
 	.text       start:0x8006EC50 end:0x8006F964
 	.ctorsdtors start:0x802209F0 end:0x802209F4
 	.rodata     start:0x8022A770 end:0x8022A8C8
 	.sdata      start:0x803BE668 end:0x803BE6A0
 	.sdata2     start:0x803C0F70 end:0x803C0FC8
 
-jackmain/unk_8006F964.cpp:
+jackmain/debugcamera.cpp:
 	.text       start:0x8006F964 end:0x8007067C
 	.ctorsdtors start:0x802209F4 end:0x802209F8
 	.rodata     start:0x8022A8C8 end:0x8022AA40
@@ -200,27 +200,27 @@ jackmain/game.cpp:
 	.sbss       start:0x803BFC34 end:0x803BFCD0
 	.sdata2     start:0x803C1078 end:0x803C10D0
 
-jackmain/unk_80085230.cpp:
+jackmain/headersonly.cpp:
 	.text       start:0x80085230 end:0x800855A8
 	.ctorsdtors start:0x80220A00 end:0x80220A04
 	.rodata     start:0x8022CF08 end:0x8022CFB8
 	.sdata      start:0x803BE770 end:0x803BE79C
 
-jackmain/unk_800855A8.cpp:
+jackmain/damagetable.cpp:
 	.text       start:0x800855A8 end:0x80086B44
 	.ctorsdtors start:0x80220A04 end:0x80220A08
 	.rodata     start:0x8022CFB8 end:0x8022D148
 	.sdata      start:0x803BE79C end:0x803BE7CC
 	.sdata2     start:0x803C10D0 end:0x803C1128
 
-jackmain/unk_80086B44.cpp:
+jackmain/weapontracker.cpp:
 	.text       start:0x80086B44 end:0x80087C70
 	.ctorsdtors start:0x80220A08 end:0x80220A0C
 	.rodata     start:0x8022D148 end:0x8022D240
 	.sdata      start:0x803BE7CC end:0x803BE7F8
 	.sdata2     start:0x803C1128 end:0x803C1180
 
-jackmain/unk_80087C70.cpp:
+jackmain/hudmeters.cpp:
 	.text       start:0x80087C70 end:0x80088784
 	.ctorsdtors start:0x80220A0C end:0x80220A10
 	.rodata     start:0x8022D240 end:0x8022D360
@@ -234,7 +234,7 @@ jackmain/JackArmor.cpp:
 	.sdata      start:0x803BE7F8 end:0x803BE824
 	.sdata2     start:0x803C11D8 end:0x803C1230
 
-jackmain/unk_80089A78.cpp:
+jackmain/bow.cpp:
 	.text       start:0x80089A78 end:0x8008A768
 	.ctorsdtors start:0x80220A14 end:0x80220A18
 	.rodata     start:0x8022D778 end:0x8022D9C8
@@ -242,7 +242,7 @@ jackmain/unk_80089A78.cpp:
 	.sdata      start:0x803BE824 end:0x803BE850
 	.sdata2     start:0x803C1230 end:0x803C1288
 
-jackmain/unk_8008A768.cpp:
+jackmain/sword.cpp:
 	.text       start:0x8008A768 end:0x8008B878
 	.ctorsdtors start:0x80220A18 end:0x80220A1C
 	.rodata     start:0x8022D9C8 end:0x8022DE00
@@ -250,7 +250,7 @@ jackmain/unk_8008A768.cpp:
 	.sdata      start:0x803BE850 end:0x803BE87C
 	.sdata2     start:0x803C1288 end:0x803C12E0
 
-jackmain/unk_8008B878.cpp:
+jackmain/gameplatforms.cpp:
 	.text       start:0x8008B878 end:0x8008DA04
 	.ctorsdtors start:0x80220A1C end:0x80220A20
 	.rodata     start:0x8022DE00 end:0x8022E808
@@ -258,7 +258,7 @@ jackmain/unk_8008B878.cpp:
 	.sbss       start:0x803BFCD0 end:0x803BFD3C
 	.sdata2     start:0x803C12E0 end:0x803C1338
 
-jackmain/unk_8008DA04.cpp:
+jackmain/reticle.cpp:
 	.text       start:0x8008DA04 end:0x8008F984
 	.ctorsdtors start:0x80220A20 end:0x80220A24
 	.rodata     start:0x8022E808 end:0x8022E9E0
@@ -266,21 +266,21 @@ jackmain/unk_8008DA04.cpp:
 	.sbss       start:0x803BFD3C end:0x803BFD70
 	.sdata2     start:0x803C1338 end:0x803C1390
 
-jackmain/unk_8008F984.cpp:
+jackmain/callboard.cpp:
 	.text       start:0x8008F984 end:0x80090AA4
 	.ctorsdtors start:0x80220A24 end:0x80220A28
 	.rodata     start:0x8022E9E0 end:0x8022EAC8
 	.sdata      start:0x803BE8DC end:0x803BE90C
 	.sdata2     start:0x803C1390 end:0x803C13E8
 
-jackmain/unk_80090AA4.cpp:
+jackmain/luacritters.cpp:
 	.text       start:0x80090AA4 end:0x8009166C
 	.ctorsdtors start:0x80220A28 end:0x80220A2C
 	.rodata     start:0x8022EAC8 end:0x8022ED30
 	.sdata      start:0x803BE90C end:0x803BE938
 	.sdata2     start:0x803C13E8 end:0x803C1440
 
-jackmain/unk_8009166C.cpp:
+jackmain/main.cpp:
 	.text       start:0x8009166C end:0x8009247C
 	.ctorsdtors start:0x80220A2C end:0x80220A30
 	.rodata     start:0x8022ED30 end:0x8022EFD8
@@ -288,7 +288,7 @@ jackmain/unk_8009166C.cpp:
 	.sbss       start:0x803BFD70 end:0x803BFDA0
 	.sdata2     start:0x803C1440 end:0x803C1498
 
-jackmain/unk_8009247C.cpp:
+jackmain/gamemenu.cpp:
 	.text       start:0x8009247C end:0x800938B8
 	.ctorsdtors start:0x80220A30 end:0x80220A34
 	.rodata     start:0x8022EFD8 end:0x8022F0C8
@@ -305,7 +305,7 @@ jackmain/missiontracker.cpp:
 	.sbss       start:0x803BFDA0 end:0x803BFDC8
 	.sdata2     start:0x803C14F0 end:0x803C1548
 
-jackmain/unk_8009627C.cpp:
+jackmain/movies.cpp:
 	.text       start:0x8009627C end:0x8009686C
 	.ctorsdtors start:0x80220A38 end:0x80220A3C
 	.rodata     start:0x8022F930 end:0x8022F968
@@ -330,7 +330,7 @@ jackmain/pausemenu.cpp:
 	.sbss       start:0x803BFDC8 end:0x803BFE00
 	.sdata2     start:0x803C15A0 end:0x803C15F8
 
-jackmain/unk_80099B2C.cpp:
+jackmain/mover.cpp:
 	.text       start:0x80099B2C end:0x8009AA9C
 	.ctorsdtors start:0x80220A44 end:0x80220A48
 	.rodata     start:0x80230098 end:0x80230108
@@ -355,7 +355,7 @@ jackmain/pignodes.cpp:
 	.sbss       start:0x803BFE14 end:0x803BFE18
 	.sdata2     start:0x803C16A8 end:0x803C1700
 
-jackmain/unk_800A0344.cpp:
+jackmain/followcamera.cpp:
 	.text       start:0x800A0344 end:0x800A4E94
 	.ctorsdtors start:0x80220A50 end:0x80220A54
 	.rodata     start:0x80230C18 end:0x80231070
@@ -364,7 +364,7 @@ jackmain/unk_800A0344.cpp:
 	.sbss       start:0x803BFE18 end:0x803BFE38
 	.sdata2     start:0x803C1700 end:0x803C1758
 
-jackmain/unk_800A4E94.cpp:
+jackmain/playercontroller.cpp:
 	.text       start:0x800A4E94 end:0x800BF41C
 	.ctorsdtors start:0x80220A54 end:0x80220A58
 	.rodata     start:0x80231070 end:0x802328E0
@@ -374,13 +374,13 @@ jackmain/unk_800A4E94.cpp:
 	.sbss       start:0x803BFE38 end:0x803BFEE0
 	.sdata2     start:0x803C1758 end:0x803C17B0
 
-jackmain/unk_800BF41C.cpp:
+jackmain/powerupbehavior.cpp:
 	.text       start:0x800BF41C end:0x800BF880
 	.ctorsdtors start:0x80220A58 end:0x80220A5C
 	.rodata     start:0x802328E0 end:0x802329B8
 	.sdata      start:0x803BEC6C end:0x803BEC98
 
-jackmain/unk_800BF880.cpp:
+jackmain/poweruptype.cpp:
 	.text       start:0x800BF880 end:0x800C1388
 	.ctorsdtors start:0x80220A5C end:0x80220A60
 	.rodata     start:0x802329B8 end:0x80232AC8
@@ -389,7 +389,7 @@ jackmain/unk_800BF880.cpp:
 	.sbss       start:0x803BFEE0 end:0x803BFEF4
 	.sdata2     start:0x803C17B0 end:0x803C1808
 
-jackmain/unk_800C1388.cpp:
+jackmain/projectile.cpp:
 	.text       start:0x800C1388 end:0x800C3444
 	.ctorsdtors start:0x80220A60 end:0x80220A64
 	.rodata     start:0x80232AC8 end:0x80232C98
@@ -414,7 +414,7 @@ jackmain/savegamemenu.cpp:
 	.sbss       start:0x803BFF1C end:0x803BFF40
 	.sdata2     start:0x803C18C0 end:0x803C1918
 
-jackmain/unk_800C9BB4.cpp:
+jackmain/gameflow.cpp:
 	.text       start:0x800C9BB4 end:0x800CC354
 	.ctorsdtors start:0x80220A6C end:0x80220A70
 	.rodata     start:0x80233308 end:0x802335C0
@@ -423,7 +423,7 @@ jackmain/unk_800C9BB4.cpp:
 	.sbss       start:0x803BFF40 end:0x803BFF74
 	.sdata2     start:0x803C1918 end:0x803C1970
 
-jackmain/unk_800CC354.cpp:
+jackmain/critterspawner.cpp:
 	.text       start:0x800CC354 end:0x800CD51C
 	.ctorsdtors start:0x80220A70 end:0x80220A74
 	.rodata     start:0x802335C0 end:0x802336D0
@@ -445,25 +445,25 @@ jackmain/species.cpp:
 	.sbss       start:0x803BFF74 end:0x803BFFB4
 	.sdata2     start:0x803C1A20 end:0x803C1A78
 
-jackmain/unk_800D46E4.cpp:
+jackmain/overlays.cpp:
 	.text       start:0x800D46E4 end:0x800D63C0
 	.ctorsdtors start:0x80220A7C end:0x80220A80
 	.rodata     start:0x80233F88 end:0x80234080
 	.sdata      start:0x803BEE20 end:0x803BEE2C
 	.sdata2     start:0x803C1A78 end:0x803C1AD0
 
-jackmain/unk_800D63C0.cpp:
+jackmain/helptext.cpp:
 	.text       start:0x800D63C0 end:0x800DFEC0
 	.ctorsdtors start:0x80220A80 end:0x80220A84
 	.rodata     start:0x80234080 end:0x802343F8
 	.sdata      start:0x803BEE2C end:0x803BEE60
 	.sdata2     start:0x803C1AD0 end:0x803C1B28
 
-jackmain/unk_800DFEC0.cpp:
+jackmain/timertask.cpp:
 	.text       start:0x800DFEC0 end:0x800E0204
 	.rodata     start:0x802343F8 end:0x80234468
 
-jackmain/unk_800E0204.cpp:
+jackmain/titlescreen.cpp:
 	.text       start:0x800E0204 end:0x800E0E98
 	.ctorsdtors start:0x80220A84 end:0x80220A88
 	.rodata     start:0x80234468 end:0x80234500
@@ -479,20 +479,20 @@ jackmain/ui.cpp:
 	.sbss       start:0x803BFFB4 end:0x803BFFCC
 	.sdata2     start:0x803C1B80 end:0x803C1BD8
 
-game/unk_800E7480.cpp:
+game/screenpicture.cpp:
 	.text       start:0x800E7480 end:0x800E7FA8
 	.ctorsdtors start:0x80220A8C end:0x80220A90
 	.rodata     start:0x80235488 end:0x80235528
 	.sbss       start:0x803BFFCC end:0x803BFFE0
 	.sdata2     start:0x803C1BD8 end:0x803C1C30
 
-game/unk_800E7FA8.cpp:
+game/gun.cpp:
 	.text       start:0x800E7FA8 end:0x800E9838
 	.ctorsdtors start:0x80220A90 end:0x80220A94
 	.rodata     start:0x80235528 end:0x802356E0
 	.sdata2     start:0x803C1C30 end:0x803C1C88
 
-game/unk_800E9838.cpp:
+game/guntypes.cpp:
 	.text       start:0x800E9838 end:0x800EB5EC
 	.ctorsdtors start:0x80220A94 end:0x80220A98
 	.rodata     start:0x802356E0 end:0x802358B0
@@ -500,32 +500,32 @@ game/unk_800E9838.cpp:
 	.sbss       start:0x803BFFE0 end:0x803BFFEC
 	.sdata2     start:0x803C1C88 end:0x803C1CE0
 
-game/unk_800EB5EC.cpp:
+game/aicookie.cpp:
 	.text       start:0x800EB5EC end:0x800ECB38
 	.ctorsdtors start:0x80220A98 end:0x80220A9C
 	.rodata     start:0x802358B0 end:0x802359B8
 	.sbss       start:0x803BFFEC end:0x803BFFFC
 	.sdata2     start:0x803C1CE0 end:0x803C1D38
 
-game/unk_800ECB38.cpp:
+game/path.cpp:
 	.text       start:0x800ECB38 end:0x800EE050
 	.ctorsdtors start:0x80220A9C end:0x80220AA0
 	.rodata     start:0x802359B8 end:0x802359F0
 	.bss        start:0x8035A3EC end:0x8035A3FC
 
-game/unk_800EE050.cpp:
+game/charpreviewitem.cpp:
 	.text       start:0x800EE050 end:0x800F0344
 	.ctorsdtors start:0x80220AA0 end:0x80220AA4
 	.rodata     start:0x802359F0 end:0x80235CB0
 	.sdata2     start:0x803C1D38 end:0x803C1D90
 
-game/unk_800F0344.cpp:
+game/soundbus.cpp:
 	.text       start:0x800F0344 end:0x800F0768
 	.rodata     start:0x80235CB0 end:0x80235CC8
 	.bss        start:0x8035A3FC end:0x8035A410
 	.sdata2     start:0x803C1D90 end:0x803C1DE8
 
-game/unk_800F0768.cpp:
+game/animplayer.cpp:
 	.text       start:0x800F0768 end:0x800F54D0
 	.ctorsdtors start:0x80220AA4 end:0x80220AA8
 	.rodata     start:0x80235CC8 end:0x80235DB8
@@ -534,7 +534,7 @@ game/unk_800F0768.cpp:
 	.sbss       start:0x803BFFFC end:0x803C000C
 	.sdata2     start:0x803C1DE8 end:0x803C1E40
 
-game/unk_800F54D0.cpp:
+game/camera.cpp:
 	.text       start:0x800F54D0 end:0x800F6010
 	.ctorsdtors start:0x80220AA8 end:0x80220AAC
 	.rodata     start:0x80235DB8 end:0x80236048
@@ -559,21 +559,21 @@ elem/mud/configtable.cpp:
 	.text       start:0x800FBD6C end:0x800FC630
 	.rodata     start:0x80236370 end:0x802363E0
 
-elem/mud/unk_800FC630.cpp:
+elem/mud/rotations.cpp:
 	.text       start:0x800FC630 end:0x800FCC7C
 	.rodata     start:0x802363E0 end:0x80236400
 	.sdata2     start:0x803C1F48 end:0x803C1FA0
 
-elem/mud/unk_800FCC7C.cpp:
+elem/mud/angles.cpp:
 	.text       start:0x800FCC7C end:0x800FCEF8
 	.rodata     start:0x80236400 end:0x80236458
 
-elem/mud/unk_800FCEF8.cpp:
+elem/mud/transform.cpp:
 	.text       start:0x800FCEF8 end:0x800FD5E0
 	.ctorsdtors start:0x80220AB4 end:0x80220AB8
 	.rodata     start:0x80236458 end:0x80236588
 
-elem/mud/unk_800FD5E0.cpp:
+elem/mud/labeldraw.cpp:
 	.text       start:0x800FD5E0 end:0x800FD99C
 	.ctorsdtors start:0x80220AB8 end:0x80220ABC
 	.rodata     start:0x80236588 end:0x802365A0
@@ -581,30 +581,30 @@ elem/mud/unk_800FD5E0.cpp:
 	.sbss       start:0x803C0044 end:0x803C006C
 	.sdata2     start:0x803C1FA0 end:0x803C1FF8
 
-elem/mud/unk_800FD99C.cpp:
+elem/mud/effecthost.cpp:
 	.text       start:0x800FD99C end:0x800FDB24
 	.ctorsdtors start:0x80220ABC end:0x80220AC0
 	.rodata     start:0x802365A0 end:0x80236618
 
-elem/mud/unk_800FDB24.cpp:
+elem/mud/effecthandle.cpp:
 	.text       start:0x800FDB24 end:0x800FE754
 	.ctorsdtors start:0x80220AC0 end:0x80220AC4
 	.rodata     start:0x80236618 end:0x80236668
 	.sdata2     start:0x803C1FF8 end:0x803C2050
 
-elem/mud/unk_800FE754.cpp:
+elem/mud/fader.cpp:
 	.text       start:0x800FE754 end:0x800FEB80
 	.rodata     start:0x80236668 end:0x80236780
 	.sdata2     start:0x803C2050 end:0x803C20A8
 
-elem/mud/unk_800FEB80.cpp:
+elem/mud/collisiongroups.cpp:
 	.text       start:0x800FEB80 end:0x800FFE88
 	.ctorsdtors start:0x80220AC4 end:0x80220AC8
 	.rodata     start:0x80236780 end:0x80236830
 	.bss        start:0x8035A41C end:0x8035A438
 	.sdata2     start:0x803C20A8 end:0x803C2100
 
-elem/mud/unk_800FFE88.cpp:
+elem/mud/font.cpp:
 	.text       start:0x800FFE88 end:0x80100558
 	.ctorsdtors start:0x80220AC8 end:0x80220ACC
 	.rodata     start:0x80236830 end:0x80236880
@@ -621,21 +621,21 @@ elem/mud/gameshader.cpp:
 	.sbss       start:0x803C006C end:0x803C0080
 	.sdata2     start:0x803C2158 end:0x803C21B0
 
-elem/mud/unk_801053E8.cpp:
+elem/mud/sharedvar.cpp:
 	.text       start:0x801051D4 end:0x80105550
 	.rodata     start:0x80236A58 end:0x80236A68
 	.sdata2     start:0x803C21B0 end:0x803C2208
 
-elem/mud/unk_80105550.cpp:
+elem/mud/sharedvarset.cpp:
 	.text       start:0x80105550 end:0x801055C0
 	.rodata     start:0x80236A68 end:0x80236A78
 
-elem/mud/unk_801055C0.cpp:
+elem/mud/noderegistry.cpp:
 	.text       start:0x801055C0 end:0x80107440
 	.ctorsdtors start:0x80220AD0 end:0x80220AD4
 	.rodata     start:0x80236A78 end:0x80236DB0
 
-elem/mud/unk_80107440.cpp:
+elem/mud/levelmenu.cpp:
 	.text       start:0x80107440 end:0x80107BB0
 	.ctorsdtors start:0x80220AD4 end:0x80220AD8
 	.rodata     start:0x80236DB0 end:0x80236E98
@@ -643,50 +643,50 @@ elem/mud/unk_80107440.cpp:
 	.sbss       start:0x803C0080 end:0x803C0084
 	.sdata2     start:0x803C2208 end:0x803C2260
 
-elem/mud/unk_80107BB0.cpp:
+elem/mud/nodecells.cpp:
 	.text       start:0x80107BB0 end:0x80107F98
 	.ctorsdtors start:0x80220AD8 end:0x80220ADC
 	.rodata     start:0x80236E98 end:0x80236EE0
 	.sdata2     start:0x803C2260 end:0x803C22B8
 
-elem/mud/unk_80107F98.cpp:
+elem/mud/attachedeffect.cpp:
 	.text       start:0x80107F98 end:0x80108BA0
 	.ctorsdtors start:0x80220ADC end:0x80220AE0
 	.rodata     start:0x80236EE0 end:0x80236F90
 	.sdata2     start:0x803C22B8 end:0x803C2310
 
-elem/mud/unk_80108BA0.cpp:
+elem/mud/luastate.cpp:
 	.text       start:0x80108BA0 end:0x80108FD0
 	.ctorsdtors start:0x80220AE0 end:0x80220AE4
 	.rodata     start:0x80236F90 end:0x80237040
 	.sbss       start:0x803C00A4 end:0x803C00A8
 	.sdata2     start:0x803C2310 end:0x803C2368
 
-elem/mud/unk_80108FD0.cpp:
+elem/mud/luanodes.cpp:
 	.text       start:0x80108FD0 end:0x801097B0
 	.ctorsdtors start:0x80220AE4 end:0x80220AE8
 	.rodata     start:0x80237040 end:0x802371B8
 	.sdata      start:0x803BF008 end:0x803BF00C
 	.sdata2     start:0x803C2368 end:0x803C23C0
 
-elem/mud/unk_801097B0.cpp:
+elem/mud/luasound.cpp:
 	.text       start:0x801097B0 end:0x801099C4
 	.ctorsdtors start:0x80220AE8 end:0x80220AEC
 	.rodata     start:0x802371B8 end:0x802371F0
 
-elem/mud/unk_801099C4.cpp:
+elem/mud/luacoroutine.cpp:
 	.text       start:0x801099C4 end:0x80109E6C
 	.rodata     start:0x802371F0 end:0x80237258
 	.sdata2     start:0x803C23C0 end:0x803C2418
 
-elem/mud/unk_80109E6C.cpp:
+elem/mud/collisionmesh.cpp:
 	.text       start:0x80109E6C end:0x8010A5D0
 	.ctorsdtors start:0x80220AEC end:0x80220AF0
 	.rodata     start:0x80237258 end:0x80237370
 	.bss        start:0x8035AA44 end:0x8035AA5C
 	.sdata2     start:0x803C2418 end:0x803C2470
 
-elem/mud/unk_8010A5D0.cpp:
+elem/mud/menus.cpp:
 	.text       start:0x8010A5D0 end:0x8010E6A4
 	.ctorsdtors start:0x80220AF0 end:0x80220AF4
 	.rodata     start:0x80237370 end:0x802374E8
@@ -710,13 +710,13 @@ elem/mud/nodemenu.cpp:
 	.sbss       start:0x803C00C8 end:0x803C00E0
 	.sdata2     start:0x803C2520 end:0x803C2578
 
-elem/mud/unk_80114CD4.cpp:
+elem/mud/nodeinspector.cpp:
 	.text       start:0x80114CD4 end:0x80116DBC
 	.ctorsdtors start:0x80220AFC end:0x80220B00
 	.rodata     start:0x80237B98 end:0x80237E60
 	.sdata2     start:0x803C2578 end:0x803C25D0
 
-elem/mud/unk_80116DBC.cpp:
+elem/mud/nodes.cpp:
 	.text       start:0x80116DBC end:0x8011F1C0
 	.ctorsdtors start:0x80220B00 end:0x80220B04
 	.rodata     start:0x80237E60 end:0x8023A090
@@ -731,7 +731,7 @@ elem/mud/particlething.cpp:
 	.sbss       start:0x803C0108 end:0x803C0118
 	.sdata2     start:0x803C2630 end:0x803C2688
 
-elem/mud/unk_8011FDF4.cpp:
+elem/mud/particlebase.cpp:
 	.text       start:0x8011FDF4 end:0x80120838
 	.ctorsdtors start:0x80220B08 end:0x80220B0C
 	.rodata     start:0x8023A2D0 end:0x8023A378
@@ -754,24 +754,24 @@ elem/mud/platformnode.cpp:
 	.ctorsdtors start:0x80220B14 end:0x80220B18
 	.rodata     start:0x8023AA70 end:0x8023AC38
 
-elem/mud/unk_80129D5C.cpp:
+elem/mud/polytrail.cpp:
 	.text       start:0x80129D5C end:0x8012D558
 	.ctorsdtors start:0x80220B18 end:0x80220B1C
 	.rodata     start:0x8023AC38 end:0x8023AEC0
 	.bss        start:0x8035AE5C end:0x8035AE7C
 	.sbss       start:0x803C0140 end:0x803C015C
 
-elem/mud/unk_8012D558.cpp:
+elem/mud/particlerenderer.cpp:
 	.text       start:0x8012D558 end:0x8012E958
 	.ctorsdtors start:0x80220B1C end:0x80220B20
 	.rodata     start:0x8023AEC0 end:0x8023AF48
 
-elem/mud/unk_8012E958.cpp:
+elem/mud/animatedmodel.cpp:
 	.text       start:0x8012E958 end:0x80130518
 	.ctorsdtors start:0x80220B20 end:0x80220B24
 	.rodata     start:0x8023AF48 end:0x8023B1D0
 
-elem/mud/unk_80130518.cpp:
+elem/mud/particlesystem.cpp:
 	.text       start:0x80130518 end:0x80132524
 	.ctorsdtors start:0x80220B24 end:0x80220B28
 	.rodata     start:0x8023B1D0 end:0x8023B280
@@ -779,7 +779,7 @@ elem/mud/unk_80130518.cpp:
 	.sdata      start:0x803BF0A8 end:0x803BF0D4
 	.sbss       start:0x803C015C end:0x803C0184
 
-elem/mud/unk_80132524.cpp:
+elem/mud/renderable.cpp:
 	.text       start:0x80132524 end:0x80133C4C
 	.ctorsdtors start:0x80220B28 end:0x80220B2C
 	.rodata     start:0x8023B280 end:0x8023B3A0
@@ -791,14 +791,14 @@ elem/mud/Renderer.cpp:
 	.sdata      start:0x803BF0D4 end:0x803BF0FC
 	.sbss       start:0x803C0184 end:0x803C01A0
 
-elem/mud/unk_801362A4.cpp:
+elem/mud/sector.cpp:
 	.text       start:0x801362A4 end:0x8013864C
 	.ctorsdtors start:0x80220B30 end:0x80220B34
 	.rodata     start:0x8023B4B0 end:0x8023B5F8
 	.bss        start:0x8035AE94 end:0x8035AEA8
 	.sbss       start:0x803C01A0 end:0x803C01A8
 
-elem/mud/unk_8013864C.cpp:
+elem/mud/shadow.cpp:
 	.text       start:0x8013864C end:0x8013A414
 	.ctorsdtors start:0x80220B34 end:0x80220B38
 	.rodata     start:0x8023B5F8 end:0x8023B828
@@ -822,17 +822,17 @@ elem/mud/resourcemanager.cpp:
 	.sdata      start:0x803BF120 end:0x803BF154
 	.sbss       start:0x803C01D4 end:0x803C01F4
 
-elem/mud/unk_8013F2F8.cpp:
+elem/mud/sequencer.cpp:
 	.text       start:0x8013F2F8 end:0x8013F730
 	.ctorsdtors start:0x80220B40 end:0x80220B44
 	.rodata     start:0x8023BE98 end:0x8023BFB8
 
-elem/mud/unk_8013F730.cpp:
+elem/mud/shadernode.cpp:
 	.text       start:0x8013F730 end:0x80140190
 	.ctorsdtors start:0x80220B44 end:0x80220B48
 	.rodata     start:0x8023BFB8 end:0x8023C0D0
 
-elem/mud/unk_80140190.cpp:
+elem/mud/pointerremap.cpp:
 	.text       start:0x80140190 end:0x80140D9C
 	.rodata     start:0x8023C0D0 end:0x8023C0DC
 
@@ -851,7 +851,7 @@ elem/mud/sim.cpp:
 	.sbss       start:0x803C0204 end:0x803C020C
 	.sdata2     start:0x803C2740 end:0x803C2798
 
-elem/unk_801435C8.cpp:
+elem/sound.cpp:
 	.text       start:0x801435C8 end:0x80145348
 	.ctorsdtors start:0x80220B4C end:0x80220B50
 	.rodata     start:0x8023C2F0 end:0x8023C590
@@ -859,38 +859,38 @@ elem/unk_801435C8.cpp:
 	.sdata      start:0x803BF16C end:0x803BF1A0
 	.sdata2     start:0x803C2798 end:0x803C27F0
 
-elem/unk_80145348.cpp:
+elem/streamedmusic.cpp:
 	.text       start:0x80145348 end:0x80147104
 	.ctorsdtors start:0x80220B50 end:0x80220B54
 	.rodata     start:0x8023C590 end:0x8023C720
 	.bss        start:0x8035C7E0 end:0x8036C900
 	.sdata2     start:0x803C27F0 end:0x803C2848
 
-elem/unk_80147104.cpp:
+elem/charpreview.cpp:
 	.text       start:0x80147104 end:0x8014928C
 	.ctorsdtors start:0x80220B54 end:0x80220B58
 	.rodata     start:0x8023C720 end:0x8023CAB0
 	.sdata2     start:0x803C2848 end:0x803C28A0
 
-elem/unk_8014928C.cpp:
+elem/thing.cpp:
 	.text       start:0x8014928C end:0x8014AA04
 	.ctorsdtors start:0x80220B58 end:0x80220B5C
 	.rodata     start:0x8023CAB0 end:0x8023CD60
 	.sbss       start:0x803C020C end:0x803C0238
 	.sdata2     start:0x803C28A0 end:0x803C28F8
 
-elem/unk_8014AA04.cpp:
+elem/thingset.cpp:
 	.text       start:0x8014AA04 end:0x8014B978
 	.ctorsdtors start:0x80220B5C end:0x80220B60
 	.rodata     start:0x8023CD60 end:0x8023CDA0
 
-elem/unk_8014B978.cpp:
+elem/screen.cpp:
 	.text       start:0x8014B978 end:0x8014BEAC
 	.ctorsdtors start:0x80220B60 end:0x80220B64
 	.rodata     start:0x8023CDA0 end:0x8023CE88
 	.sdata      start:0x803BF1A0 end:0x803BF1A8
 
-elem/unk_8014BEAC.cpp:
+elem/aram.cpp:
 	.text       start:0x8014BEAC end:0x8014C808
 	.ctorsdtors start:0x80220B64 end:0x80220B68
 	.rodata     start:0x8023CE88 end:0x8023CEB8
@@ -907,7 +907,7 @@ elem/mud/gamecube/memcard.cpp:
 	.sbss       start:0x803C0240 end:0x803C027C
 	.sdata2     start:0x803C28F8 end:0x803C2950
 
-elem/mud/gamecube/unk_8014FA34.cpp:
+elem/mud/gamecube/movieplayer.cpp:
 	.text       start:0x8014FA34 end:0x801500D4
 	.ctorsdtors start:0x80220B6C end:0x80220B70
 	.rodata     start:0x8023D1B8 end:0x8023D240
@@ -937,19 +937,19 @@ elem/mud/audioducking.cpp:
 	.rodata     start:0x8023D738 end:0x8023D838
 	.bss        start:0x80378FA8 end:0x80378FF0
 
-elem/mud/unk_80153C68.cpp:
+elem/mud/bodynode.cpp:
 	.text       start:0x80153C68 end:0x80155148
 	.ctorsdtors start:0x80220B7C end:0x80220B80
 	.rodata     start:0x8023D838 end:0x8023D978
 	.sdata2     start:0x803C2950 end:0x803C29A8
 
-elem/mud/unk_80155148.cpp:
+elem/mud/talkingmodel.cpp:
 	.text       start:0x80155148 end:0x80156398
 	.ctorsdtors start:0x80220B80 end:0x80220B84
 	.rodata     start:0x8023D978 end:0x8023DB70
 	.sdata2     start:0x803C29A8 end:0x803C2A00
 
-elem/mud/unk_80156398.cpp:
+elem/mud/text3d.cpp:
 	.text       start:0x80156398 end:0x80156C58
 	.ctorsdtors start:0x80220B84 end:0x80220B88
 	.rodata     start:0x8023DB70 end:0x8023DBA8
@@ -966,65 +966,65 @@ elem/mud/effectnode.cpp:
 	.rodata     start:0x8023DC90 end:0x8023DF08
 	.sdata2     start:0x803C2A58 end:0x803C2AB0
 
-elem/unk_80158FAC.cpp:
+elem/expressionnode.cpp:
 	.text       start:0x80158FAC end:0x801592AC
 	.ctorsdtors start:0x80220B90 end:0x80220B94
 	.rodata     start:0x8023DF08 end:0x8023E018
 
-elem/unk_801592AC.cpp:
+elem/modelset.cpp:
 	.text       start:0x801592AC end:0x8015A22C
 	.ctorsdtors start:0x80220B94 end:0x80220B98
 	.rodata     start:0x8023E018 end:0x8023E068
 	.sdata2     start:0x803C2AB0 end:0x803C2B08
 
-elem/unk_8015A22C.cpp:
+elem/luagamestate.cpp:
 	.text       start:0x8015A22C end:0x8015A394
 	.rodata     start:0x8023E068 end:0x8023E098
 
-elem/unk_8015A394.cpp:
+elem/luaoptions.cpp:
 	.text       start:0x8015A394 end:0x8015A568
 	.rodata     start:0x8023E098 end:0x8023E0F8
 
-elem/unk_8015A568.cpp:
+elem/platformtests.cpp:
 	.text       start:0x8015A568 end:0x8015A5F0
 	.rodata     start:0x8023E0F8 end:0x8023E110
 
-elem/unk_8015A5F0.cpp:
+elem/stereosound.cpp:
 	.text       start:0x8015A5F0 end:0x8015AE30
 	.ctorsdtors start:0x80220B98 end:0x80220B9C
 	.rodata     start:0x8023E110 end:0x8023E298
 
-elem/unk_8015AE30.cpp:
+elem/debugdraw.cpp:
 	.text       start:0x8015AE30 end:0x8015D6A8
 	.ctorsdtors start:0x80220B9C end:0x80220BA0
 	.rodata     start:0x8023E298 end:0x8023E320
 	.bss        start:0x80378FF0 end:0x80379310
 	.sdata2     start:0x803C2B08 end:0x803C2B60
 
-elem/unk_8015D6A8.cpp:
+elem/videomode.cpp:
 	.text       start:0x8015D6A8 end:0x8015DA50
 	.rodata     start:0x8023E320 end:0x8023E32C
 	.data       start:0x802B1278 end:0x802B1468
 
-elem/unk_8015DA50.cpp:
+elem/immediate.cpp:
 	.text       start:0x8015DA50 end:0x8015E928
 	.ctorsdtors start:0x80220BA0 end:0x80220BA4
 	.rodata     start:0x8023E32C end:0x8023E38C
 	.bss        start:0x80379310 end:0x8037EAC8
 	.sdata      start:0x803BF240 end:0x803BF260
 
-elem/unk_8015E928.cpp:
+elem/rendersettings.cpp:
 	.text       start:0x8015E928 end:0x8015E9EC
 	.ctorsdtors start:0x80220BA4 end:0x80220BA8
 	.rodata     start:0x8023E38C end:0x8023E3D0
 	.sbss       start:0x803C02FC end:0x803C0310
 
-elem/unk_8015E9EC.cpp:
+elem/matrixpalette.cpp:
 	.text       start:0x8015E9EC end:0x8015EC1C
 	.ctorsdtors start:0x80220BA8 end:0x80220BAC
 	.rodata     start:0x8023E3D0 end:0x8023E3DC
 
-elem/unk_8015EC1C.cpp:
+elem/light.cpp:
 	.text       start:0x8015EC1C end:0x8015FB00
 	.ctorsdtors start:0x80220BAC end:0x80220BB0
 	.rodata     start:0x8023E3DC end:0x8023E41C
@@ -1032,14 +1032,14 @@ elem/unk_8015EC1C.cpp:
 	.sbss       start:0x803C0310 end:0x803C0314
 	.sdata2     start:0x803C2B60 end:0x803C2BB8
 
-elem/unk_8015FB00.cpp:
+elem/particlequads.cpp:
 	.text       start:0x8015FB00 end:0x801605F4
 	.ctorsdtors start:0x80220BB0 end:0x80220BB4
 	.rodata     start:0x8023E41C end:0x8023E438
 	.bss        start:0x8037EAE8 end:0x8037EDE8
 	.sbss       start:0x803C0314 end:0x803C0320
 
-elem/unk_801605F4.cpp:
+elem/materials.cpp:
 	.text       start:0x801605F4 end:0x801647CC
 	.ctorsdtors start:0x80220BB4 end:0x80220BB8
 	.rodata     start:0x8023E438 end:0x8023E4E8
@@ -1049,7 +1049,7 @@ elem/unk_801605F4.cpp:
 	.sbss       start:0x803C0320 end:0x803C032C
 	.sdata2     start:0x803C2BB8 end:0x803C2C20
 
-elem/unk_801647CC.cpp:
+elem/texformat.cpp:
 	.text       start:0x801647CC end:0x80164910
 	.ctorsdtors start:0x80220BB8 end:0x80220BBC
 	.rodata     start:0x8023E4E8 end:0x8023E4F8
@@ -1063,60 +1063,60 @@ elem/rancid/gamecube/rancid.cpp:
 	.sdata      start:0x803BF26C end:0x803BF2D0
 	.sbss       start:0x803C032C end:0x803C0364
 
-elem/unk_801697F4.cpp:
+elem/projection.cpp:
 	.text       start:0x801697F4 end:0x8016AD5C
 	.ctorsdtors start:0x80220BC0 end:0x80220BC4
 	.rodata     start:0x8023E980 end:0x8023E9C4
 	.bss        start:0x803886CC end:0x80388B34
 	.sdata2     start:0x803C2C20 end:0x803C2C80
 
-elem/unk_8016AD5C.cpp:
+elem/skinning.cpp:
 	.text       start:0x8016AD5C end:0x8016C46C
 	.rodata     start:0x8023E9C4 end:0x8023E9D8
 
-elem/unk_8016C46C.cpp:
+elem/animchannels.cpp:
 	.text       start:0x8016C46C end:0x8016CECC
 	.ctorsdtors start:0x80220BC4 end:0x80220BC8
 	.rodata     start:0x8023E9D8 end:0x8023EA58
 	.data       start:0x802B14C4 end:0x802B1550
 
-elem/unk_8016CECC.cpp:
+elem/nocell.cpp:
 	.text       start:0x8016CECC end:0x8016CF20
 	.ctorsdtors start:0x80220BC8 end:0x80220BCC
 	.rodata     start:0x8023EA58 end:0x8023EA68
 	.sbss       start:0x803C0364 end:0x803C0368
 
-elem/unk_8016CF20.cpp:
+elem/terrain.cpp:
 	.text       start:0x8016CF20 end:0x8016EB18
 	.ctorsdtors start:0x80220BCC end:0x80220BD0
 	.rodata     start:0x8023EA68 end:0x8023EB00
 
-elem/unk_8016EB18.cpp:
+elem/curves.cpp:
 	.text       start:0x8016EB18 end:0x8016F504
 	.ctorsdtors start:0x80220BD0 end:0x80220BD4
 	.rodata     start:0x8023EB00 end:0x8023EB28
 
-elem/unk_8023EB28.cpp:
+elem/nocode.cpp:
 	.rodata     start:0x8023EB28 end:0x8023EB34
 
-elem/unk_8016F504.cpp:
+elem/jointtransform.cpp:
 	.text       start:0x8016F504 end:0x80170590
 	.ctorsdtors start:0x80220BD4 end:0x80220BD8
 	.rodata     start:0x8023EB34 end:0x8023EB50
 
-elem/unk_80170590.cpp:
+elem/resdir.cpp:
 	.text       start:0x80170590 end:0x801708C0
 	.ctorsdtors start:0x80220BD8 end:0x80220BDC
 	.rodata     start:0x8023EB50 end:0x8023EB5C
 
-elem/unk_801708C0.cpp:
+elem/nodetypeinfo.cpp:
 	.text       start:0x801708C0 end:0x80171F9C
 	.ctorsdtors start:0x80220BDC end:0x80220BE0
 	.rodata     start:0x8023EB5C end:0x80241DD8
 	.bss        start:0x80388B34 end:0x803890F4
 	.sbss       start:0x803C037C end:0x803C0380
 
-elem/unk_80171F9C.cpp:
+elem/jointcurve.cpp:
 	.text       start:0x80171F9C end:0x80172468
 	.rodata     start:0x80241DD8 end:0x80241E08
 
@@ -1133,7 +1133,7 @@ elem/twig/table.cpp:
 	.rodata     start:0x80241F38 end:0x80242038
 	.sdata2     start:0x803C2CD8 end:0x803C2CE0
 
-elem/unk_80174594.cpp:
+elem/terrainindex.cpp:
 	.text       start:0x80174594 end:0x80175198
 	.rodata     start:0x80242038 end:0x80242058
 
@@ -1162,17 +1162,17 @@ lua/ltablib.c:
 	.text       start:0x8017C348 end:0x8017CF2C
 	.rodata     start:0x80242E28 end:0x80242F20
 
-elem/bent/unk_8017CF2C.cpp:
+elem/bent/boxtree.cpp:
 	.text       start:0x8017CF2C end:0x8017E22C
 	.rodata     start:0x80242F20 end:0x80243350
 
-elem/bent/unk_8017E22C.cpp:
+elem/bent/box.cpp:
 	.text       start:0x8017E22C end:0x80180B00
 	.ctorsdtors start:0x80220BE8 end:0x80220BEC
 	.rodata     start:0x80243350 end:0x802433A0
 	.bss        start:0x803890F4 end:0x80389154
 
-elem/bent/unk_80180B00.cpp:
+elem/bent/scope.cpp:
 	.text       start:0x80180B00 end:0x80182020
 	.rodata     start:0x802433A0 end:0x802433C4
 	.data       start:0x802B1550 end:0x802B1620
@@ -1182,59 +1182,59 @@ elem/bent/circular.cpp:
 	.text       start:0x80182020 end:0x801821CC
 	.rodata     start:0x802433C4 end:0x80243464
 
-elem/bent/unk_801821CC.cpp:
+elem/bent/frustum.cpp:
 	.text       start:0x801821CC end:0x8018246C
 	.rodata     start:0x80243464 end:0x80243478
 
-elem/bent/unk_8018246C.cpp:
+elem/bent/color.cpp:
 	.text       start:0x8018246C end:0x80182A08
 	.ctorsdtors start:0x80220BEC end:0x80220BF0
 	.rodata     start:0x80243478 end:0x802434B8
 	.bss        start:0x80389154 end:0x80389204
 	.sbss       start:0x803C039C end:0x803C03C8
 
-elem/bent/unk_80182A08.cpp:
+elem/bent/labels.cpp:
 	.text       start:0x80182A08 end:0x801831B8
 	.ctorsdtors start:0x80220BF0 end:0x80220BF4
 	.rodata     start:0x802434B8 end:0x802434C8
 	.bss        start:0x80389204 end:0x80389268
 	.sbss       start:0x803C03C8 end:0x803C03CC
 
-elem/bent/unk_801831B8.cpp:
+elem/bent/settings.cpp:
 	.text       start:0x801831B8 end:0x801844C4
 	.rodata     start:0x802434C8 end:0x802434F8
 	.bss        start:0x80389268 end:0x803895A0
 	.sbss       start:0x803C03CC end:0x803C03D0
 
-elem/bent/unk_801844C4.cpp:
+elem/bent/behaviorscheduler.cpp:
 	.text       start:0x801844C4 end:0x80184DD0
 	.rodata     start:0x802434F8 end:0x80243578
 
-elem/bent/unk_80184DD0.cpp:
+elem/bent/behaviorstacks.cpp:
 	.text       start:0x80184DD0 end:0x80187000
 	.rodata     start:0x80243578 end:0x80243838
 	.sdata2     start:0x803C2CE4 end:0x803C2D48
 
-elem/bent/unk_80187000.cpp:
+elem/bent/expression.cpp:
 	.text       start:0x80187000 end:0x80187B50
 	.rodata     start:0x80243838 end:0x80243B08
 	.sdata2     start:0x803C2D48 end:0x803C2DA0
 
-elem/bent/unk_80187B50.cpp:
+elem/bent/intersect.cpp:
 	.text       start:0x80187B50 end:0x8018A2F4
 	.rodata     start:0x80243B08 end:0x80243B94
 	.sdata2     start:0x803C2DA0 end:0x803C2DF8
 
-elem/bent/unk_8018A2F4.cpp:
+elem/bent/printhook.cpp:
 	.text       start:0x8018A2F4 end:0x8018A2F8
 	.rodata     start:0x80243B94 end:0x80243BA0
 
-elem/bent/unk_8018A2F8.cpp:
+elem/bent/md5.cpp:
 	.text       start:0x8018A2F8 end:0x8018BA3C
 	.rodata     start:0x80243BA0 end:0x80243E94
 	.sdata2     start:0x803C2DF8 end:0x803C2E50
 
-elem/bent/unk_8018BA3C.cpp:
+elem/bent/heap.cpp:
 	.text       start:0x8018BA3C end:0x8018BB4C
 	.rodata     start:0x80243E94 end:0x80243EA0
 
@@ -1242,18 +1242,18 @@ elem/bent/memdebug_common.cpp:
 	.text       start:0x8018BB4C end:0x8018BE6C
 	.rodata     start:0x80243EA0 end:0x80243F80
 
-elem/bent/unk_8018BE6C.cpp:
+elem/bent/staged.cpp:
 	.text       start:0x8018BE6C end:0x8018C6F0
 	.ctorsdtors start:0x80220BF4 end:0x80220BF8
 	.rodata     start:0x80243F80 end:0x80244020
 	.bss        start:0x803895A0 end:0x803895B8
 	.sbss       start:0x803C03D0 end:0x803C03E0
 
-elem/bent/unk_8018C6F0.cpp:
+elem/bent/linearalloc.cpp:
 	.text       start:0x8018C6F0 end:0x8018C784
 	.rodata     start:0x80244020 end:0x80244050
 
-elem/bent/unk_8018C784.cpp:
+elem/bent/filepath.cpp:
 	.text       start:0x8018C784 end:0x8018C888
 	.rodata     start:0x80244050 end:0x80244060
 	.sdata2     start:0x803C2E50 end:0x803C2EA8
@@ -1262,15 +1262,15 @@ elem/bent/packablepool.cpp:
 	.text       start:0x8018C888 end:0x8018D1C4
 	.rodata     start:0x80244060 end:0x80244168
 
-elem/bent/unk_8018D1C4.cpp:
+elem/bent/dosnames.cpp:
 	.text       start:0x8018D1C4 end:0x8018D264
 	.rodata     start:0x80244168 end:0x80244174
 
-elem/bent/unk_8018D264.cpp:
+elem/bent/plane.cpp:
 	.text       start:0x8018D264 end:0x8018D6C8
 	.rodata     start:0x80244174 end:0x80244190
 
-elem/bent/unk_8018D6C8.cpp:
+elem/bent/quat.cpp:
 	.text       start:0x8018D6C8 end:0x8018F7D0
 	.rodata     start:0x80244190 end:0x80244254
 	.data       start:0x802B1620 end:0x802B16C0
@@ -1279,34 +1279,34 @@ elem/bent/unk_8018D6C8.cpp:
 sn/crt0.c:
 	.data       start:0x802B16C0 end:0x802B1710
 
-elem/bent/unk_8018F7D0.cpp:
+elem/bent/rumble.cpp:
 	.text       start:0x8018F7D0 end:0x80190F58
 	.rodata     start:0x80244254 end:0x80244288
 	.bss        start:0x803895B8 end:0x803895E0
 	.sbss       start:0x803C03E0 end:0x803C03E4
 	.sdata2     start:0x803C2EA8 end:0x803C2F00
 
-elem/bent/unk_80190F58.cpp:
+elem/bent/taskmanager.cpp:
 	.text       start:0x80190F58 end:0x80191A1C
 	.rodata     start:0x80244288 end:0x80244318
 	.sdata      start:0x803BF350 end:0x803BF354
 
-elem/bent/unk_80191A1C.cpp:
+elem/bent/scratch.cpp:
 	.text       start:0x80191A1C end:0x80191CA8
 	.rodata     start:0x80244318 end:0x80244324
 	.bss        start:0x803895E0 end:0x80389600
 
-elem/bent/unk_80191CA8.cpp:
+elem/bent/aramstream.cpp:
 	.text       start:0x80191CA8 end:0x801920F4
 	.rodata     start:0x80244324 end:0x80244330
 	.bss        start:0x80389600 end:0x8038A640
 	.sdata      start:0x803BF354 end:0x803BF394
 
-elem/bent/unk_801920F4.cpp:
+elem/bent/strformat.cpp:
 	.text       start:0x801920F4 end:0x80192DE8
 	.rodata     start:0x80244330 end:0x80244350
 
-elem/bent/unk_80192DE8.cpp:
+elem/bent/globaltasks.cpp:
 	.text       start:0x80192DE8 end:0x80192F24
 	.rodata     start:0x80244350 end:0x80244390
 	.sbss       start:0x803C03E4 end:0x803C03F0
@@ -1319,11 +1319,11 @@ elem/bent/timer.cpp:
 	.sdata      start:0x803BF394 end:0x803BF39C
 	.sbss       start:0x803C03F0 end:0x803C0408
 
-elem/bent/unk_80193B24.cpp:
+elem/bent/hash.cpp:
 	.text       start:0x80193B24 end:0x80194040
 	.rodata     start:0x80244420 end:0x80244430
 
-elem/bent/unk_80194040.cpp:
+elem/bent/utils.cpp:
 	.text       start:0x80194040 end:0x80194534
 	.ctorsdtors start:0x80220BFC end:0x80220C00
 	.rodata     start:0x80244430 end:0x80244460
@@ -1335,13 +1335,13 @@ elem/bent/vallocator.cpp:
 	.rodata     start:0x80244460 end:0x80244518
 	.sdata      start:0x803BF3A4 end:0x803BF3A8
 
-elem/bent/unk_80194800.cpp:
+elem/bent/vecmath.cpp:
 	.text       start:0x80194800 end:0x801960B8
 	.ctorsdtors start:0x80220C00 end:0x80220C04
 	.rodata     start:0x80244518 end:0x80244590
 	.bss        start:0x8038AE7C end:0x8038AFFC
 
-elem/bent/unk_801960B8.cpp:
+elem/bent/pad.cpp:
 	.text       start:0x801960B8 end:0x801967E8
 	.ctorsdtors start:0x80220C04 end:0x80220C08
 	.rodata     start:0x80244590 end:0x80244618
@@ -1361,7 +1361,7 @@ elem/bent/gamecube/disk.cpp:
 	.sdata      start:0x803BF3B4 end:0x803BF3B8
 	.sbss       start:0x803C0408 end:0x803C0410
 
-elem/bent/gamecube/unk_80197828.cpp:
+elem/bent/gamecube/startup.cpp:
 	.text       start:0x80197828 end:0x8019789C
 	.rodata     start:0x802447F8 end:0x80244840
 
@@ -1370,12 +1370,12 @@ dlmalloc/malloc.c:
 	.rodata     start:0x80244840 end:0x80244894
 	.bss        start:0x8038B3D4 end:0x8038B74C
 
-elem/bent/gamecube/unk_80198E48.cpp:
+elem/bent/gamecube/system.cpp:
 	.text       start:0x80198E48 end:0x801992F4
 	.rodata     start:0x80244894 end:0x802448B8
 	.sdata      start:0x803BF3B8 end:0x803BF3C0
 
-elem/bent/gamecube/unk_801992F4.cpp:
+elem/bent/gamecube/r250.cpp:
 	.text       start:0x801992F4 end:0x8019949C
 	.rodata     start:0x802448B8 end:0x80244CAC
 	.bss        start:0x8038B74C end:0x8038BB40
@@ -1445,7 +1445,7 @@ lua/lvm.c:
 lua/lzio.c:
 	.text       start:0x801AC744 end:0x801AC9E4
 
-lua/unk_801AC9E4.cpp:
+lua/luaalloc.cpp:
 	.text       start:0x801AC9E4 end:0x801ACA7C
 
 lua/lcode.c:
@@ -1470,7 +1470,7 @@ sn/proview.c:
 	.data       start:0x802B19C0 end:0x802B19D0
 	.bss        start:0x803953A0 end:0x803953C0
 
-sn/unk_801B4094.c:
+sn/empty.c:
 	.text       start:0x801B4094 end:0x801B4098
 
 sn/tealeaf.c:
@@ -1671,7 +1671,7 @@ newlib/libc/sn/strtod2.c:
 	.data       start:0x802B1D50 end:0x802B1D74
 	.sdata      start:0x803BF3D8 end:0x803BF3DC
 
-newlib/libc/unk_801B916C.c:
+newlib/libc/atofstrtod.c:
 	.text       start:0x801B916C end:0x801B918C
 
 newlib/libc/stdlib/strtoul.c:
@@ -1962,7 +1962,7 @@ bink/binkread.c:
 bink/ngcfile.c:
 	.text       start:0x801C73E4 end:0x801C7EB8
 
-bink/unk_801C7EB8.c:
+bink/binkmem.c:
 	.text       start:0x801C7EB8 end:0x801C7FE4
 	.data       start:0x802B5B50 end:0x802B5B58
 

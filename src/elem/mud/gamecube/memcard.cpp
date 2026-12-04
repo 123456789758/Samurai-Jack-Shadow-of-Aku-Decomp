@@ -8,8 +8,8 @@
 #include <string.h>
 #include <vector>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
-#include "elem/bent/unk_8018A2F8.h"
+#include "elem/bent/scratch.h"
+#include "elem/bent/md5.h"
 #include "elem/twig/restype.h"
 #include "elem/mud/gamecube/memcard.h"
 
@@ -86,7 +86,7 @@ void OSSetAlarm(OSAlarm* alarm, long long tick, void (*handler)(OSAlarm* alarm, 
 int OSCreateThread(OSThread* thread, void* (*func)(void*), void* param, void* stack, unsigned long size, long prio,
                    unsigned short attr);
 long OSResumeThread(OSThread* thread);
-unsigned long roundUp(unsigned long value, unsigned long align);  // rounds up (elem/mud/ResourceFile.cpp)
+unsigned long roundUp(unsigned long value, unsigned long align);  // elem/mud/ResourceFile.cpp
 }
 
 struct OSGlobals {
@@ -94,13 +94,13 @@ struct OSGlobals {
     /* 0xF8 */ unsigned long mBusClock;
 };
 
-void waitForFrame();  // waits a frame
+void waitForFrame();
 
 #define MAX_FILENAME_LENGTH 31
 
 // A save's header
 struct SaveHeader {
-    /* 0x00 */ unsigned long mDataSize;  // the size of the data
+    /* 0x00 */ unsigned long mDataSize;
     /* 0x04 */ unsigned long mDataOffset;  // where it is
     /* 0x08 */ unsigned long mExtraSize;  // the size of the second data
     /* 0x0C */ unsigned long mExtraOffset;  // where it is
@@ -115,7 +115,7 @@ struct CardWriter {
     void write(const void* p, unsigned long n);
     void resetDigest();
     void getDigest(unsigned char* digest);
-    void flush();  // flushes
+    void flush();
 
     /* 0x00 */ CARDFileInfo* mFile;
     /* 0x04 */ char* mBuffer;
@@ -146,8 +146,8 @@ struct CardReader {
 // An operation
 class CardOperation {
 public:
-    virtual int run() = 0;  // runs it
-    void start();  // starts it
+    virtual int run() = 0;
+    void start();
 
     /* 0x00 */ mc::Slot slot;  // real (assert)
     /* 0x04 vtable */
@@ -237,17 +237,17 @@ public:
 };
 
 static char s_cardWorkArea[0xA000];  // the CARD library's work area
-static char s_fileBuffer[0x2000];  // the file buffer
+static char s_fileBuffer[0x2000];
 static OSThread s_thread;
 static OSMutex s_mutex;
 static OSSemaphore s_probeSemaphore;
 static OSAlarm s_probeAlarm;
 static OSCond s_operationReady;
-int s_initialized = 0;  // initialized
+int s_initialized = 0;
 // Shared with the card thread: volatile (the stores keep their source order on both sides)
 CardOperation* volatile s_operation = 0;
 volatile int s_result = 0;  // the last result
-volatile float s_progress = 0.0f;  // progress
+volatile float s_progress = 0.0f;
 
 static void probeAlarm(OSAlarm* alarm, void* context);
 static void cardDetached(long chan, long result);

@@ -1,8 +1,8 @@
 #line 2 "c:/ad/jack/src/jackmain/species.cpp"
-// The species (Struct_800683D4_Params in jackmain/unk_80065CA8.h): the Lua table "species" read
-// into a list at startup, with each species' hit points and damage per difficulty, its attacks
+// The species (Species in jackmain/critter.h): the Lua table "species" read into a list at
+// startup, with each species' hit points and damage per difficulty, its attacks
 // ("species.<name>.attackInfo<n>"), and, when a level uses it, its model, animations and their
-// sounds. All names are placeholders (see CLAUDE.md).
+// sounds. The names are made up, and the unmatched functions keep their address names.
 // NON-MATCHING: 7 of 42 functions still differ (each has a note). Also, the unit's .rodata has an
 // unreferenced "basic_string" and a copy of STLport's prime list after the 48 zero bytes.
 #include "elem/macros.h"
@@ -14,16 +14,16 @@
 #include <stdarg.h>
 #include <string.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/scratch.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/configtable.h"
 #include "elem/mud/elua.h"
 #include "elem/mud/resourcemanager.h"
 #include "elem/twig/restype.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
+#include "jackmain/critter.h"
 #include "jackmain/missiontracker.h"
 #include "elem/unk_basicstring.h"
 
@@ -41,30 +41,31 @@ ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
 // An animation's name and the group of animations that continue each other (-1: none)
-struct Struct_80229B04 {
-    const char* unk0;
-    int unk4;
+struct AnimName {
+    /* 0x00 */ const char* unk0;
+    /* 0x04 */ int unk4;
 };
-extern const Struct_80229B04 lbl_80229B04[0xEF];  // jackmain/unk_80065CA8.cpp
+extern const AnimName g_animNames[0xEF];  // jackmain/critter.cpp
 
 typedef std::hash_multimap<int, const SoundData*> Map_800D2498;
 
 // A species' animation sounds (no user constructor: the synthesized one is out of line)
-class Class_800D3E00 : public Map_800D2498 {
+class AnimSoundMap : public Map_800D2498 {
+    // 0x800D3E00: the implicit constructor
 };
 
 void getPermanentFiles(FileNameSet& out);  // the files loaded (elem/mud/resourcemanager.cpp)
-void fn_80084DF4();  // waits for the files to load (jackmain/game.cpp)
-Struct_800683D4_Params* fn_8006C2DC(const char* name);  // a species, loaded (jackmain/unk_8006C170.cpp)
+void waitForFiles();  // waits for the files to load (jackmain/game.cpp)
+Species* loadSpecies(const char* name);  // a species, loaded (jackmain/critterdesc.cpp)
 unsigned long randomInt(unsigned long n);  // a random number below n
-inline void* fn_8005AB8C(const char* name, ResourceSet* a);  // an animation (defined at the end)
-inline void* fn_8006CAE0(const char* name, ResourceSet* a);  // a sound
-inline void* fn_800BF22C(const char* name, ResourceSet* a);  // a model
-inline void* fn_800625BC(const char* name, ResourceSet* a);  // a texture
-void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name);
+inline void* findAnimation(const char* name, ResourceSet* a);  // an animation (defined at the end)
+inline void* findSound(const char* name, ResourceSet* a);  // a sound
+inline void* findBodyResource(const char* name, ResourceSet* a);  // a model
+inline void* findTexture(const char* name, ResourceSet* a);  // a texture
+void findAnimSounds(Species* p, int anim, const char* name);
 
 int s_cleaningUpSpecies = 0;
-std::list<Struct_800683D4_Params*> lbl_803BFF74;  // all species
+std::list<Species*> g_allSpecies;
 
 static inline void fn_800D28E0_inline(char* dst, const char* s)  // a name field
 {
@@ -75,7 +76,7 @@ static inline void fn_800D28E0_inline(char* dst, const char* s)  // a name field
     }
 }
 
-inline void fn_8006523C(char* buf, const char* fmt, ...)
+inline void formatText80(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -84,23 +85,25 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
     buf[0x4F] = 0;
 }
 
-void fn_800D3F48()  // deletes the species
+// 0x800D3F48
+void deleteSpecies()  // deletes the species
 {
     s_cleaningUpSpecies = 1;
-    for (std::list<Struct_800683D4_Params*>::iterator it = lbl_803BFF74.begin(); it != lbl_803BFF74.end(); ++it) {
+    for (std::list<Species*>::iterator it = g_allSpecies.begin(); it != g_allSpecies.end(); ++it) {
         delete *it;
     }
 }
 
-void fn_800D3FC4(Struct_800683D4_Params* p, float a, float b, float c, float d)  // its detail distances
+// 0x800D3FC4
+void setLodDistances(Species* species, float valueA, float valueB, float cosine, float dist)  // its detail distances
 {
-    p->unk240[0] = a;
-    p->unk240[1] = b;
-    p->unk240[2] = c;
-    p->unk240[3] = d;
+    species->mLodThresholds[0] = valueA;
+    species->mLodThresholds[1] = valueB;
+    species->mLodThresholds[2] = cosine;
+    species->mLodThresholds[3] = dist;
 }
 
-inline void fn_8004E8B8(char* buf, const char* fmt, ...)
+inline void formatFilePath(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -109,51 +112,51 @@ inline void fn_8004E8B8(char* buf, const char* fmt, ...)
     buf[0x103] = 0;
 }
 
-void* fn_800D408C(Struct_800683D4_Params* p, const char* name)  // an animation by name
+void* fn_800D408C(Species* p, const char* name)  // an animation by name
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0x50` where
-    // ours has `addi r4, r4, [.rodata]+0x6c@l` near the call to fn_8004E8B8.
+    // ours has `addi r4, r4, [.rodata]+0x6c@l` near the call to formatFilePath.
     if (!name || !*name) {
         return 0;
     }
-    void* a = fn_8005AB8C(name, 0);
+    void* a = findAnimation(name, 0);
     if (!a) {
         char buf[0x104];
         char* b = buf;
         b[0] = 0;
-        fn_8004E8B8(b, "characters/%s/%s", p->unk50, name);
-        a = fn_8005AB8C(b, 0);
+        formatFilePath(b, "characters/%s/%s", p->mResourceName, name);
+        a = findAnimation(b, 0);
     }
     return a;
 }
 
-void* fn_800D4114(Struct_800683D4_Params* p, const char* name)  // a sound by name
+void* fn_800D4114(Species* p, const char* name)  // a sound by name
 {
     // NON-MATCHING: ours has an extra `mr r3, r30`; the original has `addi r5, r29, 0xa0` where
-    // ours has `addi r4, r4, [.rodata]+0x80@l` near the call to fn_8004E8B8.
+    // ours has `addi r4, r4, [.rodata]+0x80@l` near the call to formatFilePath.
     if (!name || !*name) {
         return 0;
     }
-    void* s = fn_8006CAE0(name, 0);
+    void* s = findSound(name, 0);
     if (!s) {
         char buf[0x104];
         char* b = buf;
         b[0] = 0;
-        fn_8004E8B8(b, "%s/%s", p->unkA0, name);
-        s = fn_8006CAE0(b, 0);
+        formatFilePath(b, "%s/%s", p->mSoundDir, name);
+        s = findSound(b, 0);
     }
     return s;
 }
 
-void fn_800D419C(Struct_800683D4_Params* p, int anim, const char* name)  // sets an animation
+void fn_800D419C(Species* p, int anim, const char* name)  // sets an animation
 {
     // NON-MATCHING: the original has `mr r6, r31` where ours has `mr r3, r30`; ours has an extra
-    // `mr r6, r31` near the call to fn_8004E8B8.
-    fn_800D2498(p, anim, name);
-    p->unk254[anim] = (int)fn_800D408C(p, name);
+    // `mr r6, r31` near the call to formatFilePath.
+    findAnimSounds(p, anim, name);
+    p->mAnims[anim] = (int)fn_800D408C(p, name);
 }
 
-int fn_800D423C(Struct_800683D4_Params* p, const char* name)  // an animation's number
+int fn_800D423C(Species* p, const char* name)  // an animation's number
 {
     // NON-MATCHING: the format call's argument-order tie (as in fn_800D408C), and the first
     // lookup's result stays in r3 in the original
@@ -163,7 +166,7 @@ int fn_800D423C(Struct_800683D4_Params* p, const char* name)  // an animation's 
             return -1;
         }
         for (int i = 0; i < 0xEF; i++) {
-            if (p->unk254[i] == (int)a) {
+            if (p->mAnims[i] == (int)a) {
                 return i;
             }
         }
@@ -171,62 +174,67 @@ int fn_800D423C(Struct_800683D4_Params* p, const char* name)  // an animation's 
     return -1;
 }
 
-int fn_800D4300(int a, int b)  // whether the second animation continues the first
+// 0x800D4300
+int animContinues(int arg, int valueB)  // whether the second animation continues the first
 {
-    if (a == -1) {
+    if (arg == -1) {
         return 0;
     }
-    if (b == -1) {
+    if (valueB == -1) {
         return 0;
     }
-    int ga = lbl_80229B04[a].unk4;
+    int ga = g_animNames[arg].unk4;
     if (ga == -1) {
         return 0;
     }
-    int gb = lbl_80229B04[b].unk4;
+    int gb = g_animNames[valueB].unk4;
     if (gb == -1) {
         return 0;
     }
     return ga == gb;
 }
 
-int fn_800D435C(Struct_800683D4_Params* p)  // its damage
+// 0x800D435C
+int getSpeciesDamage(Species* species)  // its damage
 {
     if (g_pMissionTracker) {
-        switch (g_pMissionTracker->unk4CF0) {
+        switch (g_pMissionTracker->mMission) {
         case 0:
-            return p->unk1B0;
+            return species->mDamageEasy;
         case 1:
-            return p->unk1AC;
+            return species->mDamageNormal;
         }
     }
-    return p->unk1A8;
+    return species->mDamage;
 }
 
-Struct_800D4398* fn_800D4398(Struct_800683D4_Params* p, const char* name)  // an attack by name
+// 0x800D4398
+AttackInfo* findAttack(Species* species, const char* name)  // an attack by name
 {
-    for (unsigned long i = 0; i < p->unk230.size(); i++) {
-        if (!strcmp(name, p->unk230[i].unk0)) {
-            return &p->unk230[i];
+    for (unsigned long i = 0; i < species->mAttacks.size(); i++) {
+        if (!strcmp(name, species->mAttacks[i].mAnimName)) {
+            return &species->mAttacks[i];
         }
     }
     return 0;
 }
 
-int fn_800D4448(Struct_800683D4_Params* p)  // its health
+// 0x800D4448
+int getSpeciesHealth(Species* species)  // its health
 {
     if (g_pMissionTracker) {
-        switch (g_pMissionTracker->unk4CF0) {
+        switch (g_pMissionTracker->mMission) {
         case 0:
-            return p->unk1A0;
+            return species->mHitPointsEasy;
         case 1:
-            return p->unk19C;
+            return species->mHitPointsNormal;
         }
     }
-    return p->unk1A4;
+    return species->mHitPointsHard;
 }
 
-void fn_800D13C8()  // reads the species
+// 0x800D13C8
+void readSpecies()
 {
     ConfigTable diff("difficulty");
     float hpNormal = diff.getFloat("default_HP_Normal_perc", 0.0f);
@@ -241,106 +249,106 @@ void fn_800D13C8()  // reads the species
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         const char* name = lua_tostring(L, -2);
-        Struct_800683D4_Params* p = new Struct_800683D4_Params(name);
-        ConfigTable t("species");
-        t.descend(name);
-        fn_800D28E0_inline(p->unk50, t.getString("resourceName", name));
-        fn_800D28E0_inline(p->unkA0, t.getString("soundDir", 0));
-        p->unkF0 = t.getBool("useSkeletonCollision", 0);
-        p->unkF4 = t.getFloat("baseCollisionRadius", 0.0f);
-        p->unkF8 = t.getFloat("collisionAspectRatio", 1.0f);
-        p->unkFC = t.getFloat("anchorZ", 0.0f);
-        p->unk100 = t.getFloat("defaultScale", 1.0f);
-        p->unk104 = t.getFloat("boundRadius", 1.0f);
-        p->unk108 = t.getFloat("farClip", 0.0f);
-        p->unk10C = t.getFloat("awakeDistance", 0.0f);
-        p->unk110 = t.getFloat("walkSpeed", 1.0f);
-        p->unk118 = t.getFloat("runSpeed", 5.0f);
-        p->unk114 = t.getFloat("walkAnimSpeed", 1.0f);
-        p->unk11C = t.getFloat("runAnimSpeed", 5.0f);
-        p->unk120 = t.getFloat("turnSpeed", 360.0f);
-        p->unk124 = t.getInt("showFeatures", 0x41);
-        p->unk128 = t.getBool("alwaysGlued", 0);
-        p->unk12C = t.getFloat("attackRadius", 3.0f);
-        p->unk130 = t.getFloat("shadowSize", 0.0f);
-        p->unk134 = t.getFloat("clipPlaneOffset", 0.0f);
-        fn_800D28E0_inline(p->unk138, t.getString("shadowTextureName", 0));
-        p->unk188 = t.getFloat("soundMinDist", 5.0f);
-        p->unk18C = t.getFloat("soundMaxDist", 20.0f);
-        p->unk190 = t.getFloat("ambientCutoffDistance", 0.0f);
-        p->unk1E4[0] = t.getString("weapon", "");
-        if (!strcmp((const char*)p->unk1E4[0], "")) {
-            p->unk1E4[0] = t.getString("weapon1", "");
+        Species* species = new Species(name);
+        ConfigTable table2("species");
+        table2.descend(name);
+        fn_800D28E0_inline(species->mResourceName, table2.getString("resourceName", name));
+        fn_800D28E0_inline(species->mSoundDir, table2.getString("soundDir", 0));
+        species->mUseSkeletonCollision = table2.getBool("useSkeletonCollision", 0);
+        species->mBaseCollisionRadius = table2.getFloat("baseCollisionRadius", 0.0f);
+        species->mCollisionAspectRatio = table2.getFloat("collisionAspectRatio", 1.0f);
+        species->mAnchorZ = table2.getFloat("anchorZ", 0.0f);
+        species->mDefaultScale = table2.getFloat("defaultScale", 1.0f);
+        species->mBoundRadius = table2.getFloat("boundRadius", 1.0f);
+        species->mFarClip = table2.getFloat("farClip", 0.0f);
+        species->mAwakeDistance = table2.getFloat("awakeDistance", 0.0f);
+        species->mWalkSpeed = table2.getFloat("walkSpeed", 1.0f);
+        species->mRunSpeed = table2.getFloat("runSpeed", 5.0f);
+        species->mWalkAnimSpeed = table2.getFloat("walkAnimSpeed", 1.0f);
+        species->mRunAnimSpeed = table2.getFloat("runAnimSpeed", 5.0f);
+        species->mTurnSpeed = table2.getFloat("turnSpeed", 360.0f);
+        species->mShowFeatures = table2.getInt("showFeatures", 0x41);
+        species->mAlwaysGlued = table2.getBool("alwaysGlued", 0);
+        species->mAttackRadius = table2.getFloat("attackRadius", 3.0f);
+        species->mShadowSize = table2.getFloat("shadowSize", 0.0f);
+        species->mClipPlaneOffset = table2.getFloat("clipPlaneOffset", 0.0f);
+        fn_800D28E0_inline(species->mShadowTextureName, table2.getString("shadowTextureName", 0));
+        species->mSoundMinDist = table2.getFloat("soundMinDist", 5.0f);
+        species->mSoundMaxDist = table2.getFloat("soundMaxDist", 20.0f);
+        species->mAmbientCutoffDistance = table2.getFloat("ambientCutoffDistance", 0.0f);
+        species->mWeapons[0] = table2.getString("weapon", "");
+        if (!strcmp((const char*)species->mWeapons[0], "")) {
+            species->mWeapons[0] = table2.getString("weapon1", "");
         }
-        p->unk1E4[1] = t.getString("weapon2", "");
-        p->unk1E4[2] = t.getString("weapon3", "");
-        p->unk1E4[3] = t.getString("weapon4", "");
-        p->unk1E4[4] = t.getString("weapon5", "");
-        p->unk1F8[0] = t.getInt("chargeLength", 0);
-        if (!p->unk1F8[0]) {
-            p->unk1F8[0] = t.getInt("chargeLength1", 0);
+        species->mWeapons[1] = table2.getString("weapon2", "");
+        species->mWeapons[2] = table2.getString("weapon3", "");
+        species->mWeapons[3] = table2.getString("weapon4", "");
+        species->mWeapons[4] = table2.getString("weapon5", "");
+        species->mChargeLengths[0] = table2.getInt("chargeLength", 0);
+        if (!species->mChargeLengths[0]) {
+            species->mChargeLengths[0] = table2.getInt("chargeLength1", 0);
         }
-        p->unk1F8[1] = t.getInt("chargeLength2", 0);
-        p->unk1F8[2] = t.getInt("chargeLength3", 0);
-        p->unk1F8[3] = t.getInt("chargeLength4", 0);
-        p->unk1F8[4] = t.getInt("chargeLength5", 0);
-        p->unk1E0 = t.getString("childSpecies", 0);
-        p->unk210 = t.getString("pickupType", "honor_coin");
-        p->unk214 = t.getInt("pickupCount", 7);
-        p->unk218 = t.getString("defaultScript", 0);
-        if (!p->unk218) {
-            p->unk218 = p->unk0;
+        species->mChargeLengths[1] = table2.getInt("chargeLength2", 0);
+        species->mChargeLengths[2] = table2.getInt("chargeLength3", 0);
+        species->mChargeLengths[3] = table2.getInt("chargeLength4", 0);
+        species->mChargeLengths[4] = table2.getInt("chargeLength5", 0);
+        species->mChildSpecies = table2.getString("childSpecies", 0);
+        species->mPickupType = table2.getString("pickupType", "honor_coin");
+        species->mPickupCount = table2.getInt("pickupCount", 7);
+        species->mDefaultScript = table2.getString("defaultScript", 0);
+        if (!species->mDefaultScript) {
+            species->mDefaultScript = species->mName;
         }
-        p->unk21C = t.getString("specialAI", 0);
-        p->unk240[0] = t.getFloatFromInt("lodThreshold0", 0);
-        p->unk240[1] = t.getFloatFromInt("lodThreshold1", 0);
-        p->unk240[2] = t.getFloatFromInt("lodThreshold2", 0);
-        p->unk240[3] = t.getFloatFromInt("lodThreshold3", 0);
-        p->unk194 = t.getFloat("knockback", 0.3f);
-        p->unk198 = t.getInt("hitPoints", 1);
-        p->unk1A8 = t.getInt("damage", 1);
-        p->unk19C = t.getInt("hitPoints_Normal", (int)(p->unk198 * hpNormal));
-        p->unk1A0 = t.getInt("hitPoints_Easy", (int)(p->unk198 * hpEasy));
-        p->unk1AC = t.getInt("damage_Normal", (int)(p->unk1A8 * dmNormal));
-        p->unk1B0 = t.getInt("damage_Easy", (int)(p->unk1A8 * dmEasy));
-        p->unk1A4 = t.getInt("hitPoints_Hard", (int)(p->unk198 * hpHard));
-        p->unk1A8 = t.getInt("damage_Hard", (int)(p->unk1A8 * dmHard));
-        p->unk1B8 = t.getBool("canGuard", 0);
-        p->unk1B4 = t.getBool("friendly", 0);
-        p->unk1BC = t.getInt("maxHonor", 100);
-        p->unk1C0 = t.getFloat("deflectionMultiplier", 10.0f);
-        p->unk1D8 = t.getFloatFromInt("fallDamageBegin", 1);
-        p->unk1DC = t.getFloat("fallDamageEnd", 10.0f);
-        p->unk1D0 = t.getInt("fallMinDamagePoints", 0);
-        p->unk1D4 = t.getInt("fallMaxDamagePoints", 5);
-        p->unk20D = t.getInt("immune", 0);
-        p->unk20C = t.getInt("vulnerable", 0);
-        p->unk1C4 = t.getBool("cinematicDeath", 0);
-        p->unk1C8 = t.getBool("cameraLOSFade", 0);
-        p->unk1CC = t.getBool("useJackScheduler", 0);
-        p->unk228 = t.getFloatFromInt("reticleOffsetScale", 1);
-        p->unk220 = t.getString("augEffect", "");
-        p->unk224 = t.getString("trailEffect", "");
-        p->unk22C = t.getBool("canDeflect", 0);
-        if (!p->unkA0[0]) {
-            fn_8006523C(p->unkA0, "characters/%s/sounds", p->unk50);
+        species->mSpecialAI = table2.getString("specialAI", 0);
+        species->mLodThresholds[0] = table2.getFloatFromInt("lodThreshold0", 0);
+        species->mLodThresholds[1] = table2.getFloatFromInt("lodThreshold1", 0);
+        species->mLodThresholds[2] = table2.getFloatFromInt("lodThreshold2", 0);
+        species->mLodThresholds[3] = table2.getFloatFromInt("lodThreshold3", 0);
+        species->mKnockback = table2.getFloat("knockback", 0.3f);
+        species->mHitPoints = table2.getInt("hitPoints", 1);
+        species->mDamage = table2.getInt("damage", 1);
+        species->mHitPointsNormal = table2.getInt("hitPoints_Normal", (int)(species->mHitPoints * hpNormal));
+        species->mHitPointsEasy = table2.getInt("hitPoints_Easy", (int)(species->mHitPoints * hpEasy));
+        species->mDamageNormal = table2.getInt("damage_Normal", (int)(species->mDamage * dmNormal));
+        species->mDamageEasy = table2.getInt("damage_Easy", (int)(species->mDamage * dmEasy));
+        species->mHitPointsHard = table2.getInt("hitPoints_Hard", (int)(species->mHitPoints * hpHard));
+        species->mDamage = table2.getInt("damage_Hard", (int)(species->mDamage * dmHard));
+        species->mCanGuard = table2.getBool("canGuard", 0);
+        species->mFriendly = table2.getBool("friendly", 0);
+        species->mMaxHonor = table2.getInt("maxHonor", 100);
+        species->mDeflectionMultiplier = table2.getFloat("deflectionMultiplier", 10.0f);
+        species->mFallDamageBegin = table2.getFloatFromInt("fallDamageBegin", 1);
+        species->mFallDamageEnd = table2.getFloat("fallDamageEnd", 10.0f);
+        species->mFallMinDamagePoints = table2.getInt("fallMinDamagePoints", 0);
+        species->mFallMaxDamagePoints = table2.getInt("fallMaxDamagePoints", 5);
+        species->mImmune = table2.getInt("immune", 0);
+        species->mVulnerable = table2.getInt("vulnerable", 0);
+        species->mCinematicDeath = table2.getBool("cinematicDeath", 0);
+        species->mCameraLOSFade = table2.getBool("cameraLOSFade", 0);
+        species->mUseJackScheduler = table2.getBool("useJackScheduler", 0);
+        species->mReticleOffsetScale = table2.getFloatFromInt("reticleOffsetScale", 1);
+        species->mAugEffect = table2.getString("augEffect", "");
+        species->mTrailEffect = table2.getString("trailEffect", "");
+        species->mCanDeflect = table2.getBool("canDeflect", 0);
+        if (!species->mSoundDir[0]) {
+            formatText80(species->mSoundDir, "characters/%s/sounds", species->mResourceName);
         }
         int i = 0;
         for (;;) {
             char key[0x80];
             sprintf(key, "species.%s.attackInfo%d", name, i);
-            ConfigTable a;
-            if (!a.setGlobalTable(key)) {
+            ConfigTable table;
+            if (!table.setGlobalTable(key)) {
                 break;
             }
-            Struct_800D4398 info;
-            info.unk0 = a.getString("animName", "");
-            info.unk4 = a.getInt("damage", 0);
-            info.unkC = a.getBool("unblockable", 0);
-            info.unk8 = a.getBool("knockdown", 0);
-            info.unk10 = a.getBool("rumble", 0);
-            info.unk14 = a.getBool("trackPlayer", 0);
-            p->unk230.push_back(info);
+            AttackInfo info;
+            info.mAnimName = table.getString("animName", "");
+            info.mDamage = table.getInt("damage", 0);
+            info.mUnblockable = table.getBool("unblockable", 0);
+            info.mKnockdown = table.getBool("knockdown", 0);
+            info.mRumble = table.getBool("rumble", 0);
+            info.mTrackPlayer = table.getBool("trackPlayer", 0);
+            species->mAttacks.push_back(info);
             i++;
         }
         lua_settop(L, -2);
@@ -348,22 +356,24 @@ void fn_800D13C8()  // reads the species
     lua_settop(L, 0);
 }
 
-Struct_800683D4_Params* fn_800D23EC(const char* name)  // a species by name
+// 0x800D23EC
+Species* findSpecies(const char* name)  // a species by name
 {
     if (!strcmp(name, "zombie_new_1")) {
         name = "zombie_new_2";
     }
-    std::list<Struct_800683D4_Params*>::iterator it;
-    for (it = lbl_803BFF74.begin(); it != lbl_803BFF74.end(); ++it) {
-        Struct_800683D4_Params* p = *it;
-        if (!strcmp(p->unk0, name)) {
-            return p;
+    std::list<Species*>::iterator it;
+    for (it = g_allSpecies.begin(); it != g_allSpecies.end(); ++it) {
+        Species* species = *it;
+        if (!strcmp(species->mName, name)) {
+            return species;
         }
     }
     return 0;
 }
 
-void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // finds an animation's sounds
+// 0x800D2498
+void findAnimSounds(Species* species, int anim, const char* name)
 {
     if (!name || !*name) {
         return;
@@ -371,26 +381,26 @@ void fn_800D2498(Struct_800683D4_Params* p, int anim, const char* name)  // find
     FileName buf;
     for (int i = 0; i <= 19; i++) {
         if (i == 0) {
-            fn_8004E8B8(buf.mText, "%s/%s", p->unkA0, name);
+            formatFilePath(buf.mText, "%s/%s", species->mSoundDir, name);
         } else {
-            fn_8004E8B8(buf.mText, "%s/%s_%c", p->unkA0, name, i + 0x60);
+            formatFilePath(buf.mText, "%s/%s_%c", species->mSoundDir, name, i + 0x60);
         }
-        char* b = buf.mText;
-        const SoundData* s = (const SoundData*)fn_8006CAE0(b, 0);
-        if (s) {
-            p->unk618->insert(std::make_pair(anim, s));
+        char* buf2 = buf.mText;
+        const SoundData* sound = (const SoundData*)findSound(buf2, 0);
+        if (sound) {
+            species->mAnimSounds->insert(std::make_pair(anim, sound));
         }
     }
 }
 
-const SoundData* fn_800D2588(const Struct_800683D4_Params* p, int anim)  // an animation's sound
+const SoundData* fn_800D2588(const Species* p, int anim)  // an animation's sound
 {
     // NON-MATCHING: 10 of 60 instructions differ, starting before the call to equal_range.
-    unsigned long n = p->unk618->count((int)anim);
+    unsigned long n = p->mAnimSounds->count((int)anim);
     if (!n) {
         return 0;
     }
-    std::pair<Map_800D2498::iterator, Map_800D2498::iterator> r = p->unk618->equal_range((int)anim);
+    std::pair<Map_800D2498::iterator, Map_800D2498::iterator> r = p->mAnimSounds->equal_range((int)anim);
     int k = randomInt(n);
     while (k--) {
         ++r.first;
@@ -398,118 +408,119 @@ const SoundData* fn_800D2588(const Struct_800683D4_Params* p, int anim)  // an a
     return (*r.first).second;
 }
 
-void fn_800D2678(Struct_800683D4_Params* p)  // loads its model and animations
+void fn_800D2678(Species* p)  // loads its model and animations
 {
-    // NON-MATCHING: largely different code; the original calls fn_800D2498 where ours inlines it;
-    // ours calls fn_8004E8B8, fn_8006CAE0, insert_equal_noresize where the original inlines it; the
+    // NON-MATCHING: largely different code; the original calls findAnimSounds where ours inlines it;
+    // ours calls formatFilePath, findSound, insert_equal_noresize where the original inlines it; the
     // original's stack frame is 0x20 bytes smaller; 116 of 205 instructions differ (ours has 51
-    // more), starting before the call to fn_8004E8B8.
+    // more), starting before the call to formatFilePath.
     FileName path;
-    fn_8004E8B8(path.mText, "characters/%s", p->unk50);
-    void* model = fn_800BF22C(path.mText, 0);
+    formatFilePath(path.mText, "characters/%s", p->mResourceName);
+    void* model = findBodyResource(path.mText, 0);
     if (!model) {
         FileName res;
-        fn_8004E8B8(res.mText, "%s.res", path.mText);
+        formatFilePath(res.mText, "%s.res", path.mText);
         {
             FileNameSet files;
             getPermanentFiles(files);
             files.insert(res.mText);
             setPermanentFiles(files, 0);
-            fn_80084DF4();
+            waitForFiles();
         }
-        model = fn_800BF22C(path.mText, 0);
+        model = findBodyResource(path.mText, 0);
     }
-    if (model != p->unk250) {
-        p->unk250 = model;
-        p->unk618->clear();
+    if (model != p->mModel) {
+        p->mModel = model;
+        p->mAnimSounds->clear();
         for (int i = 0; i <= 0xEE; i++) {
-            const char* name = lbl_80229B04[i].unk0;
-            fn_800D2498(p, i, name);
-            p->unk254[i] = (int)fn_800D408C(p, name);
+            const char* name = g_animNames[i].unk0;
+            findAnimSounds(p, i, name);
+            p->mAnims[i] = (int)fn_800D408C(p, name);
         }
-        p->unk610 = fn_800625BC(p->unk138, 0);
+        p->mShadowTexture = findTexture(p->mShadowTextureName, 0);
     }
-    if (p->unk1E0 && strlen(p->unk1E0)) {
+    if (p->mChildSpecies && strlen(p->mChildSpecies)) {
         char res[0x104];
         res[0] = 0;
-        fn_8004E8B8(res, "%s.res", p->unk1E0);
-        fn_8006C2DC(p->unk1E0);
+        formatFilePath(res, "%s.res", p->mChildSpecies);
+        loadSpecies(p->mChildSpecies);
     }
 }
 
-Struct_800683D4_Params::Struct_800683D4_Params(const char* name)
+Species::Species(const char* name)
 {
     // NON-MATCHING: 48 of 126 instructions differ, starting before the call to strlcpy.
-    fn_800D28E0_inline(unk0, name);
-    fn_800D28E0_inline(unk50, name);
-    unkA0[0] = 0;
-    unkF0 = 0;
-    unk124 = 1;
-    unk138[0] = 0;
-    unk198 = 1;
-    unk19C = 1;
-    unk114 = 1.0f;
-    unk11C = 5.0f;
-    unk120 = 360.0f;
-    unk12C = 3.0f;
-    unk188 = 15.0f;
-    unk18C = 100.0f;
-    unk194 = 0.3f;
-    unkF8 = 1.0f;
-    unk100 = 1.0f;
-    unk110 = 1.0f;
-    unk118 = 5.0f;
-    unkF4 = 0.0f;
-    unkFC = 0.0f;
-    unk104 = 0.0f;
-    unk108 = 0.0f;
-    unk10C = 0.0f;
-    unk130 = 0.0f;
-    unk134 = 0.0f;
-    unk190 = 0.0f;
-    unk1A0 = 1;
-    unk1B0 = 1;
-    unk1A8 = 1;
-    unk1AC = 1;
-    unk218 = 0;
-    unk21C = 0;
-    unk614 = 0;
-    unk1B4 = 0;
-    unk618 = new Class_800D3E00;
+    fn_800D28E0_inline(mName, name);
+    fn_800D28E0_inline(mResourceName, name);
+    mSoundDir[0] = 0;
+    mUseSkeletonCollision = 0;
+    mShowFeatures = 1;
+    mShadowTextureName[0] = 0;
+    mHitPoints = 1;
+    mHitPointsNormal = 1;
+    mWalkAnimSpeed = 1.0f;
+    mRunAnimSpeed = 5.0f;
+    mTurnSpeed = 360.0f;
+    mAttackRadius = 3.0f;
+    mSoundMinDist = 15.0f;
+    mSoundMaxDist = 100.0f;
+    mKnockback = 0.3f;
+    mCollisionAspectRatio = 1.0f;
+    mDefaultScale = 1.0f;
+    mWalkSpeed = 1.0f;
+    mRunSpeed = 5.0f;
+    mBaseCollisionRadius = 0.0f;
+    mAnchorZ = 0.0f;
+    mBoundRadius = 0.0f;
+    mFarClip = 0.0f;
+    mAwakeDistance = 0.0f;
+    mShadowSize = 0.0f;
+    mClipPlaneOffset = 0.0f;
+    mAmbientCutoffDistance = 0.0f;
+    mHitPointsEasy = 1;
+    mDamageEasy = 1;
+    mDamage = 1;
+    mDamageNormal = 1;
+    mDefaultScript = 0;
+    mSpecialAI = 0;
+    mLoopSound = 0;
+    mFriendly = 0;
+    mAnimSounds = new AnimSoundMap;
     int i;
     for (i = 3; i >= 0; i--) {
-        unk240[i] = 0.0f;
+        mLodThresholds[i] = 0.0f;
     }
     for (i = 4; i >= 0; i--) {
-        unk1E4[i] = 0;
+        mWeapons[i] = 0;
     }
     for (i = 0xEE; i >= 0; i--) {
-        unk254[i] = 0;
+        mAnims[i] = 0;
     }
-    lbl_803BFF74.push_back(this);
+    g_allSpecies.push_back(this);
 }
 
-Struct_800683D4_Params::~Struct_800683D4_Params()
+// 0x800D2AD8
+Species::~Species()
 {
     ELEM_ASSERT(485, s_cleaningUpSpecies || (!"Species going away! Don't do this"));
 }
 
-inline void* fn_8005AB8C(const char* name, ResourceSet* a)
+inline void* findAnimation(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('b', 'a', 'n', 'm'), a);
 }
 
-inline void* fn_8006CAE0(const char* name, ResourceSet* a)
+inline void* findSound(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('w', 'a', 'v', 'e'), a);
 }
 
-inline void* fn_800BF22C(const char* name, ResourceSet* a)
+inline void* findBodyResource(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('b', 'o', 'd', 'y'), a);
 }
 
-inline void* fn_800625BC(const char* name, ResourceSet* a)
+inline void* findTexture(const char* name, ResourceSet* a)
 {
     return findResource(name, FOURCC('s', 'u', 'r', 'f'), a);
 }

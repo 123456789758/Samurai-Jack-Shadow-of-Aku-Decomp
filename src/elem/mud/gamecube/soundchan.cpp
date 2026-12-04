@@ -11,15 +11,15 @@
 #include "elem/bent/memdebug.h"
 void* operator new[](unsigned int size, const char* file, int line);  // elem/bent: the debug heap
 #include "elem/bent/circular.h"
-#include "elem/bent/unk_80190F58.h"
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80194800.h"
-#include "elem/mud/unk_80156398.h"
-#include "elem/bent/unk_8018D6C8.h"
-#include "elem/unk_80183234.h"
+#include "elem/bent/taskmanager.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/vecmath.h"
+#include "elem/mud/text3d.h"
+#include "elem/bent/quat.h"
+#include "elem/settings.h"
 #include "elem/twig/restype.h"
-#include "elem/unk_8014B978.h"
-#include "elem/mud/unk_800FFE88.h"
+#include "elem/screen.h"
+#include "elem/mud/font.h"
 
 // The AX voice and articulation library (declared here: the SDK headers are MWCC-only)
 struct AXVPB {
@@ -100,9 +100,9 @@ struct SoundData {
     /* 0x78 */ unsigned long mChannelOffsets[2];  // in ARAM
 };
 
-#include "game/unk_800F0344.h"  // the bus it plays on
+#include "game/soundbus.h"  // the bus it plays on
 
-// A block of ARAM (elem/unk_8014BEAC.cpp has the struct)
+// A block of ARAM (elem/aram.cpp has the struct)
 struct AramBlock {
     /* 0x00 */ char unk0[0x14];
     /* 0x14 */ unsigned long mAddress;  // its ARAM address
@@ -112,7 +112,7 @@ AramBlock* allocAram(unsigned long size);
 void copyToAramAndWait(unsigned long address, const void* src, unsigned long size);
 void updateMusicVolume();
 class PlayingSound;
-PlayingSound* makeStereoSound(PlayingSound* left, PlayingSound* right);  // elem/unk_8015A5F0.cpp
+PlayingSound* makeStereoSound(PlayingSound* left, PlayingSound* right);  // elem/stereosound.cpp
 
 // A sound channel
 class PlayingSound {
@@ -173,9 +173,9 @@ public:
     virtual void setFalloffEnd(float distance);
     virtual void release();
 
-    int init(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D);
+    int init(const SoundData* sound, int channel, SoundBus* soundBus, int loop, int is3D);
     void fn_801504C8();  // the 3D articulator
-    void update();  // update
+    void update();
     void startAttack();  // envelope: attack
     const SoundData* getData() const;
     void freeVoice();  // frees the voice
@@ -187,7 +187,7 @@ public:
     /* 0x00 vtable */
     /* 0x04 CircularLink */
     /* 0x0C */ const SoundData* data;
-    /* 0x10 */ Class_800F04A4* bus;
+    /* 0x10 */ SoundBus* bus;
     /* 0x14 */ int spatial;  // 3D
     /* 0x18 */ int looped;
     /* 0x1C */ unsigned long startAddr;  // in the voice's address units
@@ -247,22 +247,22 @@ public:
     virtual void onReady(StagedObject* obj);
 };
 
-static CircularPool<SoundChannel> s_freeChannels(64);  // the free channels
-Vec g_listenerPosition;  // the listener's position
+static CircularPool<SoundChannel> s_freeChannels(64);
+Vec g_listenerPosition;
 Quat g_listenerRotation;  // its orientation
 Vec g_listenerVelocity;  // its velocity
 SoundUpdater* g_soundUpdater = 0;
-AramBlock* g_silence = 0;  // silence
+AramBlock* g_silence = 0;
 int g_playingCount = 0;  // the number of playing channels
-int g_listenerMoved = 0;  // the listener moved
+int g_listenerMoved = 0;
 const char* g_falloffStyleNames[2] = {"linear", "log"};
 const char* g_falloffFinalNames[7] = {"-20dB", "-25dB", "-30dB", "-35dB", "-40dB", "-45dB", "-50dB"};
 float g_falloffFinalDb[7] = {-20.0f, -25.0f, -30.0f, -35.0f, -40.0f, -45.0f, -50.0f};
-static CircularNode s_playingChannels;  // the playing channels
+static CircularNode s_playingChannels;
 // The 3D falloff curve and the volume it ends at (real setting names)
 static SettingHandle s_falloffStyle("3d falloff style", 0, 0, 2, g_falloffStyleNames, 0);
 static SettingHandle s_falloffFinal("3d falloff final", 4, 0, 7, g_falloffFinalNames, 0);
-static int s_mono;  // mono
+static int s_mono;
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
 ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
@@ -318,7 +318,7 @@ inline void SoundChannel::freeVoice()
 // 0x80151B64
 inline void SoundChannel::updateVolume()
 {
-    int value = (int)floor((volume + bus->fn_800F0518()) * 655360.0f + 0.5);
+    int value = (int)floor((volume + bus->getTotalVolume()) * 655360.0f + 0.5);
     int clamped;
     if (value > -0x3C00000) {
         clamped = 0;
@@ -334,7 +334,7 @@ inline void SoundChannel::updateVolume()
 // 0x80151BEC
 inline void SoundChannel::updatePitch()
 {
-    cents = (int)floor((pitch + bus->fn_800F0540()) * 78643200.0f + 0.5);
+    cents = (int)floor((pitch + bus->getTotalPitch()) * 78643200.0f + 0.5);
 }
 
 // 0x80151C50
@@ -348,7 +348,7 @@ inline void SoundChannel::setEnvelope(float in, float attack, float sustain, flo
 }
 
 // 0x801500D4
-int SoundChannel::init(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D)
+int SoundChannel::init(const SoundData* sound, int channel, SoundBus* soundBus, int loop, int is3D)
 {
     ELEM_ASSERT(246, released);
     data = sound;
@@ -511,10 +511,10 @@ void SoundChannel::update()
             if (!voice->state) {
                 playing = 0;
                 AXSetVoiceCurrentAddr(voice, startAddr);
-                bus->fn_800F05AC();
+                bus->soundStopped();
             } else {
                 fn_801504C8();
-                int value = (int)floor((volume + bus->fn_800F0518()) * 655360.0f + 0.5);
+                int value = (int)floor((volume + bus->getTotalVolume()) * 655360.0f + 0.5);
                 int clamped;
                 if (value > -0x3C00000) {
                     clamped = 0;
@@ -525,7 +525,7 @@ void SoundChannel::update()
                     clamped = -0x3C00000;
                 }
                 attenuation = clamped;
-                cents = (int)floor((pitch + bus->fn_800F0540()) * 78643200.0f + 0.5);
+                cents = (int)floor((pitch + bus->getTotalPitch()) * 78643200.0f + 0.5);
                 switch (envelopePhase) {
                 case 0:
                     if (envelopeLevel == envelopeTarget) {
@@ -543,7 +543,7 @@ void SoundChannel::update()
                     if (envelopeLevel == envelopeTarget) {
                         AXSetVoiceState(voice, 0);
                         playing = 0;
-                        bus->fn_800F05AC();
+                        bus->soundStopped();
                     }
                     break;
                 }
@@ -575,7 +575,7 @@ void SoundChannel::play()
     playing = 1;
     if (!paused) {
         AXSetVoiceState(voice, 1);
-        bus->fn_800F0588();
+        bus->soundStarted();
     }
 }
 
@@ -620,7 +620,7 @@ void SoundChannel::fadeOut()
     } else {
         AXSetVoiceState(voice, 0);
         playing = 0;
-        bus->fn_800F05AC();
+        bus->soundStopped();
     }
 }
 
@@ -642,7 +642,7 @@ void SoundChannel::setChannelVolumes(float left, float right)
 
 // 0x80150DA0
 // A channel to play one of a sound's channels on, or 0
-SoundChannel* acquireChannel(const SoundData* sound, int channel, Class_800F04A4* soundBus, int loop, int is3D)
+SoundChannel* acquireChannel(const SoundData* sound, int channel, SoundBus* soundBus, int loop, int is3D)
 {
     SoundChannel* result = 0;
     if (!s_freeChannels.empty()) {
@@ -777,7 +777,7 @@ void fn_80151240()
     float h = (float)((font->mHeight + font->mLineGap + 5) * n);
     addRect(-5.0f, -h, w + 10.0f, h);
     selectFont(font, &g_whiteF);
-    Vec start(0.0f, (float)-font->unk8, 0.0f);
+    Vec start(0.0f, (float)-font->mBaseline, 0.0f);
     TextCursor t(font, start);
     if (s_playingChannels.empty()) {
         drawText3D(t, "no active sounds");
@@ -863,7 +863,7 @@ inline void SoundChannel::stop()
         } else {
             AXSetVoiceState(voice, 0);
             playing = 0;
-            bus->fn_800F05AC();
+            bus->soundStopped();
         }
 }
 
@@ -875,7 +875,7 @@ inline void SoundChannel::pause()
         paused = 1;
         if (playing) {
             AXSetVoiceState(voice, 0);
-            bus->fn_800F05AC();
+            bus->soundStopped();
         }
     }
 }
@@ -891,7 +891,7 @@ inline void SoundChannel::resume()
             if (address >= startAddr && address <= endAddr) {
                 AXSetVoiceState(voice, 1);
             }
-            bus->fn_800F0588();
+            bus->soundStarted();
         }
     }
 }
@@ -968,7 +968,7 @@ int isSoundReady();
 
 // 0x80152314
 // Plays a sound: a channel, or a stereo pair for a stereo sound
-PlayingSound* playSound(const SoundData* sound, Class_800F04A4* soundBus, int loop, int is3D)
+PlayingSound* playSound(const SoundData* sound, SoundBus* soundBus, int loop, int is3D)
 {
     if (!isSoundReady()) {
         return 0;

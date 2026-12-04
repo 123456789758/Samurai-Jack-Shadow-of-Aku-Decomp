@@ -21,7 +21,7 @@ SCORING = "report-generate-1"  # change when the scoring changes: cached sweep r
 
 @dataclass
 class Unit:
-    name: str      # e.g. game/unk_800F54D0  (the source path without src/ and extension)
+    name: str      # e.g. game/camera  (the source path without src/ and extension)
     src: str       # path of the source, relative to ROOT
     compiler: str  # e.g. ProDG\3.9.3
     cflags: str
@@ -157,7 +157,7 @@ def score_obj(unit: Unit, obj: str, workdir: str, force=False) -> Dict[str, Fn]:
 
     The scores come from `objdiff report generate` on a one-unit project, which is what the
     progress report runs: `objdiff diff` scores with other settings and can disagree by a few
-    points on a function (2 on unk_801605F4.cpp's material setup), in either direction."""
+    points on a function (2 on materials.cpp's material setup), in either direction."""
     data = open(obj, "rb").read()
     key = unit.name + ":" + hashlib.sha1(data).hexdigest()
     if key in _memo and not force:

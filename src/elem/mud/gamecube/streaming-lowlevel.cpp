@@ -14,61 +14,61 @@ ELEM_RESTYPE(FOURCC('m', 'd', 'a', 't'), 2, 0x1000);
 
 // The parts of the AX structures used here (dolphin/ax.h is MWCC-only)
 struct AXPBMIX {
-    unsigned short vL;
-    unsigned short vDeltaL;
-    unsigned short vR;
-    unsigned short vDeltaR;
-    unsigned short rest[14];
+    /* 0x00 */ unsigned short vL;
+    /* 0x02 */ unsigned short vDeltaL;
+    /* 0x04 */ unsigned short vR;
+    /* 0x06 */ unsigned short vDeltaR;
+    /* 0x08 */ unsigned short rest[14];
 };
 
 struct AXPBVE {
-    unsigned short currentVolume;
-    short currentDelta;
+    /* 0x00 */ unsigned short currentVolume;
+    /* 0x02 */ short currentDelta;
 };
 
 struct AXPBADDR {
-    unsigned short loopFlag;
-    unsigned short format;
-    unsigned long loopAddress;
-    unsigned long endAddress;
-    unsigned long currentAddress;
+    /* 0x00 */ unsigned short loopFlag;
+    /* 0x02 */ unsigned short format;
+    /* 0x04 */ unsigned long loopAddress;
+    /* 0x08 */ unsigned long endAddress;
+    /* 0x0C */ unsigned long currentAddress;
 };
 
 struct AXPBSRC {
-    unsigned short ratioHi;
-    unsigned short ratioLo;
-    unsigned short currentAddressFrac;
-    unsigned short last_samples[4];
+    /* 0x00 */ unsigned short ratioHi;
+    /* 0x02 */ unsigned short ratioLo;
+    /* 0x04 */ unsigned short currentAddressFrac;
+    /* 0x06 */ unsigned short last_samples[4];
 };
 
 struct AXPBADPCM {
-    unsigned short a[8][2];
-    unsigned short gain;
-    unsigned short pred_scale;
-    unsigned short yn1;
-    unsigned short yn2;
-    unsigned short rest[3];
+    /* 0x00 */ unsigned short a[8][2];
+    /* 0x20 */ unsigned short gain;
+    /* 0x22 */ unsigned short pred_scale;
+    /* 0x24 */ unsigned short yn1;
+    /* 0x26 */ unsigned short yn2;
+    /* 0x28 */ unsigned short rest[3];
 };
 
 struct AXPBADPCMLOOP {
-    unsigned short loop_pred_scale;
-    unsigned short loop_yn1;
-    unsigned short loop_yn2;
+    /* 0x00 */ unsigned short loop_pred_scale;
+    /* 0x02 */ unsigned short loop_yn1;
+    /* 0x04 */ unsigned short loop_yn2;
 };
 
 struct AXVPB {
-    char unk0[0x1C];
-    unsigned long sync;
-    char unk20[0x126];
-    unsigned short unk146;  // state
-    char unk148[0x60];
-    unsigned short unk1A8;  // format
-    unsigned short loopAddressHi;
-    unsigned short loopAddressLo;
-    unsigned short unk1AE;
-    unsigned short unk1B0;
-    unsigned short currentAddressHi;
-    unsigned short currentAddressLo;
+    /* 0x000 */ char unk0[0x1C];
+    /* 0x01C */ unsigned long sync;
+    /* 0x020 */ char unk20[0x126];
+    /* 0x146 */ unsigned short unk146;  // state
+    /* 0x148 */ char unk148[0x60];
+    /* 0x1A8 */ unsigned short unk1A8;  // format
+    /* 0x1AA */ unsigned short loopAddressHi;
+    /* 0x1AC */ unsigned short loopAddressLo;
+    /* 0x1AE */ unsigned short unk1AE;
+    /* 0x1B0 */ unsigned short unk1B0;
+    /* 0x1B2 */ unsigned short currentAddressHi;
+    /* 0x1B4 */ unsigned short currentAddressLo;
 };
 
 extern "C" {
@@ -87,9 +87,9 @@ void DCStoreRange(void* p, unsigned long n);
 
 // An ARAM block
 struct AramBlock {
-    char unk0[0x14];
-    unsigned long mAddress;  // address
-    unsigned long mSize;  // size
+    /* 0x00 */ char unk0[0x14];
+    /* 0x14 */ unsigned long mAddress;
+    /* 0x18 */ unsigned long mSize;
 };
 
 AramBlock* allocAram(unsigned long size);
@@ -163,7 +163,7 @@ static int s_bytesPerSecond = 0;
 static int s_blockAlign = 0;  // the bytes of the smallest unit: 1, 2 or 8 (an ADPCM frame)
 static VolumeRamp s_leftVolume(0x8000);
 static VolumeRamp s_rightVolume(0x8000);
-static int s_format;  // format: 0 PCM8, 1 PCM16, 2 ADPCM
+static int s_format;  // 0 PCM8, 1 PCM16, 2 ADPCM
 static AXPBADPCM s_adpcm[2];
 static StreamChannel s_channels[2];
 
@@ -507,7 +507,7 @@ void closeMusicStream()
 static void onUploadDone(void* arg);
 
 // 0x8015349C
-// Uploads part of a channel's buffer (C linkage: elem/bent/unk_80191CA8.cpp calls it)
+// Uploads part of a channel's buffer (C linkage: elem/bent/aramstream.cpp calls it)
 extern "C" void streamUploadChannel(int channel, int offset, void* data, int size)
 {
     unsigned char* bytes = (unsigned char*)data;

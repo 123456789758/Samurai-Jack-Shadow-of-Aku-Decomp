@@ -1,0 +1,152 @@
+#line 2 "c:/ad/jack/src/jackmain/damagetable.cpp"
+// The file name is made up (the original's isn't known).
+// The player's damage table: named amounts ("damage10", "damage25knockdown", ...) worked out from
+// the player species' health, and hitting the player with one of them by name. The names are made
+// up, and the unmatched functions keep their address names.
+#include "elem/macros.h"
+#include <new>
+#include <string.h>
+#include <stdlib.h>
+#include <hash_map>
+#include "elem/bent/vecmath.h"
+#include <vector>
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/sim.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/twig/restype.h"
+#include "elem/mud/nodegraph.h"
+#include "elem/mud/effecthost.h"
+#include "elem/mud/effectGraph.h"
+#include "jackmain/critter.h"
+#include "jackmain/game.h"
+#include "jackmain/vecops.h"
+
+#include "elem/bent/hash.h"
+#include "elem/unk_basicstring.h"
+
+typedef std::hash_map<const char*, int, CStringHash, CStringEqual> Map_800855A8;
+
+// A message with only a type and a sender (0x2A: knocked down)
+struct SenderMessage {
+    SenderMessage(int type, Critter* from)
+    {
+        unk0 = type;
+        unk4 = from;
+    }
+
+    /* 0x00 */ int unk0;
+    /* 0x04 */ Critter* unk4;
+};
+
+// A hit message (type 3)
+struct HitMessage {
+    HitMessage(Critter* from, const Vec& p, float amount, int kind, int a, int b)
+    {
+        unk4 = from;
+        unk8.mX = p.mX;
+        unk8.mY = p.mY;
+        unk8.mZ = p.mZ;
+        unk14 = amount;
+        unk18 = kind;
+        unk1C = a;
+        unk20 = b;
+        unk0 = 3;
+    }
+
+    /* 0x00 */ int unk0;
+    /* 0x04 */ Critter* unk4;
+    /* 0x08 */ Vec unk8;
+    /* 0x14 */ float unk14;
+    /* 0x18 */ int unk18;
+    /* 0x1C */ int unk1C;
+    /* 0x20 */ int unk20;
+};
+
+// A knockback message (type 0x29)
+struct KnockbackMessage {
+    KnockbackMessage(Critter* from, const Vec& v, int damage) : unk0(0x29), unk4(from), unk8(v), unk14(damage), unk18(v)
+    {
+        
+    }
+
+    /* 0x00 */ int unk0;
+    /* 0x04 */ Critter* unk4;
+    /* 0x08 */ Vec unk8;
+    /* 0x14 */ int unk14;
+    /* 0x18 */ Vec unk18;
+};
+
+class DamageTable {
+public:
+    DamageTable();
+    void fn_80085C40(const char* name);  // hits the player with a named amount
+    static DamageTable* getTable();
+
+    /* 0x00 */ Map_800855A8 unk0;
+};
+
+static DamageTable* s_damageTable = 0;
+
+// 0x800855A8
+DamageTable::DamageTable() : unk0(100)
+{
+    int health = loadSpecies(g_gameArgs.mPlayerSpecies)->mHitPoints;
+    unk0["damage"] = health / 10;
+    unk0["damage10"] = health / 10;
+    unk0["damage25"] = health / 4;
+    unk0["damage50"] = health / 2;
+    unk0["damage10knockdown"] = -health / 10;
+    unk0["damage25knockdown"] = -health / 4;
+    unk0["damage50knockdown"] = -health / 2;
+}
+
+void DamageTable::fn_80085C40(const char* name)
+{
+    // NON-MATCHING: the original's stack frame is 0x28 bytes smaller; 130 of 232 instructions
+    // differ (ours has 2 more), starting before the call to strlen.
+    if (name && strlen(name) && unk0.find(name) != unk0.end()) {
+        int damage = unk0[name];
+        Critter* player = (Critter*)g_sim->playerCritter;
+        if ((unsigned int)(player->mAnim - 0xE6) > 3) {
+        player->handleMessage(tempPtr(SenderMessage(0x2A, 0)));
+        Vec p = player->mPosition + player->getVelocity();
+        player->handleMessage(tempPtr(HitMessage(0, p, 4.0f, abs(damage), 0x10, 0)));
+    }
+        if (damage < 0) {
+        Quat q = player->getRotation();
+        Vec f = q.getYAxis();
+        Vec v = -f * 1000.0f;
+        v.mZ = fastSqrt(0.0f);
+        player->handleMessage(tempPtr(KnockbackMessage(player, v, 0)));
+    }
+    }
+}
+
+ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
+ELEM_RESTYPE(FOURCC('g', 's', 'h', 'd'), 9, 0x20);
+ELEM_RESTYPE(FOURCC('t', 'e', 'r', 'n'), 6, 0x20);
+ELEM_RESTYPE(FOURCC('w', 'a', 'v', 'e'), 5, 0x20);
+ELEM_RESTYPE(FOURCC('s', 'd', 't', 'a'), 1, 0x20);
+ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
+ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
+
+// 0x80086A40
+DamageTable* DamageTable::getTable()
+{
+    if (!s_damageTable) {
+        s_damageTable = new DamageTable();
+    }
+    return s_damageTable;
+}
+
+// Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
+int lbl_803BE7C0 = 0;
+int lbl_803BE7C4 = 0;
+int lbl_803BE7C8 = 0;
+
+#include "elem/unk_static48.h"
+
+#include "elem/unk_static88.h"

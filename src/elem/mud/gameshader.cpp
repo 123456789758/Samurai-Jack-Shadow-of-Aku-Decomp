@@ -31,7 +31,7 @@ ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
 
 extern int g_renderFrame;              // the frame (elem/mud/Renderer.cpp)
-extern const Vec4 g_blackF;       // black (elem/bent/unk_8018246C.cpp)
+extern const Vec4 g_blackF;       // black (elem/bent/color.cpp)
 
 float g_shaderTime = 0.0f;
 float g_frameTime = 0.0f;
@@ -51,7 +51,7 @@ SettingHandle g_renderShadows("render/shadows/render shadows", 1, 0, 2, 0);
 static RenderMaterial s_shadowTev;  // the shadow pass's
 SettingHandle g_forceFallback("render/shadows/force fallback mode", 0, 0, 2, 0);
 
-unsigned long hashWord(unsigned long key);  // a hash (elem/bent/unk_80194040.cpp)
+unsigned long hashWord(unsigned long key);  // a hash (elem/bent/utils.cpp)
 
 inline int MaterialDef::fn_801049C8_inline() const
 {
@@ -112,7 +112,7 @@ void GameShader::updateTranslucency(int count)
 {
     MaterialDef* def = mDef;
     mTranslucent = 0;
-    unk45C = 0;
+    mFadeBelowOne = 0;
     if (mAlpha * def->mAlpha < 1.0f) {
         mTranslucent = 1;
     }
@@ -122,7 +122,7 @@ void GameShader::updateTranslucency(int count)
         }
     }
     if (mFade < 1.0f) {
-        unk45C = 1;
+        mFadeBelowOne = 1;
     }
     if (mDef->mOpaqueMode != 0) {
         if (mDef->mOpaqueMode == 1) {
@@ -154,7 +154,7 @@ int GameShader::fn_80104B60()
 int GameShader::blendModeFor(int mode)
 {
     if (mode == 500) {
-        if (mTranslucent || unk45C) {
+        if (mTranslucent || mFadeBelowOne) {
             return 4;
         }
         return 0;
@@ -245,7 +245,7 @@ int GameShader::isTranslucent()
 
 // 0x80104F50
 // Up to 0x800 entries a frame
-void GameShader::queueShadow(Shadow* shadow, Struct_80166508* mesh)
+void GameShader::queueShadow(Shadow* shadow, MeshBatch* mesh)
 {
     if (g_freeShadowEntries == 0) {
         return;
@@ -266,7 +266,7 @@ void GameShader::fn_80104FA4()
 {
 }
 
-void GameShader::fn_80104FA8(Struct_80166508* m)
+void GameShader::fn_80104FA8(MeshBatch* m)
 {
     // NON-MATCHING: ours has an extra `mr r12, r7`; the original has an extra `mr r12, r7`.
     if (!g_renderShadows.getValue() || mTranslucent || (mTev.mFlags & 1) == 0 || !mShadowPassMask) {
@@ -308,10 +308,10 @@ void GameShader::updateColors()
 void GameShader::fn_80100640(int stage, const MaterialLayer* l)
 {
     // NON-MATCHING: the original's stack frame is 0x10 bytes larger; 81 of 201 instructions differ
-    // (ours has 11 fewer), starting before the call to fn_800625BC.
+    // (ours has 11 fewer), starting before the call to findTexture.
     void* tex;
     if (l->mByName != 0) {
-        tex = fn_800625BC((const char*)&l->mTexture + l->mTexture.mOffset, 0);
+        tex = findTexture((const char*)&l->mTexture + l->mTexture.mOffset, 0);
     } else {
         tex = 0;
         if (l->mTexture.mOffset != 1) {
@@ -831,7 +831,7 @@ void GameShader::fn_80102070()
     }
     updateTranslucency(n);
     mTranslucent = 1;
-    unk45C = 0;
+    mFadeBelowOne = 0;
     s.mFlagBits.mLit = 0;
     s.setOpColor(0, Vec4(mDef->mColors.mSecond, 0.0f));
     s.setOpColor(1, Vec4(mDef->mColors.unk18.mX, mDef->mColors.unk18.mY, mDef->mColors.unk18.mZ,
@@ -1443,16 +1443,16 @@ void GameShader::fn_80103B38()
         (*(s_shadowTev.mStages + i)).mMatrix = &s->mTextureMatrix;
         s_shadowTev.setStage(0, tex, 7, 0x10C0000);
         for (ShadowMeshEntry* e = s->mDrawReceivers; e; e = e->mNext) {
-            Struct_80166508* m = e->mMesh;
-            setModelMatrix(m->unk18, 0);
-            s_shadowTev.fn_801614FC(m->unkC == 1);
+            MeshBatch* m = e->mMesh;
+            setModelMatrix(*m->mMatrices, 0);
+            s_shadowTev.fn_801614FC(m->mVertexFormat == 1);
             fn_80166508(m);
         }
     }
 }
 
 // The pass that draws it with its shadows, after one without them (type 21)
-void GameShader::fn_80103CE0(Struct_80166508* m, int a)
+void GameShader::fn_80103CE0(MeshBatch* m, int a)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
@@ -1474,7 +1474,7 @@ void GameShader::fn_80103CE0(Struct_80166508* m, int a)
     s.mFlagBits.mCullFront = 0;
     s.mFlagBits.mCullNone = 0;
     s.mFlagBits.mCullBack = 1;
-    s.fn_801614FC(m->unkC == 1);
+    s.fn_801614FC(m->mVertexFormat == 1);
     fn_80166508(m);
     g_fallbackPass = 0;
     mSetUp = 0;
@@ -1491,12 +1491,12 @@ void GameShader::fn_80103CE0(Struct_80166508* m, int a)
     }
     s.mFlagBits.mUnlit = 0;
     fn_8010432C();
-    s.fn_801614FC(m->unkC == 1);
+    s.fn_801614FC(m->mVertexFormat == 1);
     fn_80166508(m);
     fn_80104FA8(m);
 }
 
-void GameShader::fn_80103ECC(Struct_80166508* m, int a)
+void GameShader::fn_80103ECC(MeshBatch* m, int a)
 {
     // NON-MATCHING: the original has `lwz r0, 0xc(r31)` where ours has `lwz r0, 0x164(r30)`; ours
     // has an extra `mr r4, r7`.
@@ -1520,12 +1520,12 @@ void GameShader::fn_80103ECC(Struct_80166508* m, int a)
     }
     s.mFlagBits.mUnlit = 0;
     fn_8010432C();
-    s.fn_801614FC(m->unkC == 1);
+    s.fn_801614FC(m->mVertexFormat == 1);
     fn_80166508(m);
     fn_80104FA8(m);
 }
 
-void GameShader::fn_8010406C(Struct_80166508* m, int a)
+void GameShader::fn_8010406C(MeshBatch* m, int a)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 17 of 83 instructions differ
     // (ours has 1 fewer), starting before the call to GameShader::fn_80103CE0.

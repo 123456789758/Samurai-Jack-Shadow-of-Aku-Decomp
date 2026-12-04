@@ -1,11 +1,12 @@
 #ifndef ELEM_MUD_LEVELREQUEST_H
 #define ELEM_MUD_LEVELREQUEST_H
+// The file name is made up (the original's isn't known).
 // A request to change the level (the sim's SimRequests::mLevelRequest): the level switch node's
-// (LevelSwitchNode::switchLevel, elem/mud/unk_80116DBC.cpp), the front end's new games
+// (LevelSwitchNode::switchLevel, elem/mud/nodes.cpp), the front end's new games
 // (jackmain/frontend.cpp) and the saved games' (jackmain/savegame.cpp, which declares it with fixed
 // strings). The names are made up.
 
-unsigned long strlcpy(char* dst, const char* src, unsigned long size);  // strlcpy
+unsigned long strlcpy(char* dst, const char* src, unsigned long size);
 
 // A path or name (an empty one for null)
 struct PathBuffer {
@@ -19,13 +20,13 @@ struct PathBuffer {
         }
     }
 
-    char mText[0x104];
+    /* 0x00 */ char mText[0x104];
 };
 
 struct LevelRequest {
-    PathBuffer mCutScene;
-    PathBuffer mLevel;
-    PathBuffer mStartSpot;
+    /* 0x000 */ PathBuffer mCutScene;
+    /* 0x104 */ PathBuffer mLevel;
+    /* 0x208 */ PathBuffer mStartSpot;
 };
 
 #endif

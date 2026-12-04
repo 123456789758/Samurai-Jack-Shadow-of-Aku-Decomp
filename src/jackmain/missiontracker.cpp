@@ -1,110 +1,117 @@
 #line 2 "c:/ad/jack/src/jackmain/missiontracker.cpp"
-// The missions and the player's progress. All names are placeholders (see CLAUDE.md).
+// The missions and the player's progress. The names are made up, and the unmatched functions keep
+// their address names.
 // NON-MATCHING: the unit has a copy of a map<string, 4-byte value>'s _M_erase (80095550, first copy
 // fn_8004C604) and the __node_alloc pair and _M_deallocate that come with it, from a header not
 // identified yet; and an unreferenced "basic_string" in .rodata.
 #include "elem/macros.h"
 #include <new>
-#include "elem/unk_8008D2AC.h"
+#include "elem/fixedstring.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/scratch.h"
 #include "elem/mud/elua.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/configtable.h"
-#include "elem/mud/unk_801053E8.h"
-#include "elem/unk_80183234.h"
+#include "elem/mud/sharedvar.h"
+#include "elem/settings.h"
 #include "elem/twig/restype.h"
 #include "elem/unk_nodealloc.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
+#include "jackmain/critter.h"
 #include "jackmain/missiontracker.h"
 #include "jackmain/savegame.h"
-#include "jackmain/unk_800D46E4.h"
+#include "jackmain/overlays.h"
 #include "elem/unk_basicstring.h"
 
 extern "C" int strcasecmp(const char* a, const char* b);
 
-extern SettingHandle lbl_803BFC94;  // jackmain/game.cpp
-extern SharedVarHandle lbl_803BFDA0;  // "rescued_villagers"
-extern SharedVarHandle lbl_803BFDA4;  // "health_boost"
-extern SharedVarHandle lbl_803BFDA8;  // "power_boost"
-extern SharedVarHandle lbl_803BFDAC;  // "zen_boost"
+extern SettingHandle g_gameDifficulty;  // jackmain/game.cpp
+extern SharedVarHandle g_rescuedVillagers;  // "rescued_villagers"
+extern SharedVarHandle g_healthBoost;  // "health_boost"
+extern SharedVarHandle g_powerBoost;  // "power_boost"
+extern SharedVarHandle g_zenBoost;  // "zen_boost"
 
-void fn_8007BDA0();  // jackmain/game.cpp
+void readPersistentValues();  // jackmain/game.cpp
 
 // A save slot (jackmain/savegame.cpp)
 
 // What the player gets with a sword
-struct Struct_800938B8_Msg {
-    Struct_800938B8_Msg(int type, int a, int b) : unk0(type), unk4(a), unk8(b) {}
-    int unk0;
-    int unk4;
-    int unk8;
+struct SwordMessage {
+    SwordMessage(int type, int a, int b) : unk0(type), unk4(a), unk8(b) {}
+    /* 0x00 */ int unk0;
+    /* 0x04 */ int unk4;
+    /* 0x08 */ int unk8;
 };
 
-inline void fn_8006211C(char* buf, const char* fmt, ...);
-inline void fn_8007B264(char* buf, const char* fmt, ...);
-inline void fn_8006523C(char* buf, const char* fmt, ...);
+inline void formatText(char* buf, const char* fmt, ...);
+inline void formatText40(char* buf, const char* fmt, ...);
+inline void formatText80(char* buf, const char* fmt, ...);
 
-int lbl_8026D7A8[4] = {1, 2, 4, 0};  // each realm's sword (0: perma zen)
-const char* lbl_8026D7B8[4] = {"village", "grove", "cave", "city"};  // the realms
+int g_realmSwords[4] = {1, 2, 4, 0};  // each realm's sword (0: perma zen)
+const char* g_realmNames[4] = {"village", "grove", "cave", "city"};  // the realms
 int lbl_8026D7C8[32] = {0};
 
 // The missions' names, by realm
-struct Struct_802D0710 {
-    Struct_802D0710() { unk0[0] = 0; }
-    char unk0[100];
+struct MissionNames {
+    MissionNames() { unk0[0] = 0; }
+    /* 0x00 */ char unk0[100];
 };
-extern Struct_802D0710 lbl_802D0710[4][5];
-int lbl_802D0EE0[4];  // the missions in each realm
+extern MissionNames g_missionNames[4][5];
+int g_realmMissionCounts[4];  // the missions in each realm
 
-void Class_80093A94::fn_80095754(int level)
+// 0x80095754
+void MissionTracker::setHealthLevel(int level)
 {
-    unk88 = level;
-    lbl_803BFDA4.set((float)level);
+    m_healthLevel = level;
+    g_healthBoost.set((float)level);
 }
 
-void Class_80093A94::fn_800957A0(int level)
+// 0x800957A0
+void MissionTracker::setPowerLevel(int level)
 {
-    unk8C = level;
-    lbl_803BFDA8.set((float)level);
+    m_powerLevel = level;
+    g_powerBoost.set((float)level);
 }
 
-void Class_80093A94::fn_800957EC(int level)
+// 0x800957EC
+void MissionTracker::setZenLevel(int level)
 {
-    unk90 = level;
-    lbl_803BFDAC.set((float)level);
+    m_zenLevel = level;
+    g_zenBoost.set((float)level);
 }
 
-int Class_80093A94::fn_80095838()
+// 0x80095838
+int MissionTracker::getRealmSwordLevel()
 {
     if (m_whichRealm >= 0 && m_whichRealm <= 3) {
-        return unk124[lbl_8026D7A8[m_whichRealm]];
+        return m_swordLevels[g_realmSwords[m_whichRealm]];
     }
     return 0;
 }
 
-void Class_80093A94::fn_8009586C(int mission)
+// 0x8009586C
+void MissionTracker::setMission(int mission)
 {
-    unk4CF0 = mission;
+    mMission = mission;
 }
 
-Class_80093A94::~Class_80093A94()
+// 0x80095874
+MissionTracker::~MissionTracker()
 {
 }
 
-inline void fn_8006211C(char* buf, const char* fmt, ...)
+inline void formatText(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -113,7 +120,7 @@ inline void fn_8006211C(char* buf, const char* fmt, ...)
     buf[0xFF] = 0;
 }
 
-inline void fn_8007B264(char* buf, const char* fmt, ...)
+inline void formatText40(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -123,114 +130,117 @@ inline void fn_8007B264(char* buf, const char* fmt, ...)
 }
 
 
-void Class_80093A94::fn_800938B8(int n)
+// 0x800938B8
+void MissionTracker::addRescued(int count)
 {
-    unk58 += n;
-    lbl_803BFDA0.set((float)unk58);
+    m_rescuedHere += count;
+    g_rescuedVillagers.set((float)m_rescuedHere);
     if (m_whichRealm >= 0 && m_whichRealm < 4) {
-        int sword = lbl_8026D7A8[m_whichRealm];
+        int sword = g_realmSwords[m_whichRealm];
         int need = sword ? 30 : 60;
-        int total = unk58 + unk64;
-        if (total >= need && total - n < need) {
+        int total = m_rescuedHere + m_rescuedInRealm;
+        if (total >= need && total - count < need) {
             if (sword) {
-                unk124[sword] = 2;
-                ((Class_800683D4*)g_sim->playerCritter)->fn_8006B784();
+                m_swordLevels[sword] = 2;
+                ((Critter*)g_sim->playerCritter)->resetHonor();
                 const char* names[3] = {"get_fire_sword_2", "get_crystal_sword_2", "get_electric_sword_2"};
                 ELEM_ASSERT(77, m_whichRealm<3);
-                fn_800D622C()->startOverlay(names[m_whichRealm]);
-                Struct_800938B8_Msg m(0x20, 0, sword);
-                ((Class_800683D4*)g_sim->playerCritter)->handleMessage(&m);
+                getOverlays()->startOverlay(names[m_whichRealm]);
+                SwordMessage msg(0x20, 0, sword);
+                ((Critter*)g_sim->playerCritter)->handleMessage(&msg);
             } else {
-                unk4CF4 = 1;
-                ((Class_800683D4*)g_sim->playerCritter)->fn_8006B784();
-                fn_800D622C()->startOverlay("get_perma_zen");
+                m_permaZen = 1;
+                ((Critter*)g_sim->playerCritter)->resetHonor();
+                getOverlays()->startOverlay("get_perma_zen");
             }
         }
     }
 }
 
-Class_80093A94::Class_80093A94() : unk90(0), m_whichRealm(-1), unk58(0), unk5C(0), unk60(0), unk68(0), unk6C(0), unk70(0), unk74(0), unk78(0), unk7C(0), unk80(0), unk84(0), unk88(0), unk8C(0)
+// 0x80093A94
+MissionTracker::MissionTracker() : m_zenLevel(0), m_whichRealm(-1), m_rescuedHere(0), m_rescuedInLevel(0), m_rescuedElsewhere(0), m_villagersHere(0), m_villagersTotal(0), m_relicsFoundHere(0), m_relicsFoundInLevel(0), m_relicsFoundElsewhere(0), m_relicsHere(0), m_relicsTotal(0), m_essenceSpent(0), m_healthLevel(0), m_powerLevel(0)
 {
-    unk4CF0 = 0;
-    unk4CF4 = 0;
+    mMission = 0;
+    m_permaZen = 0;
     fn_80093D94();
     fn_80094238();
     fn_80093EEC();
     fn_80094390();
-    fn_80094478();
+    readSwordPowerups();
     for (int i = 0; i < 75; i++) {
-        unk6C += unk144[i].unk5C;
-        unk80 += unk144[i].unk58;
+        m_villagersTotal += m_levels[i].mVillagers;
+        m_relicsTotal += m_levels[i].mRelics;
     }
     for (int i = 4; i >= 0; i--) {
-        unk124[i] = 0;
+        m_swordLevels[i] = 0;
     }
     for (int i = PD_MAX_PICKUP_TYPES - 1; i >= 0; i--) {
-        unk1DB4[i] = 0;
+        m_pickupsSeen[i] = 0;
     }
-    for (int r = 0; r < 4; r++) {
-        for (int m = 4; m >= 0; m--) {
-            unk0[r][m] = 0;
+    for (int result = 0; result < 4; result++) {
+        for (int mode = 4; mode >= 0; mode--) {
+            m_missionsDone[result][mode] = 0;
         }
     }
 }
 
-void Class_80093A94::fn_80093C14(int difficulty, int slot)
+// 0x80093C14
+void MissionTracker::newGame(int difficulty, int slot)
 {
-    unk58 = 0;
-    unk5C = 0;
-    unk60 = 0;
-    unk64 = 0;
-    unk70 = 0;
-    unk74 = 0;
-    unk78 = 0;
-    unk138[0] = 0;
-    unk138[1] = 0;
-    unk138[2] = 0;
-    unk84 = 0;
-    fn_80095754(0);
-    fn_800957EC(0);
-    fn_800957A0(0);
-    unk4CF0 = difficulty;
+    m_rescuedHere = 0;
+    m_rescuedInLevel = 0;
+    m_rescuedElsewhere = 0;
+    m_rescuedInRealm = 0;
+    m_relicsFoundHere = 0;
+    m_relicsFoundInLevel = 0;
+    m_relicsFoundElsewhere = 0;
+    m_moviesSeen[0] = 0;
+    m_moviesSeen[1] = 0;
+    m_moviesSeen[2] = 0;
+    m_essenceSpent = 0;
+    setHealthLevel(0);
+    setZenLevel(0);
+    setPowerLevel(0);
+    mMission = difficulty;
     m_whichRealm = -1;
     for (int i = 4; i >= 0; i--) {
-        unk124[i] = 0;
+        m_swordLevels[i] = 0;
     }
     for (int i = PD_MAX_PICKUP_TYPES - 1; i >= 0; i--) {
-        unk1DB4[i] = 0;
+        m_pickupsSeen[i] = 0;
     }
     for (int i = 0; i < 75; i++) {
-        unk144[i].fn_80096218();
+        m_levels[i].forgetFound();
     }
-    fn_8007BDA0();
-    for (int r = 0; r < 4; r++) {
-        for (int m = 4; m >= 0; m--) {
-            unk0[r][m] = 0;
+    readPersistentValues();
+    for (int result = 0; result < 4; result++) {
+        for (int mode = 4; mode >= 0; mode--) {
+            m_missionsDone[result][mode] = 0;
         }
     }
-    Struct_800C6E18* s = fn_800C6E18(slot);
-    memset(s, 0, sizeof(Struct_800C6E18));
-    fn_80094F98(s);
+    SaveSlot* slot2 = getSaveSlot(slot);
+    memset(slot2, 0, sizeof(SaveSlot));
+    fn_80094F98(slot2);
 }
 
-void Class_80093A94::fn_80093D94()
+void MissionTracker::fn_80093D94()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
-    // lbl_8022F210@l` near the call to fn_8006211C.
+    // lbl_8022F210@l` near the call to formatText.
     lua_State* L = g_luaState;
     char name[256];
     name[0] = 0;
     lua_pushstring(L, "maxvillagers");
     lua_gettable(L, LUA_GLOBALSINDEX);
     for (int r = 0; r < 4; r++) {
-        lua_pushstring(L, lbl_8026D7B8[r]);
+        lua_pushstring(L, g_realmNames[r]);
         lua_rawget(L, -2);
         lua_pushnil(L);
         while (lua_next(L, -2)) {
             const char* level = lua_tostring(L, -2);
             unsigned int n = (unsigned int)lua_tonumber(L, -1);
-            fn_8006211C(name, "levels/%s/%s", lbl_8026D7B8[r], level);
-            unk144[fn_80095AD0(name)].unk5C = n;
+            formatText(name, "levels/%s/%s", g_realmNames[r], level);
+            m_levels[addLevel(name)].mVillagers = n;
             lua_settop(L, -2);
         }
         lua_settop(L, 1);
@@ -238,60 +248,60 @@ void Class_80093A94::fn_80093D94()
     lua_settop(L, 0);
 }
 
-void Class_80093A94::fn_80093EEC()
+void MissionTracker::fn_80093EEC()
 {
     // NON-MATCHING: the original's stack frame is 0x20 bytes larger; 113 of 211 instructions differ
     // (ours has 12 fewer), starting before the call to __14Class_800FBE84PCc.
     ConfigTable t("relicPowerups");
-    unk94[0] = t.getFloat("healthBoost0", 0.0f);
-    unk94[1] = t.getFloat("healthBoost1", 0.0f);
-    unk94[2] = t.getFloat("healthBoost2", 0.0f);
-    unk94[3] = t.getFloat("healthBoost3", 0.0f);
-    unkA4[0] = t.getFloat("powerBoost0", 0.0f);
-    unkA4[1] = t.getFloat("powerBoost1", 0.0f);
-    unkA4[2] = t.getFloat("powerBoost2", 0.0f);
-    unkA4[3] = t.getFloat("powerBoost3", 0.0f);
-    unkB4[0] = t.getFloat("zenBoost0", 0.0f);
-    unkB4[1] = t.getFloat("zenBoost1", 0.0f);
-    unkB4[2] = t.getFloat("zenBoost2", 0.0f);
-    unkB4[3] = t.getFloat("zenBoost3", 0.0f);
-    unkC4[0] = t.getFloat("zenCost0", 0.0f);
-    unkC4[1] = t.getFloat("zenCost1", 0.0f);
-    unkC4[2] = t.getFloat("zenCost2", 0.0f);
-    unkC4[3] = t.getFloat("zenCost3", 0.0f);
+    m_healthBoost[0] = t.getFloat("healthBoost0", 0.0f);
+    m_healthBoost[1] = t.getFloat("healthBoost1", 0.0f);
+    m_healthBoost[2] = t.getFloat("healthBoost2", 0.0f);
+    m_healthBoost[3] = t.getFloat("healthBoost3", 0.0f);
+    m_powerBoost[0] = t.getFloat("powerBoost0", 0.0f);
+    m_powerBoost[1] = t.getFloat("powerBoost1", 0.0f);
+    m_powerBoost[2] = t.getFloat("powerBoost2", 0.0f);
+    m_powerBoost[3] = t.getFloat("powerBoost3", 0.0f);
+    m_zenBoost[0] = t.getFloat("zenBoost0", 0.0f);
+    m_zenBoost[1] = t.getFloat("zenBoost1", 0.0f);
+    m_zenBoost[2] = t.getFloat("zenBoost2", 0.0f);
+    m_zenBoost[3] = t.getFloat("zenBoost3", 0.0f);
+    m_zenCost[0] = t.getFloat("zenCost0", 0.0f);
+    m_zenCost[1] = t.getFloat("zenCost1", 0.0f);
+    m_zenCost[2] = t.getFloat("zenCost2", 0.0f);
+    m_zenCost[3] = t.getFloat("zenCost3", 0.0f);
     // NON-MATCHING: the prices' default 0 goes through an int-to-float conversion in the original
-    unkF4[0] = 0;
-    unkF4[1] = (int)t.getFloat("healthLevel1", 0.0f);
-    unkF4[2] = (int)t.getFloat("healthLevel2", 0.0f);
-    unkF4[3] = (int)t.getFloat("healthLevel3", 0.0f);
-    unk104[0] = 0;
-    unk104[1] = (int)t.getFloat("powerLevel1", 0.0f);
-    unk104[2] = (int)t.getFloat("powerLevel2", 0.0f);
-    unk104[3] = (int)t.getFloat("powerLevel3", 0.0f);
-    unk114[0] = 0;
-    unk114[1] = (int)t.getFloat("zenLevel1", 0.0f);
-    unk114[2] = (int)t.getFloat("zenLevel2", 0.0f);
-    unk114[3] = (int)t.getFloat("zenLevel3", 0.0f);
+    m_healthPrices[0] = 0;
+    m_healthPrices[1] = (int)t.getFloat("healthLevel1", 0.0f);
+    m_healthPrices[2] = (int)t.getFloat("healthLevel2", 0.0f);
+    m_healthPrices[3] = (int)t.getFloat("healthLevel3", 0.0f);
+    m_powerPrices[0] = 0;
+    m_powerPrices[1] = (int)t.getFloat("powerLevel1", 0.0f);
+    m_powerPrices[2] = (int)t.getFloat("powerLevel2", 0.0f);
+    m_powerPrices[3] = (int)t.getFloat("powerLevel3", 0.0f);
+    m_zenPrices[0] = 0;
+    m_zenPrices[1] = (int)t.getFloat("zenLevel1", 0.0f);
+    m_zenPrices[2] = (int)t.getFloat("zenLevel2", 0.0f);
+    m_zenPrices[3] = (int)t.getFloat("zenLevel3", 0.0f);
 }
 
-void Class_80093A94::fn_80094238()
+void MissionTracker::fn_80094238()
 {
     // NON-MATCHING: ours has an extra `addi r3, r1, 0x8`; the original has an extra `addi r4, r23,
-    // lbl_8022F210@l` near the call to fn_8006211C.
+    // lbl_8022F210@l` near the call to formatText.
     lua_State* L = g_luaState;
     char name[256];
     name[0] = 0;
     lua_pushstring(L, "maxrelics");
     lua_gettable(L, LUA_GLOBALSINDEX);
     for (int r = 0; r < 4; r++) {
-        lua_pushstring(L, lbl_8026D7B8[r]);
+        lua_pushstring(L, g_realmNames[r]);
         lua_rawget(L, -2);
         lua_pushnil(L);
         while (lua_next(L, -2)) {
             const char* level = lua_tostring(L, -2);
             unsigned int n = (unsigned int)lua_tonumber(L, -1);
-            fn_8006211C(name, "levels/%s/%s", lbl_8026D7B8[r], level);
-            unk144[fn_80095AD0(name)].unk58 = n;
+            formatText(name, "levels/%s/%s", g_realmNames[r], level);
+            m_levels[addLevel(name)].mRelics = n;
             lua_settop(L, -2);
         }
         lua_settop(L, 1);
@@ -299,37 +309,39 @@ void Class_80093A94::fn_80094238()
     lua_settop(L, 0);
 }
 
-void Class_80093A94::fn_80094390()
+void MissionTracker::fn_80094390()
 {
     ConfigTable t("missionnames");
     FixedString<0x100> name;  // unused
     for (int r = 0; r < 4; r++) {
         for (int m = 0; m < 5; m++) {
             FixedString<0x28> key;
-            fn_8007B264(key.mText, "%s_%d", lbl_8026D7B8[r], m);
+            formatText40(key.mText, "%s_%d", g_realmNames[r], m);
             const char* s = t.getString(key.mText, 0);
             if (s) {
-                lbl_802D0EE0[r] = m + 1;
-                strlcpy((char*)lbl_802D0710 + (r * 500 + m * 100), s, 100);
+                g_realmMissionCounts[r] = m + 1;
+                strlcpy((char*)g_missionNames + (r * 500 + m * 100), s, 100);
             }
         }
     }
 }
 
-void Class_80093A94::fn_80094478()
+// 0x80094478
+void MissionTracker::readSwordPowerups()
 {
-    ConfigTable t("swordPowerups");
-    unkD4[0] = t.getFloat("flameLevel1", 1.0f);
-    unkD4[1] = t.getFloat("flameLevel2", 1.0f);
-    unkDC[0] = t.getFloat("crystalLevel1", 1.0f);
-    unkDC[1] = t.getFloat("crystalLevel2", 1.0f);
-    unkE4[0] = t.getFloat("iceLevel1", 1.0f);
-    unkE4[1] = t.getFloat("iceLevel2", 1.0f);
-    unkEC[0] = t.getFloat("elecLevel1", 1.0f);
-    unkEC[1] = t.getFloat("elecLevel2", 1.0f);
+    ConfigTable table("swordPowerups");
+    m_flameLevels[0] = table.getFloat("flameLevel1", 1.0f);
+    m_flameLevels[1] = table.getFloat("flameLevel2", 1.0f);
+    m_crystalLevels[0] = table.getFloat("crystalLevel1", 1.0f);
+    m_crystalLevels[1] = table.getFloat("crystalLevel2", 1.0f);
+    m_iceLevels[0] = table.getFloat("iceLevel1", 1.0f);
+    m_iceLevels[1] = table.getFloat("iceLevel2", 1.0f);
+    m_elecLevels[0] = table.getFloat("elecLevel1", 1.0f);
+    m_elecLevels[1] = table.getFloat("elecLevel2", 1.0f);
 }
 
-const char* Class_80093A94::fn_80095A04(const char* level)
+// 0x80095A04
+const char* MissionTracker::movieLevel(const char* level)
 {
     const char* movies[7][2] = {
         {"levels/movies/archeologist_intro", "levels/cave/cave_1b"},
@@ -348,192 +360,197 @@ const char* Class_80093A94::fn_80095A04(const char* level)
     return level;
 }
 
-int Class_80093A94::fn_80094580(const char* a, const char* b)
+// 0x80094580
+int MissionTracker::sameLevel(const char* arg, const char* buf)
 {
-    a = fn_80095A04(a);
-    b = fn_80095A04(b);
-    int n = strlen(a);
-    if (isalpha(a[n - 1])) {
-        n--;
+    arg = movieLevel(arg);
+    buf = movieLevel(buf);
+    int count = strlen(arg);
+    if (isalpha(arg[count - 1])) {
+        count--;
     }
-    return strncmp(a, b, n) == 0;
+    return strncmp(arg, buf, count) == 0;
 }
 
-int Class_80093A94::fn_8009472C(const char* level)
+// 0x8009472C
+int MissionTracker::getRealm(const char* level)
 {
-    level = fn_80095A04(level);
+    level = movieLevel(level);
     const char* prefix = "levels/";
     if (strlen(level) > strlen(prefix) && !strncmp(level, prefix, strlen(prefix))) {
-        for (int r = 0; r < 4; r++) {
-            if (!strncmp(level + strlen(prefix), lbl_8026D7B8[r], strlen(lbl_8026D7B8[r]))) {
-                return r;
+        for (int result = 0; result < 4; result++) {
+            if (!strncmp(level + strlen(prefix), g_realmNames[result], strlen(g_realmNames[result]))) {
+                return result;
             }
         }
     }
     return -1;
 }
 
-int Class_80093A94::fn_80094894(const char* level)
+// 0x80094894
+int MissionTracker::getMission(const char* level)
 {
-    level = fn_80095A04(level);
-    const char* u = strchr(level, '_');
-    if (!u) {
+    level = movieLevel(level);
+    const char* upper = strchr(level, '_');
+    if (!upper) {
         return -1;
     }
-    if (strcasecmp(u + 1, "boss")) {
-        if ((unsigned int)(u[1] - '1') < 5) {
-            return u[1] - '1';
+    if (strcasecmp(upper + 1, "boss")) {
+        if ((unsigned int)(upper[1] - '1') < 5) {
+            return upper[1] - '1';
         }
         return -1;
     }
-    return lbl_802D0EE0[fn_8009472C(level)] - 1;
+    return g_realmMissionCounts[getRealm(level)] - 1;
 }
 
-int Class_80093A94::fn_800949D4(const char* a, const char* b)
+// 0x800949D4
+int MissionTracker::sameRealm(const char* arg, const char* buf)
 {
-    a = fn_80095A04(a);
-    b = fn_80095A04(b);
+    arg = movieLevel(arg);
+    buf = movieLevel(buf);
     int same = 0;
-    if (fn_8009472C(a) == fn_8009472C(b) && fn_8009472C(a) != -1) {
+    if (getRealm(arg) == getRealm(buf) && getRealm(arg) != -1) {
         same = 1;
     }
     return same;
 }
 
-void Class_80093A94::fn_80094B7C(const char* level)
+// 0x80094B7C
+void MissionTracker::enterLevel(const char* level)
 {
-    unk1D64 = level;
-    m_whichRealm = fn_8009472C(level);
-    unk54 = fn_80094894(level);
-    if (unk54 < 5) {
-        unk0[m_whichRealm][unk54] = 1;
+    m_currentLevel = level;
+    m_whichRealm = getRealm(level);
+    m_mission = getMission(level);
+    if (m_mission < 5) {
+        m_missionsDone[m_whichRealm][m_mission] = 1;
     }
-    unk58 = 0;
-    unk70 = 0;
-    unk5C = 0;
-    unk60 = 0;
-    unk64 = 0;
-    unk74 = 0;
-    unk78 = 0;
-    unk68 = 0;
-    unk7C = 0;
-    for (int i = 0; i < 75 && strlen(unk144[i].unk0); i++) {
-        if (!strcmp(unk144[i].unk0, level)) {
-            unk58 = unk144[i].unk54;
-            unk70 = unk144[i].unk50;
-            unk68 += unk144[i].unk5C;
-            unk7C += unk144[i].unk58;
+    m_rescuedHere = 0;
+    m_relicsFoundHere = 0;
+    m_rescuedInLevel = 0;
+    m_rescuedElsewhere = 0;
+    m_rescuedInRealm = 0;
+    m_relicsFoundInLevel = 0;
+    m_relicsFoundElsewhere = 0;
+    m_villagersHere = 0;
+    m_relicsHere = 0;
+    for (int i = 0; i < 75 && strlen(m_levels[i].mName); i++) {
+        if (!strcmp(m_levels[i].mName, level)) {
+            m_rescuedHere = m_levels[i].mVillagersRescued;
+            m_relicsFoundHere = m_levels[i].mRelicsFound;
+            m_villagersHere += m_levels[i].mVillagers;
+            m_relicsHere += m_levels[i].mRelics;
         } else {
-            unk60 += unk144[i].unk54;
-            unk78 += unk144[i].unk50;
-            if (fn_80094580(unk1D64.mText, unk144[i].unk0)) {
-                unk5C += unk144[i].unk54;
-                unk74 += unk144[i].unk50;
-                unk68 += unk144[i].unk5C;
-                unk7C += unk144[i].unk58;
+            m_rescuedElsewhere += m_levels[i].mVillagersRescued;
+            m_relicsFoundElsewhere += m_levels[i].mRelicsFound;
+            if (sameLevel(m_currentLevel.mText, m_levels[i].mName)) {
+                m_rescuedInLevel += m_levels[i].mVillagersRescued;
+                m_relicsFoundInLevel += m_levels[i].mRelicsFound;
+                m_villagersHere += m_levels[i].mVillagers;
+                m_relicsHere += m_levels[i].mRelics;
             }
-            if (fn_800949D4(unk1D64.mText, unk144[i].unk0)) {
-                unk64 += unk144[i].unk54;
+            if (sameRealm(m_currentLevel.mText, m_levels[i].mName)) {
+                m_rescuedInRealm += m_levels[i].mVillagersRescued;
             }
         }
     }
 }
 
-void Class_80093A94::fn_80094D4C(const Struct_800C6E18* s)
+void MissionTracker::fn_80094D4C(const SaveSlot* s)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes larger; 42 of 147 instructions differ
-    // (ours has 1 fewer), starting before the call to Class_80093A94::fn_80095B74.
-    for (int i = 0; i < 75 && strlen(s->unk1B4[i].mText); i++) {
-        int k = fn_80095B74(s->unk1B4[i].mText);
+    // (ours has 1 fewer), starting before the call to MissionTracker::findLevel.
+    for (int i = 0; i < 75 && strlen(s->mLevels[i].mText); i++) {
+        int k = findLevel(s->mLevels[i].mText);
         if (k >= 0) {
-            unk144[k].unk54 = s->unk10542[i];
-            unk144[k].unk50 = s->unk105D8[i];
+            m_levels[k].mVillagersRescued = s->mVillagersRescued[i];
+            m_levels[k].mRelicsFound = s->mRelicsFound[i];
         }
     }
-    int lv = s->unk48;
-    unk4CF0 = lv;
-    lbl_803BFC94.mSetting->setValue(lv);
-    unk88 = s->unk51;
-    unk8C = s->unk52;
-    unk90 = s->unk53;
-    unk84 = s->unk54;
-    lbl_803BFDA4.set((float)unk88);
-    lbl_803BFDAC.set((float)unk90);
-    lbl_803BFDA8.set((float)unk8C);
+    int lv = s->mMission;
+    mMission = lv;
+    g_gameDifficulty.mSetting->setValue(lv);
+    m_healthLevel = s->mHealthLevel;
+    m_powerLevel = s->mPowerLevel;
+    m_zenLevel = s->mZenLevel;
+    m_essenceSpent = s->mEssenceSpent;
+    g_healthBoost.set((float)m_healthLevel);
+    g_zenBoost.set((float)m_zenLevel);
+    g_powerBoost.set((float)m_powerLevel);
     for (int i = 0; i < 5; i++) {
-        unk124[i] = s->unk4C[i];
+        m_swordLevels[i] = s->mSwordLevels[i];
     }
     for (int r = 0; r < 4; r++) {
         for (int m = 0; m < 5; m++) {
-            unk0[r][m] = s->unk58[r][m];
+            m_missionsDone[r][m] = s->mMissionsDone[r][m];
         }
     }
     for (int i = 0; i < PD_MAX_PICKUP_TYPES; i++) {
-        unk1DB4[i] = s->unkA8[i];
+        m_pickupsSeen[i] = s->unkA8[i];
     }
     for (int i = 0; i < 3; i++) {
-        unk138[i] = s->unk10670[i];
+        m_moviesSeen[i] = s->mMoviesSeen[i];
     }
-    unk4CF4 = s->unk1067C;
-    int k = fn_80095B74(unk1D64.mText);
+    m_permaZen = s->mPermaZen;
+    int k = findLevel(m_currentLevel.mText);
     if (k >= 0) {
-        unk58 = unk144[k].unk54;
-        unk70 = unk144[k].unk50;
+        m_rescuedHere = m_levels[k].mVillagersRescued;
+        m_relicsFoundHere = m_levels[k].mRelicsFound;
     }
 }
 
-void Class_80093A94::fn_80094F98(Struct_800C6E18* s)
+void MissionTracker::fn_80094F98(SaveSlot* s)
 {
     // NON-MATCHING: the original's stack frame is 0x8 bytes smaller; 59 of 134 instructions differ
-    // (ours has 1 fewer), starting before the call to Class_80093A94::fn_80095B74.
-    s->unk48 = unk4CF0;
-    int k = fn_80095B74(unk1D64.mText);
+    // (ours has 1 fewer), starting before the call to MissionTracker::findLevel.
+    s->mMission = mMission;
+    int k = findLevel(m_currentLevel.mText);
     if (k < 0) {
         return;
     }
-    unk144[k].unk54 = unk58;
-    unk144[k].unk50 = unk70;
-    int saveIndex = fn_800C6D48(s, unk1D64.mText, 1);
+    m_levels[k].mVillagersRescued = m_rescuedHere;
+    m_levels[k].mRelicsFound = m_relicsFoundHere;
+    int saveIndex = fn_800C6D48(s, m_currentLevel.mText, 1);
     ELEM_ASSERT(641, saveIndex>=0);
     unsigned int i;
-    for (i = 0; i < 75 && strlen(s->unk1B4[i].mText); i++) {
-        int j = fn_80095B74(s->unk1B4[i].mText);
+    for (i = 0; i < 75 && strlen(s->mLevels[i].mText); i++) {
+        int j = findLevel(s->mLevels[i].mText);
         if (j >= 0) {
-            s->unk10542[i] = unk144[j].unk54;
-            s->unk105D8[i] = unk144[j].unk50;
+            s->mVillagersRescued[i] = m_levels[j].mVillagersRescued;
+            s->mRelicsFound[i] = m_levels[j].mRelicsFound;
         }
     }
     for (i = 0; i < 5; i++) {
-        s->unk4C[i] = unk124[i];
+        s->mSwordLevels[i] = m_swordLevels[i];
     }
-    s->unk51 = unk88;
-    s->unk52 = unk8C;
-    s->unk53 = unk90;
-    s->unk54 = unk84;
-    s->unk1067C = unk4CF4;
+    s->mHealthLevel = m_healthLevel;
+    s->mPowerLevel = m_powerLevel;
+    s->mZenLevel = m_zenLevel;
+    s->mEssenceSpent = m_essenceSpent;
+    s->mPermaZen = m_permaZen;
     for (int r = 0; r < 4; r++) {
         for (int m = 0; m < 5; m++) {
-            s->unk58[r][m] = unk0[r][m];
+            s->mMissionsDone[r][m] = m_missionsDone[r][m];
         }
     }
     for (i = 0; i < PD_MAX_PICKUP_TYPES; i++) {
-        s->unkA8[i] = unk1DB4[i];
+        s->unkA8[i] = m_pickupsSeen[i];
     }
     for (i = 0; i < 3; i++) {
-        s->unk10670[i] = unk138[i];
+        s->mMoviesSeen[i] = m_moviesSeen[i];
     }
 }
 
-int Class_80093A94::fn_800951B0(int realm, int mission, int* villagers, int* maxVillagers, int* relics,
+int MissionTracker::fn_800951B0(int realm, int mission, int* villagers, int* maxVillagers, int* relics,
                                 int* maxRelics)
 {
-    // NON-MATCHING: deferred here, not in the original (the fn_8006523C copy moves too); the
+    // NON-MATCHING: deferred here, not in the original (the formatText80 copy moves too); the
     // original's stack frame is 0x8 bytes larger; 28 of 99 instructions differ (ours has 2 fewer).
     *maxRelics = 0;
     *relics = 0;
     *maxVillagers = 0;
     *villagers = 0;
-    if (mission == lbl_802D0EE0[realm] - 1) {
+    if (mission == g_realmMissionCounts[realm] - 1) {
         *maxRelics = -1;
         *relics = -1;
         *maxVillagers = -1;
@@ -541,38 +558,39 @@ int Class_80093A94::fn_800951B0(int realm, int mission, int* villagers, int* max
         return 1;
     }
     FixedString<0x4C> name;
-    fn_8006523C(name.mText, "levels/%s/%s_%d", lbl_8026D7B8[realm], lbl_8026D7B8[realm], mission + 1);
-    if (fn_80094580(name.mText, unk1D64.mText)) {
-        *villagers = unk58 + unk5C;
-        *maxVillagers = unk68;
-        *relics = unk70 + unk74;
-        *maxRelics = unk7C;
+    formatText80(name.mText, "levels/%s/%s_%d", g_realmNames[realm], g_realmNames[realm], mission + 1);
+    if (sameLevel(name.mText, m_currentLevel.mText)) {
+        *villagers = m_rescuedHere + m_rescuedInLevel;
+        *maxVillagers = m_villagersHere;
+        *relics = m_relicsFoundHere + m_relicsFoundInLevel;
+        *maxRelics = m_relicsHere;
     } else {
-        for (int i = 0; i < 75 && strlen(unk144[i].unk0); i++) {
-            if (fn_80094580(name.mText, unk144[i].unk0)) {
-                *villagers += unk144[i].unk54;
-                *maxVillagers += unk144[i].unk5C;
-                *relics += unk144[i].unk50;
-                *maxRelics += unk144[i].unk58;
+        for (int i = 0; i < 75 && strlen(m_levels[i].mName); i++) {
+            if (sameLevel(name.mText, m_levels[i].mName)) {
+                *villagers += m_levels[i].mVillagersRescued;
+                *maxVillagers += m_levels[i].mVillagers;
+                *relics += m_levels[i].mRelicsFound;
+                *maxRelics += m_levels[i].mRelics;
             }
         }
     }
     return 1;
 }
 
-int Class_80093A94::fn_80095AD0(const char* level)
+// 0x80095AD0
+int MissionTracker::addLevel(const char* level)
 {
     for (int i = 0; i < 75; i++) {
-        char* s = unk144[i].unk0;
-        if (!strcmp(s, level)) {
+        char* str = m_levels[i].mName;
+        if (!strcmp(str, level)) {
         found:
             return i;
         }
-        if (!strlen(s)) {
+        if (!strlen(str)) {
             if (level) {
-                strlcpy(s, level, 0x50);
+                strlcpy(str, level, 0x50);
             } else {
-                *s = 0;
+                *str = 0;
             }
             goto found;
         }
@@ -580,49 +598,55 @@ int Class_80093A94::fn_80095AD0(const char* level)
     return -1;
 }
 
-int Class_80093A94::fn_80095B74(const char* level)
+// 0x80095B74
+int MissionTracker::findLevel(const char* level)
 {
     for (int i = 0; i < 75; i++) {
-        if (!strcmp(unk144[i].unk0, level)) {
+        if (!strcmp(m_levels[i].mName, level)) {
             return i;
         }
     }
     return -1;
 }
 
-float Class_80093A94::fn_80095BD4()
+// 0x80095BD4
+float MissionTracker::getFlamePower()
 {
-    if (!unk124[1]) {
+    if (!m_swordLevels[1]) {
         return 1.0f;
     }
-    return unkD4[unk124[1] - 1];
+    return m_flameLevels[m_swordLevels[1] - 1];
 }
 
-float Class_80093A94::fn_80095C00()
+// 0x80095C00
+float MissionTracker::getCrystalPower()
 {
-    if (!unk124[2]) {
+    if (!m_swordLevels[2]) {
         return 1.0f;
     }
-    return unkDC[unk124[2] - 1];
+    return m_crystalLevels[m_swordLevels[2] - 1];
 }
 
-float Class_80093A94::fn_80095C2C()
+// 0x80095C2C
+float MissionTracker::getIcePower()
 {
-    if (!unk124[3]) {
+    if (!m_swordLevels[3]) {
         return 1.0f;
     }
-    return unkE4[unk124[3] - 1];
+    return m_iceLevels[m_swordLevels[3] - 1];
 }
 
-float Class_80093A94::fn_80095C58()
+// 0x80095C58
+float MissionTracker::getElecPower()
 {
-    if (!unk124[4]) {
+    if (!m_swordLevels[4]) {
         return 1.0f;
     }
-    return unkEC[unk124[4] - 1];
+    return m_elecLevels[m_swordLevels[4] - 1];
 }
 
-void Class_80093A94::fn_80095C84(unsigned int index, int show)
+// 0x80095C84
+void MissionTracker::pickupSeen(unsigned int index, int show)
 {
     const char* names[PD_MAX_PICKUP_TYPES] = {
         "first_relic", "first_honor_spark", "first_honor_coin", "first_health_squid",
@@ -632,65 +656,70 @@ void Class_80093A94::fn_80095C84(unsigned int index, int show)
         "attack_scroll11", "attack_scroll12", "first_checkpoint", "first_map_tablet",
     };
     ELEM_ASSERT(780, index>=0&&index<PD_MAX_PICKUP_TYPES);
-    if (!unk1DB4[index]) {
+    if (!m_pickupsSeen[index]) {
         if (show) {
-            fn_800D622C()->startOverlay(names[index]);
+            getOverlays()->startOverlay(names[index]);
         }
-        unk1DB4[index] = 1;
+        m_pickupsSeen[index] = 1;
     }
 }
 
-void Class_80093A94::fn_80095DB8()
+// 0x80095DB8
+void MissionTracker::printDebug()
 {
     fn_80095DE4();
     for (int i = 0; i < 75; i++) {
     }
 }
 
-void Class_80093A94::fn_80095DE4()
+void MissionTracker::fn_80095DE4()
 {
     // NON-MATCHING: the original compares a signed counter (cmpwi) that loop.c didn't reverse;
     // an `int` here is reversed into a count-down (its address givs are all reduced in the first
     // loop pass, so the second sees a plain counter), and `unsigned` keeps the cmplwi.
     for (unsigned int i = 0; i < 75; i++) {
-        Struct_800961F4& e = unk144[i];
-        sprintf(unk1E10[i], "%36.36s%4d%4d%4d%4d", e.unk0, e.unk50, e.unk54, e.unk58, e.unk5C);
+        LevelMissions& e = m_levels[i];
+        sprintf(m_debugLines[i], "%36.36s%4d%4d%4d%4d", e.mName, e.mRelicsFound, e.mVillagersRescued, e.mRelics, e.mVillagers);
     }
 }
 
-const char* Class_80093A94::fn_80095E50(int i)
+// 0x80095E50
+const char* MissionTracker::getDebugLine(int i)
 {
     if (!(i >= 0)) {
         return "                        Mission Name  cR  cV  mR  mV";
     }
-    return unk1E10[i];
+    return m_debugLines[i];
 }
 
-int Class_80093A94::fn_80095E78()
+// 0x80095E78
+int MissionTracker::getPercentComplete()
 {
-    return (unk58 + unk60 + (unk70 + unk78)) * 100 / (unk6C + unk80);
+    return (m_rescuedHere + m_rescuedElsewhere + (m_relicsFoundHere + m_relicsFoundElsewhere)) * 100 / (m_villagersTotal + m_relicsTotal);
 }
 
-int Class_80093A94::fn_80095EAC(unsigned int realm)
+// 0x80095EAC
+int MissionTracker::getMissionCount(unsigned int realm)
 {
     ELEM_ASSERT(833, (realm>=0) && (realm<4));
-    return lbl_802D0EE0[realm];
+    return g_realmMissionCounts[realm];
 }
 
-const char* Class_80093A94::fn_80095F28(unsigned int realm, unsigned int mission)
+// 0x80095F28
+const char* MissionTracker::getNextMissionName(unsigned int realm, unsigned int mission)
 {
     ELEM_ASSERT(839, (realm>=0) && (realm<4));
     ELEM_ASSERT(840, (mission>=0) && (mission<5));
-    if (mission == lbl_802D0EE0[realm] - 1) {
+    if (mission == g_realmMissionCounts[realm] - 1) {
         mission = 0;
     } else {
         mission++;
     }
     // the name's offset is computed before the array's address is added
-    return (const char*)lbl_802D0710 + (realm * 500 + mission * 100);
+    return (const char*)g_missionNames + (realm * 500 + mission * 100);
 }
 
-inline void fn_8006523C(char* buf, const char* fmt, ...)
+inline void formatText80(char* buf, const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -699,39 +728,43 @@ inline void fn_8006523C(char* buf, const char* fmt, ...)
     buf[0x4F] = 0;
 }
 
-int Class_80093A94::fn_800960D0(const char* level, int villagers, int relics)
+// 0x800960D0
+int MissionTracker::setLevelProgress(const char* level, int villagers, int relics)
 {
-    int i = fn_80095B74(level);
+    int i = findLevel(level);
     if (i < 0) {
         return 0;
     }
-    unk144[i].unk50 = relics;
-    unk144[i].unk54 = villagers;
+    m_levels[i].mRelicsFound = relics;
+    m_levels[i].mVillagersRescued = villagers;
     return 1;
 }
 
-void Class_80093A94::fn_80096164(int movie, int seen)
+// 0x80096164
+void MissionTracker::setMovieSeen(int movie, int seen)
 {
-    unk138[movie] = seen;
+    m_moviesSeen[movie] = seen;
     for (int slot = 0; slot < 4; slot++) {
-        Struct_800C6E18* s = fn_800C6E18(slot);
-        s->unk10670[movie] = (s->unk10670[movie] != 0) | (seen != 0);
+        SaveSlot* slot2 = getSaveSlot(slot);
+        slot2->mMoviesSeen[movie] = (slot2->mMoviesSeen[movie] != 0) | (seen != 0);
     }
 }
 
-Struct_800961F4::Struct_800961F4()
+// 0x800961F4
+LevelMissions::LevelMissions()
 {
-    unk0[0] = 0;
-    unk50 = 0;
-    unk54 = 0;
-    unk58 = 0;
-    unk5C = 0;
+    mName[0] = 0;
+    mRelicsFound = 0;
+    mVillagersRescued = 0;
+    mRelics = 0;
+    mVillagers = 0;
 }
 
-void Struct_800961F4::fn_80096218()
+// 0x80096218
+void LevelMissions::forgetFound()
 {
-    unk50 = 0;
-    unk54 = 0;
+    mRelicsFound = 0;
+    mVillagersRescued = 0;
 }
 
 ELEM_RESTYPE(FOURCC('s', 'u', 'r', 'f'), 0x21, 0x80);
@@ -743,11 +776,11 @@ ELEM_RESTYPE(FOURCC('r', 'd', 'm', 's'), 0x22, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'd', 'b', 'g'), 4, 0x20);
 ELEM_RESTYPE(FOURCC('n', 'o', 'd', 'e'), 0x85, 0x20);
 ELEM_RESTYPE(FOURCC('l', 'e', 'v', 'l'), 0x23, 0x20);
-Struct_802D0710 lbl_802D0710[4][5];
-SharedVarHandle lbl_803BFDA0("rescued_villagers", 0.0f);
-SharedVarHandle lbl_803BFDA4("health_boost", 0.0f);
-SharedVarHandle lbl_803BFDA8("power_boost", 0.0f);
-SharedVarHandle lbl_803BFDAC("zen_boost", 0.0f);
+MissionNames g_missionNames[4][5];
+SharedVarHandle g_rescuedVillagers("rescued_villagers", 0.0f);
+SharedVarHandle g_healthBoost("health_boost", 0.0f);
+SharedVarHandle g_powerBoost("power_boost", 0.0f);
+SharedVarHandle g_zenBoost("zen_boost", 0.0f);
 
 // Every jackmain file's .sdata ends with three unreferenced zero words (from a header)
 int lbl_803BE9AC = 0;

@@ -1541,7 +1541,7 @@ class FixedString(Rule):
         return (args[0] + 1, args[1] - 1), c.text(args[1] + 1, close - 1)
 
     def sites(self, c, f):
-        if "Class_8008D2AC" not in c.src and "unk_8008D2AC.h" not in c.src and self.STRLCPY not in c.src:
+        if "Class_8008D2AC" not in c.src and "fixedstring.h" not in c.src and self.STRLCPY not in c.src:
             return []
         decls = {}
         for blk in ccode.walk(f.root):
@@ -1601,10 +1601,10 @@ class FixedString(Rule):
             t = c.toks[i]
             if t.text in conv and c.tx(i - 1) not in (".", "->", "::") and not any(a <= i <= b for a, b in covered):
                 edits.append((t.end, t.end, ".unk0"))
-        if "unk_8008D2AC.h" not in c.src:
+        if "fixedstring.h" not in c.src:
             k = c.src.find("#include <new>")
             at = c.src.find("\n", k) + 1 if k >= 0 else c.src.find("#include")
-            edits.append((at, at, '#include "elem/unk_8008D2AC.h"\n'))
+            edits.append((at, at, '#include "elem/fixedstring.h"\n'))
         return [Site(self.name, f.name, _key(self.name, f.name, ",".join(sorted(conv)), {}), [edits])]
 
 

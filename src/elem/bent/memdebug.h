@@ -1,6 +1,6 @@
 #ifndef ELEM_BENT_MEMDEBUG_H
 #define ELEM_BENT_MEMDEBUG_H
-// Heap entry points; their bodies are inline in elem/bent/unk_8018BA3C.h.
+// Heap entry points; their bodies are inline in elem/bent/heap.h.
 
 // The callers get this header's file and line as default arguments
 #define ELEM_MEMDEBUG_FILE "c:/ad/jack/src/elem/bent/memdebug.h"

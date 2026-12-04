@@ -4,7 +4,7 @@
 // Built without automatic inlining (cflags_game_O2): the functions are in source order.
 #include <new>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80191A1C.h"
+#include "elem/bent/scratch.h"
 
 typedef unsigned char u8;
 

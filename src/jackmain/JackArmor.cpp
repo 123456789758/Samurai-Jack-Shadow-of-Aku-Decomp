@@ -1,26 +1,27 @@
 #line 2 "c:/ad/jack/src/jackmain/JackArmor.cpp"
-// Jack's armor (jackmain/JackArmor.h): its effects, its levels and the bones it hides.
+// Jack's armor (jackmain/JackArmor.h): its effects, its levels and the bones it hides. The names
+// are made up, except the parameter names armorType and typeInfo (from its asserts); the unmatched
+// functions keep their address names.
 // NON-MATCHING: the original also has copies of __node_alloc's pair and of a map<string, 4-byte>
 // erase (first copy fn_8004C604) from a header not identified yet (game.cpp lacks them too).
-// All names are placeholders (see CLAUDE.md), except those from its asserts.
 #include "elem/macros.h"
 #include <new>
 #include <math.h>
 #include "elem/bent/debug.h"
-#include "elem/bent/unk_80194800.h"
+#include "elem/bent/vecmath.h"
 #include <vector>
-#include "elem/bent/unk_8018BE6C.h"
-#include "elem/bent/unk_80190F58.h"
+#include "elem/bent/staged.h"
+#include "elem/bent/taskmanager.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/sim.h"
 #include "elem/mud/nodegraph.h"
 #include "elem/mud/cellportalgraph.h"
 #include "elem/twig/restype.h"
 #include "elem/mud/nodegraph.h"
-#include "elem/mud/unk_800FD99C.h"
+#include "elem/mud/effecthost.h"
 #include "elem/mud/effectGraph.h"
-#include "jackmain/unk_80065CA8.h"
-#include "jackmain/unk_8003F26C.h"
+#include "jackmain/critter.h"
+#include "jackmain/aicontroller.h"
 #include "jackmain/JackArmor.h"
 #include "elem/unk_basicstring.h"
 
@@ -33,10 +34,10 @@ enum {
 // A bone of an animation player (its matrix and whether it is overridden)
 
 CellId getThingCell(Thing* o);  // its cell
-TaskManager* fn_80084FB4();  // the game's scheduler (jackmain/game.cpp)
-void makeTranslation(Mat& m, const Vec& t);  // translation (elem/bent/unk_80194800.cpp)
+TaskManager* getGameScheduler();  // jackmain/game.cpp
+void makeTranslation(Mat& m, const Vec& t);  // elem/bent/vecmath.cpp
 
-Struct_802622F0 lbl_802622F0[4] = {
+ArmorTypeInfo g_armorTypes[4] = {
     {"characters/jack3/fx/fx_armor_bamboo_1", "characters/jack3/fx/fx_armor_bamboo_2",
      "characters/jack3/fx/fx_armor_bamboo_3", "characters/jack3/fx/fx_armor_bamboo_break", 2, 1.0f},
     {"characters/jack3/fx/fx_armor_rock_1", "characters/jack3/fx/fx_armor_rock_2",
@@ -50,103 +51,104 @@ Struct_802622F0 lbl_802622F0[4] = {
 // 0x40 unreferenced zero bytes after the table (an explicitly initialized object)
 float lbl_80262350[16] = {0.0f};
 
-void Class_80088784::fn_80088784(int armorType)
+void JackArmor::fn_80088784(int armorType)
 {
     // NON-MATCHING: 52 of 147 instructions differ (ours has 1 more), starting before the call to
     // fn_801967E8.
-    if (!unk1C.operator->()) {
+    if (!mPlayer.operator->()) {
         return;
     }
     ELEM_ASSERT(55, armorType<JACK_ARMOR_TYPE_COUNT && armorType >= JACK_ARMOR_NONE);
-    if (unk0) {
-        unk10.stop(1);
-        unk10.release();
+    if (mTypeInfo) {
+        mEffect.stop(1);
+        mEffect.release();
     }
-    unk4 = armorType;
+    mArmorType = armorType;
     if (armorType == -1) {
-        fn_800893AC();
-        unk0 = 0;
-        unk8 = 0;
+        showBones();
+        mTypeInfo = 0;
+        mLevel = 0;
     } else {
         fn_80088D94();
-        const Struct_802622F0* typeInfo = &lbl_802622F0[armorType];
-        unk0 = typeInfo;
+        const ArmorTypeInfo* typeInfo = &g_armorTypes[armorType];
+        mTypeInfo = typeInfo;
         ELEM_ASSERT(75, typeInfo);
-        unkC = 0;
-        unk8 = 3;
-        const char* name = unk0->unk0;
-        Class_800683D4* p = unk1C.operator->();
+        mHits = 0;
+        mLevel = 3;
+        const char* name = mTypeInfo->mEffect3;
+        Critter* p = mPlayer.operator->();
         CellList cells(getThingCell(p));
-        unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
+        mEffect.fn_800FE22C(name, &cells, 8, p, 0, getGameScheduler(), 8);
     }
 }
 
-void Class_80088784::fn_800889CC(int level)
+void JackArmor::fn_800889CC(int level)
 {
     // NON-MATCHING: an if/else is laid out the other way round; 16 of 178 instructions differ (ours
     // has 4 more), starting before the call to getThingCell.
-    unk8 = level;
-    if (!unk0) {
+    mLevel = level;
+    if (!mTypeInfo) {
         return;
     }
     const char* name = 0;
     switch (level) {
     case 3:
-        name = unk0->unk0;
+        name = mTypeInfo->mEffect3;
         break;
     case 2:
-        name = unk0->unk4;
+        name = mTypeInfo->mEffect2;
         break;
     case 1:
-        name = unk0->unk8;
+        name = mTypeInfo->mEffect1;
         break;
     }
-    Class_800683D4* p = (Class_800683D4*)g_sim->playerCritter;
+    Critter* p = (Critter*)g_sim->playerCritter;
     Mat m;
     makeTranslation(m, p->getCenter());
     EffectHandle fx;
     {
-        const char* hit = unk0->unkC;
+        const char* hit = mTypeInfo->mLoseEffect;
         CellList cells;
         CellId id = getThingCell(p);
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        fx.fn_800FE22C(hit, &cells, 9, 0, &m, fn_80084FB4(), 8);
+        fx.fn_800FE22C(hit, &cells, 9, 0, &m, getGameScheduler(), 8);
     }
-    unk10.stop(1);
-    unk10.release();
+    mEffect.stop(1);
+    mEffect.release();
     if (name) {
         CellId id = getThingCell(p);
         CellList cells;
         if (id.isValid()) {
             cells.pushBack(id);
         }
-        unk10.fn_800FE22C(name, &cells, 8, p, 0, fn_80084FB4(), 8);
+        mEffect.fn_800FE22C(name, &cells, 8, p, 0, getGameScheduler(), 8);
     } else {
-        fn_800893AC();
-        unk4 = -1;
-        unk0 = 0;
-        unk8 = 0;
+        showBones();
+        mArmorType = -1;
+        mTypeInfo = 0;
+        mLevel = 0;
     }
-    unkC = 0;
+    mHits = 0;
 }
 
-int Class_80088784::fn_80088C84(int damage)
+// 0x80088C84
+int JackArmor::takeHit(int damage)
 {
-    if (!unk0) {
+    if (!mTypeInfo) {
         return damage;
     }
-    damage = (int)floorf((float)damage * (1.0f - unk0->unk14) + 0.5f);
-    Class_800DFF98& t = unk24;
-    if (t.unk20 == 0 || t.unk20 == 3) {
-        unkC++;
-        t.fn_800E01F8();
-        t.fn_800E0068(1.0f);
+    damage = (int)floorf((float)damage * (1.0f - mTypeInfo->mDamageScale) + 0.5f);
+    FrameTimer& frameTimer = mCooldown;
+    if (frameTimer.mState == 0 || frameTimer.mState == 3) {
+        mHits++;
+        frameTimer.stopTimer();
+        frameTimer.startTimer(1.0f);
     }
-    if (unkC >= unk0->unk10) {
-        if (unk1C.operator->()) {
-            fn_800889CC(unk8 - 1);
+    if (mHits >= mTypeInfo->mHitsPerLevel) {
+        if (mPlayer.operator->()) {
+            fn_800889CC(mLevel - 1);
         }
         damage = 0;
     }
@@ -171,23 +173,23 @@ static inline void fn_80088D94_inline(Mat& m, float s)
 }
 
 // Scales a bone away (hides it)
-static inline void fn_80088D94_inline2(Struct_800F5360* b)
+static inline void fn_80088D94_inline2(JointState* b)
 {
     if (b) {
-        fn_80088D94_inline(b->unk0, 0.0f);
-        *(Vec4*)b->unk0[3] = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
-        b->unkBC = 1;
+        fn_80088D94_inline(b->mLocal, 0.0f);
+        *(Vec4*)b->mLocal[3] = Vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        b->mSetOutside = 1;
     }
 }
 
-void Class_80088784::fn_80088D94()
+void JackArmor::fn_80088D94()
 {
     // NON-MATCHING: 136 of 390 instructions differ (ours has 10 fewer), starting before the call to
-    // Class_800F0F28::fn_800F4AFC.
-    if (!unk1C.operator->()) {
+    // AnimPlayer::fn_800F4AFC.
+    if (!mPlayer.operator->()) {
         return;
     }
-    Class_800F0F28* a = unk1C->unk138;
+    AnimPlayer* a = mPlayer->mAnimPlayer;
     if (!a) {
         return;
     }
@@ -195,47 +197,48 @@ void Class_80088784::fn_80088D94()
     fn_80088D94_inline2(a->fn_800F4AFC("R_LowArmScale2"));
     fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale1"));
     fn_80088D94_inline2(a->fn_800F4AFC("L_LowArmScale2"));
-    Struct_800F5360* hair = a->fn_800F4AFC("hair");
+    JointState* hair = a->fn_800F4AFC("hair");
     if (hair) {
-        fn_80088D94_inline(hair->unk0, 0.0f);
-        hair->unkBC = 1;
+        fn_80088D94_inline(hair->mLocal, 0.0f);
+        hair->mSetOutside = 1;
     }
     fn_80088D94_inline2(a->fn_800F4AFC("pony1"));
 }
 
-void Class_80088784::fn_800893AC()
+// 0x800893AC
+void JackArmor::showBones()
 {
-    if (!unk1C.operator->()) {
+    if (!mPlayer.operator->()) {
         return;
     }
-    Class_800F0F28* a = unk1C->unk138;
-    if (!a) {
+    AnimPlayer* player = mPlayer->mAnimPlayer;
+    if (!player) {
         return;
     }
-    Struct_800F5360* b;
-    if ((b = a->fn_800F4AFC("R_LowArmScale1")) != 0) {
-        b->unkBC = 0;
+    JointState* joint;
+    if ((joint = player->fn_800F4AFC("R_LowArmScale1")) != 0) {
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("R_LowArmScale2")) != 0) {
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("R_LowArmScale2")) != 0) {
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("L_LowArmScale1")) != 0) {
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("L_LowArmScale1")) != 0) {
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("L_LowArmScale2")) != 0) {
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("L_LowArmScale2")) != 0) {
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("hair")) != 0) {
-        *(Vec4*)b->unk0[0] = g_identity.getRow(0);
-        *(Vec4*)b->unk0[1] = g_identity.getRow(1);
-        *(Vec4*)b->unk0[2] = g_identity.getRow(2);
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("hair")) != 0) {
+        *(Vec4*)joint->mLocal[0] = g_identity.getRow(0);
+        *(Vec4*)joint->mLocal[1] = g_identity.getRow(1);
+        *(Vec4*)joint->mLocal[2] = g_identity.getRow(2);
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("pony1")) != 0) {
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("pony1")) != 0) {
+        joint->mSetOutside = 0;
     }
-    if ((b = a->fn_800F4AFC("pony2")) != 0) {
-        b->unkBC = 0;
+    if ((joint = player->fn_800F4AFC("pony2")) != 0) {
+        joint->mSetOutside = 0;
     }
 }
 
@@ -251,31 +254,36 @@ ELEM_RESTYPE(FOURCC('b', 'm', 's', 'h'), 0x12, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'o', 'd', 'y'), 0x1B, 0x20);
 ELEM_RESTYPE(FOURCC('b', 'a', 'n', 'm'), 0xF, 0x20);
 
-void Class_80088784::fn_8008995C()
+// 0x8008995C
+void JackArmor::loseLevel()
 {
-    if (unk1C.operator->()) {
-        fn_800889CC(unk8 - 1);
+    if (mPlayer.operator->()) {
+        fn_800889CC(mLevel - 1);
     }
 }
 
-int Class_80088784::fn_800899A0()
+// 0x800899A0
+int JackArmor::getHits()
 {
-    return unkC;
+    return mHits;
 }
 
-int Class_80088784::fn_800899A8()
+// 0x800899A8
+int JackArmor::getMaxHits()
 {
-    return lbl_802622F0[unk4].unk10 * 3;
+    return g_armorTypes[mArmorType].mHitsPerLevel * 3;
 }
 
-int Class_80088784::fn_800899CC()
+// 0x800899CC
+int JackArmor::getHitsLeft()
 {
-    return unk8 * lbl_802622F0[unk4].unk10 - unkC;
+    return mLevel * g_armorTypes[mArmorType].mHitsPerLevel - mHits;
 }
 
-void Class_80088784::fn_800899F8()
+// 0x800899F8
+void JackArmor::hideBones()
 {
-    if (unk4 > -1) {
+    if (mArmorType > -1) {
         fn_80088D94();
     }
 }

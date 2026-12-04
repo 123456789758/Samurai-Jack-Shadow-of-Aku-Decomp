@@ -1,5 +1,6 @@
 #ifndef ELEM_TWIG_RESTYPE_H
 #define ELEM_TWIG_RESTYPE_H
+// The file name is made up (the original's isn't known).
 // Resource type registration (registerResourceSpec is in elem/twig/Resource.cpp). Most engine files call it
 // from their static initializer, once per resource type whose header they include, in include
 // order: 'surf' (0x21, 0x80), 'gshd' (9, 0x20), 'rdms' (0x22, 0x20), 'tern' (6, 0x20),
@@ -19,7 +20,7 @@ public:
         registerResourceSpec(typecode, version, alignment);
     }
 
-    char unk0[0];
+    /* 0x00 */ char unk0[0];
 };
 
 #define ELEM_RESTYPE_CAT2(a, b) a##b

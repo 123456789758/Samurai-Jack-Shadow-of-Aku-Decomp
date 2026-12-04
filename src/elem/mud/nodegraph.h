@@ -4,6 +4,7 @@
 #include <vector>
 #include <map>
 #include "elem/mud/pointerremap.h"
+// The file name is made up (the original's isn't known).
 // The node graph and its nodes (elem/mud/nodegraph.cpp). NodeGraph and Node are real (the debug
 // menu's "NodeGraph has vanished", "Node type: %s"); init and updateNode are real (profiler
 // scopes of overrides in elem/mud/platformnode.cpp and elem/mud/effectnode.cpp).
@@ -31,7 +32,7 @@ struct NodeDef {
     /* 0x18 */ int mInputs;  // a list of NodeLink
     /* 0x1C */ int mFollowedNode;  // follower types: the node whose transform it follows, or -1
     /* 0x20 */ unsigned char unk20[0x32];
-    /* 0x52 */ char unk52;  // transform types: set if findTransformNode may return it
+    /* 0x52 */ char mTransformTypes;  // set if findTransformNode may return it
 };
 
 // A node's strings (NodeDef::mStrings)
@@ -69,11 +70,11 @@ public:
     /* 0x00 vtable */
 };
 
-#include "elem/unk_801960B8_list.h"
-#include "elem/bent/unk_80190F58.h"
-#include "elem/mud/unk_80107BB0.h"
+#include "elem/weakref.h"
+#include "elem/bent/taskmanager.h"
+#include "elem/mud/inplacevector.h"
 
-// The graph's pointer remap: the shared resources' copies (elem/mud/unk_80140190.cpp). A map
+// The graph's pointer remap: the shared resources' copies (elem/mud/pointerremap.cpp). A map
 // with no constructor of its own: its synthesized one is out of line.
 class GraphRemap : public PointerRemap {
 };
@@ -131,7 +132,7 @@ public:
 };
 
 class Transform;
-class TransformNode;  // the transform node (elem/mud/unk_80116DBC.h)
+class TransformNode;  // the transform node (elem/mud/nodes.h)
 
 // A node. The asX virtuals return the node as that type if it is one, or null; the toX
 // functions are non-virtual wrappers of them.
@@ -201,7 +202,7 @@ public:
     /* 0x04 */ int mIndex;
     /* 0x08 */ float* mAttributes;
     /* 0x0C */ unsigned long mDirtyFlags;
-    /* 0x10 */ void* mType;  // a NodeTypeInfo (elem/unk_801708C0.cpp)
+    /* 0x10 */ void* mType;  // a NodeTypeInfo (elem/nodetypeinfo.cpp)
     /* 0x14 */ NodeDef* mDef;
     /* 0x18 vtable */
 };

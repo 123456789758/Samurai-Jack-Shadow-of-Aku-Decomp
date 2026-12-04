@@ -20,7 +20,7 @@
   python tools/mk.py sizes [--apply]          classes whose size differs from the original (pads the small ones)
   python tools/mk.py undo                     restore the files the last sweep changed
 
-Units are named like game/unk_800F54D0 (any unique substring works). See tools/matchkit/README.md.
+Units are named like game/camera (any unique substring works). See tools/matchkit/README.md.
 """
 import argparse
 import json
